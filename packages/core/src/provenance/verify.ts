@@ -25,6 +25,9 @@ export const MAX_WIRE_BYTES = 16 * 1024;
 export const MAX_WIRE_DEPTH = 8;
 /** Nonces remembered at most (FEEDBACK: how it was chosen). */
 export const DEFAULT_MAX_NONCES = 10_000;
+/** Nonces remembered at most for one sender, so one author (or one stolen key) cannot fill the global
+ *  bound and lock every other author out (architect review R2; FEEDBACK: how it was chosen). */
+export const DEFAULT_MAX_NONCES_PER_SENDER = 1_000;
 
 export interface VerifierOptions<P> {
   readonly allowlist: readonly ProvenanceKeyData[];
@@ -33,6 +36,7 @@ export interface VerifierOptions<P> {
   readonly audit: (event: string, fields: Record<string, string | number>) => void;
   readonly schema?: PayloadSchema<P>;
   readonly maxNonces?: number;
+  readonly maxNoncesPerSender?: number;
 }
 
 /** Seen nonces, each with the last second its message can be fresh. The memory keeps the latest clock
@@ -42,11 +46,17 @@ export interface VerifierOptions<P> {
  *  `now` cannot move it (CSR-WO-2004 adversarial pass). A nonce is held per sender: an author can
  *  never block another author's message by sending its nonce first. */
 class NonceMemory {
-  readonly #seen = new Map<string, number>();
+  readonly #seen = new Map<string, { until: number; sender: string }>();
+  readonly #perSender = new Map<string, number>();
   readonly #max: number;
+  readonly #maxPerSender: number;
   #highWater = 0;
-  constructor(max: number) {
+  /** The earliest `until` held: nothing can have expired before it, so no prune runs (a sender at its
+   *  bound cannot make every message walk the whole memory). */
+  #soonest = Number.POSITIVE_INFINITY;
+  constructor(max: number, maxPerSender: number) {
     this.#max = max;
+    this.#maxPerSender = maxPerSender;
   }
   clock(now: number): number {
     return Math.max(this.#highWater, now);
@@ -55,17 +65,39 @@ class NonceMemory {
     this.#highWater = Math.max(this.#highWater, now);
   }
   seen(key: string, t: number): boolean {
-    const until = this.#seen.get(key);
-    return until !== undefined && until >= t;
+    const held = this.#seen.get(key);
+    return held !== undefined && held.until >= t;
+  }
+  #forgetExpired(t: number): void {
+    if (this.#soonest >= t) return;
+    this.#soonest = Number.POSITIVE_INFINITY;
+    for (const [key, held] of this.#seen) {
+      if (held.until >= t) {
+        this.#soonest = Math.min(this.#soonest, held.until);
+        continue;
+      }
+      this.#seen.delete(key);
+      const n = (this.#perSender.get(held.sender) ?? 1) - 1;
+      if (n === 0) this.#perSender.delete(held.sender);
+      else this.#perSender.set(held.sender, n);
+    }
+  }
+  /** True when this sender's nonces fill its own bound even after the expired ones are forgotten. */
+  senderFull(sender: string, t: number): boolean {
+    if ((this.#perSender.get(sender) ?? 0) < this.#maxPerSender) return false;
+    this.#forgetExpired(t);
+    return (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
   }
   /** True when a new nonce cannot be stored even after the expired ones are forgotten. */
   full(t: number): boolean {
     if (this.#seen.size < this.#max) return false;
-    for (const [n, until] of this.#seen) if (until < t) this.#seen.delete(n);
+    this.#forgetExpired(t);
     return this.#seen.size >= this.#max;
   }
-  remember(key: string, until: number): void {
-    this.#seen.set(key, until);
+  remember(key: string, sender: string, until: number): void {
+    this.#seen.set(key, { until, sender });
+    this.#soonest = Math.min(this.#soonest, until);
+    this.#perSender.set(sender, (this.#perSender.get(sender) ?? 0) + 1);
   }
 }
 
@@ -81,7 +113,7 @@ function numberForm(text: string): "negative-zero" | "non-shortest-number" | "in
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (c === 0x22) {
-      for (i++; text.charCodeAt(i) !== 0x22; i++) if (text.charCodeAt(i) === 0x5c) i++;
+      for (i++; i < text.length && text.charCodeAt(i) !== 0x22; i++) if (text.charCodeAt(i) === 0x5c) i++;
     } else if (c === 0x2d || (c >= 0x30 && c <= 0x39)) {
       NUMBER.lastIndex = i;
       const token = NUMBER.exec(text)?.[0] ?? "";
@@ -116,7 +148,9 @@ export class ProvenanceVerifier<P = Alert> {
     this.#schema = options.schema ?? (ALERT_SCHEMA as unknown as PayloadSchema<P>);
     const max = options.maxNonces ?? DEFAULT_MAX_NONCES;
     if (!Number.isSafeInteger(max) || max < 1) throw new RangeError("maxNonces must be a positive integer");
-    this.#nonces = new NonceMemory(max);
+    const perSender = options.maxNoncesPerSender ?? Math.min(DEFAULT_MAX_NONCES_PER_SENDER, max);
+    if (!Number.isSafeInteger(perSender) || perSender < 1 || perSender > max) throw new RangeError("maxNoncesPerSender must be a positive integer, at most maxNonces");
+    this.#nonces = new NonceMemory(max, perSender);
   }
 
   verify(wire: Uint8Array, channel: Channel, now: number): ProvenanceVerdict<P> {
@@ -179,6 +213,7 @@ export class ProvenanceVerifier<P = Alert> {
     if (issued_at > now + FUTURE_SKEW_S) return refuse("signature", "future");
     const held = `${sender_id}\n${nonce}`;
     if (this.#nonces.seen(held, t)) return refuse("signature", "replay");
+    if (this.#nonces.senderFull(sender_id, t)) return refuse("signature", "nonce-sender-full");
     if (this.#nonces.full(t)) return refuse("signature", "nonce-cache-full");
 
     // ---- gate 2: author ----
@@ -191,7 +226,7 @@ export class ProvenanceVerifier<P = Alert> {
     if (rank === -1) return refuse("effect", "unknown-effect");
     if (rank > EFFECT_ORDER.indexOf(ch.floor)) return refuse("effect", "above-floor");
 
-    this.#nonces.remember(held, issued_at + PAST_WINDOW_S);
+    this.#nonces.remember(held, sender_id, issued_at + PAST_WINDOW_S);
     this.#nonces.advance(now);
     this.#audit("provenance-accepted", { sender: sender_id, kid: key_id, effect });
     return { accepted: true, message: fields };

@@ -58,13 +58,21 @@ function keyOf(data: string | KeyObject, kid: string): KeyObject {
 
 export function loadAllowlist(entries: readonly ProvenanceKeyData[]): ProvenanceAllowlist {
   const out = new Map<string, ProvenanceKey>();
+  // One key, one author: whoever holds a key listed under two senders could author as both and pass
+  // gate 2 (architect review R1). Compared by the raw 32 bytes; one sender may list a key under new kids.
+  const authorOf = new Map<string, string>();
   for (const e of entries) {
     if (typeof e.kid !== "string" || !ID_RE.test(e.kid)) throw new AllowlistError("an entry's kid does not match the contract's pattern");
     if (typeof e.sender_id !== "string" || !ID_RE.test(e.sender_id)) throw new AllowlistError(`kid "${e.kid}": sender_id does not match the contract's pattern`);
     if (!isTime(e.notBefore) || !isTime(e.notAfter)) throw new AllowlistError(`kid "${e.kid}": the window is not two epoch-second integers`);
     if (e.notBefore > e.notAfter) throw new AllowlistError(`kid "${e.kid}": the window is inverted`);
     if (out.has(e.kid)) throw new AllowlistError(`kid "${e.kid}" appears twice: rotation adds a new kid, never a second entry for one`);
-    out.set(e.kid, Object.freeze({ kid: e.kid, sender_id: e.sender_id, publicKey: keyOf(e.publicKey, e.kid), notBefore: e.notBefore, notAfter: e.notAfter }));
+    const publicKey = keyOf(e.publicKey, e.kid);
+    const raw = String(publicKey.export({ format: "jwk" }).x);
+    const owner = authorOf.get(raw);
+    if (owner !== undefined && owner !== e.sender_id) throw new AllowlistError(`kid "${e.kid}": its key is already listed for another sender; a key belongs to one author`);
+    authorOf.set(raw, e.sender_id);
+    out.set(e.kid, Object.freeze({ kid: e.kid, sender_id: e.sender_id, publicKey, notBefore: e.notBefore, notAfter: e.notAfter }));
   }
   return out;
 }

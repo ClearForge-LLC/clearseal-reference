@@ -23,9 +23,15 @@ interface Rig {
   v: ProvenanceVerifier;
   rows: { event: string; fields: Record<string, string | number> }[];
 }
-function rig(allowlist: readonly ProvenanceKeyData[] = [entry()], maxNonces?: number, schema?: PayloadSchema<Alert>): Rig {
+function rig(allowlist: readonly ProvenanceKeyData[] = [entry()], maxNonces?: number, schema?: PayloadSchema<Alert>, maxNoncesPerSender?: number): Rig {
   const rows: Rig["rows"] = [];
-  const v = new ProvenanceVerifier<Alert>({ allowlist, audit: (event, fields) => rows.push({ event, fields }), ...(maxNonces === undefined ? {} : { maxNonces }), ...(schema === undefined ? {} : { schema }) });
+  const v = new ProvenanceVerifier<Alert>({
+    allowlist,
+    audit: (event, fields) => rows.push({ event, fields }),
+    ...(maxNonces === undefined ? {} : { maxNonces }),
+    ...(maxNoncesPerSender === undefined ? {} : { maxNoncesPerSender }),
+    ...(schema === undefined ? {} : { schema }),
+  });
   return { v, rows };
 }
 
@@ -321,14 +327,33 @@ void describe("CSR-WO-2004 gate 1, signature (PV-4)", () => {
   });
 
   void it("nonce-cache-full: at capacity a new message is refused, never evicted for; room returns as nonces expire", async () => {
-    const r = rig([entry()], 2);
+    // Two senders, one nonce each, fill a global bound of 2 while neither reaches its own bound.
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const other = entry({ kid: OTHER_KID, sender_id: OTHER_SENDER, publicKey: publicKey.export({ format: "pem", type: "spki" }).toString() });
+    const both = { ...CHANNEL, authors: [SENDER, OTHER_SENDER] };
+    const r = rig([entry(), other], 2, undefined, 2);
     const a = await signed({ nonce: "AAAABBBBCCCCDDD1" });
-    accepted(r.v.verify(a, CHANNEL, NOW));
-    accepted(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD2" }), CHANNEL, NOW));
-    refused(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD3" }), CHANNEL, NOW), "signature", "nonce-cache-full");
-    refused(r.v.verify(a, CHANNEL, NOW), "signature", "replay");
+    accepted(r.v.verify(a, both, NOW));
+    accepted(r.v.verify(await signMessage(input({ sender_id: OTHER_SENDER, nonce: "AAAABBBBCCCCDDD2" }), keySigner(OTHER_KID, privateKey)), both, NOW));
+    refused(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD3" }), both, NOW), "signature", "nonce-cache-full");
+    refused(r.v.verify(a, both, NOW), "signature", "replay");
     assert.deepEqual(r.rows.at(-2), { event: "provenance-refused", fields: { gate: "signature", check: "nonce-cache-full", sender: SENDER, kid: KID } });
-    accepted(r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD4" }), CHANNEL, NOW + 301));
+    accepted(r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD4" }), both, NOW + 301));
+  });
+
+  void it("nonce-sender-full: one author at its own bound is refused while another author is still accepted, before the global bound", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const other = entry({ kid: OTHER_KID, sender_id: OTHER_SENDER, publicKey: publicKey.export({ format: "pem", type: "spki" }).toString() });
+    const both = { ...CHANNEL, authors: [SENDER, OTHER_SENDER] };
+    const r = rig([entry(), other], 3, undefined, 2);
+    accepted(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD1" }), both, NOW));
+    accepted(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD2" }), both, NOW));
+    refused(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD3" }), both, NOW), "signature", "nonce-sender-full");
+    accepted(r.v.verify(await signMessage(input({ sender_id: OTHER_SENDER, nonce: "AAAABBBBCCCCDDD4" }), keySigner(OTHER_KID, privateKey)), both, NOW));
+    // The global bound (3) is now full too: the flooding sender is still named by its own bound first.
+    refused(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD5" }), both, NOW), "signature", "nonce-sender-full");
+    // Its room returns as its nonces expire.
+    accepted(r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD6" }), both, NOW + 301));
   });
 });
 
@@ -372,6 +397,12 @@ void describe("CSR-WO-2004 gate 2, author, and gate 3, effect, each refusing on 
 void describe("CSR-WO-2004 the allowlist (PV-6)", () => {
   void it("refuses a duplicate kid: rotation adds a kid, never a second entry for one", () => {
     assert.throws(() => loadAllowlist([entry(), entry({ notBefore: NOW, notAfter: NOW + 10 })]), AllowlistError);
+  });
+
+  void it("refuses one key listed for two senders; one sender may list its key under a new kid", () => {
+    assert.throws(() => loadAllowlist([entry(), entry({ kid: OTHER_KID, sender_id: OTHER_SENDER })]), /already listed for another sender/);
+    assert.throws(() => loadAllowlist([entry(), entry({ kid: OTHER_KID, sender_id: OTHER_SENDER, publicKey: FIXTURE_PUBLIC_KEY })]), /already listed for another sender/, "compared by raw bytes, PEM or KeyObject");
+    assert.equal(loadAllowlist([entry(), entry({ kid: OTHER_KID, notBefore: NOW + 86_401, notAfter: NOW + 172_800 })]).size, 2);
   });
 
   void it("refuses an inverted window", () => {
