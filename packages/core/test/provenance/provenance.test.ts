@@ -341,6 +341,14 @@ void describe("CSR-WO-2004 gate 1, signature (PV-4)", () => {
     accepted(r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD4" }), both, NOW + 301));
   });
 
+  void it("a sender reusing a nonce after its window is counted once: the reuse and a fresh nonce are both accepted", async () => {
+    // Architect review R4: nonce A at T, A again at T+400 (expired, not yet pruned), then B at T+401.
+    const r = rig([entry()], 10, undefined, 2);
+    accepted(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDDA" }), CHANNEL, NOW));
+    accepted(r.v.verify(await signed({ issued_at: NOW + 400, nonce: "AAAABBBBCCCCDDDA" }), CHANNEL, NOW + 400));
+    accepted(r.v.verify(await signed({ issued_at: NOW + 401, nonce: "AAAABBBBCCCCDDDB" }), CHANNEL, NOW + 401));
+  });
+
   void it("nonce-sender-full: one author at its own bound is refused while another author is still accepted, before the global bound", async () => {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     const other = entry({ kid: OTHER_KID, sender_id: OTHER_SENDER, publicKey: publicKey.export({ format: "pem", type: "spki" }).toString() });

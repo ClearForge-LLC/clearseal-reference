@@ -95,9 +95,12 @@ class NonceMemory {
     return this.#seen.size >= this.#max;
   }
   remember(key: string, sender: string, until: number): void {
+    // A key held already (the sender reusing a nonce whose window has passed, not yet pruned) is
+    // replaced, not counted again: the count is the sender's held entries (architect review R4).
+    const counted = this.#seen.has(key);
     this.#seen.set(key, { until, sender });
     this.#soonest = Math.min(this.#soonest, until);
-    this.#perSender.set(sender, (this.#perSender.get(sender) ?? 0) + 1);
+    if (!counted) this.#perSender.set(sender, (this.#perSender.get(sender) ?? 0) + 1);
   }
 }
 
