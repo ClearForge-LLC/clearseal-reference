@@ -1,6 +1,6 @@
 --- a/packages/core/src/provenance/allowlist.ts
 +++ b/packages/core/src/provenance/allowlist.ts
-@@ -72,7 +72,6 @@ export function loadAllowlist(entries: readonly ProvenanceKeyData[]): Provenance
+@@ -80,7 +80,6 @@ export function loadAllowlist(entries: readonly ProvenanceKeyData[]): Provenance
  /** A channel as configured, checked: a known floor and authors that match the contract's pattern. */
  export function checkChannel(channel: Channel): Channel {
    if (typeof channel.name !== "string" || channel.name.length === 0) throw new AllowlistError("a channel needs a name");

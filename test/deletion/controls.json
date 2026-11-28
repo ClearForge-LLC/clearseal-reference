@@ -5430,6 +5430,21 @@
       ]
     },
     {
+      "id": "provenance-nonce-sender-full",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2004 PV-7: one sender at its own nonce bound is refused (nonce-sender-full) before the global bound, so one author or one stolen key cannot lock the others out",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-nonce-sender-full.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts"
+      ],
+      "mustFail": [
+        "nonce-sender-full: one author at its own bound is refused while another author is still accepted, before the global bound"
+      ]
+    },
+    {
       "id": "provenance-nonce-cache-full",
       "section8": "Message provenance, three gates",
       "control": "CSR-WO-2004 PV-7: at capacity a new message is refused (nonce-cache-full), never admitted by eviction",
@@ -5637,6 +5652,21 @@
       ],
       "mustFail": [
         "a channel with an unknown floor is refused at verify, never ranked"
+      ]
+    },
+    {
+      "id": "provenance-allowlist-key-one-sender",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2004 PV-6: a key (raw 32 bytes) is bound to one sender_id; one sender may list it under a new kid",
+      "touches": [
+        "packages/core/src/provenance/allowlist.ts"
+      ],
+      "stub": "stubs/provenance-allowlist-key-one-sender.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts"
+      ],
+      "mustFail": [
+        "refuses one key listed for two senders; one sender may list its key under a new kid"
       ]
     },
     {

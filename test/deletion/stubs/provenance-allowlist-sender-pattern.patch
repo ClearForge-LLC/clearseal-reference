@@ -1,7 +1,7 @@
 --- a/packages/core/src/provenance/allowlist.ts
 +++ b/packages/core/src/provenance/allowlist.ts
-@@ -60,7 +60,6 @@ export function loadAllowlist(entries: readonly ProvenanceKeyData[]): Provenance
-   const out = new Map<string, ProvenanceKey>();
+@@ -63,7 +63,6 @@ export function loadAllowlist(entries: readonly ProvenanceKeyData[]): Provenance
+   const authorOf = new Map<string, string>();
    for (const e of entries) {
      if (typeof e.kid !== "string" || !ID_RE.test(e.kid)) throw new AllowlistError("an entry's kid does not match the contract's pattern");
 -    if (typeof e.sender_id !== "string" || !ID_RE.test(e.sender_id)) throw new AllowlistError(`kid "${e.kid}": sender_id does not match the contract's pattern`);

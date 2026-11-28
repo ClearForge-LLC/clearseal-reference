@@ -339,6 +339,7 @@ provenance-bad-signature
 provenance-stale
 provenance-future
 provenance-replay
+provenance-nonce-sender-full
 provenance-nonce-cache-full
 provenance-clock-high-water
 provenance-clock-on-accept
@@ -353,6 +354,7 @@ provenance-audit-accepted
 provenance-allowlist-key-object
 provenance-allowlist-public-pem
 provenance-channel-authors-list
+provenance-allowlist-key-one-sender
 provenance-allowlist-duplicate-kid
 provenance-allowlist-inverted-window
 provenance-allowlist-ed25519

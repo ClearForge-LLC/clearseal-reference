@@ -1,6 +1,6 @@
 --- a/packages/core/src/provenance/allowlist.ts
 +++ b/packages/core/src/provenance/allowlist.ts
-@@ -73,7 +73,6 @@ export function loadAllowlist(entries: readonly ProvenanceKeyData[]): Provenance
+@@ -81,7 +81,6 @@ export function loadAllowlist(entries: readonly ProvenanceKeyData[]): Provenance
  export function checkChannel(channel: Channel): Channel {
    if (typeof channel.name !== "string" || channel.name.length === 0) throw new AllowlistError("a channel needs a name");
    if (!Array.isArray(channel.authors)) throw new AllowlistError(`channel "${channel.name}": authors is not a list`);

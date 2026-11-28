@@ -1,6 +1,6 @@
 --- a/packages/core/src/provenance/verify.ts
 +++ b/packages/core/src/provenance/verify.ts
-@@ -170,7 +170,6 @@ export class ProvenanceVerifier<P = Alert> {
+@@ -204,7 +204,6 @@ export class ProvenanceVerifier<P = Alert> {
      // ---- gate 1: signature ----
      const entry = this.#keys.get(key_id);
      if (entry === undefined) return refuse("signature", "unknown-key");

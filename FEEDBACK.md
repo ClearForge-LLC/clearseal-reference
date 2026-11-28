@@ -12,6 +12,7 @@ line-by-line review and the external red team (the Adversary) before merge.
   | Bound | Value | Measurement and choice |
   |---|---|---|
   | `MAX_WIRE_BYTES` | 16,384 | Under the cap, a whole verify costs 70–76 µs at 554 B, 1.3 KiB and 4.3 KiB: the Ed25519 check dominates. Past it, decoding, parsing and Ed25519 grow linearly: 81 + 99 µs at 64 KiB, 1.5 + 0.9 ms at 1 MiB, 15 + 6.9 ms at 8 MiB. A wire over the cap is refused before it is decoded, in under 1 µs at any size. An alert is a short human message, and 16 KiB leaves about 16,000 characters of text. |
+  | `DEFAULT_MAX_NONCES_PER_SENDER` | 1,000 | Added at review (R2). Held 300 s (+60 s skew), 1,000 sustain about 2.8 accepted messages a second from one author; it takes ten senders at their bound to fill the global one. It is checked first, as `nonce-sender-full`. |
   | `DEFAULT_MAX_NONCES` | 10,000 | 521 B of heap per remembered 128-character nonce (502 B at 100,000), so 5 MiB at the bound. A full prune at the bound took 1.7 ms (13 ms at 100,000). A nonce is held until `issued_at + 300`, and messages may be issued up to 60 s ahead, so the bound sustains about 27 accepted messages a second per verifier; filling it took 0.94 s at about 10,700 verifies a second. A class-5 alert rate is orders of magnitude below that. At the bound, a new message is refused (`nonce-cache-full`, PV-7). |
   | `MAX_WIRE_DEPTH` | 8 | The alert message is 3 deep, which leaves room for a pluggable payload. |
 
@@ -34,10 +35,29 @@ line-by-line review and the external red team (the Adversary) before merge.
   6. **Not applicable to Option A:** the spike's `alg: none` and HS256-keyed-with-the-public-key proofs
      (JOSE, Option C), and Option B's tests. Every Option A proof carried over: the 15 shared
      negatives, including the baseline, and the replay-after-prune proof.
-- **Replay across a restart is a known limit**, not built (RULES.md). Nonces live in memory, so a
-  verifier restarted inside a message's 300 s window would accept it again. The options are to persist
-  the nonce memory, or to refuse messages issued before the process started, which also refuses honest
-  in-flight ones. This is a ruling for the architect.
+- **Architect review (2026-11-28): three fixes, made in this PR** (rows below):
+  - **R1 (medium):** `loadAllowlist` accepted one public key listed under two `sender_id`s, so whoever
+    held it authored as both and passed gate 2. Loading now refuses a key, compared by its raw 32 bytes,
+    that is bound to more than one sender (`provenance-allowlist-key-one-sender`). One sender may
+    still list its key under a new `kid`.
+  - **R2 (medium):** the nonce bound was global, so one listed author or one stolen key could fill it
+    and lock every other author out for up to 360 s. There is now a per-sender bound,
+    `maxNoncesPerSender` (default 1,000), refused as `signature/nonce-sender-full` and checked before
+    the global one (`provenance-nonce-sender-full`).
+    - The arithmetic: 1,000 nonces held 300 s (+60 s skew) sustain about 2.8 accepted messages a
+      second from one author, and it takes ten senders at their bound to fill the global 10,000.
+    - The memory per nonce is unchanged (about 520 B).
+    - Expired nonces are now forgotten only once one can have expired, so a sender held at its bound
+      cannot make every message walk the whole memory, which was 1.7 ms at 10,000.
+  - **R3 (nit):** `numberForm`'s string skip is bounded by the text's length. This is not a check, so
+    it has no row.
+- **The rulings on the three limits** (RULES.md *Known limits*):
+  1. **Restart replay** is deferred to the ingress WO, which must choose nonce persistence or
+     start-time refusal before any route reaches the verifier. Nothing routes to it today.
+  2. **No channel binding:** the wire cannot change (N3). The mitigation is a distinct author list or
+     key per channel, and channel binding goes in a future `v2` CONTEXT.
+  3. **The forward clock jump stands as recorded:** the reading advances only on accept, and `now`
+     is the host clock.
 
 ## -2011's findings, promoted
 
@@ -59,12 +79,12 @@ line-by-line review and the external red team (the Adversary) before merge.
   (`minimal`, `m5-nbsp`, `m5-composed`, `m5-decomposed`), `canonicalBytes` equals `signed_bytes_b64`
   and `signMessage`'s whole wire equals `wire_b64`, byte for byte, through the fixture signer, and
   the verifier accepts the oracle's wire. The fixture public key equals §1.1's and the oracle's.
-- **53 tests** in `test/provenance/provenance.test.ts`, every refusal asserted by gate and check.
+- **55 tests** in `test/provenance/provenance.test.ts`, every refusal asserted by gate and check.
 - **The signer contract** (PV-2; RULES.md *The signer contract*): `kid` and `sign(bytes)`. It returns
   the raw 64-byte pure-Ed25519 signature over exactly `canonical_bytes`, and rejects on failure. The
   module never asks for, reads or holds key material.
 
-## Deletion rows: 42, every one RED by assertion
+## Deletion rows: 44, every one RED by assertion
 
 Every new row maps to §8 *Message provenance, three gates*. Each stub removes exactly its check, while
 keeping the copy buildable. Four first stubs deleted a type guard along with the check, so the copy no
@@ -72,48 +92,50 @@ longer built and the runner reported MISS; they were rewritten to remove only th
 detector passes, `--self-test` passes, and the ids are in `rows.lock`.
 
 ```
-RED  provenance-size-cap | 1/1 named test(s) red by assertion | 2133 ms
-RED  provenance-strict-utf8 | 1/1 named test(s) red by assertion | 2144 ms
-RED  provenance-strict-parse | 1/1 named test(s) red by assertion | 2110 ms
-RED  provenance-negative-zero | 1/1 named test(s) red by assertion | 2135 ms
-RED  provenance-non-shortest-number | 1/1 named test(s) red by assertion | 2085 ms
-RED  provenance-unknown-field-outer | 1/1 named test(s) red by assertion | 2088 ms
-RED  provenance-unknown-field-envelope | 1/1 named test(s) red by assertion | 2166 ms
-RED  provenance-version | 1/1 named test(s) red by assertion | 2160 ms
-RED  provenance-origin-class | 1/1 named test(s) red by assertion | 2131 ms
-RED  provenance-issued-at | 1/1 named test(s) red by assertion | 2092 ms
-RED  provenance-integer-range | 1/1 named test(s) red by assertion | 2073 ms
-RED  provenance-nonce-pattern | 1/1 named test(s) red by assertion | 2108 ms
-RED  provenance-alert-unknown-field | 1/1 named test(s) red by assertion | 2148 ms
-RED  provenance-signature-canonical | 1/1 named test(s) red by assertion | 2081 ms
-RED  provenance-key-window | 1/1 named test(s) red by assertion | 2105 ms
-RED  provenance-bad-signature | 1/1 named test(s) red by assertion | 2149 ms
-RED  provenance-stale | 1/1 named test(s) red by assertion | 2092 ms
-RED  provenance-future | 1/1 named test(s) red by assertion | 2129 ms
-RED  provenance-replay | 1/1 named test(s) red by assertion | 2152 ms
-RED  provenance-nonce-cache-full | 1/1 named test(s) red by assertion | 2063 ms
-RED  provenance-clock-high-water | 1/1 named test(s) red by assertion | 2121 ms
-RED  provenance-clock-on-accept | 1/1 named test(s) red by assertion | 2149 ms
-RED  provenance-nonce-per-sender | 1/1 named test(s) red by assertion | 2103 ms
-RED  provenance-remember-on-accept | 1/1 named test(s) red by assertion | 2088 ms
-RED  provenance-author-listed | 1/1 named test(s) red by assertion | 2132 ms
-RED  provenance-author-owns-key | 1/1 named test(s) red by assertion | 2099 ms
-RED  provenance-effect-known | 1/1 named test(s) red by assertion | 2194 ms
-RED  provenance-effect-floor | 1/1 named test(s) red by assertion | 2155 ms
-RED  provenance-audit-refused | 1/1 named test(s) red by assertion | 2079 ms
-RED  provenance-audit-accepted | 1/1 named test(s) red by assertion | 2124 ms
-RED  provenance-allowlist-key-object | 1/1 named test(s) red by assertion | 2148 ms
-RED  provenance-allowlist-public-pem | 1/1 named test(s) red by assertion | 2126 ms
-RED  provenance-channel-authors-list | 1/1 named test(s) red by assertion | 2113 ms
-RED  provenance-allowlist-duplicate-kid | 1/1 named test(s) red by assertion | 2126 ms
-RED  provenance-allowlist-inverted-window | 1/1 named test(s) red by assertion | 2076 ms
-RED  provenance-allowlist-ed25519 | 1/1 named test(s) red by assertion | 2080 ms
-RED  provenance-allowlist-kid-pattern | 1/1 named test(s) red by assertion | 2174 ms
-RED  provenance-allowlist-sender-pattern | 1/1 named test(s) red by assertion | 2078 ms
-RED  provenance-allowlist-window-integers | 1/1 named test(s) red by assertion | 2072 ms
-RED  provenance-channel-floor | 1/1 named test(s) red by assertion | 2130 ms
-RED  provenance-signer-64-bytes | 1/1 named test(s) red by assertion | 2097 ms
-RED  provenance-serialization-surrogate | 1/1 named test(s) red by assertion | 2135 ms
+RED  provenance-size-cap | 1/1 named test(s) red by assertion | 2112 ms
+RED  provenance-strict-utf8 | 1/1 named test(s) red by assertion | 2176 ms
+RED  provenance-strict-parse | 1/1 named test(s) red by assertion | 2138 ms
+RED  provenance-negative-zero | 1/1 named test(s) red by assertion | 2209 ms
+RED  provenance-non-shortest-number | 1/1 named test(s) red by assertion | 2100 ms
+RED  provenance-unknown-field-outer | 1/1 named test(s) red by assertion | 2166 ms
+RED  provenance-unknown-field-envelope | 1/1 named test(s) red by assertion | 2153 ms
+RED  provenance-version | 1/1 named test(s) red by assertion | 2107 ms
+RED  provenance-origin-class | 1/1 named test(s) red by assertion | 2093 ms
+RED  provenance-issued-at | 1/1 named test(s) red by assertion | 2139 ms
+RED  provenance-integer-range | 1/1 named test(s) red by assertion | 2177 ms
+RED  provenance-nonce-pattern | 1/1 named test(s) red by assertion | 2107 ms
+RED  provenance-alert-unknown-field | 1/1 named test(s) red by assertion | 2140 ms
+RED  provenance-signature-canonical | 1/1 named test(s) red by assertion | 2118 ms
+RED  provenance-key-window | 1/1 named test(s) red by assertion | 2137 ms
+RED  provenance-bad-signature | 1/1 named test(s) red by assertion | 2098 ms
+RED  provenance-stale | 1/1 named test(s) red by assertion | 2165 ms
+RED  provenance-future | 1/1 named test(s) red by assertion | 2132 ms
+RED  provenance-replay | 1/1 named test(s) red by assertion | 2121 ms
+RED  provenance-nonce-sender-full | 1/1 named test(s) red by assertion | 2155 ms
+RED  provenance-nonce-cache-full | 1/1 named test(s) red by assertion | 2113 ms
+RED  provenance-clock-high-water | 1/1 named test(s) red by assertion | 2142 ms
+RED  provenance-clock-on-accept | 1/1 named test(s) red by assertion | 2134 ms
+RED  provenance-nonce-per-sender | 1/1 named test(s) red by assertion | 2182 ms
+RED  provenance-remember-on-accept | 1/1 named test(s) red by assertion | 2135 ms
+RED  provenance-author-listed | 1/1 named test(s) red by assertion | 2154 ms
+RED  provenance-author-owns-key | 1/1 named test(s) red by assertion | 2149 ms
+RED  provenance-effect-known | 1/1 named test(s) red by assertion | 2132 ms
+RED  provenance-effect-floor | 1/1 named test(s) red by assertion | 2132 ms
+RED  provenance-audit-refused | 1/1 named test(s) red by assertion | 2130 ms
+RED  provenance-audit-accepted | 1/1 named test(s) red by assertion | 2118 ms
+RED  provenance-allowlist-key-object | 1/1 named test(s) red by assertion | 2086 ms
+RED  provenance-allowlist-public-pem | 1/1 named test(s) red by assertion | 2143 ms
+RED  provenance-channel-authors-list | 1/1 named test(s) red by assertion | 2159 ms
+RED  provenance-allowlist-key-one-sender | 1/1 named test(s) red by assertion | 2169 ms
+RED  provenance-allowlist-duplicate-kid | 1/1 named test(s) red by assertion | 2265 ms
+RED  provenance-allowlist-inverted-window | 1/1 named test(s) red by assertion | 2118 ms
+RED  provenance-allowlist-ed25519 | 1/1 named test(s) red by assertion | 2175 ms
+RED  provenance-allowlist-kid-pattern | 1/1 named test(s) red by assertion | 2126 ms
+RED  provenance-allowlist-sender-pattern | 1/1 named test(s) red by assertion | 2112 ms
+RED  provenance-allowlist-window-integers | 1/1 named test(s) red by assertion | 2190 ms
+RED  provenance-channel-floor | 1/1 named test(s) red by assertion | 2098 ms
+RED  provenance-signer-64-bytes | 1/1 named test(s) red by assertion | 2137 ms
+RED  provenance-serialization-surrogate | 1/1 named test(s) red by assertion | 2180 ms
 ```
 
 **15 reasoned exemptions** (`exempt.json`), each saying why no honest single-check stub exists:
@@ -176,15 +198,15 @@ A fresh subagent (Opus, for judgement on a security path) was given the src diff
 
 ## Gates
 
-- The provenance suite: 53 of 53. `tsc` and `npm run lint` are clean. The coverage detector passes,
+- The provenance suite: 55 of 55. `tsc` and `npm run lint` are clean. The coverage detector passes,
   `control-deletion --self-test` passes, and every row above is RED by assertion.
 - Leak gate: `--self-test`, `--tree` and `--history` exit 0 before each push. The fixture key is the
   `-0102` fake seed, written as a byte pattern. Every `sender_id` and `kid` is `*.example` or `test-*`.
 - Protected surfaces against `bd99b50`: `docs/`, `scripts/` and `.github/` diff to empty, and no
   existing stub changed. In `packages/*/src`, only `provenance/` and the one `index.ts` export line
   changed. `json.ts` is used, not changed.
-- CI: green on `15b4b59` (push run 46142395997, pull_request run 46142399442), with control-deletion
-  shards taking 101–214 s, under five minutes.
+- CI: green on `15b4b59` before review (push 46142395997, pull_request 46142399442; shards 101–214 s);
+  after R1–R3, recorded in the report.
 - Reduction pass (diff): the spike's `NonceStore`, `parseJsonBytes`, `wellFormedDeep` and the
   B/C-only helpers were not carried over. The verifier keeps one key-shape helper (`keyProblem`), which
   both levels and the payload use. Nothing left to remove: −0 net · 0 duplicates removed · 0 dead
