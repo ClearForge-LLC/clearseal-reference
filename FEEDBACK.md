@@ -49,6 +49,16 @@ line-by-line review and the external red team (the Adversary) before merge.
     - The memory per nonce is unchanged (about 520 B).
     - Expired nonces are now forgotten only once one can have expired, so a sender held at its bound
       cannot make every message walk the whole memory, which was 1.7 ms at 10,000.
+  - **R4 (second review, of `0070eba`):** R2's per-sender count drifted. When a sender reused a nonce
+    after its window had passed but before any prune, `remember` overwrote the held entry and still
+    added one to the sender's count. The prune later took back only one, so the drift was permanent,
+    and an author using counter or wrapping nonces was eventually refused as `nonce-sender-full` with
+    one live entry. It failed closed, but it was wrong. Now `remember` counts only a key it did not
+    already hold, and `soonest` stays at or below every held `until`.
+    - The architect's repro is a test: with `maxNoncesPerSender` 2, nonce A is accepted at T, A again
+      at T+400, and a fresh B at T+401. All three must be accepted. The test fails on `0070eba`'s code.
+    - `provenance-nonce-sender-full` and the other nonce rows stay RED after the fix:
+      `RED  provenance-nonce-sender-full | … | stub applied; 1/1 named test(s) red by assertion | 2116 ms`.
   - **R3 (nit):** `numberForm`'s string skip is bounded by the text's length. This is not a check, so
     it has no row.
 - **The rulings on the three limits** (RULES.md *Known limits*):
@@ -79,7 +89,7 @@ line-by-line review and the external red team (the Adversary) before merge.
   (`minimal`, `m5-nbsp`, `m5-composed`, `m5-decomposed`), `canonicalBytes` equals `signed_bytes_b64`
   and `signMessage`'s whole wire equals `wire_b64`, byte for byte, through the fixture signer, and
   the verifier accepts the oracle's wire. The fixture public key equals §1.1's and the oracle's.
-- **55 tests** in `test/provenance/provenance.test.ts`, every refusal asserted by gate and check.
+- **56 tests** in `test/provenance/provenance.test.ts`, every refusal asserted by gate and check.
 - **The signer contract** (PV-2; RULES.md *The signer contract*): `kid` and `sign(bytes)`. It returns
   the raw 64-byte pure-Ed25519 signature over exactly `canonical_bytes`, and rejects on failure. The
   module never asks for, reads or holds key material.
@@ -198,7 +208,7 @@ A fresh subagent (Opus, for judgement on a security path) was given the src diff
 
 ## Gates
 
-- The provenance suite: 55 of 55. `tsc` and `npm run lint` are clean. The coverage detector passes,
+- The provenance suite: 56 of 56. `tsc` and `npm run lint` are clean. The coverage detector passes,
   `control-deletion --self-test` passes, and every row above is RED by assertion.
 - Leak gate: `--self-test`, `--tree` and `--history` exit 0 before each push. The fixture key is the
   `-0102` fake seed, written as a byte pattern. Every `sender_id` and `kid` is `*.example` or `test-*`.
