@@ -95,7 +95,7 @@ export function windowableTools(policy: Readonly<WindowPolicy>, admitted: readon
   for (const tool of policy.tools) {
     const tag = byName.get(tool);
     if (tag === undefined) throw new WindowPolicyError(`the window policy lists ${JSON.stringify(tool)}, which the pin gate did not admit`);
-    if (!windowEligible(tag)) throw new WindowPolicyError(`the window policy lists ${JSON.stringify(tool)}, which is above the ceiling: only an elevated tool with no Rule-of-Two obligation, and never arbitrary_exec, may be windowed (ceiling/RULES.md WIN-1…WIN-3)`);
+    if (!windowEligible(tag)) throw new WindowPolicyError(`the window policy lists ${JSON.stringify(tool)}, which no window may cover: only an elevated tool with no Rule-of-Two obligation, and never arbitrary_exec, may be windowed (ceiling/RULES.md WIN-1…WIN-3)`);
   }
   return new Set(policy.tools);
 }

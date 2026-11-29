@@ -102,7 +102,7 @@ void describe("CSR-WO-2003 the window book", () => {
   void it("WIN-19 (the honour layer alone): the principal is compared byte for byte", () => {
     const { b } = book();
     open(b);
-    for (const other of ["agent-b", "Agent-A", "AGENT-A", "agent-a​", " agent-a", "agent-a ", "ａｇｅｎｔ-ａ"]) assert.equal(b.honour(call({ principal: other })), undefined, JSON.stringify(other));
+    for (const other of ["agent-b", "Agent-A", "AGENT-A", "agent-a\u200B", " agent-a", "agent-a ", "ａｇｅｎｔ-ａ"]) assert.equal(b.honour(call({ principal: other })), undefined, JSON.stringify(other));
     assert.ok(b.honour(call()) !== undefined);
   });
 

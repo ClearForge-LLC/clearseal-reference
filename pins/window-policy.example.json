@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "max_seconds": 3600,
+  "idle_seconds": 900,
+  "principals": ["example-agent-sub-NOT-REAL"],
+  "tools": ["example_deploy_release", "example_rotate_cache"]
+}

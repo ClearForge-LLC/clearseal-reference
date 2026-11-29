@@ -34,10 +34,23 @@ for (const [net, prefix] of [
 ] as const)
   BLOCKED.addSubnet(net, prefix, "ipv6");
 
-/** The IPv4 address an IPv6 address embeds (mapped, or the NAT64 well-known prefix), if it does. */
+/**
+ * The IPv4 address an IPv6 address embeds (IPv4-mapped, IPv4-compatible, or the NAT64 well-known prefix),
+ * in any spelling: the address is canonicalized by the URL parser first, so `::ffff:a9fe:a9fe` and
+ * `::ffff:169.254.169.254` are one address.
+ */
 function embeddedIpv4(address: string): string | undefined {
-  const m = /^(?:::ffff:|64:ff9b::)(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
-  return m?.[1];
+  let canonical: string;
+  try {
+    canonical = new URL(`http://[${address}]/`).hostname.slice(1, -1).toLowerCase();
+  } catch {
+    return undefined;
+  }
+  const m = /^(?:::ffff:|::|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canonical);
+  if (m === null) return undefined;
+  const hi = parseInt(m[1] ?? "0", 16);
+  const lo = parseInt(m[2] ?? "0", 16);
+  return `${String(hi >> 8)}.${String(hi & 255)}.${String(lo >> 8)}.${String(lo & 255)}`;
 }
 
 /** Why an address may not receive a notification by default, or undefined when it may. */

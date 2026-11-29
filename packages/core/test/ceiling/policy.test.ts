@@ -2,6 +2,7 @@
 // against the manifest's names and the gate's admission. Every refusal names what it refuses.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, describe, it } from "node:test";
 
 import { checkPolicyPinned, parseWindowPolicy, WindowPolicyError, windowableTools } from "../../src/ceiling/policy.ts";
@@ -80,7 +81,13 @@ void describe("CSR-WO-2003 the window policy", () => {
     refused(with_({ tools: ["deploy", "deploy"] }), /lists "deploy" twice/, "duplicate tool");
     refused(with_({ principals: ["agent-a", "agent-a"] }), /twice \(compared as identities\)/, "duplicate principal");
     refused(with_({ principals: ["agent-a", "AGENT-A"] }), /twice \(compared as identities\)/, "a case alias");
-    refused(with_({ principals: ["agent-a", "agent-a​"] }), /twice \(compared as identities\)/, "a zero-width alias");
+    refused(with_({ principals: ["agent-a", "agent-a\u200B"] }), /twice \(compared as identities\)/, "a zero-width alias");
+  });
+
+  void it("the shipped example policy (pins/window-policy.example.json) parses, with fake-looking principals", () => {
+    const p = parseWindowPolicy(readFileSync(new URL("../../../../pins/window-policy.example.json", import.meta.url), "utf8"));
+    assert.deepEqual([p.maxSeconds, p.idleSeconds], [3600, 900]);
+    for (const principal of p.principals) assert.match(principal, /NOT-REAL/);
   });
 
   const tools = windowTools([]);
@@ -93,7 +100,7 @@ void describe("CSR-WO-2003 the window policy", () => {
 
   void it("WIN-8: a listed tool above the ceiling refuses, naming it; so does one the gate did not admit", () => {
     const admitted = gate.admit(tools).admitted;
-    for (const name of ["publish", "contained", "read"]) assert.throws(() => windowableTools(parseWindowPolicy(with_({ tools: [name] })), admitted), new RegExp(`lists "${name}", which is above the ceiling`), name);
+    for (const name of ["publish", "contained", "read"]) assert.throws(() => windowableTools(parseWindowPolicy(with_({ tools: [name] })), admitted), new RegExp(`lists "${name}", which no window may cover`), name);
     assert.throws(() => windowableTools(parseWindowPolicy(with_({ tools: ["deploy"] })), admitted.filter((t) => t.name !== "deploy")), /lists "deploy", which the pin gate did not admit/);
     assert.deepEqual([...windowableTools(parseWindowPolicy(with_({ tools: ["deploy", "restart"] })), admitted)], ["deploy", "restart"]);
   });
