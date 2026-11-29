@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..47262cf 100644
+index 8ce7fd4..671bcca 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -187,7 +187,7 @@ export class WindowBook {
+@@ -180,7 +180,7 @@ export class WindowBook {
      if (new Set(list).size !== list.length) return this.#refuse("duplicate-tool");
      // WIN-10, WIN-15: every tool windowable, or the whole proposal is refused; nothing is dropped.
      if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable");

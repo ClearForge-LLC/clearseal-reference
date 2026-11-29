@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
-index 41225fd..c2d4686 100644
+index 84aa17a..66429f1 100644
 --- a/packages/core/src/ceiling/policy.ts
 +++ b/packages/core/src/ceiling/policy.ts
-@@ -37,7 +37,7 @@ const MAX_TOOL_NAME = 128;
+@@ -36,7 +36,7 @@ const MAX_TOOL_NAME = 128;
  
  function names(o: Record<string, unknown>, key: "principals" | "tools"): string[] {
    const list = o[key];

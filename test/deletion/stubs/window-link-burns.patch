@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..2e102df 100644
+index 8ce7fd4..766bb2b 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -226,7 +226,6 @@ export class WindowBook {
+@@ -219,7 +219,6 @@ export class WindowBook {
      const id = this.#byLink.get(linkToken);
      const e = id === undefined ? undefined : this.#entries.get(id);
      if (e === undefined) return { kind: "refused", reason: "unknown" };

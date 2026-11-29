@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..3dcb8fa 100644
+index 8ce7fd4..fbe03eb 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -180,7 +180,6 @@ export class WindowBook {
-     if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed");
+@@ -173,7 +173,6 @@ export class WindowBook {
+     if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_ENTRIES) return this.#refuse("malformed");
      if (principal.includes("*")) return this.#refuse("wildcard");
      // WIN-15, WIN-19: byte-exact. An alias of a listed principal is not listed.
 -    if (!this.#o.policy.principals.some((p) => same(p, principal))) return this.#refuse("principal-not-listed");

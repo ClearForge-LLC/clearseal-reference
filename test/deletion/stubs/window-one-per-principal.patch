@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..681d630 100644
+index 8ce7fd4..c6cf866 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -194,7 +194,6 @@ export class WindowBook {
+@@ -187,7 +187,6 @@ export class WindowBook {
      let pending = 0;
      for (const e of this.#entries.values()) {
        if (e.state === "pending") pending++;

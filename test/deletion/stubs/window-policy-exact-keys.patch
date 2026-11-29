@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
-index 41225fd..abc0b69 100644
+index 84aa17a..e17c0cc 100644
 --- a/packages/core/src/ceiling/policy.ts
 +++ b/packages/core/src/ceiling/policy.ts
-@@ -70,7 +70,7 @@ export function parseWindowPolicy(text: string): Readonly<WindowPolicy> {
+@@ -69,7 +69,7 @@ export function parseWindowPolicy(text: string): Readonly<WindowPolicy> {
    if (typeof v !== "object" || v === null || Array.isArray(v)) throw new WindowPolicyError("the window policy must be a JSON object");
    const o = v as Record<string, unknown>;
    const unknown = Object.keys(o).filter((k) => !KEYS.includes(k));

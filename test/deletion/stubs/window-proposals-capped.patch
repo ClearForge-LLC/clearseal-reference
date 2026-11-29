@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..ba778e5 100644
+index 8ce7fd4..32ec4e1 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -196,7 +196,6 @@ export class WindowBook {
+@@ -189,7 +189,6 @@ export class WindowBook {
        if (e.state === "pending") pending++;
        if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open");
      }

@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..5784376 100644
+index 8ce7fd4..90dc5f6 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -184,7 +184,6 @@ export class WindowBook {
+@@ -177,7 +177,6 @@ export class WindowBook {
      if (tools.length === 0 || tools.some((t) => typeof t !== "string")) return this.#refuse("malformed");
      const list = tools as string[];
      if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard");

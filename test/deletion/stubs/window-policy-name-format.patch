@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
-index 41225fd..ee41adb 100644
+index 84aa17a..2ba2e12 100644
 --- a/packages/core/src/ceiling/policy.ts
 +++ b/packages/core/src/ceiling/policy.ts
-@@ -42,7 +42,7 @@ function names(o: Record<string, unknown>, key: "principals" | "tools"): string[
+@@ -41,7 +41,7 @@ function names(o: Record<string, unknown>, key: "principals" | "tools"): string[
    const seen = new Set<string>();
    for (const name of list as unknown[]) {
      if (typeof name !== "string") throw new WindowPolicyError(`the window policy's ${key} must list strings`);

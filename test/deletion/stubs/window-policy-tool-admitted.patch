@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
-index 41225fd..1f235be 100644
+index 84aa17a..70204c8 100644
 --- a/packages/core/src/ceiling/policy.ts
 +++ b/packages/core/src/ceiling/policy.ts
-@@ -94,7 +94,7 @@ export function windowableTools(policy: Readonly<WindowPolicy>, admitted: readon
+@@ -93,7 +93,7 @@ export function windowableTools(policy: Readonly<WindowPolicy>, admitted: readon
    const byName = new Map(admitted.map((t) => [t.name, t.capability]));
    for (const tool of policy.tools) {
      const tag = byName.get(tool);

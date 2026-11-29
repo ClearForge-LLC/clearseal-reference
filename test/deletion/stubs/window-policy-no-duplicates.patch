@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
-index 41225fd..05c6dd9 100644
+index 84aa17a..3db220a 100644
 --- a/packages/core/src/ceiling/policy.ts
 +++ b/packages/core/src/ceiling/policy.ts
-@@ -46,7 +46,7 @@ function names(o: Record<string, unknown>, key: "principals" | "tools"): string[
+@@ -45,7 +45,7 @@ function names(o: Record<string, unknown>, key: "principals" | "tools"): string[
      // WIN-7: no wildcard, anywhere in a name: a window names what it covers.
      if (name.includes("*")) throw new WindowPolicyError(`the window policy's ${key} lists ${JSON.stringify(name.slice(0, 64))}: no wildcard; a window names exactly who and what it covers`);
      const id = key === "principals" ? identityOf(name) : name;

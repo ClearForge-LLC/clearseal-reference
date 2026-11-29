@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..65af317 100644
+index 8ce7fd4..28b599b 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -255,7 +255,7 @@ export class WindowBook {
+@@ -248,7 +248,7 @@ export class WindowBook {
        this.#event("window-decision-refused", e, { kind: reason, approver });
        return { kind: "refused", reason };
      };

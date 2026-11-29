@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index ee36dfb..16d5694 100644
+index b500a54..26c605f 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
 @@ -347,7 +347,6 @@ function loadWindowPolicy(file: ManifestFile, gate: PinGate, audit: (event: stri

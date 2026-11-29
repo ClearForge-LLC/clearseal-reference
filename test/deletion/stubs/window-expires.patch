@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..952cc58 100644
+index 8ce7fd4..02bca86 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -138,7 +138,7 @@ export class WindowBook {
+@@ -131,7 +131,7 @@ export class WindowBook {
          const opened = e.openedAt ?? now;
          // Elapsed time against seconds, never seconds * 1000: the core sets no cap, so the product could
          // leave the safe integers (call 2).

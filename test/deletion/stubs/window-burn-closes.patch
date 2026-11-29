@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..4e25cfa 100644
+index 8ce7fd4..d8db11b 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -262,7 +262,6 @@ export class WindowBook {
+@@ -255,7 +255,6 @@ export class WindowBook {
        // longer close its window, so an open window closes with it: it fails closed, never open.
        if (e.wrongCodes >= MAX_WRONG_CODES) {
          this.#event("window-decision-refused", e, { kind: "link-burned", approver });

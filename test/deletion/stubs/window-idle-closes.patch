@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index cc3e64f..fd24e87 100644
+index 8ce7fd4..7ee6235 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -139,7 +139,7 @@ export class WindowBook {
+@@ -132,7 +132,7 @@ export class WindowBook {
          // Elapsed time against seconds, never seconds * 1000: the core sets no cap, so the product could
          // leave the safe integers (call 2).
          if ((now - opened) / 1000 >= e.seconds) this.#close(e, now, "expired");
