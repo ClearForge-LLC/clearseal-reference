@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
-index 6aa61c5..12df821 100644
+index a565712..b0ff484 100644
 --- a/packages/core/src/ceiling/routes.ts
 +++ b/packages/core/src/ceiling/routes.ts
 @@ -99,7 +99,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
