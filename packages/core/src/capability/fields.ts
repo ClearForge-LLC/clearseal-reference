@@ -47,3 +47,10 @@ export const GATE_READ_FIELDS: readonly PinnedField[] = [
   "elevated",
   "containment_domain",
 ];
+
+/**
+ * The fields the capability ceiling reads (CSR-WO-2003; ceiling/RULES.md WIN-4): whether a window may
+ * stand in for a per-call approval is decided from these, and nothing else. They are a subset of
+ * GATE_READ_FIELDS, and `test:subset` asserts both that and the canonical field set.
+ */
+export const CEILING_READ_FIELDS: readonly PinnedField[] = ["capability_class", "untrusted_input_facing", "privacy_sensitive", "elevated"];

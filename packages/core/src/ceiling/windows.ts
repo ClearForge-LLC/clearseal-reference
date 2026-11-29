@@ -1,0 +1,312 @@
+// The window book (CSR-WO-2003 §1.2–§1.4; ceiling/RULES.md WIN-11…WIN-24). Every proposal, window and
+// honoured call lives here, in memory only, on the injected monotonic clock, in bounded tables. It knows
+// nothing of HTTP: the approval listener's window routes (ceiling/routes.ts) and the approval gate
+// (approval/service.ts) both go through it, and it writes every step to the audit through `onEvent`.
+//
+// A window's life: a proposal (opens nothing, notifies the operator with a link and code) → a person
+// approves it through the link and the code → open, for its seconds, until idle, or until the person
+// closes it with the same link and code. A restart forgets every window: nothing here is persisted.
+
+import { createHash } from "node:crypto";
+
+import { type Call, identityOf, MAX_WRONG_CODES, RANDOM_SECRETS, same, type Secret } from "../approval/book.ts";
+import { visible } from "../approval/visible.ts";
+import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
+import type { WindowPolicy } from "./policy.ts";
+
+/** Why a proposal was refused (WIN-13…WIN-16): each answers by name. */
+export type ProposalRefusal = "malformed" | "principal-not-listed" | "wildcard" | "tool-not-windowable" | "duplicate-tool" | "purpose-required" | "duration" | "self-approval" | "too-many" | "window-open";
+
+/** Why a decision on a window's link was refused (WIN-11, WIN-14, WIN-16, WIN-23). */
+export type WindowDecisionRefusal = "unknown" | "wrong-code" | "link-burned" | "link-used" | "link-expired" | "window-open" | "decided" | "not-open";
+
+export type WindowDecision = "approve" | "decline" | "close";
+
+/** Proposals pending at once, in all (WIN-16). */
+export const MAX_PROPOSALS = 3;
+
+/** The longest purpose, in code points (WIN-15): one line a person reads in a notification. */
+export const MAX_PURPOSE = 500;
+
+/** The most tools one proposal may name, as the policy may list. */
+const MAX_PROPOSAL_TOOLS = 1_000;
+
+const LEGIBLE = /[\p{L}\p{N}]/u;
+const PROPOSAL_KEYS: readonly string[] = ["principal", "tools", "purpose", "seconds"];
+
+type State = "pending" | "open" | "declined" | "closed" | "expired";
+
+interface Entry {
+  readonly id: string;
+  readonly principal: string;
+  readonly tools: readonly string[];
+  readonly purpose: string;
+  readonly purposeDigest: string;
+  readonly seconds: number;
+  readonly secret: Secret;
+  readonly createdAt: number;
+  state: State;
+  wrongCodes: number;
+  opener?: string;
+  openedAt?: number;
+  lastHonouredAt?: number;
+  endedAt?: number;
+}
+
+/** A proposal or window as a person reads it on the approval listener. Never the link or the code. */
+export interface WindowView {
+  readonly window: string;
+  readonly state: State;
+  readonly principal: string;
+  readonly tools: readonly string[];
+  readonly purpose: string;
+  readonly seconds: number;
+  readonly idleSeconds: number;
+  readonly policy: string;
+  readonly expiresInSeconds: number;
+}
+
+/** A call a window stood in for: the window and who opened it (WIN-20). */
+export interface Honoured {
+  readonly window: string;
+  readonly opener: string;
+}
+
+export interface WindowBookOptions {
+  readonly policy: Readonly<WindowPolicy>;
+  /** The SHA-256 of the policy's bytes, as its load row has it; on every window row (WIN-6). */
+  readonly policySha256: string;
+  /** Listed AND eligible from the pinned snapshot (WIN-8); fixed at start. */
+  readonly windowable: ReadonlySet<string>;
+  /** How long a proposal waits for a person, as an approval request does. */
+  readonly requestTtlMs: number;
+  /** The principal a confirm-URL decision is recorded as (APPROVAL_HUMAN_APPROVER). */
+  readonly humanApprover: string;
+  /** A monotonic clock in milliseconds. */
+  readonly clock: () => number;
+  readonly onEvent: (event: string, fields: Record<string, string | number>) => void;
+  /** Deterministic secrets for tests; random by default. */
+  readonly secrets?: { id(): string; linkToken(): string; code(): string };
+}
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+export class WindowBook {
+  readonly #o: WindowBookOptions;
+  readonly #secrets: NonNullable<WindowBookOptions["secrets"]>;
+  readonly #entries = new Map<string, Entry>();
+  readonly #byLink = new Map<string, string>();
+
+  constructor(options: WindowBookOptions) {
+    this.#o = options;
+    this.#secrets = options.secrets ?? { ...RANDOM_SECRETS, id: () => `w${RANDOM_SECRETS.id()}` };
+    Object.freeze(this);
+  }
+
+  /** The policy's SHA-256 (WIN-6). */
+  get policySha256(): string {
+    return this.#o.policySha256;
+  }
+
+  /** Records held now: proposals, windows and recently ended ones (for tests and health). */
+  get size(): number {
+    return this.#entries.size;
+  }
+
+  /** Windows open now. */
+  get openCount(): number {
+    this.#sweep(this.#o.clock());
+    let n = 0;
+    for (const e of this.#entries.values()) if (e.state === "open") n++;
+    return n;
+  }
+
+  #event(event: string, e: Entry, fields: Record<string, string | number> = {}): void {
+    this.#o.onEvent(event, { principal: e.principal, window: e.id, tools: e.tools.join(","), purpose: e.purposeDigest, policy: this.#o.policySha256, ...fields });
+  }
+
+  /** WIN-21, WIN-22: windows and proposals end on time; a record goes once its link cannot matter. */
+  #sweep(now: number): void {
+    for (const [id, e] of this.#entries) {
+      if (e.state === "pending" && now - e.createdAt >= this.#o.requestTtlMs) {
+        e.state = "expired";
+        e.endedAt = now;
+        this.#event("window-expired", e, { phase: "proposal" });
+      } else if (e.state === "open") {
+        const opened = e.openedAt ?? now;
+        // Elapsed time against seconds, never seconds * 1000: the core sets no cap, so the product could
+        // leave the safe integers (call 2).
+        if ((now - opened) / 1000 >= e.seconds) this.#close(e, now, "expired");
+        else if ((now - (e.lastHonouredAt ?? opened)) / 1000 >= this.#o.policy.idleSeconds) this.#close(e, now, "idle");
+      }
+      if (e.endedAt !== undefined && now - e.endedAt >= this.#o.requestTtlMs) {
+        this.#entries.delete(id);
+        this.#byLink.delete(e.secret.linkToken);
+      }
+    }
+  }
+
+  #close(e: Entry, now: number, reason: "expired" | "idle" | "operator"): void {
+    e.state = "closed";
+    e.endedAt = now;
+    this.#event("window-closed", e, { reason, ...(e.opener === undefined ? {} : { opener: e.opener }) });
+  }
+
+  #refuse(reason: ProposalRefusal, principal: string): { kind: "refused"; reason: ProposalRefusal } {
+    this.#o.onEvent("window-refused", { principal, kind: reason, policy: this.#o.policySha256 });
+    return { kind: "refused", reason };
+  }
+
+  /**
+   * A proposal from the approval listener (WIN-11, WIN-14…WIN-16): checked whole, refused whole. It opens
+   * nothing: a new one comes back with its secret, for the notifier, and its view.
+   */
+  propose(body: Buffer | undefined): { kind: "proposed"; id: string; secret: Secret; view: WindowView } | { kind: "refused"; reason: ProposalRefusal } {
+    const now = this.#o.clock();
+    this.#sweep(now);
+    let v: unknown;
+    try {
+      v = body === undefined ? undefined : parseJsonStrict(body.toString("utf8"), 3);
+    } catch (err) {
+      if (!(err instanceof JsonParseError)) throw err;
+      v = undefined;
+    }
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return this.#refuse("malformed", "unauthenticated");
+    const o = v as Record<string, unknown>;
+    const { principal, tools, purpose, seconds } = o;
+    if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed", "unauthenticated");
+    // From here the row names the principal the proposal asks for, as it was sent (bounded and escaped).
+    const named = visible(principal.slice(0, 256));
+    if (principal.includes("*")) return this.#refuse("wildcard", named);
+    // WIN-15, WIN-19: byte-exact. An alias of a listed principal is not listed.
+    if (!this.#o.policy.principals.some((p) => same(p, principal))) return this.#refuse("principal-not-listed", named);
+    if (tools.length === 0 || tools.some((t) => typeof t !== "string")) return this.#refuse("malformed", named);
+    const list = tools as string[];
+    if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard", named);
+    if (new Set(list).size !== list.length) return this.#refuse("duplicate-tool", named);
+    // WIN-10, WIN-15: every tool windowable, or the whole proposal is refused; nothing is dropped.
+    if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable", named);
+    if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required", named);
+    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration", named);
+    // WIN-14: the person who will open it is never the principal it opens for.
+    if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval", named);
+    let pending = 0;
+    for (const e of this.#entries.values()) {
+      if (e.state === "pending") pending++;
+      if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open", named);
+    }
+    if (pending >= MAX_PROPOSALS) return this.#refuse("too-many", named);
+    const e: Entry = { id: this.#secrets.id(), principal, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
+    // WIN-17: frozen when made, so what a person confirms is what was proposed.
+    this.#entries.set(e.id, e);
+    this.#byLink.set(e.secret.linkToken, e.id);
+    this.#event("window-requested", e, { seconds });
+    return { kind: "proposed", id: e.id, secret: e.secret, view: this.#view(e, now) };
+  }
+
+  #view(e: Entry, now: number): WindowView {
+    // WIN-17: what a person reads shows every invisible or control code point (APR-18).
+    const left = e.state === "pending" ? this.#o.requestTtlMs / 1000 - (now - e.createdAt) / 1000 : e.state === "open" ? e.seconds - (now - (e.openedAt ?? now)) / 1000 : 0;
+    return Object.freeze({ window: e.id, state: e.state, principal: visible(e.principal), tools: Object.freeze(e.tools.map(visible)), purpose: visible(e.purpose), seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds, policy: this.#o.policySha256, expiresInSeconds: Math.max(0, Math.ceil(left)) });
+  }
+
+  /** Whether a link token was issued for a window and is still held: a table lookup (APR-26's shape). */
+  hasLink(linkToken: string): boolean {
+    return this.#byLink.has(linkToken);
+  }
+
+  /** Whether an id names a proposal or window: a delegated decision on one is refused by name (WIN-13). */
+  isWindow(id: string): boolean {
+    return this.#entries.has(id);
+  }
+
+  #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: WindowDecisionRefusal } {
+    this.#sweep(this.#o.clock());
+    const id = this.#byLink.get(linkToken);
+    const e = id === undefined ? undefined : this.#entries.get(id);
+    if (e === undefined) return { kind: "refused", reason: "unknown" };
+    if (e.wrongCodes >= MAX_WRONG_CODES) return { kind: "refused", reason: "link-burned" };
+    if (e.state === "expired") return { kind: "refused", reason: "link-expired" };
+    if (e.state !== "pending" && e.state !== "open") return { kind: "refused", reason: "link-used" };
+    return e;
+  }
+
+  /** The proposal or window behind a link, for a person to read (reading decides nothing). */
+  describeLink(linkToken: string): WindowView | { kind: "refused"; reason: WindowDecisionRefusal } {
+    const e = this.#linkEntry(linkToken);
+    return "kind" in e ? e : this.#view(e, this.#o.clock());
+  }
+
+  /**
+   * A person's decision through the link and its code (WIN-11, WIN-14, WIN-23): `approve` or `decline` a
+   * proposal; `close` an open window. The link stays live while the window is open, for closing only.
+   */
+  decideByLink(linkToken: string, code: string, decision: WindowDecision): { kind: "decided"; state: State } | { kind: "refused"; reason: WindowDecisionRefusal } {
+    const e = this.#linkEntry(linkToken);
+    const approver = this.#o.humanApprover;
+    if ("kind" in e) {
+      const id = this.#byLink.get(linkToken);
+      const known = id === undefined ? undefined : this.#entries.get(id);
+      if (known !== undefined) this.#event("window-decision-refused", known, { kind: e.reason, approver });
+      return e;
+    }
+    const refuse = (reason: WindowDecisionRefusal): { kind: "refused"; reason: WindowDecisionRefusal } => {
+      this.#event("window-decision-refused", e, { kind: reason, approver });
+      return { kind: "refused", reason };
+    };
+    if (!same(code.toUpperCase(), e.secret.code)) {
+      e.wrongCodes++;
+      refuse("wrong-code");
+      // APR-27's shape: the last wrong code burns the link, as its own terminal row.
+      if (e.wrongCodes >= MAX_WRONG_CODES) this.#event("window-decision-refused", e, { kind: "link-burned", approver });
+      return { kind: "refused", reason: "wrong-code" };
+    }
+    const now = this.#o.clock();
+    if (decision === "close") {
+      if (e.state !== "open") return refuse("not-open");
+      this.#close(e, now, "operator");
+      return { kind: "decided", state: e.state };
+    }
+    if (e.state !== "pending") return refuse("decided");
+    if (decision === "decline") {
+      e.state = "declined";
+      e.endedAt = now;
+      this.#event("window-declined", e, { approver });
+      return { kind: "decided", state: e.state };
+    }
+    // WIN-16: one open window per principal, checked again now.
+    for (const other of this.#entries.values()) if (other.state === "open" && same(other.principal, e.principal)) return refuse("window-open");
+    e.state = "open";
+    e.opener = approver;
+    e.openedAt = now;
+    e.lastHonouredAt = now;
+    this.#event("window-opened", e, { opener: approver, seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds });
+    return { kind: "decided", state: e.state };
+  }
+
+  /**
+   * The honour step (WIN-1, WIN-10, WIN-19…WIN-22): the open window this call is inside, or undefined and
+   * the call takes `-2001`'s path. Byte-exact principal; never a human-only call; the tool listed by the
+   * window and windowable from the pinned snapshot; inside its lifetime and its idle timeout, on the
+   * monotonic clock. A call it honours refreshes the idle timeout and is audited before it runs.
+   */
+  honour(call: Call): Honoured | undefined {
+    const now = this.#o.clock();
+    this.#sweep(now);
+    if (call.humanOnly) return undefined;
+    if (!this.#o.windowable.has(call.tool)) return undefined;
+    for (const e of this.#entries.values()) {
+      if (e.state !== "open" || !same(e.principal, call.principal) || !e.tools.includes(call.tool)) continue;
+      e.lastHonouredAt = now;
+      const opener = e.opener ?? "";
+      this.#o.onEvent("approval-window-ran", { principal: call.principal, tool: call.tool, args: call.auditDigest, window: e.id, opener, purpose: e.purposeDigest, policy: this.#o.policySha256 });
+      return Object.freeze({ window: e.id, opener });
+    }
+    return undefined;
+  }
+}
+
+// A patched prototype could turn every honour into a yes.
+Object.freeze(WindowBook.prototype);

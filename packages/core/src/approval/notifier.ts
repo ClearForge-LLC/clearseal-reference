@@ -6,6 +6,8 @@ import { visible } from "./visible.ts";
 /** What an approver is told. */
 export interface Notification {
   readonly requestId: string;
+  /** CSR-WO-2003: "window" for a window proposal (its `tool` is the proposal, as one line); absent: a call. */
+  readonly kind?: "window";
   readonly tool: string;
   readonly requester: string;
   /** The one-time link: the approval listener's base URL and the link token. */

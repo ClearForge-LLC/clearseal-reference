@@ -1,0 +1,84 @@
+// The webhook's address guard (CSR-WO-2003 §1.6.1; approval/RULES.md APR-30). A notification carries a
+// one-time link and code, so the webhook must not be pointed, by a mistake or by a name that resolves
+// somewhere unexpected, at a link-local, cloud-metadata, loopback or private address: those reach the
+// node's own network and the instance's credentials service. Refused unless the operator explicitly
+// allows them (APPROVAL_WEBHOOK_ALLOW_PRIVATE=true).
+
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
+
+import { type Notification, type Notifier, NotifyError, WebhookNotifier } from "./notifier.ts";
+
+/** Every range a webhook may not reach by default: not public unicast. */
+const BLOCKED = new BlockList();
+for (const [net, prefix] of [
+  ["0.0.0.0", 8], // "this network"
+  ["10.0.0.0", 8], // private
+  ["100.64.0.0", 10], // shared address space (CGNAT; one cloud's metadata service is here)
+  ["127.0.0.0", 8], // loopback
+  ["169.254.0.0", 16], // link-local: the cloud metadata service (169.254.169.254) among them
+  ["172.16.0.0", 12], // private
+  ["192.0.0.0", 24], // IETF protocol assignments
+  ["192.168.0.0", 16], // private
+  ["198.18.0.0", 15], // benchmarking
+  ["224.0.0.0", 4], // multicast
+  ["240.0.0.0", 4], // reserved, and the broadcast address
+] as const)
+  BLOCKED.addSubnet(net, prefix, "ipv4");
+for (const [net, prefix] of [
+  ["::", 128], // unspecified
+  ["::1", 128], // loopback
+  ["fc00::", 7], // unique local: one cloud's IPv6 metadata service (fd00:ec2::254) among them
+  ["fe80::", 10], // link-local
+  ["ff00::", 8], // multicast
+] as const)
+  BLOCKED.addSubnet(net, prefix, "ipv6");
+
+/** The IPv4 address an IPv6 address embeds (mapped, or the NAT64 well-known prefix), if it does. */
+function embeddedIpv4(address: string): string | undefined {
+  const m = /^(?:::ffff:|64:ff9b::)(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  return m?.[1];
+}
+
+/** Why an address may not receive a notification by default, or undefined when it may. */
+export function blockedAddress(address: string): boolean {
+  const a = address.replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  const v = isIP(a);
+  if (v === 4) return BLOCKED.check(a, "ipv4");
+  if (v === 6) {
+    const four = embeddedIpv4(a);
+    return four !== undefined ? BLOCKED.check(four, "ipv4") : BLOCKED.check(a, "ipv6");
+  }
+  return true;
+}
+
+/** True when the webhook URL's host is an address literal the guard refuses (checked at start). */
+export function webhookHostBlocked(url: string): boolean {
+  const host = new URL(url).hostname;
+  return isIP(host.replace(/^\[|\]$/g, "")) !== 0 && blockedAddress(host);
+}
+
+/**
+ * The webhook notifier behind the guard: each delivery resolves the host and refuses if any address it
+ * resolves to is blocked, before anything is sent.
+ */
+export class GuardedWebhookNotifier implements Notifier {
+  readonly #host: string;
+  readonly #inner: Notifier;
+  readonly #lookup: (host: string) => Promise<readonly string[]>;
+  constructor(url: string, inner: Notifier = new WebhookNotifier(url), resolve: (host: string) => Promise<readonly string[]> = async (h) => (await lookup(h, { all: true })).map((a) => a.address)) {
+    this.#host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    this.#inner = inner;
+    this.#lookup = resolve;
+  }
+  async notify(n: Notification): Promise<void> {
+    let addresses: readonly string[];
+    try {
+      addresses = isIP(this.#host) !== 0 ? [this.#host] : await this.#lookup(this.#host);
+    } catch {
+      throw new NotifyError("unreachable");
+    }
+    if (addresses.length === 0 || addresses.some(blockedAddress)) throw new NotifyError("private-address");
+    return this.#inner.notify(n);
+  }
+}
