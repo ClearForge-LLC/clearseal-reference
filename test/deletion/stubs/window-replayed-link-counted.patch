@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
+index a565712..910e718 100644
+--- a/packages/core/src/ceiling/routes.ts
++++ b/packages/core/src/ceiling/routes.ts
+@@ -121,7 +121,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+   if ("kind" in d) {
+     // As the approval routes do (APR-26): with the address budget empty, a spent link is counted, never a
+     // row each, and answered 429.
+-    if (!c.budget.ok) {
++    if (!c.budget.ok && token.length < 0) {
+       service.noteUnauthenticated();
+       c.limited(c.budget.retryAfterS);
+       return true;

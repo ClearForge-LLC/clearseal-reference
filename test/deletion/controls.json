@@ -6062,6 +6062,21 @@
       "mustFail": [
         "APR-30: link-local, metadata, loopback, private and reserved addresses are refused, in every spelling; a public one is not"
       ]
+    },
+    {
+      "id": "window-replayed-link-counted",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-11 (APR-26's shape): with the address budget empty, a spent window link is counted into the burst row and answered 429, never a row each",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-replayed-link-counted.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-11 (APR-26's shape): a spent window link hammered from one address writes rows only until its budget is empty"
+      ]
     }
   ]
 }

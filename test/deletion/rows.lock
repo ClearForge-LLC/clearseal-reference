@@ -380,3 +380,4 @@ window-close-not-rate-held
 window-replayed-link-row
 window-bearer-counted
 webhook-guard-nat64-local
+window-replayed-link-counted
