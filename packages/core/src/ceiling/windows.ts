@@ -148,14 +148,15 @@ export class WindowBook {
     }
   }
 
-  #close(e: Entry, now: number, reason: "expired" | "idle" | "operator"): void {
+  #close(e: Entry, now: number, reason: "expired" | "idle" | "operator" | "link-burned"): void {
     e.state = "closed";
     e.endedAt = now;
     this.#event("window-closed", e, { reason, ...(e.opener === undefined ? {} : { opener: e.opener }) });
   }
 
-  #refuse(reason: ProposalRefusal, principal: string): { kind: "refused"; reason: ProposalRefusal } {
-    this.#o.onEvent("window-refused", { principal, kind: reason, policy: this.#o.policySha256 });
+  /** A refused proposal writes no row of its own: anyone who reaches the approval listener can send one, so
+   *  the listener counts it into APR-22's burst row (approval/service.ts proposeWindow). */
+  #refuse(reason: ProposalRefusal): { kind: "refused"; reason: ProposalRefusal } {
     return { kind: "refused", reason };
   }
 
@@ -173,31 +174,29 @@ export class WindowBook {
       if (!(err instanceof JsonParseError)) throw err;
       v = undefined;
     }
-    if (typeof v !== "object" || v === null || Array.isArray(v)) return this.#refuse("malformed", "unauthenticated");
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return this.#refuse("malformed");
     const o = v as Record<string, unknown>;
     const { principal, tools, purpose, seconds } = o;
-    if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed", "unauthenticated");
-    // From here the row names the principal the proposal asks for, as it was sent (bounded and escaped).
-    const named = visible(principal.slice(0, 256));
-    if (principal.includes("*")) return this.#refuse("wildcard", named);
+    if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed");
+    if (principal.includes("*")) return this.#refuse("wildcard");
     // WIN-15, WIN-19: byte-exact. An alias of a listed principal is not listed.
-    if (!this.#o.policy.principals.some((p) => same(p, principal))) return this.#refuse("principal-not-listed", named);
-    if (tools.length === 0 || tools.some((t) => typeof t !== "string")) return this.#refuse("malformed", named);
+    if (!this.#o.policy.principals.some((p) => same(p, principal))) return this.#refuse("principal-not-listed");
+    if (tools.length === 0 || tools.some((t) => typeof t !== "string")) return this.#refuse("malformed");
     const list = tools as string[];
-    if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard", named);
-    if (new Set(list).size !== list.length) return this.#refuse("duplicate-tool", named);
+    if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard");
+    if (new Set(list).size !== list.length) return this.#refuse("duplicate-tool");
     // WIN-10, WIN-15: every tool windowable, or the whole proposal is refused; nothing is dropped.
-    if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable", named);
-    if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required", named);
-    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration", named);
+    if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable");
+    if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required");
+    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration");
     // WIN-14: the person who will open it is never the principal it opens for.
-    if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval", named);
+    if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval");
     let pending = 0;
     for (const e of this.#entries.values()) {
       if (e.state === "pending") pending++;
-      if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open", named);
+      if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open");
     }
-    if (pending >= MAX_PROPOSALS) return this.#refuse("too-many", named);
+    if (pending >= MAX_PROPOSALS) return this.#refuse("too-many");
     const e: Entry = { id: this.#secrets.id(), principal, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
     // WIN-17: frozen when made, so what a person confirms is what was proposed.
     this.#entries.set(e.id, e);
@@ -259,8 +258,12 @@ export class WindowBook {
     if (!same(code.toUpperCase(), e.secret.code)) {
       e.wrongCodes++;
       refuse("wrong-code");
-      // APR-27's shape: the last wrong code burns the link, as its own terminal row.
-      if (e.wrongCodes >= MAX_WRONG_CODES) this.#event("window-decision-refused", e, { kind: "link-burned", approver });
+      // APR-27's shape: the last wrong code burns the link, as its own terminal row. A burned link can no
+      // longer close its window, so an open window closes with it: it fails closed, never open.
+      if (e.wrongCodes >= MAX_WRONG_CODES) {
+        this.#event("window-decision-refused", e, { kind: "link-burned", approver });
+        if (e.state === "open") this.#close(e, this.#o.clock(), "link-burned");
+      }
       return { kind: "refused", reason: "wrong-code" };
     }
     const now = this.#o.clock();

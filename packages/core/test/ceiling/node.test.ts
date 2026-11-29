@@ -233,7 +233,7 @@ void describe("CSR-WO-2003 the window policy on a node", () => {
       const proposed = await fetch(`${first.approvalUrl ?? ""}/approval/windows`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ principal: "user-42", tools: ["deploy"], purpose: "Planned maintenance", seconds: 600 }) });
       assert.equal(proposed.status, 202);
       await new Promise((resolve) => setImmediate(resolve));
-      const line = lines.find((l) => l.includes("a window over deploy")) ?? "";
+      const line = lines.find((l) => l.includes("a window for user-42 over deploy")) ?? "";
       const m = /open (\S+) and enter the code (\S+) within/.exec(line);
       assert.ok(m !== null, `the notification: ${line}`);
       const decided = await fetch(m[1] ?? "", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: m[2], decision: "approve" }) });

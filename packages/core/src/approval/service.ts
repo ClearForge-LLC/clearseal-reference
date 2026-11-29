@@ -185,11 +185,18 @@ export class ApprovalService {
   proposeWindow(body: Buffer | undefined): { kind: "proposed"; view: WindowView } | { kind: "refused"; reason: ProposalRefusal } {
     if (this.windows === undefined) return { kind: "refused", reason: "malformed" };
     const r = this.windows.propose(body);
-    if (r.kind === "refused") return r;
+    // APR-22's shape: a refused proposal is unauthenticated junk until a person decides otherwise, so it is
+    // counted into one burst row, never a row each.
+    if (r.kind === "refused") {
+      this.noteUnauthenticated();
+      return r;
+    }
     const v = r.view;
     const fields = { principal: v.principal, window: r.id, policy: v.policy };
     // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
-    const n: Notification = { requestId: r.id, kind: "window", tool: `a window over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), purpose: ${v.purpose}`, requester: v.principal, link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: this.settings.requestTtlSeconds };
+    // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
+    // notification never presents the principal as the one asking.
+    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${v.principal} over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), purpose: ${v.purpose}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: this.settings.requestTtlSeconds };
     this.#deliver(
       n,
       () => {
@@ -202,8 +209,8 @@ export class ApprovalService {
     return { kind: "proposed", view: v };
   }
 
-  /** WIN-13: a window route refused before any window was looked at (a bearer; a delegated decision). */
-  windowRefused(kind: "delegated-cannot-open" | "human-required", window?: string): void {
+  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */
+  windowRefused(kind: "human-required", window?: string): void {
     this.#audit("window-refused", { principal: "unauthenticated", kind, ...(window === undefined ? {} : { window }), ...(this.windows === undefined ? {} : { policy: this.windows.policySha256 }) });
   }
 

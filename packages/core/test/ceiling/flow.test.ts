@@ -143,7 +143,7 @@ void describe("CSR-WO-2003 windows over a running node", () => {
     }
   });
 
-  void it("WIN-13: a delegated approver neither proposes nor decides a window; each refused by name, one row each", async () => {
+  void it("WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited", async () => {
     const r = await windowRig();
     try {
       const withBearer = await r.listener("POST", "/approval/windows", { bearer: "approver:bob", body: { principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 } });
@@ -154,7 +154,9 @@ void describe("CSR-WO-2003 windows over a running node", () => {
         const d = await r.listener(method, `/approval/requests/${id}`, { bearer: "approver:bob", ...(method === "POST" ? { body: { decision: "approve" } } : {}) });
         assert.deepEqual([d.status, d.json], [403, { error: "human-required" }], method);
       }
-      assert.deepEqual(r.of("window-refused").map((f) => f["kind"]), ["delegated-cannot-open", "human-required", "human-required"]);
+      assert.deepEqual(r.of("window-refused").map((f) => f["kind"]), ["human-required", "human-required"], "a decision on a real window's id: one row each");
+      r.service.flushUnauthenticated();
+      assert.equal(r.of("approval-unauthenticated-burst")[0]?.["count"], 1, "the unverified bearer: counted into APR-22's burst row");
       assert.equal(r.windows.openCount, 0);
     } finally {
       await r.close();
@@ -207,7 +209,9 @@ void describe("CSR-WO-2003 windows over a running node", () => {
       const junk = await r.listener("POST", "/approval/windows", { rawBody: "{not json" });
       assert.deepEqual([junk.status, junk.json], [400, { error: "malformed" }]);
       assert.equal(r.notifier.sent.length, 0, "no refused proposal notified anyone");
-      assert.equal(r.of("window-refused").length, cases.length + 1, "one row each");
+      assert.deepEqual(r.of("window-refused"), [], "no row each: anyone who reaches the listener can send one");
+      r.service.flushUnauthenticated();
+      assert.equal(r.of("approval-unauthenticated-burst")[0]?.["count"], cases.length + 1, "each counted into APR-22's burst row");
       assert.equal((await r.propose({ ...good, seconds: 3600 })).status, 202, "the exact maximum is allowed");
     } finally {
       await r.close();
@@ -256,6 +260,25 @@ void describe("CSR-WO-2003 windows over a running node", () => {
       assert.equal(approvalOf(await r.call("agent-a", "deploy", "b")).status, "pending");
       assert.deepEqual(r.of("window-closed").map((f) => f["reason"]), ["operator"]);
       assert.equal(r.of("window-closed")[0]?.["policy"], POLICY_SHA);
+    } finally {
+      await r.close();
+    }
+  });
+
+  void it("WIN-23 (adversarial M1, L2): a close is never held by the link's read budget, and a replayed link keeps its own row", async () => {
+    const r = await windowRig();
+    try {
+      await r.openWindow("agent-a", ["deploy"]);
+      const { token } = r.secretOf(0);
+      let limited = 0;
+      for (let i = 0; i < 70; i++) if ((await r.listener("GET", `/approval/link/${token}`)).status === 429) limited++;
+      assert.ok(limited > 0, "the reads spent the link's budget");
+      const closed = await r.decide(0, "close");
+      assert.deepEqual([closed.status, closed.json], [200, { decided: "close", state: "closed" }], "the close still lands");
+      const replay = await r.decide(0, "approve");
+      assert.deepEqual([replay.status, replay.json], [410, { error: "link-used" }]);
+      assert.deepEqual(r.of("window-decision-refused").map((f) => f["kind"]), ["link-used"], "the replay's own row");
+      assert.match(r.notifier.sent[0]?.requester ?? "", /^an unauthenticated window proposal$/, "the notification never presents the principal as the one asking");
     } finally {
       await r.close();
     }

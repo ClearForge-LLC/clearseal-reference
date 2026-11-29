@@ -159,6 +159,18 @@ void describe("CSR-WO-2003 the window book", () => {
     assert.equal(restarted.honour(call()), undefined);
   });
 
+  void it("WIN-23 (adversarial M1): five wrong codes on an open window's link close the window: a burned link fails closed", () => {
+    const { b, rows } = book();
+    const p = b.propose(proposal({}));
+    if (p.kind !== "proposed") throw new Error("refused");
+    for (let i = 0; i < 4; i++) b.decideByLink(p.secret.linkToken, "WRONG000", "approve");
+    assert.deepEqual(b.decideByLink(p.secret.linkToken, p.secret.code, "approve"), { kind: "decided", state: "open" }, "four typos, then the right code, opens it");
+    assert.deepEqual(b.decideByLink(p.secret.linkToken, "WRONG000", "close"), { kind: "refused", reason: "wrong-code" });
+    assert.equal(b.honour(call()), undefined, "the fifth wrong code burned the link, and the window closed with it");
+    assert.deepEqual(rows.filter((r) => r.event === "window-closed").map((r) => r.fields["reason"]), ["link-burned"]);
+    assert.deepEqual(b.decideByLink(p.secret.linkToken, p.secret.code, "close"), { kind: "refused", reason: "link-burned" });
+  });
+
   void it("WIN-23: close is refused on a proposal not yet open; approve is refused on an open window", () => {
     const { b } = book();
     const p = b.propose(proposal({}));

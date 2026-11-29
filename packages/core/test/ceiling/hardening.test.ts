@@ -50,7 +50,7 @@ const call = (over: Partial<Call> = {}): Call => ({ principal: "agent-a", tool: 
 
 void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => {
   void it("APR-30: link-local, metadata, loopback, private and reserved addresses are refused, in every spelling; a public one is not", () => {
-    const refused = ["10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.100.100.200", "127.0.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00:ec2::254", "ff02::1", "::ffff:169.254.169.254", "::ffff:a9fe:a9fe", "64:ff9b::a9fe:a9fe", "[::1]", "not-an-address"];
+    const refused = ["10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.100.100.200", "127.0.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00:ec2::254", "ff02::1", "::ffff:169.254.169.254", "::ffff:a9fe:a9fe", "64:ff9b::a9fe:a9fe", "64:ff9b:1::a9fe:a9fe", "2002:a9fe:a9fe::1", "::ffff:0:a9fe:a9fe", "fec0::1", "2001:0:a9fe:a9fe::1", "[::1]", "not-an-address"];
     for (const a of refused) assert.equal(blockedAddress(a), true, a);
     assert.equal(blockedAddress("2001:db8::1"), false, "a public IPv6 address");
     assert.equal(webhookHostBlocked("https://169.254.169.254/hook"), true);
@@ -77,6 +77,9 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
     assert.equal(captureSettings({ ...env, APPROVAL_WEBHOOK_ALLOW_PRIVATE: "true" }).webhookAllowPrivate, true);
     assert.throws(() => captureSettings({ ...env, APPROVAL_WEBHOOK_ALLOW_PRIVATE: "yes" }), (err: unknown) => err instanceof SettingsError && /must be true or false/.test(err.message));
     assert.equal(captureSettings({ ...env, APPROVAL_WEBHOOK_URL: "https://hooks.example.invalid/hook" }).webhookAllowPrivate, false);
+    // Adversarial L5: the guard is the webhook notifier's; a URL no notifier uses refuses nothing, as on main.
+    assert.equal(captureSettings({ ...env, APPROVAL_NOTIFIER: "stderr" }).webhookAllowPrivate, false);
+    assert.equal(captureSettings({ ...env, APPROVAL_BACKEND: "none", APPROVAL_NOTIFIER: "" }).webhookAllowPrivate, false);
   });
 
   void it("APR-31: a failed notification is tried once more after a backoff; then it is notified, or audited as failed once", async () => {

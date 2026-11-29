@@ -82,7 +82,8 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       return true;
     }
     if (req.headers.authorization !== undefined) {
-      service.windowRefused("delegated-cannot-open");
+      // An unverified bearer is junk to this route: counted into APR-22's burst row, refused by name.
+      service.noteUnauthenticated();
       fail(403, { error: "delegated-cannot-open" });
       return true;
     }
@@ -118,13 +119,20 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
   }
   const d = windows.describeLink(token);
   if ("kind" in d) {
+    // A used, burned or expired link replayed with a decision keeps its own row (APR-22): the book writes it.
+    if (req.method === "POST") {
+      const body = parseWindowDecision(await readBody(req));
+      if (body !== undefined) windows.decideByLink(token, body.code, body.decision);
+    }
     fail(DECISION_STATUS[d.reason], { error: d.reason });
     return true;
   }
   // A live link is a credential for its own window: charged to that window's budget (APR-26's shape).
   const own = `window:${d.window}`;
   const t = c.approvers.peek(own);
-  if (!t.ok) {
+  // Reads and approvals spend the link's own budget. A close never waits on it: reads cannot hold a window
+  // open, and wrong codes on a close burn the link, which closes the window (WIN-23).
+  if (!t.ok && req.method === "GET") {
     c.limited(t.retryAfterS);
     return true;
   }
@@ -136,6 +144,10 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
   const body = parseWindowDecision(await readBody(req));
   if (body === undefined) {
     fail(400, { error: "a decision and the code are required" });
+    return true;
+  }
+  if (!t.ok && body.decision !== "close") {
+    c.limited(t.retryAfterS);
     return true;
   }
   const r = windows.decideByLink(token, body.code, body.decision);

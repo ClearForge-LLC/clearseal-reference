@@ -31,6 +31,11 @@ for (const [net, prefix] of [
   ["fc00::", 7], // unique local: one cloud's IPv6 metadata service (fd00:ec2::254) among them
   ["fe80::", 10], // link-local
   ["ff00::", 8], // multicast
+  ["fec0::", 10], // site-local (deprecated, still private where used)
+  ["::ffff:0:0:0", 96], // IPv4-translated (RFC 2765): any embedded address
+  ["64:ff9b:1::", 48], // local-use NAT64 (RFC 8215): may embed a private IPv4 address
+  ["2002::", 16], // 6to4 (deprecated): embeds an IPv4 address
+  ["2001::", 32], // Teredo (deprecated): embeds an IPv4 address
 ] as const)
   BLOCKED.addSubnet(net, prefix, "ipv6");
 

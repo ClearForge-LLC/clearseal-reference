@@ -126,7 +126,7 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
   const value = env["APPROVAL_WEBHOOK_ALLOW_PRIVATE"];
   if (value !== undefined && value !== "" && value !== "true" && value !== "false") throw new SettingsError("APPROVAL_WEBHOOK_ALLOW_PRIVATE must be true or false");
   const allow = value === "true";
-  if (!allow && approval.webhookUrl !== "" && webhookHostBlocked(approval.webhookUrl)) throw new SettingsError("APPROVAL_WEBHOOK_URL names a link-local, metadata, loopback or private address: a notification carries a one-time link and code; set APPROVAL_WEBHOOK_ALLOW_PRIVATE=true only if that is where the operator's channel is");
+  if (!allow && approval.backend === "listener" && approval.notifier === "webhook" && webhookHostBlocked(approval.webhookUrl)) throw new SettingsError("APPROVAL_WEBHOOK_URL names a link-local, metadata, loopback or private address: a notification carries a one-time link and code; set APPROVAL_WEBHOOK_ALLOW_PRIVATE=true only if that is where the operator's channel is");
   return allow;
 }
 
