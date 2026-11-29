@@ -348,7 +348,9 @@ canonicalization amendment, or this table records the reason it does not.
 ### P6 · Caller entitlement — *trigger-gated*
 **Goal:** a principal → allowed-tools map, enforced at the gate, pinned as a second artifact.
 **Depends on:** P2. **Trigger:** any consumer needs a second principal with a different tool set.
-Until then, no work is owed; the seam built in P1 is sufficient.
+**Met 2026-11-29** by the gate's statement that the reference serves per-caller curated tool sets
+(*"Some users can get the full suite of tools, some may only be allowed a certain set of tools"*):
+sequenced after P2's exit; its spike comes first.
 **Shape:** intent only. The spike that shapes it: whether the map is keyed on subject, client, or
 both, given that the fleet's hosted authorization server strips custom scopes.
 **Exit gate:** a principal calling a tool outside its map is refused; editing the map without
@@ -433,6 +435,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-11-28 | `-2008d` built; `-2008f` added as intent. Order unchanged: `-2010` → `-2003` (once ruled) → `-2004` → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | `-2008d`'s FEEDBACK; the operator's rulings on its §7 stop. |
 | 2026-11-28 | `-2010` built; `-2011` added. P2's remaining order: `-2011` → `-2003` (once the gate rules its three calls) → `-2004` → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | `-2010`'s FEEDBACK. `-2011` goes first because it changes a wire behaviour every fork inherits, and `-2003` waits on the gate. |
 | 2026-11-28 | `-2011` built. P2's remaining order: `-2004` → `-2003` (once the gate rules calls 2 and 3) → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | `-2011`'s FEEDBACK. `-2004` moves ahead of `-2003` only because `-2003` still waits on the gate. |
+| 2026-11-29 | `-2003` made fireable: calls 2 and 3 ruled by the gate (architecture §10). P2's remaining order: `-2004` (built, parked for the external red team, PR #99) and `-2003` in parallel → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. P6's trigger is met; P6 follows P2's exit, spike first. | The gate's 2026-11-29 rulings and principle. `-2003` builds while `-2004` waits on its red team, since the two touch disjoint modules. |
 
 ## Provenance
 
