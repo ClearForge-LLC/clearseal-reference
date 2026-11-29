@@ -1,251 +1,350 @@
-# FEEDBACK: CSR-WO-2011 (arguments that fail the pinned schema: a tool execution error, before the handler)
+# FEEDBACK: CSR-WO-2003 (the capability ceiling and tiered windows)
 
-Branch `wo/CSR-WO-2011`, cut from `main` at `e5ef83b`, which contains `-2010`'s merge `e2bf41a` and this
-work order. Built on Node v24.21.0 on Furnace, 2026-11-28. Every commit's author and committer is
-`clearforgekey[bot]`'s noreply address. Parked as one unmerged pull request.
+Branch `wo/CSR-WO-2003`, cut from `main` at `90484f5`, the docs PR (#100) that ruled calls 2 and 3 and
+made this WO fireable. `main` contains `-2008b`'s merge (`81a7d5d`). Built on Node v24.21.0 on Furnace,
+2026-11-29. Every commit's author and committer is `clearforgekey[bot]`'s noreply address. Parked as one
+unmerged pull request for the architect's line-by-line review and the external red team. PR #99
+(`wo/CSR-WO-2004`) was not touched.
 
-## Read this first
+## Read this first: what §0.1 and the WO's text could not have exactly as written
 
-- **A behaviour change, wire form only.** A call whose arguments fail the tool's pinned input schema
-  is now answered HTTP 200 with a result carrying `isError: true`, in both eras. It is still refused
-  before any cage, request state, approval or handler.
-  - `2026-07-28` adds `resultType: "complete"` and `_meta`.
-  - `2025-11-25` carries neither.
-  - The text names the tool and, for each failure (at most three), a schema-declared JSON pointer and
-    the failing keyword. No argument value appears.
-- **Three architect rulings during the build** (all 2026-11-28), recorded below:
-  - a fence widening into the validator;
-  - context-only regeneration of two stubs;
-  - a control-follows-code rewrite of `arguments-schema-refused.patch`.
-- **Accounting is unchanged**, each by assertion. The audit line is the same `rpc-refused`, now
-  written by `dispatch.ts` because a result no longer triggers `server.ts`'s. The rate limit takes its
-  token before dispatch. The tripwire counts the call where the tool is found, before validation.
+1. **§1.5 against §2 and the goal, on the unset path.** §1.5 says that with no policy "every open-window
+   request is refused with that reason"; §2, §7 and the `/goal` say the node "behaves byte for byte as on
+   `main`". Those conflict for the one new route. **Built: byte identity.** With no policy, `POST
+   /approval/windows` answers `main`'s own `404 {"error":"not-found"}` and writes no row
+   (`flow.test.ts` WIN-5, `node.test.ts` WIN-5). The reason is in `.env.example` and `PORTING.md`
+   instead. *decision-needed: yes, if the architect wants the named refusal instead.*
+2. **§2 still names `APPROVAL_WINDOW_MAX_SECONDS`**, the October setting. §1.5 replaced it with
+   `CLEARSEAL_WINDOW_POLICY`. The invariant is built as §1.5 says: unset policy means `main`'s behaviour.
+   *decision-needed: no (a WO text fix).*
+3. **§0.1.2, "no signed message can open a window".** Message provenance (`-2004`) is not on `main`. On
+   `wo/CSR-WO-2004` its effects are alert severities (`info` … `confirmed_attack`), with no
+   maintenance-window effect. So the property holds **by absence**: no code path leads from any message
+   or call to a window's state. `flow.test.ts` WIN-12 sends forged window and provenance `_meta` and
+   nothing opens. When `-2004` merges, no above-floor effect should ever map to opening a window.
+   *decision-needed: no.*
+4. **§1.1, "not Rule-of-Two obligated (per `obligationOf`)"** is read literally. An untrusted-facing
+   `state_change` tool whose containment already discharges Rule-of-Two still carries CAP-2 in its
+   obligation, so **it is not windowable**. That is stricter than `humanOnly` (APR-6), which a contained
+   tool does not trip. The fixture `contained` proves it. *decision-needed: no, unless the architect wants
+   contained tools windowable.*
+5. **§1.3, "the approval it stood in for".** No request is opened for a windowed call, so there is no
+   request id. The `approval-window-ran` row records the call as `-2001`'s request row would: principal,
+   tool and the keyed argument digest. It adds the window, the opener, the purpose's SHA-256 and the
+   policy's SHA-256. *decision-needed: no.*
+6. **APR-17 still applies inside a window.** A call over 16 KiB is refused approval before the gate, so
+   a window cannot run it either. Stricter, and `transport/**` is protected. *decision-needed: no.*
 
-## Before and after, one refused call in each era
+## -2008b's findings: promote or needs-none
 
-`2026-07-28`, the v2 client against a teaching node (`spikes/2010-interop` probe, `notes.read` with
-`name: "../x"`):
-
-- before (`-2010`'s record): `400 {"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"Invalid arguments for tool notes.read"}}`,
-  which the client surfaces as `ProtocolError: Invalid arguments for tool notes.read`;
-- after: `200 {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"Invalid arguments for tool notes.read: /name fails pattern"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"clearseal-node","version":"0.0.0"}}}}`,
-  which the client returns as a `CallToolResult` with `isError: true`.
-
-`2025-11-25` (`arguments-refused.test.ts`, tool `pick`, `name` failing its pattern):
-
-- before (the era-status table on `main`: `both([400, -32602], 200)`): `200 {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Invalid arguments for tool pick"}}`;
-- after: `200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Invalid arguments for tool pick: /name fails pattern"}],"isError":true}}`.
-
-## -2010's findings, promoted
-
-| -2010 finding | Durable home (architecture §10, 2026-11-28 `-2010` row) |
+| -2008b finding | Where it went |
 |---|---|
-| D10: schema-invalid arguments as a protocol error | this work order |
-| D5: resource-not-found code and `data.uri` | carried into `-2009` |
-| D1–D4, D6–D9, D11, N1, B1, F1 | needs-none (ruled) |
+| 0: the replacement worker's start-up counted against the deadline | promoted: `-1005c` (`97c66c5`, the ready-worker rule) |
+| 1: the close-in-flight test does not discriminate the deadline | needs-none (ruled no decision) |
+| 2: the heap test could not see the planted retention | promoted: `-2008d` §1.1 (`eab5890`, the slope measure) |
+| 3: the costly-schema canary fails most runs on Furnace ("rule on the margin with `-2003`") | promoted: `-2008d` §1.2 (`eab5890`, 50,000 items). It passed every run of the full suite here. |
+| 4: `reach.test.ts` failed once under heavy load | needs-none (has not recurred on CI) |
+| 5: `ci.yml`'s stale shard comment | promoted: fixed on `main` (`ci.yml:50`, "316 rows and 22 shards", `-2008d`) |
+| 6: `main` rewritten for the leak gate's email rule | needs-none here: `forge`'s git config now carries the bot's noreply identity |
 
 ## What was built
 
-1. **The wire form (§1.1).** `dispatch.ts` `refusedArguments` handles a verdict that is not `true`. It
-   writes `rpc-refused {code: -32602, method: "tools/call"}`, plus the principal through `ctx.audit`,
-   and returns `{content: [{type: "text", text}], isError: true}`, adding `resultType` and `_meta` on
-   `2026-07-28`. It returns before the cage is built, so no request state, approval or handler is
-   reached.
-2. **The text (§1.2).**
-   - Measured on z-schema 12.8.0 (pattern, enum, maximum, const and `unevaluatedProperties`
-     failures): `message` and `params` carry argument values, namely the failing string, the enum or
-     const value, the number, and the extra property's name. `path` can carry a caller-chosen key.
-   - So only `keyword` (or z-schema's fixed `code` when `keyword` is absent, as for `const`) and the
-     instance `path` are used. Each `path` segment survives only if the schema declares it under
-     `properties` on the failure's own `schemaPath`, or if it is an array index; any other segment
-     becomes `*`.
-   - Caps: 3 failures; 64 characters per segment; 200 per pointer (a longer one ends in `/…`); 40 per
-     keyword; 512 for the whole text.
-   - With the synchronous compiler (tests only), the text is `…: they do not match its input schema`.
-3. **Accounting (§1.3).** These tests assert the audit line, the rate limit and the tripwire for a
-   refused call:
-   - `arguments-refused.test.ts` §1.1: exactly
-     `[{event: "rpc-refused", fields: {code: -32602, method: "tools/call", principal: "alice"}}]` in
-     each era. `p1-exit` asserts the same line on a real teaching node.
-   - `arguments-refused.test.ts` §1.3: with a burst of 2, two refused calls spend it and the third is
-     answered 429.
-   - `tripwire.test.ts` TW-1: five refused `read_only` calls write one `tripwire-read-burst` row.
-4. **Everything else unchanged (§1.4).** Each refusal below keeps its protocol-error form. The
-   era-status table asserts each one's status and code unchanged, and only the schema row changed.
+1. **The ceiling (§1.1, `ceiling/eligible.ts`).** `windowEligible(tag)`: `elevated`, not `arbitrary_exec`,
+   and no CAP-2 or CAP-3 in `obligationOf(tag)`. It reads `CEILING_READ_FIELDS` (capability class,
+   `untrusted_input_facing`, `privacy_sensitive`, `elevated`). `test:subset` now asserts that list sits
+   inside `GATE_READ_FIELDS` and the canonical field set. 10 of the 32 tags are eligible.
+2. **The window policy (§1.5, `ceiling/policy.ts`, `node/start.ts`), a second pinned artifact.** Its exact
+   schema is below. It is read by the manifest's own reader, after `manifest-loaded` and before the edition
+   is imported. It writes `window-policy-loaded {path, sha256}`. Every window row carries the digest.
+3. **The window book (§1.2–§1.4, `ceiling/windows.ts`).** Proposals and windows live in memory, on the
+   injected monotonic clock: at most 3 proposals pending and one open window per principal. The
+   principal match is byte-exact. Opening is through the link and code only. Expiry and idle are
+   compared as elapsed time against seconds, so a 30-day or larger window has no overflow.
+4. **The routes (`ceiling/routes.ts`), approval listener only.** `POST /approval/windows` proposes. `GET`
+   and `POST /approval/link/<token>` read, approve, decline or close. A delegated decision on a window id
+   is refused. `approval/listener.ts` gained one line that reaches them, and only when a policy is loaded.
+5. **The honour step (`approval/service.ts` `gate`).** It is consulted after the request-id branch and
+   before `-2001`'s request opens. The fences put it there: `transport/**` and `pinning/**` are
+   protected, so dispatch is unchanged. It refuses a human-only call, a tool outside the windowable set
+   and a tool the window does not list. A call that carries a request id takes the redeem path unchanged.
+6. **The start-time checks.** Every listed tool must be pinned (when the policy is read), then admitted
+   and eligible from the gate's admission (at start). It is then checked a second time against the
+   registry's own record. A definition whose getter changes between the two admissions refuses start
+   (`node.test.ts`).
+7. **§1.6.** APR-30 (the webhook address guard) and APR-31 (one retry after 2 s). The four checks are
+   tests; the code-comparison timing is recorded rather than tested (*Exemptions*).
+8. **`RULES.md`, `PORTING.md`, `.env.example`, `pins/window-policy.example.json`** (3600 s, 900 s idle; its
+   principal is `example-agent-sub-NOT-REAL`).
 
-   | Refusal | Specification category (tools page, *Error Handling*) |
-   |---|---|
-   | unknown tool; the pin gate's refusal | "Unknown tool" |
-   | `params.name` missing; `params.arguments` not an object; `inputResponses` malformed | "Malformed requests (requests that fail to satisfy CallToolRequest schema)" |
-   | the `x-mcp-header` mismatch | a request-structure rule over headers and body (streamable HTTP's `HeaderMismatch`), not the tool's input |
-   | the validation timeout; `validation-error`; `-1005c`'s not-ready refusal | "Server errors": the server could not validate, so there is nothing the model can correct |
-5. **Deletion rows (§1.5).** See *Stubs* below. One new row, `arguments-tool-error-form`, has a stub
-   that restores the 400 -32602 form, and it turns the new wire-form tests red.
-6. **Interop re-run (§1.6).** `probe.ts` re-run: the refused-arguments step is now `{"ok": true}`, a `CallToolResult` with
-   `isError: true` and the text above, where it was `ProtocolError`. Every other step's outcome is
-   unchanged. `conformance.ts` re-run: 140 passed, 45 failed in total; the required set is
-   96/15/6/2/1, as before; the not-passing set is identical (none newly failing, none newly
-   passing). Only `spikes/2010-interop/results/` changed in the spike.
+## The window policy's exact schema, and its load-time refusals
+
+`CLEARSEAL_WINDOW_POLICY`: an absolute path or a `file:` URL. It needs `APPROVAL_BACKEND=listener`.
+
+```json
+{ "v": 1, "max_seconds": 3600, "idle_seconds": 900, "principals": ["<sub>", "..."], "tools": ["<pinned tool>", "..."] }
+```
+
+| key | rule |
+|---|---|
+| (the object) | strict JSON (a duplicate key refused), depth ≤ 4; exactly these five keys |
+| `v` | `1` |
+| `max_seconds` | a safe integer ≥ 1; no upper bound (call 2) |
+| `idle_seconds` | a safe integer ≥ 1, ≤ `max_seconds` |
+| `principals` | 1 to 1,000 strings, each 1–256 characters with no control character or space; no `*`; no duplicate compared as identities (APR-21) |
+| `tools` | 1 to 1,000 strings, each 1–128 characters; no `*`; no duplicate; each pinned, admitted and `windowEligible` |
+
+Every refusal below was measured on a real node (`node.test.ts`). Each is a `WindowPolicyError` naming
+the key or the tool, and each writes `window-policy-refused`:
+
+```
+a symbolic link       → CLEARSEAL_WINDOW_POLICY: the window policy cannot be read (ELOOP): a node without a window policy does not start
+a relative path       → CLEARSEAL_WINDOW_POLICY: the window policy path must be absolute, or a file: URL
+a directory           → CLEARSEAL_WINDOW_POLICY: the window policy is not a regular file: a node reads its window policy from a regular file
+the manifest itself   → CLEARSEAL_WINDOW_POLICY names the manifest, the audit log or its anchor: the window policy is a file of its own
+unknown key           → the window policy has keys it may not: "extend"; it holds exactly v, max_seconds, idle_seconds, principals, tools
+v 2                   → the window policy's v must be 1
+zero max_seconds      → the window policy's max_seconds must be a whole number of seconds, at least 1
+fractional idle       → the window policy's idle_seconds must be a whole number of seconds, at least 1
+idle over max         → the window policy's idle_seconds must be at most its max_seconds
+empty principals      → the window policy's principals must be a non-empty list
+wildcard principal    → the window policy's principals lists "*": no wildcard; a window names exactly who and what it covers
+unknown tool          → the window policy lists "nope", which the approved manifest does not pin
+duplicate tool        → the window policy's tools lists "deploy" twice
+a Rule-of-Two tool    → the window policy lists "publish", which no window may cover: only an elevated tool with no Rule-of-Two obligation, and never arbitrary_exec, may be windowed (ceiling/RULES.md WIN-1…WIN-3)
+a read_only tool      → the window policy lists "read", which no window may cover: …
+duplicate JSON key    → the window policy is not strict JSON (duplicate-key)
+not admitted          → the window policy lists "deploy", which the pin gate did not admit
+changed between admissions → the window policy lists "deploy", which the registry does not serve as an elevated tool below the ceiling
+no listener backend   → SettingsError: CLEARSEAL_WINDOW_POLICY needs APPROVAL_BACKEND=listener: …
+```
+
+A 30-day `max_seconds` is accepted, since the core sets no cap.
+
+## The unset-policy byte-identity proof
+
+- **Every existing test file is unchanged against `main`** except `pinning/subset.test.ts`, which gained one
+  `it` (the WO's §1.1 extension) and one name in its import. `git diff --stat origin/main --
+  packages/core/test packages/teaching/test spikes`, `test/ceiling/` excluded, shows that file only.
+- **The full suite passes on the branch with no policy set.** That includes all of `-2001`'s 8 approval
+  files (97 tests) and the 66 existing deletion rows whose stubs touch a file this WO changed. All 318 of
+  `main`'s stubs still apply unedited; none was regenerated.
+- **With no policy, no window code is reached:** `service.windows` is undefined; the listener's one new
+  line is skipped; `gate()`'s honour step is `undefined?.honour`, which does nothing; `prepare` reads no
+  policy file and writes no row. The window path answers `main`'s bytes (WIN-5).
+- **Protected surfaces diff to empty against `origin/main`:** the four steering documents,
+  `transport/**`, `pinning/**`, `auth/**` and `containment/**`. `provenance/**` does not exist on
+  `main`. The existing rows and stubs in `test/deletion/` are unedited; `controls.json`, `exempt.json`
+  and `rows.lock` only gained lines (numstat `919 0`, `36 0`, `60 0`).
+- **The deliberate, always-on differences**, both ordered by §1.6:
+  - APR-30: a `webhook` notifier whose URL is a private literal refuses start, and a name is resolved
+    and refused at delivery. A new variable, `APPROVAL_WEBHOOK_ALLOW_PRIVATE`, refuses start on any
+    value but `true` or `false`.
+  - APR-31: a failed notification is tried once more, 2 s later.
+  - Nothing else differs.
+
+## Already built elsewhere (§0.1, §1.6)
+
+| Item | Where |
+|---|---|
+| §0.1.1 Rule-of-Two decided by a human only | `approval/policy.ts` `humanOnly`, APR-6 (`-2001`); the window book refuses any `humanOnly` call |
+| §0.1.2 the provenance floor | `provenance/` on `wo/CSR-WO-2004` only (PR #99, unmerged); no window effect exists there |
+| §0.1.3 the gate reads only hashed fields | `capability/fields.ts` `GATE_READ_FIELDS` and `test:subset` (`-1000`) |
+| §0.1.4 decisions on a separate listener | `approval/listener.ts` (APR-7, `-2001`) |
+| §1.6.1 the webhook guard; §1.6.2 the retry | not built anywhere (searched `main` and `wo/CSR-WO-2004`) |
+| §1.6.3 requestState bound into the grant | `-2001` review M1 (`dispatch.ts` binds `requestState` into the digest). Tested only with `inputResponses` until now; `hardening.test.ts` swaps `requestState` on a live node |
+| §1.6.3 the monotonic clock | the book used only the injected clock (`-2001`); no wall-clock test existed |
+| §1.6.3 constant-time code comparison | `book.ts` `same()` → `timingSafeEqual` (`-2001`); never tested |
+| §1.6.3 the pending cap | the count only (`book.test.ts` APR-12, cap 3); never measured for memory |
 
 ## Findings
 
-1. **F1: this WO took away `refusal-audit-lines`' proof, and the build restored it.** That row's stub
-   deletes `server.ts`'s `rpc-refused` write. Its one test checked that line for an extra-property
-   refusal, which `dispatch.ts` now writes. Re-proving the rows that name the edited tests showed
-   `MISS … stayed green`. Fix: the same `p1-exit` test now also sends an unknown method (still a
-   JSON-RPC error, 404 -32601) and asserts `server.ts`'s line for it. The row is RED again.
-2. **F2: the new audit write has its own row.** `arguments-refused-audit-line`'s stub deletes
-   `dispatch.ts`'s `ctx.audit("rpc-refused", …)`, and §1.1's exact audit-row assertion goes red. It
-   is in `rows.lock`, as is `arguments-tool-error-form`.
+Schema: *finding · where · type · recommendation · decision-needed*.
 
-3. **F3: `era-legacy-status-200` named the changed case.** Its stub keeps the modern status for a
-   legacy-era JSON-RPC error, and its `mustFail` listed `ST arguments fail the input schema`, which is
-   now a result (200 in both eras) and stays green under it. CI on `b36f9f5` showed `MISS` on shard
-   22, the only one in 22 shards. Its entry was replaced by `ST arguments not an object`, another
-   legacy JSON-RPC error from the same table, so the row keeps six proofs. Re-proven:
-   `RED  era-legacy-status-200 | … | stub applied; 6/6 named test(s) red by assertion | 3608 ms`.
-
-## Architect-ruled fence widening (WO §2 named `dispatch.ts` and one helper)
-
-Ruled 2026-11-28: WO §1.2 needs the failing pointer and keyword, and only the validator has them.
-
-| File | Why it changed |
-|---|---|
-| `packages/core/src/transport/dispatch.ts` | the refusal's wire form and text (in the fence) |
-| `packages/core/src/transport/schema.ts` | `compileSchemaReporting` and `SchemaFailure`: the failures read from z-schema and capped. This is the WO's "helper it needs for the text". `compileSchema` is defined on top of it and stays boolean |
-| `packages/core/src/transport/schema-worker.ts` | posts `{valid: false, failures}` for a failing value |
-| `packages/core/src/transport/schema-pool.ts` | resolves a job with that verdict |
-| `packages/core/src/transport/registry.ts` | `ValidationVerdict = boolean \| {failures}` for `validate` and `SchemaCompiler` |
-
-The ruling's conditions, and how each holds:
-- **(a) The outcome is unchanged for every input.** `compileSchema` returns `check(value) === true`,
-  and the worker posts `valid: verdict === true`. Both come from z-schema's `.valid`, as before.
-  `schema.test.ts` (rows `schema-closed`, `manifest-schema`, `edition-config-schema`) passes
-  unchanged.
-- **(b) The deadline, the timeout, the ready-worker rule and the pool size are untouched.** No line of the deadline, timer,
-  readiness or pool-size code changed (`schema-pool.ts`'s diff is the reply type and the resolve
-  value). Every `validation-*` row stays RED with its stub byte-identical:
-
-  ```
-  RED  validation-deadline | Runtime input validation against the pinned schema; output size cap | stub applied; 2/2 named test(s) red by assertion | 61114 ms
-  RED  validation-ready-slot | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 3163 ms
-  RED  validation-ready-rearm | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 3922 ms
-  RED  validation-worker-exit | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 8646 ms
-  ```
-- **(c) Only pointers and keywords cross the worker boundary.** In `arguments-refused.test.ts`, the
-  test *the worker's own reply* posts pattern, enum, extra-property and 20-deep failures straight to
-  the worker. Each reply's keys are exactly `{id, ok, valid, failures}`, and each failure's are
-  `{pointer, keyword}`. The posted JSON carries neither the injection string nor the schema's pattern
-  source or enum value.
-- **(d) The caps apply in the worker, before posting.** `failuresOf` runs in the worker, and the same
-  test sees the 20-deep pointer cut at the cap.
+1. **The adversarial pass's Medium (M1), fixed: the only early close could be lost while the window stayed
+   open.** · `ceiling/windows.ts` `decideByLink` · defect ·
+   - Wrong codes counted across `approve` and `close`. Four typos while approving, then one while
+     closing, burned the link, and the close answered `link-burned` with the window still open.
+   - A link holder without the code could do the same, or drain the link's read budget so that a close
+     answered 429.
+   - Fixed: the wrong code that burns an open window's link closes the window (`link-burned`), and a
+     close is never held by the link's read budget. Rows `window-burn-closes` and
+     `window-close-not-rate-held`, each red.
+   - *decision-needed: no.*
+2. **Low L1–L3, L5, L6, fixed** (adversarial pass, below). · *decision-needed: no.*
+3. **L4, recorded, not fixed: three unauthenticated proposals hold the global cap for a request
+   lifetime.** · `windows.ts` `MAX_PROPOSALS` · availability ·
+   - Anyone who reaches the approval listener can propose (a proposal opens nothing).
+   - The cap is global, so junk blocks a real proposal for 10 minutes, renewably, and costs the operator
+     three notifications.
+   - It fails closed. Recommendation: the red team weighs whether proposals need a credential of their own
+     (none exists for a person today), or a per-address cap. · *decision-needed: yes.*
+4. **The DNS-rebinding residual of APR-30.** · `approval/webhook-guard.ts` · limit ·
+   - The name is resolved for the check, then again by `fetch`.
+   - Pinning the connection needs an undici dispatcher, which the runtime does not expose without a
+     dependency.
+   - The webhook's name is the operator's own configuration.
+   - Recorded in `approval/RULES.md`. · *decision-needed: no.*
+5. **Leak-gate allow entries added.** · `.leak-gate-allow` · gate config ·
+   - Six lines, three rules (`private-ip`, `ipv4`, `private-ipv6`), each scoped to one file:
+     `approval/webhook-guard.ts`, whose range table is the standard reserved ranges, and
+     `test/ceiling/hardening.test.ts`, which holds one address from each range.
+   - Writing the ranges another way to slip past the gate would have defeated the gate.
+   - They also exempt any real address someone later puts in those two files.
+   - *decision-needed: yes (the architect accepts or narrows them).*
+6. **`node/settings.ts` `pinnedPathFrom` repeats `manifestPathFrom`'s URL test.** · reduction ·
+   `manifestPathFrom` sits inside two stubs' context (`startnode-operator-manifest-required`, and
+   `entry-edition-is-a-name` beside it), so folding the two would regenerate protected stubs. Left as a
+   duplicate. *decision-needed: no (a candidate for the next WO that touches those stubs).*
+7. **WO §8 names `-2004`'s "commit identity and push path".** On Furnace that is `gh-write` with an
+   S25-minted token. Two checkpoints and the PR went that way; each token was revoked (HTTP 204) after its
+   last use. *decision-needed: no.*
 
 ## Stubs
 
-Every stub was proven with `git apply --check` and `node scripts/control-deletion.mjs --row <id>
---show`. For each failing test, the `--show` reason is an assertion, not a crash.
+60 new rows, each a one-line edit of the control on its row, generated from the committed tree with `git
+diff` (one hunk each) and run with the runner: **60 of 60 RED by assertion**, after a green baseline (6
+files, 67 tests). 9 exemptions in `exempt.json` were already there; 9 are added, each an absence or a
+layer with its reason:
 
-**Context-only regenerations** (architect ruling 1). The removed and added lines are byte-identical
-to the old stub (checked by `diff` of the `-`/`+` lines); only the context moved.
+- WIN-4: the ceiling reads nothing else.
+- WIN-5: the unset path.
+- WIN-12: no call opens a window.
+- the in-memory restart.
+- WIN-24: no wall-clock read.
+- the proposal's wildcard naming.
+- the proposal tool cap.
+- the honour step's windowable check: labelled `belt-and-suspenders:`; its stub was run, and its test
+  stayed green.
+- the code-comparison timing: recorded, since a JavaScript timing test cannot see an 8-byte compare.
 
-```
-RED  mirrored-param-headers | Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header) | stub applied; 2/2 named test(s) red by assertion | 2164 ms
-RED  tripwire-counts-refused-calls | Tripwire (read burst, loud, no refusal) | stub applied; 1/1 named test(s) red by assertion | 2159 ms
-```
-
-**Control-follows-code rewrite** (architect ruling, listed apart from the context-only ones):
-`arguments-schema-refused.patch`.
-
-| | removed line | added line |
-|---|---|---|
-| old stub | `if (!valid) throw new Refusal(400, INVALID_PARAMS, \`Invalid arguments for tool ${name}\`);` | `void valid;` |
-| new stub | `if (valid !== true) return refusedArguments(era, name, valid, ctx);` | `void valid;` (byte-identical) |
-
-The stub still deletes exactly the one control: the action on the validator's verdict. The validation
-and its deadline still run, and failing arguments reach the handler.
+The `--row` lines:
 
 ```
-RED  arguments-schema-refused | Runtime input validation against the pinned schema; output size cap | stub applied; 3/3 named test(s) red by assertion | 2487 ms
-```
-
-Its `mustFail` now names `arguments-refused.test.ts` §1.1, which goes red on the missing `isError`
-because the handler answered `picked`. TL-10 (renamed for the new form) goes red because the echo
-handler answered `hi` without `isError`. The teaching test WO §5.1 goes red because `../outside.md`
-reached the `notes.read` handler. The era-status row `ST arguments fail the input schema` moved to the
-new row: it checks only status and code, so it cannot tell a ran handler (200) from the refusal (200).
-
-**New row** `arguments-tool-error-form`. Its stub restores the 400 -32602 form, the refusal itself
-unchanged. It is in `rows.lock`.
-
-```
-RED  arguments-tool-error-form | Runtime input validation against the pinned schema; output size cap | stub applied; 3/3 named test(s) red by assertion | 3572 ms
-```
-
-`schema-closed` (the `unevaluatedProperties` row) keeps its stub byte-identical:
-
-```
-RED  schema-closed | Runtime input validation against the pinned schema; output size cap | stub applied; 2/2 named test(s) red by assertion | 2071 ms
+RED  window-ceiling-rule-of-two | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1704 ms
+RED  window-ceiling-arbitrary-exec | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1668 ms
+RED  window-eligible-only-elevated | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 4022 ms
+RED  window-honour-not-human-only | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1672 ms
+RED  window-honours-listed-tools-only | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1643 ms
+RED  window-binds-principal | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2239 ms
+RED  window-ran-audited | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2105 ms
+RED  window-expires | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2068 ms
+RED  window-idle-closes | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1945 ms
+RED  window-closes-early | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2379 ms
+RED  window-opens-only-by-code | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2373 ms
+RED  window-link-burns | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2084 ms
+RED  window-proposal-expires | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2002 ms
+RED  window-opener-not-principal | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2498 ms
+RED  window-request-principal-listed | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2373 ms
+RED  window-request-tools-windowable | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1907 ms
+RED  window-request-purpose-required | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1955 ms
+RED  window-request-duration-max | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2057 ms
+RED  window-proposals-capped | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2052 ms
+RED  window-one-per-principal | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1946 ms
+RED  window-one-per-principal-at-decision | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1734 ms
+RED  window-view-escaped | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2098 ms
+RED  window-secrets-never-described | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2565 ms
+RED  window-delegated-refused | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2445 ms
+RED  window-delegated-decision-refused | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2501 ms
+RED  window-policy-read-as-manifest | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4856 ms
+RED  window-policy-not-another-file | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4549 ms
+RED  window-policy-loaded-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4279 ms
+RED  window-policy-refused-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4022 ms
+RED  window-policy-exact-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1961 ms
+RED  window-policy-version | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1995 ms
+RED  window-policy-lengths | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1874 ms
+RED  window-policy-idle-within-max | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1810 ms
+RED  window-policy-names | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1920 ms
+RED  window-policy-no-wildcard | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1970 ms
+RED  window-policy-no-duplicates | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1952 ms
+RED  window-policy-tool-pinned | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1806 ms
+RED  window-policy-tool-eligible | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1895 ms
+RED  window-policy-tool-admitted | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 4258 ms
+RED  window-policy-registry-checked | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4159 ms
+RED  window-policy-needs-listener | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4403 ms
+RED  webhook-refuses-private-address | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2812 ms
+RED  webhook-guard-embedded-ipv4 | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2610 ms
+RED  webhook-literal-refuses-start | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2620 ms
+RED  webhook-guard-wired | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 4393 ms
+RED  notify-retries-once | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2533 ms
+RED  window-policy-required-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2060 ms
+RED  window-policy-name-format | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1918 ms
+RED  window-policy-list-cap | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1910 ms
+RED  window-request-exact-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2118 ms
+RED  window-request-no-duplicate-tool | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2226 ms
+RED  window-request-refusals-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2241 ms
+RED  window-delegated-refused-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2270 ms
+RED  window-opened-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2070 ms
+RED  window-closed-audited | Capability ceiling and tiered windows | stub applied; 3/3 named test(s) red by assertion | 1819 ms
+RED  window-burn-closes | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1886 ms
+RED  window-close-not-rate-held | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2239 ms
+RED  window-replayed-link-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2265 ms
+RED  window-bearer-counted | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2210 ms
+RED  webhook-guard-nat64-local | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2738 ms
 ```
 
 ## Adversarial pass (WO §5)
 
-A fresh subagent was given the diff, §2's invariants and both revisions' *Error Handling* text. It
-tried each §5 attack and ran its own script against `compileSchemaReporting`.
+A fresh subagent (Opus, for the judgement), read-only, with probes in its own scratch directory. It
+found **no §7 stop**:
 
-- **Broke, fixed: a digit-only key the caller chose.** Under `additionalProperties`, the arguments
-  `{"1234567890": 1}` gave the pointer `/1234567890`. The array-index rule accepted any segment of
-  1 to 10 digits, whatever its container. Fix (`1d05484`): only a segment the schema declares under
-  `properties` survives; array indices also read `*`. The worker-reply test now plants that key.
-- **Held:**
-  - argument values in `pattern`, `enum`, `const` and `maximum` failures;
-  - caller keys under `additionalProperties`, `patternProperties`, `$ref`/`$defs`, `propertyNames`,
-    `unevaluatedProperties`, `dependentSchemas` and `anyOf`, plus keys like `x/y`, `~1`, the empty
-    key and `__proto__x`: all `*` or an empty pointer;
-  - a declared name used as a caller key at another depth: `/o/*`;
-  - keywords: whitelisted;
-  - no handler, cage, request state or approval after the refusal (`dispatch.ts`, the return before
-    the cage);
-  - `valid !== true` fails closed for any odd verdict;
-  - MRTR retries;
-  - the rate limit and tripwire on a retry loop;
-  - the legacy shape;
-  - the valid/invalid outcome and the pool's timers.
-- **Unsure, recorded:** the three-failure cap is also enforced by `MAX_FAILURES`, whatever z-schema's
-  `breakOnFirstError` returns.
+- no window authorised another principal: `Agent-A`, a zero-width space, fullwidth letters, a trailing
+  space and a Cyrillic `а` were each pending, and the handler never ran;
+- none covered a tool it did not list, or a Rule-of-Two or contained tool;
+- none opened without the link and the code;
+- no secret leaked: 16 tokens and codes against every row and response.
+
+It also confirmed:
+
+- the registry cross-check catches a definition that changes between admissions;
+- expiry falls exactly at `seconds`;
+- `MAX_SAFE_INTEGER` seconds stay correct.
+
+Its findings and what was done:
+
+| # | Finding | Done |
+|---|---|---|
+| M1 | the only early close could be burned or rate-held, and the window then stayed open | fixed (finding 1) |
+| L1 | unverified bearers and refused proposals wrote a row each (APR-22 says a burst row) | fixed: counted into `approval-unauthenticated-burst`; a delegated decision on a real window id keeps its row. Row `window-bearer-counted`; `window-request-refusals-audited` re-pointed |
+| L2 | a replayed used, burned or expired window link left no row | fixed: the decision is passed to the book, which writes `window-decision-refused`. Row `window-replayed-link-row` |
+| L3 | the notification named the unauthenticated proposer as the principal | fixed: "an unauthenticated window proposal asks to run a window for agent-a over …" |
+| L4 | three junk proposals hold the global cap | recorded (finding 3) |
+| L5 | the webhook guard refused a private webhook URL no notifier used | fixed: checked only with `APPROVAL_NOTIFIER=webhook` on the listener backend |
+| L6 | local-use NAT64, 6to4, IPv4-translated, site-local and Teredo addresses passed the guard | fixed: added to the table. Row `webhook-guard-nat64-local` |
+| Info | a prototype patch by edition code would defeat the honour step | fenced (§4: frozen built-ins are the P2 hardening WO) |
 
 ## Gates
 
-- `npm run check`, locally on `4fbfc3b`: 955 of 957 passed. The two failures,
-  `frozen.test.ts`'s *admitted validator still runs* and `p1-exit`'s *containment* test, still
-  asserted the old 400. Both were updated in `1d05484` and pass, with the transport, schema, pinning
-  and teaching suites. CI runs the whole suite and every shard: green on `b7aab66` (runs 46135818669 push and 46135824110
-  pull_request), with control-deletion shards taking 97–228 s, under five minutes. `b36f9f5` was red on
-  shard 22 (F3), and `1d05484` was red on the `refusal-audit-lines` MISS (F1).
-- Every touched row and every `validation-*` row is RED by assertion (above), as are the rows naming
-  the tests edited in `1d05484`: all RED:
-
-  ```
-  RED  admitted-freeze · options-captured · state-key-captured · server-info-captured | 1/1 each
-  RED  startnode-manifest-loaded 2/2 · audit-canary 2/2 · entry-captures-before-edition 1/1
-  RED  refusal-audit-lines | Transport hardening (…) | stub applied; 1/1 named test(s) red by assertion | 10047 ms   (after F1)
-  RED  arguments-refused-audit-line | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 2338 ms
-  ```.
-- Leak gate: `--self-test`, `--tree` and `--history` exit 0 before each push; `dbb96d5` is not an
-  ancestor.
-- Protected surfaces against `e5ef83b`: `docs/`, `scripts/` and `.github/` diff to empty. In
-  `packages/*/src` only the five files named above changed. Of the existing stubs, only the three
-  recorded above changed.
-- Reduction pass (diff): −0 net · 0 duplicates removed · 0 dead paths removed · 0 protected kept ·
-  2 findings below.
-  - **R1.** `rpc-refused`'s shape is now written in two places: `server.ts`, for every JSON-RPC error,
-    and `dispatch.ts` `refusedArguments`. One source would need `server.ts` (protected) to audit a
-    result marked as a refusal. That is a later WO, or none.
-  - **R2.** `refusedArguments` repeats `shapeResult`'s three-line era tail (`resultType`, `_meta`). A
-    shared helper would move two stubs' context again, so it is left for the next WO that touches
-    `shapeResult`.
+- `npm run check` on Node v24.21.0, on Furnace: green. That covers lint, typecheck, build, the coverage
+  detector (21), core and teaching (1,019 tests in 71 files; the six `test/ceiling` files hold 61), spike 0102 (69), spike 0101 (8), and `test:subset` (5, one new).
+- `control-deletion --self-test`: passed (the no-op, stale and build-breaking red-proofs each fail the job).
+- New rows: **60 of 60 RED by assertion** (the lines above), after a green baseline.
+- Existing rows whose stubs touch a file this WO changed: **66 of 66 RED** at the post-adversarial head,
+  and the 26 that touch the files the reduction changed RED again after it (86 in that final run,
+  228-test baseline). The full sweep of every row is CI's `control-deletion` job; at 378 rows it has 22
+  shards, about 17 rows each. The new rows run 2–4 s apiece locally, so no shard should move much.
+  §3.8's "every shard under five minutes" is to be read on this PR's CI run.
+- Leak gate: `--self-test`, `--tree` and `--history` exited 0 before every push, with the exit code
+  checked. The first try at the second push was refused (the test file's addresses), fixed by finding 5,
+  and only then pushed.
+- Reduction pass (subsystem), through a fresh subagent: −10 net · 2 duplicates removed (the principal
+  pattern, the 1,000 list cap) · 2 dead paths removed (`WindowBook.size`; `windowRefused`'s one-value
+  `kind` and its unreachable ternary) · 2 protected kept (the honour step's windowable check; the
+  registry cross-check, now labelled) · 3 findings.
+  - Finding 6 is the forced `pinnedPathFrom` duplicate.
+  - The subagent's `Notification.kind` was not dead: the webhook body carries it, for a consumer to route
+    window proposals. Kept.
+  - Its `proposeWindow` guard is the type narrowing. Kept.
+- Suites under the cap: every heavy run (the full suite, the row runs) ran in `systemd-run --user --scope
+  -p MemoryMax=32G -p MemorySwapMax=0`.
 
 ## Deliberately not built
 
-- Any other refusal's wire form; the validator's options (it still breaks on its first error, so a
-  call usually reports one failure); `-2009`.
-- Pointer segments for caller-chosen keys (`additionalProperties`, `patternProperties`): they read `*`.
+- The in-call (MRTR) tier (`-2001a`); caller entitlement and per-caller tool sets (P6; `PORTING.md` names
+  the seam).
+- Any eleventh pinned field or canonical-form change; any window that survives a restart or covers two
+  principals; any mint, merge, exec or general-purpose tool, as code or fixture.
+- A named refusal for window routes with no policy (finding *Read this first* 1).
+- A credential for proposers (finding 3), and a connection pinned to the checked webhook address
+  (finding 4).
+- Architecture §8's row status: the steering documents are protected, so *built* is the architect's to
+  write at merge.
