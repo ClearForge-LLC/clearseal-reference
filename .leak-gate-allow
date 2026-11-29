@@ -5,3 +5,6 @@ pins/*.json long-hex tool and manifest digests of the committed approved manifes
 packages/core/src/approval/webhook-guard.ts private-ip the webhook guard's refused ranges (RFC 1918, link-local), standard ranges named by number, not a deployment's addresses
 packages/core/src/approval/webhook-guard.ts ipv4 the webhook guard's refused ranges (shared, reserved, multicast), standard ranges named by number, not a deployment's addresses
 packages/core/src/approval/webhook-guard.ts private-ipv6 the webhook guard's refused ranges (unique-local, link-local), standard ranges named by number, not a deployment's addresses
+packages/core/test/ceiling/hardening.test.ts private-ip the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
+packages/core/test/ceiling/hardening.test.ts ipv4 the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
+packages/core/test/ceiling/hardening.test.ts private-ipv6 the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
