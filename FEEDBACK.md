@@ -332,10 +332,24 @@ Its findings and what was done:
   228-test baseline). The full sweep of every row is CI's `control-deletion` job; at 379 rows (318 + 61) it has 22
   shards, about 17 rows each. The new rows run 2–4 s apiece locally, so no shard should move much.
   §3.8's "every shard under five minutes" is to be read on this PR's CI run.
+- **CI on `ed80a50`** (PR #101): every job green in both runs, push (46322897497) and pull request
+  (46322901431). `release` is skipped, as on every untagged run.
+
+  | job | push run | PR run |
+  |---|---|---|
+  | `test (ubuntu-latest)` | 176 s | 179 s |
+  | `test (windows-latest)` | 263 s | 215 s |
+  | `control-deletion-self-test` | 37 s | 40 s |
+  | `control-deletion` shards (22, 379 rows) | 111–213 s, slowest 18/22 | 106–211 s, slowest 10/22 |
+  | `leak-gate`, `audit`, `sbom` | 13 s, 12 s, 12 s | 17 s, 11 s, 14 s |
+
+  §3.8: **every shard is under five minutes** (the slowest is 213 s). The shard count (22) did not need
+  raising.
 - Leak gate: `--self-test`, `--tree` and `--history` exited 0, with the exit code checked, before each of
-  the two checkpoint pushes (`5368c92`, `b5464fd`). The first try at the second push was refused (the test
-  file's addresses) and fixed by finding 5 before anything was pushed. The final push and CI are recorded
-  in the commit after this one.
+  the four pushes (`5368c92`, `b5464fd`, `ed80a50`, and this record). The first try at the second push was
+  refused (the test file's addresses) and fixed by finding 5 before anything was pushed. One S25-minted
+  token per push window, each revoked after its last use (HTTP 204); the third served the final push, the
+  PR and this record.
 - Reduction pass (subsystem), through a fresh subagent; applied as `b323b52`, measured: −7 net (12 added, 19
   removed) · 2 duplicates removed (the principal
   pattern, the 1,000 list cap) · 2 dead paths removed (`WindowBook.size`; `windowRefused`'s one-value
