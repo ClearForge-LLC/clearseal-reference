@@ -119,6 +119,13 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
   }
   const d = windows.describeLink(token);
   if ("kind" in d) {
+    // As the approval routes do (APR-26): with the address budget empty, a spent link is counted, never a
+    // row each, and answered 429.
+    if (!c.budget.ok) {
+      service.noteUnauthenticated();
+      c.limited(c.budget.retryAfterS);
+      return true;
+    }
     // A used, burned or expired link replayed with a decision keeps its own row (APR-22): the book writes it.
     if (req.method === "POST") {
       const body = parseWindowDecision(await readBody(req));

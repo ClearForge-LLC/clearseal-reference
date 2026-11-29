@@ -284,6 +284,26 @@ void describe("CSR-WO-2003 windows over a running node", () => {
     }
   });
 
+  void it("WIN-11 (APR-26's shape): a spent window link hammered from one address writes rows only until its budget is empty", async () => {
+    const r = await windowRig();
+    try {
+      await r.openWindow("agent-a", ["deploy"]);
+      assert.equal((await r.decide(0, "close")).status, 200);
+      const statuses = new Map<number, number>();
+      for (let i = 0; i < 200; i++) {
+        const s = (await r.decide(0, "approve")).status;
+        statuses.set(s, (statuses.get(s) ?? 0) + 1);
+      }
+      const rows = r.of("window-decision-refused").length;
+      assert.ok(rows <= 60, `${String(rows)} rows: at most the address budget (60)`);
+      assert.ok((statuses.get(429) ?? 0) >= 140, JSON.stringify([...statuses]));
+      r.service.flushUnauthenticated();
+      assert.ok(Number(r.of("approval-unauthenticated-burst")[0]?.["count"] ?? 0) >= 140, "the rest counted into one burst row");
+    } finally {
+      await r.close();
+    }
+  });
+
   void it("WIN-5: with no window policy, every window path answers as main does and writes no window row", async () => {
     const r = await rig();
     try {

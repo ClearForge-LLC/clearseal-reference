@@ -17,6 +17,7 @@ import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern } from "../transport/helpers.ts";
 
+const POSIX = process.platform !== "win32";
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-window-"));
 const MANIFEST = join(DIR, "manifest.json");
 const pastes: string[] = [];
@@ -118,14 +119,19 @@ void describe("CSR-WO-2003 the window policy on a node", () => {
 
   void it("WIN-6: read by the manifest's reader: a policy behind a symbolic link, a relative path and a non-file refuse start", async () => {
     const real = policyFile(GOOD);
-    const link = join(DIR, "policy-link.json");
-    symlinkSync(real, link);
-    for (const [label, value, pattern] of [
-      ["a symbolic link", link, /^WindowPolicyError: CLEARSEAL_WINDOW_POLICY: the window policy's path passes through a symbolic link|^WindowPolicyError: CLEARSEAL_WINDOW_POLICY: the window policy cannot be read \(ELOOP\)/],
+    const cases: [string, string, RegExp][] = [
       ["a relative path", "policy.json", /^WindowPolicyError: CLEARSEAL_WINDOW_POLICY: the window policy path must be absolute/],
-      ["a directory", DIR, /^WindowPolicyError: CLEARSEAL_WINDOW_POLICY: the window policy is not a regular file/],
+      ["a directory", DIR, /^WindowPolicyError: CLEARSEAL_WINDOW_POLICY: the window policy (is not a regular file|cannot be read \((EISDIR|EPERM|EACCES)\))/],
       ["the manifest itself", MANIFEST, /^WindowPolicyError: CLEARSEAL_WINDOW_POLICY names the manifest/],
-    ] as const) {
+    ];
+    // As test/node/start.test.ts: a symbolic link needs privilege on Windows, and the reader's
+    // Windows branch refuses one by an lstat, with its own message.
+    if (POSIX) {
+      const link = join(DIR, "policy-link.json");
+      symlinkSync(real, link);
+      cases.push(["a symbolic link", link, /^WindowPolicyError: CLEARSEAL_WINDOW_POLICY: the window policy cannot be read \(ELOOP\)/]);
+    }
+    for (const [label, value, pattern] of cases) {
       const message = await refusal({ CLEARSEAL_WINDOW_POLICY: value });
       assert.match(message, pattern, label);
       pastes.push(`WINDOW policy ${label} → ${message}`);
