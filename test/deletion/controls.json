@@ -5428,21 +5428,6 @@
       ]
     },
     {
-      "id": "window-proposals-capped",
-      "section8": "Capability ceiling and tiered windows",
-      "control": "CSR-WO-2003 WIN-16: at most three proposals pending in all",
-      "touches": [
-        "packages/core/src/ceiling/windows.ts"
-      ],
-      "stub": "stubs/window-proposals-capped.patch",
-      "tests": [
-        "packages/core/test/ceiling/flow.test.ts"
-      ],
-      "mustFail": [
-        "WIN-16: at most three proposals pending; one open window per principal"
-      ]
-    },
-    {
       "id": "window-one-per-principal",
       "section8": "Capability ceiling and tiered windows",
       "control": "CSR-WO-2003 WIN-16: a principal with an open window cannot be proposed another",
@@ -5455,23 +5440,8 @@
         "packages/core/test/ceiling/windows.test.ts"
       ],
       "mustFail": [
-        "WIN-16: at most three proposals pending; one open window per principal",
-        "WIN-16: one open window per principal, checked again at the decision"
-      ]
-    },
-    {
-      "id": "window-one-per-principal-at-decision",
-      "section8": "Capability ceiling and tiered windows",
-      "control": "CSR-WO-2003 WIN-16: a second window for a principal is refused at the decision too",
-      "touches": [
-        "packages/core/src/ceiling/windows.ts"
-      ],
-      "stub": "stubs/window-one-per-principal-at-decision.patch",
-      "tests": [
-        "packages/core/test/ceiling/windows.test.ts"
-      ],
-      "mustFail": [
-        "WIN-16: one open window per principal, checked again at the decision"
+        "WIN-16 (architect ruling): a second proposal for principal A is refused while a proposal for principal B is accepted",
+        "WIN-16 (the book alone): one pending proposal and one open window per principal; another principal is never blocked"
       ]
     },
     {
@@ -6076,6 +6046,23 @@
       ],
       "mustFail": [
         "WIN-11 (APR-26's shape): a spent window link hammered from one address writes rows only until its budget is empty"
+      ]
+    },
+    {
+      "id": "window-one-proposal-per-principal",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-16 (architect ruling 2026-11-29): at most one pending proposal per named principal; another principal is never blocked",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-one-proposal-per-principal.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts",
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-16 (architect ruling): a second proposal for principal A is refused while a proposal for principal B is accepted",
+        "WIN-16 (the book alone): one pending proposal and one open window per principal; another principal is never blocked"
       ]
     }
   ]

@@ -338,9 +338,7 @@ window-request-principal-listed
 window-request-tools-windowable
 window-request-purpose-required
 window-request-duration-max
-window-proposals-capped
 window-one-per-principal
-window-one-per-principal-at-decision
 window-view-escaped
 window-secrets-never-described
 window-delegated-refused
@@ -381,3 +379,4 @@ window-replayed-link-row
 window-bearer-counted
 webhook-guard-nat64-local
 window-replayed-link-counted
+window-one-proposal-per-principal

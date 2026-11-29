@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 8ce7fd4..8937d14 100644
+index 51cc838..2733f44 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -278,7 +278,6 @@ export class WindowBook {
+@@ -277,7 +277,6 @@ export class WindowBook {
      e.opener = approver;
      e.openedAt = now;
      e.lastHonouredAt = now;

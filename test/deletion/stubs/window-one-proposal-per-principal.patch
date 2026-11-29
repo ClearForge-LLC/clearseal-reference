@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 8ce7fd4..32ec4e1 100644
+index 51cc838..f35bc03 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -189,7 +189,6 @@ export class WindowBook {
-       if (e.state === "pending") pending++;
-       if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open");
+@@ -185,7 +185,6 @@ export class WindowBook {
+     // The policy's principals list bounds the total, so a proposal naming one principal never blocks another.
+     for (const e of this.#entries.values()) {
+       if (!same(e.principal, principal)) continue;
+-      if (e.state === "pending") return this.#refuse("too-many");
+       if (e.state === "open") return this.#refuse("window-open");
      }
--    if (pending >= MAX_PROPOSALS) return this.#refuse("too-many");
      const e: Entry = { id: this.#secrets.id(), principal, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
-     // WIN-17: frozen when made, so what a person confirms is what was proposed.
-     this.#entries.set(e.id, e);

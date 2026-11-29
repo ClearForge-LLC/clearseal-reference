@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 8ce7fd4..564bfb1 100644
+index 51cc838..e4de9e9 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -179,7 +179,6 @@ export class WindowBook {
+@@ -176,7 +176,6 @@ export class WindowBook {
      if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard");
      if (new Set(list).size !== list.length) return this.#refuse("duplicate-tool");
      // WIN-10, WIN-15: every tool windowable, or the whole proposal is refused; nothing is dropped.

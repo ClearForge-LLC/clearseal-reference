@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 8ce7fd4..fcb0ee7 100644
+index 51cc838..0f154b3 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -170,7 +170,7 @@ export class WindowBook {
+@@ -167,7 +167,7 @@ export class WindowBook {
      if (typeof v !== "object" || v === null || Array.isArray(v)) return this.#refuse("malformed");
      const o = v as Record<string, unknown>;
      const { principal, tools, purpose, seconds } = o;

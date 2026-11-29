@@ -70,5 +70,9 @@
   {
     "control": "The honour step's windowable check (ceiling/windows.ts honour, CSR-WO-2003 WIN-10)",
     "reason": "a layer, labelled belt-and-suspenders: a proposal names only windowable tools and the windowable set is fixed at start, so no window can list a tool outside it; verified with the stub applied (window-honours-windowable-only stayed green). WIN-10's reachable controls are window-request-tools-windowable and window-honours-listed-tools-only"
+  },
+  {
+    "control": "The open step's one-window-per-principal re-check (ceiling/windows.ts decideByLink, CSR-WO-2003 WIN-16)",
+    "reason": "a layer, labelled belt-and-suspenders: since the architect's ruling of 2026-11-29 a principal never has a second proposal while one is pending or open (window-one-proposal-per-principal, window-one-per-principal), so no decision can reach this check; its former row window-one-per-principal-at-decision was retired with the global cap"
   }
 ]

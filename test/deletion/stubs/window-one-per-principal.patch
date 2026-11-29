@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 8ce7fd4..c6cf866 100644
+index 51cc838..207de5d 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -187,7 +187,6 @@ export class WindowBook {
-     let pending = 0;
+@@ -186,7 +186,6 @@ export class WindowBook {
      for (const e of this.#entries.values()) {
-       if (e.state === "pending") pending++;
--      if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open");
+       if (!same(e.principal, principal)) continue;
+       if (e.state === "pending") return this.#refuse("too-many");
+-      if (e.state === "open") return this.#refuse("window-open");
      }
-     if (pending >= MAX_PROPOSALS) return this.#refuse("too-many");
      const e: Entry = { id: this.#secrets.id(), principal, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
+     // WIN-17: frozen when made, so what a person confirms is what was proposed.

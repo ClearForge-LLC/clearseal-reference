@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 8ce7fd4..2392365 100644
+index 51cc838..7597149 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -299,7 +299,6 @@ export class WindowBook {
+@@ -298,7 +298,6 @@ export class WindowBook {
        if (e.state !== "open" || !same(e.principal, call.principal) || !e.tools.includes(call.tool)) continue;
        e.lastHonouredAt = now;
        const opener = e.opener ?? "";

@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 8ce7fd4..3330a48 100644
+index 51cc838..278ab3f 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -296,7 +296,7 @@ export class WindowBook {
+@@ -295,7 +295,7 @@ export class WindowBook {
      // window can list one outside it; this keeps the honour step from trusting that (CSR-WO-2003 exempt.json).
      if (!this.#o.windowable.has(call.tool)) return undefined;
      for (const e of this.#entries.values()) {
