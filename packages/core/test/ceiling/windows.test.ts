@@ -180,15 +180,15 @@ void describe("CSR-WO-2003 the window book", () => {
     assert.deepEqual(b.decideByLink(p.secret.linkToken, p.secret.code, "approve"), { kind: "refused", reason: "decided" });
   });
 
-  void it("WIN-16: one open window per principal, checked again at the decision", () => {
+  void it("WIN-16 (the book alone): one pending proposal and one open window per principal; another principal is never blocked", () => {
     const { b } = book();
     const p1 = b.propose(proposal({}));
-    const p2 = b.propose(proposal({ tools: ["restart"] }));
-    if (p1.kind !== "proposed" || p2.kind !== "proposed") throw new Error("refused");
+    if (p1.kind !== "proposed") throw new Error("refused");
+    assert.deepEqual(b.propose(proposal({ tools: ["restart"] })), { kind: "refused", reason: "too-many" }, "a second pending proposal for agent-a");
+    assert.equal(b.propose(proposal({ principal: "agent-b" })).kind, "proposed", "agent-b is not blocked by agent-a's proposal");
     assert.deepEqual(b.decideByLink(p1.secret.linkToken, p1.secret.code, "approve"), { kind: "decided", state: "open" });
-    assert.deepEqual(b.decideByLink(p2.secret.linkToken, p2.secret.code, "approve"), { kind: "refused", reason: "window-open" });
-    assert.equal(b.honour(call({ tool: "restart" })), undefined, "two windows' union is never reached: the second never opened");
-    assert.deepEqual(b.propose(proposal({})), { kind: "refused", reason: "window-open" });
+    assert.deepEqual(b.propose(proposal({ tools: ["restart"] })), { kind: "refused", reason: "window-open" }, "agent-a has an open window");
+    assert.equal(b.honour(call({ tool: "restart" })), undefined, "two windows' union is never reached: the second was never proposed");
   });
 
   void it("WIN-24 (§1.6.3): a wall-clock jump forward or back changes no window, no proposal and no grant", () => {

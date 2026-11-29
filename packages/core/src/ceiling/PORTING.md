@@ -75,8 +75,11 @@ is a new digest in the audit log, never a silent edit, and a deleted one turns w
 
 1. **Propose** on the approval listener (never the main listener):
    `POST /approval/windows` with `{"principal", "tools", "purpose", "seconds"}`. A proposal opens
-   nothing. A proposal is refused whole, by name, if any part is wrong. At most 3 can be pending at once,
-   and a principal has at most one open window.
+   nothing. A proposal is refused whole, by name, if any part is wrong. A named principal has at most one
+   pending proposal and one open window; a proposal naming one principal never blocks another.
+   The proposer is not authenticated: the person holding the link and code is the gate, and a principal
+   asking for a window over itself is the intended use. Authenticating proposals waits for P6, where caller
+   identity reaches the approval listener.
 2. **The operator's notifier** receives a one-time link and code, as for a call's approval. The link shows
    the proposal with every invisible character escaped.
 3. **Approve**: `POST` the link with `{"code", "decision": "approve"}`. Only the link and the code

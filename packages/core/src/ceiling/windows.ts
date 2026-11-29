@@ -22,9 +22,6 @@ export type WindowDecisionRefusal = "unknown" | "wrong-code" | "link-burned" | "
 
 export type WindowDecision = "approve" | "decline" | "close";
 
-/** Proposals pending at once, in all (WIN-16). */
-export const MAX_PROPOSALS = 3;
-
 /** The longest purpose, in code points (WIN-15): one line a person reads in a notification. */
 export const MAX_PURPOSE = 500;
 
@@ -184,12 +181,13 @@ export class WindowBook {
     if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration");
     // WIN-14: the person who will open it is never the principal it opens for.
     if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval");
-    let pending = 0;
+    // WIN-16 (architect ruling 2026-11-29): one pending proposal and one open window per named principal.
+    // The policy's principals list bounds the total, so a proposal naming one principal never blocks another.
     for (const e of this.#entries.values()) {
-      if (e.state === "pending") pending++;
-      if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open");
+      if (!same(e.principal, principal)) continue;
+      if (e.state === "pending") return this.#refuse("too-many");
+      if (e.state === "open") return this.#refuse("window-open");
     }
-    if (pending >= MAX_PROPOSALS) return this.#refuse("too-many");
     const e: Entry = { id: this.#secrets.id(), principal, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
     // WIN-17: frozen when made, so what a person confirms is what was proposed.
     this.#entries.set(e.id, e);
@@ -272,7 +270,8 @@ export class WindowBook {
       this.#event("window-declined", e, { approver });
       return { kind: "decided", state: e.state };
     }
-    // WIN-16: one open window per principal, checked again now.
+    // belt-and-suspenders: WIN-16 again at the decision. A principal never has a second proposal while one is
+    // pending or open (the check above), so this cannot be reached; it keeps the open step from trusting that.
     for (const other of this.#entries.values()) if (other.state === "open" && same(other.principal, e.principal)) return refuse("window-open");
     e.state = "open";
     e.opener = approver;

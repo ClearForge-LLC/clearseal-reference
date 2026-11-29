@@ -218,17 +218,20 @@ void describe("CSR-WO-2003 windows over a running node", () => {
     }
   });
 
-  void it("WIN-16: at most three proposals pending; one open window per principal", async () => {
+  void it("WIN-16 (architect ruling): a second proposal for principal A is refused while a proposal for principal B is accepted", async () => {
     const r = await windowRig({ policy: { ...POLICY, principals: ["agent-a", "agent-b", "agent-c", "agent-d"] } });
     try {
-      for (const p of ["agent-a", "agent-b", "agent-c"]) assert.equal((await r.propose({ principal: p, tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 })).status, 202);
-      const fourth = await r.propose({ principal: "agent-d", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
-      assert.deepEqual([fourth.status, fourth.json], [409, { error: "too-many" }]);
+      const body = (principal: string): Record<string, unknown> => ({ principal, tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
+      assert.equal((await r.propose(body("agent-a"))).status, 202);
+      const again = await r.propose(body("agent-a"));
+      assert.deepEqual([again.status, again.json], [409, { error: "too-many" }], "agent-a already has a pending proposal");
+      for (const p of ["agent-b", "agent-c", "agent-d"]) assert.equal((await r.propose(body(p))).status, 202, `${p} is not blocked by agent-a's proposals`);
       await new Promise((resolve) => setImmediate(resolve));
-      assert.equal(r.notifier.sent.length, 3, "the fourth notified nobody");
+      assert.equal(r.notifier.sent.length, 4, "the refused proposal notified nobody");
       assert.equal((await r.decide(0, "approve")).status, 200);
-      const again = await r.propose({ principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
-      assert.deepEqual([again.status, again.json], [409, { error: "window-open" }]);
+      const open = await r.propose(body("agent-a"));
+      assert.deepEqual([open.status, open.json], [409, { error: "window-open" }], "agent-a has an open window");
+      pastes.push(`WINDOW per-principal cap: agent-a twice → ${String(again.status)} ${again.text}; agent-b, agent-c, agent-d → 202; agent-a with a window open → ${String(open.status)} ${open.text}`);
     } finally {
       await r.close();
     }

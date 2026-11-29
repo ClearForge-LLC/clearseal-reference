@@ -64,7 +64,7 @@ One rule per line. The red-proofs are in `packages/core/test/ceiling/`; each con
 | WIN-13 | A delegated approver can neither propose nor decide a window: a bearer on the proposal route is refused by name (`delegated-cannot-open`, 403) and, being unverified, counted into APR-22's burst row; a delegated decision on a window's id is refused (`human-required`, 403) with one row, since the id names a real window. A window is broader than one approval (APR-6). | each → refused; the bearer counted, the decision one row | `window-delegated-refused`, `window-delegated-decision-refused`, `window-bearer-counted`, `window-delegated-refused-audited` |
 | WIN-14 | The opener is never the window's principal: the human approver and the principal are compared as identities (APR-21), when the window is proposed, and a match is refused (`self-approval`); both are fixed from then on, so the decision cannot change them. | the approver's own name, and a case or zero-width alias of it → refused | `window-opener-not-principal` |
 | WIN-15 | A proposal names one principal the policy lists (byte-exact), a non-empty list of distinct tools each windowable (no `*`), a purpose (1 to 500 code points, at least one letter or digit), and a whole number of seconds from 1 to `max_seconds`. Anything else refuses the whole proposal by name (400), never dropping a part. A refused proposal is counted into APR-22's burst row, not a row each: anyone who reaches the listener can send one. | a wildcard principal or tool, an unlisted principal, an unpinned or ineligible tool, a missing purpose, a duration over the maximum → each refused by name | `window-request-principal-listed`, `window-request-tools-windowable`, `window-request-purpose-required`, `window-request-duration-max`, `window-request-exact-keys`, `window-request-no-duplicate-tool`, `window-request-refusals-audited` |
-| WIN-16 | Bounded: at most 3 proposals pending in all, and one open window per principal; one more is refused (`too-many`, `window-open`), notifies nobody, and is charged to its address's budget (APR-26). | the fourth proposal → refused unnotified; a second window for an open principal → refused | `window-proposals-capped`, `window-one-per-principal`, `window-one-per-principal-at-decision` |
+| WIN-16 | Bounded per principal (architect ruling 2026-11-29): at most one pending proposal and one open window per named principal. A second proposal for a principal with one pending is refused (`too-many`), and one for a principal with an open window is refused (`window-open`). Neither notifies anyone, and each is charged to its address's budget (APR-26). The policy's `principals` list bounds the total, so a proposal naming one principal never blocks another. | a second proposal for agent-a → `too-many` while agent-b's, agent-c's and agent-d's are accepted; agent-a with a window open → `window-open` | `window-one-proposal-per-principal`, `window-one-per-principal`; the decision-time re-check is a labelled layer (*Exemptions*) |
 | WIN-17 | The person sees the proposal as it will bind: the principal, the tools and the purpose through `visible.ts` (APR-18), the duration and the policy digest; the proposal is frozen when it is made, so what is confirmed is what was shown. | a purpose carrying bidi and zero-width characters → shown escaped | `window-view-escaped` |
 | WIN-18 | The link and the code reach the notifier only: never an audit row, a listener response, or a caller's response (APR-10). | the canary over every window flow | `window-secrets-never-described` |
 
@@ -93,6 +93,8 @@ One rule per line. The red-proofs are in `packages/core/test/ceiling/`; each con
 - **WIN-10's honour-time windowable check** is a layer, labelled `belt-and-suspenders:`: a proposal names only
   windowable tools and the set is fixed at start, so no window can list one outside it. Its stub was run and
   its test stayed green.
+- **WIN-16's decision-time re-check** is a layer, labelled `belt-and-suspenders:`: a principal never has a
+  second proposal while one is pending or open, so the open step's own check cannot be reached.
 - **WIN-15's wildcard check and tool cap** are layers: deleted, the same proposal is refused by another name.
 
 ## Inputs to the decision (standard §9 step 6)
@@ -107,11 +109,12 @@ One rule per line. The red-proofs are in `packages/core/test/ceiling/`; each con
 
 ## Known limits, for the red team
 
-- **The proposer is not authenticated.** Anyone who reaches the approval listener can propose a window
-  naming a listed principal, and three such proposals hold the global cap for a request lifetime (adversarial
-  L4): availability only, and it fails closed. A person still decides each one, and the notification says
-  the proposal is unauthenticated. Who can reach the approval listener is the operator's network control
-  (approval/RULES.md *Settings and defaults*, `APPROVAL_LISTENER_HOST`).
+- **The proposer is not authenticated, by ruling (2026-11-29).** Anyone who reaches the approval listener
+  can propose a window naming a listed principal; a principal asking for a window over itself is the
+  intended use. The person holding the notifier's link and code is the gate, and the notification says the
+  proposal is unauthenticated. Junk naming one principal holds only that principal's one pending slot for a
+  request lifetime (WIN-16). Authenticating proposals is deferred to P6, where caller identity reaches the
+  approval listener.
 - **The purpose is free text.** It is escaped, never checked: a proposal can say anything to the person
   deciding it, as a call's arguments can.
 
