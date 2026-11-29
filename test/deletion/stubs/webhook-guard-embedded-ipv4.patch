@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/approval/webhook-guard.ts b/packages/core/src/approval/webhook-guard.ts
-index 8a540ef..4a457f9 100644
+index 03e45d0..7b5a68e 100644
 --- a/packages/core/src/approval/webhook-guard.ts
 +++ b/packages/core/src/approval/webhook-guard.ts
-@@ -60,7 +60,7 @@ export function blockedAddress(address: string): boolean {
+@@ -65,7 +65,7 @@ export function blockedAddress(address: string): boolean {
    if (v === 4) return BLOCKED.check(a, "ipv4");
    if (v === 6) {
      const four = embeddedIpv4(a);

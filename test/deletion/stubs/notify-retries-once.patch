@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
-index 1ba2955..4d77a4a 100644
+index 6386ee3..d2ec7b1 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
 @@ -159,7 +159,6 @@ export class ApprovalService {

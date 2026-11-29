@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
+index cb49b18..3be322b 100644
+--- a/packages/core/src/ceiling/routes.ts
++++ b/packages/core/src/ceiling/routes.ts
+@@ -146,7 +146,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+     fail(400, { error: "a decision and the code are required" });
+     return true;
+   }
+-  if (!t.ok && body.decision !== "close") {
++  if (!t.ok) {
+     c.limited(t.retryAfterS);
+     return true;
+   }

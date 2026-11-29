@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 681050b..7b968ee 100644
+index cc3e64f..7867b20 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -189,7 +189,7 @@ export class WindowBook {
+@@ -188,7 +188,7 @@ export class WindowBook {
      // WIN-10, WIN-15: every tool windowable, or the whole proposal is refused; nothing is dropped.
-     if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable", named);
-     if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required", named);
--    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration", named);
-+    if (typeof seconds !== "number") return this.#refuse("duration", named);
+     if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable");
+     if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required");
+-    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration");
++    if (typeof seconds !== "number") return this.#refuse("duration");
      // WIN-14: the person who will open it is never the principal it opens for.
-     if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval", named);
+     if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval");
      let pending = 0;

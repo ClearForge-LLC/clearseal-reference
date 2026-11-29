@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
-index 2f8e4e6..922d0f9 100644
+index cb49b18..7260e73 100644
 --- a/packages/core/src/ceiling/routes.ts
 +++ b/packages/core/src/ceiling/routes.ts
-@@ -98,7 +98,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+@@ -99,7 +99,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
      return true;
    }
    const requests = /^\/approval\/requests\/([A-Za-z0-9_-]{1,128})$/.exec(url);

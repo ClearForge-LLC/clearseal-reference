@@ -1,12 +1,12 @@
-diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 681050b..5513571 100644
---- a/packages/core/src/ceiling/windows.ts
-+++ b/packages/core/src/ceiling/windows.ts
-@@ -155,7 +155,6 @@ export class WindowBook {
-   }
- 
-   #refuse(reason: ProposalRefusal, principal: string): { kind: "refused"; reason: ProposalRefusal } {
--    this.#o.onEvent("window-refused", { principal, kind: reason, policy: this.#o.policySha256 });
-     return { kind: "refused", reason };
-   }
- 
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index 6386ee3..8a6e236 100644
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -188,7 +188,6 @@ export class ApprovalService {
+     // APR-22's shape: a refused proposal is unauthenticated junk until a person decides otherwise, so it is
+     // counted into one burst row, never a row each.
+     if (r.kind === "refused") {
+-      this.noteUnauthenticated();
+       return r;
+     }
+     const v = r.view;

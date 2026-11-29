@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/node/settings.ts b/packages/core/src/node/settings.ts
-index 81262c0..6a91738 100644
+index 578d3a7..6ced705 100644
 --- a/packages/core/src/node/settings.ts
 +++ b/packages/core/src/node/settings.ts
 @@ -116,7 +116,7 @@ function pinnedPathFrom(value: string, name: string): string | URL {

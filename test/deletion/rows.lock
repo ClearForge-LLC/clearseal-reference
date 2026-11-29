@@ -375,3 +375,8 @@ window-request-refusals-audited
 window-delegated-refused-audited
 window-opened-audited
 window-closed-audited
+window-burn-closes
+window-close-not-rate-held
+window-replayed-link-row
+window-bearer-counted
+webhook-guard-nat64-local

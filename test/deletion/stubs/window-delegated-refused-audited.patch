@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
-index 1ba2955..4ff64b5 100644
+index 6386ee3..35c9a33 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
-@@ -204,7 +204,7 @@ export class ApprovalService {
+@@ -211,7 +211,7 @@ export class ApprovalService {
  
-   /** WIN-13: a window route refused before any window was looked at (a bearer; a delegated decision). */
-   windowRefused(kind: "delegated-cannot-open" | "human-required", window?: string): void {
+   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */
+   windowRefused(kind: "human-required", window?: string): void {
 -    this.#audit("window-refused", { principal: "unauthenticated", kind, ...(window === undefined ? {} : { window }), ...(this.windows === undefined ? {} : { policy: this.windows.policySha256 }) });
 +    if (kind.length < 0) this.#audit("window-refused", { principal: "unauthenticated", kind, ...(window === undefined ? {} : { window }), ...(this.windows === undefined ? {} : { policy: this.windows.policySha256 }) });
    }

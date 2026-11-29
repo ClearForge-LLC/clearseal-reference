@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 681050b..d499df1 100644
+index cc3e64f..fd15bd5 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -176,7 +176,7 @@ export class WindowBook {
-     if (typeof v !== "object" || v === null || Array.isArray(v)) return this.#refuse("malformed", "unauthenticated");
+@@ -177,7 +177,7 @@ export class WindowBook {
+     if (typeof v !== "object" || v === null || Array.isArray(v)) return this.#refuse("malformed");
      const o = v as Record<string, unknown>;
      const { principal, tools, purpose, seconds } = o;
--    if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed", "unauthenticated");
-+    if (typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed", "unauthenticated");
-     // From here the row names the principal the proposal asks for, as it was sent (bounded and escaped).
-     const named = visible(principal.slice(0, 256));
-     if (principal.includes("*")) return this.#refuse("wildcard", named);
+-    if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed");
++    if (typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed");
+     if (principal.includes("*")) return this.#refuse("wildcard");
+     // WIN-15, WIN-19: byte-exact. An alias of a listed principal is not listed.
+     if (!this.#o.policy.principals.some((p) => same(p, principal))) return this.#refuse("principal-not-listed");

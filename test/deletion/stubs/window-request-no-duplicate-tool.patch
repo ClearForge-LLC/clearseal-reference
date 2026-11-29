@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 681050b..e628fde 100644
+index cc3e64f..5784376 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -185,7 +185,6 @@ export class WindowBook {
-     if (tools.length === 0 || tools.some((t) => typeof t !== "string")) return this.#refuse("malformed", named);
+@@ -184,7 +184,6 @@ export class WindowBook {
+     if (tools.length === 0 || tools.some((t) => typeof t !== "string")) return this.#refuse("malformed");
      const list = tools as string[];
-     if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard", named);
--    if (new Set(list).size !== list.length) return this.#refuse("duplicate-tool", named);
+     if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard");
+-    if (new Set(list).size !== list.length) return this.#refuse("duplicate-tool");
      // WIN-10, WIN-15: every tool windowable, or the whole proposal is refused; nothing is dropped.
-     if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable", named);
-     if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required", named);
+     if (list.some((t) => !this.#o.windowable.has(t))) return this.#refuse("tool-not-windowable");
+     if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required");

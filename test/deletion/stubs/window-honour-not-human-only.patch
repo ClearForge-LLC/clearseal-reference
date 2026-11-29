@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 681050b..bdd7367 100644
+index cc3e64f..64a3bbd 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -295,7 +295,6 @@ export class WindowBook {
+@@ -298,7 +298,6 @@ export class WindowBook {
    honour(call: Call): Honoured | undefined {
      const now = this.#o.clock();
      this.#sweep(now);

@@ -5516,7 +5516,7 @@
         "packages/core/test/ceiling/flow.test.ts"
       ],
       "mustFail": [
-        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name, one row each"
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited"
       ]
     },
     {
@@ -5531,7 +5531,7 @@
         "packages/core/test/ceiling/flow.test.ts"
       ],
       "mustFail": [
-        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name, one row each"
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited"
       ]
     },
     {
@@ -5929,9 +5929,9 @@
     {
       "id": "window-request-refusals-audited",
       "section8": "Capability ceiling and tiered windows",
-      "control": "CSR-WO-2003 WIN-15: every refused proposal writes one window-refused row",
+      "control": "CSR-WO-2003 WIN-15: every refused proposal is counted into APR-22's burst row",
       "touches": [
-        "packages/core/src/ceiling/windows.ts"
+        "packages/core/src/approval/service.ts"
       ],
       "stub": "stubs/window-request-refusals-audited.patch",
       "tests": [
@@ -5953,7 +5953,7 @@
         "packages/core/test/ceiling/flow.test.ts"
       ],
       "mustFail": [
-        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name, one row each"
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited"
       ]
     },
     {
@@ -5986,6 +5986,81 @@
         "WIN-21: a window lasts its seconds on the monotonic clock: just before, honoured; at, closed and not",
         "WIN-22: no honoured call for idle_seconds closes it; an honoured call refreshes it, never past expiry",
         "WIN-23: the person closes it early with the same link and code; a new book (a restart) has no window"
+      ]
+    },
+    {
+      "id": "window-burn-closes",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-23 (adversarial M1): the wrong code that burns an open window's link closes the window",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-burn-closes.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-23 (adversarial M1): five wrong codes on an open window's link close the window: a burned link fails closed"
+      ]
+    },
+    {
+      "id": "window-close-not-rate-held",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-23 (adversarial M1): a close is never held by the link's own read budget",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-close-not-rate-held.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-23 (adversarial M1, L2): a close is never held by the link's read budget, and a replayed link keeps its own row"
+      ]
+    },
+    {
+      "id": "window-replayed-link-row",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-11 (adversarial L2): a used, burned or expired window link replayed with a decision keeps its own row",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-replayed-link-row.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-23 (adversarial M1, L2): a close is never held by the link's read budget, and a replayed link keeps its own row"
+      ]
+    },
+    {
+      "id": "window-bearer-counted",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-13 (adversarial L1): an unverified bearer on the proposal route is counted into APR-22's burst row",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-bearer-counted.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited"
+      ]
+    },
+    {
+      "id": "webhook-guard-nat64-local",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2003 APR-30 (adversarial L6): local-use NAT64 (64:ff9b:1::/48), which may embed a private IPv4 address, is refused",
+      "touches": [
+        "packages/core/src/approval/webhook-guard.ts"
+      ],
+      "stub": "stubs/webhook-guard-nat64-local.patch",
+      "tests": [
+        "packages/core/test/ceiling/hardening.test.ts"
+      ],
+      "mustFail": [
+        "APR-30: link-local, metadata, loopback, private and reserved addresses are refused, in every spelling; a public one is not"
       ]
     }
   ]

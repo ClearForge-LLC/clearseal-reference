@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 681050b..61b7c71 100644
+index cc3e64f..65af317 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -256,7 +256,7 @@ export class WindowBook {
+@@ -255,7 +255,7 @@ export class WindowBook {
        this.#event("window-decision-refused", e, { kind: reason, approver });
        return { kind: "refused", reason };
      };
@@ -10,4 +10,4 @@ index 681050b..61b7c71 100644
 +    if (!same(code.toUpperCase(), e.secret.code) && code.length < 0) {
        e.wrongCodes++;
        refuse("wrong-code");
-       // APR-27's shape: the last wrong code burns the link, as its own terminal row.
+       // APR-27's shape: the last wrong code burns the link, as its own terminal row. A burned link can no
