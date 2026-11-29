@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index ee36dfb..3659e74 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -391,7 +391,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
+   let approval: ApprovalService | undefined;
+   if (settings.approval.backend === "listener") {
+     // CSR-WO-2003 §1.6.1 (APR-30): the webhook is reached only past the address guard, unless the operator allows.
+-    const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new GuardedWebhookNotifier(settings.approval.webhookUrl);
++    const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new WebhookNotifier(settings.approval.webhookUrl);
+     const notifier: Notifier = webhook ?? new StderrNotifier();
+     const clock = (): number => performance.now();
+     let windows: WindowBook | undefined;

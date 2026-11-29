@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
+index 41225fd..abc0b69 100644
+--- a/packages/core/src/ceiling/policy.ts
++++ b/packages/core/src/ceiling/policy.ts
+@@ -70,7 +70,7 @@ export function parseWindowPolicy(text: string): Readonly<WindowPolicy> {
+   if (typeof v !== "object" || v === null || Array.isArray(v)) throw new WindowPolicyError("the window policy must be a JSON object");
+   const o = v as Record<string, unknown>;
+   const unknown = Object.keys(o).filter((k) => !KEYS.includes(k));
+-  if (unknown.length > 0) throw new WindowPolicyError(`the window policy has keys it may not: ${unknown.map((k) => JSON.stringify(k.slice(0, 32))).join(", ")}; it holds exactly ${KEYS.join(", ")}`);
++  if (unknown.length < 0) throw new WindowPolicyError(`the window policy has keys it may not: ${unknown.map((k) => JSON.stringify(k.slice(0, 32))).join(", ")}; it holds exactly ${KEYS.join(", ")}`);
+   const missing = KEYS.filter((k) => !Object.hasOwn(o, k));
+   if (missing.length > 0) throw new WindowPolicyError(`the window policy lacks ${missing.join(", ")}`);
+   if (o["v"] !== 1) throw new WindowPolicyError("the window policy's v must be 1");

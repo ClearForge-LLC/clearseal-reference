@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 681050b..b77af47 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -191,7 +191,6 @@ export class WindowBook {
+     if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required", named);
+     if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration", named);
+     // WIN-14: the person who will open it is never the principal it opens for.
+-    if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval", named);
+     let pending = 0;
+     for (const e of this.#entries.values()) {
+       if (e.state === "pending") pending++;

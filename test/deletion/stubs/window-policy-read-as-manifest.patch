@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index ee36dfb..d4649d9 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -195,7 +195,7 @@ export function readEditionConfig(schema: Readonly<Record<string, unknown>>, env
+  */
+ export function readWindowPolicyFile(policyPath: string | URL): ManifestFile {
+   try {
+-    return readManifestFile(policyPath);
++    return { path: String(policyPath), bytes: readFileSync(policyPath) };
+   } catch (err) {
+     if (!(err instanceof ManifestError)) throw err;
+     throw new WindowPolicyError(`CLEARSEAL_WINDOW_POLICY: ${err.message.replaceAll("committed manifest", "window policy").replaceAll("manifest", "window policy")}`, { cause: err });

@@ -5143,6 +5143,850 @@
       "mustFail": [
         "a ready worker that exits without an error is replaced, and the call is answered, not timed out"
       ]
+    },
+    {
+      "id": "window-ceiling-rule-of-two",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-1: windowEligible is false for any tag whose obligation carries CAP-2 or CAP-3",
+      "touches": [
+        "packages/core/src/ceiling/eligible.ts"
+      ],
+      "stub": "stubs/window-ceiling-rule-of-two.patch",
+      "tests": [
+        "packages/core/test/ceiling/eligible.test.ts",
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-1: an untrusted-facing state_change tool is above the ceiling, elevated or not",
+        "WIN-8: a listed tool above the ceiling refuses, naming it; so does one the gate did not admit"
+      ]
+    },
+    {
+      "id": "window-ceiling-arbitrary-exec",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-2: arbitrary_exec is never window-eligible",
+      "touches": [
+        "packages/core/src/ceiling/eligible.ts"
+      ],
+      "stub": "stubs/window-ceiling-arbitrary-exec.patch",
+      "tests": [
+        "packages/core/test/ceiling/eligible.test.ts"
+      ],
+      "mustFail": [
+        "WIN-2: arbitrary_exec is never eligible, trusted-facing and elevated included"
+      ]
+    },
+    {
+      "id": "window-eligible-only-elevated",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-3: only an elevated tool is window-eligible",
+      "touches": [
+        "packages/core/src/ceiling/eligible.ts"
+      ],
+      "stub": "stubs/window-eligible-only-elevated.patch",
+      "tests": [
+        "packages/core/test/ceiling/eligible.test.ts",
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-3: a tool that is not elevated is never eligible",
+        "WIN-7, WIN-8: each malformed or over-the-ceiling policy refuses start by name, and writes window-policy-refused"
+      ]
+    },
+    {
+      "id": "window-honour-not-human-only",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-1, the honour layer: a human-only call is never honoured",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-honour-not-human-only.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-1 (the honour layer alone): a human-only call is never honoured, though its window lists the tool"
+      ]
+    },
+    {
+      "id": "window-honours-listed-tools-only",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-10: an open window honours only the tools it lists",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-honours-listed-tools-only.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-10 (the honour layer alone): a windowable tool the window does not list is not honoured"
+      ]
+    },
+    {
+      "id": "window-binds-principal",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-19 (the phase gate): a window honours only its own principal, byte for byte",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-binds-principal.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts",
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-19 (the honour layer alone): the principal is compared byte for byte",
+        "WIN-19 (the phase gate): a window opened for one principal does not authorise another"
+      ]
+    },
+    {
+      "id": "window-ran-audited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-20: a call honoured under a window writes approval-window-ran before it runs",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-ran-audited.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts",
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-20: an honoured call is audited before it runs: principal, tool, keyed digest, window, opener, purpose and policy",
+        "WIN-10, WIN-20 (§3.2a): below the ceiling the deployer decides: listed runs, audited with the policy digest; unlisted is pending"
+      ]
+    },
+    {
+      "id": "window-expires",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-21: a window closes at its seconds on the monotonic clock",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-expires.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-21: a window lasts its seconds on the monotonic clock: just before, honoured; at, closed and not"
+      ]
+    },
+    {
+      "id": "window-idle-closes",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-22: a window with no honoured call for idle_seconds closes",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-idle-closes.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-22: no honoured call for idle_seconds closes it; an honoured call refreshes it, never past expiry"
+      ]
+    },
+    {
+      "id": "window-closes-early",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-23: the person closes a window early with its link and code",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-closes-early.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts",
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-23: the person closes it early with the same link and code; a new book (a restart) has no window",
+        "WIN-23: the person closes it early with the same link and code; the next call is pending"
+      ]
+    },
+    {
+      "id": "window-opens-only-by-code",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-11: a window opens only with its link and the code the notifier was sent",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-opens-only-by-code.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts",
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-11: a proposal opens nothing; only the link and its code, approving, open it",
+        "WIN-11: a proposal opens nothing; the link without its code opens nothing; the code opens it"
+      ]
+    },
+    {
+      "id": "window-link-burns",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-11: five wrong codes burn a window's link",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-link-burns.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-11: five wrong codes burn the link, and the right code then opens nothing; a proposal expires"
+      ]
+    },
+    {
+      "id": "window-proposal-expires",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-11: a proposal expires after the request lifetime",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-proposal-expires.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-11: five wrong codes burn the link, and the right code then opens nothing; a proposal expires"
+      ]
+    },
+    {
+      "id": "window-opener-not-principal",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-14: the opener is never the window's principal, compared as identities",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-opener-not-principal.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-14: the opener is never the window's principal, compared as identities"
+      ]
+    },
+    {
+      "id": "window-request-principal-listed",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-15: a proposal names a principal the policy lists, byte for byte",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-request-principal-listed.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-15 (§3.4): wildcard principal, wildcard tool, an unpinned or unlisted tool, no purpose, a duration over the maximum: each refused whole, by name"
+      ]
+    },
+    {
+      "id": "window-request-tools-windowable",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-15: every tool a proposal names is windowable, or the whole proposal is refused",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-request-tools-windowable.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-15 (§3.4): wildcard principal, wildcard tool, an unpinned or unlisted tool, no purpose, a duration over the maximum: each refused whole, by name",
+        "WIN-1: above the ceiling, an open window changes nothing: the Rule-of-Two tools still answer pending"
+      ]
+    },
+    {
+      "id": "window-request-purpose-required",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-15: a proposal states a legible purpose of at most 500 code points",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-request-purpose-required.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-15 (§3.4): wildcard principal, wildcard tool, an unpinned or unlisted tool, no purpose, a duration over the maximum: each refused whole, by name"
+      ]
+    },
+    {
+      "id": "window-request-duration-max",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-15: a proposal's seconds are a whole number from 1 to the policy's max_seconds",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-request-duration-max.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-15 (§3.4): wildcard principal, wildcard tool, an unpinned or unlisted tool, no purpose, a duration over the maximum: each refused whole, by name"
+      ]
+    },
+    {
+      "id": "window-proposals-capped",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-16: at most three proposals pending in all",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-proposals-capped.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-16: at most three proposals pending; one open window per principal"
+      ]
+    },
+    {
+      "id": "window-one-per-principal",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-16: a principal with an open window cannot be proposed another",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-one-per-principal.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts",
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-16: at most three proposals pending; one open window per principal",
+        "WIN-16: one open window per principal, checked again at the decision"
+      ]
+    },
+    {
+      "id": "window-one-per-principal-at-decision",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-16: a second window for a principal is refused at the decision too",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-one-per-principal-at-decision.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-16: one open window per principal, checked again at the decision"
+      ]
+    },
+    {
+      "id": "window-view-escaped",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-17: the person reads the proposal through visible.ts",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-view-escaped.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-17: the person reads the proposal as it binds, every invisible code point shown escaped"
+      ]
+    },
+    {
+      "id": "window-secrets-never-described",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-18: a window's view never carries its link or code",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-secrets-never-described.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-18: the canary: no link token or code any window rig issued is in any row or response"
+      ]
+    },
+    {
+      "id": "window-delegated-refused",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-13: a bearer on the proposal route is refused, and a delegated decision on a window is refused",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-delegated-refused.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name, one row each"
+      ]
+    },
+    {
+      "id": "window-delegated-decision-refused",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-13: a delegated decision on a window's id is refused by name (human-required)",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-delegated-decision-refused.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name, one row each"
+      ]
+    },
+    {
+      "id": "window-policy-read-as-manifest",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-6: the policy is read by the manifest's reader (absolute, a regular file, no link)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-policy-read-as-manifest.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-6: read by the manifest's reader: a policy behind a symbolic link, a relative path and a non-file refuse start"
+      ]
+    },
+    {
+      "id": "window-policy-not-another-file",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-6: the policy is never the manifest, the audit log or its anchor",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-policy-not-another-file.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-6: read by the manifest's reader: a policy behind a symbolic link, a relative path and a non-file refuse start"
+      ]
+    },
+    {
+      "id": "window-policy-loaded-row",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-6: one window-policy-loaded row with the path and the SHA-256 of the bytes",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-policy-loaded-row.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-6: loaded once, one window-policy-loaded row with the path and the SHA-256 of its bytes"
+      ]
+    },
+    {
+      "id": "window-policy-refused-row",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-6: a policy read and refused writes window-policy-refused",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-policy-refused-row.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7, WIN-8: each malformed or over-the-ceiling policy refuses start by name, and writes window-policy-refused"
+      ]
+    },
+    {
+      "id": "window-policy-exact-keys",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: an unknown key in the policy refuses start",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-exact-keys.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: exact keys: an unknown key, or a missing one, refuses"
+      ]
+    },
+    {
+      "id": "window-policy-version",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: the policy's v must be 1",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-version.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: v must be 1"
+      ]
+    },
+    {
+      "id": "window-policy-lengths",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: the policy's lengths are positive safe integers",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-lengths.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: lengths are positive safe integers"
+      ]
+    },
+    {
+      "id": "window-policy-idle-within-max",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: idle_seconds is at most max_seconds",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-idle-within-max.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: idle_seconds is at most max_seconds"
+      ]
+    },
+    {
+      "id": "window-policy-names",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: principals and tools are non-empty lists of names",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-names.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: principals and tools are non-empty lists of names"
+      ]
+    },
+    {
+      "id": "window-policy-no-wildcard",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: no wildcard in a policy's principal or tool",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-no-wildcard.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: no wildcard, anywhere in a principal or a tool"
+      ]
+    },
+    {
+      "id": "window-policy-no-duplicates",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: no duplicate in the policy; principals compared as identities",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-no-duplicates.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: no duplicate; principals compared as identities"
+      ]
+    },
+    {
+      "id": "window-policy-tool-pinned",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-8: every listed tool is pinned in the approved manifest",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-tool-pinned.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-8: a listed tool the manifest does not pin refuses, naming it"
+      ]
+    },
+    {
+      "id": "window-policy-tool-eligible",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-8: every listed tool is window-eligible from the gate's pinned snapshot",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-tool-eligible.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-8: a listed tool above the ceiling refuses, naming it; so does one the gate did not admit"
+      ]
+    },
+    {
+      "id": "window-policy-tool-admitted",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-8: every listed tool was admitted by the pin gate",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-tool-admitted.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts",
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-8: a listed tool above the ceiling refuses, naming it; so does one the gate did not admit",
+        "WIN-8: a listed tool the pin gate did not admit (PIN_STRICT=false, drifted) refuses start"
+      ]
+    },
+    {
+      "id": "window-policy-registry-checked",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-8: the registry's own record is checked: every windowable tool is served elevated and not human-only",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-policy-registry-checked.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-8: the registry's own record is checked too: a definition that changes between the two admissions refuses start"
+      ]
+    },
+    {
+      "id": "window-policy-needs-listener",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-9: a window policy needs the listener backend",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/window-policy-needs-listener.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "WIN-9: a policy without the listener backend refuses start"
+      ]
+    },
+    {
+      "id": "webhook-refuses-private-address",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2003 APR-30: a webhook whose host resolves to a refused address is not sent to",
+      "touches": [
+        "packages/core/src/approval/webhook-guard.ts"
+      ],
+      "stub": "stubs/webhook-refuses-private-address.patch",
+      "tests": [
+        "packages/core/test/ceiling/hardening.test.ts"
+      ],
+      "mustFail": [
+        "APR-30: a webhook whose name resolves to a refused address is not sent to; one that resolves to public addresses is"
+      ]
+    },
+    {
+      "id": "webhook-guard-embedded-ipv4",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2003 APR-30: an IPv6 spelling of an IPv4 address is judged as that IPv4 address",
+      "touches": [
+        "packages/core/src/approval/webhook-guard.ts"
+      ],
+      "stub": "stubs/webhook-guard-embedded-ipv4.patch",
+      "tests": [
+        "packages/core/test/ceiling/hardening.test.ts"
+      ],
+      "mustFail": [
+        "APR-30: link-local, metadata, loopback, private and reserved addresses are refused, in every spelling; a public one is not"
+      ]
+    },
+    {
+      "id": "webhook-literal-refuses-start",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2003 APR-30: a refused address literal in APPROVAL_WEBHOOK_URL refuses start unless allowed",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/webhook-literal-refuses-start.patch",
+      "tests": [
+        "packages/core/test/ceiling/hardening.test.ts"
+      ],
+      "mustFail": [
+        "APR-30: a refused literal refuses start unless APPROVAL_WEBHOOK_ALLOW_PRIVATE=true; anything but true or false refuses"
+      ]
+    },
+    {
+      "id": "webhook-guard-wired",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2003 APR-30: a node's webhook notifier is the guarded one unless the operator allows private addresses",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/webhook-guard-wired.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "APR-30: a node's webhook is behind the guard: a name that resolves to loopback is never sent to"
+      ]
+    },
+    {
+      "id": "notify-retries-once",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2003 APR-31: a failed notification is tried once more after a backoff",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/notify-retries-once.patch",
+      "tests": [
+        "packages/core/test/ceiling/hardening.test.ts"
+      ],
+      "mustFail": [
+        "APR-31: a failed notification is tried once more after a backoff; then it is notified, or audited as failed once"
+      ]
+    },
+    {
+      "id": "window-policy-required-keys",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: a policy missing a key refuses start, naming it",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-required-keys.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: exact keys: an unknown key, or a missing one, refuses"
+      ]
+    },
+    {
+      "id": "window-policy-name-format",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: each listed name is a string of the right form (a principal name; a tool name of 1 to 128 characters)",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-name-format.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: principals and tools are non-empty lists of names"
+      ]
+    },
+    {
+      "id": "window-policy-list-cap",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-7: a policy lists at most 1,000 principals and 1,000 tools",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-list-cap.patch",
+      "tests": [
+        "packages/core/test/ceiling/policy.test.ts"
+      ],
+      "mustFail": [
+        "WIN-7: principals and tools are non-empty lists of names"
+      ]
+    },
+    {
+      "id": "window-request-exact-keys",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-15: a proposal with a key other than its four is refused whole",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-request-exact-keys.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-15 (§3.4): wildcard principal, wildcard tool, an unpinned or unlisted tool, no purpose, a duration over the maximum: each refused whole, by name"
+      ]
+    },
+    {
+      "id": "window-request-no-duplicate-tool",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-15: a proposal naming a tool twice is refused whole",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-request-no-duplicate-tool.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-15 (§3.4): wildcard principal, wildcard tool, an unpinned or unlisted tool, no purpose, a duration over the maximum: each refused whole, by name"
+      ]
+    },
+    {
+      "id": "window-request-refusals-audited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-15: every refused proposal writes one window-refused row",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-request-refusals-audited.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-15 (§3.4): wildcard principal, wildcard tool, an unpinned or unlisted tool, no purpose, a duration over the maximum: each refused whole, by name"
+      ]
+    },
+    {
+      "id": "window-delegated-refused-audited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-13: each delegated refusal on a window route is audited",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-delegated-refused-audited.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name, one row each"
+      ]
+    },
+    {
+      "id": "window-opened-audited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-11: opening a window writes window-opened with its opener and the policy digest",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-opened-audited.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-11: a proposal opens nothing; the link without its code opens nothing; the code opens it"
+      ]
+    },
+    {
+      "id": "window-closed-audited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003 WIN-21…WIN-23: every close writes window-closed with its reason",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-closed-audited.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-21: a window lasts its seconds on the monotonic clock: just before, honoured; at, closed and not",
+        "WIN-22: no honoured call for idle_seconds closes it; an honoured call refreshes it, never past expiry",
+        "WIN-23: the person closes it early with the same link and code; a new book (a restart) has no window"
+      ]
     }
   ]
 }

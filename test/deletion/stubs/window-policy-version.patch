@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
+index 41225fd..5fcc811 100644
+--- a/packages/core/src/ceiling/policy.ts
++++ b/packages/core/src/ceiling/policy.ts
+@@ -73,7 +73,6 @@ export function parseWindowPolicy(text: string): Readonly<WindowPolicy> {
+   if (unknown.length > 0) throw new WindowPolicyError(`the window policy has keys it may not: ${unknown.map((k) => JSON.stringify(k.slice(0, 32))).join(", ")}; it holds exactly ${KEYS.join(", ")}`);
+   const missing = KEYS.filter((k) => !Object.hasOwn(o, k));
+   if (missing.length > 0) throw new WindowPolicyError(`the window policy lacks ${missing.join(", ")}`);
+-  if (o["v"] !== 1) throw new WindowPolicyError("the window policy's v must be 1");
+   const maxSeconds = seconds(o, "max_seconds");
+   const idleSeconds = seconds(o, "idle_seconds");
+   if (idleSeconds > maxSeconds) throw new WindowPolicyError("the window policy's idle_seconds must be at most its max_seconds");

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 681050b..3179677 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -277,7 +277,6 @@ export class WindowBook {
+       return { kind: "decided", state: e.state };
+     }
+     // WIN-16: one open window per principal, checked again now.
+-    for (const other of this.#entries.values()) if (other.state === "open" && same(other.principal, e.principal)) return refuse("window-open");
+     e.state = "open";
+     e.opener = approver;
+     e.openedAt = now;

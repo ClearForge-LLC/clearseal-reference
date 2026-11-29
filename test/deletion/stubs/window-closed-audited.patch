@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 681050b..4f02dd7 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -151,7 +151,6 @@ export class WindowBook {
+   #close(e: Entry, now: number, reason: "expired" | "idle" | "operator"): void {
+     e.state = "closed";
+     e.endedAt = now;
+-    this.#event("window-closed", e, { reason, ...(e.opener === undefined ? {} : { opener: e.opener }) });
+   }
+ 
+   #refuse(reason: ProposalRefusal, principal: string): { kind: "refused"; reason: ProposalRefusal } {

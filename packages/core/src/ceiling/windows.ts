@@ -296,6 +296,8 @@ export class WindowBook {
     const now = this.#o.clock();
     this.#sweep(now);
     if (call.humanOnly) return undefined;
+    // belt-and-suspenders: a layer. A proposal names only windowable tools and the set is fixed at start, so no
+    // window can list one outside it; this keeps the honour step from trusting that (CSR-WO-2003 exempt.json).
     if (!this.#o.windowable.has(call.tool)) return undefined;
     for (const e of this.#entries.values()) {
       if (e.state !== "open" || !same(e.principal, call.principal) || !e.tools.includes(call.tool)) continue;

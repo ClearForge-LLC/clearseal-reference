@@ -69,6 +69,8 @@ void describe("CSR-WO-2003 the window policy", () => {
     refused(with_({ principals: [7] }), /principals must list strings/, "a principal that is a number");
     refused(with_({ principals: ["agent a"] }), /not a principal name/, "a principal with a space");
     refused(with_({ tools: [""] }), /not a tool name/, "an empty tool name");
+    refused(with_({ tools: ["t".repeat(129)] }), /not a tool name/, "a tool name over 128 characters");
+    refused(with_({ principals: Array.from({ length: 1_001 }, (_, i) => `agent-${String(i)}`) }), /principals lists at most 1000 names/, "1,001 principals");
   });
 
   void it("WIN-7: no wildcard, anywhere in a principal or a tool", () => {

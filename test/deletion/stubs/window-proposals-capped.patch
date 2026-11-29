@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 681050b..b3687d8 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -197,7 +197,6 @@ export class WindowBook {
+       if (e.state === "pending") pending++;
+       if (e.state === "open" && same(e.principal, principal)) return this.#refuse("window-open", named);
+     }
+-    if (pending >= MAX_PROPOSALS) return this.#refuse("too-many", named);
+     const e: Entry = { id: this.#secrets.id(), principal, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
+     // WIN-17: frozen when made, so what a person confirms is what was proposed.
+     this.#entries.set(e.id, e);

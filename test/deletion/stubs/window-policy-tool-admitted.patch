@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
+index 41225fd..1f235be 100644
+--- a/packages/core/src/ceiling/policy.ts
++++ b/packages/core/src/ceiling/policy.ts
+@@ -94,7 +94,7 @@ export function windowableTools(policy: Readonly<WindowPolicy>, admitted: readon
+   const byName = new Map(admitted.map((t) => [t.name, t.capability]));
+   for (const tool of policy.tools) {
+     const tag = byName.get(tool);
+-    if (tag === undefined) throw new WindowPolicyError(`the window policy lists ${JSON.stringify(tool)}, which the pin gate did not admit`);
++    if (tag === undefined) continue;
+     if (!windowEligible(tag)) throw new WindowPolicyError(`the window policy lists ${JSON.stringify(tool)}, which no window may cover: only an elevated tool with no Rule-of-Two obligation, and never arbitrary_exec, may be windowed (ceiling/RULES.md WIN-1…WIN-3)`);
+   }
+   return new Set(policy.tools);

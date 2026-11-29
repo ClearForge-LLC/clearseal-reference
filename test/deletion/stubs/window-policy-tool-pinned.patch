@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
+index 41225fd..ecf8935 100644
+--- a/packages/core/src/ceiling/policy.ts
++++ b/packages/core/src/ceiling/policy.ts
+@@ -83,7 +83,7 @@ export function parseWindowPolicy(text: string): Readonly<WindowPolicy> {
+ /** WIN-8, when the policy is read: every listed tool is pinned in the approved manifest. */
+ export function checkPolicyPinned(policy: Readonly<WindowPolicy>, pinnedNames: readonly string[]): void {
+   const pinned = new Set(pinnedNames);
+-  for (const tool of policy.tools) if (!pinned.has(tool)) throw new WindowPolicyError(`the window policy lists ${JSON.stringify(tool)}, which the approved manifest does not pin`);
++  for (const tool of policy.tools) if (!pinned.has(tool) && tool.length < 0) throw new WindowPolicyError(`the window policy lists ${JSON.stringify(tool)}, which the approved manifest does not pin`);
+ }
+ 
+ /**

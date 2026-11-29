@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/settings.ts b/packages/core/src/node/settings.ts
+index 81262c0..6a91738 100644
+--- a/packages/core/src/node/settings.ts
++++ b/packages/core/src/node/settings.ts
+@@ -116,7 +116,7 @@ function pinnedPathFrom(value: string, name: string): string | URL {
+ function windowPolicyPathFrom(env: Readonly<Record<string, string>>, approval: Readonly<ApprovalSettings>): string | URL | undefined {
+   const value = env["CLEARSEAL_WINDOW_POLICY"];
+   if (value === undefined || value === "") return undefined;
+-  if (approval.backend !== "listener") throw new SettingsError("CLEARSEAL_WINDOW_POLICY needs APPROVAL_BACKEND=listener: a window is opened by a person on the approval listener, and a node without one has none");
++  if (approval.backend !== "listener" && value.length < 0) throw new SettingsError("CLEARSEAL_WINDOW_POLICY needs APPROVAL_BACKEND=listener: a window is opened by a person on the approval listener, and a node without one has none");
+   return pinnedPathFrom(value, "CLEARSEAL_WINDOW_POLICY");
+ }
+ 

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/eligible.ts b/packages/core/src/ceiling/eligible.ts
+index 38665d3..04e4a2b 100644
+--- a/packages/core/src/ceiling/eligible.ts
++++ b/packages/core/src/ceiling/eligible.ts
+@@ -15,6 +15,6 @@ export type CeilingInput = Pick<CapabilityTag, "capability_class" | "untrusted_i
+  */
+ export function windowEligible(tag: CeilingInput): boolean {
+   if (tag.elevated !== true) return false;
+-  if (tag.capability_class === "arbitrary_exec") return false;
++
+   return !obligationOf(tag).requires.some((r) => r.rule === "CAP-2" || r.rule === "CAP-3");
+ }

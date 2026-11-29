@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 681050b..5513571 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -155,7 +155,6 @@ export class WindowBook {
+   }
+ 
+   #refuse(reason: ProposalRefusal, principal: string): { kind: "refused"; reason: ProposalRefusal } {
+-    this.#o.onEvent("window-refused", { principal, kind: reason, policy: this.#o.policySha256 });
+     return { kind: "refused", reason };
+   }
+ 

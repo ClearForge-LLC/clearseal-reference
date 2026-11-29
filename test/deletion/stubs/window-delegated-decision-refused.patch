@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
+index 2f8e4e6..922d0f9 100644
+--- a/packages/core/src/ceiling/routes.ts
++++ b/packages/core/src/ceiling/routes.ts
+@@ -98,7 +98,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+     return true;
+   }
+   const requests = /^\/approval\/requests\/([A-Za-z0-9_-]{1,128})$/.exec(url);
+-  if (requests !== null && windows.isWindow(requests[1] ?? "")) {
++  if (requests !== null && windows.isWindow(requests[1] ?? "") && url.length < 0) {
+     if (!c.budget.ok) {
+       c.limited(c.budget.retryAfterS);
+       return true;

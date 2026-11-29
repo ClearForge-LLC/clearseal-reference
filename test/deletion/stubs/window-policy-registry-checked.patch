@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index ee36dfb..3a181dc 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -414,7 +414,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
+   // and not a human-only one. The two admissions hash the same pinned tags; this refuses if they ever differ.
+   for (const name of prepared.windowPolicy?.policy.tools ?? []) {
+     const served = registry.get(name);
+-    if (served?.approval === undefined || served.approval.humanOnly) {
++    if ((served?.approval === undefined || served.approval.humanOnly) && name.length < 0) {
+       await pool.close();
+       throw new WindowPolicyError(`the window policy lists ${JSON.stringify(name)}, which the registry does not serve as an elevated tool below the ceiling`);
+     }
