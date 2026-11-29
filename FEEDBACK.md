@@ -35,6 +35,14 @@ unmerged pull request for the architect's line-by-line review and the external r
 6. **APR-17 still applies inside a window.** A call over 16 KiB is refused approval before the gate, so
    a window cannot run it either. Stricter, and `transport/**` is protected. *decision-needed: no.*
 
+7. **Who may propose a window was never ruled.** Anyone who reaches the approval listener can propose
+   one, the window's own principal included: the listener defaults to loopback, where callers may also
+   run (review L4 of `-2001`). §7 is not breached, since a proposal opens nothing and only a person holding
+   the notifier's link and code opens a window. The notification names the proposal as unauthenticated.
+   But a principal can ask the person for a window over itself, and three such proposals hold the global
+   cap (finding 3). A person has no credential on the listener before the notifier sends one, so
+   authenticating proposals needs one. *decision-needed: yes.*
+
 ## -2008b's findings: promote or needs-none
 
 | -2008b finding | Where it went |
@@ -196,14 +204,14 @@ Schema: *finding · where · type · recommendation · decision-needed*.
    `entry-edition-is-a-name` beside it), so folding the two would regenerate protected stubs. Left as a
    duplicate. *decision-needed: no (a candidate for the next WO that touches those stubs).*
 7. **WO §8 names `-2004`'s "commit identity and push path".** On Furnace that is `gh-write` with an
-   S25-minted token. Two checkpoints and the PR went that way; each token was revoked (HTTP 204) after its
-   last use. *decision-needed: no.*
+   S25-minted token, one per push, revoked after its last use. The two checkpoint tokens were revoked
+   (HTTP 204). *decision-needed: no.*
 
 ## Stubs
 
-60 new rows, each a one-line edit of the control on its row, generated from the committed tree with `git
-diff` (one hunk each) and run with the runner: **60 of 60 RED by assertion**, after a green baseline (6
-files, 67 tests). 9 exemptions in `exempt.json` were already there; 9 are added, each an absence or a
+61 new rows, each a one-line edit of the control on its row, generated from the committed tree with `git
+diff` (one hunk each) and run with the runner: **61 of 61 RED by assertion**, after a green baseline (6
+files, 68 tests). 9 exemptions in `exempt.json` were already there; 9 are added, each an absence or a
 layer with its reason:
 
 - WIN-4: the ceiling reads nothing else.
@@ -220,66 +228,67 @@ layer with its reason:
 The `--row` lines:
 
 ```
-RED  window-ceiling-rule-of-two | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1704 ms
-RED  window-ceiling-arbitrary-exec | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1668 ms
-RED  window-eligible-only-elevated | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 4022 ms
-RED  window-honour-not-human-only | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1672 ms
-RED  window-honours-listed-tools-only | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1643 ms
-RED  window-binds-principal | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2239 ms
-RED  window-ran-audited | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2105 ms
-RED  window-expires | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2068 ms
-RED  window-idle-closes | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1945 ms
-RED  window-closes-early | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2379 ms
-RED  window-opens-only-by-code | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2373 ms
-RED  window-link-burns | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2084 ms
-RED  window-proposal-expires | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2002 ms
-RED  window-opener-not-principal | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2498 ms
-RED  window-request-principal-listed | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2373 ms
-RED  window-request-tools-windowable | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1907 ms
-RED  window-request-purpose-required | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1955 ms
-RED  window-request-duration-max | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2057 ms
-RED  window-proposals-capped | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2052 ms
-RED  window-one-per-principal | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1946 ms
-RED  window-one-per-principal-at-decision | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1734 ms
-RED  window-view-escaped | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2098 ms
-RED  window-secrets-never-described | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2565 ms
-RED  window-delegated-refused | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2445 ms
-RED  window-delegated-decision-refused | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2501 ms
-RED  window-policy-read-as-manifest | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4856 ms
-RED  window-policy-not-another-file | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4549 ms
-RED  window-policy-loaded-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4279 ms
-RED  window-policy-refused-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4022 ms
-RED  window-policy-exact-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1961 ms
-RED  window-policy-version | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1995 ms
-RED  window-policy-lengths | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1874 ms
-RED  window-policy-idle-within-max | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1810 ms
-RED  window-policy-names | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1920 ms
-RED  window-policy-no-wildcard | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1970 ms
-RED  window-policy-no-duplicates | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1952 ms
-RED  window-policy-tool-pinned | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1806 ms
-RED  window-policy-tool-eligible | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1895 ms
-RED  window-policy-tool-admitted | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 4258 ms
-RED  window-policy-registry-checked | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4159 ms
-RED  window-policy-needs-listener | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4403 ms
-RED  webhook-refuses-private-address | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2812 ms
-RED  webhook-guard-embedded-ipv4 | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2610 ms
-RED  webhook-literal-refuses-start | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2620 ms
-RED  webhook-guard-wired | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 4393 ms
-RED  notify-retries-once | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2533 ms
-RED  window-policy-required-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2060 ms
-RED  window-policy-name-format | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1918 ms
-RED  window-policy-list-cap | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1910 ms
-RED  window-request-exact-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2118 ms
-RED  window-request-no-duplicate-tool | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2226 ms
-RED  window-request-refusals-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2241 ms
-RED  window-delegated-refused-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2270 ms
-RED  window-opened-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2070 ms
-RED  window-closed-audited | Capability ceiling and tiered windows | stub applied; 3/3 named test(s) red by assertion | 1819 ms
-RED  window-burn-closes | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1886 ms
-RED  window-close-not-rate-held | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2239 ms
-RED  window-replayed-link-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2265 ms
-RED  window-bearer-counted | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2210 ms
-RED  webhook-guard-nat64-local | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2738 ms
+RED  window-ceiling-rule-of-two | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 3183 ms
+RED  window-ceiling-arbitrary-exec | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 3741 ms
+RED  window-eligible-only-elevated | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 6554 ms
+RED  window-honour-not-human-only | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2878 ms
+RED  window-honours-listed-tools-only | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2671 ms
+RED  window-binds-principal | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2805 ms
+RED  window-ran-audited | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2359 ms
+RED  window-expires | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2103 ms
+RED  window-idle-closes | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1932 ms
+RED  window-closes-early | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2327 ms
+RED  window-opens-only-by-code | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1964 ms
+RED  window-link-burns | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1710 ms
+RED  window-proposal-expires | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1724 ms
+RED  window-opener-not-principal | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2112 ms
+RED  window-request-principal-listed | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2021 ms
+RED  window-request-tools-windowable | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 1927 ms
+RED  window-request-purpose-required | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1945 ms
+RED  window-request-duration-max | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2080 ms
+RED  window-proposals-capped | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2084 ms
+RED  window-one-per-principal | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 2073 ms
+RED  window-one-per-principal-at-decision | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2119 ms
+RED  window-view-escaped | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2349 ms
+RED  window-secrets-never-described | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2279 ms
+RED  window-delegated-refused | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2351 ms
+RED  window-delegated-decision-refused | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2325 ms
+RED  window-policy-read-as-manifest | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4455 ms
+RED  window-policy-not-another-file | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4435 ms
+RED  window-policy-loaded-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4541 ms
+RED  window-policy-refused-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4238 ms
+RED  window-policy-exact-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2434 ms
+RED  window-policy-version | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2421 ms
+RED  window-policy-lengths | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2409 ms
+RED  window-policy-idle-within-max | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2429 ms
+RED  window-policy-names | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2427 ms
+RED  window-policy-no-wildcard | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2416 ms
+RED  window-policy-no-duplicates | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2432 ms
+RED  window-policy-tool-pinned | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2225 ms
+RED  window-policy-tool-eligible | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2354 ms
+RED  window-policy-tool-admitted | Capability ceiling and tiered windows | stub applied; 2/2 named test(s) red by assertion | 4860 ms
+RED  window-policy-registry-checked | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 5868 ms
+RED  window-policy-needs-listener | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 5633 ms
+RED  webhook-refuses-private-address | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 4027 ms
+RED  webhook-guard-embedded-ipv4 | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 3947 ms
+RED  webhook-literal-refuses-start | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 3547 ms
+RED  webhook-guard-wired | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 4785 ms
+RED  notify-retries-once | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2428 ms
+RED  window-policy-required-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2030 ms
+RED  window-policy-name-format | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2016 ms
+RED  window-policy-list-cap | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1983 ms
+RED  window-request-exact-keys | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2064 ms
+RED  window-request-no-duplicate-tool | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1946 ms
+RED  window-request-refusals-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1941 ms
+RED  window-delegated-refused-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1949 ms
+RED  window-opened-audited | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1926 ms
+RED  window-closed-audited | Capability ceiling and tiered windows | stub applied; 3/3 named test(s) red by assertion | 1697 ms
+RED  window-burn-closes | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1683 ms
+RED  window-close-not-rate-held | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1934 ms
+RED  window-replayed-link-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1937 ms
+RED  window-bearer-counted | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1933 ms
+RED  webhook-guard-nat64-local | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2374 ms
+RED  window-replayed-link-counted | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2012 ms
 ```
 
 ## Adversarial pass (WO §5)
@@ -305,7 +314,7 @@ Its findings and what was done:
 |---|---|---|
 | M1 | the only early close could be burned or rate-held, and the window then stayed open | fixed (finding 1) |
 | L1 | unverified bearers and refused proposals wrote a row each (APR-22 says a burst row) | fixed: counted into `approval-unauthenticated-burst`; a delegated decision on a real window id keeps its row. Row `window-bearer-counted`; `window-request-refusals-audited` re-pointed |
-| L2 | a replayed used, burned or expired window link left no row | fixed: the decision is passed to the book, which writes `window-decision-refused`. Row `window-replayed-link-row` |
+| L2 | a replayed used, burned or expired window link left no row | fixed: the decision is passed to the book, which writes `window-decision-refused`. Row `window-replayed-link-row`. The architect's pre-push review saw that this fix brought back L1 for a hammered link, so with the address budget empty a spent link is counted into the burst row and answered 429, as the call routes do (APR-26). Row `window-replayed-link-counted`; 200 replays write at most 60 rows |
 | L3 | the notification named the unauthenticated proposer as the principal | fixed: "an unauthenticated window proposal asks to run a window for agent-a over …" |
 | L4 | three junk proposals hold the global cap | recorded (finding 3) |
 | L5 | the webhook guard refused a private webhook URL no notifier used | fixed: checked only with `APPROVAL_NOTIFIER=webhook` on the listener backend |
@@ -315,18 +324,20 @@ Its findings and what was done:
 ## Gates
 
 - `npm run check` on Node v24.21.0, on Furnace: green. That covers lint, typecheck, build, the coverage
-  detector (21), core and teaching (1,019 tests in 71 files; the six `test/ceiling` files hold 61), spike 0102 (69), spike 0101 (8), and `test:subset` (5, one new).
+  detector (21), core and teaching (1,020 tests in 71 files; the six `test/ceiling` files hold 62), spike 0102 (69), spike 0101 (8), and `test:subset` (5, one new).
 - `control-deletion --self-test`: passed (the no-op, stale and build-breaking red-proofs each fail the job).
-- New rows: **60 of 60 RED by assertion** (the lines above), after a green baseline.
+- New rows: **61 of 61 RED by assertion** (the lines above), after a green baseline.
 - Existing rows whose stubs touch a file this WO changed: **66 of 66 RED** at the post-adversarial head,
   and the 26 that touch the files the reduction changed RED again after it (86 in that final run,
-  228-test baseline). The full sweep of every row is CI's `control-deletion` job; at 378 rows it has 22
+  228-test baseline). The full sweep of every row is CI's `control-deletion` job; at 379 rows (318 + 61) it has 22
   shards, about 17 rows each. The new rows run 2–4 s apiece locally, so no shard should move much.
   §3.8's "every shard under five minutes" is to be read on this PR's CI run.
-- Leak gate: `--self-test`, `--tree` and `--history` exited 0 before every push, with the exit code
-  checked. The first try at the second push was refused (the test file's addresses), fixed by finding 5,
-  and only then pushed.
-- Reduction pass (subsystem), through a fresh subagent: −10 net · 2 duplicates removed (the principal
+- Leak gate: `--self-test`, `--tree` and `--history` exited 0, with the exit code checked, before each of
+  the two checkpoint pushes (`5368c92`, `b5464fd`). The first try at the second push was refused (the test
+  file's addresses) and fixed by finding 5 before anything was pushed. The final push and CI are recorded
+  in the commit after this one.
+- Reduction pass (subsystem), through a fresh subagent; applied as `b323b52`, measured: −7 net (12 added, 19
+  removed) · 2 duplicates removed (the principal
   pattern, the 1,000 list cap) · 2 dead paths removed (`WindowBook.size`; `windowRefused`'s one-value
   `kind` and its unreachable ternary) · 2 protected kept (the honour step's windowable check; the
   registry cross-check, now labelled) · 3 findings.
