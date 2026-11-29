@@ -210,8 +210,8 @@ export class ApprovalService {
   }
 
   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */
-  windowRefused(kind: "human-required", window?: string): void {
-    this.#audit("window-refused", { principal: "unauthenticated", kind, ...(window === undefined ? {} : { window }), ...(this.windows === undefined ? {} : { policy: this.windows.policySha256 }) });
+  windowRefused(window: string, policy: string): void {
+    this.#audit("window-refused", { principal: "unauthenticated", kind: "human-required", window, policy });
   }
 
   /**

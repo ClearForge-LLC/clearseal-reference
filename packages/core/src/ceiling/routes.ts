@@ -105,7 +105,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       return true;
     }
     // WIN-13: a window is decided by a person through its link and code, never by a delegated approver.
-    service.windowRefused("human-required", requests[1]);
+    service.windowRefused(requests[1] ?? "", windows.policySha256);
     fail(403, { error: "human-required" });
     return true;
   }

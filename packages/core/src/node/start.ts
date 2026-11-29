@@ -410,8 +410,9 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
     await pool.close();
     throw err;
   }
-  // WIN-8, a second time from the registry's own record: every windowable tool is served, needs approval,
-  // and not a human-only one. The two admissions hash the same pinned tags; this refuses if they ever differ.
+  // belt-and-suspenders: WIN-8, a second time from the registry's own record: every windowable tool is served,
+  // needs approval, and not a human-only one. The two admissions hash the same pinned tags, but an edition's
+  // definitions are read twice, and a getter can answer differently (node.test.ts); this refuses if they do.
   for (const name of prepared.windowPolicy?.policy.tools ?? []) {
     const served = registry.get(name);
     if (served?.approval === undefined || served.approval.humanOnly) {

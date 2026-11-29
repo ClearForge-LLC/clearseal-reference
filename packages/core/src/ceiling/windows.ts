@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { type Call, identityOf, MAX_WRONG_CODES, RANDOM_SECRETS, same, type Secret } from "../approval/book.ts";
 import { visible } from "../approval/visible.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
-import type { WindowPolicy } from "./policy.ts";
+import { MAX_ENTRIES, type WindowPolicy } from "./policy.ts";
 
 /** Why a proposal was refused (WIN-13…WIN-16): each answers by name. */
 export type ProposalRefusal = "malformed" | "principal-not-listed" | "wildcard" | "tool-not-windowable" | "duplicate-tool" | "purpose-required" | "duration" | "self-approval" | "too-many" | "window-open";
@@ -28,8 +28,6 @@ export const MAX_PROPOSALS = 3;
 /** The longest purpose, in code points (WIN-15): one line a person reads in a notification. */
 export const MAX_PURPOSE = 500;
 
-/** The most tools one proposal may name, as the policy may list. */
-const MAX_PROPOSAL_TOOLS = 1_000;
 
 const LEGIBLE = /[\p{L}\p{N}]/u;
 const PROPOSAL_KEYS: readonly string[] = ["principal", "tools", "purpose", "seconds"];
@@ -110,11 +108,6 @@ export class WindowBook {
     return this.#o.policySha256;
   }
 
-  /** Records held now: proposals, windows and recently ended ones (for tests and health). */
-  get size(): number {
-    return this.#entries.size;
-  }
-
   /** Windows open now. */
   get openCount(): number {
     this.#sweep(this.#o.clock());
@@ -177,7 +170,7 @@ export class WindowBook {
     if (typeof v !== "object" || v === null || Array.isArray(v)) return this.#refuse("malformed");
     const o = v as Record<string, unknown>;
     const { principal, tools, purpose, seconds } = o;
-    if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_PROPOSAL_TOOLS) return this.#refuse("malformed");
+    if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_ENTRIES) return this.#refuse("malformed");
     if (principal.includes("*")) return this.#refuse("wildcard");
     // WIN-15, WIN-19: byte-exact. An alias of a listed principal is not listed.
     if (!this.#o.policy.principals.some((p) => same(p, principal))) return this.#refuse("principal-not-listed");

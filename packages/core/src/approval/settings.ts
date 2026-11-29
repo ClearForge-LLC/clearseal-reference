@@ -83,7 +83,7 @@ const INTEGERS: Readonly<Record<string, { key: keyof ApprovalSettings; min: numb
 });
 
 /** A principal as the audit writes one bare: no control character, at most 256 characters. */
-const PRINCIPAL = /^[^\p{Cc}\p{Cs}\s]{1,256}$/u;
+export const PRINCIPAL = /^[^\p{Cc}\p{Cs}\s]{1,256}$/u;
 
 /** Checks the webhook URL (APR-16): absolute, `https`, no credentials. The reason if not. */
 export function webhookUrlProblem(value: string): string | undefined {

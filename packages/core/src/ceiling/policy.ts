@@ -4,6 +4,7 @@
 // Every refusal names what it refuses; nothing is dropped silently.
 
 import { identityOf } from "../approval/book.ts";
+import { PRINCIPAL } from "../approval/settings.ts";
 import type { CapabilityTag } from "../pinning/manifest.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 import { windowEligible } from "./eligible.ts";
@@ -28,11 +29,9 @@ export interface WindowPolicy {
 /** WIN-7: exactly these keys. */
 const KEYS: readonly string[] = ["v", "max_seconds", "idle_seconds", "principals", "tools"];
 
-/** A principal as the approval settings accept one: no control character or space, 1 to 256 characters. */
-const PRINCIPAL = /^[^\p{Cc}\p{Cs}\s]{1,256}$/u;
 
-/** The longest list the policy may hold, and the longest tool name (the protocol's 128). */
-const MAX_ENTRIES = 1_000;
+/** The longest list the policy (or a proposal) may hold, and the longest tool name (the protocol's 128). */
+export const MAX_ENTRIES = 1_000;
 const MAX_TOOL_NAME = 128;
 
 function names(o: Record<string, unknown>, key: "principals" | "tools"): string[] {
