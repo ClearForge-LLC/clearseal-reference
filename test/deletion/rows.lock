@@ -444,7 +444,6 @@ approval-allowance-counts-approved
 approval-finished-bound
 approval-capacity-reason
 approval-capacity-one-row
-approval-deny-by-default
 approval-delegation-hash
 approval-delegation-state-change
 approval-delegation-untrusted

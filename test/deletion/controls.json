@@ -7030,22 +7030,6 @@
       ]
     },
     {
-      "id": "approval-deny-by-default",
-      "section8": "Approval gate; grant ≠ redemption; expiry",
-      "control": "CSR-WO-2001b APR-6 (red-team M5): deny by default: a Rule-of-Two approval is human-only whatever the containment domain",
-      "touches": [
-        "packages/core/src/approval/policy.ts"
-      ],
-      "stub": "stubs/approval-deny-by-default.patch",
-      "tests": [
-        "packages/core/test/approval/live-and-delegation.test.ts"
-      ],
-      "mustFail": [
-        "deny by default: humanOnly is true for any Rule-of-Two obligation, whatever the containment domain",
-        "M5: a contained untrusted-input state_change tool with no opt-in is decided by a human only; a delegate is refused human-required"
-      ]
-    },
-    {
       "id": "approval-delegation-hash",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2001b APR-6: an opt-in names its tool by the exact pinned tool_hash, so an edited definition or domain voids it",

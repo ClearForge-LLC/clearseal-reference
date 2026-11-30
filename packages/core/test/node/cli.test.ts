@@ -354,8 +354,14 @@ void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => 
     await t.close();
     assert.deepEqual(rows.filter((r) => r.startsWith("approval-delegation-contained ")), [`approval-delegation-contained ${JSON.stringify({ tool: "contained", hash, domain: "svc:fixture-queue" })}`]);
     const stale = PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${"0".repeat(64)}` }));
-    await assert.rejects(() => startNode({ definitions: [contained], configSchema }, stale), (err: unknown) => err instanceof Error && err.name === "DelegationError" && /"contained": its pinned tool_hash is/.test(err.message));
-    await stale.close();
+    let caught: unknown;
+    try {
+      await (await startNode({ definitions: [contained], configSchema }, stale)).close();
+    } catch (err) {
+      caught = err;
+      await stale.close();
+    }
+    assert.ok(caught instanceof Error && caught.name === "DelegationError" && /"contained": its pinned tool_hash is/.test(caught.message), `the node started: ${String(caught)}`);
     pastes.push(`DELEGATION start: listed → one approval-delegation-contained row; stale hash → refused`);
   });
 });
@@ -369,11 +375,16 @@ void describe("CSR-WO-2001b M5b: an untrusted-input state change always needs ap
     const { startNode } = await import("../../src/node/start.ts");
     for (const backend of [{}, { APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" }]) {
       const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, ...backend }));
-      await assert.rejects(
-        () => startNode({ definitions: [writer(false)], configSchema }, prepared),
-        (err: unknown) => err instanceof Error && err.name === "ObligationError" && /^tool "queue-writer": Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a containment domain alone no longer discharges it \(stricter than the standard\)\. To serve it, mark it elevated: true in its capability tag, re-pin the manifest, and configure an approval backend \(APPROVAL_BACKEND=listener\)$/.test(err.message),
-      );
-      await prepared.close();
+      // A node that starts anyway is closed before the assertion fails, so the failure is reported, never a hang.
+      let caught: unknown;
+      try {
+        await (await startNode({ definitions: [writer(false)], configSchema }, prepared)).close();
+      } catch (err) {
+        caught = err;
+        await prepared.close();
+      }
+      assert.ok(caught instanceof Error && caught.name === "ObligationError", `the node started: ${String(caught)}`);
+      assert.match(caught.message, /^tool "queue-writer": Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a containment domain alone no longer discharges it \(stricter than the standard\)\. To serve it, mark it elevated: true in its capability tag, re-pin the manifest, and configure an approval backend \(APPROVAL_BACKEND=listener\)$/);
     }
   });
 

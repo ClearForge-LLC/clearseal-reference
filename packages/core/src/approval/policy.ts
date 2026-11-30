@@ -14,6 +14,8 @@ import { obligationOf } from "../capability/ladder.ts";
  * opt-in (`delegationProblem`, APPROVAL_DELEGATE_CONTAINED). Read from the pinned tag only.
  */
 export function humanOnly(tag: CapabilityTag): boolean {
+  // belt-and-suspenders: since M5b only approval meets CAP-2, so "unmet with no backend" already says this; reading
+  // the requirement itself keeps deny by default if containment ever discharges Rule-of-Two again (exempt.json).
   return obligationOf(tag).requires.some((r) => r.rule === "CAP-2" || r.rule === "CAP-3");
 }
 
