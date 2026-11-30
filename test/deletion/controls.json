@@ -7544,6 +7544,21 @@
       "mustFail": [
         "L9: GET on a live link shows the arguments' digest and size, never the arguments; the code shows them and decides nothing"
       ]
+    },
+    {
+      "id": "window-decision-charged-first",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L11: a window link's decision is charged to its own budget before it is tried, and refused 429 when that is empty",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-decision-charged-first.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L11: with the link's decision budget empty a wrong code, on a close too, is refused 429 before it is weighed"
+      ]
     }
   ]
 }
