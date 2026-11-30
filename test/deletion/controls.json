@@ -7452,6 +7452,21 @@
       "mustFail": [
         "§1.21: a call refused at the live-record bound tells the caller the node is at capacity and to try later"
       ]
+    },
+    {
+      "id": "approval-listener-one-authorization",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L10: the approval listener refuses a request carrying Authorization twice",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-one-authorization.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L10: two Authorization headers are a 400, as on the main listener, and counted"
+      ]
     }
   ]
 }
