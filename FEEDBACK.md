@@ -8,6 +8,7 @@ the architect's branch.
 
 ## Read this first
 
+- **Ruled and done (2026-11-30):** an elevated `arbitrary_exec` tool is now human-only, untrusted-facing or not (`approval/policy.ts`, APR-6, its test, row `approval-exec-human-only`). Then `main` (`3c5296d`) was merged at `a3bb9f1`. At the merge head: `npm run check` green (21 + 1,141 + 69 + 8 + 5); all 457 stubs apply; the 95 approval and ladder rows are all RED (210-test baseline), the new row among them; `--self-test` and the coverage detector pass. The decision below is closed by that ruling.
 - **Decision needed: an elevated `arbitrary_exec` tool that is not untrusted-facing is decided by a
   delegate.** This was the adversarial pass's finding 1, Medium, and it predates this WO.
   - It is possible only with `EXEC_TOOLS_FORBIDDEN=false`, which is off by default.
