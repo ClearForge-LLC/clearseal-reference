@@ -123,3 +123,34 @@ void describe("CSR-WO-2012 I3: a window is also bounded by the wall clock", () =
     assert.deepEqual(rows.filter((r) => r.event === "window-closed").map((r) => r.fields["reason"]), ["expired"]);
   });
 });
+
+void describe("CSR-WO-2012 L11: a window link's decision is charged before it is tried", () => {
+  void it("L11: with the link's decision budget empty a wrong code, on a close too, is refused 429 before it is weighed", async () => {
+    const r = await windowRig({ settings: { listenerRateBurst: 3, listenerRateRefillPerMinute: 1 } });
+    try {
+      await r.openWindow("agent-a", ["deploy"]);
+      const statuses: number[] = [];
+      for (let i = 0; i < 3; i++) statuses.push((await r.decide(0, "close", "WRONG000")).status);
+      assert.deepEqual(statuses, [403, 403, 429], "the approval and two wrong codes spend the budget; the third is not tried");
+      assert.equal(r.of("window-decision-refused").filter((f) => f["kind"] === "wrong-code").length, 2, "only the two weighed codes wrote a row");
+      assert.equal(r.windows.openCount, 1, "the window is still open: the link was never burned");
+    } finally {
+      await r.close();
+    }
+  });
+
+  void it("L11, WIN-23: reads that spend the read budget never block a close with the right code", async () => {
+    const r = await windowRig({ settings: { listenerRateBurst: 3, listenerRateRefillPerMinute: 1 } });
+    try {
+      await r.openWindow("agent-a", ["deploy"]);
+      const token = r.secretOf(0).token;
+      const reads: number[] = [];
+      for (let i = 0; i < 4; i++) reads.push((await r.listener("GET", `/approval/link/${token}`)).status);
+      assert.equal(reads.at(-1), 429, "the read budget is spent");
+      assert.equal((await r.decide(0, "close")).status, 200, "the close is not held by reads");
+      assert.equal(r.windows.openCount, 0);
+    } finally {
+      await r.close();
+    }
+  });
+});

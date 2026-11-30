@@ -178,14 +178,16 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
     fail(400, { error: "a decision and the code are required" });
     return true;
   }
-  if (!t.ok && body.decision !== "close") {
-    c.limited(t.retryAfterS);
+  // L11 (CSR-WO-2012): every decision, a close included, is charged to the link's own decision budget before
+  // it is tried, and refused 429 with that budget empty, so a wrong code is never weighed for free. Reads
+  // spend the read budget only, so they can never hold a window open (WIN-23).
+  const decision = c.approvers.take(`${own}:decide`);
+  if (!decision.ok) {
+    c.limited(decision.retryAfterS);
     return true;
   }
   const r = windows.decideByLink(token, body.code, body.decision);
-  if (r.kind === "decided") {
-    c.approvers.take(own);
-    send(res, 200, { decided: body.decision, state: r.state });
-  } else fail(DECISION_STATUS[r.reason], { error: r.reason });
+  if (r.kind === "decided") send(res, 200, { decided: body.decision, state: r.state });
+  else fail(DECISION_STATUS[r.reason], { error: r.reason });
   return true;
 }
