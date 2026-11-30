@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -419,7 +419,6 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
+     throw err;
+   }
+   // APR-6 (CSR-WO-2001b): one row per tool the operator lets a delegate decide despite Rule-of-Two.
+-  for (const d of registry.delegatedContained) prepared.audit("approval-delegation-contained", { tool: d.name, hash: d.hash, domain: d.domain.join(",") });
+   // belt-and-suspenders: WIN-8, a second time from the registry's own record: every windowable tool is served,
+   // needs approval, and not a human-only one. The two admissions hash the same pinned tags, but an edition's
+   // definitions are read twice, and a getter can answer differently (node.test.ts); this refuses if they do.

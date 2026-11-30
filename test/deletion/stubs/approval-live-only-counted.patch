@@ -1,0 +1,10 @@
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -196,7 +196,6 @@ export class ApprovalBook {
+     let mine = 0;
+     let all = 0;
+     for (const e of this.#entries.values()) {
+-      if (!live(e)) continue;
+       all++;
+       if (e.call.principal !== call.principal) continue;
+       if (e.state === "pending" && e.call.tool === call.tool && e.call.digest === call.digest) return { kind: "pending", id: e.id };

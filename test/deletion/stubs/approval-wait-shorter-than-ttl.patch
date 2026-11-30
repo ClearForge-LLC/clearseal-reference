@@ -1,7 +1,7 @@
 --- a/packages/core/src/approval/settings.ts
 +++ b/packages/core/src/approval/settings.ts
-@@ -134,6 +134,6 @@
-   }
+@@ -197,6 +197,6 @@ export function approvalFromEnv(env: Readonly<Record<string, string | undefined>
+   if (delegate !== undefined) out["delegateContained"] = delegateContainedFrom(delegate);
    if (out["notifier"] === "webhook" && out["webhookUrl"] === "") throw new ApprovalConfigError("APPROVAL_WEBHOOK_URL is required when APPROVAL_NOTIFIER is webhook");
    // Review L5: a wait no shorter than the request's lifetime would outlive the request it waits for.
 -  if ((out["waitSeconds"] as number) >= (out["requestTtlSeconds"] as number)) throw new ApprovalConfigError("APPROVAL_WAIT_SECONDS must be shorter than APPROVAL_REQUEST_TTL_SECONDS");

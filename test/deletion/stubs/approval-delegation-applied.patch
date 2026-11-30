@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/registry.ts
++++ b/packages/core/src/pinning/registry.ts
+@@ -135,7 +135,7 @@ export class PinnedRegistry implements ToolRegistry {
+       const prepared = prepareTool({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, handler: tool.handler }, options.compile, options.limits);
+       // CSR-WO-2001: an elevated tool needs approval on every call, and whether only a human may give it
+       // is read from the same pinned tag (approval/RULES.md APR-1, APR-6).
+-      const approval = tool.capability.elevated ? { humanOnly: humanOnly(tool.capability) && !delegated.some((d) => d.name === tool.name) } : undefined;
++      const approval = tool.capability.elevated ? { humanOnly: humanOnly(tool.capability) } : undefined;
+       tools.set(tool.name, frozenTool({ ...prepared, newCage: cageFor(domain, cagePolicy(capabilityClass)), ...(approval === undefined ? {} : { approval }) }));
+       domains.set(tool.name, tool.capability.containment_domain);
+       classes.set(tool.name, capabilityClass);

@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -167,7 +167,7 @@ export class ApprovalBook {
+   #finish(e: Entry): void {
+     this.#finished.add(e.id);
+     for (const id of this.#finished) {
+-      if (this.#finished.size <= this.#maxFinished) break;
++      if (this.#finished.size <= this.#maxFinished || id.length > 0) break;
+       const oldest = this.#entries.get(id);
+       if (oldest === undefined) this.#finished.delete(id);
+       else this.#drop(oldest);

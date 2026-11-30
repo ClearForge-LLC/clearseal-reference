@@ -3079,7 +3079,7 @@
     {
       "id": "approval-total-cap",
       "section8": "Approval gate; grant ≠ redemption; expiry",
-      "control": "CSR-WO-2001 APR-12: at most maxPending requests in all",
+      "control": "CSR-WO-2001 APR-12 (CSR-WO-2001b): at most maxPending live records in all, the memory backstop",
       "touches": [
         "packages/core/src/approval/book.ts"
       ],
@@ -6966,6 +6966,249 @@
       ],
       "mustFail": [
         "an accept forgets what can never pass again: nothing held is behind the held clock, and neither bound is exceeded"
+      ]
+    },
+    {
+      "id": "approval-live-only-counted",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-11, APR-12 (red-team M4): only live records count, so finished history never refuses another principal",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-live-only-counted.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "M4: 1,000 decisions by one principal, each declined or expired, never refuse another principal's request",
+        "the live-record bound, reached by many principals, refuses as capacity, not too-many, with one row a burst"
+      ]
+    },
+    {
+      "id": "approval-allowance-counts-approved",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-11: a principal's live allowance counts approved-unredeemed records too",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-allowance-counts-approved.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the limit a caller meets is its own live allowance: approved-unredeemed counts; a finished record frees a place"
+      ]
+    },
+    {
+      "id": "approval-finished-bound",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-12: finished records are kept on their own bound, the oldest finished dropped first",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-finished-bound.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the finished bound: past APPROVAL_MAX_FINISHED the oldest finished record is dropped and its link is unknown; a live record is never dropped"
+      ]
+    },
+    {
+      "id": "approval-capacity-reason",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-12: the live-record bound refuses as capacity, never too-many",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-capacity-reason.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the live-record bound, reached by many principals, refuses as capacity, not too-many, with one row a burst"
+      ]
+    },
+    {
+      "id": "approval-capacity-one-row",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-12: a burst at the live-record bound writes one refusal row",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-capacity-one-row.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the live-record bound, reached by many principals, refuses as capacity, not too-many, with one row a burst"
+      ]
+    },
+    {
+      "id": "approval-deny-by-default",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6 (red-team M5): deny by default: a Rule-of-Two approval is human-only whatever the containment domain",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-deny-by-default.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "deny by default: humanOnly is true for any Rule-of-Two obligation, whatever the containment domain",
+        "M5: a contained untrusted-input state_change tool with no opt-in is decided by a human only; a delegate is refused human-required"
+      ]
+    },
+    {
+      "id": "approval-delegation-hash",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: an opt-in names its tool by the exact pinned tool_hash, so an edited definition or domain voids it",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-delegation-hash.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+      ]
+    },
+    {
+      "id": "approval-delegation-state-change",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6, N7: an opt-in names only a state_change tool; arbitrary_exec and the others are never delegable",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-delegation-state-change.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges",
+        "CAP-3 and arbitrary_exec are never delegable: no opt-in names one"
+      ]
+    },
+    {
+      "id": "approval-delegation-untrusted",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: an opt-in names only an untrusted_input_facing tool",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-delegation-untrusted.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+      ]
+    },
+    {
+      "id": "approval-delegation-elevated",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: an opt-in names only an elevated tool",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-delegation-elevated.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+      ]
+    },
+    {
+      "id": "approval-delegation-domain",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: an opt-in names only a tool that pins a non-empty containment domain",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-delegation-domain.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+      ]
+    },
+    {
+      "id": "approval-delegation-exact-name",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: an opt-in names an admitted tool exactly, never by case variant or prefix",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/approval-delegation-exact-name.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+      ]
+    },
+    {
+      "id": "approval-delegation-applied",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: a tool listed in APPROVAL_DELEGATE_CONTAINED is the one Rule-of-Two case a delegate decides",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/approval-delegation-applied.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+      ]
+    },
+    {
+      "id": "approval-delegate-entry-form",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: an APPROVAL_DELEGATE_CONTAINED entry is <tool name>@<64 lowercase hex>",
+      "touches": [
+        "packages/core/src/approval/settings.ts"
+      ],
+      "stub": "stubs/approval-delegate-entry-form.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "APPROVAL_DELEGATE_CONTAINED: a malformed entry or a tool named twice refuses start, naming it"
+      ]
+    },
+    {
+      "id": "approval-delegate-entry-twice",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: a tool named twice in APPROVAL_DELEGATE_CONTAINED refuses start",
+      "touches": [
+        "packages/core/src/approval/settings.ts"
+      ],
+      "stub": "stubs/approval-delegate-entry-twice.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "APPROVAL_DELEGATE_CONTAINED: a malformed entry or a tool named twice refuses start, naming it"
+      ]
+    },
+    {
+      "id": "approval-delegation-row",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: each tool a delegate may decide despite Rule-of-Two writes one approval-delegation-contained row at start",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/approval-delegation-row.patch",
+      "tests": [
+        "packages/core/test/node/cli.test.ts"
+      ],
+      "mustFail": [
+        "one approval-delegation-contained row per listed tool, naming its hash and domain; a stale hash refuses start"
       ]
     }
   ]

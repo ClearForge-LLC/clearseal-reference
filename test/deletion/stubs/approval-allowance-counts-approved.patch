@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -200,7 +200,7 @@ export class ApprovalBook {
+       all++;
+       if (e.call.principal !== call.principal) continue;
+       if (e.state === "pending" && e.call.tool === call.tool && e.call.digest === call.digest) return { kind: "pending", id: e.id };
+-      mine++;
++      if (e.state === "pending") mine++;
+     }
+     // APR-11: the limit a caller meets is its own live allowance; the refusal notifies nobody.
+     if (mine >= this.#o.maxPendingPerPrincipal) {
