@@ -75,10 +75,8 @@ class NonceMemory {
     const held = this.#seen.get(key);
     return held !== undefined && held.until >= t;
   }
-  /** Forgets the nonces whose message can never be fresh again: `until` before the held clock (`floor`,
-   *  passed only by `advance`). Every check runs at `t = max(held clock, now)`, never below it, and the
-   *  held clock never moves back, so nothing a later check could see is removed (CSR-WO-2004a, red-team
-   *  M3: a prune at a refused message's `now` forgot a live nonce that replayed after a clock step back). */
+  /** Forgets the nonces with `until` before the held clock (`floor`; only `advance` calls this), which no
+   *  later check can see: every check runs at or past the held clock (PV-7; CSR-WO-2004a, red-team M3). */
   #forgetExpired(floor: number): void {
     if (this.#soonest >= floor) return;
     this.#soonest = Number.POSITIVE_INFINITY;
