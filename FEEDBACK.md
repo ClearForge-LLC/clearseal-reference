@@ -17,6 +17,7 @@ parked and unmerged.
   - The proposed resolution: keep both sides' entries in the three row files (this branch's, then
     `main`'s), keep this file, then check that every stub applies and the full check passes. It waits for
     your word.
+  - **Ruled and done (2026-11-30):** merged at `b7feba6` (`origin/main` `424f527`): 438 rows, 35 exemptions, the lock equal to the rows; all 438 stubs apply; `npm run check` green (21 + 1,127 + 69 + 8 + 5); the coverage detector and `--self-test` pass; the 47 provenance and 67 ceiling rows are all RED (179-test baseline).
 - **The M1 repro, before and after.** The red team's sequence, as a test:
   1. start a node with a policy and its pinned digest;
   2. rewrite the file in place to add a listed tool (`rotate`) and set `max_seconds: 2592000`, leaving
