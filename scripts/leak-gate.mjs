@@ -1362,6 +1362,7 @@ function selfTest() {
     commitAll(bounded, "the literal leaves");
     writeFileSync(path.join(bounded, "old.txt"), `${then}\nnow ${privateIp()}\n`);
     commitAll(bounded, "the same literal re-added after the bound, and a new one");
+    const reAdded = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
     gitIn(bounded, ["tag", "past", pastCommit]);
     gitIn(bounded, ["branch", "past-branch", pastCommit]);
     /** @param {string} line */
@@ -1372,14 +1373,15 @@ function selfTest() {
     allowAs(`old.txt private-ip history-until:${pastCommit} the past only`);
     const boundedHistory = scanHistory(bounded);
     const bHits = boundedHistory.findings.filter((f) => f.rule === "private-ip");
+    // Findings are reported once per rule and masked value, so the count is not the proof: what is.
     check(
-      bHits.length === 2 && bHits.every((f) => f.commit !== pastCommit) && boundedHistory.problems.length === 0 && boundedHistory.applied.length === 1,
+      bHits.some((f) => f.commit === reAdded && f.path === "old.txt") && bHits.every((f) => f.commit !== pastCommit) && boundedHistory.problems.length === 0 && boundedHistory.applied.length === 1,
       "fired  a history-until allow excuses only what its commit and ancestors added: the same literal re-added after the bound is not excused",
       "a history-until allow excused a hit after its bound, or missed its own",
     );
     const boundedTree = scanTree(bounded);
     check(
-      boundedTree.findings.filter((f) => f.rule === "private-ip").length === 2 && boundedTree.problems.length === 0,
+      boundedTree.findings.some((f) => f.rule === "private-ip" && f.path === "old.txt") && boundedTree.applied.length === 0 && boundedTree.problems.length === 0,
       "fired  a history-until allow never excuses a hit in the tree, and --tree never calls it stale",
       "a history-until allow was read by --tree",
     );
