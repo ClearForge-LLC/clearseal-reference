@@ -37,6 +37,7 @@ import { captureSettings, NodeStartError, type Settings } from "./settings.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { type Notifier, StderrNotifier, WebhookNotifier } from "../approval/notifier.ts";
 import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
+import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
 import { WindowBook } from "../ceiling/windows.ts";
 
@@ -409,6 +410,9 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
       await pool.close();
       throw err;
     }
+    // L8 (CSR-WO-2012): with the human approver's name left at its default, every link decision is
+    // recorded under that one fixed name; the operator is told once, at start.
+    if (settings.approval.humanApprover === DEFAULT_APPROVAL.humanApprover) prepared.audit("approval-approver-default", { approver: settings.approval.humanApprover });
     approval = new ApprovalService({ settings: settings.approval, notifier, clock, audit: prepared.audit, listens: true, ...(settings.approvalVerifier === undefined ? {} : { delegatedVerifier: settings.approvalVerifier }), ...(windows === undefined ? {} : { windows }) });
   }
   let registry: PinnedRegistry;

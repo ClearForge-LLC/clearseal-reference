@@ -129,7 +129,7 @@ are the approval-listener backend and a deterministic test backend.
 | `APPROVAL_LISTENER_PORT` | `3031` | Beside the teaching edition's default (3030); any port but the main listener's. |
 | `APPROVAL_PUBLIC_URL` | the listener's own `http://host:port` | The base of the link a notifier delivers; set it when the listener sits behind a proxy. |
 | `APPROVAL_AUDIENCE` | unset: no delegated approvers | A delegated approver needs its own audience; without one only the confirm-URL decides. |
-| `APPROVAL_HUMAN_APPROVER` | `operator` | The principal recorded for a confirm-URL decision. |
+| `APPROVAL_HUMAN_APPROVER` | `operator` | The principal recorded for a confirm-URL decision. Left at its default, every link decision is attributed to that one fixed name, whoever held the link and code; start writes one `approval-approver-default` row saying so (CSR-WO-2012 L8). Authenticating the person on the confirm-URL is P6. |
 | `APPROVAL_REQUEST_TTL_SECONDS` | 600 | Ten minutes for a person to see a notification and act; the MRTR state's lifetime. |
 | `APPROVAL_GRANT_TTL_SECONDS` | 300 | Five minutes to re-invoke after an approval: a grant is not a standing permission. |
 | `APPROVAL_WAIT_SECONDS` | 0 | No call holds open unless the operator asks (architecture §5); at most 25, below the 30 s handler timeout. |

@@ -403,6 +403,24 @@ void describe("CSR-WO-2001b M5b: an untrusted-input state change always needs ap
   });
 });
 
+void describe("CSR-WO-2012 L8: approver attribution", () => {
+  const deploy: PinnableTool = { name: "deploy", description: "Deploys.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("deploy", { capability_class: "state_change", elevated: true }), handler: () => Promise.resolve({ content: [{ type: "text", text: "deployed" }] }) };
+
+  void it("L8: with APPROVAL_HUMAN_APPROVER left at its default, start writes one approval-approver-default row; a named approver writes none", async () => {
+    const manifest = join(DIR, "l8-manifest.json");
+    writeFileSync(manifest, serializeManifest(buildManifest([deploy])));
+    const { startNode } = await import("../../src/node/start.ts");
+    const rowsFor = async (extra: Record<string, string>): Promise<string[]> => {
+      const rows: string[] = [];
+      const t = await startNode({ definitions: [deploy], configSchema }, PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...extra }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
+      await t.close();
+      return rows.filter((r) => r.startsWith("approval-approver-default "));
+    };
+    assert.deepEqual(await rowsFor({}), [`approval-approver-default ${JSON.stringify({ approver: "operator" })}`]);
+    assert.deepEqual(await rowsFor({ APPROVAL_HUMAN_APPROVER: "on-call-desk" }), []);
+  });
+});
+
 void describe("CSR-WO-2001 APR-9: the delegated approvers' verifier is the core's, for the approval audience", () => {
   void it("APPROVAL_AUDIENCE gives a verifier with the node's issuer and that audience, never the node's", () => {
     const settings = captureSettings({ ...base, APPROVAL_AUDIENCE: "https://approve.example.invalid/decide" });
