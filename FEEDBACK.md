@@ -102,7 +102,7 @@ fixed** (`cf12c22` and the commits before it), each with a test or a row.
 | L-2 | Low | `http://127.0.0.1\@evil.example` passed the new loopback check (the URL parser reads 127.0.0.1; other parsers read the remote host), and a raw newline reached the stderr link. | **Fixed:** the public URL must be printable ASCII with no backslash. |
 | L-3 | Low | A link's GET showed the unkeyed argument digest; a link holder (no code) recovered a 4-digit argument in 10 ms. | **Fixed:** the GET shows the keyed audit digest (APR-15's). |
 | I-1 | Info, **a regression** | An approve succeeded with the link's read budget spent, where `main` refused it. | **Fixed:** approve and decline still need the read budget; only a close is exempt (WIN-23). |
-| L-4 | Low | A long purpose padded with spaces can start a fake line on a wrapped terminal, and look-alike brackets (`》`) are not escaped. The real fields still come first, and the JSON body is unaffected. | Not fixed: recorded for the next round (a purpose length cap, or escaping look-alike brackets). |
+| L-4 | Low | A long purpose padded with spaces can start a fake line on a wrapped terminal, and look-alike brackets (`》`) are not escaped. The real fields still come first, and the JSON body is unaffected. | **Fixed** (`f2dc697`): look-alike brackets are escaped and white-space runs collapse in the rendered purpose; rows `window-purpose-lookalikes-escaped`, `window-purpose-padding-collapsed`. |
 | I-2 | Info | With a listener burst of 5 or less, two wrong codes from a link holder can delay a close until refill. The fifth wrong code burns the link, which closes the window. The default burst (60) is unaffected. | Recorded. |
 | I-3 | Info | The held clock moves only on accept (PV-7), so after a refused message at a later `now`, a step back still finds the key in its window. The window is judged on `now`, not `issued_at`. | Recorded: L1 bounds it by the latest *accepted* reading, by design. |
 | I-4 | Info | A pooled keep-alive socket, or an environment proxy (`NODE_USE_ENV_PROXY`), sidesteps the pin. Both reach only an address that was itself checked, or the proxy resolves the name as `main`'s did; TLS still verifies the name. | Recorded. |
@@ -124,37 +124,35 @@ fixed** (`cf12c22` and the commits before it), each with a test or a row.
 
 ## Reduction pass (diff)
 
-Reduction pass (diff): 0 net this round · 0 removed · 6 findings below. A fresh subagent ran it at
-`5588c16`, after every gate below had started. Applying its proposals means regenerating the stubs that
-quote those lines and rerunning the rows, which did not fit before the push window closed. They are
-recorded for the next round, not dropped:
-1. **Merge `WebhookNotifier.notify` into `deliver`** (−3 lines). Three stubs quote the lines.
-2. **Cut `deliver`'s doc comment to one line** (−3). APR-30 and the guard comment say the same.
-3. **Shrink PORTING's approver-default text** to a pointer at the settings table (−2).
-4. **Drop the prose about the old two walks** in RULES and in `verify.ts`'s capacity comment (−2).
-5. **Make `schemaProblem` throw directly** (−1).
-6. **Share the delegated-verifier race** between `routes.ts` and `listener.ts`: one mechanism for two;
-   the copy is this diff's.
+Reduction pass (diff): −5 net · 3 duplicates removed · 2 mechanisms merged · 0 protected kept · 1 finding
+below. A fresh subagent ran it at `5588c16`; all six proposals were applied in `96663a6`, and their
+stubs regenerated with the same meaning:
+1. `WebhookNotifier` has one `notify(n, address?)`, not a wrapper around `deliver`.
+2. Its doc comment is one line.
+3. PORTING points at the settings table for the approver default.
+4. The prose about the old two walks is cut, in RULES and in the capacity comment.
+5. The schema check throws itself.
+6. One delegated-verifier race, `ApprovalService.verifyDelegated`, serves the approval routes and the
+   window routes.
 
 Out of scope: `docs/roadmap.md` still lists the nonce walks, the purpose imitation and the leak-gate
 narrowing as `-2012` leftovers. The first two are done here; the third is decision-needed above.
 
 ## Gates
 
-- **`npm run check` on the build host, at `cf12c22`** (the code head; only this file changes after it):
-  green, 21 + 1,166 + 69 + 8 + 5 tests, with typecheck, lint and build.
-- **Deletion rows:**
-  - At `5588c16`, before the adversarial fixes: 254 of 256 affected rows RED (every provenance, ceiling
-    and approval row, and every row on a changed file).
-  - The two MISSes and the 12 rows the fixes touched were run again at `cf12c22`: all 12 RED by
-    assertion.
-  - `--self-test` and the coverage detector pass.
-- **Leak gate:** `--self-test`, `--tree` and `--history` exit 0 before the push.
+- **`npm run check` on the build host, at `96663a6`** (the code head; only this file changes after it):
+  green, 21 + 1,167 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- **Deletion rows at `96663a6`:** all 258 affected rows RED by assertion, after a 633-test baseline. That
+  covers every provenance, ceiling and approval row and every row on a changed file, in 680 s. At
+  `5588c16`, before the adversarial fixes, the same run had 2 MISSes; both were fixed (the L12 test now
+  fails by assertion, and the secrets stub was re-targeted at the link's brief view).
+- **Self-test and coverage:** `--self-test` and the coverage detector pass.
+- **Leak gate:** `--self-test`, `--tree` and `--history` exit 0.
 - **Identifiers:** a grep of the diff, the commit messages and the PR body for deployment identifiers
   and personal data finds nothing. Test data is loopback only.
 - **Protected surfaces:** `pinning/`, `auth/` and `capability/` diff to empty; `transport/` changes by
   item 21's one line.
-- **CI** for this head is on the PR's checks.
+- **CI** for the pushed head is on the PR's checks.
 
 ## `-2001b`'s FEEDBACK, promoted or needs-none
 
