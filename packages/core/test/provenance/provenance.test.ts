@@ -559,7 +559,7 @@ void describe("CSR-WO-2004 the allowlist (PV-6)", () => {
     const shaped = JSON.parse(JSON.stringify({ type: "public", asymmetricKeyType: "ed25519", format: "jwk", key: rsa.publicKey.export({ format: "jwk" }) })) as unknown as string;
     assert.throws(() => loadAllowlist([entry({ publicKey: shaped })]), /neither PEM text nor a KeyObject/);
     const { privateKey } = generateKeyPairSync("ed25519");
-    assert.throws(() => loadAllowlist([entry({ publicKey: privateKey.export({ format: "pem", type: "pkcs8" }).toString() })]), /not SPKI PEM text/);
+    assert.throws(() => loadAllowlist([entry({ publicKey: privateKey.export({ format: "pem", type: "pkcs8" }).toString() })]), /not exactly one SPKI PEM block/);
   });
 
   void it("refuses a kid or sender outside the pattern, and a window that is not epoch seconds", () => {

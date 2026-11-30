@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { describe, it } from "node:test";
 
-import type { ProvenanceKeyData } from "../../src/provenance/allowlist.ts";
+import { AllowlistError, loadAllowlist, type ProvenanceKeyData } from "../../src/provenance/allowlist.ts";
 import type { Alert } from "../../src/provenance/envelope.ts";
 import { type MessageInput, signMessage } from "../../src/provenance/signer.ts";
 import { ProvenanceVerifier, type ProvenanceVerdict } from "../../src/provenance/verify.ts";
-import { CHANNEL, entry, fixtureSigner, keySigner, NOW, OTHER_KID, OTHER_SENDER, SENDER } from "./fixture.ts";
+import { CHANNEL, entry, FIXTURE_PUBLIC_KEY, fixtureSigner, keySigner, NOW, OTHER_KID, OTHER_SENDER, SENDER } from "./fixture.ts";
 
 const input = (over: Partial<MessageInput<Alert>> = {}): MessageInput<Alert> => ({ sender_id: SENDER, issued_at: NOW, nonce: "AAAABBBBCCCCDDDD", payload: { severity: "info", text: "all clear" }, ...over });
 const signed = (over: Partial<MessageInput<Alert>> = {}): Promise<Uint8Array> => signMessage(input(over), fixtureSigner);
@@ -62,5 +62,25 @@ void describe("CSR-WO-2012 L2: the per-sender default", () => {
 
   void it("L2: an explicit per-sender bound above maxNonces is a construction error", () => {
     assert.throws(() => verifier([entry()], { maxNonces: 10, maxNoncesPerSender: 11 }), RangeError);
+  });
+});
+
+void describe("CSR-WO-2012 L3: exactly one PUBLIC KEY block", () => {
+  const pem = FIXTURE_PUBLIC_KEY.export({ format: "pem", type: "spki" }).toString();
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const privatePem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+  const otherPem = publicKey.export({ format: "pem", type: "spki" }).toString();
+  const load = (text: string): unknown => loadAllowlist([entry({ publicKey: text })]);
+
+  void it("L3: an empty public block before a private key, two public blocks, or text around the block is refused", () => {
+    assert.ok(load(pem) instanceof Map, "one block loads");
+    assert.ok(load(`\n${pem}\n\n`) instanceof Map, "blank lines around it load");
+    for (const [label, text] of [
+      ["an empty public block, then a private key", `-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n${privatePem}`],
+      ["two public blocks", `${pem}${otherPem}`],
+      ["the public block, then a private key", `${pem}${privatePem}`],
+      ["trailing text", `${pem}trailing`],
+      ["leading text", `note\n${pem}`],
+    ] as const) assert.throws(() => load(text), (err: unknown) => err instanceof AllowlistError && /not exactly one SPKI PEM block/.test(err.message), label);
   });
 });
