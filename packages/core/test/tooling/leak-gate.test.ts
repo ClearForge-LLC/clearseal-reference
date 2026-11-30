@@ -41,6 +41,14 @@ void describe("CSR-WO-2012 §1.16 the leak gate's history-until allow entry", ()
     for (const label of ["a fake bound in a well-formed entry", "a tag object's id as a bound"]) fired(`long-hex on ${label} in the allow file, in both modes`);
   });
 
+  void it("history-until (1, 2): a bound survives a squash merge only when the default branch has it, and a literal re-added on top is caught", () => {
+    for (const label of [
+      "a bound on the branch alone is clean there and fails the gate closed once the branch is squash-merged",
+      "a bound on the default branch keeps --tree and --history clean after a squash merge",
+      "the same literal re-added at the old path on top of the squash is caught",
+    ]) fired(label);
+  });
+
   void it("the leak gate's self-test passes whole", () => {
     assert.equal(run.status, 0, out.split("\n").filter((l) => l.includes("FAIL")).join("\n"));
   });

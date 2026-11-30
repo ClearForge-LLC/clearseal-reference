@@ -34,6 +34,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 /**
  * @typedef {object} Rule
@@ -1255,7 +1256,7 @@ function selfTest() {
     rmSync(path.join(hist, "ident.md"));
     writeFileSync(path.join(hist, "plus.md"), `++ ${privateIp()}\n`);
     const plusplus = commitAll(hist, "a line that starts with two plus signs");
-    writeFileSync(path.join(hist, "nul.md"), Buffer.concat([Buffer.from(`reached ${privateIp()}\n`), Buffer.from([0])]));
+    writeFileSync(path.join(hist, "nul-byte.md"), Buffer.concat([Buffer.from(`reached ${privateIp()}\n`), Buffer.from([0])]));
     const nul = commitAll(hist, "a text file with a NUL byte");
     writeFileSync(path.join(hist, "blind.md"), `reached ${privateIp()}\n`);
     const blinded = commitAll(hist, "content later hidden by an attribute");
@@ -1273,7 +1274,7 @@ function selfTest() {
     gitIn(hist, ["merge", "-q", "--no-ff", "--no-commit", "side"]);
     writeFileSync(path.join(hist, "merged.md"), `reached ${privateIp()}\n`);
     const merge = commitAll(hist, "merge side");
-    for (const f of ["plus.md", "nul.md", "blind.md", `${hostName}.txt`, "wide.txt", "merged.md"]) rmSync(path.join(hist, f));
+    for (const f of ["plus.md", "nul-byte.md", "blind.md", `${hostName}.txt`, "wide.txt", "merged.md"]) rmSync(path.join(hist, f));
     writeFileSync(path.join(hist, ".gitattributes"), "* -diff\n");
     commitAll(hist, "remove everything; mark all files as not diffable");
     check(scanTree(hist).findings.length === 0, "clean  history fixture's final tree is clean", "history fixture's final tree is not clean");
@@ -1389,7 +1390,7 @@ function selfTest() {
 
     // 7. A shallow clone is refused, not called clean.
     const shallow = path.join(root, "shallow");
-    gitIn(root, ["clone", "-q", "--depth", "1", `file://${hist}`, shallow]);
+    gitIn(root, ["clone", "-q", "--depth", "1", pathToFileURL(hist).href, shallow]);
     check(
       scanHistory(shallow).problems.some((p) => p.includes("shallow")),
       "fired  a shallow history is refused, not called clean",
@@ -1501,6 +1502,59 @@ function selfTest() {
         `a history-until bound that is ${label} was accepted`,
       );
     }
+    // 8c. A squash merge (architect review of the PR): the branch's own commits never reach the default
+    // branch, so a bound must be a commit the default branch already has. A bound on the branch alone fails
+    // the gate closed once squashed. A bound on the default branch keeps both modes clean after the squash,
+    // and the same literal re-added at the old path in a further commit is still caught.
+    const squash = newRepo(root, "squash");
+    writeFileSync(path.join(squash, "old.txt"), `${then}\n`);
+    commitAll(squash, "the past, on the default branch");
+    const trunkPast = gitIn(squash, ["rev-parse", "HEAD"]).trim();
+    const trunk = gitIn(squash, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    /**
+     * Branches from the default branch's past, moves the literal away, bounds the old path's entry, and
+     * squash-merges the branch back. Returns the branch's own --history scan.
+     * @param {string} name
+     * @param {string | undefined} bound  undefined: the branch's own commit
+     */
+    const squashFrom = (name, bound) => {
+      gitIn(squash, ["checkout", "-q", "-b", name, trunkPast]);
+      writeFileSync(path.join(squash, "old.txt"), "moved away\n");
+      commitAll(squash, "the literal leaves the old path");
+      const sha = bound ?? gitIn(squash, ["rev-parse", "HEAD"]).trim();
+      writeFileSync(path.join(squash, ALLOW_FILE), `old.txt private-ip history-until:${sha} the old path's past\n`);
+      commitAll(squash, "the allow");
+      const onBranch = scanHistory(squash);
+      gitIn(squash, ["checkout", "-q", trunk]);
+      gitIn(squash, ["reset", "-q", "--hard", trunkPast]);
+      gitIn(squash, ["merge", "-q", "--squash", name]);
+      commitAll(squash, `the branch ${name}, squashed`);
+      return onBranch;
+    };
+    /** @param {{ findings: Finding[], problems: string[] }} r */
+    const nothingFound = (r) => r.findings.length === 0 && r.problems.length === 0;
+    const branchOnly = squashFrom("branch-bound", undefined);
+    check(
+      nothingFound(branchOnly) && scanHistory(squash).problems.some((q) => q.includes("history does not have")),
+      "fired  a bound on the branch alone is clean there and fails the gate closed once the branch is squash-merged",
+      "a bound the default branch does not have survived a squash merge",
+    );
+    const trunkBound = squashFrom("trunk-bound", trunkPast);
+    const squashedHistory = scanHistory(squash);
+    check(
+      nothingFound(trunkBound) && nothingFound(scanTree(squash)) && nothingFound(squashedHistory) && squashedHistory.applied.length === 1,
+      "fired  a bound on the default branch keeps --tree and --history clean after a squash merge",
+      "a bound on the default branch did not survive a squash merge",
+    );
+    writeFileSync(path.join(squash, "old.txt"), `${then}\n`);
+    commitAll(squash, "the same literal re-added at the old path after the squash");
+    const reAddedOnTop = gitIn(squash, ["rev-parse", "HEAD"]).trim();
+    check(
+      scanHistory(squash).findings.some((f) => f.rule === "private-ip" && f.path === "old.txt" && f.commit === reAddedOnTop),
+      "fired  the same literal re-added at the old path on top of the squash is caught",
+      "a literal re-added after a squash merge was excused",
+    );
+
     const excuse = newRepo(root, "excuse");
     const excused = privateIp();
     writeFileSync(path.join(excuse, ALLOW_FILE), `** private-ip because ${excused}\n${excused} uuid glob is itself the shape\n`);
