@@ -413,11 +413,13 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
   }
   let registry: PinnedRegistry;
   try {
-    registry = new PinnedRegistry(prepared.gate.admit(edition.definitions), { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured" });
+    registry = new PinnedRegistry(prepared.gate.admit(edition.definitions), { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
   } catch (err) {
     await pool.close();
     throw err;
   }
+  // APR-6 (CSR-WO-2001b): one row per tool the operator lets a delegate decide despite Rule-of-Two.
+  for (const d of registry.delegatedContained) prepared.audit("approval-delegation-contained", { tool: d.name, hash: d.hash, domain: d.domain.join(",") });
   // belt-and-suspenders: WIN-8, a second time from the registry's own record: every windowable tool is served,
   // needs approval, and not a human-only one. The two admissions hash the same pinned tags, but an edition's
   // definitions are read twice, and a getter can answer differently (node.test.ts); this refuses if they do.

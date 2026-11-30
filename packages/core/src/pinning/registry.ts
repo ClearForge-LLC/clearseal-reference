@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 
 import { type Admission, isIssuedAdmission, PinGate, type PinRefusal } from "./gate.ts";
 import { type ApprovalBackend, DEFAULT_APPROVAL_BACKEND, ObligationError, obligationOf, unmetObligations } from "../capability/ladder.ts";
-import { humanOnly } from "../approval/policy.ts";
+import { DelegationError, delegationProblem, humanOnly } from "../approval/policy.ts";
 import { type Cage, type CagePolicy, cagePolicy, type Reach, recordingCageFactory } from "../containment/cage.ts";
 import type { HarnessTool } from "../containment/harness.ts";
 import { type Domain, DomainError, parseDomain } from "../containment/domain.ts";
@@ -37,6 +37,10 @@ export interface PinnedRegistryOptions {
   /** Whether an approval backend is configured (CSR-WO-2001: the snapshot's APPROVAL_BACKEND).
    *  Omitted: "none", and every elevated tool is refused at construction (CAP-7). */
   approvalBackend?: ApprovalBackend;
+  /** APPROVAL_DELEGATE_CONTAINED (CSR-WO-2001b, approval/RULES.md APR-6): the tools, by name and exact
+   *  pinned tool_hash, whose Rule-of-Two approvals a delegated approver may decide. Each must name an
+   *  admitted tool that containment discharges, or construction is refused. Omitted: none. */
+  delegateContained?: readonly Readonly<{ name: string; hash: string }>[];
 }
 
 /** A definition the registry refuses at construction: its containment domain is malformed or
@@ -87,6 +91,9 @@ export class PinnedRegistry implements ToolRegistry {
   readonly #domains: ReadonlyMap<string, readonly string[] | null>;
   readonly #classes: ReadonlyMap<string, string>;
   readonly pinning: PinningStatus;
+  /** CSR-WO-2001b (APR-6): the tools whose Rule-of-Two approvals a delegate may decide, as checked at
+   *  construction: name, pinned tool_hash and pinned domain, for the start's audit rows. */
+  readonly delegatedContained: readonly Readonly<{ name: string; hash: string; domain: readonly string[] }>[];
 
   constructor(admission: Admission, options: PinnedRegistryOptions) {
     // Not extensible by subclassing: a subclass could override get() and serve an unpinned tool.
@@ -96,6 +103,16 @@ export class PinnedRegistry implements ToolRegistry {
     const execForbidden = options.execToolsForbidden ?? execToolsForbiddenFromEnv();
     const approvalBackend = options.approvalBackend ?? DEFAULT_APPROVAL_BACKEND;
     const cageFor = options.cageFor ?? ((domain: Domain, policy: CagePolicy) => recordingCageFactory(domain, policy));
+    // CSR-WO-2001b (APR-6): each opt-in must name an admitted tool, by its exact pinned tool_hash, whose
+    // Rule-of-Two approval containment discharges; any other entry refuses construction, naming it.
+    const delegated: Readonly<{ name: string; hash: string; domain: readonly string[] }>[] = [];
+    for (const listed of options.delegateContained ?? []) {
+      if (delegated.some((d) => d.name === listed.name)) throw new DelegationError(`APPROVAL_DELEGATE_CONTAINED names ${JSON.stringify(listed.name.slice(0, 64))} twice`);
+      const tool = admission.admitted.find((t) => t.name === listed.name);
+      const problem = tool === undefined ? "it names no admitted tool" : delegationProblem(listed.hash, tool);
+      if (problem !== undefined || tool === undefined) throw new DelegationError(`APPROVAL_DELEGATE_CONTAINED: ${JSON.stringify(listed.name.slice(0, 64))}: ${problem ?? ""}`);
+      delegated.push(Object.freeze({ name: tool.name, hash: tool.toolHash, domain: tool.capability.containment_domain ?? [] }));
+    }
     const domains = new Map<string, readonly string[] | null>();
     const classes = new Map<string, string>();
     for (const tool of admission.admitted) {
@@ -119,7 +136,7 @@ export class PinnedRegistry implements ToolRegistry {
       const prepared = prepareTool({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, handler: tool.handler }, options.compile, options.limits);
       // CSR-WO-2001: an elevated tool needs approval on every call, and whether only a human may give it
       // is read from the same pinned tag (approval/RULES.md APR-1, APR-6).
-      const approval = tool.capability.elevated ? { humanOnly: humanOnly(tool.capability) } : undefined;
+      const approval = tool.capability.elevated ? { humanOnly: humanOnly(tool.capability) && !delegated.some((d) => d.name === tool.name) } : undefined;
       tools.set(tool.name, frozenTool({ ...prepared, newCage: cageFor(domain, cagePolicy(capabilityClass)), ...(approval === undefined ? {} : { approval }) }));
       domains.set(tool.name, tool.capability.containment_domain);
       classes.set(tool.name, capabilityClass);
@@ -134,6 +151,7 @@ export class PinnedRegistry implements ToolRegistry {
       refused: admission.refused,
       isRefused: (name: string) => refusedNames.has(name),
     });
+    this.delegatedContained = Object.freeze(delegated);
     Object.freeze(this);
   }
 

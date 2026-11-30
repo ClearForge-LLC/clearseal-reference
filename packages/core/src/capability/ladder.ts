@@ -89,7 +89,10 @@ export function obligationOf(tag: ObligationInput): Obligation {
   if (cls === "arbitrary_exec") forbids.push({ control: "containment", rule: "N7", reason: "arbitrary_exec is refused a containment domain (N7)" });
   if (tag.untrusted_input_facing) {
     if (cls === "state_change") {
-      requires.push({ anyOf: ["containment", "approval"], rule: "CAP-2", reason: "Rule-of-Two: an untrusted-input-facing state_change tool needs containment (a non-empty containment_domain) or approval (elevated, with an approval backend); it has neither" });
+      // CSR-WO-2001b M5b (the gate's ruling, 2026-11-30): stricter than the standard §3, which also accepts
+      // demonstrable containment. A pinned domain is a statement and the core's cage is cooperative, so
+      // only an approval discharges this; the domain still builds the cage and gates APPROVAL_DELEGATE_CONTAINED.
+      requires.push({ anyOf: ["approval"], rule: "CAP-2", reason: "Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a containment domain alone no longer discharges it (stricter than the standard). To serve it, mark it elevated: true in its capability tag, re-pin the manifest, and configure an approval backend (APPROVAL_BACKEND=listener)" });
     } else if (cls === "arbitrary_exec") {
       requires.push({ anyOf: ["approval"], rule: "CAP-3", reason: "Rule-of-Two: an untrusted-input-facing arbitrary_exec tool needs approval (elevated, with an approval backend); containment cannot discharge it (N7)" });
     } else if (cls === "owned_state") {

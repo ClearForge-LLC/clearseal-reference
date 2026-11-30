@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/book.ts
 +++ b/packages/core/src/approval/book.ts
-@@ -144,7 +144,7 @@
-     let mine = 0;
-     for (const e of this.#entries.values()) {
-       if (e.state !== "pending" || e.call.principal !== call.principal) continue;
--      if (e.call.tool === call.tool && e.call.digest === call.digest) return { kind: "pending", id: e.id };
-+      if (e.call.tool === call.tool && e.call.digest === call.digest && e.id.length < 0) return { kind: "pending", id: e.id };
+@@ -199,7 +199,7 @@ export class ApprovalBook {
+       if (!live(e)) continue;
+       all++;
+       if (e.call.principal !== call.principal) continue;
+-      if (e.state === "pending" && e.call.tool === call.tool && e.call.digest === call.digest) return { kind: "pending", id: e.id };
++      if (e.state === "pending" && e.call.tool === call.tool && e.call.digest === call.digest && e.id.length < 0) return { kind: "pending", id: e.id };
        mine++;
      }
-     // APR-11, APR-12: bounded per principal and in all; the refusal notifies nobody.
+     // APR-11: the limit a caller meets is its own live allowance; the refusal notifies nobody.

@@ -84,6 +84,7 @@ export class ApprovalService {
       grantTtlMs: o.settings.grantTtlSeconds * 1000,
       maxPending: o.settings.maxPending,
       maxPendingPerPrincipal: o.settings.maxPendingPerPrincipal,
+      maxFinished: o.settings.maxFinished,
       clock: o.clock,
       onEvent: o.audit,
       ...(o.secrets === undefined ? {} : { secrets: o.secrets }),

@@ -16,6 +16,7 @@ import { captureSettings, SettingsError } from "../../src/node/settings.ts";
 import { manifestPathFault, PreparedNode } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
+import { pinnedHash } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern } from "../transport/helpers.ts";
 
@@ -333,6 +334,69 @@ void describe("CSR-WO-2001 §1.6, §1.7: the approval backend comes from the sna
       const status = ((reply.json as { result?: { _meta?: Record<string, { status?: string }> } }).result?._meta?.["clearseal/approval"] ?? {}).status;
       assert.equal(status, "pending");
       pastes.push(`APPROVAL node: no APPROVAL_BACKEND → refused at construction; APPROVAL_BACKEND=listener → started, approval listener ${t.approvalUrl === undefined ? "missing" : "on its own port"}, deploy → ${String(status)}`);
+    } finally {
+      await t.close();
+    }
+  });
+});
+
+void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => {
+  const contained: PinnableTool = { name: "contained", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) };
+
+  void it("one approval-delegation-contained row per listed tool, naming its hash and domain; a stale hash refuses start", async () => {
+    const manifest = join(DIR, "delegation-manifest.json");
+    writeFileSync(manifest, serializeManifest(buildManifest([contained])));
+    const hash = pinnedHash([contained], "contained");
+    const env = { ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
+    const { startNode } = await import("../../src/node/start.ts");
+    const rows: string[] = [];
+    const t = await startNode({ definitions: [contained], configSchema }, PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${hash}` }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
+    await t.close();
+    assert.deepEqual(rows.filter((r) => r.startsWith("approval-delegation-contained ")), [`approval-delegation-contained ${JSON.stringify({ tool: "contained", hash, domain: "svc:fixture-queue" })}`]);
+    const stale = PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${"0".repeat(64)}` }));
+    let caught: unknown;
+    try {
+      await (await startNode({ definitions: [contained], configSchema }, stale)).close();
+    } catch (err) {
+      caught = err;
+      await stale.close();
+    }
+    assert.ok(caught instanceof Error && caught.name === "DelegationError" && /"contained": its pinned tool_hash is/.test(caught.message), `the node started: ${String(caught)}`);
+    pastes.push(`DELEGATION start: listed → one approval-delegation-contained row; stale hash → refused`);
+  });
+});
+
+void describe("CSR-WO-2001b M5b: an untrusted-input state change always needs approval (CAP-2, stricter than the standard)", () => {
+  const writer = (elevated: boolean): PinnableTool => ({ name: "queue-writer", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("queue-writer", { capability_class: "state_change", untrusted_input_facing: true, elevated, containment_domain: ["svc:fixture-queue"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) });
+
+  void it("M5b: a non-elevated untrusted-input state_change tool with a containment domain refuses start, naming the tool and the fix", async () => {
+    const manifest = join(DIR, "m5b-manifest.json");
+    writeFileSync(manifest, serializeManifest(buildManifest([writer(false)])));
+    const { startNode } = await import("../../src/node/start.ts");
+    for (const backend of [{}, { APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" }]) {
+      const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, ...backend }));
+      // A node that starts anyway is closed before the assertion fails, so the failure is reported, never a hang.
+      let caught: unknown;
+      try {
+        await (await startNode({ definitions: [writer(false)], configSchema }, prepared)).close();
+      } catch (err) {
+        caught = err;
+        await prepared.close();
+      }
+      assert.ok(caught instanceof Error && caught.name === "ObligationError", `the node started: ${String(caught)}`);
+      assert.match(caught.message, /^tool "queue-writer": Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a containment domain alone no longer discharges it \(stricter than the standard\)\. To serve it, mark it elevated: true in its capability tag, re-pin the manifest, and configure an approval backend \(APPROVAL_BACKEND=listener\)$/);
+    }
+  });
+
+  void it("M5b: the same tool marked elevated, with an approval backend, registers, and its call needs an approval", async () => {
+    const manifest = join(DIR, "m5b-elevated-manifest.json");
+    writeFileSync(manifest, serializeManifest(buildManifest([writer(true)])));
+    const { startNode } = await import("../../src/node/start.ts");
+    const t = await startNode({ definitions: [writer(true)], configSchema }, PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" })));
+    try {
+      const token = issuer.mint(TestIssuer.claims(Math.floor(Date.now() / 1000)));
+      const reply = await modern(t, "tools/call", { name: "queue-writer", arguments: { target: "q" } }, { headers: { authorization: `Bearer ${token}` } });
+      assert.equal((reply.json as { result?: { _meta?: Record<string, { status?: string }> } }).result?._meta?.["clearseal/approval"]?.status, "pending");
     } finally {
       await t.close();
     }

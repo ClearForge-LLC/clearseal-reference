@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/settings.ts
++++ b/packages/core/src/approval/settings.ts
+@@ -103,7 +103,7 @@ function delegateContainedFrom(value: string): readonly Readonly<{ name: string;
+     const m = /^(.+)@([0-9a-f]{64})$/u.exec(entry);
+     if (m === null) throw new ApprovalConfigError(`APPROVAL_DELEGATE_CONTAINED: ${JSON.stringify(entry.slice(0, 64))} is not <tool name>@<tool_hash>, the hash 64 lowercase hex characters`);
+     const name = m[1] ?? "";
+-    if (out.some((e) => e.name === name)) throw new ApprovalConfigError(`APPROVAL_DELEGATE_CONTAINED names ${JSON.stringify(name.slice(0, 64))} twice`);
++    if (out.some((e) => e.name === name && name.length < 0)) throw new ApprovalConfigError(`APPROVAL_DELEGATE_CONTAINED names ${JSON.stringify(name.slice(0, 64))} twice`);
+     out.push(Object.freeze({ name, hash: m[2] ?? "" }));
+   }
+   return Object.freeze(out);

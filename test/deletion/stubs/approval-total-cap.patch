@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/book.ts
 +++ b/packages/core/src/approval/book.ts
-@@ -148,7 +148,7 @@
-       mine++;
-     }
-     // APR-11, APR-12: bounded per principal and in all; the refusal notifies nobody.
--    if (mine >= this.#o.maxPendingPerPrincipal || this.#entries.size >= this.#o.maxPending) {
-+    if (mine >= this.#o.maxPendingPerPrincipal) {
-       this.#o.onEvent("approval-refused", { principal: call.principal, tool: call.tool, kind: "too-many" });
+@@ -208,7 +208,7 @@ export class ApprovalBook {
        return { kind: "refused", reason: "too-many" };
+     }
+     // APR-12: the live-record bound, a memory backstop, refused by its own name and audited once a burst.
+-    if (all >= this.#o.maxPending) {
++    if (all >= this.#o.maxPending && all < 0) {
+       if (this.#capacityRefused++ === 0) this.#o.onEvent("approval-refused", { principal: call.principal, tool: call.tool, kind: "capacity" });
+       return { kind: "refused", reason: "capacity" };
      }

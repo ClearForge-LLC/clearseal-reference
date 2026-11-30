@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -170,7 +170,7 @@ export class ApprovalBook {
+       if (this.#finished.size <= this.#maxFinished) break;
+       const oldest = this.#entries.get(id);
+       // Only a finished record is ever dropped, whatever the id: a live one is never made room for.
+-      if (oldest === undefined || live(oldest)) this.#finished.delete(id);
++      if (oldest === undefined) this.#finished.delete(id);
+       else this.#drop(oldest);
+     }
+   }

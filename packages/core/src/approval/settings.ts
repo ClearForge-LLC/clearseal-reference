@@ -4,6 +4,7 @@
 // invalid refuses start, naming the variable.
 
 import { canonicalAddress, trustedProxyProblem } from "./address.ts";
+import { DEFAULT_MAX_FINISHED } from "./book.ts";
 
 /** An approval setting that refuses start (N4), naming the variable. */
 export class ApprovalConfigError extends Error {
@@ -27,8 +28,15 @@ export interface ApprovalSettings {
   readonly waitSeconds: number;
   readonly notifier: "stderr" | "webhook";
   readonly webhookUrl: string;
+  /** APR-12: the live-record bound, a memory backstop (APPROVAL_MAX_PENDING keeps its name). */
   readonly maxPending: number;
+  /** APR-11: a principal's live allowance, the limit a caller meets. */
   readonly maxPendingPerPrincipal: number;
+  /** APR-12: finished records kept for replayed links, the oldest finished dropped first. */
+  readonly maxFinished: number;
+  /** APR-6 (CSR-WO-2001b): the tools a delegated approver may decide despite Rule-of-Two, each by name
+   *  and the exact pinned tool_hash; checked against the admission at start. Empty: none. */
+  readonly delegateContained: readonly Readonly<{ name: string; hash: string }>[];
   /** APR-20: calls that may wait at once, per principal and in all; over either, pending at once. */
   readonly maxWaitingPerPrincipal: number;
   readonly maxWaiting: number;
@@ -55,6 +63,8 @@ export const DEFAULT_APPROVAL: Readonly<ApprovalSettings> = Object.freeze({
   webhookUrl: "",
   maxPending: 1_000,
   maxPendingPerPrincipal: 3,
+  maxFinished: DEFAULT_MAX_FINISHED,
+  delegateContained: Object.freeze([]),
   maxWaitingPerPrincipal: 1,
   // A quarter of the transport's default in-flight cap (32): waiting calls never take the slots other
   // calls need (APR-20).
@@ -75,12 +85,29 @@ const INTEGERS: Readonly<Record<string, { key: keyof ApprovalSettings; min: numb
   APPROVAL_WAIT_SECONDS: { key: "waitSeconds", min: 0, max: MAX_WAIT_SECONDS },
   APPROVAL_MAX_PENDING: { key: "maxPending", min: 1, max: 100_000 },
   APPROVAL_MAX_PENDING_PER_PRINCIPAL: { key: "maxPendingPerPrincipal", min: 1, max: 100 },
+  APPROVAL_MAX_FINISHED: { key: "maxFinished", min: 1, max: 100_000 },
   APPROVAL_MAX_WAITING_PER_PRINCIPAL: { key: "maxWaitingPerPrincipal", min: 1, max: 100 },
   APPROVAL_MAX_WAITING: { key: "maxWaiting", min: 1, max: 10_000 },
   APPROVAL_LISTENER_RATE_BURST: { key: "listenerRateBurst", min: 1, max: 1_000_000 },
   APPROVAL_LISTENER_RATE_REFILL_PER_MINUTE: { key: "listenerRateRefillPerMinute", min: 1, max: 6_000_000 },
   APPROVAL_LISTENER_RATE_MAX_ADDRESSES: { key: "listenerRateMaxAddresses", min: 1, max: 1_000_000 },
 });
+
+/** APPROVAL_DELEGATE_CONTAINED (APR-6): `<tool name>@<tool_hash>` entries separated by commas, the hash
+ *  64 lowercase hex characters. A malformed or empty entry, or a tool named twice, refuses start; whether
+ *  each names an admitted tool that containment may discharge is checked at start (pinning/registry.ts). */
+function delegateContainedFrom(value: string): readonly Readonly<{ name: string; hash: string }>[] {
+  const out: Readonly<{ name: string; hash: string }>[] = [];
+  for (const raw of value.split(",")) {
+    const entry = raw.trim();
+    const m = /^(.+)@([0-9a-f]{64})$/u.exec(entry);
+    if (m === null) throw new ApprovalConfigError(`APPROVAL_DELEGATE_CONTAINED: ${JSON.stringify(entry.slice(0, 64))} is not <tool name>@<tool_hash>, the hash 64 lowercase hex characters`);
+    const name = m[1] ?? "";
+    if (out.some((e) => e.name === name)) throw new ApprovalConfigError(`APPROVAL_DELEGATE_CONTAINED names ${JSON.stringify(name.slice(0, 64))} twice`);
+    out.push(Object.freeze({ name, hash: m[2] ?? "" }));
+  }
+  return Object.freeze(out);
+}
 
 /** A principal as the audit writes one bare: no control character, at most 256 characters. */
 export const PRINCIPAL = /^[^\p{Cc}\p{Cs}\s]{1,256}$/u;
@@ -166,6 +193,8 @@ export function approvalFromEnv(env: Readonly<Record<string, string | undefined>
     }
     out["trustedProxies"] = Object.freeze(entries.map((e) => (e.includes("/") ? `${canonicalAddress(e.split("/")[0] ?? "")}/${e.split("/")[1] ?? ""}` : canonicalAddress(e))));
   }
+  const delegate = get("APPROVAL_DELEGATE_CONTAINED");
+  if (delegate !== undefined) out["delegateContained"] = delegateContainedFrom(delegate);
   if (out["notifier"] === "webhook" && out["webhookUrl"] === "") throw new ApprovalConfigError("APPROVAL_WEBHOOK_URL is required when APPROVAL_NOTIFIER is webhook");
   // Review L5: a wait no shorter than the request's lifetime would outlive the request it waits for.
   if ((out["waitSeconds"] as number) >= (out["requestTtlSeconds"] as number)) throw new ApprovalConfigError("APPROVAL_WAIT_SECONDS must be shorter than APPROVAL_REQUEST_TTL_SECONDS");

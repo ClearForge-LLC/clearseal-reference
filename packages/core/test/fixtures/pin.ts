@@ -15,8 +15,16 @@ export function asPinnable(tool: Tool | PinnableTool): PinnableTool {
   return { name: tool.name, description: tool.description ?? "", inputSchema: tool.inputSchema, handler: tool.handler, capability: tag(tool.name) };
 }
 
+/** The pinned tool_hash the gate admits a tool under (CSR-WO-2001b: an APPROVAL_DELEGATE_CONTAINED entry). */
+export function pinnedHash(tools: readonly (Tool | PinnableTool)[], name: string): string {
+  const pinnable = tools.map(asPinnable);
+  const tool = PinGate.load(serializeManifest(buildManifest(pinnable))).admit(pinnable).admitted.find((t) => t.name === name);
+  if (tool === undefined) throw new Error(`${name} is not admitted`);
+  return tool.toolHash;
+}
+
 /** Approves the tools in memory and builds the registry from the gate's admission. */
-export function pinForTest(tools: readonly (Tool | PinnableTool)[], compile: SchemaCompiler, limits: Pick<Limits, "maxSchemaDepth" | "maxSchemaNodes">, strict = true, extra: Pick<PinnedRegistryOptions, "execToolsForbidden" | "cageFor" | "approvalBackend"> = {}): PinnedRegistry {
+export function pinForTest(tools: readonly (Tool | PinnableTool)[], compile: SchemaCompiler, limits: Pick<Limits, "maxSchemaDepth" | "maxSchemaNodes">, strict = true, extra: Pick<PinnedRegistryOptions, "execToolsForbidden" | "cageFor" | "approvalBackend" | "delegateContained"> = {}): PinnedRegistry {
   const pinnable = tools.map(asPinnable);
   const gate = PinGate.load(serializeManifest(buildManifest(pinnable)));
   return new PinnedRegistry(gate.admit(pinnable), { compile, limits, strict, ...extra });

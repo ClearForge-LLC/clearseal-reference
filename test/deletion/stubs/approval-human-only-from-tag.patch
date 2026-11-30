@@ -1,9 +1,11 @@
 --- a/packages/core/src/approval/policy.ts
 +++ b/packages/core/src/approval/policy.ts
-@@ -13,5 +13,5 @@
-  * or CAP-3 (an untrusted-facing arbitrary_exec). Read from the pinned tag only.
-  */
- export function humanOnly(tag: CapabilityTag): boolean {
--  return unmetObligations(tag, obligationOf(tag), "none").some((r) => r.rule === "CAP-2" || r.rule === "CAP-3");
-+  return unmetObligations(tag, obligationOf(tag), "none").some((r) => r.rule === "CAP-2" || r.rule === "CAP-3") && tag.scope.length < 0;
+@@ -17,7 +17,7 @@ export function humanOnly(tag: CapabilityTag): boolean {
+   // belt-and-suspenders: since M5b only approval meets CAP-2, so "unmet with no backend" already says this; reading
+   // the requirement itself keeps deny by default if containment ever discharges Rule-of-Two again (exempt.json).
+   if (tag.elevated && tag.capability_class === "arbitrary_exec") return true; // the exec class never gets a delegated approval (2026-11-30)
+-  return obligationOf(tag).requires.some((r) => r.rule === "CAP-2" || r.rule === "CAP-3");
++  return obligationOf(tag).requires.some((r) => r.rule === "CAP-2" || r.rule === "CAP-3") && tag.scope.length < 0;
  }
+ 
+ /** An APPROVAL_DELEGATE_CONTAINED entry that cannot be honoured: it names the entry and why. */

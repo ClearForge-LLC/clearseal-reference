@@ -31,10 +31,11 @@ void describe("CSR-WO-2001 approval: bounded state (APR-12)", () => {
     const { b, events } = book();
     for (const p of ["a", "b", "c"]) assert.equal(b.open(call(p)).kind, "pending");
     const fourth = b.open(call("d"));
-    assert.deepEqual(fourth, { kind: "refused", reason: "too-many" });
+    // CSR-WO-2001b: the live-record bound refuses by its own name, capacity; too-many is a caller's own allowance.
+    assert.deepEqual(fourth, { kind: "refused", reason: "capacity" });
     assert.equal(b.size, 3, "the table never exceeds its cap");
     assert.equal(events.filter((e) => e === "approval-requested").length, 3);
-    assert.ok(events.includes("approval-refused too-many"));
+    assert.ok(events.includes("approval-refused capacity"));
   });
 
   void it("APR-12: a pending request expires on time, once, and every record is dropped once it cannot matter", () => {

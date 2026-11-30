@@ -8,7 +8,7 @@ import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { visible } from "./visible.ts";
 
 /** Why a call's approval did not grant (APR-2…APR-4, APR-11, APR-12). */
-export type CallRefusal = "pending" | "declined" | "expired" | "used" | "wrong-principal" | "wrong-tool" | "wrong-arguments" | "unknown" | "too-many" | "too-large";
+export type CallRefusal = "pending" | "declined" | "expired" | "used" | "wrong-principal" | "wrong-tool" | "wrong-arguments" | "unknown" | "too-many" | "capacity" | "too-large";
 
 /** Why a decision was refused (APR-4…APR-6, APR-8). */
 export type DecisionRefusal = "unknown" | "expired" | "declined" | "decided" | "self-approval" | "human-required" | "wrong-code" | "link-used" | "link-expired" | "link-burned";
@@ -64,14 +64,27 @@ interface Entry {
 export interface BookOptions {
   readonly requestTtlMs: number;
   readonly grantTtlMs: number;
+  /** The live-record bound (APR-12): a memory backstop on live records only, refused as `capacity`. */
   readonly maxPending: number;
+  /** A principal's live allowance (APR-11): its pending and approved-unredeemed records. */
   readonly maxPendingPerPrincipal: number;
+  /** Finished records kept for a replayed link's row (APR-12, APR-15); default DEFAULT_MAX_FINISHED. */
+  readonly maxFinished?: number;
   /** A monotonic clock in milliseconds. */
   readonly clock: () => number;
   /** Every step, for the audit. `principal` is the requester's when known. */
   readonly onEvent: (event: string, fields: Record<string, string | number>) => void;
   /** Ids, link tokens and codes; random by default, deterministic for the test backend. */
   readonly secrets?: { id(): string; linkToken(): string; code(): string };
+}
+
+/** Finished records kept at most by default (APR-12, CSR-WO-2001b): the oldest finished one goes first. */
+export const DEFAULT_MAX_FINISHED = 1_000;
+
+/** Live: still able to grant, so it counts against its principal's allowance and the live bound
+ *  (APR-11, APR-12). Declined, expired and redeemed records are finished: they block no one. */
+function live(e: Entry): boolean {
+  return e.state === "pending" || e.state === "approved";
 }
 
 /** Wrong codes a link survives (APR-8); the next burns it. */
@@ -113,10 +126,16 @@ export class ApprovalBook {
   readonly #entries = new Map<string, Entry>();
   readonly #byLink = new Map<string, string>();
   readonly #waiters = new Map<string, Set<() => void>>();
+  /** Finished records' ids, oldest finished first (APR-12): the bounded retention for replayed links. */
+  readonly #finished = new Set<string>();
+  readonly #maxFinished: number;
+  /** Refusals at the live bound since the last request opened: one row per burst (APR-12). */
+  #capacityRefused = 0;
 
   constructor(options: BookOptions) {
     this.#o = options;
     this.#secrets = options.secrets ?? RANDOM_SECRETS;
+    this.#maxFinished = options.maxFinished ?? DEFAULT_MAX_FINISHED;
   }
 
   /** Records held now (for tests and health). */
@@ -128,20 +147,38 @@ export class ApprovalBook {
     this.#o.onEvent(event, { principal: e.call.principal, request: e.id, tool: e.call.tool, ...fields });
   }
 
-  /** APR-12: phases end on time, and a record goes once neither its request nor its grant can matter. */
+  /** APR-12: phases end on time; an ended record is finished at once, and goes once neither its request
+   *  nor its grant can matter. */
   #sweep(now: number): void {
     for (const [id, e] of this.#entries) {
-      if ((e.state === "pending" || e.state === "approved") && now >= e.deadline) {
+      if (live(e) && now >= e.deadline) {
         const phase = e.state === "pending" ? "request" : "grant";
         e.state = "expired";
         this.#event("approval-expired", e, { phase });
         this.#wake(id);
+        this.#finish(e);
       }
-      if (now >= e.createdAt + this.#o.requestTtlMs + this.#o.grantTtlMs) {
-        this.#entries.delete(id);
-        this.#byLink.delete(e.secret.linkToken);
-      }
+      if (!live(e) && now >= e.createdAt + this.#o.requestTtlMs + this.#o.grantTtlMs) this.#drop(e);
     }
+  }
+
+  /** A record that can no longer grant joins the finished retention; past its bound, the oldest finished
+   *  record is dropped (APR-12). Only finished records are ever dropped: a live one never makes room. */
+  #finish(e: Entry): void {
+    this.#finished.add(e.id);
+    for (const id of this.#finished) {
+      if (this.#finished.size <= this.#maxFinished) break;
+      const oldest = this.#entries.get(id);
+      // Only a finished record is ever dropped, whatever the id: a live one is never made room for.
+      if (oldest === undefined || live(oldest)) this.#finished.delete(id);
+      else this.#drop(oldest);
+    }
+  }
+
+  #drop(e: Entry): void {
+    this.#entries.delete(e.id);
+    this.#byLink.delete(e.secret.linkToken);
+    this.#finished.delete(e.id);
   }
 
   #wake(id: string): void {
@@ -153,20 +190,31 @@ export class ApprovalBook {
    * Opens (or finds) the request for a call with no request id (APR-1, APR-11). A new request comes back
    * with its secret, for the notifier; a repeat of a pending one comes back without, and notifies nothing.
    */
-  open(call: Call): { kind: "pending"; id: string; secret?: Secret } | { kind: "refused"; reason: "too-many" } {
+  open(call: Call): { kind: "pending"; id: string; secret?: Secret } | { kind: "refused"; reason: "too-many" | "capacity" } {
     const now = this.#o.clock();
     this.#sweep(now);
+    // APR-11, APR-12 (CSR-WO-2001b): only live records count. Finished ones block no one.
     let mine = 0;
+    let all = 0;
     for (const e of this.#entries.values()) {
-      if (e.state !== "pending" || e.call.principal !== call.principal) continue;
-      if (e.call.tool === call.tool && e.call.digest === call.digest) return { kind: "pending", id: e.id };
+      if (!live(e)) continue;
+      all++;
+      if (e.call.principal !== call.principal) continue;
+      if (e.state === "pending" && e.call.tool === call.tool && e.call.digest === call.digest) return { kind: "pending", id: e.id };
       mine++;
     }
-    // APR-11, APR-12: bounded per principal and in all; the refusal notifies nobody.
-    if (mine >= this.#o.maxPendingPerPrincipal || this.#entries.size >= this.#o.maxPending) {
+    // APR-11: the limit a caller meets is its own live allowance; the refusal notifies nobody.
+    if (mine >= this.#o.maxPendingPerPrincipal) {
       this.#o.onEvent("approval-refused", { principal: call.principal, tool: call.tool, kind: "too-many" });
       return { kind: "refused", reason: "too-many" };
     }
+    // APR-12: the live-record bound, a memory backstop, refused by its own name and audited once a burst.
+    if (all >= this.#o.maxPending) {
+      if (this.#capacityRefused++ === 0) this.#o.onEvent("approval-refused", { principal: call.principal, tool: call.tool, kind: "capacity" });
+      return { kind: "refused", reason: "capacity" };
+    }
+    if (this.#capacityRefused > 1) this.#o.onEvent("approval-capacity-burst", { refused: this.#capacityRefused });
+    this.#capacityRefused = 0;
     const e: Entry = { id: this.#secrets.id(), call, secret: { linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }, createdAt: now, state: "pending", deadline: now + this.#o.requestTtlMs, wrongCodes: 0, linkUsed: false };
     this.#entries.set(e.id, e);
     this.#byLink.set(e.secret.linkToken, e.id);
@@ -200,6 +248,7 @@ export class ApprovalBook {
     if (e.state === "declined") return refuse("declined");
     if (e.state === "redeemed") return refuse("used");
     e.state = "redeemed";
+    this.#finish(e);
     const approver = e.approver ?? "";
     // B2: the approver is recorded on every redemption.
     this.#event("approval-redeemed", e, { approver, args: call.auditDigest });
@@ -259,6 +308,7 @@ export class ApprovalBook {
     } else {
       e.state = "declined";
       this.#event("approval-declined", e, { approver, via });
+      this.#finish(e);
     }
     this.#wake(e.id);
     return { kind: "decided" };

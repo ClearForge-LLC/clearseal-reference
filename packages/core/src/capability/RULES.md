@@ -30,7 +30,7 @@ changes no obligation: §3 attaches no control to it.
 
 **Enforced:** the registry computes and checks the obligation for every admitted tool.
 **Red-proof:** "the registry checks every admitted tool against its obligation". It deletes the
-check, and an untrusted `state_change` tool with no containment is then served.
+check, and an untrusted `state_change` tool with no approval is then served.
 **Row:** `obligation-enforced-at-construction`.
 
 ## CAP-2 — Rule-of-Two, `state_change`
@@ -39,16 +39,27 @@ check, and an untrusted `state_change` tool with no containment is then served.
 > human-in-loop obligation, discharged by an elevated human confirmation **or** by demonstrable
 > containment. (§3, line 107)
 
-**Rule.** An untrusted-facing `state_change` tool requires containment **or** approval.
-- *Containment* is a containment domain with at least one sink (CAP-8).
-- *Approval* is `elevated: true` with an approval backend configured. No backend exists before
-  CSR-WO-2001 (CAP-7), so today only containment discharges this rule.
+**Rule (CSR-WO-2001b M5b, the gate's ruling of 2026-11-30: stricter than the standard).** An
+untrusted-facing `state_change` tool requires **approval**: `elevated: true` with an approval backend
+configured. Containment no longer discharges it, as it never discharged CAP-3.
+- **Why stricter than §3**, which accepts *demonstrable containment*: a pinned domain is the
+  operator's statement of what a tool may reach, and the core's `RecordingCage` is cooperative (it
+  records reach, it does not prevent it). The gate's words: *"Require my approval for state-changing
+  tools fed untrusted input, unless the tool is marked elevated."* Architecture §10 records the
+  departure.
+- **What a domain still does:** it builds the tool's cage, and a non-empty one is a precondition of
+  `APPROVAL_DELEGATE_CONTAINED` (`approval/RULES.md` APR-6), which lets a delegate rather than only a
+  human decide that tool's approvals. It never removes the need for one.
+- So a non-elevated untrusted-facing `state_change` tool refuses start, with or without a domain.
 
-**Refusal:** `tool "<name>": Rule-of-Two: an untrusted-input-facing state_change tool needs
-containment (a non-empty containment_domain) or approval (elevated, with an approval backend); it
-has neither`.
-**Red-proof:** "Rule-of-Two refuses an untrusted state_change tool with no containment".
-**Row:** `rule-of-two-state-change`.
+**Refusal:** `tool "<name>": Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a
+containment domain alone no longer discharges it (stricter than the standard). To serve it, mark it
+elevated: true in its capability tag, re-pin the manifest, and configure an approval backend
+(APPROVAL_BACKEND=listener)`.
+**Red-proof:** "Rule-of-Two refuses an untrusted state_change tool with no containment" (with and
+without a domain), and at start, "M5b: a non-elevated untrusted-input state_change tool with a
+containment domain refuses start, naming the tool and the fix".
+**Rows:** `rule-of-two-state-change`, `cap2-approval-only`.
 
 ## CAP-3 — Rule-of-Two, `arbitrary_exec`
 
@@ -148,8 +159,10 @@ That includes an empty string.
 - "configured" never serves an elevated tool with no gate behind it: the transport refuses to start
   when a registered tool needs approval and it was given no backend, and dispatch refuses such a call
   without one (APR-14).
-- With a backend configured, approval discharges Rule-of-Two (CAP-2, CAP-3), and such an approval is
-  decided only by a human (APR-6: the standard's §3 names a human confirmation).
+- With a backend configured, approval discharges Rule-of-Two (CAP-2, CAP-3), and only approval does
+  (CSR-WO-2001b M5b). Such an approval is decided only by a human (APR-6: the standard's §3 names a human
+  confirmation), unless the operator lists that exact pinned `state_change` tool in
+  `APPROVAL_DELEGATE_CONTAINED`.
 
 **Refusal:** `tool "<name>": elevated requires an approval backend; none is configured`.
 **Red-proof:** "any elevated tool is refused while no approval backend exists".
@@ -160,16 +173,16 @@ That includes an empty string.
 > It carries **the set itself, not a flag** — a boolean would be a *claim* the manifest hashes; the
 > set is *the bound* (§3, line 109)
 
-**Rule.** Containment discharges Rule-of-Two only with **at least one** sink.
+**Rule.** A containment domain counts only with **at least one** sink.
 - `[]` and null are the same bound: both mean no sink outside the process, and the cage is built
   identically from either (`parseDomain(null)` is the empty domain).
-- If `[]` discharged Rule-of-Two where null does not, one spelling change with the bound unchanged
-  would switch the control off. That turns the set back into a flag.
-- So containment is judged on the set's contents, never on whether it is null.
+- If `[]` counted where null does not, one spelling change with the bound unchanged would switch a
+  control on. That turns the set back into a flag.
+- So a domain is judged on the set's contents, never on whether it is null.
 
-**Refusal:** CAP-2's message, when the domain is `[]`.
-**Red-proof:** "an empty containment set does not discharge Rule-of-Two".
-**Row:** `rule-of-two-empty-domain`.
+**Refusal:** the opt-in's, when the listed tool's domain is `[]` or null: `it pins no containment domain`.
+**Red-proof:** "the opt-in's start checks" (an `empty-domain` fixture and an uncaged one).
+**Rows:** `approval-delegation-domain`, `approval-delegation-empty-domain`.
 
 ## Unchanged: N7 (`-1002`)
 

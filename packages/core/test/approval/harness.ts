@@ -24,7 +24,7 @@ export const seen = { secrets: [] as string[], texts: [] as string[] };
 /** Handler entries, by tool: a call that needs approval must never add one without a grant (N4). */
 export type Entries = string[];
 
-function tools(entered: Entries): Tool[] {
+export function tools(entered: Entries): Tool[] {
   const make = (name: string, capability: ReturnType<typeof tag>): Tool & { capability: ReturnType<typeof tag> } => ({
     name,
     description: `The ${name} fixture.`,
@@ -41,6 +41,9 @@ function tools(entered: Entries): Tool[] {
     // CAP-2 discharged by approval: untrusted-facing state_change with no containment. A human only (APR-6).
     make("publish", tag("publish", { capability_class: "state_change", untrusted_input_facing: true, elevated: true })),
     make("read", tag("read")),
+    // CSR-WO-2001b: CAP-2 with containment pinned. A human only, unless the operator lists it by its
+    // exact pinned hash in APPROVAL_DELEGATE_CONTAINED (APR-6).
+    make("contain", tag("contain", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue"] })),
   ];
 }
 
@@ -67,7 +70,7 @@ export interface Rig {
   close: () => Promise<void>;
 }
 
-export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null } = {}): Promise<Rig> {
+export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[] } = {}): Promise<Rig> {
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: Rig["rows"] = [];
@@ -82,7 +85,7 @@ export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?
   const service = new ApprovalService({ settings, notifier: recording, clock: clock.now, audit, listens: opts.listens ?? true, ...(delegated === undefined ? {} : { delegatedVerifier: delegated }) });
   const entered: Entries = [];
   const t = await startTransport({
-    registry: pinForTest(tools(entered), compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }),
+    registry: pinForTest(tools(entered), compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", ...(opts.delegateContained === undefined ? {} : { delegateContained: opts.delegateContained }) }),
     serverInfo: { name: "@clearseal/core", version: "0.0.0" },
     verifier: new PrincipalVerifier(),
     monotonic: clock.now,

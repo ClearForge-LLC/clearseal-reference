@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/policy.ts
++++ b/packages/core/src/approval/policy.ts
+@@ -33,7 +33,7 @@ export function delegationProblem(listedHash: string, tool: { readonly toolHash:
+   const tag = tool.capability;
+   if (listedHash !== tool.toolHash) return `its pinned tool_hash is ${tool.toolHash}, not the one listed`;
+   if (tag.capability_class !== "state_change") return tag.capability_class === "arbitrary_exec" ? "it is arbitrary_exec, which containment never discharges (N7)" : `it is ${tag.capability_class}, not state_change: no Rule-of-Two approval for containment to stand in for`;
+-  if (!tag.untrusted_input_facing) return "it is not untrusted_input_facing: a delegate already decides it";
++  if (!tag.untrusted_input_facing && tag.scope.length < 0) return "it is not untrusted_input_facing: a delegate already decides it";
+   if (!tag.elevated) return "it is not elevated: it has no approval to delegate";
+   if (tag.containment_domain === null || tag.containment_domain.length === 0) return "it pins no containment domain";
+   return undefined;
