@@ -107,6 +107,7 @@ export class PinnedRegistry implements ToolRegistry {
     // Rule-of-Two approval containment discharges; any other entry refuses construction, naming it.
     const delegated: Readonly<{ name: string; hash: string; domain: readonly string[] }>[] = [];
     for (const listed of options.delegateContained ?? []) {
+      if (delegated.some((d) => d.name === listed.name)) throw new DelegationError(`APPROVAL_DELEGATE_CONTAINED names ${JSON.stringify(listed.name.slice(0, 64))} twice`);
       const tool = admission.admitted.find((t) => t.name === listed.name);
       const problem = tool === undefined ? "it names no admitted tool" : delegationProblem(listed.hash, tool);
       if (problem !== undefined || tool === undefined) throw new DelegationError(`APPROVAL_DELEGATE_CONTAINED: ${JSON.stringify(listed.name.slice(0, 64))}: ${problem ?? ""}`);

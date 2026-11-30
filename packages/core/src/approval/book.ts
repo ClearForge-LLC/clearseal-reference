@@ -169,7 +169,8 @@ export class ApprovalBook {
     for (const id of this.#finished) {
       if (this.#finished.size <= this.#maxFinished) break;
       const oldest = this.#entries.get(id);
-      if (oldest === undefined) this.#finished.delete(id);
+      // Only a finished record is ever dropped, whatever the id: a live one is never made room for.
+      if (oldest === undefined || live(oldest)) this.#finished.delete(id);
       else this.#drop(oldest);
     }
   }

@@ -89,6 +89,16 @@ void describe("CSR-WO-2001b M4: finished requests stop counting (APR-11, APR-12)
     assert.equal(b.stateOf(live.id), "pending", "the live record was never the one dropped");
   });
 
+  void it("a live record is never dropped by the finished bound, even under an id a finished record had", () => {
+    const ids = ["dup", "dup", "other"];
+    let k = 0;
+    const { b } = book({ maxFinished: 1, maxPendingPerPrincipal: 10, secrets: { id: () => ids[k++] ?? "spare", linkToken: () => `link-${String(k)}`, code: () => "CODE0000" } });
+    assert.deepEqual(b.decideDelegated(opened(b.open(call("a", "1"))).id, "approver-1", "decline"), { kind: "decided" });
+    opened(b.open(call("a", "2")));
+    assert.deepEqual(b.decideDelegated(opened(b.open(call("a", "3"))).id, "approver-1", "decline"), { kind: "decided" });
+    assert.equal(b.stateOf("dup"), "pending", "the live record under the reused id stays");
+  });
+
   void it("the live-record bound, reached by many principals, refuses as capacity, not too-many, with one row a burst", () => {
     const { b, rows } = book({ maxPending: 3 });
     const held = ["p1", "p2", "p3"].map((p) => opened(b.open(call(p, "x"))));
@@ -174,6 +184,7 @@ void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per
     refused([{ name: "uncaged", hash: hash("uncaged") }], /"uncaged": it pins no containment domain/);
     refused([{ name: "owned", hash: hash("owned") }], /"owned": it is owned_state, not state_change/);
     refused([{ name: "empty-domain", hash: hash("empty-domain") }], /"empty-domain": it pins no containment domain/);
+    refused([{ name: "contained", hash: hash("contained") }, { name: "contained", hash: hash("contained") }], /names "contained" twice/);
     // CSR-WO-2001b M5b: a non-elevated untrusted state_change tool no longer registers at all, so its entry is
     // refused by the opt-in check, which runs first.
     const notElevated = fixture("not-elevated", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: ["svc:fixture-queue"] });

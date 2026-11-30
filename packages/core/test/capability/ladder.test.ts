@@ -146,10 +146,6 @@ void describe("enforced at construction, through the real gate and registry", ()
     served("trusted state_change, no domain", { capability_class: "state_change" });
   });
 
-  void it("an empty containment set does not discharge Rule-of-Two", () => {
-    refused("untrusted state_change, containment []", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: [] }, "CAP-2", /Rule-of-Two/);
-  });
-
   void it("Rule-of-Two refuses an untrusted arbitrary_exec tool, flag off, no approval", () => {
     refused("untrusted arbitrary_exec, EXEC_TOOLS_FORBIDDEN off", { capability_class: "arbitrary_exec", untrusted_input_facing: true }, "CAP-3", /Rule-of-Two: an untrusted-input-facing arbitrary_exec tool needs approval .*; containment cannot discharge it \(N7\)/);
     served("trusted arbitrary_exec, EXEC_TOOLS_FORBIDDEN off (-1002, unchanged)", { capability_class: "arbitrary_exec" });

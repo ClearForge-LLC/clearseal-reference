@@ -984,7 +984,7 @@
     {
       "id": "rule-of-two-state-change",
       "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
-      "control": "CAP-2: an untrusted-facing state_change tool needs containment or approval (Rule-of-Two)",
+      "control": "CAP-2 (CSR-WO-2001b M5b): an untrusted-facing state_change tool needs approval; containment does not discharge it",
       "touches": [
         "packages/core/src/capability/ladder.ts"
       ],

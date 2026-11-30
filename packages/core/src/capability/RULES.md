@@ -179,14 +179,10 @@ That includes an empty string.
 - If `[]` counted where null does not, one spelling change with the bound unchanged would switch a
   control on. That turns the set back into a flag.
 - So a domain is judged on the set's contents, never on whether it is null.
-- Since CSR-WO-2001b M5b containment discharges no Rule-of-Two obligation (CAP-2), so the one place a
-  domain still counts is the `APPROVAL_DELEGATE_CONTAINED` opt-in (APR-6), which needs a non-empty one.
 
 **Refusal:** the opt-in's, when the listed tool's domain is `[]` or null: `it pins no containment domain`.
 **Red-proof:** "the opt-in's start checks" (an `empty-domain` fixture and an uncaged one).
-**Rows:** `approval-delegation-domain`, `approval-delegation-empty-domain`. The former
-`rule-of-two-empty-domain` row is retired: its stub changed how containment discharges CAP-2, which
-nothing does now.
+**Rows:** `approval-delegation-domain`, `approval-delegation-empty-domain`.
 
 ## Unchanged: N7 (`-1002`)
 
