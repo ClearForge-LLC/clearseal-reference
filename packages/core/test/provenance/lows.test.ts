@@ -6,7 +6,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { describe, it } from "node:test";
 
 import { AllowlistError, loadAllowlist, type ProvenanceKeyData } from "../../src/provenance/allowlist.ts";
-import type { Alert } from "../../src/provenance/envelope.ts";
+import { ALERT_SCHEMA, type Alert, type PayloadSchema } from "../../src/provenance/envelope.ts";
 import { type MessageInput, signMessage } from "../../src/provenance/signer.ts";
 import { ProvenanceVerifier, type ProvenanceVerdict } from "../../src/provenance/verify.ts";
 import { CHANNEL, entry, FIXTURE_PUBLIC_KEY, fixtureSigner, keySigner, NOW, OTHER_KID, OTHER_SENDER, SENDER } from "./fixture.ts";
@@ -92,5 +92,18 @@ void describe("CSR-WO-2012 L4: the size cap counts bytes, and the wire is a Uint
     assert.throws(() => v.verify(new Uint16Array(9_000) as unknown as Uint8Array, CHANNEL, NOW), TypeError);
     assert.throws(() => v.verify(new DataView(new ArrayBuffer(1 << 20)) as unknown as Uint8Array, CHANNEL, NOW), TypeError);
     accepted(v.verify(Buffer.from(await signed()), CHANNEL, NOW));
+  });
+});
+
+void describe("CSR-WO-2012 I1: validated at construction", () => {
+  void it("I1: a verifier without an audit function, or with a malformed schema or allowlist, throws when constructed", () => {
+    const build = (over: Record<string, unknown>): unknown => new ProvenanceVerifier<Alert>({ allowlist: [entry()], audit: () => undefined, ...over });
+    assert.throws(() => build({ audit: undefined }), /audit must be a function/);
+    assert.throws(() => build({ audit: "rows" }), /audit must be a function/);
+    assert.throws(() => build({ schema: { ...ALERT_SCHEMA, effect: undefined } }), /schema effect must be a function/);
+    assert.throws(() => build({ schema: { ...ALERT_SCHEMA, key: "Alert Key" } }), /schema key must be a short lower-case name/);
+    assert.throws(() => build({ schema: { ...ALERT_SCHEMA, context: "" } }), /schema context must be a non-empty string/);
+    assert.throws(() => build({ allowlist: [entry({ notBefore: NOW + 1, notAfter: NOW })] }), AllowlistError);
+    assert.ok(build({}) instanceof ProvenanceVerifier);
   });
 });
