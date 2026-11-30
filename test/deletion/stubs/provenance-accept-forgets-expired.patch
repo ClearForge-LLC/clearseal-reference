@@ -1,0 +1,11 @@
+--- a/packages/core/src/provenance/verify.ts
++++ b/packages/core/src/provenance/verify.ts
+@@ -69,7 +69,7 @@ class NonceMemory {
+   }
+   advance(now: number): void {
+     this.#highWater = Math.max(this.#highWater, now);
+-    this.#forgetExpired(this.#highWater);
++    this.#forgetExpired(0);
+   }
+   seen(key: string, t: number): boolean {
+     const held = this.#seen.get(key);
