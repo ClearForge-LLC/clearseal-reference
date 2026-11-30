@@ -16,6 +16,12 @@ after(() => {
   console.log(pastes.join("\n"));
 });
 
+/** CSR-WO-2012 L5: the reason a proposal was refused, as the audit alone has it (the burst row's `reasons`). */
+function reasonOf(r: Awaited<ReturnType<typeof windowRig>>): string {
+  r.service.flushUnauthenticated();
+  return String(r.of("approval-unauthenticated-burst").at(-1)?.["reasons"] ?? "");
+}
+
 void describe("CSR-WO-2003 windows over a running node", () => {
   void it("WIN-19 (the phase gate): a window opened for one principal does not authorise another", async () => {
     const r = await windowRig();
@@ -47,7 +53,7 @@ void describe("CSR-WO-2003 windows over a running node", () => {
       }
       assert.deepEqual(r.entered, []);
       const refused = await r.propose({ principal: "agent-a", tools: ["publish"], purpose: "Planned maintenance", seconds: 60 });
-      assert.deepEqual([refused.status, refused.json], [400, { error: "tool-not-windowable" }], "nor can a window name one");
+      assert.deepEqual([refused.status, refused.json, reasonOf(r)], [400, { error: "refused" }, "tool-not-windowable:1"], "nor can a window name one");
     } finally {
       await r.close();
     }
@@ -169,7 +175,7 @@ void describe("CSR-WO-2003 windows over a running node", () => {
     const r = await windowRig({ policy: { ...POLICY, principals: ["agent-a", "Operator", "opera\u200Btor-x"] } });
     try {
       const self = await r.propose({ principal: "Operator", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
-      assert.deepEqual([self.status, self.json], [403, { error: "self-approval" }], "APPROVAL_HUMAN_APPROVER is operator");
+      assert.deepEqual([self.status, self.json, reasonOf(r)], [403, { error: "refused" }, "self-approval:1"], "APPROVAL_HUMAN_APPROVER is operator");
       assert.equal(r.notifier.sent.length, 0);
       const other = await r.propose({ principal: "opera\u200Btor-x", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
       assert.equal(other.status, 202, "a different identity is not the approver");
@@ -205,15 +211,15 @@ void describe("CSR-WO-2003 windows over a running node", () => {
       ];
       for (const [label, over, reason] of cases) {
         const reply = await r.propose({ ...good, ...over });
-        assert.deepEqual([reply.status, reply.json], [reason === "self-approval" ? 403 : 400, { error: reason }], label);
+        // CSR-WO-2012 L5: one generic body; the reason is the audit's.
+        assert.deepEqual([reply.status, reply.json, reasonOf(r)], [400, { error: "refused" }, `${reason}:1`], label);
         pastes.push(`WINDOW proposal ${label} → ${String(reply.status)} ${reply.text}`);
       }
       const junk = await r.listener("POST", "/approval/windows", { rawBody: "{not json" });
-      assert.deepEqual([junk.status, junk.json], [400, { error: "malformed" }]);
+      assert.deepEqual([junk.status, junk.json, reasonOf(r)], [400, { error: "refused" }, "malformed:1"]);
       assert.equal(r.notifier.sent.length, 0, "no refused proposal notified anyone");
       assert.deepEqual(r.of("window-refused"), [], "no row each: anyone who reaches the listener can send one");
-      r.service.flushUnauthenticated();
-      assert.equal(r.of("approval-unauthenticated-burst")[0]?.["count"], cases.length + 1, "each counted into APR-22's burst row");
+      assert.equal(r.of("approval-unauthenticated-burst").reduce((n, f) => n + Number(f["count"]), 0), cases.length + 1, "each counted into APR-22's burst rows");
       assert.equal((await r.propose({ ...good, seconds: 3600 })).status, 202, "the exact maximum is allowed");
     } finally {
       await r.close();
@@ -226,13 +232,13 @@ void describe("CSR-WO-2003 windows over a running node", () => {
       const body = (principal: string): Record<string, unknown> => ({ principal, tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
       assert.equal((await r.propose(body("agent-a"))).status, 202);
       const again = await r.propose(body("agent-a"));
-      assert.deepEqual([again.status, again.json], [409, { error: "too-many" }], "agent-a already has a pending proposal");
+      assert.deepEqual([again.status, again.json, reasonOf(r)], [409, { error: "refused" }, "too-many:1"], "agent-a already has a pending proposal");
       for (const p of ["agent-b", "agent-c", "agent-d"]) assert.equal((await r.propose(body(p))).status, 202, `${p} is not blocked by agent-a's proposals`);
       await new Promise((resolve) => setImmediate(resolve));
       assert.equal(r.notifier.sent.length, 4, "the refused proposal notified nobody");
       assert.equal((await r.decide(0, "approve")).status, 200);
       const open = await r.propose(body("agent-a"));
-      assert.deepEqual([open.status, open.json], [409, { error: "window-open" }], "agent-a has an open window");
+      assert.deepEqual([open.status, open.json, reasonOf(r)], [409, { error: "refused" }, "window-open:1"], "agent-a has an open window");
       pastes.push(`WINDOW per-principal cap: agent-a twice → ${String(again.status)} ${again.text}; agent-b, agent-c, agent-d → 202; agent-a with a window open → ${String(open.status)} ${open.text}`);
     } finally {
       await r.close();

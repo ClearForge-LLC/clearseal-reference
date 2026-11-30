@@ -108,8 +108,9 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       return true;
     }
     const r = service.proposeWindow(await readBody(req), proposer);
-    // WIN-16: every proposal is charged to its address, accepted or not.
-    if (r.kind === "refused") fail(PROPOSAL_STATUS[r.reason], { error: r.reason });
+    // WIN-16: every proposal is charged to its address, accepted or not. L5 (CSR-WO-2012): an unauthenticated
+    // proposer learns only that it was refused; the reason is the audit's (the burst row's `reasons`).
+    if (r.kind === "refused") fail(PROPOSAL_STATUS[r.reason], { error: "refused" });
     else fail(202, { proposed: r.view, decide: "the operator was sent a link and a code; a window opens only when a person posts both" });
     return true;
   }
@@ -119,7 +120,16 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       c.limited(c.budget.retryAfterS);
       return true;
     }
-    // WIN-13: a window is decided by a person through its link and code, never by a delegated approver.
+    // WIN-13: a window is decided by a person through its link and code, never by a delegated approver. L6
+    // (CSR-WO-2012): only a verified approver's attempt is a row of its own; anyone else is counted.
+    const verifier = service.delegatedVerifier;
+    let timer: NodeJS.Timeout | undefined;
+    const verdict = verifier === undefined ? undefined : await Promise.race([verifier.verify(req.headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
+    if (verdict === undefined || verdict === "timeout" || !verdict.ok) {
+      service.noteUnauthenticated();
+      fail(401, { error: "unauthenticated" });
+      return true;
+    }
     service.windowRefused(requests[1] ?? "", windows.policySha256);
     fail(403, { error: "human-required" });
     return true;

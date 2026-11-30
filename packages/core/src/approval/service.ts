@@ -61,6 +61,8 @@ export class ApprovalService {
   #waitingTotal = 0;
   /** APR-22: unauthenticated refusals in the open window, and the timer that writes their row. */
   #unauthenticated = 0;
+  /** The reasons counted in the open window, by name: the audit's only record of why (CSR-WO-2012 L5). */
+  readonly #unauthenticatedReasons = new Map<string, number>();
   #unauthenticatedTimer: NodeJS.Timeout | undefined;
 
   /** True only for an instance this class constructed (review L1): the transport serves an elevated tool
@@ -119,8 +121,9 @@ export class ApprovalService {
    * written: the first opens a window, and when it closes one `approval-unauthenticated-burst` row
    * carries the count, so junk requests cannot fill the audit store a row each.
    */
-  noteUnauthenticated(): void {
+  noteUnauthenticated(reason?: string): void {
     this.#unauthenticated++;
+    if (reason !== undefined) this.#unauthenticatedReasons.set(reason, (this.#unauthenticatedReasons.get(reason) ?? 0) + 1);
     if (this.#unauthenticatedTimer !== undefined) return;
     this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), UNAUTHENTICATED_WINDOW_SECONDS * 1000);
     this.#unauthenticatedTimer.unref();
@@ -133,7 +136,9 @@ export class ApprovalService {
     if (this.#unauthenticated === 0) return;
     const count = this.#unauthenticated;
     this.#unauthenticated = 0;
-    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: UNAUTHENTICATED_WINDOW_SECONDS });
+    const reasons = [...this.#unauthenticatedReasons].sort(([a], [b]) => (a < b ? -1 : 1)).map(([r, n]) => `${r}:${String(n)}`).join(",");
+    this.#unauthenticatedReasons.clear();
+    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: UNAUTHENTICATED_WINDOW_SECONDS, ...(reasons === "" ? {} : { reasons }) });
   }
 
   /** Set by the listener once bound, when no public URL is configured. */
@@ -189,7 +194,7 @@ export class ApprovalService {
     // APR-22's shape: a refused proposal is unauthenticated junk until a person decides otherwise, so it is
     // counted into one burst row, never a row each.
     if (r.kind === "refused") {
-      this.noteUnauthenticated();
+      this.noteUnauthenticated(r.reason);
       return r;
     }
     const v = r.view;
