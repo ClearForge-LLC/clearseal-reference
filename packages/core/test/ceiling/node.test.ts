@@ -320,6 +320,17 @@ void describe("CSR-WO-2003a the window policy pinned by digest (WIN-6, red-team 
     assert.deepEqual(rows.filter((r) => r.startsWith("window-policy-")), [`window-policy-refused ${JSON.stringify({ path, sha256: sha(text), expected: sha(text), reason: "WindowPolicyError" })}`]);
   });
 
+  void it("the comparison stands on its own: a digest in upper case, extended, or short, handed past the settings check, is a mismatch", () => {
+    const path = policyFile(GOOD);
+    const good = sha(JSON.stringify(GOOD));
+    for (const handed of [good.toUpperCase(), `${good}zz`, good.slice(0, 32), ""]) {
+      const settings = { ...captureSettings(pinned({ ...base, CLEARSEAL_WINDOW_POLICY: path })), windowPolicy: Object.freeze({ path, sha256: handed }) };
+      const rows: string[] = [];
+      assert.throws(() => PreparedNode.prepare(settings, { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }), /not the pinned CLEARSEAL_WINDOW_POLICY_SHA256/, JSON.stringify(handed));
+      assert.deepEqual(rows.filter((r) => r.startsWith("window-policy-")), [`window-policy-refused ${JSON.stringify({ path, sha256: good, expected: handed, reason: "digest-mismatch" })}`]);
+    }
+  });
+
   void it("the start cases: the digest is required with a policy, must be 64 lowercase hex, and is refused without one; both unset is windows off", () => {
     const path = policyFile(GOOD);
     const refusedWith = (env: Record<string, string>, pattern: RegExp): void => {

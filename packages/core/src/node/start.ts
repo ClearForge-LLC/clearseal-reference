@@ -336,8 +336,9 @@ export class PreparedNode {
 function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, audit: (event: string, fields: Record<string, string | number>) => void, settings: Settings): LoadedWindowPolicy {
   const sha256 = createHash("sha256").update(file.bytes).digest("hex");
   // WIN-6 (CSR-WO-2003a, red-team M1): pinned means compared. A mismatch is refused before a byte of the
-  // file is parsed, so nothing in it can shape the refusal.
-  if (!timingSafeEqual(Buffer.from(sha256, "hex"), Buffer.from(expected, "hex"))) {
+  // file is parsed, so nothing in it can shape the refusal. The hex text is compared as text, so the check
+  // stands without the settings' form check: a digest in another case or with anything added is a mismatch.
+  if (expected.length !== sha256.length || !timingSafeEqual(Buffer.from(sha256, "latin1"), Buffer.from(expected, "latin1"))) {
     audit("window-policy-refused", { path: file.path, sha256, expected, reason: "digest-mismatch" });
     throw new WindowPolicyError(`CLEARSEAL_WINDOW_POLICY's bytes have SHA-256 ${sha256}, not the pinned CLEARSEAL_WINDOW_POLICY_SHA256: a policy changed without its digest refuses start`);
   }

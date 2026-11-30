@@ -34,7 +34,6 @@ type State = "pending" | "open" | "declined" | "closed" | "expired";
 interface Entry {
   readonly id: string;
   readonly principal: string;
-  /** The network peer the proposal came from (WIN-17): the only identity an unauthenticated proposer has. */
   readonly proposer: string;
   readonly tools: readonly string[];
   readonly purpose: string;

@@ -74,7 +74,7 @@ export interface Settings {
    *  both are unset, and windows are off (ceiling/RULES.md WIN-5, WIN-6). */
   readonly windowPolicy: Readonly<{ path: string | URL; sha256: string }> | undefined;
   /** APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS (CSR-WO-2003a, WIN-16): how long a window proposal holds its
-   *  principal's slot. Default 120, capped at the request lifetime; set, 30 to APPROVAL_REQUEST_TTL_SECONDS. */
+   *  principal's slot. */
   readonly windowProposalTtlSeconds: number;
   /** APPROVAL_WEBHOOK_ALLOW_PRIVATE (CSR-WO-2003 §1.6.1, approval/RULES.md APR-30): false unless exactly
    *  "true": the webhook may not reach a link-local, metadata, loopback or private address. */
