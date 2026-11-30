@@ -7271,6 +7271,21 @@
       "mustFail": [
         "L1: a key expired by the held clock stays expired after the clock steps back"
       ]
+    },
+    {
+      "id": "provenance-per-sender-default",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L2: the per-sender nonce bound defaults to a tenth of maxNonces, so one sender cannot fill the memory",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-per-sender-default.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L2: with a small maxNonces the default per-sender bound is a tenth of it, so one sender cannot fill the memory"
+      ]
     }
   ]
 }
