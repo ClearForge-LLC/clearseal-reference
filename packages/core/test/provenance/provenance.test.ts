@@ -365,6 +365,108 @@ void describe("CSR-WO-2004 gate 1, signature (PV-4)", () => {
   });
 });
 
+void describe("CSR-WO-2004a nonce memory forgets only what can never pass again (PV-7, red-team M3)", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const other = entry({ kid: OTHER_KID, sender_id: OTHER_SENDER, publicKey: publicKey.export({ format: "pem", type: "spki" }).toString() });
+  const both = { ...CHANNEL, authors: [SENDER, OTHER_SENDER] };
+  const byOther = (over: Partial<MessageInput<Alert>> = {}): Promise<Uint8Array> => signMessage(input({ sender_id: OTHER_SENDER, ...over }), keySigner(OTHER_KID, privateKey));
+  /** The memory's whole state as text, so "unchanged" means byte-identical. */
+  const state = (r: Rig): string => JSON.stringify(r.v.nonceState());
+  const above = { severity: "warn", text: "x" } as const;
+
+  void it("replay after a clock step back, global bound: a refusal at a future now forgets no live nonce, and the first message is refused as a replay", async () => {
+    // Two authors fill a global bound of 2, neither at its own bound, so only the global path prunes.
+    const r = rig([entry(), other], 2, undefined, 2);
+    const a = await signed({ nonce: "AAAABBBBCCCCDDD1" });
+    accepted(r.v.verify(a, both, NOW));
+    accepted(r.v.verify(await byOther({ nonce: "AAAABBBBCCCCDDD2" }), both, NOW));
+    // A validly signed message above the floor, at a now past A's window.
+    const b = r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD3", payload: above }), both, NOW + 301);
+    assert.equal(b.accepted, false);
+    // The clock steps back to NOW: A is fresh again, and must still be remembered.
+    refused(r.v.verify(a, both, NOW), "signature", "replay");
+  });
+
+  void it("replay after a clock step back, sender bound: a refusal at a future now forgets no live nonce, and the first message is refused as a replay", async () => {
+    // One author at its own bound of 2, the global bound far off, so only the sender path prunes.
+    const r = rig([entry()], 10, undefined, 2);
+    const a = await signed({ nonce: "AAAABBBBCCCCDDD1" });
+    accepted(r.v.verify(a, CHANNEL, NOW));
+    accepted(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD2" }), CHANNEL, NOW));
+    const b = r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD3", payload: above }), CHANNEL, NOW + 301);
+    assert.equal(b.accepted, false);
+    refused(r.v.verify(a, CHANNEL, NOW), "signature", "replay");
+  });
+
+  void it("a full store refuses rather than evicts, on both bounds, while a nonce held is live; room returns only once none can pass again", async () => {
+    const g = rig([entry(), other], 2, undefined, 2);
+    accepted(g.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD1" }), both, NOW));
+    accepted(g.v.verify(await byOther({ nonce: "AAAABBBBCCCCDDD2" }), both, NOW));
+    const late = await signed({ issued_at: NOW + 300, nonce: "AAAABBBBCCCCDDD3" });
+    refused(g.v.verify(late, both, NOW + 300), "signature", "nonce-cache-full");
+    accepted(g.v.verify(late, both, NOW + 301));
+    const s = rig([entry()], 10, undefined, 2);
+    accepted(s.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD1" }), CHANNEL, NOW));
+    accepted(s.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD2" }), CHANNEL, NOW));
+    refused(s.v.verify(late, CHANNEL, NOW + 300), "signature", "nonce-sender-full");
+    accepted(s.v.verify(late, CHANNEL, NOW + 301));
+  });
+
+  void it("the integer edge: a nonce whose until equals the held clock is kept, and its message replayed at that clock is refused", async () => {
+    const r = rig([entry()], 10, undefined, 2);
+    const a = await signed({ nonce: "AAAABBBBCCCCDDD1" });
+    accepted(r.v.verify(a, CHANNEL, NOW));
+    // Accepted at NOW + 300: the held clock is now exactly A's until, and the sender is at its bound.
+    accepted(r.v.verify(await signed({ issued_at: NOW + 300, nonce: "AAAABBBBCCCCDDD2" }), CHANNEL, NOW + 300));
+    refused(r.v.verify(await signed({ issued_at: NOW + 300, nonce: "AAAABBBBCCCCDDD3" }), CHANNEL, NOW + 300), "signature", "nonce-sender-full");
+    refused(r.v.verify(a, CHANNEL, NOW + 300), "signature", "replay");
+    // One second later A can never pass again, and only then is it forgotten.
+    refused(r.v.verify(a, CHANNEL, NOW + 301), "signature", "stale");
+    accepted(r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD3" }), CHANNEL, NOW + 301));
+  });
+
+  void it("an accept forgets what can never pass again: nothing held is behind the held clock, and neither bound is exceeded", async () => {
+    const r = rig([entry(), other], 3, undefined, 2);
+    for (let k = 0; k < 6; k++) {
+      const at = NOW + 301 * k;
+      accepted(r.v.verify(await signed({ issued_at: at, nonce: `AAAABBBBCCCCDD${k}A` }), both, at));
+      accepted(r.v.verify(await byOther({ issued_at: at, nonce: `AAAABBBBCCCCDD${k}B` }), both, at));
+      const { clock, nonces, perSender } = r.v.nonceState();
+      assert.equal(clock, at);
+      assert.ok(nonces.every(([, until]) => until >= clock), "a nonce behind the held clock is still held");
+      assert.ok(nonces.length <= 3 && perSender.every(([, n]) => n <= 2), JSON.stringify(r.v.nonceState()));
+    }
+  });
+
+  // Every refusal reachable after the signature verifies, from a memory holding accepted nonces, each at a
+  // now past their window where the refusal allows it (the two full ones need them live): the state is
+  // byte-identical after.
+  const odd: PayloadSchema<Alert> = { ...ALERT_SCHEMA, effect: (p) => (p.text === "odd" ? "launch" : ALERT_SCHEMA.effect(p)) };
+  const cases: readonly { check: string; gate: string; bounds?: [number, number]; schema?: PayloadSchema<Alert>; run: (r: Rig) => Promise<ProvenanceVerdict<Alert>> }[] = [
+    { gate: "signature", check: "stale", run: async (r) => r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 400) },
+    { gate: "signature", check: "future", run: async (r) => r.v.verify(await signed({ issued_at: NOW + 500, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 400) },
+    { gate: "signature", check: "replay", run: async (r) => r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD1" }), both, NOW + 100) },
+    { gate: "signature", check: "nonce-sender-full", bounds: [10, 2], run: async (r) => r.v.verify(await signed({ issued_at: NOW + 300, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 300) },
+    { gate: "signature", check: "nonce-cache-full", bounds: [3, 2], run: async (r) => r.v.verify(await byOther({ issued_at: NOW + 300, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 300) },
+    { gate: "author", check: "not-listed", run: async (r) => r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), { ...CHANNEL, authors: [OTHER_SENDER] }, NOW + 301) },
+    { gate: "author", check: "key-not-authors", run: async (r) => r.v.verify(await signMessage(input({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), keySigner(OTHER_KID, privateKey)), both, NOW + 301) },
+    { gate: "effect", check: "unknown-effect", schema: odd, run: async (r) => r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9", payload: { severity: "info", text: "odd" } }), both, NOW + 301) },
+    { gate: "effect", check: "above-floor", run: async (r) => r.v.verify(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9", payload: above }), both, NOW + 301) },
+  ];
+  for (const c of cases) {
+    void it(`a refused message moves nothing: ${c.check} leaves the nonces, the counts and the held clock byte-identical`, async () => {
+      const [max, perSender] = c.bounds ?? [10, 5];
+      const r = rig([entry(), other], max, c.schema, perSender);
+      accepted(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD1" }), both, NOW));
+      accepted(r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD2" }), both, NOW));
+      if (c.check === "nonce-cache-full") accepted(r.v.verify(await byOther({ nonce: "AAAABBBBCCCCDDD3" }), both, NOW));
+      const before = state(r);
+      refused(await c.run(r), c.gate, c.check);
+      assert.equal(state(r), before);
+    });
+  }
+});
+
 void describe("CSR-WO-2004 gate 2, author, and gate 3, effect, each refusing on its own (PV-5)", () => {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const other = entry({ kid: OTHER_KID, sender_id: OTHER_SENDER, publicKey: publicKey.export({ format: "pem", type: "spki" }).toString() });

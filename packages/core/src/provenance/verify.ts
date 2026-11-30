@@ -6,8 +6,8 @@
 //               recomputed from the parsed fields, the message fresh, its nonce unseen and storable;
 //   author    — the sender is on the channel's author list and owns that key;
 //   effect    — the requested effect is one the floor ordering knows, at or below the channel's floor.
-// A nonce is remembered only when a message is accepted, for the freshness window; at capacity a new
-// message is refused, never evicted for (PV-7). Carried over from spikes/0102-envelope/option-a.ts.
+// A nonce is remembered only when a message is accepted, for the freshness window, and forgotten only when
+// an accept moves the held clock past it; at capacity a new message is refused, never evicted for (PV-7). Carried over from spikes/0102-envelope/option-a.ts.
 
 import { verify as edVerify, KeyObject } from "node:crypto";
 
@@ -39,6 +39,12 @@ export interface VerifierOptions<P> {
   readonly maxNoncesPerSender?: number;
 }
 
+export interface NonceState {
+  readonly clock: number;
+  readonly nonces: readonly (readonly [key: string, until: number, sender: string])[];
+  readonly perSender: readonly (readonly [sender: string, count: number])[];
+}
+
 /** Seen nonces, each with the last second its message can be fresh. The memory keeps the latest clock
  *  reading it has seen and never runs behind it: pruning at a later time and checking at an earlier one
  *  would forget a nonce whose message is fresh again at that earlier time (CSR-WO-0102 adversarial). */
@@ -51,8 +57,8 @@ class NonceMemory {
   readonly #max: number;
   readonly #maxPerSender: number;
   #highWater = 0;
-  /** The earliest `until` held: nothing can have expired before it, so no prune runs (a sender at its
-   *  bound cannot make every message walk the whole memory). */
+  /** The earliest `until` held: nothing can have expired before it, so neither a prune nor a capacity
+   *  count walks the memory while the clock is at or below it. */
   #soonest = Number.POSITIVE_INFINITY;
   constructor(max: number, maxPerSender: number) {
     this.#max = max;
@@ -63,16 +69,21 @@ class NonceMemory {
   }
   advance(now: number): void {
     this.#highWater = Math.max(this.#highWater, now);
+    this.#forgetExpired(this.#highWater);
   }
   seen(key: string, t: number): boolean {
     const held = this.#seen.get(key);
     return held !== undefined && held.until >= t;
   }
-  #forgetExpired(t: number): void {
-    if (this.#soonest >= t) return;
+  /** Forgets the nonces whose message can never be fresh again: `until` before the held clock (`floor`,
+   *  passed only by `advance`). Every check runs at `t = max(held clock, now)`, never below it, and the
+   *  held clock never moves back, so nothing a later check could see is removed (CSR-WO-2004a, red-team
+   *  M3: a prune at a refused message's `now` forgot a live nonce that replayed after a clock step back). */
+  #forgetExpired(floor: number): void {
+    if (this.#soonest >= floor) return;
     this.#soonest = Number.POSITIVE_INFINITY;
     for (const [key, held] of this.#seen) {
-      if (held.until >= t) {
+      if (held.until >= floor) {
         this.#soonest = Math.min(this.#soonest, held.until);
         continue;
       }
@@ -82,17 +93,25 @@ class NonceMemory {
       else this.#perSender.set(held.sender, n);
     }
   }
-  /** True when this sender's nonces fill its own bound even after the expired ones are forgotten. */
+  /** True when this sender holds its bound of nonces still live at `t`. The capacity checks delete
+   *  nothing: a refused message, at any `now`, leaves the memory as it was (PV-7). */
   senderFull(sender: string, t: number): boolean {
     if ((this.#perSender.get(sender) ?? 0) < this.#maxPerSender) return false;
-    this.#forgetExpired(t);
-    return (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
+    return this.#liveAt(t, sender) >= this.#maxPerSender;
   }
-  /** True when a new nonce cannot be stored even after the expired ones are forgotten. */
+  /** True when the memory holds its bound of nonces still live at `t`. */
   full(t: number): boolean {
     if (this.#seen.size < this.#max) return false;
-    this.#forgetExpired(t);
-    return this.#seen.size >= this.#max;
+    return this.#liveAt(t) >= this.#max;
+  }
+  /** Nonces (one sender's, when named) whose message can still be fresh at `t`; a walk only when one held
+   *  can have expired by `t`. Accepting at `t` moves the held clock to `t`, so these are exactly the nonces
+   *  held after that accept forgets the rest. */
+  #liveAt(t: number, sender?: string): number {
+    if (this.#soonest >= t) return sender === undefined ? this.#seen.size : (this.#perSender.get(sender) ?? 0);
+    let n = 0;
+    for (const held of this.#seen.values()) if (held.until >= t && (sender === undefined || held.sender === sender)) n++;
+    return n;
   }
   remember(key: string, sender: string, until: number): void {
     // A key held already (the sender reusing a nonce whose window has passed, not yet pruned) is
@@ -101,6 +120,9 @@ class NonceMemory {
     this.#seen.set(key, { until, sender });
     this.#soonest = Math.min(this.#soonest, until);
     if (!counted) this.#perSender.set(sender, (this.#perSender.get(sender) ?? 0) + 1);
+  }
+  state(): NonceState {
+    return { clock: this.#highWater, nonces: [...this.#seen].map(([key, held]) => [key, held.until, held.sender] as const), perSender: [...this.#perSender] };
   }
 }
 
@@ -154,6 +176,12 @@ export class ProvenanceVerifier<P = Alert> {
     const perSender = options.maxNoncesPerSender ?? Math.min(DEFAULT_MAX_NONCES_PER_SENDER, max);
     if (!Number.isSafeInteger(perSender) || perSender < 1 || perSender > max) throw new RangeError("maxNoncesPerSender must be a positive integer, at most maxNonces");
     this.#nonces = new NonceMemory(max, perSender);
+  }
+
+  /** The nonce memory as it stands (for tests and health): the held clock, each nonce held with its
+   *  `until` and sender in insertion order, and each sender's count. */
+  nonceState(): NonceState {
+    return this.#nonces.state();
   }
 
   verify(wire: Uint8Array, channel: Channel, now: number): ProvenanceVerdict<P> {
