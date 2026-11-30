@@ -155,6 +155,6 @@ Kickoff:
 >   - You measured the bound's stretch curve rather than picking a number.
 >   - Treat each new stub the same way: prove it deletes exactly its control.
 > - **Commit identity:** `clearforgekey[bot]`'s noreply address, as on `-2008b`.
-> - **Pushing:** push and open the PR through `~/bin/gh-write` with an S25-minted token.
+> - **Pushing:** push and open the PR through the builder's push path, with a short-lived token minted per use and revoked after.
 > - **Gates:** leak gate before every push. Flag-and-stop: WO §7.
 > - **Report:** the PR link, the per-row RED lines, the detector's two red-proofs, and the shard times.

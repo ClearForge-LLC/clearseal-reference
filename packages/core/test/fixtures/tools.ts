@@ -43,7 +43,7 @@ const text = (t: string): { content: { type: "text"; text: string }[] } => ({ co
 export const COSTLY_DEADLINE_MS = 300;
 
 /** The arguments every validation-deadline test sends costly_schema: 50,000 valid items, about 575 KiB
- *  (CSR-WO-2008d: warm, 1,885-2,816 ms on Furnace under load against the canary's 3 x 300 ms, where
+ *  (CSR-WO-2008d: warm, 1,885-2,816 ms on the build host under load against the canary's 3 x 300 ms, where
  *  20,000 read 770-1,104 ms). */
 export function costlyArguments(): { tags: { k: number }[] } {
   return { tags: Array.from({ length: 50_000 }, (_, i) => ({ k: i })) };
