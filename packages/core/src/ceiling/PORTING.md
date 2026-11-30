@@ -111,7 +111,8 @@ digest still set refuses start; unset both to turn windows off.
    window expires, idles out, or is closed. Every such call writes `approval-window-ran`: the window,
    who opened it, the purpose's digest, the policy's digest, and the call's keyed digest.
 5. **Close early**: `POST` the same link with `{"code", "decision": "close"}`. A restart closes every
-   window: windows live in memory only.
+   window: windows live in memory only, so after a restart none exists, and no row is written for the
+   ones that ended (there is no timer to write it; CSR-WO-2012 §1.15).
 
 ## Seams: documented, not built
 
