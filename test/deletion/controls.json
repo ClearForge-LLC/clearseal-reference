@@ -7286,6 +7286,21 @@
       "mustFail": [
         "L2: with a small maxNonces the default per-sender bound is a tenth of it, so one sender cannot fill the memory"
       ]
+    },
+    {
+      "id": "provenance-allowlist-one-pem-block",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L3: the allowlist reads exactly one SPKI PEM block, so no second block (a private key, another public key) or trailing text is read",
+      "touches": [
+        "packages/core/src/provenance/allowlist.ts"
+      ],
+      "stub": "stubs/provenance-allowlist-one-pem-block.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L3: an empty public block before a private key, two public blocks, or text around the block is refused"
+      ]
     }
   ]
 }
