@@ -6064,6 +6064,202 @@
         "WIN-16 (architect ruling): a second proposal for principal A is refused while a proposal for principal B is accepted",
         "WIN-16 (the book alone): one pending proposal and one open window per principal; another principal is never blocked"
       ]
+    },
+    {
+      "id": "window-policy-digest-compared",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-6 (red-team M1): the policy's bytes are compared with CLEARSEAL_WINDOW_POLICY_SHA256 before they are parsed; a mismatch refuses start",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-policy-digest-compared.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "M1: a policy rewritten in place to add a tool and a 30-day maximum refuses start with digest-mismatch",
+        "compared before parsing: a mismatched file that is not even JSON is refused as digest-mismatch, never parsed"
+      ]
+    },
+    {
+      "id": "window-policy-digest-refused-row",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-6: a digest mismatch writes window-policy-refused with the path, both digests and reason digest-mismatch",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-policy-digest-refused-row.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "M1: a policy rewritten in place to add a tool and a 30-day maximum refuses start with digest-mismatch"
+      ]
+    },
+    {
+      "id": "window-policy-digest-required",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-6: a window policy without CLEARSEAL_WINDOW_POLICY_SHA256 refuses start",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/window-policy-digest-required.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "the start cases: the digest is required with a policy, must be 64 lowercase hex, and is refused without one; both unset is windows off"
+      ]
+    },
+    {
+      "id": "window-policy-digest-form",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-6: CLEARSEAL_WINDOW_POLICY_SHA256 must be exactly 64 lowercase hex characters",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/window-policy-digest-form.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "the start cases: the digest is required with a policy, must be 64 lowercase hex, and is refused without one; both unset is windows off"
+      ]
+    },
+    {
+      "id": "window-policy-digest-without-policy",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-6: a pinned digest without CLEARSEAL_WINDOW_POLICY refuses start, never runs without windows",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/window-policy-digest-without-policy.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "the start cases: the digest is required with a policy, must be 64 lowercase hex, and is refused without one; both unset is windows off"
+      ]
+    },
+    {
+      "id": "window-proposal-lifetime",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-16 (red-team M2): a pending proposal holds its principal's slot for the proposal lifetime, not the request lifetime",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-proposal-lifetime.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-16: a proposal undecided for its lifetime expires with one row, and the principal's slot is free again"
+      ]
+    },
+    {
+      "id": "window-proposal-ttl-bounds",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-16: APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS is refused below 30 or past APPROVAL_REQUEST_TTL_SECONDS",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/window-proposal-ttl-bounds.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS: default 120, never past the request lifetime; set, 30 to APPROVAL_REQUEST_TTL_SECONDS"
+      ]
+    },
+    {
+      "id": "window-proposal-ttl-default-capped",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-16: the default proposal lifetime never outlasts the request lifetime",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/window-proposal-ttl-default-capped.patch",
+      "tests": [
+        "packages/core/test/ceiling/node.test.ts"
+      ],
+      "mustFail": [
+        "APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS: default 120, never past the request lifetime; set, 30 to APPROVAL_REQUEST_TTL_SECONDS"
+      ]
+    },
+    {
+      "id": "window-view-proposer",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-17 (red-team M2): the decision view names the proposer's network address",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-view-proposer.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-17: the proposer's address is frozen into the proposal, on the view and on window-requested and window-opened"
+      ]
+    },
+    {
+      "id": "window-notification-proposer",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-17: the notification names the proposer's network address before the purpose",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-notification-proposer.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-17: the proposer's socket address is on the notification before the purpose, on the view and on both rows; a forwarding header changes nothing"
+      ]
+    },
+    {
+      "id": "window-rows-proposer",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-17: window-requested and window-opened record the proposer's network address",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-rows-proposer.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-17: the proposer's address is frozen into the proposal, on the view and on window-requested and window-opened"
+      ]
+    },
+    {
+      "id": "window-no-peer-refused",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-17: a proposal with no peer address is refused, never shown as unknown",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-no-peer-refused.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "WIN-17: a proposal without a peer address is refused, never shown as unknown"
+      ]
+    },
+    {
+      "id": "window-notification-lifetime",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2003a WIN-16: a window notification gives the proposal's lifetime, not the request lifetime",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-notification-lifetime.patch",
+      "tests": [
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-17: the proposer's socket address is on the notification before the purpose, on the view and on both rows; a forwarding header changes nothing"
+      ]
     }
   ]
 }

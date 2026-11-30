@@ -1,9 +1,7 @@
-diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index b500a54..2d0e2c6 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -350,7 +350,6 @@ function loadWindowPolicy(file: ManifestFile, gate: PinGate, audit: (event: stri
-     audit("window-policy-refused", { path: file.path, sha256, reason: err instanceof Error ? err.name : "error" });
+@@ -357,7 +357,6 @@ function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, a
+     audit("window-policy-refused", { path: file.path, sha256, expected, reason: err instanceof Error ? err.name : "error" });
      throw err;
    }
 -  audit("window-policy-loaded", { path: file.path, sha256 });

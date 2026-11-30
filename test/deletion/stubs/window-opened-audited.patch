@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 51cc838..2733f44 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -277,7 +277,6 @@ export class WindowBook {
+@@ -285,7 +285,6 @@ export class WindowBook {
      e.opener = approver;
      e.openedAt = now;
      e.lastHonouredAt = now;
--    this.#event("window-opened", e, { opener: approver, seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds });
+-    this.#event("window-opened", e, { opener: approver, proposer: e.proposer, seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds });
      return { kind: "decided", state: e.state };
    }
  

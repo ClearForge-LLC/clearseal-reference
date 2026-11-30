@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/settings.ts
++++ b/packages/core/src/node/settings.ts
+@@ -124,7 +124,6 @@ function windowPolicyFrom(env: Readonly<Record<string, string>>, approval: Reado
+   const hasPolicy = value !== undefined && value !== "";
+   const hasDigest = digest !== undefined && digest !== "";
+   // An operator who pinned a digest meant windows on: a policy variable unset or deleted refuses start.
+-  if (hasDigest && !hasPolicy) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 is set but CLEARSEAL_WINDOW_POLICY is not: a pinned window policy that is missing refuses start rather than running without windows");
+   if (!hasPolicy) return undefined;
+   if (approval.backend !== "listener") throw new SettingsError("CLEARSEAL_WINDOW_POLICY needs APPROVAL_BACKEND=listener: a window is opened by a person on the approval listener, and a node without one has none");
+   if (!hasDigest) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 is required with CLEARSEAL_WINDOW_POLICY: the SHA-256 of the policy file's bytes, so a policy changed in place refuses start");

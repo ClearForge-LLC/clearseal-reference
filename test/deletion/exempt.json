@@ -74,5 +74,9 @@
   {
     "control": "The open step's one-window-per-principal re-check (ceiling/windows.ts decideByLink, CSR-WO-2003 WIN-16)",
     "reason": "a layer, labelled belt-and-suspenders: since the architect's ruling of 2026-11-29 a principal never has a second proposal while one is pending or open (window-one-proposal-per-principal, window-one-per-principal), so no decision can reach this check; its former row window-one-per-principal-at-decision was retired with the global cap"
+  },
+  {
+    "control": "The proposer is never read from a forwarding header (ceiling/routes.ts peerOf, CSR-WO-2003a WIN-17)",
+    "reason": "an absence: peerOf reads req.socket's address and port and no header, so no code exists to delete; a stub would have to add a read. ceiling/flow.test.ts sends a forged X-Forwarded-For and Forwarded and asserts the address appears on no surface, and the peerOf unit test passes a forged header that is never read"
   }
 ]

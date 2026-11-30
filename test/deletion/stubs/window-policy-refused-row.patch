@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index b500a54..26c605f 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -347,7 +347,6 @@ function loadWindowPolicy(file: ManifestFile, gate: PinGate, audit: (event: stri
+@@ -354,7 +354,6 @@ function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, a
      policy = parseWindowPolicy(file.bytes.toString("utf8"));
      checkPolicyPinned(policy, gate.pinnedNames());
    } catch (err) {
--    audit("window-policy-refused", { path: file.path, sha256, reason: err instanceof Error ? err.name : "error" });
+-    audit("window-policy-refused", { path: file.path, sha256, expected, reason: err instanceof Error ? err.name : "error" });
      throw err;
    }
    audit("window-policy-loaded", { path: file.path, sha256 });

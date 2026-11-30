@@ -380,3 +380,16 @@ window-bearer-counted
 webhook-guard-nat64-local
 window-replayed-link-counted
 window-one-proposal-per-principal
+window-policy-digest-compared
+window-policy-digest-refused-row
+window-policy-digest-required
+window-policy-digest-form
+window-policy-digest-without-policy
+window-proposal-lifetime
+window-proposal-ttl-bounds
+window-proposal-ttl-default-capped
+window-view-proposer
+window-notification-proposer
+window-rows-proposer
+window-no-peer-refused
+window-notification-lifetime

@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 51cc838..f35bc03 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -185,7 +185,6 @@ export class WindowBook {
+@@ -193,7 +193,6 @@ export class WindowBook {
      // The policy's principals list bounds the total, so a proposal naming one principal never blocks another.
      for (const e of this.#entries.values()) {
        if (!same(e.principal, principal)) continue;
 -      if (e.state === "pending") return this.#refuse("too-many");
        if (e.state === "open") return this.#refuse("window-open");
      }
-     const e: Entry = { id: this.#secrets.id(), principal, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
+     const e: Entry = { id: this.#secrets.id(), principal, proposer, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
