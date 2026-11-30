@@ -7211,6 +7211,36 @@
       "mustFail": [
         "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
       ]
+    },
+    {
+      "id": "approval-finished-never-live",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-12: the finished bound drops only a finished record, never a live one, whatever its id",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-finished-never-live.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "a live record is never dropped by the finished bound, even under an id a finished record had"
+      ]
+    },
+    {
+      "id": "approval-delegation-once",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6: the registry refuses a tool named twice in the opt-in",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/approval-delegation-once.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+      ]
     }
   ]
 }

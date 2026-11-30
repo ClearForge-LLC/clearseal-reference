@@ -456,3 +456,5 @@ approval-delegate-entry-twice
 approval-delegation-row
 cap2-approval-only
 approval-delegation-empty-domain
+approval-finished-never-live
+approval-delegation-once
