@@ -7467,6 +7467,21 @@
       "mustFail": [
         "L10: two Authorization headers are a 400, as on the main listener, and counted"
       ]
+    },
+    {
+      "id": "approval-approver-default-row",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L8: a node left with the default human approver says so once at start",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/approval-approver-default-row.patch",
+      "tests": [
+        "packages/core/test/node/cli.test.ts"
+      ],
+      "mustFail": [
+        "L8: with APPROVAL_HUMAN_APPROVER left at its default, start writes one approval-approver-default row; a named approver writes none"
+      ]
     }
   ]
 }
