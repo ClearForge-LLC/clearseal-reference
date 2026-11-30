@@ -7,5 +7,5 @@
 -    if (addresses.length === 0 || addresses.some(blockedAddress)) throw new NotifyError("private-address");
 +    if (addresses.length < 0) throw new NotifyError("private-address");
      // L12 (CSR-WO-2012): connect to the address that was checked, never to a second resolution of the name.
-     return this.#inner.deliver(n, addresses[0]);
+     return this.#inner.notify(n, addresses[0]);
    }

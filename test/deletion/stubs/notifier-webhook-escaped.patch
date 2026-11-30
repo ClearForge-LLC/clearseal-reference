@@ -1,9 +1,9 @@
 --- a/packages/core/src/approval/notifier.ts
 +++ b/packages/core/src/approval/notifier.ts
-@@ -96,7 +96,7 @@ export class WebhookNotifier implements Notifier {
-    * time between the check and the connection (CSR-WO-2012 L12).
-    */
-   deliver(n: Notification, address?: string): Promise<void> {
+@@ -93,7 +93,7 @@ export class WebhookNotifier implements Notifier {
+   }
+   /** Delivers to the URL; with `address`, to that address only, the name kept in SNI and `Host` (L12). */
+   notify(n: Notification, address?: string): Promise<void> {
 -    const body = JSON.stringify(shown(n));
 +    const body = JSON.stringify(n);
      const host = this.#url.hostname.replace(/^\[|\]$/g, "");
