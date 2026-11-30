@@ -50,3 +50,17 @@ void describe("CSR-WO-2012 L1: the key window against the held clock", () => {
     accepted(v.verify(await signed({ issued_at: NOW + 150, nonce: "AAAABBBBCCCCDDD2" }), both, NOW + 150));
   });
 });
+
+void describe("CSR-WO-2012 L2: the per-sender default", () => {
+  void it("L2: with a small maxNonces the default per-sender bound is a tenth of it, so one sender cannot fill the memory", async () => {
+    const o = other();
+    const v = verifier([entry(), o.data], { maxNonces: 10 });
+    accepted(v.verify(await signed({ nonce: "AAAABBBBCCCCDDD1" }), both, NOW));
+    refused(v.verify(await signed({ nonce: "AAAABBBBCCCCDDD2" }), both, NOW), "signature", "nonce-sender-full");
+    accepted(v.verify(await o.sign({ nonce: "AAAABBBBCCCCDDD3" }), both, NOW));
+  });
+
+  void it("L2: an explicit per-sender bound above maxNonces is a construction error", () => {
+    assert.throws(() => verifier([entry()], { maxNonces: 10, maxNoncesPerSender: 11 }), RangeError);
+  });
+});

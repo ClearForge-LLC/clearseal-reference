@@ -171,7 +171,9 @@ export class ProvenanceVerifier<P = Alert> {
     this.#schema = options.schema ?? (ALERT_SCHEMA as unknown as PayloadSchema<P>);
     const max = options.maxNonces ?? DEFAULT_MAX_NONCES;
     if (!Number.isSafeInteger(max) || max < 1) throw new RangeError("maxNonces must be a positive integer");
-    const perSender = options.maxNoncesPerSender ?? Math.min(DEFAULT_MAX_NONCES_PER_SENDER, max);
+    // L2 (CSR-WO-2012): by default one sender holds at most a tenth of the memory, so no single author can
+    // fill it for everyone, whatever maxNonces is.
+    const perSender = options.maxNoncesPerSender ?? Math.min(DEFAULT_MAX_NONCES_PER_SENDER, Math.max(1, Math.floor(max / 10)));
     if (!Number.isSafeInteger(perSender) || perSender < 1 || perSender > max) throw new RangeError("maxNoncesPerSender must be a positive integer, at most maxNonces");
     this.#nonces = new NonceMemory(max, perSender);
   }
