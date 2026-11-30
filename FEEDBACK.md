@@ -1,251 +1,183 @@
-# FEEDBACK: CSR-WO-2011 (arguments that fail the pinned schema: a tool execution error, before the handler)
+# FEEDBACK: CSR-WO-2004a (red-team M3 on `-2004`: nonce memory forgets only what can never pass again)
 
-Branch `wo/CSR-WO-2011`, cut from `main` at `e5ef83b`, which contains `-2010`'s merge `e2bf41a` and this
-work order. Built on Node v24.21.0 on the build host, 2026-11-28. Every commit's author and committer is
-`clearforgekey[bot]`'s noreply address. Parked as one unmerged pull request.
+A fix round on PR #99, on `wo/CSR-WO-2004` from `0f2c7dd`, with no rebase. Built on Node v24.21.0 on the
+build host, 2026-11-30. Every commit's author and committer is the project bot's noreply address. PR #99
+stays parked and unmerged.
 
 ## Read this first
 
-- **A behaviour change, wire form only.** A call whose arguments fail the tool's pinned input schema
-  is now answered HTTP 200 with a result carrying `isError: true`, in both eras. It is still refused
-  before any cage, request state, approval or handler.
-  - `2026-07-28` adds `resultType: "complete"` and `_meta`.
-  - `2025-11-25` carries neither.
-  - The text names the tool and, for each failure (at most three), a schema-declared JSON pointer and
-    the failing keyword. No argument value appears.
-- **Three architect rulings during the build** (all 2026-11-28), recorded below:
-  - a fence widening into the validator;
-  - context-only regeneration of two stubs;
-  - a control-follows-code rewrite of `arguments-schema-refused.patch`.
-- **Accounting is unchanged**, each by assertion. The audit line is the same `rpc-refused`, now
-  written by `dispatch.ts` because a result no longer triggers `server.ts`'s. The rate limit takes its
-  token before dispatch. The tripwire counts the call where the tool is found, before validation.
-
-## Before and after, one refused call in each era
-
-`2026-07-28`, the v2 client against a teaching node (`spikes/2010-interop` probe, `notes.read` with
-`name: "../x"`):
-
-- before (`-2010`'s record): `400 {"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"Invalid arguments for tool notes.read"}}`,
-  which the client surfaces as `ProtocolError: Invalid arguments for tool notes.read`;
-- after: `200 {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"Invalid arguments for tool notes.read: /name fails pattern"}],"isError":true,"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"clearseal-node","version":"0.0.0"}}}}`,
-  which the client returns as a `CallToolResult` with `isError: true`.
-
-`2025-11-25` (`arguments-refused.test.ts`, tool `pick`, `name` failing its pattern):
-
-- before (the era-status table on `main`: `both([400, -32602], 200)`): `200 {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Invalid arguments for tool pick"}}`;
-- after: `200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Invalid arguments for tool pick: /name fails pattern"}],"isError":true}}`.
-
-## -2010's findings, promoted
-
-| -2010 finding | Durable home (architecture §10, 2026-11-28 `-2010` row) |
-|---|---|
-| D10: schema-invalid arguments as a protocol error | this work order |
-| D5: resource-not-found code and `data.uri` | carried into `-2009` |
-| D1–D4, D6–D9, D11, N1, B1, F1 | needs-none (ruled) |
+- **The replay test, before and after.** These are the red team's sequence, on each bound: accept A at
+  `T`, fill the store to its bound, send a validly signed message B above the floor at `T + 301`, then
+  replay A at `T`.
+  - On `0f2c7dd`'s `verify.ts`, both tests fail: `expected a refusal by signature/replay, got acceptance`.
+    - global bound: `✖ replay after a clock step back, global bound: …`
+    - sender bound: `✖ replay after a clock step back, sender bound: …`
+    - `ℹ pass 0`, `ℹ fail 2`.
+  - On this head, both pass: `✔ replay after a clock step back, global bound: …`,
+    `✔ … sender bound: …`, `ℹ pass 2`, `ℹ fail 0`.
+- **Other callers of `#forgetExpired`.** There is exactly one, `advance` (`verify.ts:72`). Before this
+  round it had two, `senderFull` and `full`, both on gate 1's path, where a message can still be refused.
+- **Decision needed: yes. The mechanism deviates from WO §1.1, because §1.1 as written locks a full store
+  for good.** I found this by working through the counts, as the kickoff asked, and then confirmed it by
+  running the code.
+  - **§1.1 as written** keeps the prune in `senderFull` and `full` and runs it against the held clock.
+    With that built, the full provenance suite had four failures, two of them pre-existing tests:
+    - `nonce-cache-full: at capacity a new message is refused, never evicted for; room returns as nonces expire`
+      failed with `refused by signature/nonce-cache-full`;
+    - `nonce-sender-full: one author at its own bound is refused while another author is still accepted, before the global bound`
+      failed the same way.
+  - **The lockout, in three steps:**
+    1. A store fills at its bound.
+    2. Time passes, so every nonce held is past its window by the real clock. The held clock does not
+       move, because it moves only on an accept.
+    3. Each new message is checked, the prune runs against the held clock, finds nothing behind it, and
+       the message is refused as full. No message is ever accepted, so the held clock never moves.
+       A single author at its own bound is refused for good, until a restart.
+  - That breaks §3 ("every pre-existing test stays green"). It also contradicts §1.4, whose message B is
+    "refused at gate 3", not at gate 1 as full.
+  - **What I built instead.** The capacity checks count the nonces still live at `t` and delete nothing.
+    Only an accept forgets, inside `advance`, and only nonces whose `until` is before the held clock it
+    has just moved to.
+    - This is the "count live entries without deleting" alternative that §1.1 records as rejected,
+      because "it leaves dead entries holding capacity until the next accept". It does not: a nonce dead
+      at `t` is not counted against capacity at `t`.
+    - The kickoff's sentence holds: entries are pruned only when `until` is below the held clock, on
+      every path that prunes.
+    - §1.3's sentence becomes literally true: a refused message neither adds, removes nor replaces a
+      nonce, and does not move the clock. §1.1 as written would have pruned on refused paths.
+    - `verify()` is byte-identical to `0f2c7dd`, so no existing stub changed.
+  - **If you rule for §1.1 as written**, the two pre-existing tests above must change, and a full store
+    then needs another way to drain.
 
 ## What was built
 
-1. **The wire form (§1.1).** `dispatch.ts` `refusedArguments` handles a verdict that is not `true`. It
-   writes `rpc-refused {code: -32602, method: "tools/call"}`, plus the principal through `ctx.audit`,
-   and returns `{content: [{type: "text", text}], isError: true}`, adding `resultType` and `_meta` on
-   `2026-07-28`. It returns before the cage is built, so no request state, approval or handler is
-   reached.
-2. **The text (§1.2).**
-   - Measured on z-schema 12.8.0 (pattern, enum, maximum, const and `unevaluatedProperties`
-     failures): `message` and `params` carry argument values, namely the failing string, the enum or
-     const value, the number, and the extra property's name. `path` can carry a caller-chosen key.
-   - So only `keyword` (or z-schema's fixed `code` when `keyword` is absent, as for `const`) and the
-     instance `path` are used. Each `path` segment survives only if the schema declares it under
-     `properties` on the failure's own `schemaPath`, or if it is an array index; any other segment
-     becomes `*`.
-   - Caps: 3 failures; 64 characters per segment; 200 per pointer (a longer one ends in `/…`); 40 per
-     keyword; 512 for the whole text.
-   - With the synchronous compiler (tests only), the text is `…: they do not match its input schema`.
-3. **Accounting (§1.3).** These tests assert the audit line, the rate limit and the tripwire for a
-   refused call:
-   - `arguments-refused.test.ts` §1.1: exactly
-     `[{event: "rpc-refused", fields: {code: -32602, method: "tools/call", principal: "alice"}}]` in
-     each era. `p1-exit` asserts the same line on a real teaching node.
-   - `arguments-refused.test.ts` §1.3: with a burst of 2, two refused calls spend it and the third is
-     answered 429.
-   - `tripwire.test.ts` TW-1: five refused `read_only` calls write one `tripwire-read-burst` row.
-4. **Everything else unchanged (§1.4).** Each refusal below keeps its protocol-error form. The
-   era-status table asserts each one's status and code unchanged, and only the schema row changed.
+- **`provenance/verify.ts`** (only `NonceMemory`, the header comment, and a read-only accessor):
+  - **Capacity checks:** `senderFull(sender, t)` and `full(t)` keep their fast paths. At a bound they
+    count, through `#liveAt(t)`, the nonces still live at `t`, and delete nothing.
+  - **The prune:** `advance(now)` moves the held clock, then `#forgetExpired(heldClock)` runs. It walks
+    only when the earliest `until` held is before the held clock.
+  - **The accessor:** `nonceState()` returns the held clock, each nonce with its `until` and sender in
+    insertion order, and each sender's count. It is for the snapshot tests, after the core's existing
+    "for tests and health" accessors.
+  - **The arithmetic** (the R4 check, redone for this round). Gate 1 admits only when the live-at-`t`
+    count is under the bound. The accept moves the held clock to `t` and forgets everything dead at
+    `t`, so after the insert the physical count is at most the bound. A key re-used after its window is
+    replaced, not counted again (R4), and the key includes the sender, so a replace never changes owner.
+- **`provenance/RULES.md` PV-7** now carries §1.3's sentence exactly, plus the mechanism and the new
+  red-proofs.
+  - The limits table states the measured walk cost.
+  - The table no longer claims that a sender at its bound never makes a message walk.
+- **38 tests** in `test/provenance/provenance.test.ts`, 96 in the file:
+  - the replay sequence on each bound;
+  - the integer edge: `until` equal to the held clock is kept, its replay is refused, and one second
+    later it is stale and forgotten;
+  - a full store refusing on both bounds while a nonce is live, then admitting once none can pass;
+  - after every accept, nothing held is behind the held clock and neither bound is exceeded;
+  - **the snapshot test**, 35 cases, one per refusal reason at every gate (every check in PV-3, PV-4
+    and PV-5), each asserting its exact gate and check and that `JSON.stringify(nonceState())` is
+    byte-identical before and after:
+    - structure, all 23: `too-large`, `malformed`, `duplicate-key`, `depth`, `lone-surrogate`,
+      `negative-zero`, `non-shortest-number`, `integer-range`, `unknown-field`, `unsigned`,
+      `missing-field`, `version`, `sender-id`, `key-id`, `origin-class`, `issued-at`, `nonce`,
+      `alert-shape`, `alert-unknown-field`, `alert-missing-field`, `alert-severity`, `alert-text`,
+      `signature-encoding`;
+    - signature: `unknown-key`, `key-window`, `bad-signature`, `stale`, `future`, `replay`,
+      `nonce-sender-full`, `nonce-cache-full`;
+    - author: `not-listed`, `key-not-authors`;
+    - effect: `unknown-effect`, `above-floor`.
+    - Where the reason allows it, the refusal comes at a `now` past the held nonces' window, which is
+      the M3 shape. The two full reasons need their nonces live.
 
-   | Refusal | Specification category (tools page, *Error Handling*) |
-   |---|---|
-   | unknown tool; the pin gate's refusal | "Unknown tool" |
-   | `params.name` missing; `params.arguments` not an object; `inputResponses` malformed | "Malformed requests (requests that fail to satisfy CallToolRequest schema)" |
-   | the `x-mcp-header` mismatch | a request-structure rule over headers and body (streamable HTTP's `HeaderMismatch`), not the tool's input |
-   | the validation timeout; `validation-error`; `-1005c`'s not-ready refusal | "Server errors": the server could not validate, so there is nothing the model can correct |
-5. **Deletion rows (§1.5).** See *Stubs* below. One new row, `arguments-tool-error-form`, has a stub
-   that restores the 400 -32602 form, and it turns the new wire-form tests red.
-6. **Interop re-run (§1.6).** `probe.ts` re-run: the refused-arguments step is now `{"ok": true}`, a `CallToolResult` with
-   `isError: true` and the text above, where it was `ProtocolError`. Every other step's outcome is
-   unchanged. `conformance.ts` re-run: 140 passed, 45 failed in total; the required set is
-   96/15/6/2/1, as before; the not-passing set is identical (none newly failing, none newly
-   passing). Only `spikes/2010-interop/results/` changed in the spike.
-
-## Findings
-
-1. **F1: this WO took away `refusal-audit-lines`' proof, and the build restored it.** That row's stub
-   deletes `server.ts`'s `rpc-refused` write. Its one test checked that line for an extra-property
-   refusal, which `dispatch.ts` now writes. Re-proving the rows that name the edited tests showed
-   `MISS … stayed green`. Fix: the same `p1-exit` test now also sends an unknown method (still a
-   JSON-RPC error, 404 -32601) and asserts `server.ts`'s line for it. The row is RED again.
-2. **F2: the new audit write has its own row.** `arguments-refused-audit-line`'s stub deletes
-   `dispatch.ts`'s `ctx.audit("rpc-refused", …)`, and §1.1's exact audit-row assertion goes red. It
-   is in `rows.lock`, as is `arguments-tool-error-form`.
-
-3. **F3: `era-legacy-status-200` named the changed case.** Its stub keeps the modern status for a
-   legacy-era JSON-RPC error, and its `mustFail` listed `ST arguments fail the input schema`, which is
-   now a result (200 in both eras) and stays green under it. CI on `b36f9f5` showed `MISS` on shard
-   22, the only one in 22 shards. Its entry was replaced by `ST arguments not an object`, another
-   legacy JSON-RPC error from the same table, so the row keeps six proofs. Re-proven:
-   `RED  era-legacy-status-200 | … | stub applied; 6/6 named test(s) red by assertion | 3608 ms`.
-
-## Architect-ruled fence widening (WO §2 named `dispatch.ts` and one helper)
-
-Ruled 2026-11-28: WO §1.2 needs the failing pointer and keyword, and only the validator has them.
-
-| File | Why it changed |
-|---|---|
-| `packages/core/src/transport/dispatch.ts` | the refusal's wire form and text (in the fence) |
-| `packages/core/src/transport/schema.ts` | `compileSchemaReporting` and `SchemaFailure`: the failures read from z-schema and capped. This is the WO's "helper it needs for the text". `compileSchema` is defined on top of it and stays boolean |
-| `packages/core/src/transport/schema-worker.ts` | posts `{valid: false, failures}` for a failing value |
-| `packages/core/src/transport/schema-pool.ts` | resolves a job with that verdict |
-| `packages/core/src/transport/registry.ts` | `ValidationVerdict = boolean \| {failures}` for `validate` and `SchemaCompiler` |
-
-The ruling's conditions, and how each holds:
-- **(a) The outcome is unchanged for every input.** `compileSchema` returns `check(value) === true`,
-  and the worker posts `valid: verdict === true`. Both come from z-schema's `.valid`, as before.
-  `schema.test.ts` (rows `schema-closed`, `manifest-schema`, `edition-config-schema`) passes
-  unchanged.
-- **(b) The deadline, the timeout, the ready-worker rule and the pool size are untouched.** No line of the deadline, timer,
-  readiness or pool-size code changed (`schema-pool.ts`'s diff is the reply type and the resolve
-  value). Every `validation-*` row stays RED with its stub byte-identical:
-
-  ```
-  RED  validation-deadline | Runtime input validation against the pinned schema; output size cap | stub applied; 2/2 named test(s) red by assertion | 61114 ms
-  RED  validation-ready-slot | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 3163 ms
-  RED  validation-ready-rearm | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 3922 ms
-  RED  validation-worker-exit | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 8646 ms
-  ```
-- **(c) Only pointers and keywords cross the worker boundary.** In `arguments-refused.test.ts`, the
-  test *the worker's own reply* posts pattern, enum, extra-property and 20-deep failures straight to
-  the worker. Each reply's keys are exactly `{id, ok, valid, failures}`, and each failure's are
-  `{pointer, keyword}`. The posted JSON carries neither the injection string nor the schema's pattern
-  source or enum value.
-- **(d) The caps apply in the worker, before posting.** `failuresOf` runs in the worker, and the same
-  test sees the 20-deep pointer cut at the cap.
-
-## Stubs
-
-Every stub was proven with `git apply --check` and `node scripts/control-deletion.mjs --row <id>
---show`. For each failing test, the `--show` reason is an assertion, not a crash.
-
-**Context-only regenerations** (architect ruling 1). The removed and added lines are byte-identical
-to the old stub (checked by `diff` of the `-`/`+` lines); only the context moved.
+## Deletion rows: 3 new, and all 47 provenance rows RED by assertion
 
 ```
-RED  mirrored-param-headers | Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header) | stub applied; 2/2 named test(s) red by assertion | 2164 ms
-RED  tripwire-counts-refused-calls | Tripwire (read burst, loud, no refusal) | stub applied; 1/1 named test(s) red by assertion | 2159 ms
+RED  provenance-capacity-global-deletes-nothing | Message provenance, three gates | stub applied; 1/1 named test(s) red by assertion | 1722 ms
+RED  provenance-capacity-sender-deletes-nothing | Message provenance, three gates | stub applied; 1/1 named test(s) red by assertion | 1733 ms
+RED  provenance-accept-forgets-expired | Message provenance, three gates | stub applied; 1/1 named test(s) red by assertion | 1784 ms
 ```
 
-**Control-follows-code rewrite** (architect ruling, listed apart from the context-only ones):
-`arguments-schema-refused.patch`.
-
-| | removed line | added line |
-|---|---|---|
-| old stub | `if (!valid) throw new Refusal(400, INVALID_PARAMS, \`Invalid arguments for tool ${name}\`);` | `void valid;` |
-| new stub | `if (valid !== true) return refusedArguments(era, name, valid, ctx);` | `void valid;` (byte-identical) |
-
-The stub still deletes exactly the one control: the action on the validator's verdict. The validation
-and its deadline still run, and failing arguments reach the handler.
-
-```
-RED  arguments-schema-refused | Runtime input validation against the pinned schema; output size cap | stub applied; 3/3 named test(s) red by assertion | 2487 ms
-```
-
-Its `mustFail` now names `arguments-refused.test.ts` §1.1, which goes red on the missing `isError`
-because the handler answered `picked`. TL-10 (renamed for the new form) goes red because the echo
-handler answered `hi` without `isError`. The teaching test WO §5.1 goes red because `../outside.md`
-reached the `notes.read` handler. The era-status row `ST arguments fail the input schema` moved to the
-new row: it checks only status and code, so it cannot tell a ran handler (200) from the refusal (200).
-
-**New row** `arguments-tool-error-form`. Its stub restores the 400 -32602 form, the refusal itself
-unchanged. It is in `rows.lock`.
-
-```
-RED  arguments-tool-error-form | Runtime input validation against the pinned schema; output size cap | stub applied; 3/3 named test(s) red by assertion | 3572 ms
-```
-
-`schema-closed` (the `unevaluatedProperties` row) keeps its stub byte-identical:
-
-```
-RED  schema-closed | Runtime input validation against the pinned schema; output size cap | stub applied; 2/2 named test(s) red by assertion | 2071 ms
-```
+- **The capacity rows** restore the old prune against `t` in `full` or `senderFull`, which is the
+  red-team regression (§1.5). Each turns its bound's replay test red.
+- **The accept row** makes `advance` forget nothing, which turns the bounds test red.
+- **The run:** a green baseline of 103 tests, then all 47 provenance rows (44 existing and 3 new), at `99e978c`, 89.0 s:
+  "every stub made its named tests fail by assertion".
+- **Unchanged:** all 44 existing provenance stubs apply as they are. `--self-test` passes, the coverage
+  detector passes, and the ids are in `rows.lock`. No new exemptions.
 
 ## Adversarial pass (WO §5)
 
-A fresh subagent was given the diff, §2's invariants and both revisions' *Error Handling* text. It
-tried each §5 attack and ran its own script against `compileSchemaReporting`.
+A fresh subagent (Opus, because this is judgement on a security path) was given the code and the
+finding, not my conclusion. It built a differential fuzzer that compares the verifier with a reference
+model that never prunes and counts what is live at `t`. Each step moves the clock forward, back, equal
+to the held clock, far ahead, or to 0, and weights the edges `t-300`, `t-301`, `now+60` and `now+61`.
+At every step it asserts the exact verdict; that every refusal leaves `nonceState()` unchanged; and
+that after every accept the held set, counts, clock and bounds are exact.
+- **Against `0f2c7dd`,** the fuzzer finds the M3 replay at step 16.
+- **On this head,** 11 seeds of 150 × 500 steps (about 45,000 accepts, about 600 through the R4
+  replace path) found no failure.
+- **I spot-checked its M3 script:** the new head prints `ACCEPT effect/above-floor signature/replay`,
+  where the old code printed `ACCEPT effect/above-floor ACCEPT`.
 
-- **Broke, fixed: a digit-only key the caller chose.** Under `additionalProperties`, the arguments
-  `{"1234567890": 1}` gave the pointer `/1234567890`. The array-index rule accepted any segment of
-  1 to 10 digits, whatever its container. Fix (`1d05484`): only a segment the schema declares under
-  `properties` survives; array indices also read `*`. The worker-reply test now plants that key.
-- **Held:**
-  - argument values in `pattern`, `enum`, `const` and `maximum` failures;
-  - caller keys under `additionalProperties`, `patternProperties`, `$ref`/`$defs`, `propertyNames`,
-    `unevaluatedProperties`, `dependentSchemas` and `anyOf`, plus keys like `x/y`, `~1`, the empty
-    key and `__proto__x`: all `*` or an empty pointer;
-  - a declared name used as a caller key at another depth: `/o/*`;
-  - keywords: whitelisted;
-  - no handler, cage, request state or approval after the refusal (`dispatch.ts`, the return before
-    the cage);
-  - `valid !== true` fails closed for any odd verdict;
-  - MRTR retries;
-  - the rate limit and tripwire on a retry loop;
-  - the legacy shape;
-  - the valid/invalid outcome and the pool's timers.
-- **Unsure, recorded:** the three-failure cap is also enforced by `MAX_FAILURES`, whatever z-schema's
-  `breakOnFirstError` returns.
+**Findings:**
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| 1 | Low | **Repeated walks at a bound.** Refusals no longer prune. So while the store is physically at a bound and a held nonce is dead at the message's `t`, every message that reaches the capacity checks walks the memory, two walks when both bounds are reached, until the next accept clears it. Measured at 10 × 1,000 held: 78 µs per verify, against 54 µs on the old code and an empty store. Measured here: 93 µs against 59 µs. A replayed wire that fails at gate 2 or 3 can repeat it without holding a key. This is a constant factor on top of the signature check, which already dominates. | Not fixed. Recorded in RULES' limits row. It belongs with the lows batch (`-2012`) if you want it cut, for example with one walk that counts both bounds. |
+| 2 | Info | Near 2^53−1, `issued_at + 300` rounds down by 1. Harmless: `now` is at most `MAX_TIME`, which is always below `until`. | Not fixed; not reachable. |
+| 3 | Info | An audit callback that throws on accept leaves the nonce remembered and the clock moved, so a retry is refused as a replay. This fails closed and is the same in `0f2c7dd`. | Not fixed; predates this round. |
+| 4 | Info | The nonce checks use the claimed sender before gate 2. A holder of key A claiming sender B gets `replay` or `nonce-sender-full`, not `key-not-authors`, which tells it whether B used a nonce. That follows from the fixed gate order (PV-9), and it no longer changes state. | Not fixed; it follows from the gate order. |
+
+**Held:** a double accept under any interleaving; a refusal moving the clock or any nonce, at every
+gate including structure, `unknown-key` and `bad-signature`; eviction or overflow on either bound;
+`#soonest` going stale (it only ever goes low, which forces a walk); R4 count drift; and a lockout
+(every `until` is at most the held clock + 360, so the count at `t` reaches zero as time passes).
+
+## Reduction pass (diff)
+
+Reduction pass (diff): −2 net · 0 duplicates removed · 0 dead paths removed · 0 protected kept · 2
+findings below. A fresh subagent made four proposals; I took two:
+- the prune's comment, cut to the rule (−2 lines);
+- RULES' stale "a full prune took 1.7 ms" clause, dropped (that cost is now the accept's, stated once).
+
+Declined:
+- dropping "health" from the accessor's comment, which is the wording the other accessors use;
+- a shared helper for the two replay tests, each of which reads as the red team's sequence.
+
+It also rejected, with reasons: dropping `#forgetExpired`'s parameter (one caller, but its call line
+is the new stub's context); the `#soonest` fast path; and merging the per-sender pre-check.
 
 ## Gates
 
-- `npm run check`, locally on `4fbfc3b`: 955 of 957 passed. The two failures,
-  `frozen.test.ts`'s *admitted validator still runs* and `p1-exit`'s *containment* test, still
-  asserted the old 400. Both were updated in `1d05484` and pass, with the transport, schema, pinning
-  and teaching suites. CI runs the whole suite and every shard: green on `b7aab66` (runs 46135818669 push and 46135824110
-  pull_request), with control-deletion shards taking 97–228 s, under five minutes. `b36f9f5` was red on
-  shard 22 (F3), and `1d05484` was red on the `refusal-audit-lines` MISS (F1).
-- Every touched row and every `validation-*` row is RED by assertion (above), as are the rows naming
-  the tests edited in `1d05484`: all RED:
+- **`npm run check`, green on the build host at `99e978c`** (the code head; only this file changes after
+  it): 21 + 1,053 + 69 + 8 + 4 tests, with typecheck, lint and build.
+- **`control-deletion --self-test`:** passed.
+- **Leak gate:** `--self-test`, `--tree` and `--history` exit 0 before each push.
+- **Identifiers:** a grep of this round's diff and commit messages for deployment identifiers and
+  personal data finds nothing.
+- **Protected surfaces:**
+  - `canonical_bytes`, `CONTEXT`, the field order, the wire and the gate order diff to empty;
+  - `verify()` is byte-identical to `0f2c7dd`;
+  - only the paths §2 allows changed: `provenance/`, `test/provenance/`, `test/deletion/` and this
+    file.
+- **CI** for this head is on the PR's checks, not copied here.
 
-  ```
-  RED  admitted-freeze · options-captured · state-key-captured · server-info-captured | 1/1 each
-  RED  startnode-manifest-loaded 2/2 · audit-canary 2/2 · entry-captures-before-edition 1/1
-  RED  refusal-audit-lines | Transport hardening (…) | stub applied; 1/1 named test(s) red by assertion | 10047 ms   (after F1)
-  RED  arguments-refused-audit-line | Runtime input validation against the pinned schema; output size cap | stub applied; 1/1 named test(s) red by assertion | 2338 ms
-  ```.
-- Leak gate: `--self-test`, `--tree` and `--history` exit 0 before each push; `dbb96d5` is not an
-  ancestor.
-- Protected surfaces against `e5ef83b`: `docs/`, `scripts/` and `.github/` diff to empty. In
-  `packages/*/src` only the five files named above changed. Of the existing stubs, only the three
-  recorded above changed.
-- Reduction pass (diff): −0 net · 0 duplicates removed · 0 dead paths removed · 0 protected kept ·
-  2 findings below.
-  - **R1.** `rpc-refused`'s shape is now written in two places: `server.ts`, for every JSON-RPC error,
-    and `dispatch.ts` `refusedArguments`. One source would need `server.ts` (protected) to audit a
-    result marked as a refusal. That is a later WO, or none.
-  - **R2.** `refusedArguments` repeats `shapeResult`'s three-line era tail (`resultType`, `_meta`). A
-    shared helper would move two stubs' context again, so it is left for the next WO that touches
-    `shapeResult`.
+## `-2004`'s FEEDBACK, promoted or needs-none
+
+| Item | Durable home |
+|---|---|
+| The size cap and the bounds, with their measurements | needs-none: RULES.md *Limits* (the nonce rows updated by this round) |
+| What did not carry over from the spike (1–6) | needs-none: ruled in the PR review; each change has its row |
+| Architect review R1, R2, R4 (fixed, with rows); R3 (nit, no row) | needs-none: ruled and fixed in this PR |
+| The three limit rulings (restart replay, channel binding, a forward clock jump on accept) | promoted: RULES.md *Known limits* |
+| `-2011`'s findings | needs-none: recorded in architecture §10 |
+| Adversarial pass 1–6 (fixed, with rows) and its recorded limits | needs-none for the fixes; the limits are in RULES.md *Known limits* |
+| R2's note that a sender at its bound never makes a message walk | superseded: corrected in RULES' limits row (finding 1 above) |
+| 44 rows and 15 exemptions | needs-none: `controls.json`, `exempt.json`, `rows.lock` |
 
 ## Deliberately not built
 
-- Any other refusal's wire form; the validator's options (it still breaks on its first error, so a
-  call usually reports one failure); `-2009`.
-- Pointer segments for caller-chosen keys (`additionalProperties`, `patternProperties`): they read `*`.
+- The lows: L1 (key window against the held clock), L2 (per-sender default), L3 (one PEM block),
+  L4 (`byteLength`), I1 and I2. They are the `-2012` batch (§4).
+- Any change to the bounds' values, or persistence of the nonce store (§4).
+- A cut to the repeated walks (finding 1): a further round on a safeguard that already works.
+- A transport route or any ingress; key custody and any non-test signer (as in `-2004`).
