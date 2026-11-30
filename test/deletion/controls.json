@@ -7437,6 +7437,21 @@
       "mustFail": [
         "L7: a purpose imitating the proposer field is written after every node-authored part, inside « »"
       ]
+    },
+    {
+      "id": "approval-capacity-next-step",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 §1.21: a call refused at the approval capacity says the node is at capacity and to try later",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/approval-capacity-next-step.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "§1.21: a call refused at the live-record bound tells the caller the node is at capacity and to try later"
+      ]
     }
   ]
 }
