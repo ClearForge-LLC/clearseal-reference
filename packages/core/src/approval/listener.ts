@@ -162,6 +162,12 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       fail(403, { error: "host-not-allowed" });
       return;
     }
+    // L10 (CSR-WO-2012): exactly one Authorization header, as the main listener requires (auth CHECKS H1).
+    if ((req.headersDistinct.authorization?.length ?? 0) > 1) {
+      service.noteUnauthenticated();
+      fail(400, { error: "duplicate-authorization" });
+      return;
+    }
     // CSR-WO-2003: the window routes, served only when a window policy is loaded (ceiling/RULES.md WIN-5).
     if (service.windows !== undefined && (await serveWindowRoute({ req, res, service, windows: service.windows, budget, fail, limited, approvers }))) return;
     const m = /^\/approval\/(link|requests)\/([A-Za-z0-9_-]{1,128})$/.exec(req.url ?? "");
