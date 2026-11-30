@@ -7301,6 +7301,21 @@
       "mustFail": [
         "L3: an empty public block before a private key, two public blocks, or text around the block is refused"
       ]
+    },
+    {
+      "id": "provenance-wire-uint8",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L4: the wire is a Uint8Array, so the size cap counts bytes, never another view's elements",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-wire-uint8.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L4: a Uint16Array or a DataView is refused before decoding; a Buffer is a Uint8Array and is read"
+      ]
     }
   ]
 }

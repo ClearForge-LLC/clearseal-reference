@@ -462,3 +462,4 @@ approval-exec-human-only
 provenance-key-window-held-clock
 provenance-per-sender-default
 provenance-allowlist-one-pem-block
+provenance-wire-uint8
