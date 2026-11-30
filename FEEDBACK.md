@@ -94,7 +94,7 @@ RED  provenance-accept-forgets-expired | Message provenance, three gates | stub 
 - **The capacity rows** restore the old prune against `t` in `full` or `senderFull`, which is the
   red-team regression (§1.5). Each turns its bound's replay test red.
 - **The accept row** makes `advance` forget nothing, which turns the bounds test red.
-- **The run:** a green baseline of 77 tests, then all 47 provenance rows (44 existing and 3 new), 86.3 s:
+- **The run:** a green baseline of 86 tests, then all 47 provenance rows (44 existing and 3 new), 89.0 s:
   "every stub made its named tests fail by assertion".
 - **Unchanged:** all 44 existing provenance stubs apply as they are. `--self-test` passes, the coverage
   detector passes, and the ids are in `rows.lock`. No new exemptions.
