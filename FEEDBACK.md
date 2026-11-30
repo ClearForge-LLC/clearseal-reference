@@ -1,13 +1,13 @@
 # FEEDBACK: CSR-WO-2004 (message provenance: a signed envelope, an isolated signer, three fail-closed gates)
 
 Branch `wo/CSR-WO-2004`, cut from `main` at `bd99b50` (contains `-2011`'s merge `f01801c` and this work
-order). Built on Node v24.21.0 on Furnace, 2026-11-28; every commit's author and committer is
-`clearforgekey[bot]`'s noreply address. **Security-critical:** parked as one unmerged pull request for
+order). Built on Node v24.21.0 on the build host, 2026-11-28; every commit's author and committer is
+the project bot's noreply address. **Security-critical:** parked as one unmerged pull request for
 line-by-line review and the external red team (the Adversary) before merge.
 
 ## Read this first
 
-- **The size cap is 16 KiB and the nonce-cache bound is 10,000; both were measured on Furnace.**
+- **The size cap is 16 KiB and the nonce-cache bound is 10,000; both were measured on the build host.**
 
   | Bound | Value | Measurement and choice |
   |---|---|---|

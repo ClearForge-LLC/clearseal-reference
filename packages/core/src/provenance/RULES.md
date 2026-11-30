@@ -58,7 +58,7 @@ list or the framing bumps CONTEXT's `v1`.
 
 | Constant | Value | Why |
 |---|---|---|
-| `MAX_WIRE_BYTES` | 16,384 | Measured on Furnace: under it a verify costs 70–76 µs, the signature check dominating; decoding, parsing and Ed25519 grow linearly past it (2.4 ms at 1 MiB, 22 ms at 8 MiB). An alert is a short human message; 16 KiB holds about 16,000 characters of text. Refused before decoding (under 1 µs at any size). |
+| `MAX_WIRE_BYTES` | 16,384 | Measured on the build host: under it a verify costs 70–76 µs, the signature check dominating; decoding, parsing and Ed25519 grow linearly past it (2.4 ms at 1 MiB, 22 ms at 8 MiB). An alert is a short human message; 16 KiB holds about 16,000 characters of text. Refused before decoding (under 1 µs at any size). |
 | `MAX_WIRE_DEPTH` | 8 | The alert message is 3 deep; a pluggable payload gets room, and no more. |
 | `DEFAULT_MAX_NONCES_PER_SENDER` | 1,000 | Held 300 s (+60 s skew), 1,000 sustain about 2.8 accepted messages a second from one author, far past an alerting author's rate, and it takes ten senders at their bound to fill the global one. Expired nonces are forgotten only once one can have expired, so a sender at its bound does not make each message walk the memory. |
 | `DEFAULT_MAX_NONCES` | 10,000 | About 510 B per 128-character nonce (5 MiB at the bound); a full prune at the bound took 1.7 ms. A nonce is held for 300 s (+60 s skew), so the bound sustains about 27 accepted messages a second per verifier, far above a class-5 alert rate. |
