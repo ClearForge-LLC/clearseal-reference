@@ -7406,6 +7406,37 @@
       "mustFail": [
         "L6: without a verified bearer a window id's decision route answers 401, is counted, and writes no window-refused row"
       ]
+    },
+    {
+      "id": "window-notification-purpose-delimited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L7: a window proposal's purpose is written inside « » it cannot close",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-notification-purpose-delimited.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7: a purpose imitating the proposer field is written after every node-authored part, inside « »",
+        "L7: a purpose cannot close its delimiter: « and » inside it are escaped"
+      ]
+    },
+    {
+      "id": "window-notification-node-first",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L7: a window notification writes the request, the proposer and how to decide before the proposer's words",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-notification-node-first.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7: a purpose imitating the proposer field is written after every node-authored part, inside « »"
+      ]
     }
   ]
 }

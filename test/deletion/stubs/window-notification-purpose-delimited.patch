@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/notifier.ts
++++ b/packages/core/src/approval/notifier.ts
+@@ -27,7 +27,7 @@ export interface Notification {
+  * terminal control. The request id, link and code are the node's own.
+  */
+ export function shown(n: Notification): Notification {
+-  return { ...n, requester: visible(n.requester), tool: visible(n.tool), ...(n.purpose === undefined ? {} : { purpose: delimited(n.purpose) }) };
++  return { ...n, requester: visible(n.requester), tool: visible(n.tool), ...(n.purpose === undefined ? {} : { purpose: visible(n.purpose) }) };
+ }
+ 
+ /** The proposer's text inside « », escaped, its own « and » escaped too so it cannot close the delimiter. */
