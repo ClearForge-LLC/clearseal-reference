@@ -66,15 +66,19 @@ entry in `scripts/leak-gate.mjs`: `<path> <rule> history-until:<40-hex commit> <
   - Row: `leak-gate-history-until-bounded`, RED.
 - [x] **(2) The bound is a full 40-hex commit SHA in history, never a branch or tag; an unknown or
   unresolvable bound fails closed.**
-  - The form is exactly `[0-9a-f]{40}`. The history check is `git merge-base --is-ancestor <bound>
-    HEAD`, which also fails for an absent id or a non-commit object.
+  - The form is exactly `[0-9a-f]{40}`. The object must be a commit (`git cat-file -t`), never an
+    annotated tag's object, which `merge-base` would peel. The history check is `git merge-base
+    --is-ancestor <bound> HEAD`, which fails for an absent id.
   - Each case below is a gate problem, so the gate refuses, and the entry excuses nothing. Self-test,
     one line each: "a history-until bound that is" an abbreviated id / a tag / a branch / an id this
-    history lacks / a commit outside HEAD's history / an empty bound "fails the gate closed".
-  - Rows: `leak-gate-history-until-full-id` and `leak-gate-history-until-in-history`, RED.
+    history lacks / a commit outside HEAD's history / an empty bound / an annotated tag object "fails the
+    gate closed".
+  - Rows: `leak-gate-history-until-full-id`, `leak-gate-history-until-in-history` and
+    `leak-gate-history-until-commit-object`, RED.
 - [x] **(3) It names its exact old path, never a glob.**
-  - An entry whose path holds `*`, `?`, `[`, `]`, `{` or `}` is a gate problem. Self-test: "a
-    history-until bound that is a glob fails the gate closed".
+  - An entry whose path holds `*`, `?`, `[`, `]`, `{` or `}`, or names `(message)`, `(author)` or
+    `(committer)` in place of a file, is a gate problem. Self-test: "a history-until bound that is" a
+    glob / a message, not a path / an identity, not a path "fails the gate closed".
   - Row: `leak-gate-history-until-exact-path`, RED.
 - [x] **(4) The tree scan ignores history-bounded entries entirely and never reports them as stale.**
   - `readAllows` returns before parsing a `history-until` entry unless the mode is `history`, so the
@@ -87,17 +91,47 @@ entry in `scripts/leak-gate.mjs`: `<path> <rule> history-until:<40-hex commit> <
   - The real repository's `--tree` and `--history` both exit 0.
 - [x] **(6) A deletion row for the new bound check that turns the suite red, and an adversarial pass
   aimed at the gate change.**
-  - Rows, all RED by assertion: the five above, plus `leak-gate-history-until-hex-narrow` for the
-    long-hex exemption below.
+  - Rows, all RED by assertion, eight in all: the six above, plus `leak-gate-history-until-hex-narrow`
+    and `leak-gate-history-bound-is-commit` for the long-hex exemption below.
   - To allow them, `scripts/leak-gate.mjs` joins the deletion runner's named test-code controls, and
     the gate's blanket §8 exemption gives way to the rows.
   - The adversarial pass is under *Adversarial pass*.
 
 **One change the conditions forced: the long-hex exemption.** A full 40-hex bound is otherwise a
 `long-hex` finding in the allow file, which can never excuse itself. So a 40-hex id is exempt from
-`long-hex` as the third token of an entry (`history-until:`) and nowhere else. Self-test: "long-hex on
-a commit id in the allow file anywhere but a history-until bound", with a comment carrying the same id
-still flagged.
+`long-hex` only under two conditions:
+- the whole line parses as an entry with `history-until:` as its third token, so not a comment and not a
+  mid-line imitation;
+- the id names a commit object of `HEAD`'s history.
+
+The self-tests check both modes:
+- a fake id in a well-formed entry is flagged;
+- a comment imitating an entry is flagged;
+- a bound past a 600-character justification is flagged;
+- a tag object's id is flagged;
+- a comment carrying the real id is flagged.
+
+**The gate's adversarial pass**, a fresh subagent working only in throwaway repositories, with no network
+and no servers:
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| F1–F3 | High | The first exemption read only the 512-character look-back, so a comment mimicking an entry, a fake bound that is never a commit, or a bound past a long justification passed `long-hex` in both modes. | **Fixed:** the whole line must parse, and the id must be a commit of `HEAD`'s history. Rows `leak-gate-history-until-hex-narrow` and `leak-gate-history-bound-is-commit`. |
+| F4 | Low | An annotated tag object's id was accepted as a bound, because `merge-base` peels it. | **Fixed:** the bound must be a commit object. Row `leak-gate-history-until-commit-object`. |
+| F6 | Medium | A `history-until` entry could name `(message)`, `(author)` or `(committer)`, excusing commit messages or identities: a new surface. | **Fixed:** refused, as not a file path (condition 3). |
+| F5 | Medium | The author chooses the bound. A PR could bound an entry at its own leaking commit, scrubbed afterwards, and both modes would pass. Nothing requires the bound to predate the branch. | **Decision needed.** One option is to require the bound to be an ancestor of the default branch (`origin/main`), which CI's checkout would need to fetch. Today, review is the defence. |
+| F7 | Low | A post-bound merge with `-s ours`, or a rename after the bound, carries the literal without an added line, so the hit stays attributed to the pre-bound commit. | Recorded: the added-lines model, the same for a plain entry. A copy after the bound is caught. |
+| Info | — | A path name is scanned once in history. The allow file is read from the working tree. | Recorded; both predate this change. |
+
+**What held:**
+- the same literal re-added, a revert, a cherry-pick, a side-branch merge, an evil merge and a copy after
+  the bound;
+- an uppercase or trailing-character bound, a blob or tree id, a second `history-until:` token;
+- `./old.txt`, `OLD.txt` and `old.txt/`; regex metacharacters in an exact path (escaped);
+- an entry naming the allow file itself;
+- a shallow clone;
+- condition (5) in the real repository: the bound `78b3bfe` is the move's parent, and both modes are
+  clean.
 
 ## Existing tests that changed, and the rule that moved
 
@@ -179,18 +213,21 @@ narrowing as `-2012` leftovers. The first two are done here; the third is decisi
 
 ## Gates
 
-- **`npm run check` on the build host, at `96663a6`** (the code head; only this file changes after it):
-  green, 21 + 1,167 + 69 + 8 + 5 tests, with typecheck, lint and build.
-- **Deletion rows at `96663a6`:** all 258 affected rows RED by assertion, after a 633-test baseline. That
-  covers every provenance, ceiling and approval row and every row on a changed file, in 680 s. At
-  `5588c16`, before the adversarial fixes, the same run had 2 MISSes; both were fixed (the L12 test now
-  fails by assertion, and the secrets stub was re-targeted at the link's brief view).
-- **Self-test and coverage:** `--self-test` and the coverage detector pass.
-- **Leak gate:** `--self-test`, `--tree` and `--history` exit 0.
+- **`npm run check` on the build host, at `5777824`** (the code head; only this file changes after it):
+  green, 21 + 1,174 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- **Deletion rows at `5777824`:** all 266 affected rows RED by assertion, after a 641-test baseline. That
+  covers every provenance, ceiling, approval and leak-gate row and every row on a changed file, in 685 s.
+- **Self-tests and coverage:** `control-deletion --self-test`, the coverage detector and
+  `leak-gate --self-test` pass. The leak gate's self-test passed 25 runs in a row once its two
+  count-based assertions were corrected; equal-length masks collapse, so it asserts what proves the
+  rule, not a count.
+- **Leak gate:** `--tree` and `--history` exit 0 on the real repository.
 - **Identifiers:** a grep of the diff, the commit messages and the PR body for deployment identifiers
-  and personal data finds nothing. Test data is loopback only.
+  and personal data finds nothing. Test data is loopback only, or the gate's own planted addresses.
 - **Protected surfaces:** `pinning/`, `auth/` and `capability/` diff to empty; `transport/` changes by
   item 21's one line.
+- **Beyond the WO's surfaces, by the owner's ruling:** `scripts/leak-gate.mjs` (the history-until
+  entry), and `scripts/control-deletion.mjs`, one line naming the leak gate as a control rows may touch.
 - **CI** for the pushed head is on the PR's checks.
 
 ## `-2001b`'s FEEDBACK, promoted or needs-none
