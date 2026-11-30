@@ -67,16 +67,19 @@ stays parked and unmerged.
   red-proofs.
   - The limits table states the measured walk cost.
   - The table no longer claims that a sender at its bound never makes a message walk.
-- **12 tests** in `test/provenance/provenance.test.ts`, 70 in the file:
+- **21 tests** in `test/provenance/provenance.test.ts`, 79 in the file:
   - the replay sequence on each bound;
   - the integer edge: `until` equal to the held clock is kept, its replay is refused, and one second
     later it is stale and forgotten;
   - a full store refusing on both bounds while a nonce is live, then admitting once none can pass;
   - after every accept, nothing held is behind the held clock and neither bound is exceeded;
-  - **the snapshot test**: one per refusal reachable after the signature verifies (`stale`, `future`,
-    `replay`, `nonce-sender-full`, `nonce-cache-full`, `not-listed`, `key-not-authors`,
-    `unknown-effect`, `above-floor`), each asserting that `JSON.stringify(nonceState())` is
-    byte-identical before and after.
+  - **the snapshot test**, one case per refusal reason at every gate, each asserting its exact gate and
+    check and that `JSON.stringify(nonceState())` is byte-identical before and after:
+    - structure: `too-large`, `malformed`, `duplicate-key`, `version`, `nonce`, `signature-encoding`;
+    - signature: `unknown-key`, `key-window`, `bad-signature`, `stale`, `future`, `replay`,
+      `nonce-sender-full`, `nonce-cache-full`;
+    - author: `not-listed`, `key-not-authors`;
+    - effect: `unknown-effect`, `above-floor`.
     - Where the reason allows it, the refusal comes at a `now` past the held nonces' window, which is
       the M3 shape. The two full reasons need their nonces live.
 
@@ -142,7 +145,7 @@ is the new stub's context); the `#soonest` fast path; and merging the per-sender
 
 - **`npm run check`, green on the build host at `20f37f1`:** 21 + 1,027 + 69 + 8 + 4 tests, with
   typecheck, lint and build. The later commits change comments only. At the head, the provenance file is
-  70 of 70, the touched file is lint-clean, and every provenance stub applies.
+  79 of 79, the touched file is lint-clean, and every provenance stub applies.
 - **`control-deletion --self-test`:** passed.
 - **Leak gate:** `--self-test`, `--tree` and `--history` exit 0 before each push.
 - **Identifiers:** a grep of this round's diff and commit messages for deployment identifiers and

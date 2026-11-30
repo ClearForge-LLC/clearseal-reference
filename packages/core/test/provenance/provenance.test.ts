@@ -438,11 +438,20 @@ void describe("CSR-WO-2004a nonce memory forgets only what can never pass again 
     }
   });
 
-  // Every refusal reachable after the signature verifies, from a memory holding accepted nonces, each at a
-  // now past their window where the refusal allows it (the two full ones need them live): the state is
-  // byte-identical after.
+  // A refusal at every gate (structure, and every signature check), from a memory holding accepted nonces,
+  // each at a now past their window where the refusal allows it (the two full ones need them live): the
+  // state is byte-identical after.
   const odd: PayloadSchema<Alert> = { ...ALERT_SCHEMA, effect: (p) => (p.text === "odd" ? "launch" : ALERT_SCHEMA.effect(p)) };
   const cases: readonly { check: string; gate: string; bounds?: [number, number]; schema?: PayloadSchema<Alert>; run: (r: Rig) => Promise<ProvenanceVerdict<Alert>> }[] = [
+    { gate: "structure", check: "too-large", run: (r) => Promise.resolve(r.v.verify(new Uint8Array(MAX_WIRE_BYTES + 1), both, NOW + 301)) },
+    { gate: "structure", check: "malformed", run: (r) => Promise.resolve(r.v.verify(bytes("{"), both, NOW + 301)) },
+    { gate: "structure", check: "duplicate-key", run: (r) => Promise.resolve(r.v.verify(bytes('{"a":1,"a":2}'), both, NOW + 301)) },
+    { gate: "structure", check: "version", run: async (r) => r.v.verify(await signedFields({ v: 2, issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 301) },
+    { gate: "structure", check: "nonce", run: async (r) => r.v.verify(await signedFields({ issued_at: NOW + 301, nonce: "short" }), both, NOW + 301) },
+    { gate: "structure", check: "signature-encoding", run: async (r) => r.v.verify(reshape(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), (w) => (w.signature = "abc")), both, NOW + 301) },
+    { gate: "signature", check: "unknown-key", run: async (r) => r.v.verify(await signMessage(input({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), keySigner("test-unlisted-key")), both, NOW + 301) },
+    { gate: "signature", check: "key-window", run: async (r) => r.v.verify(await signed({ issued_at: NOW + 86_401, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 86_401) },
+    { gate: "signature", check: "bad-signature", run: async (r) => r.v.verify(edit(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), "all clear", "all clean"), both, NOW + 301) },
     { gate: "signature", check: "stale", run: async (r) => r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 400) },
     { gate: "signature", check: "future", run: async (r) => r.v.verify(await signed({ issued_at: NOW + 500, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 400) },
     { gate: "signature", check: "replay", run: async (r) => r.v.verify(await signed({ nonce: "AAAABBBBCCCCDDD1" }), both, NOW + 100) },
