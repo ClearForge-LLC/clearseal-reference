@@ -1,0 +1,10 @@
+--- a/packages/core/src/provenance/verify.ts
++++ b/packages/core/src/provenance/verify.ts
+@@ -176,7 +176,6 @@ export class ProvenanceVerifier<P = Alert> {
+   constructor(options: VerifierOptions<P>) {
+     this.#keys = loadAllowlist(options.allowlist);
+     // I1 (CSR-WO-2012): what the verifier is built from is checked once, here, not on every call.
+-    if (typeof options.audit !== "function") throw new TypeError("audit must be a function");
+     if (options.schema !== undefined && schemaProblem(options.schema) !== undefined) throw new TypeError(`schema ${schemaProblem(options.schema) ?? ""}`);
+     this.#audit = options.audit;
+     this.#schema = options.schema ?? (ALERT_SCHEMA as unknown as PayloadSchema<P>);

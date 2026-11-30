@@ -1,6 +1,6 @@
 --- a/packages/core/src/provenance/verify.ts
 +++ b/packages/core/src/provenance/verify.ts
-@@ -133,7 +133,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v ===
+@@ -156,7 +156,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v ===
  function signatureBytes(s: unknown): Uint8Array | undefined {
    if (typeof s !== "string" || !/^[A-Za-z0-9+/]{86}==$/.test(s)) return undefined;
    const bytes = Buffer.from(s, "base64");
@@ -8,4 +8,4 @@
 +  return bytes.length === 64 ? new Uint8Array(bytes) : undefined;
  }
  
- export class ProvenanceVerifier<P = Alert> {
+ /** Why a payload schema cannot be used, or undefined (I1): a key, a context, and the three functions. */

@@ -7316,6 +7316,36 @@
       "mustFail": [
         "L4: a Uint16Array or a DataView is refused before decoding; a Buffer is a Uint8Array and is read"
       ]
+    },
+    {
+      "id": "provenance-audit-at-construction",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 I1: a verifier without an audit function is refused at construction",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-audit-at-construction.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "I1: a verifier without an audit function, or with a malformed schema or allowlist, throws when constructed"
+      ]
+    },
+    {
+      "id": "provenance-schema-at-construction",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 I1: a malformed payload schema is refused at construction",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-schema-at-construction.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "I1: a verifier without an audit function, or with a malformed schema or allowlist, throws when constructed"
+      ]
     }
   ]
 }

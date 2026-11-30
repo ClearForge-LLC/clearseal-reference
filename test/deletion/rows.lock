@@ -463,3 +463,5 @@ provenance-key-window-held-clock
 provenance-per-sender-default
 provenance-allowlist-one-pem-block
 provenance-wire-uint8
+provenance-audit-at-construction
+provenance-schema-at-construction
