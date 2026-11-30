@@ -370,7 +370,7 @@ function windowBookFor(prepared: PreparedNode, loaded: LoadedWindowPolicy, defin
   try {
     windowable = windowableTools(loaded.policy, prepared.gate.admit(definitions).admitted);
   } catch (err) {
-    prepared.audit("window-policy-refused", { path: loaded.path, sha256: loaded.sha256, reason: err instanceof Error ? err.name : "error" });
+    prepared.audit("window-policy-refused", { path: loaded.path, sha256: loaded.sha256, expected: loaded.sha256, reason: err instanceof Error ? err.name : "error" });
     throw err;
   }
   const { approval } = prepared.settings;
