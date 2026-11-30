@@ -82,9 +82,9 @@ export function webhookHostBlocked(url: string): boolean {
  */
 export class GuardedWebhookNotifier implements Notifier {
   readonly #host: string;
-  readonly #inner: Notifier;
+  readonly #inner: Pick<WebhookNotifier, "deliver">;
   readonly #lookup: (host: string) => Promise<readonly string[]>;
-  constructor(url: string, inner: Notifier = new WebhookNotifier(url), resolve: (host: string) => Promise<readonly string[]> = async (h) => (await lookup(h, { all: true })).map((a) => a.address)) {
+  constructor(url: string, inner: Pick<WebhookNotifier, "deliver"> = new WebhookNotifier(url), resolve: (host: string) => Promise<readonly string[]> = async (h) => (await lookup(h, { all: true })).map((a) => a.address)) {
     this.#host = new URL(url).hostname.replace(/^\[|\]$/g, "");
     this.#inner = inner;
     this.#lookup = resolve;
@@ -97,6 +97,7 @@ export class GuardedWebhookNotifier implements Notifier {
       throw new NotifyError("unreachable");
     }
     if (addresses.length === 0 || addresses.some(blockedAddress)) throw new NotifyError("private-address");
-    return this.#inner.notify(n);
+    // L12 (CSR-WO-2012): connect to the address that was checked, never to a second resolution of the name.
+    return this.#inner.deliver(n, addresses[0]);
   }
 }

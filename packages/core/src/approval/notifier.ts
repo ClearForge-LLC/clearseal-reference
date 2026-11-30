@@ -1,6 +1,11 @@
 // Notifiers (CSR-WO-2001 §1.4; approval/RULES.md APR-10, APR-16). A notifier is the only place the
 // confirm-URL's link and code go: never the audit store, never a response to the caller.
 
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import type { LookupAddress } from "node:dns";
+import { isIP, type LookupFunction } from "node:net";
+
 import { visible } from "./visible.ts";
 
 /** What an approver is told. */
@@ -70,26 +75,62 @@ export class NotifyError extends Error {
 }
 
 /**
- * POSTs the notification as JSON to an operator URL (APR-16): `https` only (checked at start), TLS
- * verified (fetch's default; nothing here turns it off), and no redirect followed, since a redirect
- * could carry the link and code somewhere the operator never named.
+ * POSTs the notification as JSON to an operator URL (APR-16): `https` only (checked at start), and no
+ * redirect followed, since a redirect could carry the link and code somewhere the operator never named.
+ * TLS is verified by an explicit `rejectUnauthorized: true` on the request itself (CSR-WO-2012 L9), so
+ * `NODE_TLS_REJECT_UNAUTHORIZED=0` in the process environment cannot turn verification off.
  */
 export class WebhookNotifier implements Notifier {
-  readonly #url: string;
+  readonly #url: URL;
   readonly #timeoutMs: number;
   constructor(url: string, timeoutMs = 5_000) {
-    this.#url = url;
+    this.#url = new URL(url);
     this.#timeoutMs = timeoutMs;
   }
-  async notify(n: Notification): Promise<void> {
-    let res: Response;
-    try {
-      res = await fetch(this.#url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(shown(n)), redirect: "manual", signal: AbortSignal.timeout(this.#timeoutMs) });
-    } catch (err) {
-      throw new NotifyError(err instanceof Error && err.name === "TimeoutError" ? "timeout" : "unreachable");
-    }
-    await res.body?.cancel();
-    if (res.status >= 300 && res.status < 400) throw new NotifyError("redirect");
-    if (!res.ok) throw new NotifyError(`status-${String(res.status)}`);
+  notify(n: Notification): Promise<void> {
+    return this.deliver(n);
+  }
+  /**
+   * Delivers to the URL. With `address`, the connection goes to that address only, and the host stays in
+   * TLS SNI and `Host`: the guard passes the address it checked, so nothing resolves the name a second
+   * time between the check and the connection (CSR-WO-2012 L12).
+   */
+  deliver(n: Notification, address?: string): Promise<void> {
+    const body = JSON.stringify(shown(n));
+    const host = this.#url.hostname.replace(/^\[|\]$/g, "");
+    const pinned: LookupFunction | undefined =
+      address === undefined
+        ? undefined
+        : (_name, options, callback) => {
+            const family = isIP(address);
+            if (options.all === true) (callback as (err: null, addresses: LookupAddress[]) => void)(null, [{ address, family }]);
+            else (callback as (err: null, address: string, family: number) => void)(null, address, family);
+          };
+    const send = this.#url.protocol === "https:" ? httpsRequest : httpRequest;
+    return new Promise((resolve, reject) => {
+      const req = send(
+        {
+          hostname: host,
+          port: this.#url.port === "" ? undefined : Number(this.#url.port),
+          path: `${this.#url.pathname}${this.#url.search}`,
+          method: "POST",
+          headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+          timeout: this.#timeoutMs,
+          rejectUnauthorized: true,
+          ...(isIP(host) === 0 ? { servername: host } : {}),
+          ...(pinned === undefined ? {} : { lookup: pinned }),
+        },
+        (res) => {
+          res.resume();
+          const status = res.statusCode ?? 0;
+          if (status >= 300 && status < 400) reject(new NotifyError("redirect"));
+          else if (status < 200 || status >= 300) reject(new NotifyError(`status-${String(status)}`));
+          else resolve();
+        },
+      );
+      req.on("timeout", () => req.destroy(new NotifyError("timeout")));
+      req.on("error", (err) => reject(err instanceof NotifyError ? err : new NotifyError("unreachable")));
+      req.end(body);
+    });
   }
 }

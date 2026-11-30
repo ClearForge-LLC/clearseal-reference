@@ -60,7 +60,8 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
   });
 
   void it("APR-30: a webhook whose name resolves to a refused address is not sent to; one that resolves to public addresses is", async () => {
-    const inner = new MemoryNotifier();
+    // CSR-WO-2012 L12: the guard hands the delivery the address it checked.
+    const inner = { sent: [] as { n: Notification; address: string | undefined }[], deliver(n: Notification, address?: string): Promise<void> { this.sent.push({ n, address }); return Promise.resolve(); } };
     const to = (addresses: string[]): GuardedWebhookNotifier => new GuardedWebhookNotifier("https://hooks.example.invalid/hook", inner, () => Promise.resolve(addresses));
     await assert.rejects(to(["169.254.169.254"]).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address");
     await assert.rejects(to(["2001:db8::1", "10.0.0.1"]).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address", "any one refused address refuses");
@@ -68,6 +69,7 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
     assert.equal(inner.sent.length, 0, "nothing was sent");
     await to(["2001:db8::1"]).notify(NOTIFICATION);
     assert.equal(inner.sent.length, 1);
+    assert.equal(inner.sent[0]?.address, "2001:db8::1", "delivered to the checked address");
     await assert.rejects(new GuardedWebhookNotifier("https://[::1]:1/hook", inner).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address", "a literal is refused without a lookup");
   });
 

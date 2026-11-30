@@ -40,7 +40,7 @@ One rule per line, each with its red-proof (`test/approval/`) and a control-dele
 | APR-13 | With a bounded wait set, the first call waits up to that long for a decision: approved inside it, the call runs in one round; otherwise it answers pending at the limit. The wait is capped below the handler timeout. | a decision inside the wait → one call runs; none → pending after the wait |
 | APR-14 | Fail closed without a backend: the registry refuses an `elevated` tool unless an approval backend is configured in the settings snapshot; the transport refuses to start when a registered tool needs approval and it was given no backend, and takes only a genuine, frozen `ApprovalService` (review L1); dispatch refuses such a call without one. | no backend → refused at construction, as before `-2001`; a registry that says configured with no backend → start refused; an object that merely has a gate → start refused |
 | APR-15 | Every step is audited: requested, notified, approved, declined, redeemed (with its approver, `-0101` B2), expired, and every refusal by kind, with the principal, the approver, the tool, the keyed argument digest and the request id; never a link, a code or an argument value. | each event written with those fields |
-| APR-16 | The webhook URL is `https` (an `http` one refuses start: the check is where the URL is configured, `approvalFromEnv`; a direct caller constructing `WebhookNotifier` is trusted with its URL, review L2); the notifier verifies TLS and follows no redirect. | an `http` URL → start refused; a redirect → not followed; an unverifiable certificate → refused |
+| APR-16 | The webhook URL is `https` (an `http` one refuses start: the check is where the URL is configured, `approvalFromEnv`; a direct caller constructing `WebhookNotifier` is trusted with its URL, review L2); the notifier verifies TLS, explicitly on the request (`rejectUnauthorized: true`, so `NODE_TLS_REJECT_UNAUTHORIZED=0` cannot turn it off; CSR-WO-2012 L9), and follows no redirect. | an `http` URL → start refused; a redirect → not followed; an unverifiable certificate → refused |
 | APR-17 | An approver sees the whole call or decides nothing: a call whose serialized form exceeds 16 KiB is refused approval (`too-large`), never shown cut (review M2). | a 17 KB call → refused, nobody notified; a 15 KB call → pending |
 
 
@@ -87,10 +87,10 @@ refusals past the cap retain nothing. The timing of the code comparison is recor
 `timingSafeEqual` over equal-length buffers, and a code's length is public (8). A timing test cannot tell
 an 8-byte comparison's branches apart in JavaScript, so it would pass with the control deleted.
 
-**The guard's limit (APR-30).** The name is resolved before `fetch` resolves it again, so a resolver that
-answers differently the second time (DNS rebinding) is not caught: pinning the connection to the checked
-address needs a dispatcher the runtime does not expose without a dependency. The webhook's name is the
-operator's own configuration, so this is a residual for the red team, recorded in FEEDBACK.
+**The guard's address is the one connected to (APR-30, CSR-WO-2012 L12).** The guard resolves the name,
+checks every address, and the delivery then connects to the first checked address through a fixed
+`lookup`, the name kept in TLS SNI and `Host`: nothing resolves the name a second time, so a resolver that
+answers differently on a second query (DNS rebinding) is never asked one.
 
 ## Choices, and why
 

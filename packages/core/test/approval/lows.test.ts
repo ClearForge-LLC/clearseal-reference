@@ -2,10 +2,14 @@
 // behaviour, failing on 0840823 and passing after. Every address is loopback.
 
 import assert from "node:assert/strict";
-import { request } from "node:http";
+import { createServer as createHttpServer, request } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 
+import { type Notification, NotifyError, WebhookNotifier } from "../../src/approval/notifier.ts";
 import { ApprovalConfigError, approvalFromEnv } from "../../src/approval/settings.ts";
+import { selfSigned } from "../auth/cert.ts";
 import { approvalOf, rig } from "./harness.ts";
 
 void describe("CSR-WO-2012 §1.21: the capacity next step", () => {
@@ -87,6 +91,49 @@ void describe("CSR-WO-2012 L9: a live link's GET says less", () => {
       assert.equal((await r.listener("POST", `/approval/link/${token}`, { body: { code: n.code, decision: "approve" } })).status, 200, "reading spent nothing: the link still decides");
     } finally {
       await r.close();
+    }
+  });
+});
+
+const NOTE: Notification = { requestId: "req-1", tool: "deploy", requester: "agent-1", link: "https://approve.example.invalid/approval/link/x", code: "CODE0000", humanOnly: false, expiresInSeconds: 60 };
+
+void describe("CSR-WO-2012 L9: the webhook's TLS is verified explicitly", () => {
+  void it("L9: with NODE_TLS_REJECT_UNAUTHORIZED=0 in the environment, a webhook on an untrusted certificate is still refused", async () => {
+    const cert = selfSigned();
+    const server = createHttpsServer({ key: cert.keyPem, cert: cert.certPem }, (_req, res) => res.end("ok"));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const before = process.env["NODE_TLS_REJECT_UNAUTHORIZED"];
+    const warn = process.emitWarning.bind(process);
+    process.emitWarning = () => undefined;
+    process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0";
+    try {
+      await assert.rejects(new WebhookNotifier(`https://127.0.0.1:${String((server.address() as AddressInfo).port)}/hook`).notify(NOTE), (err: unknown) => err instanceof NotifyError && err.message === "unreachable");
+    } finally {
+      if (before === undefined) delete process.env["NODE_TLS_REJECT_UNAUTHORIZED"];
+      else process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = before;
+      process.emitWarning = warn;
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
+void describe("CSR-WO-2012 L12: the delivery connects to the checked address", () => {
+  // 127.0.0.2 is bound on Linux, where the deletion runner runs; elsewhere the loopback /8 may not be.
+  void it("L12: pinned to the checked address, a delivery connects there, not to wherever the name resolves, and keeps the name in Host", { skip: process.platform !== "linux" }, async () => {
+    let host = "";
+    const server = createHttpServer((req, res) => {
+      host = req.headers.host ?? "";
+      req.resume();
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.2", resolve));
+    const port = String((server.address() as AddressInfo).port);
+    try {
+      const hook = new WebhookNotifier(`http://hooks.example.invalid:${port}/hook`);
+      await hook.deliver(NOTE, "127.0.0.2");
+      assert.equal(host, `hooks.example.invalid:${port}`, "connected to the checked address, the name kept in Host");
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });
