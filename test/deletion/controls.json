@@ -998,21 +998,6 @@
       ]
     },
     {
-      "id": "rule-of-two-empty-domain",
-      "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
-      "control": "CAP-8: an empty containment set is the same bound as null and does not discharge Rule-of-Two",
-      "touches": [
-        "packages/core/src/capability/ladder.ts"
-      ],
-      "stub": "stubs/rule-of-two-empty-domain.patch",
-      "tests": [
-        "packages/core/test/capability/ladder.test.ts"
-      ],
-      "mustFail": [
-        "an empty containment set does not discharge Rule-of-Two"
-      ]
-    },
-    {
       "id": "rule-of-two-arbitrary-exec",
       "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
       "control": "CAP-3: an untrusted-facing arbitrary_exec tool needs approval; containment cannot discharge it",
@@ -7209,6 +7194,38 @@
       ],
       "mustFail": [
         "one approval-delegation-contained row per listed tool, naming its hash and domain; a stale hash refuses start"
+      ]
+    },
+    {
+      "id": "cap2-approval-only",
+      "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
+      "control": "CSR-WO-2001b M5b (CAP-2, stricter than the standard): an untrusted-input state_change tool is discharged only by approval, never by a containment domain",
+      "touches": [
+        "packages/core/src/capability/ladder.ts"
+      ],
+      "stub": "stubs/cap2-approval-only.patch",
+      "tests": [
+        "packages/core/test/node/cli.test.ts",
+        "packages/core/test/capability/ladder.test.ts"
+      ],
+      "mustFail": [
+        "M5b: a non-elevated untrusted-input state_change tool with a containment domain refuses start, naming the tool and the fix",
+        "Rule-of-Two refuses an untrusted state_change tool with no containment"
+      ]
+    },
+    {
+      "id": "approval-delegation-empty-domain",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6, CAP-8: an empty containment set is no domain for the opt-in",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-delegation-empty-domain.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
       ]
     }
   ]

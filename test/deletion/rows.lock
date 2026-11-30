@@ -64,7 +64,6 @@ jwks-no-credentials
 refusal-audit-lines
 obligation-enforced-at-construction
 rule-of-two-state-change
-rule-of-two-empty-domain
 rule-of-two-arbitrary-exec
 owned-state-auto-discharge
 owned-state-basis-required
@@ -456,3 +455,5 @@ approval-delegation-applied
 approval-delegate-entry-form
 approval-delegate-entry-twice
 approval-delegation-row
+cap2-approval-only
+approval-delegation-empty-domain
