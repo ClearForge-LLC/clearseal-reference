@@ -152,7 +152,7 @@ void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per
       fixture("plain", { capability_class: "state_change", elevated: true }),
       fixture("uncaged", { capability_class: "state_change", untrusted_input_facing: true, elevated: true }),
       fixture("trusted-contained", { capability_class: "state_change", elevated: true, containment_domain: ["svc:fixture-queue"] }),
-      fixture("not-elevated", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: ["svc:fixture-queue"] }),
+      fixture("empty-domain", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: [] }),
       fixture("owned", { capability_class: "owned_state", untrusted_input_facing: true, elevated: true, recoverability_basis: "restored from the nightly snapshot", containment_domain: ["svc:fixture-queue"] }),
     ];
     const build = (entries: { name: string; hash: string }[]): ReturnType<typeof pinForTest> => pinForTest(set, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", delegateContained: entries });
@@ -173,7 +173,11 @@ void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per
     refused([{ name: "trusted-contained", hash: hash("trusted-contained") }], /not untrusted_input_facing/);
     refused([{ name: "uncaged", hash: hash("uncaged") }], /"uncaged": it pins no containment domain/);
     refused([{ name: "owned", hash: hash("owned") }], /"owned": it is owned_state, not state_change/);
-    refused([{ name: "not-elevated", hash: hash("not-elevated") }], /"not-elevated": it is not elevated/);
+    refused([{ name: "empty-domain", hash: hash("empty-domain") }], /"empty-domain": it pins no containment domain/);
+    // CSR-WO-2001b M5b: a non-elevated untrusted state_change tool no longer registers at all, so its entry is
+    // refused by the opt-in check, which runs first.
+    const notElevated = fixture("not-elevated", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: ["svc:fixture-queue"] });
+    assert.throws(() => pinForTest([notElevated], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", delegateContained: [{ name: "not-elevated", hash: pinnedHash([notElevated], "not-elevated") }] }), (err: unknown) => err instanceof DelegationError && /"not-elevated": it is not elevated/.test(err.message));
   });
 
   void it("APPROVAL_DELEGATE_CONTAINED: a malformed entry or a tool named twice refuses start, naming it", () => {

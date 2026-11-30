@@ -360,6 +360,38 @@ void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => 
   });
 });
 
+void describe("CSR-WO-2001b M5b: an untrusted-input state change always needs approval (CAP-2, stricter than the standard)", () => {
+  const writer = (elevated: boolean): PinnableTool => ({ name: "queue-writer", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("queue-writer", { capability_class: "state_change", untrusted_input_facing: true, elevated, containment_domain: ["svc:fixture-queue"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) });
+
+  void it("M5b: a non-elevated untrusted-input state_change tool with a containment domain refuses start, naming the tool and the fix", async () => {
+    const manifest = join(DIR, "m5b-manifest.json");
+    writeFileSync(manifest, serializeManifest(buildManifest([writer(false)])));
+    const { startNode } = await import("../../src/node/start.ts");
+    for (const backend of [{}, { APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" }]) {
+      const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, ...backend }));
+      await assert.rejects(
+        () => startNode({ definitions: [writer(false)], configSchema }, prepared),
+        (err: unknown) => err instanceof Error && err.name === "ObligationError" && /^tool "queue-writer": Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a containment domain alone no longer discharges it \(stricter than the standard\)\. To serve it, mark it elevated: true in its capability tag, re-pin the manifest, and configure an approval backend \(APPROVAL_BACKEND=listener\)$/.test(err.message),
+      );
+      await prepared.close();
+    }
+  });
+
+  void it("M5b: the same tool marked elevated, with an approval backend, registers, and its call needs an approval", async () => {
+    const manifest = join(DIR, "m5b-elevated-manifest.json");
+    writeFileSync(manifest, serializeManifest(buildManifest([writer(true)])));
+    const { startNode } = await import("../../src/node/start.ts");
+    const t = await startNode({ definitions: [writer(true)], configSchema }, PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" })));
+    try {
+      const token = issuer.mint(TestIssuer.claims(Math.floor(Date.now() / 1000)));
+      const reply = await modern(t, "tools/call", { name: "queue-writer", arguments: { target: "q" } }, { headers: { authorization: `Bearer ${token}` } });
+      assert.equal((reply.json as { result?: { _meta?: Record<string, { status?: string }> } }).result?._meta?.["clearseal/approval"]?.status, "pending");
+    } finally {
+      await t.close();
+    }
+  });
+});
+
 void describe("CSR-WO-2001 APR-9: the delegated approvers' verifier is the core's, for the approval audience", () => {
   void it("APPROVAL_AUDIENCE gives a verifier with the node's issuer and that audience, never the node's", () => {
     const settings = captureSettings({ ...base, APPROVAL_AUDIENCE: "https://approve.example.invalid/decide" });

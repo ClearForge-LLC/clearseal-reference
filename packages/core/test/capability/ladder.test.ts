@@ -63,7 +63,8 @@ function expected(c: (typeof COMBINATIONS)[number]): { requires: string[]; forbi
   if (c.capability_class === "owned_state") requires.push("CAP-5 recoverability_basis");
   else forbids.push("CAP-6 recoverability_basis");
   if (c.capability_class === "arbitrary_exec") forbids.push("N7 containment");
-  if (c.untrusted_input_facing && c.capability_class === "state_change") requires.push("CAP-2 containment|approval");
+  // CSR-WO-2001b M5b: CAP-2 is met by approval alone, stricter than the standard.
+  if (c.untrusted_input_facing && c.capability_class === "state_change") requires.push("CAP-2 approval");
   if (c.untrusted_input_facing && c.capability_class === "arbitrary_exec") requires.push("CAP-3 approval");
   if (c.untrusted_input_facing && c.capability_class === "owned_state") discharged.push("CAP-4");
   return { requires, forbids, discharged };
@@ -82,8 +83,9 @@ const best = (c: (typeof COMBINATIONS)[number]): Partial<CapabilityTag> => ({
   recoverability_basis: c.capability_class === "owned_state" ? "append-only + supersession" : null,
   containment_domain: c.capability_class === "arbitrary_exec" ? null : [ROOT],
 });
-/** Refused today whatever controls it carries: elevated (no approval backend), or untrusted exec. */
-const unservable = (c: (typeof COMBINATIONS)[number]): boolean => c.elevated || (c.untrusted_input_facing && c.capability_class === "arbitrary_exec");
+/** Refused with no approval backend whatever controls it carries: elevated, or untrusted exec, or (CSR-WO-2001b
+ *  M5b) untrusted state_change, which only an approval discharges. */
+const unservable = (c: (typeof COMBINATIONS)[number]): boolean => c.elevated || (c.untrusted_input_facing && (c.capability_class === "arbitrary_exec" || c.capability_class === "state_change"));
 
 void describe("the obligation (CAP-1): pure and total over every rung and flag", () => {
   void it("the full table: every combination gets exactly RULES.md's obligation, frozen, and the same twice", () => {
@@ -133,12 +135,14 @@ void describe("enforced at construction, through the real gate and registry", ()
         assert.equal(outcome(bare), "served", `${label} with no controls`);
       }
     }
-    assert.equal(refusedCount, 18, "the 16 elevated combinations, and the 2 untrusted arbitrary_exec ones that are not elevated");
+    assert.equal(refusedCount, 20, "the 16 elevated combinations, and the 2 untrusted arbitrary_exec and 2 untrusted state_change ones that are not elevated");
   });
 
   void it("Rule-of-Two refuses an untrusted state_change tool with no containment", () => {
-    refused("untrusted state_change, containment null", { capability_class: "state_change", untrusted_input_facing: true }, "CAP-2", /Rule-of-Two: an untrusted-input-facing state_change tool needs containment .* or approval .*; it has neither/);
-    served("untrusted state_change with a domain", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: [ROOT] });
+    const fix = /Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a containment domain alone no longer discharges it \(stricter than the standard\)\. To serve it, mark it elevated: true in its capability tag, re-pin the manifest, and configure an approval backend \(APPROVAL_BACKEND=listener\)/;
+    refused("untrusted state_change, containment null", { capability_class: "state_change", untrusted_input_facing: true }, "CAP-2", fix);
+    // CSR-WO-2001b M5b: a domain no longer discharges it.
+    refused("untrusted state_change with a domain", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: [ROOT] }, "CAP-2", fix);
     served("trusted state_change, no domain", { capability_class: "state_change" });
   });
 
