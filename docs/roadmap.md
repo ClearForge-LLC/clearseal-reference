@@ -269,12 +269,12 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   `prompts/list`, `prompts/get`, their list TTLs and `Mcp-Name` mirroring), pinned and validated
   like tools, so the official conformance suite's remaining scored scenarios pass; SSE progress and
   `completion` stay out until a tool needs them. Ruled under the completeness bar.
-- `CSR-WO-2003` — the capability ceiling and tiered windows, defaulted-safe.
-- `CSR-WO-2004` — message provenance: the envelope the spike ruled, signing by a small isolated
+- `CSR-WO-2003` — (built, merged `441acd9` 2026-11-30 with `-2003a`, after the external red team) the capability ceiling and tiered windows, defaulted-safe.
+- `CSR-WO-2004` — (built, merged `424f527` 2026-11-30 with `-2004a`, after the external red team) message provenance: the envelope the spike ruled, signing by a small isolated
   signer interface, verification through three fail-closed gates.
-- `CSR-WO-2004a` — red-team fix on PR #99 (M3): nonces expire only against the latest accepted
+- `CSR-WO-2004a` — (built, in `424f527`) red-team fix on PR #99 (M3): nonces expire only against the latest accepted
   reading, so a refused message never forgets a live nonce; a full memory refuses. Lands in PR #99.
-- `CSR-WO-2003a` — red-team fixes on PR #101: the window policy pinned by an operator-supplied
+- `CSR-WO-2003a` — (built, in `441acd9`) red-team fixes on PR #101: the window policy pinned by an operator-supplied
   digest, start refused on mismatch (M1); a short proposal lifetime and the proposer's address shown
   to the approver (M2). Lands in PR #101.
 - `CSR-WO-2001b` — red-team fixes on `main`'s approval (M4, M5): only live requests count and the
@@ -282,7 +282,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   operator lists by name and exact hash.
 - `CSR-WO-2012` — (intent; after `-2001b`, `-2003a` and `-2004a`) the red team's lows and infos as one
   batch: L1–L12, I1–I3, the window policy's sanity cap, lazy window rows, the property tests §8 lists
-  for provenance, and the second canonicalizer (N1). Written once the mediums are merged, so it is
+  for provenance, the second canonicalizer (N1), and the fix rounds' leftovers: repeated nonce-memory walks at a bound, the purpose text imitating the proposer field, and narrowing the webhook guard's leak-gate allow entries to dedicated data files. Written once the mediums are merged, so it is
   built against their code.
 - `CSR-WO-2005` — the teaching edition completes: four tools, the construction-refused exec fixture
   in the test suite, every module annotated with its ClearSeal clause, and the guided failure tour
