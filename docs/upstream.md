@@ -4,7 +4,7 @@
 ClearSeal standard's next version, the fleet's own nodes, a public rule source, or a protocol
 project — recorded the day it is found so it survives compaction and reaches P5 intact. **Read
 before P5 (`CSR-WO-5000`, `-5001`)** and whenever a finding says "this is upstream's".
-**Opened:** 2026-09-25 · **Author:** Claude (architect) · **Gate:** Scotty.
+**Opened:** 2026-09-25 · **Author:** Claude (architect) · **Gate:** the repository owner.
 
 Each entry: *what · where it belongs · the evidence here · status*. Entries are never deleted; a
 resolved entry gets its resolution appended.

@@ -1,7 +1,7 @@
 # clearseal-reference — Northstar
 
 **What this is:** why this project exists and what must stay true regardless of stack.
-**Date:** 2026-09-24 · **Author:** Claude (architect) · **Gate:** Scotty (ratifies; nothing lands
+**Date:** 2026-09-24 · **Author:** Claude (architect) · **Gate:** the repository owner (ratifies; nothing lands
 without his direction) · **Builder:** a separate coding-agent session, one work order per branch.
 **Supersedes:** nothing — first northstar for this repo. **Read next:** `architecture.md` (shape),
 `roadmap.md` (order).
