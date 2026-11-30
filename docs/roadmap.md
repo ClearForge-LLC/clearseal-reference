@@ -1,7 +1,7 @@
 # clearseal-reference — Roadmap
 
 **What this is:** the order the build runs in, and how each phase is known to be finished.
-**Date:** 2026-09-24 · **Author:** Claude (architect) · **Gate:** Scotty · **Builder:** a separate
+**Date:** 2026-09-24 · **Author:** Claude (architect) · **Gate:** the repository owner · **Builder:** a separate
 coding-agent session, one work order per branch.
 **Supersedes:** nothing — first roadmap for this repo. **Read first:** `northstar.md` (invariants,
 cited here by number), `architecture.md` (shape and rulings, cited by section).
@@ -65,14 +65,14 @@ at code.**
 
 | Item | Who | Blocks |
 |---|---|---|
-| Merge of every pull request — delegated to the architect on a passing review, held by the gate | Scotty | Every phase |
-| Ratifying the canonical-form specification once proposed | Scotty | P1's exit; every manifest thereafter |
-| Ruling on the approval-transport and envelope spikes | Scotty | P2 (their modules only) |
-| Authorization-server configuration values for any test against the real hosted client — held outside this repository (N8) | Scotty | Spike `CSR-WO-0101`; the local test issuer needs none |
-| A disposable Linux host or container for P3 acceptance (the fleet's production nodes are not proving grounds) | Scotty | P3's exit gate |
-| Operator presence at the Windows proving ground for P4 acceptance | Scotty | P4's exit gate |
-| The client half of `-0101` (**deferred with `-2001a`, 2026-09-28**): expose the harness by a means never written here, run `OPERATOR-PROTOCOL.md` against the hosted client, fill the table, tear it down | Scotty | `-2001`'s ruling on the transport tier |
-| Carrying the canonical-form amendment to the reference node's repository and proposing it for the standard's next version | Scotty ratifies; the architect authors | P5's exit gate |
+| Merge of every pull request — delegated to the architect on a passing review, held by the gate | The gate | Every phase |
+| Ratifying the canonical-form specification once proposed | The gate | P1's exit; every manifest thereafter |
+| Ruling on the approval-transport and envelope spikes | The gate | P2 (their modules only) |
+| Authorization-server configuration values for any test against the real hosted client — held outside this repository (N8) | The gate | Spike `CSR-WO-0101`; the local test issuer needs none |
+| A disposable Linux host or container for P3 acceptance (the fleet's production nodes are not proving grounds) | The gate | P3's exit gate |
+| Operator presence at the Windows proving ground for P4 acceptance | The gate | P4's exit gate |
+| The client half of `-0101` (**deferred with `-2001a`, 2026-09-28**): expose the harness by a means never written here, run `OPERATOR-PROTOCOL.md` against the hosted client, fill the table, tear it down | The gate | `-2001`'s ruling on the transport tier |
+| Carrying the canonical-form amendment to the reference node's repository and proposing it for the standard's next version | The gate ratifies; the architect authors | P5's exit gate |
 
 ---
 

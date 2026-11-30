@@ -1,7 +1,7 @@
 # FEEDBACK: CSR-WO-2011 (arguments that fail the pinned schema: a tool execution error, before the handler)
 
 Branch `wo/CSR-WO-2011`, cut from `main` at `e5ef83b`, which contains `-2010`'s merge `e2bf41a` and this
-work order. Built on Node v24.21.0 on Furnace, 2026-11-28. Every commit's author and committer is
+work order. Built on Node v24.21.0 on the build host, 2026-11-28. Every commit's author and committer is
 `clearforgekey[bot]`'s noreply address. Parked as one unmerged pull request.
 
 ## Read this first
