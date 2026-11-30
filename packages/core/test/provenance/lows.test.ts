@@ -84,3 +84,13 @@ void describe("CSR-WO-2012 L3: exactly one PUBLIC KEY block", () => {
     ] as const) assert.throws(() => load(text), (err: unknown) => err instanceof AllowlistError && /not exactly one SPKI PEM block/.test(err.message), label);
   });
 });
+
+void describe("CSR-WO-2012 L4: the size cap counts bytes, and the wire is a Uint8Array", () => {
+  void it("L4: a Uint16Array or a DataView is refused before decoding; a Buffer is a Uint8Array and is read", async () => {
+    const v = verifier([entry()]);
+    // 9,000 elements, 18,000 bytes: under the cap by length, over it by bytes.
+    assert.throws(() => v.verify(new Uint16Array(9_000) as unknown as Uint8Array, CHANNEL, NOW), TypeError);
+    assert.throws(() => v.verify(new DataView(new ArrayBuffer(1 << 20)) as unknown as Uint8Array, CHANNEL, NOW), TypeError);
+    accepted(v.verify(Buffer.from(await signed()), CHANNEL, NOW));
+  });
+});

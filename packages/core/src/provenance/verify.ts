@@ -187,6 +187,8 @@ export class ProvenanceVerifier<P = Alert> {
   verify(wire: Uint8Array, channel: Channel, now: number): ProvenanceVerdict<P> {
     const ch = checkChannel(channel);
     if (!isTime(now)) throw new RangeError("now must be epoch seconds");
+    // L4 (CSR-WO-2012): bytes only. Another view's length counts elements, not bytes, and would pass the cap.
+    if (!(wire instanceof Uint8Array)) throw new TypeError("wire must be a Uint8Array");
     const who: Record<string, string> = {};
     const refuse = (gate: Gate, check: string): ProvenanceVerdict<P> => {
       this.#audit("provenance-refused", { gate, check, ...who });
@@ -194,7 +196,7 @@ export class ProvenanceVerifier<P = Alert> {
     };
 
     // ---- structure ----
-    if (wire.length > MAX_WIRE_BYTES) return refuse("structure", "too-large");
+    if (wire.byteLength > MAX_WIRE_BYTES) return refuse("structure", "too-large");
     let text: string;
     try {
       text = STRICT_UTF8.decode(wire);
