@@ -80,7 +80,7 @@ void describe("CSR-WO-2012 L9: a live link's GET says less", () => {
       assert.doesNotMatch(read.text, new RegExp(secret), "the GET never carries the arguments");
       const brief = (read.json as { request: Record<string, unknown> }).request;
       assert.equal(brief["arguments"], undefined);
-      assert.match(String(brief["argumentsDigest"]), /^[A-Za-z0-9_-]{43}$/, "the canonical argument digest a grant binds to");
+      assert.match(String(brief["argumentsDigest"]), /^hmac-sha256:/, "the keyed digest the audit carries, never an unkeyed one a link holder could brute-force");
       assert.ok(Number(brief["argumentsBytes"]) > secret.length);
       const wrong = await r.listener("POST", `/approval/link/${token}`, { body: { code: "WRONG000", decision: "show" } });
       assert.equal(wrong.status, 403);

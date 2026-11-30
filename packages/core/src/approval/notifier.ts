@@ -108,6 +108,13 @@ export class WebhookNotifier implements Notifier {
           };
     const send = this.#url.protocol === "https:" ? httpsRequest : httpRequest;
     return new Promise((resolve, reject) => {
+      // The whole delivery is bounded, not only an idle socket: a slow endpoint cannot hold it open.
+      const deadline = setTimeout(() => req.destroy(new NotifyError("timeout")), this.#timeoutMs);
+      const settle = (err?: NotifyError): void => {
+        clearTimeout(deadline);
+        if (err === undefined) resolve();
+        else reject(err);
+      };
       const req = send(
         {
           hostname: host,
@@ -121,15 +128,15 @@ export class WebhookNotifier implements Notifier {
           ...(pinned === undefined ? {} : { lookup: pinned }),
         },
         (res) => {
-          res.resume();
+          res.destroy();
           const status = res.statusCode ?? 0;
-          if (status >= 300 && status < 400) reject(new NotifyError("redirect"));
-          else if (status < 200 || status >= 300) reject(new NotifyError(`status-${String(status)}`));
-          else resolve();
+          if (status >= 300 && status < 400) settle(new NotifyError("redirect"));
+          else if (status < 200 || status >= 300) settle(new NotifyError(`status-${String(status)}`));
+          else settle();
         },
       );
       req.on("timeout", () => req.destroy(new NotifyError("timeout")));
-      req.on("error", (err) => reject(err instanceof NotifyError ? err : new NotifyError("unreachable")));
+      req.on("error", (err) => settle(err instanceof NotifyError ? err : new NotifyError("unreachable")));
       req.end(body);
     });
   }
