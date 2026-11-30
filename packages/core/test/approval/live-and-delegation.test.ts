@@ -202,6 +202,21 @@ void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per
     assert.deepEqual(approvalFromEnv({}).delegateContained, []);
   });
 
+  void it("a trusted elevated arbitrary_exec tool is decided by a human only: a delegate is refused human-required, the confirm-URL decides", () => {
+    const trustedExec: PinnableTool = { name: "run", description: "The run fixture.", inputSchema: { type: "object" }, capability: tag("run", { capability_class: "arbitrary_exec", elevated: true }), handler: () => Promise.resolve({ content: [] }) };
+    assert.equal(humanOnly(trustedExec.capability), true);
+    const registry = pinForTest([trustedExec], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", execToolsForbidden: false });
+    const human = registry.get("run")?.approval?.humanOnly;
+    assert.equal(human, true, "the registry marks it human-only");
+    const { b, rows } = book();
+    const c: Call = { ...call("agent-1", "x"), tool: "run", humanOnly: human === true };
+    const first = opened(b.open(c));
+    assert.deepEqual(b.decideDelegated(first.id, "delegate-1", "approve"), { kind: "refused", reason: "human-required" });
+    assert.equal(rows.filter((r) => r.event === "approval-decision-refused" && r.fields["kind"] === "human-required").length, 1);
+    assert.deepEqual(b.decideByLink(first.link, first.code, "approve", "operator"), { kind: "decided" });
+    assert.equal(b.redeem(first.id, c).kind, "granted");
+  });
+
   void it("CAP-3 and arbitrary_exec are never delegable: no opt-in names one", () => {
     const exec: PinnableTool = { name: "run", description: "The run fixture.", inputSchema: { type: "object" }, capability: tag("run", { capability_class: "arbitrary_exec", untrusted_input_facing: true, elevated: true }), handler: () => Promise.resolve({ content: [] }) };
     assert.throws(() => pinForTest([exec], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", execToolsForbidden: false, delegateContained: [{ name: "run", hash: pinnedHash([exec], "run") }] }), (err: unknown) => err instanceof DelegationError && /arbitrary_exec, which containment never discharges \(N7\)/.test(err.message));
