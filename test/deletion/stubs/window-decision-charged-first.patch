@@ -1,8 +1,8 @@
 --- a/packages/core/src/ceiling/routes.ts
 +++ b/packages/core/src/ceiling/routes.ts
-@@ -182,7 +182,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
-   // it is tried, and refused 429 with that budget empty, so a wrong code is never weighed for free. Reads
-   // spend the read budget only, so they can never hold a window open (WIN-23).
+@@ -187,7 +187,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+     return true;
+   }
    const decision = c.approvers.take(`${own}:decide`);
 -  if (!decision.ok) {
 +  if (!decision.ok && decision.retryAfterS < 0) {

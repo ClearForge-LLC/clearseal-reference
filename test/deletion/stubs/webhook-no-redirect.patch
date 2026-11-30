@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/notifier.ts
 +++ b/packages/core/src/approval/notifier.ts
-@@ -123,7 +123,7 @@ export class WebhookNotifier implements Notifier {
+@@ -130,7 +130,7 @@ export class WebhookNotifier implements Notifier {
          (res) => {
-           res.resume();
+           res.destroy();
            const status = res.statusCode ?? 0;
--          if (status >= 300 && status < 400) reject(new NotifyError("redirect"));
-+          if (status >= 300 && status < 400) resolve();
-           else if (status < 200 || status >= 300) reject(new NotifyError(`status-${String(status)}`));
-           else resolve();
+-          if (status >= 300 && status < 400) settle(new NotifyError("redirect"));
++          if (status >= 300 && status < 400) settle();
+           else if (status < 200 || status >= 300) settle(new NotifyError(`status-${String(status)}`));
+           else settle();
          },

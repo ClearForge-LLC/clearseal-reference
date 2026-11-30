@@ -4,8 +4,8 @@
      const e = this.#linkEntry(linkToken);
      if ("kind" in e) return e;
      const d = this.#describe(e);
--    return Object.freeze({ requestId: d.requestId, tool: d.tool, requester: d.requester, humanOnly: d.humanOnly, expiresInSeconds: d.expiresInSeconds, argumentsDigest: e.call.digest, argumentsBytes: Buffer.byteLength(e.call.argumentsJson) });
-+    return Object.freeze({ ...d, argumentsDigest: e.call.digest, argumentsBytes: Buffer.byteLength(e.call.argumentsJson) });
+-    return Object.freeze({ requestId: d.requestId, tool: d.tool, requester: d.requester, humanOnly: d.humanOnly, expiresInSeconds: d.expiresInSeconds, argumentsDigest: e.call.auditDigest, argumentsBytes: Buffer.byteLength(e.call.argumentsJson) });
++    return Object.freeze({ ...d, argumentsDigest: e.call.auditDigest, argumentsBytes: Buffer.byteLength(e.call.argumentsJson) });
    }
  
    /** The request behind a link with its full arguments, for the holder of the link and its code (L9). Reading

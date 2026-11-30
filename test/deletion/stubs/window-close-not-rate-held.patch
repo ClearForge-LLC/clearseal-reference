@@ -1,13 +1,11 @@
 --- a/packages/core/src/ceiling/routes.ts
 +++ b/packages/core/src/ceiling/routes.ts
-@@ -181,6 +181,10 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
-   // L11 (CSR-WO-2012): every decision, a close included, is charged to the link's own decision budget before
+@@ -182,7 +182,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
    // it is tried, and refused 429 with that budget empty, so a wrong code is never weighed for free. Reads
    // spend the read budget only, so they can never hold a window open (WIN-23).
+   // As before L11, an approval or a decline still needs the read budget too; only a close is never held by it.
+-  if (!t.ok && body.decision !== "close") {
 +  if (!t.ok) {
-+    c.limited(t.retryAfterS);
-+    return true;
-+  }
-   const decision = c.approvers.take(`${own}:decide`);
-   if (!decision.ok) {
-     c.limited(decision.retryAfterS);
+     c.limited(t.retryAfterS);
+     return true;
+   }
