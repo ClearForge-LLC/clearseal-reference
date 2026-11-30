@@ -99,7 +99,7 @@ RED  provenance-accept-forgets-expired | Message provenance, three gates | stub 
 - **The capacity rows** restore the old prune against `t` in `full` or `senderFull`, which is the
   red-team regression (§1.5). Each turns its bound's replay test red.
 - **The accept row** makes `advance` forget nothing, which turns the bounds test red.
-- **The run:** a green baseline of 86 tests, then all 47 provenance rows (44 existing and 3 new), 89.0 s:
+- **The run:** a green baseline of 103 tests, then all 47 provenance rows (44 existing and 3 new), at `99e978c`, 89.0 s:
   "every stub made its named tests fail by assertion".
 - **Unchanged:** all 44 existing provenance stubs apply as they are. `--self-test` passes, the coverage
   detector passes, and the ids are in `rows.lock`. No new exemptions.
@@ -148,9 +148,8 @@ is the new stub's context); the `#soonest` fast path; and merging the per-sender
 
 ## Gates
 
-- **`npm run check`, green on the build host at `20f37f1`:** 21 + 1,027 + 69 + 8 + 4 tests, with
-  typecheck, lint and build. The later commits change comments only. At the head, the provenance file is
-  79 of 79, the touched file is lint-clean, and every provenance stub applies.
+- **`npm run check`, green on the build host at `99e978c`** (the code head; only this file changes after
+  it): 21 + 1,053 + 69 + 8 + 4 tests, with typecheck, lint and build.
 - **`control-deletion --self-test`:** passed.
 - **Leak gate:** `--self-test`, `--tree` and `--history` exit 0 before each push.
 - **Identifiers:** a grep of this round's diff and commit messages for deployment identifiers and
