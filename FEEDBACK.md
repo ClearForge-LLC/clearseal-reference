@@ -228,7 +228,13 @@ narrowing as `-2012` leftovers. The first two are done here; the third is decisi
   item 21's one line.
 - **Beyond the WO's surfaces, by the owner's ruling:** `scripts/leak-gate.mjs` (the history-until
   entry), and `scripts/control-deletion.mjs`, one line naming the leak gate as a control rows may touch.
-- **CI** for the pushed head is on the PR's checks.
+- **CI round after `1fe1ee2`.** Linux was green; three faults surfaced, each fixed at its root, none by a skip or a rerun:
+  - **Windows, the self-test's hooks path.** The gate's self-test crashed at its first git call: `core.hooksPath=/dev/null` is no path on Windows. It now uses an empty hooks directory inside its own temporary root (`34270ab`). A failed git call's crash message now carries git's first stderr line, which named the next fault at once.
+  - **Windows, `os.devNull` (on `main` before this PR).** Git for Windows cannot open `\\.\nul`, the value of `GIT_CONFIG_GLOBAL` and `GIT_GRAFT_FILE` (`fatal: unable to access \\.\nul: Invalid argument`). The gate's git now reads one empty file of its own for both, on every platform, made on first use and removed at exit. `GIT_CONFIG_NOSYSTEM` and `GIT_NO_REPLACE_OBJECTS` are unchanged (`e4c60e1`).
+    - The global-config pin is a backup layer behind the explicit `git show` flags (`--text`, `--no-textconv`, `--no-ext-diff`, `--no-color`, `--unified=0`). With the pin removed, seven hostile global settings still left a planted address found. So it has no self-test case, which could only pass for the wrong reason.
+    - Finding: label the pin `belt-and-suspenders:`, or let it go. The owner rules.
+  - **The deletion runner's output on a pipe.** `process.exit` dropped output a slow reader had not taken, so `--list` (now 117 KB) lost its last rows on CI. The runner now waits for stdout and stderr to flush before it exits; the signal path still exits 130. A new test in `scripts/control-deletion.test.mjs` leaves the pipe unread for two seconds. Before the fix 26,533 bytes arrived and the last row was missing; after it, the whole list, three runs in three (`70b5d78`).
+- **CI** for the pushed head is on the PR's checks; the Windows job is the one to read.
 
 ## `-2001b`'s FEEDBACK, promoted or needs-none
 
