@@ -476,3 +476,5 @@ approval-listener-one-authorization
 approval-approver-default-row
 window-wall-clock-ceiling
 approval-public-url-https
+approval-link-get-brief
+approval-link-show-needs-code

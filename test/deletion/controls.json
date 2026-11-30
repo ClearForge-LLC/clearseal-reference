@@ -7514,6 +7514,36 @@
       "mustFail": [
         "L9: an http APPROVAL_PUBLIC_URL is refused unless its host is loopback; https is accepted anywhere"
       ]
+    },
+    {
+      "id": "approval-link-get-brief",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L9: a live link's GET never carries the arguments, only their digest and size",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-link-get-brief.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L9: GET on a live link shows the arguments' digest and size, never the arguments; the code shows them and decides nothing"
+      ]
+    },
+    {
+      "id": "approval-link-show-needs-code",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L9: the whole call comes back only with the link's code",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-link-show-needs-code.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L9: GET on a live link shows the arguments' digest and size, never the arguments; the code shows them and decides nothing"
+      ]
     }
   ]
 }
