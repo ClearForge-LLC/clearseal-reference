@@ -1,8 +1,8 @@
 # FEEDBACK: CSR-WO-2003 (the capability ceiling and tiered windows)
 
 Branch `wo/CSR-WO-2003`, cut from `main` at `90484f5`, the docs PR (#100) that ruled calls 2 and 3 and
-made this WO fireable. `main` contains `-2008b`'s merge (`81a7d5d`). Built on Node v24.21.0 on Furnace,
-2026-11-29. Every commit's author and committer is `clearforgekey[bot]`'s noreply address. Parked as one
+made this WO fireable. `main` contains `-2008b`'s merge (`81a7d5d`). Built on Node v24.21.0 on the build host,
+2026-11-29. Every commit's author and committer is the project bot's noreply address. Parked as one
 unmerged pull request for the architect's line-by-line review and the external red team. PR #99
 (`wo/CSR-WO-2004`) was not touched.
 
@@ -48,7 +48,7 @@ unmerged pull request for the architect's line-by-line review and the external r
 | 0: the replacement worker's start-up counted against the deadline | promoted: `-1005c` (`97c66c5`, the ready-worker rule) |
 | 1: the close-in-flight test does not discriminate the deadline | needs-none (ruled no decision) |
 | 2: the heap test could not see the planted retention | promoted: `-2008d` §1.1 (`eab5890`, the slope measure) |
-| 3: the costly-schema canary fails most runs on Furnace ("rule on the margin with `-2003`") | promoted: `-2008d` §1.2 (`eab5890`, 50,000 items). It passed every run of the full suite here. |
+| 3: the costly-schema canary fails most runs on the build host ("rule on the margin with `-2003`") | promoted: `-2008d` §1.2 (`eab5890`, 50,000 items). It passed every run of the full suite here. |
 | 4: `reach.test.ts` failed once under heavy load | needs-none (has not recurred on CI) |
 | 5: `ci.yml`'s stale shard comment | promoted: fixed on `main` (`ci.yml:50`, "316 rows and 22 shards", `-2008d`) |
 | 6: `main` rewritten for the leak gate's email rule | needs-none here: `forge`'s git config now carries the bot's noreply identity |
@@ -212,8 +212,8 @@ Schema: *finding · where · type · recommendation · decision-needed*.
    `manifestPathFrom` sits inside two stubs' context (`startnode-operator-manifest-required`, and
    `entry-edition-is-a-name` beside it), so folding the two would regenerate protected stubs. Left as a
    duplicate. *decision-needed: no (a candidate for the next WO that touches those stubs).*
-7. **WO §8 names `-2004`'s "commit identity and push path".** On Furnace that is `gh-write` with an
-   S25-minted token, one per push, revoked after its last use. The two checkpoint tokens were revoked
+7. **WO §8 names `-2004`'s "commit identity and push path".** On the build host that is the push path with a
+   short-lived per-use token, one per push, revoked after its last use. The two checkpoint tokens were revoked
    (HTTP 204). *decision-needed: no.*
 
 ## Stubs
@@ -333,7 +333,7 @@ Its findings and what was done:
 
 ## Gates
 
-- `npm run check` on Node v24.21.0, on Furnace: green. That covers lint, typecheck, build, the coverage
+- `npm run check` on Node v24.21.0, on the build host: green. That covers lint, typecheck, build, the coverage
   detector (21), core and teaching (1,020 tests in 71 files; the six `test/ceiling` files hold 62), spike 0102 (69), spike 0101 (8), and `test:subset` (5, one new).
 - `control-deletion --self-test`: passed (the no-op, stale and build-breaking red-proofs each fail the job).
 - New rows: **60 of 60 RED by assertion** (the lines above), after a green baseline (re-run after the
@@ -357,12 +357,12 @@ Its findings and what was done:
   §3.8: **every shard is under five minutes** (the slowest is 213 s). The shard count (22) did not need
   raising.
 - **After the architect's first review** (the per-principal cap, `0f6c393`…): `npm run check` green on
-  Furnace again; the 60 new rows RED. CI for that head is on the PR's checks and not copied here, so this
+  the build host again; the 60 new rows RED. CI for that head is on the PR's checks and not copied here, so this
   file does not claim a run it has not seen.
 - Leak gate: `--self-test`, `--tree` and `--history` exited 0, with the exit code checked, before each of
   the four pushes (`5368c92`, `b5464fd`, `ed80a50`, and this record). The first try at the second push was
-  refused (the test file's addresses) and fixed by finding 5 before anything was pushed. One S25-minted
-  token per push window, each revoked after its last use (HTTP 204); the third served the final push, the
+  refused (the test file's addresses) and fixed by finding 5 before anything was pushed. One short-lived
+  per-use token per push window, each revoked after its last use (HTTP 204); the third served the final push, the
   PR and this record.
 - Reduction pass (subsystem), through a fresh subagent; applied as `b323b52`, measured: −7 net (12 added, 19
   removed) · 2 duplicates removed (the principal
