@@ -277,12 +277,12 @@ red-proof, and the teaching edition demonstrates every rung except exec.
 - `CSR-WO-2003a` — (built, in `441acd9`) red-team fixes on PR #101: the window policy pinned by an operator-supplied
   digest, start refused on mismatch (M1); a short proposal lifetime and the proposer's address shown
   to the approver (M2). Lands in PR #101.
-- `CSR-WO-2001b` — red-team fixes on `main`'s approval (M4, M5): only live requests count and the
+- `CSR-WO-2001b` — (built, merged `0840823` 2026-11-30) red-team fixes on `main`'s approval (M4, M5): only live requests count and the
   limit a caller meets is its own; containment lets a delegated approver decide only for a tool the
   operator lists by name and exact hash; and (M5b, stricter than the standard) an untrusted-input state-change tool always needs approval, containment alone no longer registers it.
 - `CSR-WO-2012` — (intent; after `-2001b`, `-2003a` and `-2004a`) the red team's lows and infos as one
   batch: L1–L12, I1–I3, the window policy's sanity cap, lazy window rows, the property tests §8 lists
-  for provenance, the second canonicalizer (N1), and the fix rounds' leftovers: repeated nonce-memory walks at a bound, the purpose text imitating the proposer field, and narrowing the webhook guard's leak-gate allow entries to dedicated data files. Written once the mediums are merged, so it is
+  for provenance, the second canonicalizer (N1), and the fix rounds' leftovers: repeated nonce-memory walks at a bound, the purpose text imitating the proposer field, a next-step sentence for the `capacity` refusal, and narrowing the webhook guard's leak-gate allow entries to dedicated data files. Written once the mediums are merged, so it is
   built against their code.
 - `CSR-WO-2005` — the teaching edition completes: four tools, the construction-refused exec fixture
   in the test suite, every module annotated with its ClearSeal clause, and the guided failure tour
