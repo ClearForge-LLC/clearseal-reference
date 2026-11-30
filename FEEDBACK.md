@@ -91,7 +91,36 @@ No stub from a protected surface changed.
 
 ## Adversarial pass (WO §5)
 
-(Filled in below.)
+A fresh subagent (Opus, for judgement on a security path) attacked `5588c16`, with the loopback-only
+binding rule in its brief. Every server it started bound 127.0.0.1 or 127.0.0.2. It found no Critical
+or High. **Two findings accepted something `main` refused, breaking this WO's own rule. Both are
+fixed** (`cf12c22` and the commits before it), each with a test or a row.
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| L-1 | Low, **a regression** | The webhook's `timeout` on `node:https` bounds only an idle socket; a slow endpoint held a delivery for 8.4 s against a 1 s limit (`main`'s `AbortSignal` bounded the whole request). | **Fixed:** an overall deadline destroys the request; the body is discarded at once. |
+| L-2 | Low | `http://127.0.0.1\@evil.example` passed the new loopback check (the URL parser reads 127.0.0.1; other parsers read the remote host), and a raw newline reached the stderr link. | **Fixed:** the public URL must be printable ASCII with no backslash. |
+| L-3 | Low | A link's GET showed the unkeyed argument digest; a link holder (no code) recovered a 4-digit argument in 10 ms. | **Fixed:** the GET shows the keyed audit digest (APR-15's). |
+| I-1 | Info, **a regression** | An approve succeeded with the link's read budget spent, where `main` refused it. | **Fixed:** approve and decline still need the read budget; only a close is exempt (WIN-23). |
+| L-4 | Low | A long purpose padded with spaces can start a fake line on a wrapped terminal, and look-alike brackets (`》`) are not escaped. The real fields still come first, and the JSON body is unaffected. | Not fixed: recorded for the next round (a purpose length cap, or escaping look-alike brackets). |
+| I-2 | Info | With a listener burst of 5 or less, two wrong codes from a link holder can delay a close until refill. The fifth wrong code burns the link, which closes the window. The default burst (60) is unaffected. | Recorded. |
+| I-3 | Info | The held clock moves only on accept (PV-7), so after a refused message at a later `now`, a step back still finds the key in its window. The window is judged on `now`, not `issued_at`. | Recorded: L1 bounds it by the latest *accepted* reading, by design. |
+| I-4 | Info | A pooled keep-alive socket, or an environment proxy (`NODE_USE_ENV_PROXY`), sidesteps the pin. Both reach only an address that was itself checked, or the proxy resolves the name as `main`'s did; TLS still verifies the name. | Recorded. |
+| I-5 | Info | A 409 tells a prober that a listed principal has a pending proposal or an open window. | Sanctioned by §1.8 (the 409s keep their status). |
+
+**What held:**
+- **The PEM allowlist:** two blocks, PKCS8 under a PUBLIC label, mid-body padding, trailing text, NUL,
+  U+2028, header lines, a blank line inside and a bare CR are all refused. 5 MB inputs finish in 14 ms,
+  so there is no ReDoS.
+- **TLS:** with `NODE_TLS_REJECT_UNAUTHORIZED=0`, an untrusted certificate is refused, by IP and by name.
+- **The proposal route:** the same body and headers for every reason, and no timing separation over
+  400 rounds.
+- **L6:** a window id and an unknown id answer alike.
+- **`show`:** a wrong code behaves exactly as a decision's (the sixth try is `link-burned`), and a
+  delegated `show` is a 400.
+- **Budgets:** reads never block a close.
+- **The wall-clock ceiling:** it only ever closes a window.
+- **The public URL:** look-alike and IPv6 forms are refused.
 
 ## Reduction pass (diff)
 
@@ -112,7 +141,20 @@ narrowing as `-2012` leftovers. The first two are done here; the third is decisi
 
 ## Gates
 
-(Filled in below.)
+- **`npm run check` on the build host, at `cf12c22`** (the code head; only this file changes after it):
+  green, 21 + 1,166 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- **Deletion rows:**
+  - At `5588c16`, before the adversarial fixes: 254 of 256 affected rows RED (every provenance, ceiling
+    and approval row, and every row on a changed file).
+  - The two MISSes and the 12 rows the fixes touched were run again at `cf12c22`: all 12 RED by
+    assertion.
+  - `--self-test` and the coverage detector pass.
+- **Leak gate:** `--self-test`, `--tree` and `--history` exit 0 before the push.
+- **Identifiers:** a grep of the diff, the commit messages and the PR body for deployment identifiers
+  and personal data finds nothing. Test data is loopback only.
+- **Protected surfaces:** `pinning/`, `auth/` and `capability/` diff to empty; `transport/` changes by
+  item 21's one line.
+- **CI** for this head is on the PR's checks.
 
 ## `-2001b`'s FEEDBACK, promoted or needs-none
 
