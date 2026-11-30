@@ -7346,6 +7346,21 @@
       "mustFail": [
         "I1: a verifier without an audit function, or with a malformed schema or allowlist, throws when constructed"
       ]
+    },
+    {
+      "id": "window-policy-year-cap",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 §1.14: a policy's max_seconds or idle_seconds over a year refuses start",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-year-cap.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "§1.14: max_seconds or idle_seconds over a year refuses start; exactly a year is accepted"
+      ]
     }
   ]
 }
