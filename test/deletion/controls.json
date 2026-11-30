@@ -7559,6 +7559,51 @@
       "mustFail": [
         "L11: with the link's decision budget empty a wrong code, on a close too, is refused 429 before it is weighed"
       ]
+    },
+    {
+      "id": "approval-webhook-tls-explicit",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L9: the webhook verifies TLS on the request itself, whatever NODE_TLS_REJECT_UNAUTHORIZED says",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/approval-webhook-tls-explicit.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L9: with NODE_TLS_REJECT_UNAUTHORIZED=0 in the environment, a webhook on an untrusted certificate is still refused"
+      ]
+    },
+    {
+      "id": "approval-webhook-pinned-address",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L12: a delivery given the checked address connects to it, never to a second resolution of the name",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/approval-webhook-pinned-address.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L12: pinned to the checked address, a delivery connects there, not to wherever the name resolves, and keeps the name in Host"
+      ]
+    },
+    {
+      "id": "approval-guard-passes-checked-address",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L12: the guard hands the delivery the address it checked",
+      "touches": [
+        "packages/core/src/approval/webhook-guard.ts"
+      ],
+      "stub": "stubs/approval-guard-passes-checked-address.patch",
+      "tests": [
+        "packages/core/test/ceiling/hardening.test.ts"
+      ],
+      "mustFail": [
+        "APR-30: a webhook whose name resolves to a refused address is not sent to; one that resolves to public addresses is"
+      ]
     }
   ]
 }

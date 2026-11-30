@@ -479,3 +479,6 @@ approval-public-url-https
 approval-link-get-brief
 approval-link-show-needs-code
 window-decision-charged-first
+approval-webhook-tls-explicit
+approval-webhook-pinned-address
+approval-guard-passes-checked-address

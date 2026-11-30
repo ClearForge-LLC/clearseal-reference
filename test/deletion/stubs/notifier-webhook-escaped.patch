@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/notifier.ts
 +++ b/packages/core/src/approval/notifier.ts
-@@ -68,7 +68,7 @@
-   async notify(n: Notification): Promise<void> {
-     let res: Response;
-     try {
--      res = await fetch(this.#url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(shown(n)), redirect: "manual", signal: AbortSignal.timeout(this.#timeoutMs) });
-+      res = await fetch(this.#url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(n), redirect: "manual", signal: AbortSignal.timeout(this.#timeoutMs) });
-     } catch (err) {
-       throw new NotifyError(err instanceof Error && err.name === "TimeoutError" ? "timeout" : "unreachable");
-     }
+@@ -96,7 +96,7 @@ export class WebhookNotifier implements Notifier {
+    * time between the check and the connection (CSR-WO-2012 L12).
+    */
+   deliver(n: Notification, address?: string): Promise<void> {
+-    const body = JSON.stringify(shown(n));
++    const body = JSON.stringify(n);
+     const host = this.#url.hostname.replace(/^\[|\]$/g, "");
+     const pinned: LookupFunction | undefined =
+       address === undefined

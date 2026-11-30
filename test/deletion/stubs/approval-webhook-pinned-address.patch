@@ -1,0 +1,10 @@
+--- a/packages/core/src/approval/notifier.ts
++++ b/packages/core/src/approval/notifier.ts
+@@ -118,7 +118,6 @@ export class WebhookNotifier implements Notifier {
+           timeout: this.#timeoutMs,
+           rejectUnauthorized: true,
+           ...(isIP(host) === 0 ? { servername: host } : {}),
+-          ...(pinned === undefined ? {} : { lookup: pinned }),
+         },
+         (res) => {
+           res.resume();
