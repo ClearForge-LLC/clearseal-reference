@@ -453,7 +453,8 @@ void describe("CSR-WO-2001 red team gaps: the table at its default cap (APR-12)"
       assert.equal(o.kind, "pending");
     }
     assert.equal(b.size, DEFAULT_APPROVAL.maxPending);
-    assert.deepEqual(b.open({ ...bookCall("newcomer"), digest: "new" }), { kind: "refused", reason: "too-many" });
+    // CSR-WO-2001b: reached by 334 principals each at its full allowance, refused as capacity, not too-many.
+    assert.deepEqual(b.open({ ...bookCall("newcomer"), digest: "new" }), { kind: "refused", reason: "capacity" });
     assert.equal(b.size, DEFAULT_APPROVAL.maxPending, "the table never exceeds its cap");
     assert.equal(events.filter((e) => e === "approval-requested").length, DEFAULT_APPROVAL.maxPending);
   });

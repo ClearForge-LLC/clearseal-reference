@@ -16,6 +16,7 @@ import { captureSettings, SettingsError } from "../../src/node/settings.ts";
 import { manifestPathFault, PreparedNode } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
+import { pinnedHash } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern } from "../transport/helpers.ts";
 
@@ -336,6 +337,26 @@ void describe("CSR-WO-2001 §1.6, §1.7: the approval backend comes from the sna
     } finally {
       await t.close();
     }
+  });
+});
+
+void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => {
+  const contained: PinnableTool = { name: "contained", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) };
+
+  void it("one approval-delegation-contained row per listed tool, naming its hash and domain; a stale hash refuses start", async () => {
+    const manifest = join(DIR, "delegation-manifest.json");
+    writeFileSync(manifest, serializeManifest(buildManifest([contained])));
+    const hash = pinnedHash([contained], "contained");
+    const env = { ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
+    const { startNode } = await import("../../src/node/start.ts");
+    const rows: string[] = [];
+    const t = await startNode({ definitions: [contained], configSchema }, PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${hash}` }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
+    await t.close();
+    assert.deepEqual(rows.filter((r) => r.startsWith("approval-delegation-contained ")), [`approval-delegation-contained ${JSON.stringify({ tool: "contained", hash, domain: "svc:fixture-queue" })}`]);
+    const stale = PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${"0".repeat(64)}` }));
+    await assert.rejects(() => startNode({ definitions: [contained], configSchema }, stale), (err: unknown) => err instanceof Error && err.name === "DelegationError" && /"contained": its pinned tool_hash is/.test(err.message));
+    await stale.close();
+    pastes.push(`DELEGATION start: listed → one approval-delegation-contained row; stale hash → refused`);
   });
 });
 
