@@ -91,25 +91,32 @@ class NonceMemory {
       else this.#perSender.set(held.sender, n);
     }
   }
-  /** True when this sender holds its bound of nonces still live at `t`. The capacity checks delete
-   *  nothing: a refused message, at any `now`, leaves the memory as it was (PV-7). */
-  senderFull(sender: string, t: number): boolean {
-    if ((this.#perSender.get(sender) ?? 0) < this.#maxPerSender) return false;
-    return this.#liveAt(t, sender) >= this.#maxPerSender;
+  /** Which bound a new nonce from `sender` would pass at `t`, counting only the nonces still live at `t`:
+   *  the sender's own bound first, then the memory's. One walk at most, however many bounds are reached
+   *  (CSR-WO-2012, `-2004a` finding 1), and nothing is deleted: a refused message, at any `now`, leaves the
+   *  memory as it was (PV-7). */
+  full(sender: string, t: number): "sender" | "all" | undefined {
+    const senderAt = (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
+    const allAt = this.#seen.size >= this.#max;
+    if (!senderAt && !allAt) return undefined;
+    const live = this.#liveAt(t, sender);
+    if (senderAt && live.mine >= this.#maxPerSender) return "sender";
+    if (allAt && live.all >= this.#max) return "all";
+    return undefined;
   }
-  /** True when the memory holds its bound of nonces still live at `t`. */
-  full(t: number): boolean {
-    if (this.#seen.size < this.#max) return false;
-    return this.#liveAt(t) >= this.#max;
-  }
-  /** Nonces (one sender's, when named) whose message can still be fresh at `t`; a walk only when one held
+  /** The nonces, the sender's and all, whose message can still be fresh at `t`; a walk only when one held
    *  can have expired by `t`. Accepting at `t` moves the held clock to `t`, so these are exactly the nonces
    *  held after that accept forgets the rest. */
-  #liveAt(t: number, sender?: string): number {
-    if (this.#soonest >= t) return sender === undefined ? this.#seen.size : (this.#perSender.get(sender) ?? 0);
-    let n = 0;
-    for (const held of this.#seen.values()) if (held.until >= t && (sender === undefined || held.sender === sender)) n++;
-    return n;
+  #liveAt(t: number, sender: string): { mine: number; all: number } {
+    if (this.#soonest >= t) return { mine: this.#perSender.get(sender) ?? 0, all: this.#seen.size };
+    let mine = 0;
+    let all = 0;
+    for (const held of this.#seen.values()) {
+      if (held.until < t) continue;
+      all++;
+      if (held.sender === sender) mine++;
+    }
+    return { mine, all };
   }
   remember(key: string, sender: string, until: number): void {
     // A key held already (the sender reusing a nonce whose window has passed, not yet pruned) is
@@ -259,8 +266,9 @@ export class ProvenanceVerifier<P = Alert> {
     if (issued_at > now + FUTURE_SKEW_S) return refuse("signature", "future");
     const held = `${sender_id}\n${nonce}`;
     if (this.#nonces.seen(held, t)) return refuse("signature", "replay");
-    if (this.#nonces.senderFull(sender_id, t)) return refuse("signature", "nonce-sender-full");
-    if (this.#nonces.full(t)) return refuse("signature", "nonce-cache-full");
+    const full = this.#nonces.full(sender_id, t);
+    if (full === "sender") return refuse("signature", "nonce-sender-full");
+    if (full === "all") return refuse("signature", "nonce-cache-full");
 
     // ---- gate 2: author ----
     if (!ch.authors.includes(sender_id)) return refuse("author", "not-listed");
