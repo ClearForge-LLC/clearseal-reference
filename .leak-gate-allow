@@ -2,6 +2,11 @@ packages/core/test/vectors/*.json long-hex digests of committed public test inpu
 docs/canonical-form.md long-hex digests of committed public test inputs, not secrets
 packages/core/test/fixtures/*.json long-hex digests of committed public test inputs, not secrets
 pins/*.json long-hex tool and manifest digests of the committed approved manifests, not secrets
+# CSR-WO-2012 §1.16: the next six entries stay on these two files. Moving the literals into dedicated files
+# leaves them in past commits under these paths, so --history needs entries for these paths while --tree,
+# finding the files clean, calls the same entries stale: no path-only entry passes both. The options (a
+# history-bounded allow in this gate, globs naming both files, or these entries as they are) wait for the
+# architect's ruling (FEEDBACK.md, item 16).
 packages/core/src/approval/webhook-guard.ts private-ip the webhook guard's refused ranges (RFC 1918, link-local), standard ranges named by number, not a deployment's addresses
 packages/core/src/approval/webhook-guard.ts ipv4 the webhook guard's refused ranges (shared, reserved, multicast), standard ranges named by number, not a deployment's addresses
 packages/core/src/approval/webhook-guard.ts private-ipv6 the webhook guard's refused ranges (unique-local, link-local), standard ranges named by number, not a deployment's addresses

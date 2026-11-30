@@ -58,7 +58,7 @@ entries.
     narrowed.
   - (c) Leave the six entries as they are (accepted as built on 2026-11-30).
 
-The branch is at (c).
+The branch is at (c), and the reason is written above the six entries in `.leak-gate-allow` too, so it is documented where the entries live.
 
 ## Existing tests that changed, and the rule that moved
 
