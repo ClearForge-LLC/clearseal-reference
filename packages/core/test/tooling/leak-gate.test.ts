@@ -25,15 +25,20 @@ void describe("CSR-WO-2012 §1.16 the leak gate's history-until allow entry", ()
   });
 
   void it("history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed", () => {
-    for (const label of ["an abbreviated id", "a tag", "a branch", "an id this history lacks", "a commit outside HEAD's history", "an empty bound"]) fired(`a history-until bound that is ${label} fails the gate closed`);
+    for (const label of ["an abbreviated id", "a tag", "a branch", "an annotated tag object", "an id this history lacks", "a commit outside HEAD's history", "an empty bound"]) fired(`a history-until bound that is ${label} fails the gate closed`);
   });
 
-  void it("history-until (3): an entry with a glob fails the gate closed", () => {
-    fired("a history-until bound that is a glob fails the gate closed");
+  void it("history-until (3): an entry with a glob, a message or an identity in place of its path fails the gate closed", () => {
+    for (const label of ["a glob", "a message, not a path", "an identity, not a path"]) fired(`a history-until bound that is ${label} fails the gate closed`);
   });
 
   void it("history-until: a commit id in the allow file is a finding anywhere but a history-until bound", () => {
     fired("long-hex on a commit id in the allow file anywhere but a history-until bound");
+    for (const label of ["a fake bound in a comment", "a bound past a long justification"]) fired(`long-hex on ${label} in the allow file, in both modes`);
+  });
+
+  void it("history-until: a 40-hex bound passes long-hex only when it is a commit of HEAD's history", () => {
+    for (const label of ["a fake bound in a well-formed entry", "a tag object's id as a bound"]) fired(`long-hex on ${label} in the allow file, in both modes`);
   });
 
   void it("the leak gate's self-test passes whole", () => {

@@ -31,7 +31,7 @@ on this head.
 | 13 | I3: suspend | `ceiling/windows.ts`, WIN-21, WIN-24, PORTING | no wall-clock bound (✖) | the suspend note, and a wall-clock ceiling at opened + seconds + idle_seconds, checked on honour | `window-wall-clock-ceiling` |
 | 14 | The policy's sanity cap | `ceiling/policy.ts` | over a year accepted (✖) | over 31,536,000 s refuses start | `window-policy-year-cap` |
 | 15 | Lazy close rows | PORTING | not stated | a restart closes every window without a row, and none exists after; no timer, no reset row | docs only |
-| 16 | Narrow the leak-gate allow entries | — | — | **decision-needed, not built** (below) | — |
+| 16 | Narrow the leak-gate allow entries | `scripts/leak-gate.mjs`, `.leak-gate-allow`, two new files | six entries on the guard and its test | owner's option (a): tree-level entries on the two new files only; `history-until` entries for the old paths' past (below) | `leak-gate-history-until-*` (six) |
 | 17 | L8: approver attribution | `node/start.ts`, settings table, PORTING | no warning (✖) | one `approval-approver-default` row at start when the human approver is left at `operator` | `approval-approver-default-row` |
 | 18 | L9: the webhook's TLS | `approval/notifier.ts` | `NODE_TLS_REJECT_UNAUTHORIZED=0` let an untrusted certificate through (✖) | `node:https` with `rejectUnauthorized: true` on the request | `approval-webhook-tls-explicit` |
 | 19 | L9: the public URL; the link's arguments | `approval/settings.ts`, `approval/book.ts`, `approval/listener.ts` | a non-loopback `http:` public URL started (✖); a link's GET carried the arguments (✖) | `http:` only for 127.0.0.0/8, `[::1]` or `localhost`. A link's GET shows only the arguments' canonical digest and byte size; `POST {"code", "decision": "show"}` returns the whole call, deciding nothing, a wrong code counting as for a decision | `approval-public-url-https`, `approval-link-get-brief`, `approval-link-show-needs-code` |
@@ -39,26 +39,65 @@ on this head.
 | 21 | `capacity` next step | `transport/dispatch.ts` (the one line) | no sentence (✖) | "The node is at its approval capacity; try again later." | `approval-capacity-next-step` |
 | 22 | Finished retention across principals | APR-12 | not stated | stated: it refuses no one | docs only |
 
-## Decision needed: item 16, the leak-gate allow entries
+## Item 16: built as option (a), the owner's ruling of 2026-11-30
 
-I built the move, then reverted it, because the gate's own rules make it impossible with path-only
-entries.
-- **The move itself works.** The range table can go to `approval/reserved-ranges.ts` and the test's
-  addresses to `test/ceiling/reserved-addresses.ts`, and both tree and history scans of those files are
-  covered by entries naming them.
-- **The leak gate fails a stale entry in every mode.**
-  - `--history` scans every past commit, and those still hold the literals in `webhook-guard.ts` and
-    `hardening.test.ts`, so entries naming the old paths must stay.
-  - `--tree` then finds the old paths clean, so those same entries go stale and fail.
-  - No set of path-scoped entries passes both modes.
-- **Options for a ruling:**
-  - (a) A commit-bounded allow in the leak gate, such as an entry valid only for history before a named
-    commit. This changes `scripts/leak-gate.mjs` and its self-test.
-  - (b) Entries whose glob names both the old and the new file. History passes, but the tree is not
-    narrowed.
-  - (c) Leave the six entries as they are (accepted as built on 2026-11-30).
+Path-only allow entries could not narrow the six entries: `--history` needs entries for the old paths,
+and `--tree` then calls those same entries stale. The ruling chose option (a), a history-bounded allow
+entry in `scripts/leak-gate.mjs`: `<path> <rule> history-until:<40-hex commit> <reason>`.
+- **The move:** the reserved ranges moved to `approval/reserved-ranges.ts`, and the guard's red-proof
+  addresses to `test/ceiling/reserved-addresses.ts`.
+- **Tree-level entries:** only those two files carry them.
+- **History-level entries:** six `history-until` entries excuse the old paths' past. They are bounded at
+  `78b3bfe`, the last commit before the move.
 
-The branch is at (c), and the reason is written above the six entries in `.leak-gate-allow` too, so it is documented where the entries live.
+**The ruling's six conditions**, each with its proof. The self-test lines are from
+`node scripts/leak-gate.mjs --self-test`. The rows are proven by
+`packages/core/test/tooling/leak-gate.test.ts`, which runs that self-test and names each condition.
+
+- [x] **(1) It never suppresses a hit in the current tree, or in any commit after its bound, including
+  the same literal re-added at the old path after the bound.**
+  - Self-test: "a history-until allow excuses only what its commit and ancestors added: the same literal
+    re-added after the bound is not excused". The planted repository adds the literal at its bound,
+    removes it, then re-adds the same literal at the same path. The re-adding commit's hit is reported.
+  - Self-test: "a history-until allow never excuses a hit in the tree, and --tree never calls it
+    stale".
+  - The match is `a.until.has(f.commit)`, where `until` is `git rev-list <bound>`: the bound and its
+    ancestors only.
+  - Row: `leak-gate-history-until-bounded`, RED.
+- [x] **(2) The bound is a full 40-hex commit SHA in history, never a branch or tag; an unknown or
+  unresolvable bound fails closed.**
+  - The form is exactly `[0-9a-f]{40}`. The history check is `git merge-base --is-ancestor <bound>
+    HEAD`, which also fails for an absent id or a non-commit object.
+  - Each case below is a gate problem, so the gate refuses, and the entry excuses nothing. Self-test,
+    one line each: "a history-until bound that is" an abbreviated id / a tag / a branch / an id this
+    history lacks / a commit outside HEAD's history / an empty bound "fails the gate closed".
+  - Rows: `leak-gate-history-until-full-id` and `leak-gate-history-until-in-history`, RED.
+- [x] **(3) It names its exact old path, never a glob.**
+  - An entry whose path holds `*`, `?`, `[`, `]`, `{` or `}` is a gate problem. Self-test: "a
+    history-until bound that is a glob fails the gate closed".
+  - Row: `leak-gate-history-until-exact-path`, RED.
+- [x] **(4) The tree scan ignores history-bounded entries entirely and never reports them as stale.**
+  - `readAllows` returns before parsing a `history-until` entry unless the mode is `history`, so the
+    tree never holds one to apply or to call stale. Self-test: as in (1).
+  - Row: `leak-gate-history-until-tree-ignored`, RED.
+- [x] **(5) The new tree-level entries cover only the two new files.**
+  - `.leak-gate-allow` names `packages/core/src/approval/reserved-ranges.ts` and
+    `packages/core/test/ceiling/reserved-addresses.ts` (three rules each) at tree level. The old paths
+    appear only in the six `history-until` lines.
+  - The real repository's `--tree` and `--history` both exit 0.
+- [x] **(6) A deletion row for the new bound check that turns the suite red, and an adversarial pass
+  aimed at the gate change.**
+  - Rows, all RED by assertion: the five above, plus `leak-gate-history-until-hex-narrow` for the
+    long-hex exemption below.
+  - To allow them, `scripts/leak-gate.mjs` joins the deletion runner's named test-code controls, and
+    the gate's blanket §8 exemption gives way to the rows.
+  - The adversarial pass is under *Adversarial pass*.
+
+**One change the conditions forced: the long-hex exemption.** A full 40-hex bound is otherwise a
+`long-hex` finding in the allow file, which can never excuse itself. So a 40-hex id is exempt from
+`long-hex` as the third token of an entry (`history-until:`) and nowhere else. Self-test: "long-hex on
+a commit id in the allow file anywhere but a history-until bound", with a comment carrying the same id
+still flagged.
 
 ## Existing tests that changed, and the rule that moved
 
@@ -169,6 +208,5 @@ narrowing as `-2012` leftovers. The first two are done here; the third is decisi
 ## Deliberately not built
 
 - RT-01, RT-02, RT-07, RT-08, RT-10a–c and N1: reserved for the owner's runtime review.
-- Item 16's narrowing, pending a ruling (above).
 - The optional `windows-reset` row of item 15: no timer, and nothing to reset at start.
 - Proposer and confirm-URL authentication (P6). Persistence of windows, nonces or approvals.

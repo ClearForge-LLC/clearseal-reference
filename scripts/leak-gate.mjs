@@ -40,7 +40,7 @@ import path from "node:path";
  * @property {string} name
  * @property {RegExp} pattern  global; every match on a line is reported
  * @property {string} reason
- * @property {((match: string, before: string, context: string) => boolean)=} exempt  true = not a finding;
+ * @property {((match: string, before: string, context: string, line?: string) => boolean)=} exempt  true = not a finding;
  *   `context` is "message" for a commit-message line and "" for everything else
  * @property {string=} exemptReason
  * @property {number=} maskChars  how many leading characters a mask may show (default up to 4)
@@ -196,11 +196,11 @@ const RULES = [
     name: "long-hex",
     pattern: /\b[0-9a-f]{40,}\b/gi,
     reason: "forty or more hex characters is a key, a secret, or a hash that pins something private",
-    exempt: (match, before, context) =>
+    exempt: (match, before, context, line) =>
       match.length === 40 &&
       (/(?:^|[^\w./-])[\w.-]+\/[\w.-]+@$/.test(before) ||
         (/^[0-9a-f]{40}$/.test(match) && PLATFORM_COMMIT_URL.test(before)) ||
-        (context === "allow" && /^[0-9a-f]{40}$/.test(match) && /^\S+\s+\S+\s+history-until:$/.test(before))),
+        (context === "allow" && isHistoryBound(line ?? "", match))),
     exemptReason:
       "an action pin (owner/repo@<40-hex>) is a public reference by construction (architect's ruling); " +
       "so is a full SHA in the path of a platform commit or compare URL, and only there (CSR-WO-0002a); " +
@@ -329,10 +329,40 @@ function mask(match, limit = 4) {
   return `"${match.slice(0, shown)}…" (len ${String(match.length)})`;
 }
 
+/** An allow entry's history-until bound, read off the whole line: `<path> <rule> history-until:<40 hex> <why>`,
+ *  never a comment. */
+const HISTORY_BOUND_LINE = /^\s*[^#\s(]\S*\s+\S+\s+history-until:([0-9a-f]{40})\s+\S/;
+/** The repository the current scan reads, and what it has answered: a bound is a commit of HEAD's history. */
+let boundRepo = process.cwd();
+/** @type {Map<string, boolean>} */
+const boundAnswers = new Map();
+
+/**
+ * True only when `match` is the history-until bound of a line that parses as an allow entry, and names a
+ * commit object of HEAD's history: so a comment, a fake id or a mid-line imitation is still long-hex
+ * (CSR-WO-2012 §1.16, the adversarial pass on the gate).
+ * @param {string} line
+ * @param {string} match
+ */
+function isHistoryBound(line, match) {
+  if (HISTORY_BOUND_LINE.exec(line)?.[1] !== match) return false;
+  const known = boundAnswers.get(match);
+  if (known !== undefined) return known;
+  let ok;
+  try {
+    ok = git(boundRepo, ["cat-file", "-t", match]).trim() === "commit";
+    if (ok) git(boundRepo, ["merge-base", "--is-ancestor", match, "HEAD"]);
+  } catch {
+    ok = false;
+  }
+  boundAnswers.set(match, ok);
+  return ok;
+}
+
 /**
  * Every non-exempt match of every rule on one line.
  * @param {string} line
- * @param {string=} context  "message" for a commit-message line
+ * @param {string=} context  "message" for a commit-message line, "allow" for the allow file
  * @returns {{ rule: Rule, match: string }[]}
  */
 function matchLine(line, context = "") {
@@ -342,7 +372,7 @@ function matchLine(line, context = "") {
     for (const m of line.matchAll(rule.pattern)) {
       // The exemptions look at most 512 characters back: enough for any real prefix, and a
       // crafted long line cannot make the look-back quadratic.
-      if (rule.exempt?.(m[0], line.slice(Math.max(0, m.index - 512), m.index), context)) continue;
+      if (rule.exempt?.(m[0], line.slice(Math.max(0, m.index - 512), m.index), context, line)) continue;
       out.push({ rule, match: m[0] });
     }
   }
@@ -524,8 +554,8 @@ function readAllows(cwd, problems, mode = "tree") {
         // Read in --history only; the tree never sees it, so it can neither excuse nor go stale there.
         if (mode !== "history") return;
         const sha = bound[1] ?? "";
-        if (/[*?[\]{}]/.test(glob)) {
-          problems.push(`${ALLOW_FILE}:${String(i + 1)} a history-until entry names one exact path, never a glob`);
+        if (/[*?[\]{}]/.test(glob) || glob.startsWith("(")) {
+          problems.push(`${ALLOW_FILE}:${String(i + 1)} a history-until entry names one exact file path, never a glob, a message or an identity`);
           return;
         }
         // The form: a full commit id, so a branch, a tag or an abbreviation is never a bound.
@@ -535,8 +565,9 @@ function readAllows(cwd, problems, mode = "tree") {
         }
         let until;
         try {
-          // The history: a commit HEAD's history contains (an absent id, a non-commit object or a commit off
-          // this history all fail here).
+          // A commit object, never an annotated tag's object (which merge-base would peel).
+          if (git(cwd, ["cat-file", "-t", sha]).trim() !== "commit") throw new Error("not a commit object");
+          // The history: a commit HEAD's history contains (an absent id or a commit off this history fail here).
           git(cwd, ["merge-base", "--is-ancestor", sha, "HEAD"]);
           until = new Set(git(cwd, ["rev-list", sha]).split("\n").filter(Boolean));
         } catch {
@@ -594,6 +625,8 @@ function applyAllows(findings, allows, problems, applied) {
  * @returns {ScanResult}
  */
 function scanTree(cwd) {
+  boundRepo = cwd;
+  boundAnswers.clear();
   /** @type {Finding[]} */
   const findings = [];
   /** @type {string[]} */
@@ -684,6 +717,8 @@ function diffGitPath(line) {
  * @returns {ScanResult}
  */
 function scanHistory(cwd) {
+  boundRepo = cwd;
+  boundAnswers.clear();
   /** @type {Finding[]} */
   const findings = [];
   /** @type {string[]} */
@@ -1368,6 +1403,8 @@ function selfTest() {
     commitAll(bounded, "the same literal re-added after the bound, and a new one");
     const reAdded = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
     gitIn(bounded, ["tag", "past", pastCommit]);
+    gitIn(bounded, ["tag", "-a", "-m", "annotated", "past-annotated", pastCommit]);
+    const tagObject = gitIn(bounded, ["rev-parse", "past-annotated"]).trim();
     gitIn(bounded, ["branch", "past-branch", pastCommit]);
     // A real commit of this repository that HEAD's history does not contain.
     const mainBranch = gitIn(bounded, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
@@ -1403,6 +1440,23 @@ function selfTest() {
       "fired  long-hex on a commit id in the allow file anywhere but a history-until bound",
       "a commit id elsewhere in the allow file passed long-hex",
     );
+    // A 40-hex value that is not a commit of this history is long-hex even as a bound, in either mode, and so
+    // is one that only imitates the form: in a comment, or past the look-back of a long line.
+    const fake = "ab".repeat(20);
+    for (const [label, text] of [
+      ["a fake bound in a well-formed entry", `old.txt private-ip history-until:${fake} a value, not a commit`],
+      ["a fake bound in a comment", `# token history-until:${fake}`],
+      ["a bound past a long justification", `old.txt private-ip because ${"j".repeat(600)} x history-until:${fake}`],
+      ["a tag object's id as a bound", `old.txt private-ip history-until:${tagObject} a tag object`],
+    ]) {
+      writeFileSync(path.join(bounded, ALLOW_FILE), `${text ?? ""}\n`);
+      commitAll(bounded, `a 40-hex value: ${label ?? ""}`);
+      check(
+        scanTree(bounded).findings.some((f) => f.rule === "long-hex" && f.path === ALLOW_FILE) && scanHistory(bounded).findings.some((f) => f.rule === "long-hex" && f.path === ALLOW_FILE),
+        `fired  long-hex on ${label ?? ""} in the allow file, in both modes`,
+        `${label ?? ""} passed long-hex`,
+      );
+    }
     for (const [label, line] of [
       ["an abbreviated id", `old.txt private-ip history-until:${pastCommit.slice(0, 12)} short`],
       ["a tag", "old.txt private-ip history-until:past a tag"],
@@ -1410,6 +1464,9 @@ function selfTest() {
       ["an id this history lacks", `old.txt private-ip history-until:${"0".repeat(40)} absent`],
       ["a commit outside HEAD's history", `old.txt private-ip history-until:${offHistory} not an ancestor`],
       ["a glob", `*.txt private-ip history-until:${pastCommit} a glob`],
+      ["an annotated tag object", `old.txt private-ip history-until:${tagObject} a tag object`],
+      ["a message, not a path", `(message) private-ip history-until:${pastCommit} a message`],
+      ["an identity, not a path", `(author) private-ip history-until:${pastCommit} an identity`],
       ["an empty bound", "old.txt private-ip history-until: nothing"],
     ]) {
       allowAs(line ?? "");
