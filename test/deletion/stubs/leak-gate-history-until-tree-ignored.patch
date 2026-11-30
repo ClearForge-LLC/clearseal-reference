@@ -1,10 +1,10 @@
 --- a/scripts/leak-gate.mjs
 +++ b/scripts/leak-gate.mjs
-@@ -522,7 +522,6 @@ function readAllows(cwd, problems, mode = "tree") {
+@@ -552,7 +552,6 @@ function readAllows(cwd, problems, mode = "tree") {
          problems.push(`${ALLOW_FILE}:${String(i + 1)} names an unknown rule`);
        } else if (bound !== null) {
          // Read in --history only; the tree never sees it, so it can neither excuse nor go stale there.
 -        if (mode !== "history") return;
          const sha = bound[1] ?? "";
-         if (/[*?[\]{}]/.test(glob)) {
-           problems.push(`${ALLOW_FILE}:${String(i + 1)} a history-until entry names one exact path, never a glob`);
+         if (/[*?[\]{}]/.test(glob) || glob.startsWith("(")) {
+           problems.push(`${ALLOW_FILE}:${String(i + 1)} a history-until entry names one exact file path, never a glob, a message or an identity`);
