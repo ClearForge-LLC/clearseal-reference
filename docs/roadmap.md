@@ -272,6 +272,18 @@ red-proof, and the teaching edition demonstrates every rung except exec.
 - `CSR-WO-2003` — the capability ceiling and tiered windows, defaulted-safe.
 - `CSR-WO-2004` — message provenance: the envelope the spike ruled, signing by a small isolated
   signer interface, verification through three fail-closed gates.
+- `CSR-WO-2004a` — red-team fix on PR #99 (M3): nonces expire only against the latest accepted
+  reading, so a refused message never forgets a live nonce; a full memory refuses. Lands in PR #99.
+- `CSR-WO-2003a` — red-team fixes on PR #101: the window policy pinned by an operator-supplied
+  digest, start refused on mismatch (M1); a short proposal lifetime and the proposer's address shown
+  to the approver (M2). Lands in PR #101.
+- `CSR-WO-2001b` — red-team fixes on `main`'s approval (M4, M5): only live requests count and the
+  limit a caller meets is its own; containment lets a delegated approver decide only for a tool the
+  operator lists by name and exact hash.
+- `CSR-WO-2012` — (intent; after `-2001b`, `-2003a` and `-2004a`) the red team's lows and infos as one
+  batch: L1–L12, I1–I3, the window policy's sanity cap, lazy window rows, the property tests §8 lists
+  for provenance, and the second canonicalizer (N1). Written once the mediums are merged, so it is
+  built against their code.
 - `CSR-WO-2005` — the teaching edition completes: four tools, the construction-refused exec fixture
   in the test suite, every module annotated with its ClearSeal clause, and the guided failure tour
   (`npm run tour`) that runs each red-proof live and prints what refused and why.
@@ -356,6 +368,19 @@ both, given that the fleet's hosted authorization server strips custom scopes.
 **Exit gate:** a principal calling a tool outside its map is refused; editing the map without
 re-approval is reported as drift at load.
 
+### Release integrity — *unplaced; critical, unenforced*
+**Goal:** a node refuses to start on a distribution whose digest or signature does not match what
+was released: the manifest's `build` block verified with a custody-ruled key, and handler code covered
+by a digest, so that write access to the deployed tree cannot change what a pinned tool does.
+**Why it is here:** the external red team rated its absence critical (RT-01, 2026-11-30); the gate kept
+it unenforced by design for now and put it on the roadmap. It is labelled critical and unenforced in
+`architecture.md` §8 and in `SECURITY.md` until it lands.
+**Placement:** the gate's open call: ahead of P6, or after it. Numbered when placed.
+**Depends on:** P2. **Shape:** intent only; the open question in `architecture.md` §9 (self-attestation
+at start versus the deploy loop alone) is the spike that shapes it.
+**Exit gate:** a manifest whose `build` signature does not verify, and a distribution whose digest
+differs from the manifest's, each refuse start, with deletion rows.
+
 ### P7 · Conformance suite for third parties — *intent*
 **Goal:** black-box checks anyone can point at their own server to see how far it conforms.
 **Depends on:** P2; P3 or P4 as a second server to run it against.
@@ -417,6 +442,9 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2008c`, `-2008d` | The deletion job's coverage gaps and two coarse measurements, from `-2008b`'s sweep | Not planned; inserted under `-2008` as refinements of the control-deletion job |
 | `CSR-WO-2008f` | `-2008d` finding 1: heap size cannot separate an argument-only leak from CI's honest noise | Not planned; recorded as intent under `-2008` |
 | `CSR-WO-2011` | `-2010` D10: schema refusals answered as protocol errors where the text prefers tool execution errors | Not planned; inserted after `-2010` as the interop spike's one defect |
+| `CSR-WO-2004a`, `-2003a` | Red-team fix rounds landing in PRs #99 and #101 before their merge | Not planned; inserted 2026-11-30 from the external red team's mediums, as the gate ruled them |
+| `CSR-WO-2001b` | Red-team fixes to `-2001`'s approval book and policy (M4, M5) | Not planned; `-2001a` is already the deferred in-call tier, so the refinement takes the next letter |
+| `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
 
 ## Amendments
 
@@ -436,6 +464,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-11-28 | `-2010` built; `-2011` added. P2's remaining order: `-2011` → `-2003` (once the gate rules its three calls) → `-2004` → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | `-2010`'s FEEDBACK. `-2011` goes first because it changes a wire behaviour every fork inherits, and `-2003` waits on the gate. |
 | 2026-11-28 | `-2011` built. P2's remaining order: `-2004` → `-2003` (once the gate rules calls 2 and 3) → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | `-2011`'s FEEDBACK. `-2004` moves ahead of `-2003` only because `-2003` still waits on the gate. |
 | 2026-11-29 | `-2003` made fireable: calls 2 and 3 ruled by the gate (architecture §10). P2's remaining order: `-2004` (built, parked for the external red team, PR #99) and `-2003` in parallel → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. P6's trigger is met; P6 follows P2's exit, spike first. | The gate's 2026-11-29 rulings and principle. `-2003` builds while `-2004` waits on its red team, since the two touch disjoint modules. |
+| 2026-11-30 | The external red team's findings ruled by the gate (architecture §10). Added: `-2004a` and `-2003a` (fix rounds in PRs #99 and #101), `-2001b` (approval, on `main`), `-2012` (the lows, one batch, intent), and *Release integrity* as an unplaced, critical, unenforced item. P2's remaining order: `-2004a` → `-2003a` → `-2001b` (each reviewed, then #99 and #101 merge after their round) → `-2012` → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | The gate's 2026-11-30 rulings. `-2004a` first because it is the smallest and its PR has waited longest; `-2001b` is independent of both PRs and could run beside them, but one builder runs one WO at a time. |
 
 ## Provenance
 

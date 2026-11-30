@@ -24,6 +24,15 @@ public issue or pull request for a vulnerability.
   once the fix is available.
 - **No bounty:** this project does not offer one.
 
+## Known unenforced controls
+
+- **Release integrity — critical, unenforced.** Nothing verifies the manifest's `build` signature,
+  the manifest hash is an unkeyed SHA-256, and no hash covers a handler's code. Someone who can write
+  the deployed tree can change what a pinned tool does without the pin gate noticing. This is a known,
+  documented gap, kept unenforced by design for now; it is on the roadmap. See
+  [`docs/architecture.md`](docs/architecture.md) §6 *Release integrity* and the §8 row *Manifest
+  `build` block and release-integrity check*. Reports about it are welcome but are not new findings.
+
 ## Scope
 
 In scope: this reference implementation, meaning the core and its editions as they appear in this

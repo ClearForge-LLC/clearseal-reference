@@ -5,9 +5,9 @@ standard for LLM-access nodes: one core that implements every control the standa
 by a test that shows each control refusing, and three editions built on it — a **teaching** edition
 to read, and quickly deployable **Linux host** and **Windows host** editions to run.
 
-**Status:** genesis complete; build not started. Phase P0 (skeleton, gates, spikes) is next of P0–P7, the last two of which are intent only.
-Nothing here serves a request yet, and no control is built until its row in
-[`docs/architecture.md`](docs/architecture.md) §8 reads *built*.
+**Status:** P0 and P1 are built; P2 (the rest of the core, and the teaching edition) is in progress.
+A control counts as built only when its row in [`docs/architecture.md`](docs/architecture.md) §8 reads
+*built*. **Known critical gap:** release integrity is unenforced (§8, and [`SECURITY.md`](SECURITY.md)).
 
 ## Where to go
 
