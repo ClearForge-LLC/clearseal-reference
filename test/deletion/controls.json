@@ -5804,6 +5804,51 @@
       "mustFail": [
         "PV-2: a lone surrogate is refused at serialization, so the bytes signed are always the string given"
       ]
+    },
+    {
+      "id": "provenance-capacity-global-deletes-nothing",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2004a PV-7: the global capacity check counts nonces live at t and deletes nothing, so a refused message at a future now cannot forget a live nonce that replays after the clock steps back",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-capacity-global-deletes-nothing.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts"
+      ],
+      "mustFail": [
+        "replay after a clock step back, global bound: a refusal at a future now forgets no live nonce, and the first message is refused as a replay"
+      ]
+    },
+    {
+      "id": "provenance-capacity-sender-deletes-nothing",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2004a PV-7: the per-sender capacity check counts nonces live at t and deletes nothing, so a refused message at a future now cannot forget a live nonce that replays after the clock steps back",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-capacity-sender-deletes-nothing.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts"
+      ],
+      "mustFail": [
+        "replay after a clock step back, sender bound: a refusal at a future now forgets no live nonce, and the first message is refused as a replay"
+      ]
+    },
+    {
+      "id": "provenance-accept-forgets-expired",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2004a PV-7: an accept forgets the nonces behind the held clock, so the memory never holds more than its bounds",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-accept-forgets-expired.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts"
+      ],
+      "mustFail": [
+        "an accept forgets what can never pass again: nothing held is behind the held clock, and neither bound is exceeded"
+      ]
     }
   ]
 }

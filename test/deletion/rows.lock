@@ -364,3 +364,6 @@ provenance-allowlist-window-integers
 provenance-channel-floor
 provenance-signer-64-bytes
 provenance-serialization-surrogate
+provenance-capacity-global-deletes-nothing
+provenance-capacity-sender-deletes-nothing
+provenance-accept-forgets-expired
