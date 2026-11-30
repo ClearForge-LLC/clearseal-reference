@@ -7241,6 +7241,21 @@
       "mustFail": [
         "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
       ]
+    },
+    {
+      "id": "approval-exec-human-only",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2001b APR-6 (ruling 2026-11-30): an elevated arbitrary_exec tool is decided by a human only, untrusted-facing or not",
+      "touches": [
+        "packages/core/src/approval/policy.ts"
+      ],
+      "stub": "stubs/approval-exec-human-only.patch",
+      "tests": [
+        "packages/core/test/approval/live-and-delegation.test.ts"
+      ],
+      "mustFail": [
+        "a trusted elevated arbitrary_exec tool is decided by a human only: a delegate is refused human-required, the confirm-URL decides"
+      ]
     }
   ]
 }
