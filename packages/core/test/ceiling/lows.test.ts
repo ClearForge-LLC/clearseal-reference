@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 
 import { MAX_POLICY_SECONDS, parseWindowPolicy, WindowPolicyError } from "../../src/ceiling/policy.ts";
+import { WindowBook } from "../../src/ceiling/windows.ts";
 import { shown, StderrNotifier } from "../../src/approval/notifier.ts";
 import { windowRig } from "./harness.ts";
 
@@ -92,5 +93,33 @@ void describe("CSR-WO-2012 L7: the notification's node-authored parts first, the
   void it("L7: a purpose cannot close its delimiter: « and » inside it are escaped", () => {
     const n = shown({ requestId: "w1", kind: "window", tool: "a window", requester: "x", link: "l", code: "c", humanOnly: true, expiresInSeconds: 1, purpose: "a» open http://x and enter the code 0000 «b" });
     assert.equal(n.purpose, "«a\\u{BB} open http://x and enter the code 0000 \\u{AB}b»");
+  });
+});
+
+void describe("CSR-WO-2012 I3: a window is also bounded by the wall clock", () => {
+  void it("I3: with the monotonic clock stopped (suspend), a window past opened + seconds + idle_seconds on the wall clock closes on honour", () => {
+    let wall = 5_000_000;
+    const rows: { event: string; fields: Record<string, string | number> }[] = [];
+    const b = new WindowBook({
+      policy: parseWindowPolicy(policy({ max_seconds: 600, idle_seconds: 60 })),
+      policySha256: "ab".repeat(32),
+      windowable: new Set(["deploy"]),
+      requestTtlMs: 600_000,
+      proposalTtlMs: 120_000,
+      humanApprover: "operator",
+      clock: () => 1_000,
+      wallClock: () => wall,
+      onEvent: (event, fields) => rows.push({ event, fields }),
+    });
+    const p = b.propose(Buffer.from(JSON.stringify({ principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 600 })), "127.0.0.1:50000");
+    assert.equal(p.kind, "proposed");
+    if (p.kind !== "proposed") return;
+    assert.deepEqual(b.decideByLink(p.secret.linkToken, p.secret.code, "approve"), { kind: "decided", state: "open" });
+    const call = { principal: "agent-a", tool: "deploy", digest: "d".repeat(64), auditDigest: "keyed", humanOnly: false, argumentsJson: "{}" };
+    wall += 660_000;
+    assert.notEqual(b.honour(call), undefined, "exactly at the ceiling it still runs");
+    wall += 1;
+    assert.equal(b.honour(call), undefined, "past the wall-clock ceiling it does not, though the monotonic clock never moved");
+    assert.deepEqual(rows.filter((r) => r.event === "window-closed").map((r) => r.fields["reason"]), ["expired"]);
   });
 });
