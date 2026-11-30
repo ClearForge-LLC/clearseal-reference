@@ -6,7 +6,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { describe, it } from "node:test";
 
 import { AllowlistError, loadAllowlist, type ProvenanceKeyData } from "../../src/provenance/allowlist.ts";
-import { ALERT_SCHEMA, type Alert, type PayloadSchema } from "../../src/provenance/envelope.ts";
+import { ALERT_SCHEMA, type Alert } from "../../src/provenance/envelope.ts";
 import { type MessageInput, signMessage } from "../../src/provenance/signer.ts";
 import { ProvenanceVerifier, type ProvenanceVerdict } from "../../src/provenance/verify.ts";
 import { CHANNEL, entry, FIXTURE_PUBLIC_KEY, fixtureSigner, keySigner, NOW, OTHER_KID, OTHER_SENDER, SENDER } from "./fixture.ts";
