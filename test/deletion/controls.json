@@ -7482,6 +7482,23 @@
       "mustFail": [
         "L8: with APPROVAL_HUMAN_APPROVER left at its default, start writes one approval-approver-default row; a named approver writes none"
       ]
+    },
+    {
+      "id": "window-wall-clock-ceiling",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 I3: a window is bounded on the wall clock at opened + seconds + idle_seconds, so a suspend never stretches it",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-wall-clock-ceiling.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts",
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "I3: with the monotonic clock stopped (suspend), a window past opened + seconds + idle_seconds on the wall clock closes on honour",
+        "WIN-24 (§1.6.3, CSR-WO-2012 I3): a wall-clock jump back or within the ceiling changes no window or grant; one past the window's wall-clock ceiling only closes it"
+      ]
     }
   ]
 }

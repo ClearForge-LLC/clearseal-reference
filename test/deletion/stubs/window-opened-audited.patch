@@ -1,8 +1,8 @@
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -285,7 +285,6 @@ export class WindowBook {
-     e.opener = approver;
+@@ -289,7 +289,6 @@ export class WindowBook {
      e.openedAt = now;
+     e.openedWall = (this.#o.wallClock ?? Date.now)();
      e.lastHonouredAt = now;
 -    this.#event("window-opened", e, { opener: approver, proposer: e.proposer, seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds });
      return { kind: "decided", state: e.state };
