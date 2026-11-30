@@ -25,6 +25,7 @@ import { startTransport } from "../../src/transport/server.ts";
 import { approvalOf, ran } from "../approval/harness.ts";
 import { modernBody, modernHeaders, raw } from "../transport/helpers.ts";
 import { RawPrincipalVerifier, windowTools } from "./harness.ts";
+import { DOCUMENTATION_V6, METADATA_URL, METADATA_V4, PRIVATE_V4, REFUSED_ADDRESSES, UNIQUE_LOCAL_URL } from "./reserved-addresses.ts";
 
 const pastes: string[] = [];
 after(() => {
@@ -50,11 +51,11 @@ const call = (over: Partial<Call> = {}): Call => ({ principal: "agent-a", tool: 
 
 void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => {
   void it("APR-30: link-local, metadata, loopback, private and reserved addresses are refused, in every spelling; a public one is not", () => {
-    const refused = ["10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.100.100.200", "127.0.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00:ec2::254", "ff02::1", "::ffff:169.254.169.254", "::ffff:a9fe:a9fe", "64:ff9b::a9fe:a9fe", "64:ff9b:1::a9fe:a9fe", "2002:a9fe:a9fe::1", "::ffff:0:a9fe:a9fe", "fec0::1", "2001:0:a9fe:a9fe::1", "[::1]", "not-an-address"];
+    const refused = [...REFUSED_ADDRESSES, "not-an-address"];
     for (const a of refused) assert.equal(blockedAddress(a), true, a);
-    assert.equal(blockedAddress("2001:db8::1"), false, "a public IPv6 address");
-    assert.equal(webhookHostBlocked("https://169.254.169.254/hook"), true);
-    assert.equal(webhookHostBlocked("https://[fd00:ec2::254]/hook"), true);
+    assert.equal(blockedAddress(DOCUMENTATION_V6), false, "a public IPv6 address");
+    assert.equal(webhookHostBlocked(METADATA_URL), true);
+    assert.equal(webhookHostBlocked(UNIQUE_LOCAL_URL), true);
     assert.equal(webhookHostBlocked("https://hooks.example.invalid/hook"), false, "a name is checked when it is resolved, at each delivery");
     pastes.push(`WEBHOOK guard refuses: ${refused.join(", ")}`);
   });
@@ -63,18 +64,18 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
     // CSR-WO-2012 L12: the guard hands the delivery the address it checked.
     const inner = { sent: [] as { n: Notification; address: string | undefined }[], notify(n: Notification, address?: string): Promise<void> { this.sent.push({ n, address }); return Promise.resolve(); } };
     const to = (addresses: string[]): GuardedWebhookNotifier => new GuardedWebhookNotifier("https://hooks.example.invalid/hook", inner, () => Promise.resolve(addresses));
-    await assert.rejects(to(["169.254.169.254"]).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address");
-    await assert.rejects(to(["2001:db8::1", "10.0.0.1"]).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address", "any one refused address refuses");
+    await assert.rejects(to([METADATA_V4]).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address");
+    await assert.rejects(to([DOCUMENTATION_V6, PRIVATE_V4]).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address", "any one refused address refuses");
     await assert.rejects(to([]).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address");
     assert.equal(inner.sent.length, 0, "nothing was sent");
-    await to(["2001:db8::1"]).notify(NOTIFICATION);
+    await to([DOCUMENTATION_V6]).notify(NOTIFICATION);
     assert.equal(inner.sent.length, 1);
-    assert.equal(inner.sent[0]?.address, "2001:db8::1", "delivered to the checked address");
+    assert.equal(inner.sent[0]?.address, DOCUMENTATION_V6, "delivered to the checked address");
     await assert.rejects(new GuardedWebhookNotifier("https://[::1]:1/hook", inner).notify(NOTIFICATION), (err: unknown) => err instanceof NotifyError && err.message === "private-address", "a literal is refused without a lookup");
   });
 
   void it("APR-30: a refused literal refuses start unless APPROVAL_WEBHOOK_ALLOW_PRIVATE=true; anything but true or false refuses", () => {
-    const env = { CLEARSEAL_EDITION: "x", CLEARSEAL_MANIFEST: "/nonexistent/m.json", AUDIT_STORE: "seam-only", AUTH_ISSUER: "https://issuer.example.invalid", AUTH_JWKS_URL: "https://issuer.example.invalid/jwks", AUTH_AUDIENCE: "https://mcp.example.invalid/mcp", APPROVAL_BACKEND: "listener", APPROVAL_NOTIFIER: "webhook", APPROVAL_WEBHOOK_URL: "https://169.254.169.254/hook" };
+    const env = { CLEARSEAL_EDITION: "x", CLEARSEAL_MANIFEST: "/nonexistent/m.json", AUDIT_STORE: "seam-only", AUTH_ISSUER: "https://issuer.example.invalid", AUTH_JWKS_URL: "https://issuer.example.invalid/jwks", AUTH_AUDIENCE: "https://mcp.example.invalid/mcp", APPROVAL_BACKEND: "listener", APPROVAL_NOTIFIER: "webhook", APPROVAL_WEBHOOK_URL: METADATA_URL };
     assert.throws(() => captureSettings(env), (err: unknown) => err instanceof SettingsError && /APPROVAL_WEBHOOK_URL names a link-local, metadata, loopback or private address/.test(err.message));
     assert.equal(captureSettings({ ...env, APPROVAL_WEBHOOK_ALLOW_PRIVATE: "true" }).webhookAllowPrivate, true);
     assert.throws(() => captureSettings({ ...env, APPROVAL_WEBHOOK_ALLOW_PRIVATE: "yes" }), (err: unknown) => err instanceof SettingsError && /must be true or false/.test(err.message));

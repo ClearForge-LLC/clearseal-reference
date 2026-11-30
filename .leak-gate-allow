@@ -2,14 +2,19 @@ packages/core/test/vectors/*.json long-hex digests of committed public test inpu
 docs/canonical-form.md long-hex digests of committed public test inputs, not secrets
 packages/core/test/fixtures/*.json long-hex digests of committed public test inputs, not secrets
 pins/*.json long-hex tool and manifest digests of the committed approved manifests, not secrets
-# CSR-WO-2012 §1.16: the next six entries stay on these two files. Moving the literals into dedicated files
-# leaves them in past commits under these paths, so --history needs entries for these paths while --tree,
-# finding the files clean, calls the same entries stale: no path-only entry passes both. The options (a
-# history-bounded allow in this gate, globs naming both files, or these entries as they are) wait for the
-# architect's ruling (FEEDBACK.md, item 16).
-packages/core/src/approval/webhook-guard.ts private-ip the webhook guard's refused ranges (RFC 1918, link-local), standard ranges named by number, not a deployment's addresses
-packages/core/src/approval/webhook-guard.ts ipv4 the webhook guard's refused ranges (shared, reserved, multicast), standard ranges named by number, not a deployment's addresses
-packages/core/src/approval/webhook-guard.ts private-ipv6 the webhook guard's refused ranges (unique-local, link-local), standard ranges named by number, not a deployment's addresses
-packages/core/test/ceiling/hardening.test.ts private-ip the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
-packages/core/test/ceiling/hardening.test.ts ipv4 the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
-packages/core/test/ceiling/hardening.test.ts private-ipv6 the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
+# CSR-WO-2012 §1.16 (owner ruling 2026-11-30, option a). The standard ranges and the guard's red-proof
+# addresses live in two files of their own, and only those two carry tree-level entries. Their past at the
+# old paths is excused by history-until entries, bounded at the last commit before the move
+# (the id below): --tree never reads them, and nothing added after the bound is excused.
+packages/core/src/approval/reserved-ranges.ts private-ip the webhook guard's refused ranges (RFC 1918, link-local), standard ranges named by number, not a deployment's addresses
+packages/core/src/approval/reserved-ranges.ts ipv4 the webhook guard's refused ranges (shared, reserved, multicast), standard ranges named by number, not a deployment's addresses
+packages/core/src/approval/reserved-ranges.ts private-ipv6 the webhook guard's refused ranges (unique-local, link-local), standard ranges named by number, not a deployment's addresses
+packages/core/test/ceiling/reserved-addresses.ts private-ip the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
+packages/core/test/ceiling/reserved-addresses.ts ipv4 the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
+packages/core/test/ceiling/reserved-addresses.ts private-ipv6 the webhook guard's red-proof: one address from each refused standard range, not a deployment's addresses
+packages/core/src/approval/webhook-guard.ts private-ip history-until:78b3bfe0bc2fd0d1a74278632839e01b89b1c7a5 the range table's past at its old path, before the move
+packages/core/src/approval/webhook-guard.ts ipv4 history-until:78b3bfe0bc2fd0d1a74278632839e01b89b1c7a5 the range table's past at its old path, before the move
+packages/core/src/approval/webhook-guard.ts private-ipv6 history-until:78b3bfe0bc2fd0d1a74278632839e01b89b1c7a5 the range table's past at its old path, before the move
+packages/core/test/ceiling/hardening.test.ts private-ip history-until:78b3bfe0bc2fd0d1a74278632839e01b89b1c7a5 the red-proof addresses' past at their old path, before the move
+packages/core/test/ceiling/hardening.test.ts ipv4 history-until:78b3bfe0bc2fd0d1a74278632839e01b89b1c7a5 the red-proof addresses' past at their old path, before the move
+packages/core/test/ceiling/hardening.test.ts private-ipv6 history-until:78b3bfe0bc2fd0d1a74278632839e01b89b1c7a5 the red-proof addresses' past at their old path, before the move

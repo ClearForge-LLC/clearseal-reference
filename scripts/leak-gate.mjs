@@ -196,12 +196,15 @@ const RULES = [
     name: "long-hex",
     pattern: /\b[0-9a-f]{40,}\b/gi,
     reason: "forty or more hex characters is a key, a secret, or a hash that pins something private",
-    exempt: (match, before) =>
+    exempt: (match, before, context) =>
       match.length === 40 &&
-      (/(?:^|[^\w./-])[\w.-]+\/[\w.-]+@$/.test(before) || (/^[0-9a-f]{40}$/.test(match) && PLATFORM_COMMIT_URL.test(before))),
+      (/(?:^|[^\w./-])[\w.-]+\/[\w.-]+@$/.test(before) ||
+        (/^[0-9a-f]{40}$/.test(match) && PLATFORM_COMMIT_URL.test(before)) ||
+        (context === "allow" && /^[0-9a-f]{40}$/.test(match) && /^\S+\s+\S+\s+history-until:$/.test(before))),
     exemptReason:
       "an action pin (owner/repo@<40-hex>) is a public reference by construction (architect's ruling); " +
-      "so is a full SHA in the path of a platform commit or compare URL, and only there (CSR-WO-0002a)",
+      "so is a full SHA in the path of a platform commit or compare URL, and only there (CSR-WO-0002a); " +
+      "and so is a history-until bound, a commit of this history, as the third token of an allow entry and nowhere else (CSR-WO-2012 §1.16)",
   },
 
   // Credential shapes.
@@ -379,7 +382,7 @@ function scanLine(line, filePath, where, out) {
   const seen = new Set();
   const variants = line.includes("\0") ? [line, line.replaceAll("\0", "")] : [line];
   for (const variant of variants) {
-    for (const { rule, match } of matchLine(variant, filePath === "(message)" ? "message" : "")) {
+    for (const { rule, match } of matchLine(variant, filePath === "(message)" ? "message" : filePath === ALLOW_FILE ? "allow" : "")) {
       const key = `${rule.name}\0${match}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1381,9 +1384,17 @@ function selfTest() {
     );
     const boundedTree = scanTree(bounded);
     check(
-      boundedTree.findings.some((f) => f.rule === "private-ip" && f.path === "old.txt") && boundedTree.applied.length === 0 && boundedTree.problems.length === 0,
+      boundedTree.findings.some((f) => f.rule === "private-ip" && f.path === "old.txt") && boundedTree.applied.length === 0 && boundedTree.problems.length === 0 && !boundedTree.findings.some((f) => f.rule === "long-hex"),
       "fired  a history-until allow never excuses a hit in the tree, and --tree never calls it stale",
       "a history-until allow was read by --tree",
+    );
+    // The bound is exempt from long-hex only as the third token of an entry: anywhere else in the allow file,
+    // a comment included, the same id is a finding.
+    allowAs(`# the bound was ${pastCommit}\nold.txt private-ip history-until:${pastCommit} the past only`);
+    check(
+      scanTree(bounded).findings.filter((f) => f.rule === "long-hex" && f.path === ALLOW_FILE).length === 1,
+      "fired  long-hex on a commit id in the allow file anywhere but a history-until bound",
+      "a commit id elsewhere in the allow file passed long-hex",
     );
     for (const [label, line] of [
       ["an abbreviated id", `old.txt private-ip history-until:${pastCommit.slice(0, 12)} short`],
