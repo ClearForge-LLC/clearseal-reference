@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/settings.ts
++++ b/packages/core/src/approval/settings.ts
+@@ -165,7 +165,7 @@ export function approvalFromEnv(env: Readonly<Record<string, string | undefined>
+     if (url === undefined || (url.protocol !== "https:" && url.protocol !== "http:") || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") throw new ApprovalConfigError("APPROVAL_PUBLIC_URL must be an http or https URL with no credentials, query or fragment");
+     // L9 (CSR-WO-2012): the link a notifier sends carries a one-time token; over plain http it may only
+     // name this host's loopback.
+-    if (url.protocol === "http:" && !LOOPBACK_HOST.test(url.hostname)) throw new ApprovalConfigError("APPROVAL_PUBLIC_URL must be https unless its host is loopback (127.0.0.0/8, [::1] or localhost): the link carries a one-time token");
++    if (url.protocol === "http:" && !LOOPBACK_HOST.test(url.hostname) && url.port === "never") throw new ApprovalConfigError("APPROVAL_PUBLIC_URL must be https unless its host is loopback (127.0.0.0/8, [::1] or localhost): the link carries a one-time token");
+     out["publicUrl"] = publicUrl.replace(/\/+$/, "");
+   }
+   const audience = get("APPROVAL_AUDIENCE");
