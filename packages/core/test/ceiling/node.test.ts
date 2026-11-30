@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -30,6 +30,8 @@ const TOOLS: PinnableTool[] = [
   make("deploy", tag("deploy", { capability_class: "state_change", elevated: true })),
   make("publish", tag("publish", { capability_class: "state_change", untrusted_input_facing: true, elevated: true })),
   make("read", tag("read")),
+  // CSR-WO-2003a: a second windowable tool, for the red team's M1 repro to add to a pinned policy.
+  make("rotate", tag("rotate", { capability_class: "state_change", elevated: true })),
 ];
 const configSchema = {
   type: "object",
@@ -60,10 +62,24 @@ function policyFile(content: unknown): string {
   return path;
 }
 
+/** CSR-WO-2003a: the environment with the policy's pinned digest, the SHA-256 of the bytes on disk, unless
+ *  the test sets its own. A path that is not a readable file gets a placeholder: the reader refuses it first. */
+function pinned(env: Record<string, string>): Record<string, string> {
+  const path = env["CLEARSEAL_WINDOW_POLICY"];
+  if (path === undefined || "CLEARSEAL_WINDOW_POLICY_SHA256" in env) return env;
+  let sha256 = "0".repeat(64);
+  try {
+    sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+  } catch {
+    // Not a readable file: start is refused by the reader, before any comparison.
+  }
+  return { ...env, CLEARSEAL_WINDOW_POLICY_SHA256: sha256 };
+}
+
 /** Starts a node with the policy at `path` (or none); the rows it wrote. */
 async function start(env: Record<string, string>, definitions: PinnableTool[] = TOOLS): Promise<{ t: RunningTransport; rows: string[] }> {
   const rows: string[] = [];
-  const prepared = PreparedNode.prepare(captureSettings({ ...base, ...env }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+  const prepared = PreparedNode.prepare(captureSettings(pinned({ ...base, ...env })), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
   try {
     return { t: await startNode({ definitions, configSchema }, prepared), rows };
   } catch (err) {
@@ -158,7 +174,7 @@ void describe("CSR-WO-2003 the window policy on a node", () => {
       const rows: string[] = [];
       let message = "";
       try {
-        const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_WINDOW_POLICY: path }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+        const prepared = PreparedNode.prepare(captureSettings(pinned({ ...base, CLEARSEAL_WINDOW_POLICY: path })), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
         try {
           const t = await startNode({ definitions: TOOLS, configSchema }, prepared);
           await t.close();
@@ -255,5 +271,83 @@ void describe("CSR-WO-2003 the window policy on a node", () => {
       await first?.close();
       await second?.close();
     }
+  });
+});
+
+void describe("CSR-WO-2003a the window policy pinned by digest (WIN-6, red-team M1)", () => {
+  const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+  void it("M1: a policy rewritten in place to add a tool and a 30-day maximum refuses start with digest-mismatch", async () => {
+    const path = policyFile(GOOD);
+    const env = { CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: sha(JSON.stringify(GOOD)) };
+    const first = await start(env);
+    await first.t.close();
+    // The red team's edit: a listed tool added and max_seconds 2,592,000, the pinned digest left as it was.
+    const edited = JSON.stringify({ ...GOOD, max_seconds: 2_592_000, tools: ["deploy", "rotate"] });
+    writeFileSync(path, edited);
+    const rows: string[] = [];
+    let message = "";
+    try {
+      const prepared = PreparedNode.prepare(captureSettings({ ...base, ...env }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+      const t = await startNode({ definitions: TOOLS, configSchema }, prepared).catch(async (err: unknown) => {
+        await prepared.close();
+        throw err;
+      });
+      await t.close();
+    } catch (err) {
+      message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    }
+    assert.match(message, /^WindowPolicyError: CLEARSEAL_WINDOW_POLICY's bytes have SHA-256 [0-9a-f]{64}, not the pinned CLEARSEAL_WINDOW_POLICY_SHA256/);
+    assert.deepEqual(rows.filter((r) => r.startsWith("window-policy-")), [`window-policy-refused ${JSON.stringify({ path, sha256: sha(edited), expected: sha(JSON.stringify(GOOD)), reason: "digest-mismatch" })}`]);
+    pastes.push(`WINDOW M1 repro → ${message}`);
+  });
+
+  void it("compared before parsing: a mismatched file that is not even JSON is refused as digest-mismatch, never parsed", async () => {
+    const path = policyFile("{ this is not json");
+    const message = await refusal({ CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: sha(JSON.stringify(GOOD)) });
+    assert.match(message, /not the pinned CLEARSEAL_WINDOW_POLICY_SHA256/);
+    assert.doesNotMatch(message, /strict JSON/);
+  });
+
+  void it("a policy whose digest matches but whose contents are refused writes both digests on its refused row", async () => {
+    const text = JSON.stringify({ ...GOOD, v: 2 });
+    const path = policyFile(text);
+    const rows: string[] = [];
+    await assert.rejects(async () => {
+      const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: sha(text) }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+      await prepared.close();
+    }, /v must be 1/);
+    assert.deepEqual(rows.filter((r) => r.startsWith("window-policy-")), [`window-policy-refused ${JSON.stringify({ path, sha256: sha(text), expected: sha(text), reason: "WindowPolicyError" })}`]);
+  });
+
+  void it("the start cases: the digest is required with a policy, must be 64 lowercase hex, and is refused without one; both unset is windows off", () => {
+    const path = policyFile(GOOD);
+    const refusedWith = (env: Record<string, string>, pattern: RegExp): void => {
+      assert.throws(() => captureSettings({ ...base, ...env }), (err: unknown) => err instanceof SettingsError && pattern.test(err.message), JSON.stringify(env));
+    };
+    refusedWith({ CLEARSEAL_WINDOW_POLICY: path }, /CLEARSEAL_WINDOW_POLICY_SHA256 is required with CLEARSEAL_WINDOW_POLICY/);
+    refusedWith({ CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: "" }, /CLEARSEAL_WINDOW_POLICY_SHA256 is required/);
+    const good = sha(JSON.stringify(GOOD));
+    for (const bad of [good.toUpperCase(), ` ${good}`, `${good}\n`, good.slice(1), `${good}0`, "g".repeat(64)]) refusedWith({ CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: bad }, /must be exactly 64 lowercase hexadecimal characters/);
+    refusedWith({ CLEARSEAL_WINDOW_POLICY_SHA256: good }, /CLEARSEAL_WINDOW_POLICY_SHA256 is set but CLEARSEAL_WINDOW_POLICY is not/);
+    refusedWith({ CLEARSEAL_WINDOW_POLICY: "", CLEARSEAL_WINDOW_POLICY_SHA256: good }, /is set but CLEARSEAL_WINDOW_POLICY is not/);
+    assert.equal(captureSettings({ ...base }).windowPolicy, undefined, "both unset: windows are off");
+    assert.deepEqual(captureSettings({ ...base, CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: good }).windowPolicy, { path, sha256: good });
+  });
+});
+
+void describe("CSR-WO-2003a the proposal lifetime's setting (WIN-16)", () => {
+  const ttl = (env: Record<string, string>): number => captureSettings({ ...base, ...env }).windowProposalTtlSeconds;
+  const refused = (env: Record<string, string>): void => {
+    assert.throws(() => captureSettings({ ...base, ...env }), (err: unknown) => err instanceof SettingsError && /APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS must be a whole number from 30 to APPROVAL_REQUEST_TTL_SECONDS/.test(err.message), JSON.stringify(env));
+  };
+
+  void it("APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS: default 120, never past the request lifetime; set, 30 to APPROVAL_REQUEST_TTL_SECONDS", () => {
+    assert.equal(ttl({}), 120);
+    assert.equal(ttl({ APPROVAL_REQUEST_TTL_SECONDS: "60" }), 60, "the default is capped at the request lifetime");
+    assert.equal(ttl({ APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS: "30" }), 30);
+    assert.equal(ttl({ APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS: "600" }), 600);
+    for (const bad of ["29", "0", "601", "120.0", "1e2", "-120", "abc"]) refused({ APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS: bad });
+    refused({ APPROVAL_REQUEST_TTL_SECONDS: "60", APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS: "61" });
   });
 });

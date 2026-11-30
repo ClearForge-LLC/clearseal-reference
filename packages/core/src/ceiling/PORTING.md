@@ -51,12 +51,24 @@ A JSON file with exactly these keys (JSON has no comments, so they are explained
 `pins/window-policy.example.json` is this example. Its names are fake on purpose.
 
 Then set `CLEARSEAL_WINDOW_POLICY` to its absolute path (or a `file:` URL), with
-`APPROVAL_BACKEND=listener`. The node reads it once at start, the way it reads the manifest: a regular
-file, no symbolic link on the path, never the manifest or the audit log. It writes one
-`window-policy-loaded` audit line with the file's SHA-256, and every window row carries that digest.
+`APPROVAL_BACKEND=listener`, and **pin it**: set `CLEARSEAL_WINDOW_POLICY_SHA256` to the SHA-256 of the
+exact bytes you deploy, 64 lowercase hex characters.
 
-**Approving a policy is like approving a manifest.** Review the diff, commit it, restart. A changed policy
-is a new digest in the audit log, never a silent edit, and a deleted one turns windows off.
+```sh
+sha256sum /etc/clearseal/window-policy.json        # Linux; the first field is the digest
+node -e "process.stdout.write(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(process.argv[1])).digest('hex'))" C:\clearseal\window-policy.json
+```
+
+The node reads the policy once at start, the way it reads the manifest: a regular file, no symbolic link
+on the path, never the manifest or the audit log. It hashes the bytes and compares them with the pinned
+digest **before parsing anything**: a file changed without its digest refuses start, with a
+`window-policy-refused` line naming both digests. A policy without its digest, a malformed digest, or a
+digest without a policy also refuses start. Once it matches, the node writes one `window-policy-loaded`
+line with the digest, and every window row carries it.
+
+**Approving a policy is like approving a manifest.** Review the diff, commit it, compute and set its new
+digest, restart. A changed policy is a new pinned digest, never a silent edit. A deleted policy with its
+digest still set refuses start; unset both to turn windows off.
 
 ### What the core refuses at start, and why
 
@@ -70,18 +82,25 @@ is a new digest in the audit log, never a silent edit, and a deleted one turns w
 | a tool above the ceiling, or not `elevated` | the ceiling is the standard's |
 | a policy without the listener backend | only a person on the approval listener opens a window |
 | a duplicate JSON key | the bytes hashed are the bytes meant |
+| bytes whose SHA-256 is not `CLEARSEAL_WINDOW_POLICY_SHA256` | pinned means compared; nothing in the file is read |
+| a policy without its digest, a malformed digest, a digest without a policy | an operator who pinned one meant windows on |
 
 ## Opening, using and closing a window
 
 1. **Propose** on the approval listener (never the main listener):
    `POST /approval/windows` with `{"principal", "tools", "purpose", "seconds"}`. A proposal opens
    nothing. A proposal is refused whole, by name, if any part is wrong. A named principal has at most one
-   pending proposal and one open window; a proposal naming one principal never blocks another.
+   pending proposal and one open window; a proposal naming one principal never blocks another. A pending
+   proposal holds its principal's slot for at most `APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS` (default 120 s),
+   then expires.
    The proposer is not authenticated: the person holding the link and code is the gate, and a principal
    asking for a window over itself is the intended use. Authenticating proposals waits for P6, where caller
-   identity reaches the approval listener.
-2. **The operator's notifier** receives a one-time link and code, as for a call's approval. The link shows
-   the proposal with every invisible character escaped.
+   identity reaches the approval listener. Until then the approver sees where a proposal came from: the
+   network address the approval listener accepted it from, never a forwarding header. **Behind a reverse
+   proxy that is the proxy's address**; attribution through a proxy waits for P6 too.
+2. **The operator's notifier** receives a one-time link and code, as for a call's approval, with
+   `proposer: unauthenticated, from <address>` before the purpose. The link shows the proposal, the same
+   proposer line included, with every invisible character escaped.
 3. **Approve**: `POST` the link with `{"code", "decision": "approve"}`. Only the link and the code
    together open a window. A delegated approver's bearer is refused, and the approver can never open a
    window for itself.

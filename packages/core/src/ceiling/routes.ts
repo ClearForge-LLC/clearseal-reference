@@ -9,6 +9,7 @@
 // Any other path, and a link that names no window, falls through to the approval routes unchanged.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isIPv4 } from "node:net";
 
 import { readBody, send } from "../approval/listener.ts";
 import type { ApprovalService } from "../approval/service.ts";
@@ -41,6 +42,7 @@ const PROPOSAL_STATUS: Readonly<Record<ProposalRefusal, number>> = Object.freeze
   "self-approval": 403,
   "too-many": 409,
   "window-open": 409,
+  "no-peer": 400,
 });
 
 const DECISION_STATUS: Readonly<Record<WindowDecisionRefusal, number>> = Object.freeze({
@@ -53,6 +55,17 @@ const DECISION_STATUS: Readonly<Record<WindowDecisionRefusal, number>> = Object.
   decided: 409,
   "not-open": 409,
 });
+
+/** The network peer the listener accepted the request from (WIN-17), as `address:port` (`[address]:port` for
+ *  IPv6; an IPv4-mapped address as IPv4). Never a forwarding header: those are the caller's own words.
+ *  Undefined when the socket no longer has one. */
+export function peerOf(req: IncomingMessage): string | undefined {
+  const { remoteAddress, remotePort } = req.socket;
+  if (remoteAddress === undefined || remotePort === undefined) return undefined;
+  const mapped = remoteAddress.toLowerCase().startsWith("::ffff:") ? remoteAddress.slice(7) : undefined;
+  const address = mapped !== undefined && isIPv4(mapped) ? mapped : remoteAddress;
+  return `${address.includes(":") ? `[${address}]` : address}:${String(remotePort)}`;
+}
 
 /** The decision a body asks for, and its code; undefined if malformed or the code is missing. */
 function parseWindowDecision(bytes: Buffer | undefined): { decision: WindowDecision; code: string } | undefined {
@@ -76,6 +89,8 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
   const { req, res, service, windows, fail } = c;
   const url = req.url ?? "";
   if (url === "/approval/windows") {
+    // Taken before the body is read: a socket that closes while it is read has no peer to show.
+    const proposer = peerOf(req);
     // WIN-13: a delegated approver neither proposes nor opens a window; a bearer here is refused by name.
     if (!c.budget.ok) {
       c.limited(c.budget.retryAfterS);
@@ -92,7 +107,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       fail(405, { error: "method" });
       return true;
     }
-    const r = service.proposeWindow(await readBody(req));
+    const r = service.proposeWindow(await readBody(req), proposer);
     // WIN-16: every proposal is charged to its address, accepted or not.
     if (r.kind === "refused") fail(PROPOSAL_STATUS[r.reason], { error: r.reason });
     else fail(202, { proposed: r.view, decide: "the operator was sent a link and a code; a window opens only when a person posts both" });

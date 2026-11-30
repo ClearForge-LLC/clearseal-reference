@@ -20,7 +20,7 @@
 // ("x-clearseal-setting": "host", "port" or "resource-url"). A value outside the schema, an unknown
 // variable with the edition's prefix included, refuses start (N4).
 
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -235,7 +235,7 @@ export class PreparedNode {
     // CSR-WO-2003 (ceiling/RULES.md WIN-6): the window policy, read once, after the manifest is loaded and
     // before any edition code is imported (prepare's caller imports the edition only after this returns).
     // A refusal here is inside prepare's guard, which closes the store.
-    this.windowPolicy = settings.windowPolicyPath === undefined ? undefined : loadWindowPolicy(readWindowPolicyFile(settings.windowPolicyPath), gate, audit, settings);
+    this.windowPolicy = settings.windowPolicy === undefined ? undefined : loadWindowPolicy(readWindowPolicyFile(settings.windowPolicy.path), settings.windowPolicy.sha256, gate, audit, settings);
   }
 
   /** The store, for the transport's argument digester; undefined in the seam-only development mode. */
@@ -328,12 +328,19 @@ export class PreparedNode {
 }
 
 /**
- * WIN-6…WIN-8, when the policy is read: parsed, checked against the manifest's names, and audited. The
- * window-policy-loaded row is written only after both pass; a policy read and refused writes
- * window-policy-refused with the same path and hash, and start is refused.
+ * WIN-6…WIN-8, when the policy is read: its digest compared with the pinned one, then parsed, checked
+ * against the manifest's names, and audited. The bytes hashed are the bytes parsed: one buffer, read once.
+ * The window-policy-loaded row is written only after every check passes; a policy read and refused writes
+ * window-policy-refused with the path, both digests and the reason, and start is refused.
  */
-function loadWindowPolicy(file: ManifestFile, gate: PinGate, audit: (event: string, fields: Record<string, string | number>) => void, settings: Settings): LoadedWindowPolicy {
+function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, audit: (event: string, fields: Record<string, string | number>) => void, settings: Settings): LoadedWindowPolicy {
   const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+  // WIN-6 (CSR-WO-2003a, red-team M1): pinned means compared. A mismatch is refused before a byte of the
+  // file is parsed, so nothing in it can shape the refusal.
+  if (!timingSafeEqual(Buffer.from(sha256, "hex"), Buffer.from(expected, "hex"))) {
+    audit("window-policy-refused", { path: file.path, sha256, expected, reason: "digest-mismatch" });
+    throw new WindowPolicyError(`CLEARSEAL_WINDOW_POLICY's bytes have SHA-256 ${sha256}, not the pinned CLEARSEAL_WINDOW_POLICY_SHA256: a policy changed without its digest refuses start`);
+  }
   let policy: Readonly<WindowPolicy>;
   try {
     // The policy is never the manifest, the audit log or its anchor: one file, one role.
@@ -347,7 +354,7 @@ function loadWindowPolicy(file: ManifestFile, gate: PinGate, audit: (event: stri
     policy = parseWindowPolicy(file.bytes.toString("utf8"));
     checkPolicyPinned(policy, gate.pinnedNames());
   } catch (err) {
-    audit("window-policy-refused", { path: file.path, sha256, reason: err instanceof Error ? err.name : "error" });
+    audit("window-policy-refused", { path: file.path, sha256, expected, reason: err instanceof Error ? err.name : "error" });
     throw err;
   }
   audit("window-policy-loaded", { path: file.path, sha256 });
@@ -367,7 +374,7 @@ function windowBookFor(prepared: PreparedNode, loaded: LoadedWindowPolicy, defin
     throw err;
   }
   const { approval } = prepared.settings;
-  return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit });
+  return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, proposalTtlMs: prepared.settings.windowProposalTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit });
 }
 
 /**

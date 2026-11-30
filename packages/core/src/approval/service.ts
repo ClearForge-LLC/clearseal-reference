@@ -182,9 +182,9 @@ export class ApprovalService {
    * CSR-WO-2003 (ceiling/RULES.md WIN-11): a window proposal from the approval listener. It opens nothing:
    * the operator is notified with a one-time link and code, and only a decision through both opens it.
    */
-  proposeWindow(body: Buffer | undefined): { kind: "proposed"; view: WindowView } | { kind: "refused"; reason: ProposalRefusal } {
+  proposeWindow(body: Buffer | undefined, proposer: string | undefined): { kind: "proposed"; view: WindowView } | { kind: "refused"; reason: ProposalRefusal } {
     if (this.windows === undefined) return { kind: "refused", reason: "malformed" };
-    const r = this.windows.propose(body);
+    const r = this.windows.propose(body, proposer);
     // APR-22's shape: a refused proposal is unauthenticated junk until a person decides otherwise, so it is
     // counted into one burst row, never a row each.
     if (r.kind === "refused") {
@@ -195,8 +195,9 @@ export class ApprovalService {
     const fields = { principal: v.principal, window: r.id, policy: v.policy };
     // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
     // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
-    // notification never presents the principal as the one asking.
-    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${v.principal} over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), purpose: ${v.purpose}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: this.settings.requestTtlSeconds };
+    // notification never presents the principal as the one asking. Its address, node-authored, comes before
+    // the purpose, the proposer's own words (WIN-17); the link lives as long as the proposal (WIN-16).
+    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${v.principal} over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), proposer: ${v.proposer}, purpose: ${v.purpose}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: v.expiresInSeconds };
     this.#deliver(
       n,
       () => {

@@ -3,10 +3,12 @@
 // last test is the canary: no link token or code any rig issued appears in any row or response it saw.
 
 import assert from "node:assert/strict";
+import type { IncomingMessage } from "node:http";
 import { after, describe, it } from "node:test";
 
 import { approvalOf, ran } from "../approval/harness.ts";
 import { rig } from "../approval/harness.ts";
+import { peerOf } from "../../src/ceiling/routes.ts";
 import { POLICY, POLICY_SHA, seen, windowRig } from "./harness.ts";
 
 const pastes: string[] = [];
@@ -328,5 +330,43 @@ void describe("CSR-WO-2003 windows over a running node", () => {
       for (const text of seen.texts) assert.ok(!text.includes(secret), `a secret reached: ${text.slice(0, 120)}`);
     }
     pastes.push(`WINDOW canary: ${String(seen.secrets.length)} secrets, ${String(seen.texts.length)} rows and responses, none carried one`);
+  });
+});
+
+void describe("CSR-WO-2003a the approver sees who proposed (WIN-17, red-team M2)", () => {
+  void it("WIN-17: the proposer's socket address is on the notification before the purpose, on the view and on both rows; a forwarding header changes nothing", async () => {
+    const r = await windowRig();
+    try {
+      if (r.t.approvalUrl === undefined) throw new Error("no approval listener");
+      // The caller's own words about where it is: a forged X-Forwarded-For and Forwarded.
+      const res = await fetch(`${r.t.approvalUrl}/approval/windows`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "127.0.0.9", forwarded: "for=127.0.0.9" }, body: JSON.stringify({ principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 600 }) });
+      assert.equal(res.status, 202);
+      const proposed = ((await res.json()) as { proposed: { proposer: string } }).proposed;
+      assert.match(proposed.proposer, /^unauthenticated, from 127\.0\.0\.1:\d+$/);
+      await new Promise((resolve) => setImmediate(resolve));
+      const n = r.secretOf(0).n;
+      assert.match(n.tool, /^a window for agent-a over deploy for 600 s \(idle 900 s\), proposer: unauthenticated, from 127\.0\.0\.1:\d+, purpose: Planned maintenance$/, "the node's part comes before the proposer's own words");
+      assert.equal(n.expiresInSeconds, 120, "the notification gives the proposal's lifetime");
+      const read = await r.listener("GET", `/approval/link/${r.secretOf(0).token}`);
+      assert.equal((read.json as { window: { proposer: string } }).window.proposer, proposed.proposer, "the decision view");
+      assert.equal((await r.decide(0, "approve")).status, 200);
+      const address = proposed.proposer.replace("unauthenticated, from ", "");
+      assert.equal(r.of("window-requested")[0]?.["proposer"], address);
+      assert.equal(r.of("window-opened")[0]?.["proposer"], address);
+      assert.doesNotMatch(JSON.stringify([n, read.json, r.rows]), /127\.0\.0\.9/, "the forged address appears nowhere");
+    } finally {
+      await r.close();
+    }
+  });
+
+  void it("WIN-17: the peer is read from the socket alone: IPv4, IPv6 in brackets, IPv4-mapped as IPv4, none when the socket has none", () => {
+    const req = (remoteAddress: string | undefined, remotePort: number | undefined): IncomingMessage => ({ socket: { remoteAddress, remotePort }, headers: { "x-forwarded-for": "127.0.0.9" } }) as unknown as IncomingMessage;
+    assert.equal(peerOf(req("127.0.0.1", 50000)), "127.0.0.1:50000");
+    assert.equal(peerOf(req("::1", 50000)), "[::1]:50000");
+    assert.equal(peerOf(req("::ffff:127.0.0.2", 50000)), "127.0.0.2:50000");
+    assert.equal(peerOf(req("::FFFF:127.0.0.2", 50000)), "127.0.0.2:50000");
+    assert.equal(peerOf(req("::ffff:7f00:1", 50000)), "[::ffff:7f00:1]:50000", "a hex-form mapped address is shown as it is");
+    assert.equal(peerOf(req(undefined, 50000)), undefined);
+    assert.equal(peerOf(req("127.0.0.1", undefined)), undefined);
   });
 });
