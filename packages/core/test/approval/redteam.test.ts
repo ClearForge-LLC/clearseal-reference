@@ -72,7 +72,8 @@ void describe("CSR-WO-2001 red team M1 (a7-whole-call): the approver's view show
       assert.equal(pending.status, "pending");
       const n = r.notifier.sent[0];
       assert.ok(n !== undefined);
-      const byLink = await r.listener("GET", `/approval/link/${tokenOf(n.link)}`);
+      // CSR-WO-2012 L9: the link's arguments come with its code (a GET shows only their digest and size).
+      const byLink = await r.listener("POST", `/approval/link/${tokenOf(n.link)}`, { body: { code: n.code, decision: "show" } });
       const byId = await r.listener("GET", `/approval/requests/${pending.requestId ?? ""}`, { bearer: "approver:bob" });
       for (const [label, res] of [["link", byLink], ["delegated", byId]] as const) {
         assert.equal(res.status, 200, label);

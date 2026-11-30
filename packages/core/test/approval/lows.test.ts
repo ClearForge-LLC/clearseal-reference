@@ -61,3 +61,32 @@ void describe("CSR-WO-2012 L9: the public URL", () => {
     }
   });
 });
+
+void describe("CSR-WO-2012 L9: a live link's GET says less", () => {
+  void it("L9: GET on a live link shows the arguments' digest and size, never the arguments; the code shows them and decides nothing", async () => {
+    const r = await rig();
+    try {
+      const secret = "target-with-a-secret-looking-value";
+      assert.equal(approvalOf(await r.call("agent-1", "deploy", secret)).status, "pending");
+      const n = r.notifier.sent[0];
+      if (n === undefined) throw new Error("no notification");
+      const token = n.link.split("/").pop() ?? "";
+      const read = await r.listener("GET", `/approval/link/${token}`);
+      assert.equal(read.status, 200);
+      assert.doesNotMatch(read.text, new RegExp(secret), "the GET never carries the arguments");
+      const brief = (read.json as { request: Record<string, unknown> }).request;
+      assert.equal(brief["arguments"], undefined);
+      assert.match(String(brief["argumentsDigest"]), /^[A-Za-z0-9_-]{43}$/, "the canonical argument digest a grant binds to");
+      assert.ok(Number(brief["argumentsBytes"]) > secret.length);
+      const wrong = await r.listener("POST", `/approval/link/${token}`, { body: { code: "WRONG000", decision: "show" } });
+      assert.equal(wrong.status, 403);
+      assert.doesNotMatch(wrong.text, new RegExp(secret));
+      const full = await r.listener("POST", `/approval/link/${token}`, { body: { code: n.code, decision: "show" } });
+      assert.equal(full.status, 200);
+      assert.match(full.text, new RegExp(secret), "with the code, the whole call");
+      assert.equal((await r.listener("POST", `/approval/link/${token}`, { body: { code: n.code, decision: "approve" } })).status, 200, "reading spent nothing: the link still decides");
+    } finally {
+      await r.close();
+    }
+  });
+});
