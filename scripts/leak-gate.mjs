@@ -32,7 +32,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { devNull, homedir, tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
 /**
@@ -421,6 +421,24 @@ function scanLine(line, filePath, where, out) {
   }
 }
 
+/** @type {string | undefined} */
+let emptyPath;
+
+/**
+ * One empty file of the gate's own, made on first use and removed at exit: git reads it as the global config
+ * and the graft file, so neither the user's settings nor grafts reach the scan. The same on every platform:
+ * os.devNull is `\\.\nul` on Windows, which Git for Windows cannot open (CSR-WO-2012, Windows CI).
+ */
+function emptyFile() {
+  if (emptyPath === undefined) {
+    const dir = mkdtempSync(path.join(tmpdir(), "leak-gate-empty-"));
+    emptyPath = path.join(dir, "empty");
+    writeFileSync(emptyPath, "");
+    process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+  }
+  return emptyPath;
+}
+
 /**
  * @param {string} cwd
  * @param {string[]} args
@@ -451,9 +469,9 @@ function git(cwd, args, input = "") {
       env: {
         ...process.env,
         GIT_CONFIG_NOSYSTEM: "1",
-        GIT_CONFIG_GLOBAL: devNull,
+        GIT_CONFIG_GLOBAL: emptyFile(),
         GIT_NO_REPLACE_OBJECTS: "1",
-        GIT_GRAFT_FILE: devNull,
+        GIT_GRAFT_FILE: emptyFile(),
       },
     },
   );
