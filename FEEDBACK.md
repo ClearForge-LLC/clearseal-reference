@@ -1,222 +1,245 @@
-# FEEDBACK: CSR-WO-2003a (red-team M1 and M2 on `-2003`: the policy pinned by digest; a held slot that expires and names its proposer)
+# FEEDBACK: CSR-WO-2001b (red-team M4, M5 and M5b on approval: finished requests stop counting; deny by default with a per-tool pinned opt-in; CAP-2 met only by approval)
 
-A fix round on PR #101, on `wo/CSR-WO-2003` from `1d54adf`. Built on Node v24.21.0 on the build host,
-2026-11-30. Every commit's author and committer is the project bot's noreply address. PR #101 stays
-parked and unmerged.
+Branch `wo/CSR-WO-2001b`, cut from `main` at `441acd9`, which contains PRs #99 and #101. Built on
+Node v24.21.0 on the build host, 2026-11-30. Every commit's author and committer is the project bot's
+noreply address. Parked as one unmerged pull request, #105, for review and the external red team.
+M5b (§1.12–§1.15) was added mid-round, as the gate confirmed it. I read it from the WO at `ca166cd`, on
+the architect's branch.
 
 ## Read this first
 
-- **Decision needed: merging `main` conflicts. The kickoff said to stop and report, so the branch is not
-  merged.**
-  - The kickoff expected no conflicts. Merging `origin/main` (`424f527`, with PR #99) conflicts in four
-    files that both PRs add to at the end: `test/deletion/controls.json`, `rows.lock`, `exempt.json`,
-    and `FEEDBACK.md`. The code merges cleanly.
-  - No row id is added on both sides.
-  - I aborted the merge and built this round on `1d54adf`, the WO's base. The fixes do not depend on
-    the merge.
-  - The proposed resolution: keep both sides' entries in the three row files (this branch's, then
-    `main`'s), keep this file, then check that every stub applies and the full check passes. It waits for
-    your word.
-  - **Ruled and done (2026-11-30):** merged at `b7feba6` (`origin/main` `424f527`): 438 rows, 35 exemptions, the lock equal to the rows; all 438 stubs apply; `npm run check` green (21 + 1,127 + 69 + 8 + 5); the coverage detector and `--self-test` pass; the 47 provenance and 67 ceiling rows are all RED (179-test baseline).
-- **The M1 repro, before and after.** The red team's sequence, as a test:
-  1. start a node with a policy and its pinned digest;
-  2. rewrite the file in place to add a listed tool (`rotate`) and set `max_seconds: 2592000`, leaving
-     the digest as it was;
-  3. restart.
-  - **On `1d54adf`:** `✖ M1: …`, `ℹ pass 0`, `ℹ fail 1`. The node **started**: the assertion on the
-    refusal message got `actual: ''`.
-  - **On this head:** `✔ M1: …`, `ℹ pass 1`. The start is refused with `WindowPolicyError: CLEARSEAL_WINDOW_POLICY's bytes have SHA-256 c2bedb3a…, not the pinned CLEARSEAL_WINDOW_POLICY_SHA256`,
-    and exactly one row, `window-policy-refused {path, sha256, expected, reason: "digest-mismatch"}`.
-- **The bytes hashed are the bytes parsed.** `readWindowPolicyFile` is the manifest's reader: one
-  `open` and one `readFileSync` of that descriptor, with no link on the path. `loadWindowPolicy` hashes
-  that one buffer and compares the result with the pinned digest. Only on a match does it parse the same
-  buffer. There is no second read of the content.
-  - The one later look at the path is the existing "one file, one role" `statSync` identity check. It
-    reads metadata only, and runs after the comparison.
-  - A file rewritten after the read changes nothing the node uses. A file that is not even JSON is
-    refused as `digest-mismatch`, never as a parse error, so nothing in a mismatched file shapes the
-    refusal.
+- **Decision needed: an elevated `arbitrary_exec` tool that is not untrusted-facing is decided by a
+  delegate.** This was the adversarial pass's finding 1, Medium, and it predates this WO.
+  - It is possible only with `EXEC_TOOLS_FORBIDDEN=false`, which is off by default.
+  - Such a tool carries no Rule-of-Two obligation (CAP-3 applies to untrusted-facing tools only), so
+    `humanOnly` is false. The 2026-09-28 ruling ("a delegate decides what CAP-7 alone requires") allows
+    it, and `main`'s `policy.ts` gives the same answer.
+  - It meets §7's flag-and-stop wording ("any path where … an `arbitrary_exec` approval can be decided
+    by a delegate"), and the WO's §2 N7 line reads the same way. So it is flagged, not changed: changing
+    it would overturn the 2026-09-28 ruling.
+  - If the gate wants it closed, the change is one line in `approval/policy.ts`: `humanOnly` also true
+    for an elevated `arbitrary_exec` tag. Add a test and a row with it.
+  - APR-6 now states the case exactly: no opt-in can name an `arbitrary_exec` tool, and the trusted
+    elevated one is raised for this ruling. An earlier draft of APR-6 overstated it as "never
+    delegable".
+- **The three repros, before and after.** Each "before" ran `main`'s code (`441acd9`) with the new test
+  against it.
+  - **M4.** One principal makes 1,000 decisions, half declined and half expired, then another
+    principal asks.
+    - Before: `✖`, `another principal is refused: {"kind":"refused","reason":"too-many"}`.
+    - After: `✔`.
+  - **M5.** A contained, elevated, untrusted-input `state_change` tool, with no opt-in, is approved by
+    a delegate on the approval listener.
+    - Before: `✖`; the delegate's decision was accepted (`{"decided":"approve"}`).
+    - After: `✔`, refused `human-required`, and nothing ran.
+  - **M5b.** A node starts with a non-elevated untrusted-input `state_change` tool that pins a domain.
+    - Before: `✖`, `Missing expected rejection`; the node started.
+    - After: `✔`. Start is refused:
+      `tool "queue-writer": Rule-of-Two: an untrusted-input-facing state_change tool needs approval; a containment domain alone no longer discharges it (stricter than the standard). To serve it, mark it elevated: true in its capability tag, re-pin the manifest, and configure an approval backend (APPROVAL_BACKEND=listener)`.
+    - The same tool marked elevated, with a backend, registers, and its call answers `pending`.
+- **Every existing test that changed, and the rule that moved:**
+  - `approval/book.test.ts`, *"APR-12: requests in all are capped…"*: the fourth request is refused as
+    `capacity`, not `too-many`. APR-12: the live bound has its own name.
+  - `approval/redteam.test.ts`, *"at the default 1,000 pending requests…"*: the same, `capacity`
+    (APR-12).
+  - `approval/settings.test.ts`, *"a full set of valid values…"*: it gains `APPROVAL_MAX_FINISHED` and
+    `APPROVAL_DELEGATE_CONTAINED` (APR-6, APR-12).
+  - `capability/ladder.test.ts` (CAP-2, M5b):
+    - the full table: CAP-2 is `approval` only;
+    - construction: 20 combinations are refused with no backend, not 18, because the two non-elevated
+      untrusted `state_change` ones join;
+    - *"Rule-of-Two refuses an untrusted state_change tool with no containment"*: it now also refuses one
+      with a domain, with the new message. It used to prove the old discharge (served with a domain).
+    - *"an empty containment set does not discharge Rule-of-Two"*: deleted by the reduction pass. Since
+      M5b, every domain takes the same path as the CAP-2 test.
+  - **Test infrastructure, no rule:**
+    - `approval/harness.ts` gains a `contain` fixture tool (elevated, untrusted, `state_change`,
+      `svc:fixture-queue`) and a `delegateContained` rig option;
+    - `fixtures/pin.ts` gains `pinnedHash`, and its options type admits `delegateContained`.
+  - Every other existing test is unchanged.
+- **§1.15, editions and fixtures that relied on containment alone: none in an edition.**
+  - The teaching edition's one untrusted-facing tool is `read_only`, so no manifest under `pins/`
+    changed and no vector was regenerated.
+  - Only the test fixtures named above changed.
+  - The architecture §10 record of this departure is the architect's docs PR (#104), not this branch.
 
 ## What was built
 
-### M1: the policy pinned by digest (WIN-6)
+### M4: only live requests count (`approval/book.ts`, APR-11, APR-12)
 
-- **`node/settings.ts` `windowPolicyFrom`** reads `CLEARSEAL_WINDOW_POLICY` and
-  `CLEARSEAL_WINDOW_POLICY_SHA256` from the snapshot, before any edition code runs. The four start cases:
-  - both unset: windows off, as `main`;
-  - a policy without its digest: refused, `…_SHA256 is required with CLEARSEAL_WINDOW_POLICY`;
-  - a digest that is not exactly 64 lowercase hex characters: refused;
-  - a digest without a policy: refused, `…is set but CLEARSEAL_WINDOW_POLICY is not`.
+- **Live and finished.** A record is live while pending or approved-unredeemed. It is moved to the
+  finished retention the moment it is declined, redeemed or expired.
+- **The allowance.** A principal holds at most `maxPendingPerPrincipal` live records (default 3);
+  one more is refused `too-many` and not notified.
+- **The finished bound.** `APPROVAL_MAX_FINISHED` (default 1,000, 1 to 100,000) caps the finished
+  records: the oldest goes first, and its link then answers `unknown`.
+  - Records still go at request + grant lifetime.
+  - Only a finished record is ever dropped, whatever its id.
+- **The live bound.** `APPROVAL_MAX_PENDING` counts live records only. Reaching it is refused as
+  `capacity`: one `approval-refused` row per burst, then an `approval-capacity-burst {refused: n}` row
+  when a request next opens.
+- **What the caller sees.** `capacity` reaches the caller as the approval status `capacity`. The
+  transport's next-step sentence table (`dispatch.ts`, protected) has no line for it, so the text ends
+  at "Nothing has run." A hint is a one-line transport change for later.
 
-  The settings field is now `windowPolicy: {path, sha256}`, so the two always come together.
-- **`node/start.ts` `loadWindowPolicy`** hashes the bytes it read and compares the hex text with the
-  pinned digest, length first, with `timingSafeEqual`, **before parsing**.
-  - A mismatch writes `window-policy-refused` with the path, both digests and `digest-mismatch`.
-  - Every other refusal row also carries `expected`, at load and at start.
-  - The comparison stands on its own: a digest handed past the settings check in another case, extended
-    or short is still a mismatch, with its row. This was the adversarial pass's Info 1, fixed.
-- **Docs.** WIN-5 and WIN-6 are rewritten for *pinned*. `.env.example` gains the variable. `PORTING.md`
-  shows `sha256sum` and a Node one-liner for Windows hosts, and adds two refusals to its table. No digest
-  file was added to `pins/`.
+### M5: deny by default, and the per-tool opt-in (APR-6)
 
-### M2: a held slot expires, and the approver sees who proposed (WIN-16, WIN-17)
+- **`humanOnly(tag)`** (`approval/policy.ts`) is true for any CAP-2 or CAP-3 requirement, whatever the
+  domain.
+  - Since M5b this agrees with the earlier form on every tag, so the line is labelled
+    `belt-and-suspenders:` and exempted.
+  - Verified with its stub applied: the deny test and the M5 repro stay green.
+- **The opt-in.** `APPROVAL_DELEGATE_CONTAINED` is `<name>@<64 lowercase hex>`, separated by commas,
+  parsed in `approval/settings.ts`. A malformed entry or a tool named twice refuses start.
+- **The start checks.** `pinning/registry.ts` checks each entry against the admission, before any tool
+  is built:
+  - an exact name;
+  - the exact pinned `tool_hash`;
+  - `state_change` (`arbitrary_exec` is named with N7);
+  - `untrusted_input_facing`;
+  - `elevated`;
+  - a non-empty domain;
+  - no repeat.
 
-- **The proposal lifetime, as built:** `APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS`.
-  - **Default: 120 s, capped at the request lifetime.**
-  - **Set: a whole number from 30 to `APPROVAL_REQUEST_TTL_SECONDS`.** Anything else refuses start.
-  - It is read in `node/settings.ts`, so `approval/` changes only in `service.ts`, as §2 requires.
-  - **One case the WO did not cover:** the request lifetime may be set as low as 1 s. A default of 120
-    would then outlive it, so the default is capped. With a request lifetime under 30 s, the default
-    therefore falls below 30 and no explicit value is valid.
-  - The book expires an undecided proposal at the lifetime: one `window-expired` row with
-    `phase: proposal`, `link-expired` after that, and the slot freed.
-  - The notification states the proposal's own remaining lifetime, not the request lifetime.
-  - Ended records are still kept for the request lifetime, so a used link answers as used.
-- **The proposer:** `routes.ts` `peerOf(req)` reads the socket's address and port and nothing else, before
-  the body is read.
-  - It writes `address:port`, with IPv6 in brackets and an IPv4-mapped address as IPv4. No header is
-    read.
-  - `service.proposeWindow` passes the address through, and the book freezes it into the proposal.
-  - It appears in four places:
-    - the notification, as `proposer: unauthenticated, from <address>`, **before** `purpose:`;
-    - the decision view's `proposer` field, escaped by `visible.ts`;
-    - the `window-requested` row's `proposer` field;
-    - the `window-opened` row's `proposer` field.
-  - No peer: refused as `no-peer` (400).
-- **Docs.** WIN-16 states the lifetime and the accepted risk in so many words; WIN-17 states the proposer.
-  `PORTING.md` says that behind a reverse proxy the address is the proxy's, and that proxy-aware
-  attribution waits for P6.
-- **Tests:** 11 new tests, 73 in `test/ceiling`. Every address is loopback. A forged `X-Forwarded-For`
-  and `Forwarded` (127.0.0.9) are shown to appear on no surface. The fixture gains a second windowable
-  tool, `rotate`, for the repro.
+  Any failure is a `DelegationError` naming the entry. Only a listed tool's `humanOnly` is false.
+- **The start row.** `node/start.ts` writes one `approval-delegation-contained {tool, hash, domain}` row
+  per listed tool.
+- **The listing is the operator's statement.** The adversarial pass showed `fs:/etc` and `host:com`
+  accepted. APR-6 says that the core checks the tool is the pinned one, never that its domain is
+  narrow, and that its cage is cooperative.
 
-## Deletion rows: 13 new, and all 67 ceiling rows RED by assertion
+### M5b: CAP-2 met only by approval (`capability/ladder.ts`, CAP-2, CAP-8)
 
-```
-RED  window-policy-digest-compared | Capability ceiling and tiered windows | stub applied; 3/3 named test(s) red by assertion | 4418 ms
-RED  window-policy-digest-refused-row | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4069 ms
-RED  window-policy-digest-required | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4095 ms
-RED  window-policy-digest-form | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4092 ms
-RED  window-policy-digest-without-policy | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4416 ms
-RED  window-proposal-lifetime | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2146 ms
-RED  window-proposal-ttl-bounds | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4686 ms
-RED  window-proposal-ttl-default-capped | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 4734 ms
-RED  window-view-proposer | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1710 ms
-RED  window-notification-proposer | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 2089 ms
-RED  window-rows-proposer | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1853 ms
-RED  window-no-peer-refused | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1747 ms
-RED  window-notification-lifetime | Capability ceiling and tiered windows | stub applied; 1/1 named test(s) red by assertion | 1972 ms
-```
+- **CAP-2** is `anyOf: ["approval"]`, and its reason says how to fix a refused tool. CAP-2 and CAP-8
+  are rewritten in `capability/RULES.md`, which records that this is stricter than the standard and
+  why.
+- **A pinned domain** still builds the cage and still gates the opt-in.
+- **CAP-8** (an empty set is no domain) now applies to the opt-in only.
 
-- **What each stub does:**
-  - the comparison, made unreachable;
-  - the mismatch row, deleted;
-  - each start-case check, deleted;
-  - the lifetime, put back to the request lifetime (§3);
-  - the bounds and the default cap, each removed;
-  - the proposer, emptied in the view, cut from the notification and dropped from both rows;
-  - `no-peer`, replaced by "unknown";
-  - the notification's lifetime, put back to the request lifetime.
-- **Regenerated:** nine of `-2003`'s own stubs quoted lines this round changed. Each was regenerated with
-  the same meaning; no stub from another work order was touched.
-- **The runs:**
-  - every ceiling row: 67 of 67 RED after a 76-test baseline;
-  - the 31 rows from other work orders on the files this round changed (`node/settings.ts`,
-    `node/start.ts`, `approval/service.ts`): all RED.
-- **One new reasoned exemption**, an absence: the proposer is never read from a forwarding header. There
-  is no read to delete; the flow test and the `peerOf` unit test prove it.
-- `--self-test` and the coverage detector pass.
+## Deletion rows
+
+- **New rows: 19, all RED by assertion.** (The full run's lines are under *Gates*.)
+  - `approval-live-only-counted`, `approval-allowance-counts-approved`;
+  - `approval-finished-bound`, `approval-finished-never-live`;
+  - `approval-capacity-reason`, `approval-capacity-one-row`;
+  - `approval-delegation-hash`, `-state-change`, `-untrusted`, `-elevated`, `-domain`, `-empty-domain`,
+    `-exact-name`, `-once`, `-applied`, `-row`;
+  - `approval-delegate-entry-form`, `approval-delegate-entry-twice`;
+  - `cap2-approval-only`.
+- **Retired: 1 from `main`.** `rule-of-two-empty-domain`: its stub changed how a domain discharges
+  CAP-2, which nothing does now. The same rule lives on as `approval-delegation-empty-domain`.
+- **Replaced by an exemption:** `approval-deny-by-default`, a row added in this round, is a labelled
+  layer behind M5b. I verified this by hand: with its stub applied, its named tests stayed green.
+  Exempted with that reason.
+- **Regenerated: 15 stubs from earlier work orders whose quoted lines this WO changed**, each with the
+  same meaning:
+  - `approval-drops-records`, `approval-grant-expires`, `approval-human-only-from-tag`,
+    `approval-notify-cap`, `approval-redeemed-once`, `approval-redeem-records-approver`,
+    `approval-repeat-not-renotified`, `approval-request-expires`, `approval-total-cap` (its control now
+    reads "live records"), `approval-wait-shorter-than-ttl`;
+  - `node-backend-from-snapshot`, `startnode-committed-file`;
+  - `owned-state-auto-discharge`, `rule-of-two-arbitrary-exec`, `rule-of-two-state-change` (its
+    control text updated).
+- **Two start tests fixed.** The first run of `cap2-approval-only` timed out: when its stub let the node
+  start, the test never closed it. The two start tests now close a node that starts anyway, then fail.
 
 ## Adversarial pass (WO §5)
 
-A fresh subagent (Opus, because this is judgement on a security path) was given the diff and the WO, not
-my conclusions. It ran probe scripts against the node.
+A fresh subagent (Opus, for judgement on a security path) was given the diff and the WO, and the
+loopback-only binding rule in its brief. It reported that nothing listened.
 
 **What held:**
-- a file swapped between read, hash and parse (by rename);
-- every malformed digest form;
-- a start path with windows but no matching digest (none exists);
-- both digests on every refusal row, at load and at start;
-- the proposer under IPv4-mapped (unmapped correctly), `::1`, and five forged forwarding headers with
-  `APPROVAL_TRUSTED_PROXIES` covering loopback;
-- a socket closed mid-body (no row, no notification);
-- the expiry race (opens at 119,999 ms, `link-expired` at 120,000);
-- a squatter re-proposing at expiry (409, then 202 at 120,000, which is the accepted risk);
-- the lifetime's bounds and default cap.
-
-Nothing became windowable, and WIN-1…WIN-4 diff to empty.
-
-**One breach of the test rules, disclosed by the subagent.** One of its probe scripts bound the approval
-listener to `::`, every interface, for a few seconds, against the loopback-only rule. It was not
-repeated. The repository is unaffected.
+- **Allowance cycling:** 2,000 approve-then-redeem cycles; three approved-unredeemed records hold the
+  allowance.
+- **No live record dropped:** not by the finished bound (`maxFinished` 1, 3,000 records churning), and
+  not by a sweep that expires many at once.
+- **No race between the count and the insert:** `open` reads the clock once and is synchronous.
+- **A replay at and after the drop:** `link-used`, then `unknown`.
+- **Opt-in names:** a prefix, suffix, case variant, Cyrillic lookalike, full-width letter, zero-width
+  suffix, `@` or `,` in the name, an older manifest's hash, or another tool's hash. Each is refused.
+- **CAP-3 untrusted exec:** stays human-only, and its listing is refused (N7).
+- **A window over an opted-in tool:** refused, because `windowEligible` excludes every CAP-2 tool.
+- **A getter that changes between admissions:** refused as drifted.
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| 1 | Low | The purpose text can imitate the proposer field in the notification: `purpose: x), proposer: unauthenticated, from 127.0.0.50:1`. The real, node-written value comes first, and the view keeps `proposer` in its own JSON field. | Not fixed: it is L7's remainder (delimiting the purpose), in the lows batch (`-2012`), §1.6. |
-| 2 | Info | The digest comparison decoded the pinned value leniently as hex, so it relied on the settings check. | **Fixed:** compared as text, length first, with a test and the comparison row. |
-| 3 | Info | The registry cross-check (WIN-8, labelled `belt-and-suspenders:`) refuses without a `window-policy-refused` row. | Predates this round; reachable only by an edition whose definitions change between two reads. Recorded. |
-| 4 | Info | `peerOf` shows an IPv6 address's zone id as given (an interface name after `%`), and does not unmap a mapped address carrying one. | Recorded: the zone comes from the host, not the caller. |
-| 5 | Info | The audit rows hold the proposer raw; the view escapes it. | The audit seam escapes on output, and a live address comes from the kernel. Recorded. |
-| 6 | Info | Smaller observations. | Recorded (details below). |
-
-Finding 6's observations:
-- With a request lifetime under 30 s, the default lifetime is under 30 and no explicit value is valid.
-- The lifetime setting is checked even with windows off.
-- A swept record's link answers 404, not `link-expired`, as before this round.
-- The decision reads the clock after its sweep, so a window can open microseconds past the lifetime.
-- Behind a trusted proxy, the rate limit is charged by `X-Forwarded-For` while the shown proposer is the
-  proxy, as the WO specifies.
-- `no-peer` is effectively unreachable live, because the peer is read before the body.
+| 1 | Medium, pre-existing | A delegate decides a trusted, elevated `arbitrary_exec` tool (with `EXEC_TOOLS_FORBIDDEN=false`). | **Decision needed** (above); not changed. APR-6 corrected to state it. |
+| 2 | Low | "A live record is never dropped" relied on ids never repeating: the drop loop did not check `live()`. | **Fixed:** the loop drops only a finished record, with a reused-id test and row `approval-finished-never-live`. |
+| 3 | Info | One principal's history can shorten another's finished retention (2,000 decisions drop another's declined record, whose link then answers `unknown`). | By design (§1.3). No one is refused. Recorded. |
+| 4 | Info | The burst count is written only when a request next opens. `capacity` has no next-step sentence (`transport/`, protected). | Recorded. |
+| 5 | Info | The registry built directly accepted a repeated opt-in entry (two start rows). | **Fixed:** the registry refuses it too (row `approval-delegation-once`). |
+| 6 | Info | A broad one-entry domain is accepted with the opt-in (`fs:/etc`, `host:com`). | The operator's statement. APR-6 says so. |
 
 ## Reduction pass (diff)
 
-Reduction pass (diff): −2 net · 2 duplicates removed · 0 dead paths removed · 0 protected kept · 0
-findings. A fresh subagent found two comment duplicates: the lifetime rule on the settings field, and the
-proposer comment on the book's entry. Both are cut.
-
-It rejected the rest, with reasons:
-- `timingSafeEqual` for `!==`: the stub quotes the line, and the rule says constant time;
-- the `""` arm of the `no-peer` check: stub and test;
-- the two audit rows' shared field: WIN-17 requires both;
-- the per-audience copies of the 120 s default in RULES, PORTING and `.env.example`.
+Reduction pass (diff): −9 net · 2 duplicates removed · 1 dead test removed · 1 protected kept (the
+labelled `humanOnly` layer) · 1 finding below.
+- **Taken:**
+  - the duplicate empty-domain test;
+  - a CAP-8 bullet that repeated CAP-2;
+  - a sentence about a gone problem;
+  - the stale CAP-2 control text in `controls.json`.
+- **Kept:** `present()`'s `containment` case is dead in production, but the `cap2-approval-only` stub
+  puts containment back into CAP-2's `anyOf`, and N7's prohibition uses the same `Control` member.
+  Removing it would break that stub's build, so it stays. This is the finding.
 
 ## Gates
 
-- **`npm run check` on the build host, at `f0e94a8`** (the code head; only this file changes after it):
-  green, 21 + 1,031 + 69 + 8 + 5 tests, with typecheck, lint and build. Every stub applies, and the 67
-  ceiling rows and the 31 other rows on the changed files were run again there: all RED.
-- **`control-deletion --self-test`:** passed.
+- **`npm run check` on the build host, at `bfd1d99`** (the code head; only this file changes after
+  it): green, 21 + 1,140 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- **Deletion rows at `bfd1d99`:** all 135 affected rows are RED by assertion, after a 312-test baseline.
+  That covers every approval and ladder row and every row on a changed file, in 409 s.
+  `control-deletion --self-test` and the coverage detector pass. The new rows:
+
+```
+RED  approval-live-only-counted | Approval gate; grant ≠ redemption; expiry | stub applied; 2/2 named test(s) red by assertion | 1835 ms
+RED  approval-allowance-counts-approved | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1866 ms
+RED  approval-finished-bound | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1927 ms
+RED  approval-capacity-reason | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1923 ms
+RED  approval-capacity-one-row | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1933 ms
+RED  approval-delegation-hash | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1922 ms
+RED  approval-delegation-state-change | Approval gate; grant ≠ redemption; expiry | stub applied; 2/2 named test(s) red by assertion | 1920 ms
+RED  approval-delegation-untrusted | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1930 ms
+RED  approval-delegation-elevated | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1899 ms
+RED  approval-delegation-domain | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1890 ms
+RED  approval-delegation-exact-name | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1898 ms
+RED  approval-delegation-applied | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1908 ms
+RED  approval-delegate-entry-form | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1911 ms
+RED  approval-delegate-entry-twice | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1915 ms
+RED  approval-delegation-row | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 2119 ms
+RED  cap2-approval-only | Four-rung ladder, orthogonal untrusted flag, Rule-of-Two | stub applied; 2/2 named test(s) red by assertion | 2135 ms
+RED  approval-delegation-empty-domain | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1905 ms
+RED  approval-finished-never-live | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1860 ms
+RED  approval-delegation-once | Approval gate; grant ≠ redemption; expiry | stub applied; 1/1 named test(s) red by assertion | 1809 ms
+```
+
 - **Leak gate:** `--self-test`, `--tree` and `--history` exit 0 before each push.
-- **Identifiers:** a grep of this round's diff and commit messages for deployment identifiers and
-  personal data finds nothing. Every address in the diff is loopback.
-- **Protected surfaces:**
-  - `pinning/`, `capability/`, `transport/`, `auth/` and `provenance/` diff to empty against `1d54adf`;
-  - `approval/` changes only in `service.ts`, for windows only;
-  - `ceiling/policy.ts` and `ceiling/eligible.ts` are unchanged.
+- **Identifiers:** a grep of the diff, the commit messages and the PR body for deployment identifiers
+  and personal data finds nothing.
+- **Protected surfaces:** `pinning/gate.ts`, `manifest.ts`, `canonical.ts`, `transport/`, `auth/`,
+  `provenance/`, `ceiling/` and `pins/` diff to empty against `main`. `capability/ladder.ts` changes
+  only CAP-2.
 - **CI** for this head is on the PR's checks, not copied here.
 
-## `-2003`'s FEEDBACK, promoted or needs-none
+## `main`'s FEEDBACK (`-2003a`), promoted or needs-none
+
+The WO names `-2011`'s FEEDBACK as the last on `main`. Since it was written, PRs #99 and #101 merged,
+so `main` carries `-2003a`'s.
 
 | Item | Durable home |
 |---|---|
-| Read-this-first 1 (the unset path answers `main`'s 404) and 4 (Rule-of-Two read literally) | needs-none: ruled 2026-11-29; WIN-5 and WIN-1 record them |
-| 2 (the stale `APPROVAL_WINDOW_MAX_SECONDS` in WO §2) | needs-none: the architect's docs fix |
-| 3 (§0.1.2: no signed message opens a window) | needs-none: `-2004` is merged and nothing routes a message to the verifier |
-| 5, 6 (no request for a windowed call; APR-17 inside a window) | needs-none: WIN-20 and approval/RULES.md |
-| 7 (who may propose: unauthenticated, deferred to P6) | promoted: WIN-16 states the accepted risk; WIN-17 shows the proposer (this round) |
-| `-2008b`'s findings table | needs-none: each already promoted or ruled there |
-| Findings 1–3 (M1 early close; L1–L6; the per-principal cap) | needs-none: fixed, with rows |
-| Finding 4 (the DNS-rebinding residual of APR-30) | promoted: approval/RULES.md; L12 in the lows batch |
-| Finding 5 (six leak-gate allow entries for the webhook guard and its test) | **still open for the architect:** carried forward unchanged. This round added none: its test data is loopback only. |
-| Finding 6 (`pinnedPathFrom` repeats `manifestPathFrom`'s URL test) | needs-none: a backlog candidate for the next WO that touches those stubs |
-| Finding 7 (`-2004`'s push path) | needs-none |
-| `-2003`'s schema, byte-identity proof and already-built list | needs-none: WIN-5…WIN-8, PORTING.md, and the PR record |
+| The merge of `main` into PR #101, the M1 repro, the proposal lifetime | needs-none: merged (`441acd9`), with WIN-6 and WIN-16 |
+| Low 1 (a purpose can imitate the proposer field) | promoted: L7 in the lows batch `-2012`, by the 2026-11-30 ruling |
+| Info 2 (the digest compared as text) | needs-none: fixed there |
+| Info 3–6 (the WIN-8 belt with no row, zone ids, raw proposer in audit, small observations) | needs-none: recorded there; none is a control |
+| The six leak-gate allow entries | promoted: accepted as built; narrowing goes to `-2012` (ruling 2026-11-30) |
+| The probe binding to all interfaces | needs-none: the loopback-only rule is in every probe brief (this round's included) |
 
 ## Deliberately not built
 
-- The lows: L5, L6, the rest of L7 (finding 1), L11, L12, I3, a cap on `max_seconds` and lazy close
-  rows. They are the `-2012` batch (§4).
-- Proposer authentication (P6), several proposals per principal side by side, and any change to the
-  manifest's form (§4).
-- A digest file in `pins/`: the operator computes the digest for the bytes they deploy (§1.4).
-- The merge of `main` (above): stopped and reported, as the kickoff asked.
+- The approval-area lows: L8 (approver attribution on the confirm-URL), L9 (the webhook's TLS agent,
+  an `https`-only public URL, arguments on GET), L10 (a duplicate `Authorization`) and L11 (charging
+  before `decideByLink`). They are the `-2012` batch (§4).
+- An enforcing OS cage in the core (editions, P3 and P4). Any change to CAP-3…CAP-7.
+- A change to the trusted elevated `arbitrary_exec` case (finding 1): flagged for a ruling.
+- A next-step sentence for `capacity` in `transport/dispatch.ts` (protected).
