@@ -102,9 +102,7 @@ digest still set refuses start; unset both to turn windows off.
    `proposer: unauthenticated, from <address>` before the purpose. The link shows the proposal, the same
    proposer line included, with every invisible character escaped.
 3. **Approve**: `POST` the link with `{"code", "decision": "approve"}`. Every link decision is recorded
-   under `APPROVAL_HUMAN_APPROVER`. Left at its default (`operator`), that is one fixed name for whoever
-   held the link and code, and start writes an `approval-approver-default` row to say so; name your
-   approver. Only the link and the code
+   under `APPROVAL_HUMAN_APPROVER` (see its row in `approval/RULES.md`); name your approver. Only the link and the code
    together open a window. A delegated approver's bearer is refused, and the approver can never open a
    window for itself.
 4. **Suspend**: a window's seconds run on the monotonic clock, which does not advance while a Linux host

@@ -252,13 +252,11 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       return;
     }
     // A delegated approver: its own bearer, for the approval audience (APR-9).
-    const verifier = service.delegatedVerifier;
-    if (verifier === undefined) {
+    const verdict = await service.verifyDelegated(req.headers);
+    if (verdict === undefined) {
       fail(404, { error: "no delegated approvers are configured" });
       return;
     }
-    let timer: NodeJS.Timeout | undefined;
-    const verdict = await Promise.race([verifier.verify(req.headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
     if (verdict === "timeout") {
       fail(503, { error: "authentication is unavailable" });
       return;

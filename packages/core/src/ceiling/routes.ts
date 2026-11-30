@@ -122,9 +122,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
     }
     // WIN-13: a window is decided by a person through its link and code, never by a delegated approver. L6
     // (CSR-WO-2012): only a verified approver's attempt is a row of its own; anyone else is counted.
-    const verifier = service.delegatedVerifier;
-    let timer: NodeJS.Timeout | undefined;
-    const verdict = verifier === undefined ? undefined : await Promise.race([verifier.verify(req.headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
+    const verdict = await service.verifyDelegated(req.headers);
     if (verdict === undefined || verdict === "timeout" || !verdict.ok) {
       service.noteUnauthenticated();
       fail(401, { error: "unauthenticated" });

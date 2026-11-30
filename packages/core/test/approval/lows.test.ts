@@ -130,7 +130,7 @@ void describe("CSR-WO-2012 L12: the delivery connects to the checked address", (
     const port = String((server.address() as AddressInfo).port);
     try {
       const hook = new WebhookNotifier(`http://hooks.example.invalid:${port}/hook`);
-      await assert.doesNotReject(hook.deliver(NOTE, "127.0.0.2"), "delivered to the checked address");
+      await assert.doesNotReject(hook.notify(NOTE, "127.0.0.2"), "delivered to the checked address");
       assert.equal(host, `hooks.example.invalid:${port}`, "connected to the checked address, the name kept in Host");
     } finally {
       await new Promise((resolve) => server.close(resolve));

@@ -91,15 +91,8 @@ export class WebhookNotifier implements Notifier {
     this.#url = new URL(url);
     this.#timeoutMs = timeoutMs;
   }
-  notify(n: Notification): Promise<void> {
-    return this.deliver(n);
-  }
-  /**
-   * Delivers to the URL. With `address`, the connection goes to that address only, and the host stays in
-   * TLS SNI and `Host`: the guard passes the address it checked, so nothing resolves the name a second
-   * time between the check and the connection (CSR-WO-2012 L12).
-   */
-  deliver(n: Notification, address?: string): Promise<void> {
+  /** Delivers to the URL; with `address`, to that address only, the name kept in SNI and `Host` (L12). */
+  notify(n: Notification, address?: string): Promise<void> {
     const body = JSON.stringify(shown(n));
     const host = this.#url.hostname.replace(/^\[|\]$/g, "");
     const pinned: LookupFunction | undefined =

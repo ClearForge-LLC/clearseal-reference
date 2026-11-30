@@ -5,7 +5,9 @@
 import { ApprovalBook, type Call, type CallRefusal, type Secret } from "./book.ts";
 import { MemoryNotifier, type Notification, type Notifier, NotifyError } from "./notifier.ts";
 import type { ApprovalSettings } from "./settings.ts";
-import type { Verifier } from "../transport/verifier.ts";
+import type { IncomingHttpHeaders } from "node:http";
+
+import type { Verdict, Verifier } from "../transport/verifier.ts";
 import type { ProposalRefusal, WindowBook, WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
@@ -214,6 +216,15 @@ export class ApprovalService {
       },
     );
     return { kind: "proposed", view: v };
+  }
+
+  /** A delegated approver's verdict on these headers, bounded at 5 s (APR-9); undefined with no approvers
+   *  configured. The approval routes and the window routes both ask here. */
+  async verifyDelegated(headers: IncomingHttpHeaders): Promise<Verdict | "timeout" | undefined> {
+    const verifier = this.delegatedVerifier;
+    if (verifier === undefined) return undefined;
+    let timer: NodeJS.Timeout | undefined;
+    return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
   }
 
   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */

@@ -92,9 +92,7 @@ class NonceMemory {
     }
   }
   /** Which bound a new nonce from `sender` would pass at `t`, counting only the nonces still live at `t`:
-   *  the sender's own bound first, then the memory's. One walk at most, however many bounds are reached
-   *  (CSR-WO-2012, `-2004a` finding 1), and nothing is deleted: a refused message, at any `now`, leaves the
-   *  memory as it was (PV-7). */
+   *  the sender's own bound first, then the memory's (PV-7). */
   full(sender: string, t: number): "sender" | "all" | undefined {
     const senderAt = (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
     const allAt = this.#seen.size >= this.#max;
@@ -166,12 +164,11 @@ function signatureBytes(s: unknown): Uint8Array | undefined {
   return bytes.length === 64 && bytes.toString("base64") === s ? new Uint8Array(bytes) : undefined;
 }
 
-/** Why a payload schema cannot be used, or undefined (I1): a key, a context, and the three functions. */
-function schemaProblem(s: PayloadSchema<unknown>): string | undefined {
-  if (typeof s.key !== "string" || !/^[a-z][a-z0-9_]{0,31}$/.test(s.key)) return "key must be a short lower-case name";
-  if (typeof s.context !== "string" || s.context.length === 0) return "context must be a non-empty string";
-  for (const fn of ["canonicalFields", "parse", "effect"] as const) if (typeof s[fn] !== "function") return `${fn} must be a function`;
-  return undefined;
+/** A payload schema a verifier can use, or a TypeError (I1): a key, a context, and the three functions. */
+function checkSchema(s: PayloadSchema<unknown>): void {
+  if (typeof s.key !== "string" || !/^[a-z][a-z0-9_]{0,31}$/.test(s.key)) throw new TypeError("schema key must be a short lower-case name");
+  if (typeof s.context !== "string" || s.context.length === 0) throw new TypeError("schema context must be a non-empty string");
+  for (const fn of ["canonicalFields", "parse", "effect"] as const) if (typeof s[fn] !== "function") throw new TypeError(`schema ${fn} must be a function`);
 }
 
 export class ProvenanceVerifier<P = Alert> {
@@ -184,7 +181,7 @@ export class ProvenanceVerifier<P = Alert> {
     this.#keys = loadAllowlist(options.allowlist);
     // I1 (CSR-WO-2012): what the verifier is built from is checked once, here, not on every call.
     if (typeof options.audit !== "function") throw new TypeError("audit must be a function");
-    if (options.schema !== undefined && schemaProblem(options.schema) !== undefined) throw new TypeError(`schema ${schemaProblem(options.schema) ?? ""}`);
+    if (options.schema !== undefined) checkSchema(options.schema);
     this.#audit = options.audit;
     this.#schema = options.schema ?? (ALERT_SCHEMA as unknown as PayloadSchema<P>);
     const max = options.maxNonces ?? DEFAULT_MAX_NONCES;
