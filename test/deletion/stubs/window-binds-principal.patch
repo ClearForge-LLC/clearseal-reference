@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 51cc838..e5014ff 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -295,7 +295,7 @@ export class WindowBook {
+     // window can list one outside it; this keeps the honour step from trusting that (CSR-WO-2003 exempt.json).
+     if (!this.#o.windowable.has(call.tool)) return undefined;
+     for (const e of this.#entries.values()) {
+-      if (e.state !== "open" || !same(e.principal, call.principal) || !e.tools.includes(call.tool)) continue;
++      if (e.state !== "open" || !e.tools.includes(call.tool)) continue;
+       e.lastHonouredAt = now;
+       const opener = e.opener ?? "";
+       this.#o.onEvent("approval-window-ran", { principal: call.principal, tool: call.tool, args: call.auditDigest, window: e.id, opener, purpose: e.purposeDigest, policy: this.#o.policySha256 });

@@ -1,0 +1,11 @@
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -207,7 +207,7 @@ export class WindowBook {
+   #view(e: Entry, now: number): WindowView {
+     // WIN-17: what a person reads shows every invisible or control code point (APR-18).
+     const left = e.state === "pending" ? this.#o.proposalTtlMs / 1000 - (now - e.createdAt) / 1000 : e.state === "open" ? e.seconds - (now - (e.openedAt ?? now)) / 1000 : 0;
+-    return Object.freeze({ window: e.id, state: e.state, principal: visible(e.principal), proposer: visible(`unauthenticated, from ${e.proposer}`), tools: Object.freeze(e.tools.map(visible)), purpose: visible(e.purpose), seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds, policy: this.#o.policySha256, expiresInSeconds: Math.max(0, Math.ceil(left)) });
++    return Object.freeze({ window: e.id, state: e.state, principal: visible(e.principal), proposer: visible("unauthenticated"), tools: Object.freeze(e.tools.map(visible)), purpose: visible(e.purpose), seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds, policy: this.#o.policySha256, expiresInSeconds: Math.max(0, Math.ceil(left)) });
+   }
+ 
+   /** Whether a link token was issued for a window and is still held: a table lookup (APR-26's shape). */

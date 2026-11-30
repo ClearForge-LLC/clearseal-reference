@@ -81,14 +81,14 @@ export const MAX_WRONG_CODES = 5;
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const CODE_LENGTH = 8;
 
-const RANDOM_SECRETS = {
+export const RANDOM_SECRETS = {
   id: (): string => randomBytes(12).toString("hex"),
   linkToken: (): string => randomBytes(32).toString("base64url"),
   code: (): string => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)] ?? "2").join(""),
 };
 
 /** Equal, compared in constant time for equal lengths. */
-function same(a: string, b: string): boolean {
+export function same(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);

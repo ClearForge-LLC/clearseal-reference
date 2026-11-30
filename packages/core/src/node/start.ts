@@ -20,7 +20,7 @@
 // ("x-clearseal-setting": "host", "port" or "resource-url"). A value outside the schema, an unknown
 // variable with the edition's prefix included, refuses start (N4).
 
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +36,9 @@ import { openAuditStore } from "../audit/config.ts";
 import { captureSettings, NodeStartError, type Settings } from "./settings.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { type Notifier, StderrNotifier, WebhookNotifier } from "../approval/notifier.ts";
+import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
+import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
+import { WindowBook } from "../ceiling/windows.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
 
@@ -186,6 +189,27 @@ export function readEditionConfig(schema: Readonly<Record<string, unknown>>, env
 }
 
 /**
+ * CSR-WO-2003 (ceiling/RULES.md WIN-6): the window policy's bytes, read by the manifest's own reader, so
+ * the same rules hold (absolute or `file:`, a regular file, no link anywhere on the path, one read from
+ * one descriptor). Its refusals say "window policy" where the reader's say "manifest".
+ */
+export function readWindowPolicyFile(policyPath: string | URL): ManifestFile {
+  try {
+    return readManifestFile(policyPath);
+  } catch (err) {
+    if (!(err instanceof ManifestError)) throw err;
+    throw new WindowPolicyError(`CLEARSEAL_WINDOW_POLICY: ${err.message.replaceAll("committed manifest", "window policy").replaceAll("manifest", "window policy")}`, { cause: err });
+  }
+}
+
+/** A loaded window policy: where it was read, the SHA-256 of its bytes, and what they say. */
+export interface LoadedWindowPolicy {
+  readonly path: string;
+  readonly sha256: string;
+  readonly policy: Readonly<WindowPolicy>;
+}
+
+/**
  * A node prepared to start: the settings snapshot, the manifest read and parsed, the audit store open,
  * the audit seam ready. Everything here happens **before** the edition is imported (CSR-WO-1007b §1.1),
  * so no edition code can change a setting, a manifest or a store that has already been read.
@@ -195,6 +219,8 @@ export class PreparedNode {
   /** The manifest's resolved path and the SHA-256 of the bytes the gate parsed. */
   readonly manifest: Readonly<{ path: string; sha256: string }>;
   readonly gate: PinGate;
+  /** CSR-WO-2003: the window policy, when CLEARSEAL_WINDOW_POLICY names one; undefined: windows are off. */
+  readonly windowPolicy: LoadedWindowPolicy | undefined;
   readonly audit: (event: string, fields: Record<string, string | number>) => void;
   readonly #store: ReturnType<typeof openAuditStore>;
   #running: RunningTransport | undefined;
@@ -206,6 +232,10 @@ export class PreparedNode {
     this.gate = gate;
     this.#store = store;
     this.audit = audit;
+    // CSR-WO-2003 (ceiling/RULES.md WIN-6): the window policy, read once, after the manifest is loaded and
+    // before any edition code is imported (prepare's caller imports the edition only after this returns).
+    // A refusal here is inside prepare's guard, which closes the store.
+    this.windowPolicy = settings.windowPolicy === undefined ? undefined : loadWindowPolicy(readWindowPolicyFile(settings.windowPolicy.path), settings.windowPolicy.sha256, gate, audit, settings);
   }
 
   /** The store, for the transport's argument digester; undefined in the seam-only development mode. */
@@ -298,6 +328,57 @@ export class PreparedNode {
 }
 
 /**
+ * WIN-6…WIN-8, when the policy is read: its digest compared with the pinned one, then parsed, checked
+ * against the manifest's names, and audited. The bytes hashed are the bytes parsed: one buffer, read once.
+ * The window-policy-loaded row is written only after every check passes; a policy read and refused writes
+ * window-policy-refused with the path, both digests and the reason, and start is refused.
+ */
+function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, audit: (event: string, fields: Record<string, string | number>) => void, settings: Settings): LoadedWindowPolicy {
+  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+  // WIN-6 (CSR-WO-2003a, red-team M1): pinned means compared. A mismatch is refused before a byte of the
+  // file is parsed, so nothing in it can shape the refusal. The hex text is compared as text, so the check
+  // stands without the settings' form check: a digest in another case or with anything added is a mismatch.
+  if (expected.length !== sha256.length || !timingSafeEqual(Buffer.from(sha256, "latin1"), Buffer.from(expected, "latin1"))) {
+    audit("window-policy-refused", { path: file.path, sha256, expected, reason: "digest-mismatch" });
+    throw new WindowPolicyError(`CLEARSEAL_WINDOW_POLICY's bytes have SHA-256 ${sha256}, not the pinned CLEARSEAL_WINDOW_POLICY_SHA256: a policy changed without its digest refuses start`);
+  }
+  let policy: Readonly<WindowPolicy>;
+  try {
+    // The policy is never the manifest, the audit log or its anchor: one file, one role.
+    const identity = (path: string): string => {
+      const st = statSync(path, { bigint: true });
+      return `${String(st.dev)}:${String(st.ino)}`;
+    };
+    const mine = identity(file.path);
+    const others = [settings.manifestPath instanceof URL ? fileURLToPath(settings.manifestPath) : settings.manifestPath, ...(settings.audit.mode === "store" ? [settings.audit.log, settings.audit.anchor] : [])];
+    if (others.some((p) => identity(p) === mine)) throw new WindowPolicyError("CLEARSEAL_WINDOW_POLICY names the manifest, the audit log or its anchor: the window policy is a file of its own");
+    policy = parseWindowPolicy(file.bytes.toString("utf8"));
+    checkPolicyPinned(policy, gate.pinnedNames());
+  } catch (err) {
+    audit("window-policy-refused", { path: file.path, sha256, expected, reason: err instanceof Error ? err.name : "error" });
+    throw err;
+  }
+  audit("window-policy-loaded", { path: file.path, sha256 });
+  return Object.freeze({ path: file.path, sha256, policy });
+}
+
+/**
+ * WIN-8, at start: the window book over the tools the policy lists, each admitted and window-eligible from
+ * the gate's frozen, hashed snapshot of its tag (never the edition's own definition object).
+ */
+function windowBookFor(prepared: PreparedNode, loaded: LoadedWindowPolicy, definitions: Edition["definitions"], clock: () => number): WindowBook {
+  let windowable: ReadonlySet<string>;
+  try {
+    windowable = windowableTools(loaded.policy, prepared.gate.admit(definitions).admitted);
+  } catch (err) {
+    prepared.audit("window-policy-refused", { path: loaded.path, sha256: loaded.sha256, expected: loaded.sha256, reason: err instanceof Error ? err.name : "error" });
+    throw err;
+  }
+  const { approval } = prepared.settings;
+  return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, proposalTtlMs: prepared.settings.windowProposalTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit });
+}
+
+/**
  * Starts a node for an edition, from a prepared node: the edition's two values, the snapshot's
  * settings, the manifest already read and parsed. Refuses to start (throws) on a configuration outside
  * the edition's schema, or a drifted, unpinned or removed tool under the strict default.
@@ -317,8 +398,18 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
   // registry refuses every elevated tool, exactly as before (APR-14).
   let approval: ApprovalService | undefined;
   if (settings.approval.backend === "listener") {
-    const notifier: Notifier = settings.approval.notifier === "webhook" ? new WebhookNotifier(settings.approval.webhookUrl) : new StderrNotifier();
-    approval = new ApprovalService({ settings: settings.approval, notifier, clock: () => performance.now(), audit: prepared.audit, listens: true, ...(settings.approvalVerifier === undefined ? {} : { delegatedVerifier: settings.approvalVerifier }) });
+    // CSR-WO-2003 §1.6.1 (APR-30): the webhook is reached only past the address guard, unless the operator allows.
+    const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new GuardedWebhookNotifier(settings.approval.webhookUrl);
+    const notifier: Notifier = webhook ?? new StderrNotifier();
+    const clock = (): number => performance.now();
+    let windows: WindowBook | undefined;
+    try {
+      windows = prepared.windowPolicy === undefined ? undefined : windowBookFor(prepared, prepared.windowPolicy, edition.definitions, clock);
+    } catch (err) {
+      await pool.close();
+      throw err;
+    }
+    approval = new ApprovalService({ settings: settings.approval, notifier, clock, audit: prepared.audit, listens: true, ...(settings.approvalVerifier === undefined ? {} : { delegatedVerifier: settings.approvalVerifier }), ...(windows === undefined ? {} : { windows }) });
   }
   let registry: PinnedRegistry;
   try {
@@ -326,6 +417,16 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
   } catch (err) {
     await pool.close();
     throw err;
+  }
+  // belt-and-suspenders: WIN-8, a second time from the registry's own record: every windowable tool is served,
+  // needs approval, and not a human-only one. The two admissions hash the same pinned tags, but an edition's
+  // definitions are read twice, and a getter can answer differently (node.test.ts); this refuses if they do.
+  for (const name of prepared.windowPolicy?.policy.tools ?? []) {
+    const served = registry.get(name);
+    if (served?.approval === undefined || served.approval.humanOnly) {
+      await pool.close();
+      throw new WindowPolicyError(`the window policy lists ${JSON.stringify(name)}, which the registry does not serve as an elevated tool below the ceiling`);
+    }
   }
   const key = settings.requestStateKey;
   return prepared.hold(

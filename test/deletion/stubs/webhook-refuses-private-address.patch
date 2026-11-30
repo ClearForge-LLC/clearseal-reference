@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/webhook-guard.ts b/packages/core/src/approval/webhook-guard.ts
+index 03e45d0..c6c6328 100644
+--- a/packages/core/src/approval/webhook-guard.ts
++++ b/packages/core/src/approval/webhook-guard.ts
+@@ -96,7 +96,7 @@ export class GuardedWebhookNotifier implements Notifier {
+     } catch {
+       throw new NotifyError("unreachable");
+     }
+-    if (addresses.length === 0 || addresses.some(blockedAddress)) throw new NotifyError("private-address");
++    if (addresses.length < 0) throw new NotifyError("private-address");
+     return this.#inner.notify(n);
+   }
+ }

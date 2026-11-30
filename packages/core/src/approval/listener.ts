@@ -18,6 +18,7 @@ import type { Decision, DecisionRefusal } from "./book.ts";
 import type { ApprovalService } from "./service.ts";
 import { RateLimiter } from "../rate-limit/limiter.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
+import { serveWindowRoute } from "../ceiling/routes.ts";
 
 export { canonicalAddress } from "./address.ts";
 
@@ -51,14 +52,14 @@ const STATUS: Readonly<Record<DecisionRefusal | "unauthenticated", number>> = Ob
   unauthenticated: 401,
 });
 
-function send(res: ServerResponse, status: number, body: unknown): void {
+export function send(res: ServerResponse, status: number, body: unknown): void {
   if (res.headersSent || res.destroyed) return;
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(text)), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
   res.end(text);
 }
 
-function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
+export function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -161,6 +162,8 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       fail(403, { error: "host-not-allowed" });
       return;
     }
+    // CSR-WO-2003: the window routes, served only when a window policy is loaded (ceiling/RULES.md WIN-5).
+    if (service.windows !== undefined && (await serveWindowRoute({ req, res, service, windows: service.windows, budget, fail, limited, approvers }))) return;
     const m = /^\/approval\/(link|requests)\/([A-Za-z0-9_-]{1,128})$/.exec(req.url ?? "");
     if (m === null) {
       fail(404, { error: "not-found" });

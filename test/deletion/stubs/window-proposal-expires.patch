@@ -1,0 +1,11 @@
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -126,7 +126,7 @@ export class WindowBook {
+   /** WIN-21, WIN-22: windows and proposals end on time; a record goes once its link cannot matter. */
+   #sweep(now: number): void {
+     for (const [id, e] of this.#entries) {
+-      if (e.state === "pending" && now - e.createdAt >= this.#o.proposalTtlMs) {
++      if (e.state === "pending" && now - e.createdAt < 0) {
+         e.state = "expired";
+         e.endedAt = now;
+         this.#event("window-expired", e, { phase: "proposal" });

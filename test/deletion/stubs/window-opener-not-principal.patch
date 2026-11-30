@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 51cc838..88a2ad2 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -180,7 +180,6 @@ export class WindowBook {
+     if (typeof purpose !== "string" || !LEGIBLE.test(purpose) || [...purpose].length > MAX_PURPOSE) return this.#refuse("purpose-required");
+     if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > this.#o.policy.maxSeconds) return this.#refuse("duration");
+     // WIN-14: the person who will open it is never the principal it opens for.
+-    if (same(identityOf(this.#o.humanApprover), identityOf(principal))) return this.#refuse("self-approval");
+     // WIN-16 (architect ruling 2026-11-29): one pending proposal and one open window per named principal.
+     // The policy's principals list bounds the total, so a proposal naming one principal never blocks another.
+     for (const e of this.#entries.values()) {

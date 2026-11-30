@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 51cc838..d33058c 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -128,7 +128,7 @@ export class WindowBook {
+         const opened = e.openedAt ?? now;
+         // Elapsed time against seconds, never seconds * 1000: the core sets no cap, so the product could
+         // leave the safe integers (call 2).
+-        if ((now - opened) / 1000 >= e.seconds) this.#close(e, now, "expired");
++        if ((now - opened) / 1000 < 0) this.#close(e, now, "expired");
+         else if ((now - (e.lastHonouredAt ?? opened)) / 1000 >= this.#o.policy.idleSeconds) this.#close(e, now, "idle");
+       }
+       if (e.endedAt !== undefined && now - e.endedAt >= this.#o.requestTtlMs) {

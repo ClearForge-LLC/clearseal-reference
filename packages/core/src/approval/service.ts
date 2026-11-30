@@ -3,9 +3,10 @@
 // listener backend a node runs, and a deterministic test backend with no listener, decided in-process.
 
 import { ApprovalBook, type Call, type CallRefusal, type Secret } from "./book.ts";
-import { MemoryNotifier, type Notifier, NotifyError } from "./notifier.ts";
+import { MemoryNotifier, type Notification, type Notifier, NotifyError } from "./notifier.ts";
 import type { ApprovalSettings } from "./settings.ts";
 import type { Verifier } from "../transport/verifier.ts";
+import type { ProposalRefusal, WindowBook, WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
 export type GateOutcome = { kind: "granted"; requestId: string; approver: string } | { kind: "pending"; requestId: string; retryAfterSeconds: number } | { kind: "refused"; reason: CallRefusal; requestId?: string };
@@ -32,17 +33,27 @@ export interface ApprovalServiceOptions {
   readonly secrets?: ConstructorParameters<typeof ApprovalBook>[0]["secrets"];
   /** False for the test backend: decisions are made in-process, never on a listener. */
   readonly listens: boolean;
+  /** CSR-WO-2003: the window book, when the operator loaded a window policy; absent: windows are off. */
+  readonly windows?: WindowBook;
+  /** The wait before the one retry of a failed notification (§1.6.2), in milliseconds. */
+  readonly notifyRetryMs?: number;
 }
+
+/** The default wait before a failed notification's one retry. */
+export const NOTIFY_RETRY_MS = 2_000;
 
 export class ApprovalService {
   readonly book: ApprovalBook;
   readonly settings: Readonly<ApprovalSettings>;
   readonly delegatedVerifier: Verifier | undefined;
   readonly listens: boolean;
+  /** CSR-WO-2003 (ceiling/RULES.md): the windows, when a window policy is loaded; undefined: off. */
+  readonly windows: WindowBook | undefined;
   /** The monotonic clock the book runs on; the listener's rate limit runs on it too (APR-22). */
   readonly clock: () => number;
   readonly #notifier: Notifier;
   readonly #audit: ApprovalServiceOptions["audit"];
+  readonly #notifyRetryMs: number;
   /** The base of every link, fixed once the listener is bound (or the configured public URL). */
   #base: string;
   /** APR-20: calls waiting now, by principal, and in all. */
@@ -65,6 +76,8 @@ export class ApprovalService {
     this.delegatedVerifier = o.delegatedVerifier;
     this.listens = o.listens;
     this.clock = o.clock;
+    this.windows = o.windows;
+    this.#notifyRetryMs = o.notifyRetryMs ?? NOTIFY_RETRY_MS;
     this.#base = o.settings.publicUrl !== "" ? o.settings.publicUrl : "http://approval.invalid";
     this.book = new ApprovalBook({
       requestTtlMs: o.settings.requestTtlSeconds * 1000,
@@ -132,23 +145,74 @@ export class ApprovalService {
     return `${this.#base}/approval/link/${secret.linkToken}`;
   }
 
-  /** APR-10: the link and the code go to the notifier, and nowhere else; delivery is not awaited. */
+  /**
+   * APR-10: the link and the code go to the notifier, and nowhere else; delivery is not awaited. A failed
+   * delivery is tried once more after a backoff (CSR-WO-2003 §1.6.2, APR-31), then audited and left to
+   * expire.
+   */
+  #deliver(n: Notification, delivered: () => void, failed: (reason: string) => void): void {
+    const attempt = (): Promise<void> => {
+      try {
+        return this.#notifier.notify(n);
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error("notify"));
+      }
+    };
+    attempt()
+      .catch(() => new Promise<void>((resolve) => setTimeout(resolve, this.#notifyRetryMs).unref()).then(attempt))
+      .then(delivered, (err: unknown) => {
+        failed(err instanceof NotifyError ? err.message : "error");
+      });
+  }
+
   #notify(id: string, call: Call, secret: Secret): void {
     const n = { requestId: id, tool: call.tool, requester: call.principal, link: this.linkFor(secret), code: secret.code, humanOnly: call.humanOnly, expiresInSeconds: this.settings.requestTtlSeconds };
-    let sent: Promise<void>;
-    try {
-      sent = this.#notifier.notify(n);
-    } catch (err) {
-      sent = Promise.reject(err instanceof Error ? err : new Error("notify"));
-    }
-    sent.then(
+    this.#deliver(
+      n,
       () => {
         this.#audit("approval-notified", { principal: call.principal, request: id, tool: call.tool });
       },
-      (err: unknown) => {
-        this.#audit("approval-notify-failed", { principal: call.principal, request: id, tool: call.tool, reason: err instanceof NotifyError ? err.message : "error" });
+      (reason) => {
+        this.#audit("approval-notify-failed", { principal: call.principal, request: id, tool: call.tool, reason });
       },
     );
+  }
+
+  /**
+   * CSR-WO-2003 (ceiling/RULES.md WIN-11): a window proposal from the approval listener. It opens nothing:
+   * the operator is notified with a one-time link and code, and only a decision through both opens it.
+   */
+  proposeWindow(body: Buffer | undefined, proposer: string | undefined): { kind: "proposed"; view: WindowView } | { kind: "refused"; reason: ProposalRefusal } {
+    if (this.windows === undefined) return { kind: "refused", reason: "malformed" };
+    const r = this.windows.propose(body, proposer);
+    // APR-22's shape: a refused proposal is unauthenticated junk until a person decides otherwise, so it is
+    // counted into one burst row, never a row each.
+    if (r.kind === "refused") {
+      this.noteUnauthenticated();
+      return r;
+    }
+    const v = r.view;
+    const fields = { principal: v.principal, window: r.id, policy: v.policy };
+    // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
+    // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
+    // notification never presents the principal as the one asking. Its address, node-authored, comes before
+    // the purpose, the proposer's own words (WIN-17); the link lives as long as the proposal (WIN-16).
+    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${v.principal} over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), proposer: ${v.proposer}, purpose: ${v.purpose}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: v.expiresInSeconds };
+    this.#deliver(
+      n,
+      () => {
+        this.#audit("window-notified", fields);
+      },
+      (reason) => {
+        this.#audit("window-notify-failed", { ...fields, reason });
+      },
+    );
+    return { kind: "proposed", view: v };
+  }
+
+  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */
+  windowRefused(window: string, policy: string): void {
+    this.#audit("window-refused", { principal: "unauthenticated", kind: "human-required", window, policy });
   }
 
   /**
@@ -160,6 +224,10 @@ export class ApprovalService {
       const r = this.book.redeem(REQUEST_ID.test(requestId) ? requestId : "", call);
       return r.kind === "granted" ? { kind: "granted", requestId, approver: r.approver } : { kind: "refused", reason: r.reason, requestId };
     }
+    // CSR-WO-2003 (ceiling/RULES.md WIN-19, WIN-20): inside an open window that covers this call, it runs
+    // without a per-call grant, audited as ran under that window; anything else takes -2001's path.
+    const honoured = this.windows?.honour(call);
+    if (honoured !== undefined) return { kind: "granted", requestId: honoured.window, approver: honoured.opener };
     const o = this.book.open(call);
     if (o.kind === "refused") return { kind: "refused", reason: o.reason };
     if (o.secret !== undefined) this.#notify(o.id, call, o.secret);

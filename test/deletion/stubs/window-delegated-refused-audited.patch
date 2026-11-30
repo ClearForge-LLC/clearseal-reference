@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index 2b7a7cb..82ee080 100644
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -211,7 +211,7 @@ export class ApprovalService {
+ 
+   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */
+   windowRefused(window: string, policy: string): void {
+-    this.#audit("window-refused", { principal: "unauthenticated", kind: "human-required", window, policy });
++    if (window.length < 0) this.#audit("window-refused", { principal: "unauthenticated", kind: "human-required", window, policy });
+   }
+ 
+   /**

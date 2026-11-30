@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
+index 84aa17a..5116503 100644
+--- a/packages/core/src/ceiling/policy.ts
++++ b/packages/core/src/ceiling/policy.ts
+@@ -75,7 +75,6 @@ export function parseWindowPolicy(text: string): Readonly<WindowPolicy> {
+   if (o["v"] !== 1) throw new WindowPolicyError("the window policy's v must be 1");
+   const maxSeconds = seconds(o, "max_seconds");
+   const idleSeconds = seconds(o, "idle_seconds");
+-  if (idleSeconds > maxSeconds) throw new WindowPolicyError("the window policy's idle_seconds must be at most its max_seconds");
+   return Object.freeze({ v: 1, maxSeconds, idleSeconds, principals: Object.freeze(names(o, "principals")), tools: Object.freeze(names(o, "tools")) });
+ }
+ 

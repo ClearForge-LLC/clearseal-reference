@@ -36,6 +36,50 @@
     "reason": "a layer by construction: an array or a scalar has no alg, kid, iss or aud, so with the guard deleted H6 refuses the header and C2 the payload, with the same invalid_token; the strict-UTF-8 and duplicate-key clauses have rows (auth-jose-utf8, json-duplicate-key)"
   },
   {
+    "control": "The ceiling reads only CEILING_READ_FIELDS (ceiling/eligible.ts, CSR-WO-2003 WIN-4)",
+    "reason": "an absence: windowEligible reads four pinned fields and no other, so no code exists to delete; a stub would have to add a read. ceiling/eligible.test.ts records every read over all 32 tags, and test:subset holds CEILING_READ_FIELDS inside GATE_READ_FIELDS and the canonical field set"
+  },
+  {
+    "control": "No window route, row or state without a window policy (approval/listener.ts, CSR-WO-2003 WIN-5)",
+    "reason": "an absence: with CLEARSEAL_WINDOW_POLICY unset, service.windows is undefined and the one line that would serve a window route is not taken; deleting its guard crashes rather than serves. The proof is every -2001 test unchanged, ceiling/flow.test.ts WIN-5 (main's 404 bytes) and ceiling/node.test.ts WIN-5 (no window row at start)"
+  },
+  {
+    "control": "No call to the main listener opens a window (transport/**, CSR-WO-2003 WIN-12)",
+    "reason": "an absence: the main listener's router and dispatch are unchanged by -2003, and no code path leads from a call's arguments or _meta to a window's state. ceiling/flow.test.ts WIN-12 proves every window path on the main listener answers 404, and forged window and provenance _meta open nothing"
+  },
+  {
+    "control": "Windows live in memory only, so a restart closes them (ceiling/windows.ts, CSR-WO-2003 WIN-23)",
+    "reason": "an absence: nothing persists a window, so a stub would have to add storage. ceiling/node.test.ts WIN-23 opens a window on a real node, restarts it, and the call answers pending"
+  },
+  {
+    "control": "Window and grant time is the injected monotonic clock (ceiling/windows.ts, approval/book.ts, CSR-WO-2003 WIN-24)",
+    "reason": "an absence of wall-clock reads: a stub would have to add one. ceiling/windows.test.ts WIN-24 jumps Date.now by a day either way and ten years, and neither a window nor a grant moves"
+  },
+  {
+    "control": "A proposal's wildcard check names its refusal (ceiling/windows.ts, CSR-WO-2003 WIN-15)",
+    "reason": "a layer: with it deleted, a * principal is refused as principal-not-listed and a * tool as tool-not-windowable, since no policy can list either (window-policy-no-wildcard); only the refusal's name changes, which ceiling/flow.test.ts WIN-15 shows"
+  },
+  {
+    "control": "A proposal names at most 1,000 tools (ceiling/windows.ts, CSR-WO-2003 WIN-15)",
+    "reason": "a layer: a proposal over the cap names a tool the policy does not list, so the windowable check refuses it whole; the cap bounds the work before that check, and its deletion refuses the same proposal by another name"
+  },
+  {
+    "control": "The approval timing of the confirm-URL code comparison (approval/book.ts timingSafeEqual, CSR-WO-2003 §1.6.3)",
+    "reason": "recorded, not tested: a timing test cannot tell an 8-byte comparison's branches apart in JavaScript, so it would pass with the control deleted; the comparison is timingSafeEqual over equal-length buffers, and a code's length is public. approval/RULES.md records it"
+  },
+  {
+    "control": "The honour step's windowable check (ceiling/windows.ts honour, CSR-WO-2003 WIN-10)",
+    "reason": "a layer, labelled belt-and-suspenders: a proposal names only windowable tools and the windowable set is fixed at start, so no window can list a tool outside it; verified with the stub applied (window-honours-windowable-only stayed green). WIN-10's reachable controls are window-request-tools-windowable and window-honours-listed-tools-only"
+  },
+  {
+    "control": "The open step's one-window-per-principal re-check (ceiling/windows.ts decideByLink, CSR-WO-2003 WIN-16)",
+    "reason": "a layer, labelled belt-and-suspenders: since the architect's ruling of 2026-11-29 a principal never has a second proposal while one is pending or open (window-one-proposal-per-principal, window-one-per-principal), so no decision can reach this check; its former row window-one-per-principal-at-decision was retired with the global cap"
+  },
+  {
+    "control": "The proposer is never read from a forwarding header (ceiling/routes.ts peerOf, CSR-WO-2003a WIN-17)",
+    "reason": "an absence: peerOf reads req.socket's address and port and no header, so no code exists to delete; a stub would have to add a read. ceiling/flow.test.ts sends a forged X-Forwarded-For and Forwarded and asserts the address appears on no surface, and the peerOf unit test passes a forged header that is never read"
+  },
+  {
     "control": "Provenance duplicate-key refusal (Option A's first encoding closure; provenance/verify.ts, via transport/json.ts)",
     "reason": "refused inside the core's strict parser, which CSR-WO-2004 §2 protects; the only honest deletion from provenance/ is removing the strict parse itself, which is row provenance-strict-parse (its mustFail is the duplicate-key test)"
   },

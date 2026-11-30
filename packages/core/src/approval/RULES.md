@@ -7,8 +7,9 @@ never give it (architecture §7.1 *A prompt-injected model*). The call does not 
 *approval pending* with a request id, and the caller re-invokes after the decision (**grant, then
 reinvoke**, architecture §5 *Approval mechanism*), with an optional bounded wait.
 
-It is not the in-call (MRTR) tier (`-2001a`, deferred), not the ceiling or windows (`-2003`), and not
-caller entitlement (P6).
+It is not the in-call (MRTR) tier (`-2001a`, deferred) and not caller entitlement (P6). Windows (`-2003`)
+are `ceiling/RULES.md`'s: when a window policy is loaded, the gate asks the window book first, and a call
+no open window covers takes this file's path unchanged.
 
 ## The standard, at the pinned edition (`66b640d`), §3
 
@@ -72,6 +73,25 @@ work" for a request that carries a credential.
 | APR-28 | An IPv6 address is keyed by its /64 prefix, an IPv4 address by the whole address, and an IPv4-mapped IPv6 address as IPv4. One network cannot fill the table, or escape its budget, by rotating addresses within its /64 (R4). | 10,000 addresses from one /64 share one budget and one table entry |
 | APR-29 | The escape helper also shows a literal backslash as `\u{005C}`, so every `\u{` in the approver's view or a notifier line is an escape the helper produced, never text the caller supplied (R5; amends APR-18). | a name containing the literal text `\u{202E}` is shown as `\u{005C}u{202E}` |
 
+### Carried from the red team into CSR-WO-2003 (§1.6)
+
+| Rule | Statement | Red-proof |
+|---|---|---|
+| APR-30 | The webhook notifier refuses a link-local, cloud-metadata, loopback, private, shared, reserved, site-local or multicast address, in every spelling (IPv4-mapped, IPv4-compatible and IPv4-translated forms; NAT64, local-use NAT64, 6to4 and Teredo prefixes), unless the operator sets `APPROVAL_WEBHOOK_ALLOW_PRIVATE=true`: with the webhook notifier configured, a URL whose host is such a literal refuses start, and a name is resolved at each delivery and refused (`private-address`) if any address it resolves to is one. A direct caller constructing `WebhookNotifier` is trusted with its URL, as APR-16 says. | each range refused, a public address not; a name resolving to the metadata address → nothing sent; a node's webhook to `localhost` → `approval-notify-failed`, `private-address` |
+| APR-31 | A failed notification is tried once more after a backoff (2 s), then audited as failed and left to expire; a delivered one writes one `approval-notified` row. | one failure → notified on the retry; two → one failed row after two attempts |
+
+The four checks the red team did not run are tests (`test/ceiling/hardening.test.ts`, `windows.test.ts`): a
+request state swapped on a live node answers `wrong-arguments`; a wall-clock jump of a day either way, or
+ten years, extends no grant and no window; 1,000 pending 16 KB requests hold about 16 MB and 10,000
+refusals past the cap retain nothing. The timing of the code comparison is recorded, not tested:
+`timingSafeEqual` over equal-length buffers, and a code's length is public (8). A timing test cannot tell
+an 8-byte comparison's branches apart in JavaScript, so it would pass with the control deleted.
+
+**The guard's limit (APR-30).** The name is resolved before `fetch` resolves it again, so a resolver that
+answers differently the second time (DNS rebinding) is not caught: pinning the connection to the checked
+address needs a dispatcher the runtime does not expose without a dependency. The webhook's name is the
+operator's own configuration, so this is a residual for the red team, recorded in FEEDBACK.
+
 ## Choices, and why
 
 **Pending is a tool result with `isError: true`, not a JSON-RPC error.** The model that made the call must
@@ -122,6 +142,7 @@ are the approval-listener backend and a deterministic test backend.
 | `APPROVAL_LISTENER_RATE_BURST` | 60 | APR-22: a person reading and deciding makes a handful of requests; sixty at once is far more than any approver needs. |
 | `APPROVAL_LISTENER_RATE_REFILL_PER_MINUTE` | 60 | APR-22: one a second, sustained. |
 | `APPROVAL_LISTENER_RATE_MAX_ADDRESSES` | 10,000 | APR-22: bounds the limiter's table, as `RATE_LIMIT_MAX_PRINCIPALS` does the main listener's. |
+| `APPROVAL_WEBHOOK_ALLOW_PRIVATE` | false | APR-30: a notification carries a one-time link and code; only the operator can say a private address is where its channel is. Exactly `true` allows; anything but `true` or `false` refuses start. |
 | `APPROVAL_TRUSTED_PROXIES` | none | APR-25: without a proxy named, `X-Forwarded-For` is caller-supplied text; the socket peer is the only address the node can trust. A comma-separated list of addresses and CIDRs. |
 
 ## Inputs to the decision (standard §9 step 6)

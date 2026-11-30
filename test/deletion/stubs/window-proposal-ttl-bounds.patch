@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/settings.ts
++++ b/packages/core/src/node/settings.ts
+@@ -140,7 +140,7 @@ export const DEFAULT_WINDOW_PROPOSAL_TTL_SECONDS = 120;
+ function windowProposalTtlFrom(env: Readonly<Record<string, string>>, approval: Readonly<ApprovalSettings>): number {
+   const raw = env["APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS"];
+   if (raw === undefined || raw === "") return Math.min(DEFAULT_WINDOW_PROPOSAL_TTL_SECONDS, approval.requestTtlSeconds);
+-  if (!/^(0|[1-9][0-9]*)$/.test(raw) || Number(raw) < 30 || Number(raw) > approval.requestTtlSeconds) throw new SettingsError(`APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS must be a whole number from 30 to APPROVAL_REQUEST_TTL_SECONDS (${String(approval.requestTtlSeconds)})`);
++  if (!/^(0|[1-9][0-9]*)$/.test(raw)) throw new SettingsError(`APPROVAL_WINDOW_PROPOSAL_TTL_SECONDS must be a whole number from 30 to APPROVAL_REQUEST_TTL_SECONDS (${String(approval.requestTtlSeconds)})`);
+   return Number(raw);
+ }
+ 

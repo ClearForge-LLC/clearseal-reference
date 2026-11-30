@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -357,7 +357,6 @@ function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, a
+     audit("window-policy-refused", { path: file.path, sha256, expected, reason: err instanceof Error ? err.name : "error" });
+     throw err;
+   }
+-  audit("window-policy-loaded", { path: file.path, sha256 });
+   return Object.freeze({ path: file.path, sha256, policy });
+ }
+ 

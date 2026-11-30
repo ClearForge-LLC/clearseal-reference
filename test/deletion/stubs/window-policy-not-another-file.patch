@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index b500a54..8566e56 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -343,7 +343,7 @@ function loadWindowPolicy(file: ManifestFile, gate: PinGate, audit: (event: stri
+     };
+     const mine = identity(file.path);
+     const others = [settings.manifestPath instanceof URL ? fileURLToPath(settings.manifestPath) : settings.manifestPath, ...(settings.audit.mode === "store" ? [settings.audit.log, settings.audit.anchor] : [])];
+-    if (others.some((p) => identity(p) === mine)) throw new WindowPolicyError("CLEARSEAL_WINDOW_POLICY names the manifest, the audit log or its anchor: the window policy is a file of its own");
++    if (others.some((p) => identity(p) === mine) && mine.length < 0) throw new WindowPolicyError("CLEARSEAL_WINDOW_POLICY names the manifest, the audit log or its anchor: the window policy is a file of its own");
+     policy = parseWindowPolicy(file.bytes.toString("utf8"));
+     checkPolicyPinned(policy, gate.pinnedNames());
+   } catch (err) {

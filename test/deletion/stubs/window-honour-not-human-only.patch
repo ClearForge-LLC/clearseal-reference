@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 51cc838..bff9154 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -290,7 +290,6 @@ export class WindowBook {
+   honour(call: Call): Honoured | undefined {
+     const now = this.#o.clock();
+     this.#sweep(now);
+-    if (call.humanOnly) return undefined;
+     // belt-and-suspenders: a layer. A proposal names only windowable tools and the set is fixed at start, so no
+     // window can list one outside it; this keeps the honour step from trusting that (CSR-WO-2003 exempt.json).
+     if (!this.#o.windowable.has(call.tool)) return undefined;

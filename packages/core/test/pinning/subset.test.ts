@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { GATE_READ_FIELDS, PINNED_FIELDS } from "../../src/capability/fields.ts";
+import { CEILING_READ_FIELDS, GATE_READ_FIELDS, PINNED_FIELDS } from "../../src/capability/fields.ts";
 import { canonicalFieldSet, gateFieldsNotPinned, toolHash } from "../../src/pinning/canonical.ts";
 
 void describe("test:subset: a gate never decides on a field the manifest does not hash", () => {
@@ -49,5 +49,11 @@ void describe("test:subset: a gate never decides on a field the manifest does no
 
   void it("the check can go red: a gate-read field outside the hash is returned", () => {
     assert.deepEqual(gateFieldsNotPinned([...GATE_READ_FIELDS, "rate_limit_tier"]), ["rate_limit_tier"]);
+  });
+
+  void it("CSR-WO-2003: every field the capability ceiling reads is a gate-read field, and so in the hash", () => {
+    console.log(`SUBSET ceiling-read=${JSON.stringify(CEILING_READ_FIELDS)}`);
+    assert.deepEqual(CEILING_READ_FIELDS.filter((f) => !GATE_READ_FIELDS.includes(f)), []);
+    assert.deepEqual(gateFieldsNotPinned(CEILING_READ_FIELDS), []);
   });
 });

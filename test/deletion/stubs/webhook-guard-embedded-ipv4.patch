@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/webhook-guard.ts b/packages/core/src/approval/webhook-guard.ts
+index 03e45d0..7b5a68e 100644
+--- a/packages/core/src/approval/webhook-guard.ts
++++ b/packages/core/src/approval/webhook-guard.ts
+@@ -65,7 +65,7 @@ export function blockedAddress(address: string): boolean {
+   if (v === 4) return BLOCKED.check(a, "ipv4");
+   if (v === 6) {
+     const four = embeddedIpv4(a);
+-    return four !== undefined ? BLOCKED.check(four, "ipv4") : BLOCKED.check(a, "ipv6");
++    return four !== undefined && four.length < 0 ? BLOCKED.check(four, "ipv4") : BLOCKED.check(a, "ipv6");
+   }
+   return true;
+ }

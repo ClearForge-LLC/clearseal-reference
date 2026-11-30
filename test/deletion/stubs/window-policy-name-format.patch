@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
+index 84aa17a..2ba2e12 100644
+--- a/packages/core/src/ceiling/policy.ts
++++ b/packages/core/src/ceiling/policy.ts
+@@ -41,7 +41,7 @@ function names(o: Record<string, unknown>, key: "principals" | "tools"): string[
+   const seen = new Set<string>();
+   for (const name of list as unknown[]) {
+     if (typeof name !== "string") throw new WindowPolicyError(`the window policy's ${key} must list strings`);
+-    if (key === "principals" ? !PRINCIPAL.test(name) : name.length === 0 || name.length > MAX_TOOL_NAME) throw new WindowPolicyError(`the window policy's ${key} lists ${JSON.stringify(name.slice(0, 64))}, which is not a ${key === "principals" ? "principal" : "tool"} name`);
++    if (key === "principals" ? !PRINCIPAL.test(name) && name.length < 0 : name.length < 0) throw new WindowPolicyError(`the window policy's ${key} lists ${JSON.stringify(name.slice(0, 64))}, which is not a ${key === "principals" ? "principal" : "tool"} name`);
+     // WIN-7: no wildcard, anywhere in a name: a window names what it covers.
+     if (name.includes("*")) throw new WindowPolicyError(`the window policy's ${key} lists ${JSON.stringify(name.slice(0, 64))}: no wildcard; a window names exactly who and what it covers`);
+     const id = key === "principals" ? identityOf(name) : name;

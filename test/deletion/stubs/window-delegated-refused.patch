@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
+index a565712..8286b2a 100644
+--- a/packages/core/src/ceiling/routes.ts
++++ b/packages/core/src/ceiling/routes.ts
+@@ -81,7 +81,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+       c.limited(c.budget.retryAfterS);
+       return true;
+     }
+-    if (req.headers.authorization !== undefined) {
++    if (req.headers.authorization !== undefined && url.length < 0) {
+       // An unverified bearer is junk to this route: counted into APR-22's burst row, refused by name.
+       service.noteUnauthenticated();
+       fail(403, { error: "delegated-cannot-open" });

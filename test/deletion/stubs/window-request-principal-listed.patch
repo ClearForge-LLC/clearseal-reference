@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 51cc838..c1daeae 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -170,7 +170,6 @@ export class WindowBook {
+     if (Object.keys(o).some((k) => !PROPOSAL_KEYS.includes(k)) || typeof principal !== "string" || !Array.isArray(tools) || tools.length > MAX_ENTRIES) return this.#refuse("malformed");
+     if (principal.includes("*")) return this.#refuse("wildcard");
+     // WIN-15, WIN-19: byte-exact. An alias of a listed principal is not listed.
+-    if (!this.#o.policy.principals.some((p) => same(p, principal))) return this.#refuse("principal-not-listed");
+     if (tools.length === 0 || tools.some((t) => typeof t !== "string")) return this.#refuse("malformed");
+     const list = tools as string[];
+     if (list.some((t) => t.includes("*"))) return this.#refuse("wildcard");

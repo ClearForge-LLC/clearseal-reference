@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/policy.ts b/packages/core/src/ceiling/policy.ts
+index 84aa17a..66429f1 100644
+--- a/packages/core/src/ceiling/policy.ts
++++ b/packages/core/src/ceiling/policy.ts
+@@ -36,7 +36,7 @@ const MAX_TOOL_NAME = 128;
+ 
+ function names(o: Record<string, unknown>, key: "principals" | "tools"): string[] {
+   const list = o[key];
+-  if (!Array.isArray(list) || list.length === 0) throw new WindowPolicyError(`the window policy's ${key} must be a non-empty list`);
++  if (!Array.isArray(list)) throw new WindowPolicyError(`the window policy's ${key} must be a non-empty list`);
+   if (list.length > MAX_ENTRIES) throw new WindowPolicyError(`the window policy's ${key} lists at most ${String(MAX_ENTRIES)} names`);
+   const seen = new Set<string>();
+   for (const name of list as unknown[]) {

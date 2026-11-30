@@ -1,0 +1,20 @@
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -200,7 +200,7 @@ export class WindowBook {
+     // WIN-17: frozen when made, so what a person confirms is what was proposed.
+     this.#entries.set(e.id, e);
+     this.#byLink.set(e.secret.linkToken, e.id);
+-    this.#event("window-requested", e, { seconds, proposer });
++    this.#event("window-requested", e, { seconds });
+     return { kind: "proposed", id: e.id, secret: e.secret, view: this.#view(e, now) };
+   }
+ 
+@@ -285,7 +285,7 @@ export class WindowBook {
+     e.opener = approver;
+     e.openedAt = now;
+     e.lastHonouredAt = now;
+-    this.#event("window-opened", e, { opener: approver, proposer: e.proposer, seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds });
++    this.#event("window-opened", e, { opener: approver, seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds });
+     return { kind: "decided", state: e.state };
+   }
+ 
