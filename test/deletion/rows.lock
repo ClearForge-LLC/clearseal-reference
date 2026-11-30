@@ -482,3 +482,5 @@ window-decision-charged-first
 approval-webhook-tls-explicit
 approval-webhook-pinned-address
 approval-guard-passes-checked-address
+window-purpose-lookalikes-escaped
+window-purpose-padding-collapsed

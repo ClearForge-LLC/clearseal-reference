@@ -7604,6 +7604,36 @@
       "mustFail": [
         "APR-30: a webhook whose name resolves to a refused address is not sent to; one that resolves to public addresses is"
       ]
+    },
+    {
+      "id": "window-purpose-lookalikes-escaped",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-purpose-lookalikes-escaped.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7 (adversarial L-4): look-alike brackets are escaped and padding collapses, so a purpose cannot start a fake line"
+      ]
+    },
+    {
+      "id": "window-purpose-padding-collapsed",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 adversarial L-4: a purpose's white-space padding collapses, so it cannot push a fake line onto the next row",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-purpose-padding-collapsed.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7 (adversarial L-4): look-alike brackets are escaped and padding collapses, so a purpose cannot start a fake line"
+      ]
     }
   ]
 }
