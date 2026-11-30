@@ -1,12 +1,10 @@
 --- a/packages/core/src/provenance/verify.ts
 +++ b/packages/core/src/provenance/verify.ts
-@@ -102,7 +102,8 @@ class NonceMemory {
-   /** True when the memory holds its bound of nonces still live at `t`. */
-   full(t: number): boolean {
-     if (this.#seen.size < this.#max) return false;
--    return this.#liveAt(t) >= this.#max;
-+    this.#forgetExpired(t);
-+    return this.#seen.size >= this.#max;
-   }
-   /** Nonces (one sender's, when named) whose message can still be fresh at `t`; a walk only when one held
-    *  can have expired by `t`. Accepting at `t` moves the held clock to `t`, so these are exactly the nonces
+@@ -99,6 +99,7 @@ class NonceMemory {
+     const senderAt = (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
+     const allAt = this.#seen.size >= this.#max;
+     if (!senderAt && !allAt) return undefined;
++    if (allAt) this.#forgetExpired(t);
+     const live = this.#liveAt(t, sender);
+     if (senderAt && live.mine >= this.#maxPerSender) return "sender";
+     if (allAt && live.all >= this.#max) return "all";

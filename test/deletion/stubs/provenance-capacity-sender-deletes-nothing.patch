@@ -1,12 +1,10 @@
 --- a/packages/core/src/provenance/verify.ts
 +++ b/packages/core/src/provenance/verify.ts
-@@ -97,7 +97,8 @@ class NonceMemory {
-    *  nothing: a refused message, at any `now`, leaves the memory as it was (PV-7). */
-   senderFull(sender: string, t: number): boolean {
-     if ((this.#perSender.get(sender) ?? 0) < this.#maxPerSender) return false;
--    return this.#liveAt(t, sender) >= this.#maxPerSender;
-+    this.#forgetExpired(t);
-+    return (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
-   }
-   /** True when the memory holds its bound of nonces still live at `t`. */
-   full(t: number): boolean {
+@@ -99,6 +99,7 @@ class NonceMemory {
+     const senderAt = (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
+     const allAt = this.#seen.size >= this.#max;
+     if (!senderAt && !allAt) return undefined;
++    if (senderAt) this.#forgetExpired(t);
+     const live = this.#liveAt(t, sender);
+     if (senderAt && live.mine >= this.#maxPerSender) return "sender";
+     if (allAt && live.all >= this.#max) return "all";
