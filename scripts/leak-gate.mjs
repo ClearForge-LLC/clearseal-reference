@@ -960,6 +960,9 @@ const CLEAN = () =>
     `see https://github.com/some-org/some-repo/commit/${hex(40)} for the change`,
   ].join("\n");
 
+/** The self-test's hook directory: empty, inside its own temporary root (set when the self-test starts). */
+let noHooks = "";
+
 /**
  * @param {string} cwd
  * @param {string[]} args
@@ -970,7 +973,8 @@ function gitIn(cwd, args, input = "") {
     "-c", "user.name=Self Test",
     "-c", "user.email=selftest@example.com",
     "-c", "commit.gpgsign=false",
-    "-c", "core.hooksPath=/dev/null",
+    // An empty directory of the self-test's own, not /dev/null: that is no path on Windows, and git refuses it.
+    "-c", `core.hooksPath=${noHooks}`,
     "-c", "init.defaultBranch=main",
     ...args,
   ], input);
@@ -1018,6 +1022,8 @@ function selfTest() {
   };
   const privateIp = () => dot("10", octet(), octet(), octet());
   const root = mkdtempSync(path.join(tmpdir(), "leak-gate-selftest-"));
+  noHooks = path.join(root, "no-hooks");
+  mkdirSync(noHooks);
   try {
     // 1. Every rule fires on every planted example, by name, and nothing fires cross-rule.
     const planted = newRepo(root, "planted");
@@ -1524,8 +1530,13 @@ function selfTest() {
  */
 function describeError(err) {
   const text = err instanceof Error ? err.message : String(err);
-  const first = text.split(process.cwd()).join(".").split(tmpdir()).join("<tmp>").split(homedir()).join("<home>").split("\n")[0];
-  return redact(first ?? "");
+  /** @param {string} s */
+  const tidy = (s) => s.split(process.cwd()).join(".").split(tmpdir()).join("<tmp>").split(homedir()).join("<home>");
+  const first = tidy(text).split("\n")[0] ?? "";
+  // A failed git call names itself: the first line git wrote to stderr, not only the command.
+  const stderr = typeof err === "object" && err !== null && "stderr" in err ? String(err.stderr) : "";
+  const said = tidy(stderr).split("\n").find((l) => l.trim() !== "") ?? "";
+  return redact(said === "" ? first : `${first} — git said: ${said.trim()}`);
 }
 
 /**
