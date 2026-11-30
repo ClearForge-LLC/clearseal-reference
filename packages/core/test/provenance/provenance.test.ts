@@ -442,13 +442,32 @@ void describe("CSR-WO-2004a nonce memory forgets only what can never pass again 
   // each at a now past their window where the refusal allows it (the two full ones need them live): the
   // state is byte-identical after.
   const odd: PayloadSchema<Alert> = { ...ALERT_SCHEMA, effect: (p) => (p.text === "odd" ? "launch" : ALERT_SCHEMA.effect(p)) };
+  /** A valid wire past the held nonces' window, for the structure refusals to edit. */
+  const late = (): Promise<Uint8Array> => signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" });
   const cases: readonly { check: string; gate: string; bounds?: [number, number]; schema?: PayloadSchema<Alert>; run: (r: Rig) => Promise<ProvenanceVerdict<Alert>> }[] = [
     { gate: "structure", check: "too-large", run: (r) => Promise.resolve(r.v.verify(new Uint8Array(MAX_WIRE_BYTES + 1), both, NOW + 301)) },
     { gate: "structure", check: "malformed", run: (r) => Promise.resolve(r.v.verify(bytes("{"), both, NOW + 301)) },
     { gate: "structure", check: "duplicate-key", run: (r) => Promise.resolve(r.v.verify(bytes('{"a":1,"a":2}'), both, NOW + 301)) },
+    { gate: "structure", check: "depth", run: (r) => Promise.resolve(r.v.verify(bytes('{"envelope":[[[[[[[[[]]]]]]]]]}'), both, NOW + 301)) },
+    { gate: "structure", check: "lone-surrogate", run: (r) => Promise.resolve(r.v.verify(bytes('{"a":"\\ud800"}'), both, NOW + 301)) },
+    { gate: "structure", check: "negative-zero", run: async (r) => r.v.verify(edit(await late(), '"v":1', '"v":-0'), both, NOW + 301) },
+    { gate: "structure", check: "non-shortest-number", run: async (r) => r.v.verify(edit(await late(), '"v":1', '"v":1.0'), both, NOW + 301) },
+    { gate: "structure", check: "integer-range", run: async (r) => r.v.verify(edit(await late(), '"v":1', '"v":9007199254740993'), both, NOW + 301) },
+    { gate: "structure", check: "unknown-field", run: async (r) => r.v.verify(reshape(await late(), (w) => (w["extra"] = 1)), both, NOW + 301) },
+    { gate: "structure", check: "unsigned", run: async (r) => r.v.verify(reshape(await late(), (w) => delete w.signature), both, NOW + 301) },
+    { gate: "structure", check: "missing-field", run: async (r) => r.v.verify(reshape(await late(), (w) => delete w.envelope["nonce"]), both, NOW + 301) },
     { gate: "structure", check: "version", run: async (r) => r.v.verify(await signedFields({ v: 2, issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 301) },
+    { gate: "structure", check: "sender-id", run: async (r) => r.v.verify(reshape(await late(), (w) => (w.envelope["sender_id"] = "not an id")), both, NOW + 301) },
+    { gate: "structure", check: "key-id", run: async (r) => r.v.verify(reshape(await late(), (w) => (w.envelope["key_id"] = "not an id")), both, NOW + 301) },
+    { gate: "structure", check: "origin-class", run: async (r) => r.v.verify(reshape(await late(), (w) => (w.envelope["origin_class"] = "nowhere")), both, NOW + 301) },
+    { gate: "structure", check: "issued-at", run: async (r) => r.v.verify(reshape(await late(), (w) => (w.envelope["issued_at"] = -1)), both, NOW + 301) },
     { gate: "structure", check: "nonce", run: async (r) => r.v.verify(await signedFields({ issued_at: NOW + 301, nonce: "short" }), both, NOW + 301) },
-    { gate: "structure", check: "signature-encoding", run: async (r) => r.v.verify(reshape(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), (w) => (w.signature = "abc")), both, NOW + 301) },
+    { gate: "structure", check: "alert-shape", run: async (r) => r.v.verify(reshape(await late(), (w) => (w.envelope["alert"] = [])), both, NOW + 301) },
+    { gate: "structure", check: "alert-unknown-field", run: async (r) => r.v.verify(reshape(await late(), (w) => ((w.envelope["alert"] as Record<string, unknown>)["extra"] = 1)), both, NOW + 301) },
+    { gate: "structure", check: "alert-missing-field", run: async (r) => r.v.verify(reshape(await late(), (w) => delete (w.envelope["alert"] as Record<string, unknown>)["text"]), both, NOW + 301) },
+    { gate: "structure", check: "alert-severity", run: async (r) => r.v.verify(reshape(await late(), (w) => ((w.envelope["alert"] as Record<string, unknown>)["severity"] = "bogus")), both, NOW + 301) },
+    { gate: "structure", check: "alert-text", run: async (r) => r.v.verify(reshape(await late(), (w) => ((w.envelope["alert"] as Record<string, unknown>)["text"] = 5)), both, NOW + 301) },
+    { gate: "structure", check: "signature-encoding", run: async (r) => r.v.verify(reshape(await late(), (w) => (w.signature = "abc")), both, NOW + 301) },
     { gate: "signature", check: "unknown-key", run: async (r) => r.v.verify(await signMessage(input({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), keySigner("test-unlisted-key")), both, NOW + 301) },
     { gate: "signature", check: "key-window", run: async (r) => r.v.verify(await signed({ issued_at: NOW + 86_401, nonce: "AAAABBBBCCCCDDD9" }), both, NOW + 86_401) },
     { gate: "signature", check: "bad-signature", run: async (r) => r.v.verify(edit(await signed({ issued_at: NOW + 301, nonce: "AAAABBBBCCCCDDD9" }), "all clear", "all clean"), both, NOW + 301) },

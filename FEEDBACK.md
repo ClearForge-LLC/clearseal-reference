@@ -67,15 +67,20 @@ stays parked and unmerged.
   red-proofs.
   - The limits table states the measured walk cost.
   - The table no longer claims that a sender at its bound never makes a message walk.
-- **21 tests** in `test/provenance/provenance.test.ts`, 79 in the file:
+- **38 tests** in `test/provenance/provenance.test.ts`, 96 in the file:
   - the replay sequence on each bound;
   - the integer edge: `until` equal to the held clock is kept, its replay is refused, and one second
     later it is stale and forgotten;
   - a full store refusing on both bounds while a nonce is live, then admitting once none can pass;
   - after every accept, nothing held is behind the held clock and neither bound is exceeded;
-  - **the snapshot test**, one case per refusal reason at every gate, each asserting its exact gate and
-    check and that `JSON.stringify(nonceState())` is byte-identical before and after:
-    - structure: `too-large`, `malformed`, `duplicate-key`, `version`, `nonce`, `signature-encoding`;
+  - **the snapshot test**, 35 cases, one per refusal reason at every gate (every check in PV-3, PV-4
+    and PV-5), each asserting its exact gate and check and that `JSON.stringify(nonceState())` is
+    byte-identical before and after:
+    - structure, all 23: `too-large`, `malformed`, `duplicate-key`, `depth`, `lone-surrogate`,
+      `negative-zero`, `non-shortest-number`, `integer-range`, `unknown-field`, `unsigned`,
+      `missing-field`, `version`, `sender-id`, `key-id`, `origin-class`, `issued-at`, `nonce`,
+      `alert-shape`, `alert-unknown-field`, `alert-missing-field`, `alert-severity`, `alert-text`,
+      `signature-encoding`;
     - signature: `unknown-key`, `key-window`, `bad-signature`, `stale`, `future`, `replay`,
       `nonce-sender-full`, `nonce-cache-full`;
     - author: `not-listed`, `key-not-authors`;
