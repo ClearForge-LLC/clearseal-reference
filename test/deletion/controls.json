@@ -7256,6 +7256,21 @@
       "mustFail": [
         "a trusted elevated arbitrary_exec tool is decided by a human only: a delegate is refused human-required, the confirm-URL decides"
       ]
+    },
+    {
+      "id": "provenance-key-window-held-clock",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L1: a key's notAfter is checked against the held clock, so a step back never revives an expired key",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-key-window-held-clock.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L1: a key expired by the held clock stays expired after the clock steps back"
+      ]
     }
   ]
 }
