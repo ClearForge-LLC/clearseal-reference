@@ -6078,7 +6078,8 @@
       ],
       "mustFail": [
         "M1: a policy rewritten in place to add a tool and a 30-day maximum refuses start with digest-mismatch",
-        "compared before parsing: a mismatched file that is not even JSON is refused as digest-mismatch, never parsed"
+        "compared before parsing: a mismatched file that is not even JSON is refused as digest-mismatch, never parsed",
+        "the comparison stands on its own: a digest in upper case, extended, or short, handed past the settings check, is a mismatch"
       ]
     },
     {
