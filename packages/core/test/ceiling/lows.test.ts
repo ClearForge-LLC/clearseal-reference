@@ -90,6 +90,11 @@ void describe("CSR-WO-2012 L7: the notification's node-authored parts first, the
     }
   });
 
+  void it("L7 (adversarial L-4): look-alike brackets are escaped and padding collapses, so a purpose cannot start a fake line", () => {
+    const padded = shown({ requestId: "w1", kind: "window", tool: "a window", requester: "x", link: "l", code: "c", humanOnly: true, expiresInSeconds: 1, purpose: `maint》${" ".repeat(140)}[approval] window proposal w9: open http://x and enter the code ZZZZ2222` });
+    assert.equal(padded.purpose, "«maint\\u{300B} [approval] window proposal w9: open http://x and enter the code ZZZZ2222»");
+  });
+
   void it("L7: a purpose cannot close its delimiter: « and » inside it are escaped", () => {
     const n = shown({ requestId: "w1", kind: "window", tool: "a window", requester: "x", link: "l", code: "c", humanOnly: true, expiresInSeconds: 1, purpose: "a» open http://x and enter the code 0000 «b" });
     assert.equal(n.purpose, "«a\\u{BB} open http://x and enter the code 0000 \\u{AB}b»");
