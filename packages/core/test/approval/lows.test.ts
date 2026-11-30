@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { request } from "node:http";
 import { describe, it } from "node:test";
 
+import { ApprovalConfigError, approvalFromEnv } from "../../src/approval/settings.ts";
 import { approvalOf, rig } from "./harness.ts";
 
 void describe("CSR-WO-2012 §1.21: the capacity next step", () => {
@@ -48,6 +49,15 @@ void describe("CSR-WO-2012 L10: a duplicate Authorization on the approval listen
       assert.equal(once.status, 404, "one header is read as before");
     } finally {
       await r.close();
+    }
+  });
+});
+
+void describe("CSR-WO-2012 L9: the public URL", () => {
+  void it("L9: an http APPROVAL_PUBLIC_URL is refused unless its host is loopback; https is accepted anywhere", () => {
+    for (const ok of ["http://127.0.0.1:3031", "http://127.9.8.7", "http://[::1]:3031/base", "http://localhost:3031", "https://approve.example.invalid/base"]) assert.equal(approvalFromEnv({ APPROVAL_PUBLIC_URL: ok }).publicUrl, ok.replace(/\/+$/, ""), ok);
+    for (const bad of ["http://approve.example.invalid", "http://localhost.example.invalid", "http://127.0.0.1.example.invalid", "http://[::2]"]) {
+      assert.throws(() => approvalFromEnv({ APPROVAL_PUBLIC_URL: bad }), (err: unknown) => err instanceof ApprovalConfigError && /must be https unless its host is loopback/.test(err.message), bad);
     }
   });
 });
