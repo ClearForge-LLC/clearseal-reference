@@ -1,0 +1,42 @@
+// CSR-WO-2012 §1.16 (the owner's ruling of 2026-11-30): the leak gate's history-until allow entry, proven
+// by the gate's own self-test, which plants repositories and scans them (no network). Each test below names
+// one condition of the ruling and the self-test line that proves it, so a deletion row can name the test.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { describe, it } from "node:test";
+
+const GATE = fileURLToPath(new URL("../../../../scripts/leak-gate.mjs", import.meta.url));
+const run = spawnSync(process.execPath, [GATE, "--self-test"], { encoding: "utf8", timeout: 120_000 });
+const out = `${run.stdout}${run.stderr}`;
+
+const fired = (line: string): void => {
+  assert.ok(out.includes(`fired  ${line}`), `the self-test did not prove: ${line}\n${out.split("\n").filter((l) => l.includes("FAIL")).join("\n")}`);
+};
+
+void describe("CSR-WO-2012 §1.16 the leak gate's history-until allow entry", () => {
+  void it("history-until (1): it excuses only what its commit and ancestors added, never the same literal re-added after the bound", () => {
+    fired("a history-until allow excuses only what its commit and ancestors added: the same literal re-added after the bound is not excused");
+  });
+
+  void it("history-until (1, 4): it never excuses a hit in the tree, and the tree scan never calls it stale", () => {
+    fired("a history-until allow never excuses a hit in the tree, and --tree never calls it stale");
+  });
+
+  void it("history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed", () => {
+    for (const label of ["an abbreviated id", "a tag", "a branch", "an id this history lacks", "a commit outside HEAD's history", "an empty bound"]) fired(`a history-until bound that is ${label} fails the gate closed`);
+  });
+
+  void it("history-until (3): an entry with a glob fails the gate closed", () => {
+    fired("a history-until bound that is a glob fails the gate closed");
+  });
+
+  void it("history-until: a commit id in the allow file is a finding anywhere but a history-until bound", () => {
+    fired("long-hex on a commit id in the allow file anywhere but a history-until bound");
+  });
+
+  void it("the leak gate's self-test passes whole", () => {
+    assert.equal(run.status, 0, out.split("\n").filter((l) => l.includes("FAIL")).join("\n"));
+  });
+});

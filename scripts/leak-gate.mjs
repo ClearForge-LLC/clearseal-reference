@@ -528,14 +528,15 @@ function readAllows(cwd, problems, mode = "tree") {
           problems.push(`${ALLOW_FILE}:${String(i + 1)} a history-until entry names one exact path, never a glob`);
           return;
         }
+        // The form: a full commit id, so a branch, a tag or an abbreviation is never a bound.
         if (!/^[0-9a-f]{40}$/.test(sha)) {
           problems.push(`${ALLOW_FILE}:${String(i + 1)} history-until must be a full 40-hex commit id, never a branch, a tag or an abbreviation`);
           return;
         }
         let until;
         try {
-          // The id must name a commit, resolve to itself, and lie in HEAD's history.
-          if (git(cwd, ["cat-file", "-t", sha]).trim() !== "commit" || git(cwd, ["rev-parse", "--verify", `${sha}^{commit}`]).trim() !== sha) throw new Error("not a commit");
+          // The history: a commit HEAD's history contains (an absent id, a non-commit object or a commit off
+          // this history all fail here).
           git(cwd, ["merge-base", "--is-ancestor", sha, "HEAD"]);
           until = new Set(git(cwd, ["rev-list", sha]).split("\n").filter(Boolean));
         } catch {
@@ -1368,6 +1369,12 @@ function selfTest() {
     const reAdded = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
     gitIn(bounded, ["tag", "past", pastCommit]);
     gitIn(bounded, ["branch", "past-branch", pastCommit]);
+    // A real commit of this repository that HEAD's history does not contain.
+    const mainBranch = gitIn(bounded, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    gitIn(bounded, ["checkout", "-q", "-b", "elsewhere"]);
+    commitAll(bounded, "a commit off HEAD's history");
+    const offHistory = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
+    gitIn(bounded, ["checkout", "-q", mainBranch]);
     /** @param {string} line */
     const allowAs = (line) => {
       writeFileSync(path.join(bounded, ALLOW_FILE), `${line}\n`);
@@ -1401,6 +1408,7 @@ function selfTest() {
       ["a tag", "old.txt private-ip history-until:past a tag"],
       ["a branch", "old.txt private-ip history-until:past-branch a branch"],
       ["an id this history lacks", `old.txt private-ip history-until:${"0".repeat(40)} absent`],
+      ["a commit outside HEAD's history", `old.txt private-ip history-until:${offHistory} not an ancestor`],
       ["a glob", `*.txt private-ip history-until:${pastCommit} a glob`],
       ["an empty bound", "old.txt private-ip history-until: nothing"],
     ]) {
