@@ -1,0 +1,52 @@
+// CSR-WO-2012: the red team's lows on provenance (provenance/RULES.md PV-3, PV-4, PV-6, PV-7). Each test
+// is the repro of one item, failing on 0840823 and passing after.
+
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { describe, it } from "node:test";
+
+import type { ProvenanceKeyData } from "../../src/provenance/allowlist.ts";
+import type { Alert } from "../../src/provenance/envelope.ts";
+import { type MessageInput, signMessage } from "../../src/provenance/signer.ts";
+import { ProvenanceVerifier, type ProvenanceVerdict } from "../../src/provenance/verify.ts";
+import { CHANNEL, entry, fixtureSigner, keySigner, NOW, OTHER_KID, OTHER_SENDER, SENDER } from "./fixture.ts";
+
+const input = (over: Partial<MessageInput<Alert>> = {}): MessageInput<Alert> => ({ sender_id: SENDER, issued_at: NOW, nonce: "AAAABBBBCCCCDDDD", payload: { severity: "info", text: "all clear" }, ...over });
+const signed = (over: Partial<MessageInput<Alert>> = {}): Promise<Uint8Array> => signMessage(input(over), fixtureSigner);
+
+function verifier(allowlist: readonly ProvenanceKeyData[], extra: { maxNonces?: number; maxNoncesPerSender?: number } = {}): ProvenanceVerifier<Alert> {
+  return new ProvenanceVerifier<Alert>({ allowlist, audit: () => undefined, ...extra });
+}
+function refused(v: ProvenanceVerdict<unknown>, gate: string, check: string): void {
+  assert.equal(v.accepted, false, `expected ${gate}/${check}, got acceptance`);
+  if (!v.accepted) assert.deepEqual({ gate: v.gate, check: v.check }, { gate, check });
+}
+const accepted = (v: ProvenanceVerdict<unknown>): void => assert.equal(v.accepted, true, v.accepted ? "" : `refused ${v.gate}/${v.check}`);
+
+const other = (): { data: ProvenanceKeyData; sign: (over: Partial<MessageInput<Alert>>) => Promise<Uint8Array> } => {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  return {
+    data: entry({ kid: OTHER_KID, sender_id: OTHER_SENDER, publicKey: publicKey.export({ format: "pem", type: "spki" }).toString(), notBefore: NOW - 86_400, notAfter: NOW + 86_400 }),
+    sign: (over) => signMessage(input({ sender_id: OTHER_SENDER, ...over }), keySigner(OTHER_KID, privateKey)),
+  };
+};
+const both = { ...CHANNEL, authors: [SENDER, OTHER_SENDER] };
+
+void describe("CSR-WO-2012 L1: the key window against the held clock", () => {
+  void it("L1: a key expired by the held clock stays expired after the clock steps back", async () => {
+    const o = other();
+    const v = verifier([entry({ notAfter: NOW + 100 }), o.data]);
+    // Another author's message moves the held clock past the first key's notAfter.
+    accepted(v.verify(await o.sign({ issued_at: NOW + 150, nonce: "AAAABBBBCCCCDDD1" }), both, NOW + 150));
+    // The clock steps back to NOW, inside the key's window by the raw clock.
+    refused(v.verify(await signed(), both, NOW), "signature", "key-window");
+  });
+
+  void it("L1: a key not yet valid by the raw now stays not yet valid, whatever the held clock says", async () => {
+    const o = other();
+    const v = verifier([entry({ notBefore: NOW + 100, notAfter: NOW + 86_400 }), o.data]);
+    accepted(v.verify(await o.sign({ issued_at: NOW + 150, nonce: "AAAABBBBCCCCDDD1" }), both, NOW + 150));
+    refused(v.verify(await signed(), both, NOW), "signature", "key-window");
+    accepted(v.verify(await signed({ issued_at: NOW + 150, nonce: "AAAABBBBCCCCDDD2" }), both, NOW + 150));
+  });
+});

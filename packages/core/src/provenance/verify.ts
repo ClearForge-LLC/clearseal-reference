@@ -233,7 +233,9 @@ export class ProvenanceVerifier<P = Alert> {
     // ---- gate 1: signature ----
     const entry = this.#keys.get(key_id);
     if (entry === undefined) return refuse("signature", "unknown-key");
-    if (now < entry.notBefore || now > entry.notAfter) return refuse("signature", "key-window");
+    // L1 (CSR-WO-2012): a key that has expired by the held clock stays expired after a step back; one not
+    // yet valid is judged by the raw now, so the held clock never makes a future key valid early.
+    if (now < entry.notBefore || this.#nonces.clock(now) > entry.notAfter) return refuse("signature", "key-window");
     // belt-and-suspenders: loadAllowlist admits only Ed25519 KeyObjects (PV-6); the algorithm is never taken from the message.
     if (!(entry.publicKey instanceof KeyObject) || entry.publicKey.asymmetricKeyType !== "ed25519") return refuse("signature", "key-type");
     if (!edVerify(null, canonicalBytes(fields, this.#schema), entry.publicKey, sig)) return refuse("signature", "bad-signature");
