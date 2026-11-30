@@ -1,0 +1,10 @@
+--- a/scripts/leak-gate.mjs
++++ b/scripts/leak-gate.mjs
+@@ -537,7 +537,6 @@ function readAllows(cwd, problems, mode = "tree") {
+         try {
+           // The history: a commit HEAD's history contains (an absent id, a non-commit object or a commit off
+           // this history all fail here).
+-          git(cwd, ["merge-base", "--is-ancestor", sha, "HEAD"]);
+           until = new Set(git(cwd, ["rev-list", sha]).split("\n").filter(Boolean));
+         } catch {
+           problems.push(`${ALLOW_FILE}:${String(i + 1)} history-until names a commit this history does not have`);

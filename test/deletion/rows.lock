@@ -484,3 +484,9 @@ approval-webhook-pinned-address
 approval-guard-passes-checked-address
 window-purpose-lookalikes-escaped
 window-purpose-padding-collapsed
+leak-gate-history-until-bounded
+leak-gate-history-until-tree-ignored
+leak-gate-history-until-full-id
+leak-gate-history-until-in-history
+leak-gate-history-until-exact-path
+leak-gate-history-until-hex-narrow

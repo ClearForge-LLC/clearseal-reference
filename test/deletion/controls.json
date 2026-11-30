@@ -6008,7 +6008,7 @@
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2003 APR-30 (adversarial L6): local-use NAT64 (64:ff9b:1::/48), which may embed a private IPv4 address, is refused",
       "touches": [
-        "packages/core/src/approval/webhook-guard.ts"
+        "packages/core/src/approval/reserved-ranges.ts"
       ],
       "stub": "stubs/webhook-guard-nat64-local.patch",
       "tests": [
@@ -7633,6 +7633,96 @@
       ],
       "mustFail": [
         "L7 (adversarial L-4): look-alike brackets are escaped and padding collapses, so a purpose cannot start a fake line"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-bounded",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until entry excuses only what its bound commit or an ancestor added",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-bounded.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (1): it excuses only what its commit and ancestors added, never the same literal re-added after the bound"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-tree-ignored",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: --tree never reads a history-until entry, so it neither excuses nor goes stale there",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-tree-ignored.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (1, 4): it never excuses a hit in the tree, and the tree scan never calls it stale"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-full-id",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until bound is a full 40-hex commit id, never a branch, a tag or an abbreviation",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-full-id.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-in-history",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until bound is a commit in HEAD's history",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-in-history.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-exact-path",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until entry names one exact path, never a glob",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-exact-path.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (3): an entry with a glob fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-hex-narrow",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a commit id in the allow file passes long-hex only as a history-until bound",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-hex-narrow.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until: a commit id in the allow file is a finding anywhere but a history-until bound"
       ]
     }
   ]

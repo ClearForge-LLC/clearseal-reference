@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/approval/webhook-guard.ts b/packages/core/src/approval/webhook-guard.ts
-index 03e45d0..cf741e1 100644
---- a/packages/core/src/approval/webhook-guard.ts
-+++ b/packages/core/src/approval/webhook-guard.ts
-@@ -33,7 +33,6 @@ for (const [net, prefix] of [
+--- a/packages/core/src/approval/reserved-ranges.ts
++++ b/packages/core/src/approval/reserved-ranges.ts
+@@ -26,7 +26,6 @@ export const IPV6_RESERVED: readonly (readonly [string, number])[] = [
    ["ff00::", 8], // multicast
    ["fec0::", 10], // site-local (deprecated, still private where used)
    ["::ffff:0:0:0", 96], // IPv4-translated (RFC 2765): any embedded address
 -  ["64:ff9b:1::", 48], // local-use NAT64 (RFC 8215): may embed a private IPv4 address
    ["2002::", 16], // 6to4 (deprecated): embeds an IPv4 address
    ["2001::", 32], // Teredo (deprecated): embeds an IPv4 address
- ] as const)
+ ];

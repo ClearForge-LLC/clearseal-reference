@@ -1,9 +1,5 @@
 [
   {
-    "section8": "Leak gate over tree and history",
-    "reason": "not a packages/*/src control; proven by `node scripts/leak-gate.mjs --self-test` in CI, which must go red on a planted identifier"
-  },
-  {
     "section8": "Supply chain: bill of materials, provenance on tags, dependency automation, audit report",
     "reason": "workflow-level, not a package control; proven by .github/scripts/check-sbom.mjs and the provenance workflow"
   },

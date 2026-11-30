@@ -1,0 +1,11 @@
+--- a/scripts/leak-gate.mjs
++++ b/scripts/leak-gate.mjs
+@@ -200,7 +200,7 @@ const RULES = [
+       match.length === 40 &&
+       (/(?:^|[^\w./-])[\w.-]+\/[\w.-]+@$/.test(before) ||
+         (/^[0-9a-f]{40}$/.test(match) && PLATFORM_COMMIT_URL.test(before)) ||
+-        (context === "allow" && /^[0-9a-f]{40}$/.test(match) && /^\S+\s+\S+\s+history-until:$/.test(before))),
++        (context === "allow" && /^[0-9a-f]{40}$/.test(match))),
+     exemptReason:
+       "an action pin (owner/repo@<40-hex>) is a public reference by construction (architect's ruling); " +
+       "so is a full SHA in the path of a platform commit or compare URL, and only there (CSR-WO-0002a); " +
