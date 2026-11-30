@@ -7707,13 +7707,13 @@
         "packages/core/test/tooling/leak-gate.test.ts"
       ],
       "mustFail": [
-        "history-until (3): an entry with a glob fails the gate closed"
+        "history-until (3): an entry with a glob, a message or an identity in place of its path fails the gate closed"
       ]
     },
     {
       "id": "leak-gate-history-until-hex-narrow",
       "section8": "Leak gate over tree and history",
-      "control": "CSR-WO-2012 §1.16: a commit id in the allow file passes long-hex only as a history-until bound",
+      "control": "CSR-WO-2012 §1.16: a commit id in the allow file passes long-hex only as the bound of a line that parses as an entry",
       "touches": [
         "scripts/leak-gate.mjs"
       ],
@@ -7723,6 +7723,36 @@
       ],
       "mustFail": [
         "history-until: a commit id in the allow file is a finding anywhere but a history-until bound"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-commit-object",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until bound is a commit object, never an annotated tag's object",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-commit-object.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-bound-is-commit",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a 40-hex bound in the allow file passes long-hex only when it names a commit of HEAD's history",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-bound-is-commit.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until: a 40-hex bound passes long-hex only when it is a commit of HEAD's history"
       ]
     }
   ]

@@ -1,0 +1,12 @@
+--- a/scripts/leak-gate.mjs
++++ b/scripts/leak-gate.mjs
+@@ -350,8 +350,7 @@ function isHistoryBound(line, match) {
+   if (known !== undefined) return known;
+   let ok;
+   try {
+-    ok = git(boundRepo, ["cat-file", "-t", match]).trim() === "commit";
+-    if (ok) git(boundRepo, ["merge-base", "--is-ancestor", match, "HEAD"]);
++    ok = match.length === 40;
+   } catch {
+     ok = false;
+   }

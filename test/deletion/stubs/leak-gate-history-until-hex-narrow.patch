@@ -4,7 +4,7 @@
        match.length === 40 &&
        (/(?:^|[^\w./-])[\w.-]+\/[\w.-]+@$/.test(before) ||
          (/^[0-9a-f]{40}$/.test(match) && PLATFORM_COMMIT_URL.test(before)) ||
--        (context === "allow" && /^[0-9a-f]{40}$/.test(match) && /^\S+\s+\S+\s+history-until:$/.test(before))),
+-        (context === "allow" && isHistoryBound(line ?? "", match))),
 +        (context === "allow" && /^[0-9a-f]{40}$/.test(match))),
      exemptReason:
        "an action pin (owner/repo@<40-hex>) is a public reference by construction (architect's ruling); " +

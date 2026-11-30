@@ -490,3 +490,5 @@ leak-gate-history-until-full-id
 leak-gate-history-until-in-history
 leak-gate-history-until-exact-path
 leak-gate-history-until-hex-narrow
+leak-gate-history-until-commit-object
+leak-gate-history-bound-is-commit
