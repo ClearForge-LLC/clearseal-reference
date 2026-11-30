@@ -1,8 +1,8 @@
 # CSR-WO-2003 — The capability ceiling and tiered windows: planned work without forty pings, and a line no window lifts
 
-> **Status: written, NOT fireable.** The three owner calls in §0.3 are the gate's (Scotty's). **Call 1 is
-> ruled (2026-11-28): shape C.** Calls 2 and 3 are unanswered. When they are ruled, the architect records each ruling and its date in §0.3, updates §1
-> to match, and only then sends §8.
+> **Status: fireable.** All three owner calls in §0.3 are ruled by the gate: call 1 on 2026-11-28 (shape
+> C), calls 2 and 3 on 2026-11-29 (the window's length is the deployer's; no tool-specific rule in the
+> core). §1 is written to the rulings; §0.4 records the principle the gate stated with them.
 
 **Repo:** `ClearForge-LLC/clearseal-reference` · **Base:** `main` at kickoff (verify live HEAD; it must
 contain `-2008b`'s merge).
@@ -34,9 +34,10 @@ another"*, and the §8 row *Capability ceiling and tiered windows* reads *built*
 > you don't need to ask before every pan"; the ceiling is "nobody touches the walk-in compressor
 > wiring, whatever the shift".
 >
-> This WO builds both in the core, defaulted-safe, as an **operator option**. It is NOT the in-call
-> approval tier (`-2001a`), NOT caller entitlement (P6), NOT an eleventh pinned field (that would be
-> upstream; see §0.3 call 3), and NOT any general-purpose tool.
+> This WO builds both in the core, defaulted-safe, as an **operator option**. The ceiling is the
+> standard's and fixed; everything below it is the deploying developer's to choose, in a pinned
+> **window policy** the core verifies at load. It is NOT the in-call approval tier (`-2001a`), NOT
+> caller entitlement (P6), NOT an eleventh pinned field, and NOT any general-purpose tool.
 
 **Cadence:** build. One PR, left unmerged for review. Security-critical, so the architect reviews it
 line by line, an external red-team runs before merge (roadmap *Standing cadence*), and it is not
@@ -72,7 +73,7 @@ batched with anything.
   - `arbitrary_exec` stays refused by construction. A window never reaches it, and this WO never adds
     one.
 
-### 0.3 Owner calls — the gate's, each with the architect's recommendation (call 1 RULED; calls 2 and 3 UNANSWERED)
+### 0.3 Owner calls — the gate's (all three RULED: call 1 on 2026-11-28, calls 2 and 3 on 2026-11-29)
 
 **Call 1 — the shape. RULED 2026-11-28 by the gate: C (tiered).** The options are kept below as the record.
 - **A. The window replaces approval.** Inside the window, eligible calls run with no per-call
@@ -90,14 +91,31 @@ batched with anything.
 - **Architect's recommendation: C.** It is the only shape that solves the problem without breaching
   §0.1.1.
 
-**Call 2 — the duration cap. UNANSWERED.**
-- **Proposed:** a window's duration is required when it opens. The operator setting is a maximum,
-  default 1 hour, and the core refuses any configured maximum over 8 hours. No window survives a
-  restart.
-- **Architect's recommendation: as proposed.** Eight hours covers a working shift. A longer need is
-  a sign the tool should be `owned_state` or contained, not windowed.
+**Call 2 — the duration cap. RULED 2026-11-29 by the gate: no core cap; the length is the deployer's.**
+- The gate's words: *"since this is a general purpose reference server, we don't have to even set a
+  window to extend out to 8 hours. That is up to the deploying developer as to how long and interval
+  length"*; and *"Safer to always have this tools time out and lock out when not in active use."*
+- **As built:** the core imposes no maximum. The deployer's window policy (§1.5) must state a maximum
+  window length and an idle timeout, both finite; a window must state its duration when it opens, at
+  or below the maximum; a window with no expiry cannot exist. No window survives a restart. The
+  example policy the reference ships uses 1 hour and 15 minutes idle, as a starting point, not a rule.
+- The October proposal (1 hour default, 8 hours refused) is kept here only as the record.
 
-**Call 3 — UNANSWERED. Tools that must never be windowed** (in a port: mint, merge, anything irreversible).
+**Call 3 — Tools that must never be windowed. RULED 2026-11-29 by the gate: no tool-specific rule in the
+core; which tools a window may cover is the deployer's choice, below the fixed ceiling.**
+- The gate's words: *"The ClearKey GH token minting mechanism and PR merging tools are specific to our
+  use case. And not necessarily how or why a user of the reference server might build out their own
+  toolset."*
+- **As built, the architect's implementation of the ruling:** option (d) is **not** built: it would
+  have the reference decide, for every deployer, that no `state_change` tool is ever windowable. The
+  ceiling stays the standard's and is fixed in code (Rule-of-Two obligations and `arbitrary_exec`,
+  §0.1). Below it, a tool is windowable **only if the deployer names it** in the window policy, an
+  **opt-in** list: a tool not named is never windowed. The policy is a **second pinned artifact**,
+  the same shape architecture §5 *Caller entitlement* already rules for the entitlement map (decision
+  #15): read once at start, its SHA-256 audited, every window row carrying that digest. That answers
+  (b)'s weakness: an opt-in list fails closed when deleted, and a change to it is a visible re-approval
+  and a restart, never a silent edit.
+- The October options and (d) are kept below as the record.
 - The reference ships no mint or merge tool (§0.2). But a port inherits this ceiling, so the rule has
   to exist in the core.
 - Under C, a trusted-facing `elevated` `state_change` tool would be windowable unless something says
@@ -121,19 +139,37 @@ batched with anything.
   - (d) sits between B and C. It also leaves (c) unnecessary unless a port shows an irreversible
     `owned_state` tool, which would be a mis-pinned tool rather than a missing field.
 
-## 1. Scope — numbered, specific (written for C, ruled, + call 2 as proposed + (d); revised when calls 2 and 3 are ruled)
+### 0.4 The principle the gate stated with the rulings (2026-11-29)
 
-1. **The eligibility function, pure, from pinned fields only.**
+*"Let's build out the reference server according to reality."* The reference is a general-purpose,
+quickly deployable, hardened MCP `2026-07-28` + OAuth 2.1 + ClearSeal shell that a developer loads with
+the tools they choose. Consequences for this WO:
+- **Mechanism in the core, policy with the deployer.** The core fixes only what the standard fixes (the
+  ceiling, §0.1). Lengths, idle timeouts, which principals and which tools a window may name: the
+  deployer's, in the pinned window policy.
+- **The fleet's own setups are examples, not rules.** A node that windows its own shell, token-minting
+  and merge tools is a port's design (§4). This WO documents the seam such a port plugs into (§1.10);
+  it builds none of those tools.
+- **Per-caller tool sets** (some callers see every tool, some a curated few) are caller entitlement:
+  P6, whose trigger this statement meets (roadmap, 2026-11-29). Not built here; §1.10 names the seam.
+
+## 1. Scope — numbered, specific (written to calls 1–3 as ruled)
+
+1. **The ceiling, pure, from pinned fields only.**
    - `windowEligible(tag)` is true iff `elevated`, **not** Rule-of-Two obligated (per `obligationOf`:
-     no CAP-2 or CAP-3 requirement), **not** `arbitrary_exec`, and, under (d), `owned_state`.
+     no CAP-2 or CAP-3 requirement), and **not** `arbitrary_exec`. Nothing else: no rung or class rule
+     beyond the standard's (call 3).
    - It reads nothing outside the canonical field set. Extend `GATE_READ_FIELDS ⊆ canonicalFieldSet()`
      (the `test:subset` invariant) to cover it.
+   - A tool is **windowable** iff it is `windowEligible` **and** named in the loaded window policy
+     (§1.5). Both, always; the policy can never lift a tool over the ceiling.
 2. **Opening a window: the approval listener only, a human only.**
-   - A window binds: one named principal (no wildcard); a list of tool names, each checked against
-     `windowEligible` over the **pinned** set (no wildcard, and an ineligible name refuses the whole
-     request rather than being dropped silently); a required purpose text, escaped the same way the
-     approver's view is (`visible.ts`); a required duration ≤ the operator maximum; and an opener who
-     is a human through the confirm-URL path.
+   - A window binds: one named principal, the authenticated `sub` (architecture §5 *Token
+     acceptance*), which the policy lists (no wildcard); a list of tool names, each windowable over the
+     **pinned** set (no wildcard, and a name that is not windowable refuses the whole request rather
+     than being dropped silently); a required purpose text, escaped the same way the approver's view is
+     (`visible.ts`); a required duration ≤ the policy's maximum; and an opener who is a human through
+     the confirm-URL path.
    - The opener is never the window's principal. The delegated approver cannot open a window (APR-6
      reasoning: a window is broader than one approval).
    - Nothing on the main listener, no tool call and no signed message opens, extends or widens a
@@ -144,15 +180,27 @@ batched with anything.
    - The audit row records `window` with the window's id, its opener, its purpose digest and the
      approval it stood in for.
    - Every other call takes `-2001`'s path unchanged.
-4. **Closing.** The operator closes a window early on the approval listener. Expiry is checked per
-   call against a monotonic clock. A restart closes every window: windows are in memory only, by
-   construction, so none survives a crash.
-5. **Settings.** `APPROVAL_WINDOW_MAX_SECONDS`:
-   - unset means windows are off, and an open-window request is refused with that reason;
-   - the default, when present without a value, is 3600;
-   - the core refuses 0, a non-integer, or anything over 28,800 at start;
-   - it is documented in `.env.example`.
-   - Nothing else is configurable, so there is no list outside the manifest under (d).
+4. **Closing.** The operator closes a window early on the approval listener. Expiry and the idle
+   timeout are checked per call against a monotonic clock: a window with no honoured call for the
+   policy's idle timeout is closed, and the next call takes `-2001`'s path. A restart closes every
+   window: windows are in memory only, by construction, so none survives a crash.
+5. **The window policy, a second pinned artifact.** `CLEARSEAL_WINDOW_POLICY` names it, by the same
+   rules as `CLEARSEAL_MANIFEST` (an absolute path or a `file:` URL, a regular file, no link on the
+   path, read once before the edition is imported).
+   - **Unset: windows are off**, every open-window request is refused with that reason, and the node
+     behaves byte for byte as on `main`.
+   - **Contents, exact keys, nothing else** (an unknown key refuses start): `v` (must be 1);
+     `max_seconds` and `idle_seconds` (positive safe integers, `idle_seconds ≤ max_seconds`; no core
+     cap, call 2); `principals` (a non-empty list of `sub` values a window may name, no wildcard);
+     `tools` (a non-empty list of tool names).
+   - **At load, fail closed:** every listed tool must be in the approved manifest and
+     `windowEligible`, or the node refuses to start, naming the tool; a duplicate entry refuses start.
+     Nothing is dropped silently.
+   - **Audit:** one `window-policy-loaded` line with the path and SHA-256, as the manifest has; every
+     window-open, window-close and ran-under-window row carries that digest.
+   - **Ship:** `.env.example` documents the variable; `pins/` gains an example policy with 3600 and
+     900 (JSON has no comments: `PORTING.md` explains each key), its `sub` values fake and looking
+     fake (N6).
 6. **The approval-subsystem items carried from `-2001`'s red team** (they live on the same listener):
    1. The webhook notifier refuses link-local, cloud-metadata and private addresses unless the
       operator explicitly allows them (a guarded default for Grok's info item).
@@ -166,6 +214,17 @@ batched with anything.
 8. **§8 row and teaching.** The architecture's §8 row's red-proofs become tests. The teaching edition
    gains nothing executable here (`-2005` owns the tour), but `RULES.md` is written to be read.
 9. **`FEEDBACK.md`** per §6.
+10. **The deployer's guide to windows**, in `ceiling/RULES.md`'s companion `ceiling/PORTING.md`, written
+    for a developer who has not read this WO:
+    - how to write and approve a window policy, and what the core refuses and why;
+    - the ceiling, stated as the standard states it, and why no policy lifts it;
+    - **seams, documented and not built:** per-caller tool sets (P6: where the principal is available
+      and where an entitlement map would plug in); a port's own tools under a window, worked through
+      generically — a tool that mints a short-lived credential, a tool that merges a change — as
+      `elevated`, trusted-facing `state_change` tools a deployer may choose to list;
+    - **what stays outside:** a general shell or `run_command` is `arbitrary_exec`, refused at
+      construction in the reference (N7, ruled 2026-11-27). A fork that adds one leaves the reference's
+      guarantees, and the guide says so plainly rather than showing how.
 
 ## 2. Invariants
 
@@ -179,8 +238,9 @@ batched with anything.
   `arbitrary_exec` unwindowable even in a port.
 - **Additive when unwired.** With `APPROVAL_WINDOW_MAX_SECONDS` unset, every existing test passes
   unchanged and approval behaves byte for byte as on `main`.
-- **Fail closed.** A malformed window setting refuses start; an unknown window id refuses the call;
-  an ineligible tool in an open request refuses the whole request.
+- **Fail closed.** A malformed window policy refuses start; a listed tool that is not in the manifest
+  or not `windowEligible` refuses start; an unknown window id refuses the call; a tool that is not
+  windowable in an open request refuses the whole request.
 
 **Protected surfaces, which must diff to empty:** the four steering documents; `pinning/**` and the
 canonical form (no new pinned field: call 3); `transport/**`; `auth/**`; `provenance/**`;
@@ -191,18 +251,25 @@ canonical form (no new pinned field: call 3); `transport/**`; `auth/**`; `proven
 
 1. **A window for one principal does not authorise another.** It is refused, audited, and the
    handler-entry counter reads 0. This is the phase gate's clause.
-2. **Above the ceiling, refused under a window:**
+2. **Above the ceiling, refused under a window, whatever the policy says:**
    - an untrusted-facing `state_change` tool (Rule-of-Two) inside an open window still answers
      *approval pending*;
-   - under (d), a trusted `elevated` `state_change` tool does too;
+   - a policy that lists a Rule-of-Two tool refuses start, naming it;
    - an `arbitrary_exec` fixture is refused at construction as today, and never appears in any
      window's eligible set.
+2a. **Below the ceiling, the deployer decides:** a trusted `elevated` `state_change` tool the policy
+   lists runs under an open window without a per-call grant, audited as ran under window W with the
+   policy digest; the same tool **not** listed still answers *approval pending* inside the window.
 3. **A window cannot be opened** from the main listener, by a tool call, by a signed message, by the
    delegated approver, or by its own principal. Each attempt is refused by name.
 4. **Wildcard principal, wildcard tools, an unpinned tool name, a missing purpose, and a duration
    over the maximum** are each refused.
-5. **Restart closes windows**, early close works, and expiry holds against a wall-clock jump forward
-   and backward.
+5. **Restart closes windows**, early close works, and expiry and the idle timeout hold against a
+   wall-clock jump forward and backward.
+5a. **The policy:** unset → windows off; each malformed policy (unknown key, `v` ≠ 1, zero or
+   non-integer lengths, `idle_seconds > max_seconds`, empty or wildcard `principals`, an unknown or
+   duplicate tool) refuses start by name; a long `max_seconds` (30 days) is accepted, since the core
+   sets no cap; a principal not in `principals` cannot be named by a window.
 6. **Unset setting means byte-identical behaviour:** the full `-2001` suite on `main` passes on the
    branch with the setting unset.
 7. **§1.6's four checks and two hardenings** each have a test that fails without the change.
@@ -210,9 +277,10 @@ canonical form (no new pinned field: call 3); `transport/**`; `auth/**`; `proven
 
 ## 4. Scope fence — NOT in this work order
 
-- The in-call (MRTR) tier (`-2001a`); caller entitlement (P6).
-- An eleventh pinned field or any canonical-form change: if call 3 is ruled (c), this WO builds (b)
-  or (d) and the architect carries (c) upstream separately.
+- The in-call (MRTR) tier (`-2001a`); caller entitlement and per-caller tool sets (P6; §1.10
+  documents the seam only).
+- An eleventh pinned field or any canonical-form change. The window policy is a separate pinned
+  artifact precisely so the canonical form does not change.
 - Any window that persists across a restart; any window over more than one principal.
 - Any general-purpose tool, mint tool, merge tool, or exec tool, including as a fixture beyond the
   existing construction-refused exec fixture.
@@ -259,6 +327,24 @@ Subsystem-sized (this WO is the last control before P2's exit gate).
 
 ## 8. Kickoff prompt
 
-*Written when §0.3 is ruled.* The `/goal` will name, in the architect's words, what would make a
-"done" refusable: a window that authorises anyone or anything it does not name, or any route to
-opening one that is not a human on the approval listener.
+`/goal`:
+> A human on the approval listener can open a window that lets one named principal call deployer-listed
+> elevated tools without a per-call approval, for a finite time, from a pinned window policy verified at
+> load; no window ever covers a Rule-of-Two approval or arbitrary_exec, authorises anyone or anything it
+> does not name, or opens by any other route; with no policy the node behaves exactly as main. Parked as
+> one unmerged PR from wo/CSR-WO-2003 for review and the external red team; recorded exemptions are
+> acceptable with their reasons.
+
+Kickoff:
+- **Sync:** sync from `main` and confirm the docs PR that made this WO fireable is in it. Cadence: build,
+  security-critical.
+- **Read first:** this WO (§0.3 and §0.4 are the rulings); architecture §5 *Capability ceiling and
+  tiered windows*, *Approval mechanism*, *Caller entitlement* and *Token acceptance*;
+  `capability/RULES.md`, `approval/RULES.md`; how `node/settings.ts` reads and audits the manifest,
+  which the window policy copies.
+- **Commit identity and push path:** as on `-2004`.
+- **Gates:** flag-and-stop is WO §7.
+- **Check in at each green checkpoint:** push working state, since a usage limit can land mid-build.
+- **Report:** the PR link; the `--row` lines; the window policy's exact schema and its load-time
+  refusals; the unset-policy byte-identity proof; anything in §0.1 or §1.6 already built elsewhere,
+  with where.
