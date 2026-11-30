@@ -7361,6 +7361,51 @@
       "mustFail": [
         "§1.14: max_seconds or idle_seconds over a year refuses start; exactly a year is accepted"
       ]
+    },
+    {
+      "id": "window-proposal-generic-refusal",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L5: an unauthenticated proposer gets one generic refusal body, never the reason",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-proposal-generic-refusal.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L5: every validation refusal is 400 {error: refused}, and the reason is the audit's alone"
+      ]
+    },
+    {
+      "id": "window-proposal-reason-audited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L5: a refused proposal's reason is kept in the audit's burst row",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-proposal-reason-audited.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L5: every validation refusal is 400 {error: refused}, and the reason is the audit's alone"
+      ]
+    },
+    {
+      "id": "window-requests-verified-only",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L6: a decision on a window id writes window-refused only for a verified approver; anyone else is counted",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-requests-verified-only.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L6: without a verified bearer a window id's decision route answers 401, is counted, and writes no window-refused row"
+      ]
     }
   ]
 }

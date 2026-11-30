@@ -466,3 +466,6 @@ provenance-wire-uint8
 provenance-audit-at-construction
 provenance-schema-at-construction
 window-policy-year-cap
+window-proposal-generic-refusal
+window-proposal-reason-audited
+window-requests-verified-only

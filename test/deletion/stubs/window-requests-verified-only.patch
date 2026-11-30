@@ -1,0 +1,11 @@
+--- a/packages/core/src/ceiling/routes.ts
++++ b/packages/core/src/ceiling/routes.ts
+@@ -125,7 +125,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+     const verifier = service.delegatedVerifier;
+     let timer: NodeJS.Timeout | undefined;
+     const verdict = verifier === undefined ? undefined : await Promise.race([verifier.verify(req.headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
+-    if (verdict === undefined || verdict === "timeout" || !verdict.ok) {
++    if (verdict === "timeout") {
+       service.noteUnauthenticated();
+       fail(401, { error: "unauthenticated" });
+       return true;
