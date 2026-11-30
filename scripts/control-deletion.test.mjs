@@ -5,7 +5,7 @@
 // self-test job: `node scripts/test.mjs "scripts/control-deletion.test.mjs"`.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, it } from "node:test";
 
@@ -142,5 +142,33 @@ void describe("CSR-WO-2008a §1.2: refused shard arguments", () => {
     assert.deepEqual(parseShard("1/1"), { i: 1, n: 1 });
     assert.deepEqual(parseShard("4/4"), { i: 4, n: 4 });
     assert.deepEqual(parseShard("3/8"), { i: 3, n: 8 });
+  });
+});
+
+void describe("CSR-WO-2012: the runner's output reaches a slow pipe whole", () => {
+  void it("--list through a pipe the reader leaves unread for a while still carries the last row (over 64 KB)", async () => {
+    // A reader that reads nothing for two seconds, or until the runner exits if that comes first: the pipe
+    // fills, and a runner that exits without waiting for its own output loses what was still queued. A runner
+    // that waits is still running when the reader starts, and everything arrives.
+    const child = spawn(process.execPath, [RUNNER, "--list"], { stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.pause();
+    /** @type {Buffer[]} */
+    const chunks = [];
+    /** @type {NodeJS.Timeout | undefined} */
+    let timer;
+    await new Promise((resolve) => {
+      timer = setTimeout(resolve, 2000);
+      child.on("exit", resolve);
+    });
+    clearTimeout(timer);
+    child.stdout.on("data", (/** @type {Buffer} */ c) => chunks.push(c));
+    child.stderr.resume();
+    const closed = new Promise((resolve) => child.on("close", resolve));
+    child.stdout.resume();
+    await closed;
+    const out = Buffer.concat(chunks).toString("utf8");
+    const rows = loadManifest(MANIFEST).rows;
+    assert.ok(Buffer.byteLength(out) > 65_536, `the list is over 64 KB (${String(Buffer.byteLength(out))} bytes arrived)`);
+    assert.ok(out.includes(rows[rows.length - 1]?.id ?? "-"), "the last row arrived");
   });
 });

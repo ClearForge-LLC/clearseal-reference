@@ -660,5 +660,10 @@ if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) {
   }
   const code = await main(process.argv.slice(2));
   cleanup();
+  // Exit only once everything written has reached the stream: on a pipe, Node queues what the reader has not
+  // taken yet, and process.exit would drop it (the --list output passes 64 KB; CSR-WO-2012).
+  /** @param {NodeJS.WriteStream} stream */
+  const flushed = (stream) => new Promise((resolve) => stream.write("", resolve));
+  await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
   process.exit(code);
 }
