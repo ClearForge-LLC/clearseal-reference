@@ -48,7 +48,30 @@ entry in `scripts/leak-gate.mjs`: `<path> <rule> history-until:<40-hex commit> <
   addresses to `test/ceiling/reserved-addresses.ts`.
 - **Tree-level entries:** only those two files carry them.
 - **History-level entries:** six `history-until` entries excuse the old paths' past. They are bounded at
-  `78b3bfe`, the last commit before the move.
+  `de5a37a`, a commit of `main`, merged into this branch with a merge commit. Its ancestors added every
+  old-path literal.
+  - It replaces `78b3bfe`, the move's parent, which exists only on this branch (architect review). PRs
+    merge by squash, so `78b3bfe` never reaches `main`. By condition (2) the gate would then fail closed on
+    `main`: `--history` red the moment the PR lands. A scratch squash of `6aaa1f0`, the old head, onto
+    `de5a37a` reproduced it: "history-until names a commit this history does not have".
+  - `de5a37a` will be the squash commit's parent, or an ancestor of it.
+
+**The bound after a squash merge, proven two ways:**
+- **(a) At the branch head `084f00c`:** `leak-gate --history` is clean (166 commits).
+- **(b) In a scratch clone:**
+  - The branch was squashed onto `de5a37a` (`git merge --squash`, then commit): one parent, `de5a37a`,
+    and the same tree as the branch head.
+  - `--tree` is clean (821 files), and `--history` is clean (99 commits).
+  - A further commit re-added an old-path literal from `de5a37a`'s `webhook-guard.ts` at its old path.
+    Both modes refused it, at that commit: `private-ip … webhook-guard.ts:80`.
+- **(b) in the self-test, offline:** in a throwaway repository with a squash merge,
+  - "a bound on the branch alone is clean there and fails the gate closed once the branch is
+    squash-merged" (the blocker, reproduced);
+  - "a bound on the default branch keeps --tree and --history clean after a squash merge";
+  - "the same literal re-added at the old path on top of the squash is caught".
+  - `leak-gate.test.ts` names all three.
+  - With the history check deleted (row `leak-gate-history-until-in-history`'s stub), the first case
+    goes red.
 
 **The ruling's six conditions**, each with its proof. The self-test lines are from
 `node scripts/leak-gate.mjs --self-test`. The rows are proven by
@@ -130,8 +153,8 @@ and no servers:
 - `./old.txt`, `OLD.txt` and `old.txt/`; regex metacharacters in an exact path (escaped);
 - an entry naming the allow file itself;
 - a shallow clone;
-- condition (5) in the real repository: the bound `78b3bfe` is the move's parent, and both modes are
-  clean.
+- condition (5) in the real repository: with the bound at `de5a37a`, both modes are clean, and also after
+  a squash (above).
 
 ## Existing tests that changed, and the rule that moved
 
@@ -228,11 +251,12 @@ narrowing as `-2012` leftovers. The first two are done here; the third is decisi
   item 21's one line.
 - **Beyond the WO's surfaces, by the owner's ruling:** `scripts/leak-gate.mjs` (the history-until
   entry), and `scripts/control-deletion.mjs`, one line naming the leak gate as a control rows may touch.
-- **CI round after `1fe1ee2`.** Linux was green; three faults surfaced, each fixed at its root, none by a skip or a rerun:
+- **CI rounds after `1fe1ee2`.** Linux was green; four faults surfaced, each fixed at its root, none by a skip or a rerun:
   - **Windows, the self-test's hooks path.** The gate's self-test crashed at its first git call: `core.hooksPath=/dev/null` is no path on Windows. It now uses an empty hooks directory inside its own temporary root (`34270ab`). A failed git call's crash message now carries git's first stderr line, which named the next fault at once.
   - **Windows, `os.devNull` (on `main` before this PR).** Git for Windows cannot open `\\.\nul`, the value of `GIT_CONFIG_GLOBAL` and `GIT_GRAFT_FILE` (`fatal: unable to access \\.\nul: Invalid argument`). The gate's git now reads one empty file of its own for both, on every platform, made on first use and removed at exit. `GIT_CONFIG_NOSYSTEM` and `GIT_NO_REPLACE_OBJECTS` are unchanged (`e4c60e1`).
     - The global-config pin is a backup layer behind the explicit `git show` flags (`--text`, `--no-textconv`, `--no-ext-diff`, `--no-color`, `--unified=0`). With the pin removed, seven hostile global settings still left a planted address found. So it has no self-test case, which could only pass for the wrong reason.
     - Finding: label the pin `belt-and-suspenders:`, or let it go. The owner rules.
+  - **Windows, a reserved file name.** The self-test wrote `nul.md`, and `NUL` is a device name on Windows (git said: `open("nul.md"): No such file or directory`). It is now `nul-byte.md`. The shallow-clone case now builds its URL with `pathToFileURL`, which is correct on both platforms (`084f00c`).
   - **The deletion runner's output on a pipe.** `process.exit` dropped output a slow reader had not taken, so `--list` (now 117 KB) lost its last rows on CI. The runner now waits for stdout and stderr to flush before it exits; the signal path still exits 130. A new test in `scripts/control-deletion.test.mjs` leaves the pipe unread for two seconds. Before the fix 26,533 bytes arrived and the last row was missing; after it, the whole list, three runs in three (`70b5d78`).
 - **CI** for the pushed head is on the PR's checks; the Windows job is the one to read.
 
