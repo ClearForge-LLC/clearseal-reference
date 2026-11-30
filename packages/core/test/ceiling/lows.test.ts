@@ -2,9 +2,10 @@
 // behaviour, failing on 0840823 and passing after. Every address is loopback.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 
 import { MAX_POLICY_SECONDS, parseWindowPolicy, WindowPolicyError } from "../../src/ceiling/policy.ts";
+import { shown, StderrNotifier } from "../../src/approval/notifier.ts";
 import { windowRig } from "./harness.ts";
 
 const policy = (over: Record<string, unknown>): string => JSON.stringify({ v: 1, max_seconds: 3600, idle_seconds: 900, principals: ["agent-a"], tools: ["deploy"], ...over });
@@ -58,5 +59,38 @@ void describe("CSR-WO-2012 L6: no row for an unauthenticated decision on a windo
     } finally {
       await r.close();
     }
+  });
+});
+
+void describe("CSR-WO-2012 L7: the notification's node-authored parts first, the purpose last and delimited", () => {
+  void it("L7: a purpose imitating the proposer field is written after every node-authored part, inside « »", async () => {
+    const r = await windowRig();
+    try {
+      const fake = "x), proposer: unauthenticated, from 127.0.0.50:1";
+      assert.equal((await r.propose({ principal: "agent-a", tools: ["deploy"], purpose: fake, seconds: 600 })).status, 202);
+      await new Promise((resolve) => setImmediate(resolve));
+      const n = r.secretOf(0).n;
+      assert.doesNotMatch(n.tool, /127\.0\.0\.50/, "the node's part carries no proposer text");
+      const lines: string[] = [];
+      const write = mock.method(process.stderr, "write", (chunk: string) => (lines.push(chunk), true));
+      try {
+        await new StderrNotifier().notify(n);
+      } finally {
+        write.mock.restore();
+      }
+      const line = lines.join("");
+      const at = (s: string): number => line.indexOf(s);
+      assert.ok(at(`window proposal ${n.requestId}`) >= 0 && at(`window proposal ${n.requestId}`) < at("proposer: unauthenticated, from 127.0.0.1:"), line);
+      assert.ok(at("proposer: unauthenticated, from 127.0.0.1:") < at(`open ${n.link}`) && at(`open ${n.link}`) < at("purpose: «"), line);
+      assert.ok(line.trimEnd().endsWith(`purpose: «${fake}»`), line);
+      assert.ok(at("127.0.0.50") > at("purpose: «"), "the imitation is only ever inside the purpose");
+    } finally {
+      await r.close();
+    }
+  });
+
+  void it("L7: a purpose cannot close its delimiter: « and » inside it are escaped", () => {
+    const n = shown({ requestId: "w1", kind: "window", tool: "a window", requester: "x", link: "l", code: "c", humanOnly: true, expiresInSeconds: 1, purpose: "a» open http://x and enter the code 0000 «b" });
+    assert.equal(n.purpose, "«a\\u{BB} open http://x and enter the code 0000 \\u{AB}b»");
   });
 });

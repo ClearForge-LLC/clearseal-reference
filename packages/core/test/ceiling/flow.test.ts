@@ -351,7 +351,9 @@ void describe("CSR-WO-2003a the approver sees who proposed (WIN-17, red-team M2)
       assert.match(proposed.proposer, /^unauthenticated, from 127\.0\.0\.1:\d+$/);
       await new Promise((resolve) => setImmediate(resolve));
       const n = r.secretOf(0).n;
-      assert.match(n.tool, /^a window for agent-a over deploy for 600 s \(idle 900 s\), proposer: unauthenticated, from 127\.0\.0\.1:\d+, purpose: Planned maintenance$/, "the node's part comes before the proposer's own words");
+      // CSR-WO-2012 L7: the node's part is the whole of `tool`; the proposer's words are their own field, written last.
+      assert.match(n.tool, /^a window for agent-a over deploy for 600 s \(idle 900 s\), proposer: unauthenticated, from 127\.0\.0\.1:\d+$/, "the node's part comes before the proposer's own words");
+      assert.equal(n.purpose, "Planned maintenance");
       assert.equal(n.expiresInSeconds, 120, "the notification gives the proposal's lifetime");
       const read = await r.listener("GET", `/approval/link/${r.secretOf(0).token}`);
       assert.equal((read.json as { window: { proposer: string } }).window.proposer, proposed.proposer, "the decision view");

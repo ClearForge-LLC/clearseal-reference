@@ -16,6 +16,9 @@ export interface Notification {
   /** Whether only a human may decide it (APR-6). */
   readonly humanOnly: boolean;
   readonly expiresInSeconds: number;
+  /** CSR-WO-2012 L7: a window proposal's purpose, the proposer's own words, written last and delimited so
+   *  it can never pass for a field the node wrote. Absent for a call. */
+  readonly purpose?: string;
 }
 
 /**
@@ -24,7 +27,12 @@ export interface Notification {
  * terminal control. The request id, link and code are the node's own.
  */
 export function shown(n: Notification): Notification {
-  return { ...n, requester: visible(n.requester), tool: visible(n.tool) };
+  return { ...n, requester: visible(n.requester), tool: visible(n.tool), ...(n.purpose === undefined ? {} : { purpose: delimited(n.purpose) }) };
+}
+
+/** The proposer's text inside « », escaped, its own « and » escaped too so it cannot close the delimiter. */
+function delimited(text: string): string {
+  return `«${visible(text).replace(/[«»]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`)}»`;
 }
 
 export interface Notifier {
@@ -36,6 +44,12 @@ export interface Notifier {
 export class StderrNotifier implements Notifier {
   notify(notification: Notification): Promise<void> {
     const n = shown(notification);
+    // L7: for a window, the node's own parts first (the request, what it would open, who proposed it, how to
+    // decide), the proposer's words last.
+    if (n.kind === "window") {
+      process.stderr.write(`[approval] window proposal ${n.requestId}: ${n.tool}; open ${n.link} and enter the code ${n.code} within ${String(n.expiresInSeconds)} s; purpose: ${n.purpose ?? "«»"}\n`);
+      return Promise.resolve();
+    }
     process.stderr.write(`[approval] ${n.requester} asks to run ${n.tool} (request ${n.requestId}${n.humanOnly ? ", a human must decide" : ""}); open ${n.link} and enter the code ${n.code} within ${String(n.expiresInSeconds)} s\n`);
     return Promise.resolve();
   }
