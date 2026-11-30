@@ -103,7 +103,7 @@ batched with anything.
 
 **Call 3 — Tools that must never be windowed. RULED 2026-11-29 by the gate: no tool-specific rule in the
 core; which tools a window may cover is the deployer's choice, below the fixed ceiling.**
-- The gate's words: *"The ClearKey GH token minting mechanism and PR merging tools are specific to our
+- The gate's words: *"The [operator's] token minting mechanism and PR merging tools are specific to our
   use case. And not necessarily how or why a user of the reference server might build out their own
   toolset."*
 - **As built, the architect's implementation of the ruling:** option (d) is **not** built: it would
@@ -285,7 +285,7 @@ canonical form (no new pinned field: call 3); `transport/**`; `auth/**`; `proven
 - Any general-purpose tool, mint tool, merge tool, or exec tool, including as a fixture beyond the
   existing construction-refused exec fixture.
 - The P2 hardening list (frozen built-ins, C7, H7, SIGINT, versions): its own WO.
-- The S25 node's own window mechanism. It is that node's design and out of this repository.
+- Any port's own window mechanism. It is that port's design and out of this repository.
 
 ## 5. Adversarial pass
 
