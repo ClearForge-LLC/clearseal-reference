@@ -52,6 +52,7 @@ import path from "node:path";
  * @property {string} path     file path, or "(message)" for a commit message
  * @property {string} where    printable location, already masked
  * @property {string} mask
+ * @property {string} [commit] the commit that added it (history mode only), full id
  */
 
 // The organization's domains. Written as regex source, so this file never contains a hostname.
@@ -453,8 +454,12 @@ function decode(bytes) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Allowlist: `<path-glob> <rule-name> <justification...>`, one per line; `#` comments and blank
-// lines ignored. Every entry must suppress at least one finding in the run that reads it, or it is
+// Allowlist: `<path-glob> <rule-name> [history-until:<commit>] <justification...>`, one per line; `#`
+// comments and blank lines ignored. An entry with `history-until:` (CSR-WO-2012 §1.16, the owner's
+// ruling of 2026-11-30) excuses only findings that the named commit or one of its ancestors added, in
+// --history alone: --tree never reads it, so a hit in the current tree, or in any commit after the bound
+// (the same literal re-added included), is never excused by it. Its bound is a full 40-hex commit id in
+// HEAD's history, never a branch or tag, and its path is exact, never a glob; anything else fails closed. Every entry must suppress at least one finding in the run that reads it, or it is
 // stale and the gate fails: stale allows rot into blanket exceptions. Every applied allow is
 // printed with its count, so a broad one is visible in the log, not only in review.
 // ---------------------------------------------------------------------------------------------
@@ -466,6 +471,7 @@ function decode(bytes) {
  * @property {RegExp} glob
  * @property {string} rule
  * @property {number} used
+ * @property {Set<string>} [until] history-until: the named commit and its ancestors
  */
 
 /** @param {string} glob */
@@ -493,7 +499,7 @@ function globToRegExp(glob) {
  * @param {string[]} problems
  * @returns {Allow[]}
  */
-function readAllows(cwd, problems) {
+function readAllows(cwd, problems, mode = "tree") {
   const file = path.join(cwd, ALLOW_FILE);
   if (!existsSync(file)) return [];
   /** @type {Allow[]} */
@@ -504,11 +510,36 @@ function readAllows(cwd, problems) {
     .forEach((raw, i) => {
       const text = raw.trim();
       if (text === "" || text.startsWith("#")) return;
-      const [glob, rule, ...why] = text.split(/\s+/);
+      const [glob, rule, ...rest] = text.split(/\s+/);
+      const bound = /^history-until:(\S*)$/.exec(rest[0] ?? "");
+      const why = bound === null ? rest : rest.slice(1);
       if (glob === undefined || rule === undefined || why.length === 0) {
         problems.push(`${ALLOW_FILE}:${String(i + 1)} malformed: want <path-glob> <rule-name> <justification>`);
       } else if (!ruleNames.has(rule)) {
         problems.push(`${ALLOW_FILE}:${String(i + 1)} names an unknown rule`);
+      } else if (bound !== null) {
+        // Read in --history only; the tree never sees it, so it can neither excuse nor go stale there.
+        if (mode !== "history") return;
+        const sha = bound[1] ?? "";
+        if (/[*?[\]{}]/.test(glob)) {
+          problems.push(`${ALLOW_FILE}:${String(i + 1)} a history-until entry names one exact path, never a glob`);
+          return;
+        }
+        if (!/^[0-9a-f]{40}$/.test(sha)) {
+          problems.push(`${ALLOW_FILE}:${String(i + 1)} history-until must be a full 40-hex commit id, never a branch, a tag or an abbreviation`);
+          return;
+        }
+        let until;
+        try {
+          // The id must name a commit, resolve to itself, and lie in HEAD's history.
+          if (git(cwd, ["cat-file", "-t", sha]).trim() !== "commit" || git(cwd, ["rev-parse", "--verify", `${sha}^{commit}`]).trim() !== sha) throw new Error("not a commit");
+          git(cwd, ["merge-base", "--is-ancestor", sha, "HEAD"]);
+          until = new Set(git(cwd, ["rev-list", sha]).split("\n").filter(Boolean));
+        } catch {
+          problems.push(`${ALLOW_FILE}:${String(i + 1)} history-until names a commit this history does not have`);
+          return;
+        }
+        allows.push({ text: `${rule} ${redact(glob)} history-until:${bound[1] ?? ""}`, lineNo: i + 1, glob: globToRegExp(glob), rule, used: 0, until });
       } else {
         allows.push({ text: `${rule} ${redact(glob)}`, lineNo: i + 1, glob: globToRegExp(glob), rule, used: 0 });
       }
@@ -527,7 +558,7 @@ function applyAllows(findings, allows, problems, applied) {
   const kept = findings.filter((f) => {
     // The allowlist can never excuse itself: an entry carrying an identifier is a finding.
     if (f.path === ALLOW_FILE) return true;
-    const allow = allows.find((a) => a.rule === f.rule && a.glob.test(f.path));
+    const allow = allows.find((a) => a.rule === f.rule && a.glob.test(f.path) && (a.until === undefined || (f.commit !== undefined && a.until.has(f.commit))));
     if (allow === undefined) return true;
     allow.used++;
     return false;
@@ -671,6 +702,7 @@ function scanHistory(cwd) {
   };
   for (const sha of commits) {
     const short = sha.slice(0, 7);
+    const first = findings.length;
     // The full message, trailers included: a tooling-added trailer never appears in the diff.
     // Read from the raw commit object, not `--format=%B`, which stops at a NUL byte.
     const raw = git(cwd, ["cat-file", "commit", sha]);
@@ -719,10 +751,12 @@ function scanHistory(cwd) {
         lineNo++;
       }
     }
+    // Each finding knows its commit, for a history-until allow.
+    for (const f of findings.slice(first)) f.commit = sha;
   }
   /** @type {string[]} */
   const applied = [];
-  const allows = readAllows(cwd, problems);
+  const allows = readAllows(cwd, problems, "history");
   const kept = applyAllows(findings, allows, problems, applied);
   return { findings: kept, problems, applied, summary: `${String(commits.length)} commit(s)` };
 }
@@ -1315,6 +1349,56 @@ function selfTest() {
     );
     writeFileSync(path.join(planted, ALLOW_FILE), "uuid-0.md no-such-rule because\njust-a-glob\n");
     check(scanTree(planted).problems.length === 2, "fired  malformed and unknown-rule allow entries fail", "malformed allow entries did not both fail");
+    // 8b. A history-until allow (CSR-WO-2012 §1.16): it excuses only what its commit or an ancestor added,
+    // in --history alone. Never a hit in the tree, never one after its bound (the same literal re-added at
+    // the same path included), and it is never stale in --tree. Its bound is a full 40-hex commit id in
+    // HEAD's history, and its path exact; anything else fails the gate.
+    const bounded = newRepo(root, "bounded");
+    const then = `then ${privateIp()}`;
+    writeFileSync(path.join(bounded, "old.txt"), `${then}\n`);
+    commitAll(bounded, "the past");
+    const pastCommit = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
+    writeFileSync(path.join(bounded, "old.txt"), "moved away\n");
+    commitAll(bounded, "the literal leaves");
+    writeFileSync(path.join(bounded, "old.txt"), `${then}\nnow ${privateIp()}\n`);
+    commitAll(bounded, "the same literal re-added after the bound, and a new one");
+    gitIn(bounded, ["tag", "past", pastCommit]);
+    gitIn(bounded, ["branch", "past-branch", pastCommit]);
+    /** @param {string} line */
+    const allowAs = (line) => {
+      writeFileSync(path.join(bounded, ALLOW_FILE), `${line}\n`);
+      commitAll(bounded, "the allow");
+    };
+    allowAs(`old.txt private-ip history-until:${pastCommit} the past only`);
+    const boundedHistory = scanHistory(bounded);
+    const bHits = boundedHistory.findings.filter((f) => f.rule === "private-ip");
+    check(
+      bHits.length === 2 && bHits.every((f) => f.commit !== pastCommit) && boundedHistory.problems.length === 0 && boundedHistory.applied.length === 1,
+      "fired  a history-until allow excuses only what its commit and ancestors added: the same literal re-added after the bound is not excused",
+      "a history-until allow excused a hit after its bound, or missed its own",
+    );
+    const boundedTree = scanTree(bounded);
+    check(
+      boundedTree.findings.filter((f) => f.rule === "private-ip").length === 2 && boundedTree.problems.length === 0,
+      "fired  a history-until allow never excuses a hit in the tree, and --tree never calls it stale",
+      "a history-until allow was read by --tree",
+    );
+    for (const [label, line] of [
+      ["an abbreviated id", `old.txt private-ip history-until:${pastCommit.slice(0, 12)} short`],
+      ["a tag", "old.txt private-ip history-until:past a tag"],
+      ["a branch", "old.txt private-ip history-until:past-branch a branch"],
+      ["an id this history lacks", `old.txt private-ip history-until:${"0".repeat(40)} absent`],
+      ["a glob", `*.txt private-ip history-until:${pastCommit} a glob`],
+      ["an empty bound", "old.txt private-ip history-until: nothing"],
+    ]) {
+      allowAs(line ?? "");
+      const r = scanHistory(bounded);
+      check(
+        r.problems.some((q) => q.includes("history-until") || q.includes("history does not have")) && r.applied.length === 0,
+        `fired  a history-until bound that is ${label} fails the gate closed`,
+        `a history-until bound that is ${label} was accepted`,
+      );
+    }
     const excuse = newRepo(root, "excuse");
     const excused = privateIp();
     writeFileSync(path.join(excuse, ALLOW_FILE), `** private-ip because ${excused}\n${excused} uuid glob is itself the shape\n`);
