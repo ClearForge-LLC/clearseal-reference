@@ -462,6 +462,7 @@ const NEXT: Readonly<Record<string, string>> = Object.freeze({
   unknown: "No such request is known.",
   pending: "It has not been decided yet.",
   "too-many": "This principal has too many approvals pending; wait for a decision.",
+  capacity: "The node is at its approval capacity; try again later.",
   "too-large": "The call is too large to show an approver whole, so it cannot be approved.",
 });
 

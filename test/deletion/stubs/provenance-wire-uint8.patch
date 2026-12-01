@@ -1,0 +1,10 @@
+--- a/packages/core/src/provenance/verify.ts
++++ b/packages/core/src/provenance/verify.ts
+@@ -188,7 +188,6 @@ export class ProvenanceVerifier<P = Alert> {
+     const ch = checkChannel(channel);
+     if (!isTime(now)) throw new RangeError("now must be epoch seconds");
+     // L4 (CSR-WO-2012): bytes only. Another view's length counts elements, not bytes, and would pass the cap.
+-    if (!(wire instanceof Uint8Array)) throw new TypeError("wire must be a Uint8Array");
+     const who: Record<string, string> = {};
+     const refuse = (gate: Gate, check: string): ProvenanceVerdict<P> => {
+       this.#audit("provenance-refused", { gate, check, ...who });

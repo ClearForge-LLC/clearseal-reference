@@ -1,0 +1,10 @@
+--- a/packages/core/src/approval/webhook-guard.ts
++++ b/packages/core/src/approval/webhook-guard.ts
+@@ -98,6 +98,6 @@ export class GuardedWebhookNotifier implements Notifier {
+     }
+     if (addresses.length === 0 || addresses.some(blockedAddress)) throw new NotifyError("private-address");
+     // L12 (CSR-WO-2012): connect to the address that was checked, never to a second resolution of the name.
+-    return this.#inner.notify(n, addresses[0]);
++    return this.#inner.notify(n);
+   }
+ }

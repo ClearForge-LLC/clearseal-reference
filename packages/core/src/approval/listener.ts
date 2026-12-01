@@ -78,7 +78,7 @@ export function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
 }
 
 /** The decision a body asks for, and a code if it carries one; undefined if malformed. */
-function parseDecision(bytes: Buffer | undefined): { decision: Decision; code?: string } | undefined {
+function parseDecision(bytes: Buffer | undefined): { decision: Decision | "show"; code?: string } | undefined {
   if (bytes === undefined) return undefined;
   let v: unknown;
   try {
@@ -89,7 +89,7 @@ function parseDecision(bytes: Buffer | undefined): { decision: Decision; code?: 
   }
   if (typeof v !== "object" || v === null || Array.isArray(v)) return undefined;
   const o = v as Record<string, unknown>;
-  if (o["decision"] !== "approve" && o["decision"] !== "decline") return undefined;
+  if (o["decision"] !== "approve" && o["decision"] !== "decline" && o["decision"] !== "show") return undefined;
   const code = o["code"];
   if (code !== undefined && (typeof code !== "string" || code.length > 32)) return undefined;
   return { decision: o["decision"], ...(typeof code === "string" ? { code } : {}) };
@@ -162,6 +162,12 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       fail(403, { error: "host-not-allowed" });
       return;
     }
+    // L10 (CSR-WO-2012): exactly one Authorization header, as the main listener requires (auth CHECKS H1).
+    if ((req.headersDistinct.authorization?.length ?? 0) > 1) {
+      service.noteUnauthenticated();
+      fail(400, { error: "duplicate-authorization" });
+      return;
+    }
     // CSR-WO-2003: the window routes, served only when a window policy is loaded (ceiling/RULES.md WIN-5).
     if (service.windows !== undefined && (await serveWindowRoute({ req, res, service, windows: service.windows, budget, fail, limited, approvers }))) return;
     const m = /^\/approval\/(link|requests)\/([A-Za-z0-9_-]{1,128})$/.exec(req.url ?? "");
@@ -203,7 +209,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
         // A live link is a credential for its request: charged to that request's budget, not the address.
         const t = approvers.take(humanKey(d.requestId));
         if (!t.ok) limited(t.retryAfterS);
-        else send(res, 200, { request: d, decide: "POST this URL with {\"code\": \"<the code you were sent>\", \"decision\": \"approve\" | \"decline\"}" });
+        else send(res, 200, { request: d, decide: "POST this URL with {\"code\": \"<the code you were sent>\", \"decision\": \"show\"} to read the arguments, then \"approve\" or \"decline\"" });
         return;
       }
       const body = parseDecision(await readBody(req));
@@ -215,6 +221,18 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       const ownBudget = own === undefined ? undefined : approvers.peek(own);
       if (ownBudget !== undefined && !ownBudget.ok) {
         limited(ownBudget.retryAfterS);
+        return;
+      }
+      // L9 (CSR-WO-2012): the arguments come only with the code, and reading them decides nothing.
+      if (body.decision === "show") {
+        const full = service.book.showByLink(key, body.code, humanApprover);
+        if ("kind" in full) {
+          if (full.reason === "unknown") service.noteUnauthenticated();
+          fail(STATUS[full.reason], { error: full.reason });
+        } else {
+          if (own !== undefined) approvers.take(own);
+          send(res, 200, { request: full });
+        }
         return;
       }
       const r = service.book.decideByLink(key, body.code, body.decision, humanApprover);
@@ -234,13 +252,11 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       return;
     }
     // A delegated approver: its own bearer, for the approval audience (APR-9).
-    const verifier = service.delegatedVerifier;
-    if (verifier === undefined) {
+    const verdict = await service.verifyDelegated(req.headers);
+    if (verdict === undefined) {
       fail(404, { error: "no delegated approvers are configured" });
       return;
     }
-    let timer: NodeJS.Timeout | undefined;
-    const verdict = await Promise.race([verifier.verify(req.headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
     if (verdict === "timeout") {
       fail(503, { error: "authentication is unavailable" });
       return;
@@ -265,7 +281,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       return;
     }
     const body = parseDecision(await readBody(req));
-    if (body === undefined) {
+    if (body === undefined || body.decision === "show") {
       send(res, 400, { error: "a decision is required" });
       return;
     }

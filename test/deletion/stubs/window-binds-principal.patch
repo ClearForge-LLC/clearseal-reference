@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 51cc838..e5014ff 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -295,7 +295,7 @@ export class WindowBook {
+@@ -307,7 +307,7 @@ export class WindowBook {
      // window can list one outside it; this keeps the honour step from trusting that (CSR-WO-2003 exempt.json).
      if (!this.#o.windowable.has(call.tool)) return undefined;
      for (const e of this.#entries.values()) {
 -      if (e.state !== "open" || !same(e.principal, call.principal) || !e.tools.includes(call.tool)) continue;
 +      if (e.state !== "open" || !e.tools.includes(call.tool)) continue;
-       e.lastHonouredAt = now;
-       const opener = e.opener ?? "";
-       this.#o.onEvent("approval-window-ran", { principal: call.principal, tool: call.tool, args: call.auditDigest, window: e.id, opener, purpose: e.purposeDigest, policy: this.#o.policySha256 });
+       // I3 (CSR-WO-2012): the monotonic clock does not advance while the host is suspended, so a window is
+       // also bounded by the wall clock, at opened + seconds + idle_seconds, whatever the monotonic clock says.
+       if ((this.#o.wallClock ?? Date.now)() - (e.openedWall ?? 0) > (e.seconds + this.#o.policy.idleSeconds) * 1000) {

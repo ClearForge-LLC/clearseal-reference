@@ -195,7 +195,7 @@ void describe("CSR-WO-2003 the window book", () => {
     assert.equal(b.honour(call({ tool: "restart" })), undefined, "two windows' union is never reached: the second was never proposed");
   });
 
-  void it("WIN-24 (§1.6.3): a wall-clock jump forward or back changes no window, no proposal and no grant", () => {
+  void it("WIN-24 (§1.6.3, CSR-WO-2012 I3): a wall-clock jump back or within the ceiling changes no window or grant; one past the window's wall-clock ceiling only closes it", () => {
     const realNow = Date.now;
     try {
       const { b, clock } = book({ policy: { ...POLICY, idleSeconds: 3600 } });
@@ -204,15 +204,19 @@ void describe("CSR-WO-2003 the window book", () => {
       const o = approvals.open(call());
       if (o.kind !== "pending" || o.secret === undefined) throw new Error("no request");
       approvals.decideByLink(o.secret.linkToken, o.secret.code, "approve", "operator");
-      for (const jump of [86_400_000, -86_400_000, 10 * 365 * 86_400_000]) {
+      for (const jump of [-86_400_000, -10 * 365 * 86_400_000, 30_000]) {
         Date.now = (): number => realNow() + jump;
         assert.ok(b.honour(call()) !== undefined, `the window holds under a ${String(jump)} ms jump`);
         assert.equal(approvals.stateOf("req-1"), "approved", `the grant holds under a ${String(jump)} ms jump`);
       }
+      // I3: past opened + seconds + idle_seconds on the wall clock, the window closes; it is never extended.
+      Date.now = (): number => realNow() + 86_400_000;
+      assert.equal(b.honour(call()), undefined, "a forward jump past the ceiling closes the window");
+      assert.equal(approvals.stateOf("req-1"), "approved", "and changes no grant");
+      Date.now = realNow;
       clock.now += 60_000;
-      assert.equal(b.honour(call()), undefined, "and ends exactly on the monotonic clock");
-      assert.equal(approvals.stateOf("req-1"), "expired");
-      pastes.push("WINDOW wall-clock jumps of +1 d, -1 d and +10 y: window and grant unchanged; both end on the monotonic clock");
+      assert.equal(approvals.stateOf("req-1"), "expired", "the grant ends on the monotonic clock");
+      pastes.push("WINDOW wall-clock jumps of -1 d, -10 y and +30 s: window and grant unchanged; +1 d closes the window (I3) and leaves the grant; the grant ends on the monotonic clock");
     } finally {
       Date.now = realNow;
     }

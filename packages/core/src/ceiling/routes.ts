@@ -108,8 +108,9 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       return true;
     }
     const r = service.proposeWindow(await readBody(req), proposer);
-    // WIN-16: every proposal is charged to its address, accepted or not.
-    if (r.kind === "refused") fail(PROPOSAL_STATUS[r.reason], { error: r.reason });
+    // WIN-16: every proposal is charged to its address, accepted or not. L5 (CSR-WO-2012): an unauthenticated
+    // proposer learns only that it was refused; the reason is the audit's (the burst row's `reasons`).
+    if (r.kind === "refused") fail(PROPOSAL_STATUS[r.reason], { error: "refused" });
     else fail(202, { proposed: r.view, decide: "the operator was sent a link and a code; a window opens only when a person posts both" });
     return true;
   }
@@ -119,7 +120,14 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       c.limited(c.budget.retryAfterS);
       return true;
     }
-    // WIN-13: a window is decided by a person through its link and code, never by a delegated approver.
+    // WIN-13: a window is decided by a person through its link and code, never by a delegated approver. L6
+    // (CSR-WO-2012): only a verified approver's attempt is a row of its own; anyone else is counted.
+    const verdict = await service.verifyDelegated(req.headers);
+    if (verdict === undefined || verdict === "timeout" || !verdict.ok) {
+      service.noteUnauthenticated();
+      fail(401, { error: "unauthenticated" });
+      return true;
+    }
     service.windowRefused(requests[1] ?? "", windows.policySha256);
     fail(403, { error: "human-required" });
     return true;
@@ -168,14 +176,21 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
     fail(400, { error: "a decision and the code are required" });
     return true;
   }
+  // L11 (CSR-WO-2012): every decision, a close included, is charged to the link's own decision budget before
+  // it is tried, and refused 429 with that budget empty, so a wrong code is never weighed for free. Reads
+  // spend the read budget only, so they can never hold a window open (WIN-23).
+  // As before L11, an approval or a decline still needs the read budget too; only a close is never held by it.
   if (!t.ok && body.decision !== "close") {
     c.limited(t.retryAfterS);
     return true;
   }
+  const decision = c.approvers.take(`${own}:decide`);
+  if (!decision.ok) {
+    c.limited(decision.retryAfterS);
+    return true;
+  }
   const r = windows.decideByLink(token, body.code, body.decision);
-  if (r.kind === "decided") {
-    c.approvers.take(own);
-    send(res, 200, { decided: body.decision, state: r.state });
-  } else fail(DECISION_STATUS[r.reason], { error: r.reason });
+  if (r.kind === "decided") send(res, 200, { decided: body.decision, state: r.state });
+  else fail(DECISION_STATUS[r.reason], { error: r.reason });
   return true;
 }

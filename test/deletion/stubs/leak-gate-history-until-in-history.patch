@@ -1,0 +1,10 @@
+--- a/scripts/leak-gate.mjs
++++ b/scripts/leak-gate.mjs
+@@ -568,7 +568,6 @@ function readAllows(cwd, problems, mode = "tree") {
+           // A commit object, never an annotated tag's object (which merge-base would peel).
+           if (git(cwd, ["cat-file", "-t", sha]).trim() !== "commit") throw new Error("not a commit object");
+           // The history: a commit HEAD's history contains (an absent id or a commit off this history fail here).
+-          git(cwd, ["merge-base", "--is-ancestor", sha, "HEAD"]);
+           until = new Set(git(cwd, ["rev-list", sha]).split("\n").filter(Boolean));
+         } catch {
+           problems.push(`${ALLOW_FILE}:${String(i + 1)} history-until names a commit this history does not have`);

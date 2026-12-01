@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
-index 2b7a7cb..8c1d467 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
-@@ -188,7 +188,6 @@ export class ApprovalService {
+@@ -194,7 +194,6 @@ export class ApprovalService {
      // APR-22's shape: a refused proposal is unauthenticated junk until a person decides otherwise, so it is
      // counted into one burst row, never a row each.
      if (r.kind === "refused") {
--      this.noteUnauthenticated();
+-      this.noteUnauthenticated(r.reason);
        return r;
      }
      const v = r.view;

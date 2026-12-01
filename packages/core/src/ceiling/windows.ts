@@ -45,6 +45,8 @@ interface Entry {
   wrongCodes: number;
   opener?: string;
   openedAt?: number;
+  /** The wall clock when it opened (I3): the ceiling `seconds + idle_seconds` past it, checked on honour. */
+  openedWall?: number;
   lastHonouredAt?: number;
   endedAt?: number;
 }
@@ -84,6 +86,8 @@ export interface WindowBookOptions {
   readonly humanApprover: string;
   /** A monotonic clock in milliseconds. */
   readonly clock: () => number;
+  /** The wall clock in milliseconds (I3): default Date.now. The monotonic clock stops during suspend. */
+  readonly wallClock?: () => number;
   readonly onEvent: (event: string, fields: Record<string, string | number>) => void;
   /** Deterministic secrets for tests; random by default. */
   readonly secrets?: { id(): string; linkToken(): string; code(): string };
@@ -283,6 +287,7 @@ export class WindowBook {
     e.state = "open";
     e.opener = approver;
     e.openedAt = now;
+    e.openedWall = (this.#o.wallClock ?? Date.now)();
     e.lastHonouredAt = now;
     this.#event("window-opened", e, { opener: approver, proposer: e.proposer, seconds: e.seconds, idleSeconds: this.#o.policy.idleSeconds });
     return { kind: "decided", state: e.state };
@@ -303,6 +308,12 @@ export class WindowBook {
     if (!this.#o.windowable.has(call.tool)) return undefined;
     for (const e of this.#entries.values()) {
       if (e.state !== "open" || !same(e.principal, call.principal) || !e.tools.includes(call.tool)) continue;
+      // I3 (CSR-WO-2012): the monotonic clock does not advance while the host is suspended, so a window is
+      // also bounded by the wall clock, at opened + seconds + idle_seconds, whatever the monotonic clock says.
+      if ((this.#o.wallClock ?? Date.now)() - (e.openedWall ?? 0) > (e.seconds + this.#o.policy.idleSeconds) * 1000) {
+        this.#close(e, now, "expired");
+        continue;
+      }
       e.lastHonouredAt = now;
       const opener = e.opener ?? "";
       this.#o.onEvent("approval-window-ran", { principal: call.principal, tool: call.tool, args: call.auditDigest, window: e.id, opener, purpose: e.purposeDigest, policy: this.#o.policySha256 });

@@ -1,0 +1,11 @@
+--- a/packages/core/src/ceiling/routes.ts
++++ b/packages/core/src/ceiling/routes.ts
+@@ -123,7 +123,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+     // WIN-13: a window is decided by a person through its link and code, never by a delegated approver. L6
+     // (CSR-WO-2012): only a verified approver's attempt is a row of its own; anyone else is counted.
+     const verdict = await service.verifyDelegated(req.headers);
+-    if (verdict === undefined || verdict === "timeout" || !verdict.ok) {
++    if (verdict === "timeout") {
+       service.noteUnauthenticated();
+       fail(401, { error: "unauthenticated" });
+       return true;

@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/notifier.ts
++++ b/packages/core/src/approval/notifier.ts
+@@ -46,7 +46,7 @@ export class StderrNotifier implements Notifier {
+     const n = shown(notification);
+     // L7: for a window, the node's own parts first (the request, what it would open, who proposed it, how to
+     // decide), the proposer's words last.
+-    if (n.kind === "window") {
++    if (n.kind === "window" && n.code.length < 0) {
+       process.stderr.write(`[approval] window proposal ${n.requestId}: ${n.tool}; open ${n.link} and enter the code ${n.code} within ${String(n.expiresInSeconds)} s; purpose: ${n.purpose ?? "«»"}\n`);
+       return Promise.resolve();
+     }

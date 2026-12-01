@@ -1,0 +1,11 @@
+--- a/scripts/leak-gate.mjs
++++ b/scripts/leak-gate.mjs
+@@ -562,7 +562,7 @@ function applyAllows(findings, allows, problems, applied) {
+   const kept = findings.filter((f) => {
+     // The allowlist can never excuse itself: an entry carrying an identifier is a finding.
+     if (f.path === ALLOW_FILE) return true;
+-    const allow = allows.find((a) => a.rule === f.rule && a.glob.test(f.path) && (a.until === undefined || (f.commit !== undefined && a.until.has(f.commit))));
++    const allow = allows.find((a) => a.rule === f.rule && a.glob.test(f.path) && (a.until === undefined || f.commit !== undefined));
+     if (allow === undefined) return true;
+     allow.used++;
+     return false;

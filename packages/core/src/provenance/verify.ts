@@ -91,25 +91,30 @@ class NonceMemory {
       else this.#perSender.set(held.sender, n);
     }
   }
-  /** True when this sender holds its bound of nonces still live at `t`. The capacity checks delete
-   *  nothing: a refused message, at any `now`, leaves the memory as it was (PV-7). */
-  senderFull(sender: string, t: number): boolean {
-    if ((this.#perSender.get(sender) ?? 0) < this.#maxPerSender) return false;
-    return this.#liveAt(t, sender) >= this.#maxPerSender;
+  /** Which bound a new nonce from `sender` would pass at `t`, counting only the nonces still live at `t`:
+   *  the sender's own bound first, then the memory's (PV-7). */
+  full(sender: string, t: number): "sender" | "all" | undefined {
+    const senderAt = (this.#perSender.get(sender) ?? 0) >= this.#maxPerSender;
+    const allAt = this.#seen.size >= this.#max;
+    if (!senderAt && !allAt) return undefined;
+    const live = this.#liveAt(t, sender);
+    if (senderAt && live.mine >= this.#maxPerSender) return "sender";
+    if (allAt && live.all >= this.#max) return "all";
+    return undefined;
   }
-  /** True when the memory holds its bound of nonces still live at `t`. */
-  full(t: number): boolean {
-    if (this.#seen.size < this.#max) return false;
-    return this.#liveAt(t) >= this.#max;
-  }
-  /** Nonces (one sender's, when named) whose message can still be fresh at `t`; a walk only when one held
+  /** The nonces, the sender's and all, whose message can still be fresh at `t`; a walk only when one held
    *  can have expired by `t`. Accepting at `t` moves the held clock to `t`, so these are exactly the nonces
    *  held after that accept forgets the rest. */
-  #liveAt(t: number, sender?: string): number {
-    if (this.#soonest >= t) return sender === undefined ? this.#seen.size : (this.#perSender.get(sender) ?? 0);
-    let n = 0;
-    for (const held of this.#seen.values()) if (held.until >= t && (sender === undefined || held.sender === sender)) n++;
-    return n;
+  #liveAt(t: number, sender: string): { mine: number; all: number } {
+    if (this.#soonest >= t) return { mine: this.#perSender.get(sender) ?? 0, all: this.#seen.size };
+    let mine = 0;
+    let all = 0;
+    for (const held of this.#seen.values()) {
+      if (held.until < t) continue;
+      all++;
+      if (held.sender === sender) mine++;
+    }
+    return { mine, all };
   }
   remember(key: string, sender: string, until: number): void {
     // A key held already (the sender reusing a nonce whose window has passed, not yet pruned) is
@@ -159,6 +164,13 @@ function signatureBytes(s: unknown): Uint8Array | undefined {
   return bytes.length === 64 && bytes.toString("base64") === s ? new Uint8Array(bytes) : undefined;
 }
 
+/** A payload schema a verifier can use, or a TypeError (I1): a key, a context, and the three functions. */
+function checkSchema(s: PayloadSchema<unknown>): void {
+  if (typeof s.key !== "string" || !/^[a-z][a-z0-9_]{0,31}$/.test(s.key)) throw new TypeError("schema key must be a short lower-case name");
+  if (typeof s.context !== "string" || s.context.length === 0) throw new TypeError("schema context must be a non-empty string");
+  for (const fn of ["canonicalFields", "parse", "effect"] as const) if (typeof s[fn] !== "function") throw new TypeError(`schema ${fn} must be a function`);
+}
+
 export class ProvenanceVerifier<P = Alert> {
   readonly #keys: ProvenanceAllowlist;
   readonly #audit: VerifierOptions<P>["audit"];
@@ -167,11 +179,16 @@ export class ProvenanceVerifier<P = Alert> {
 
   constructor(options: VerifierOptions<P>) {
     this.#keys = loadAllowlist(options.allowlist);
+    // I1 (CSR-WO-2012): what the verifier is built from is checked once, here, not on every call.
+    if (typeof options.audit !== "function") throw new TypeError("audit must be a function");
+    if (options.schema !== undefined) checkSchema(options.schema);
     this.#audit = options.audit;
     this.#schema = options.schema ?? (ALERT_SCHEMA as unknown as PayloadSchema<P>);
     const max = options.maxNonces ?? DEFAULT_MAX_NONCES;
     if (!Number.isSafeInteger(max) || max < 1) throw new RangeError("maxNonces must be a positive integer");
-    const perSender = options.maxNoncesPerSender ?? Math.min(DEFAULT_MAX_NONCES_PER_SENDER, max);
+    // L2 (CSR-WO-2012): by default one sender holds at most a tenth of the memory, so no single author can
+    // fill it for everyone, whatever maxNonces is.
+    const perSender = options.maxNoncesPerSender ?? Math.min(DEFAULT_MAX_NONCES_PER_SENDER, Math.max(1, Math.floor(max / 10)));
     if (!Number.isSafeInteger(perSender) || perSender < 1 || perSender > max) throw new RangeError("maxNoncesPerSender must be a positive integer, at most maxNonces");
     this.#nonces = new NonceMemory(max, perSender);
   }
@@ -185,6 +202,8 @@ export class ProvenanceVerifier<P = Alert> {
   verify(wire: Uint8Array, channel: Channel, now: number): ProvenanceVerdict<P> {
     const ch = checkChannel(channel);
     if (!isTime(now)) throw new RangeError("now must be epoch seconds");
+    // L4 (CSR-WO-2012): bytes only. Another view's length counts elements, not bytes, and would pass the cap.
+    if (!(wire instanceof Uint8Array)) throw new TypeError("wire must be a Uint8Array");
     const who: Record<string, string> = {};
     const refuse = (gate: Gate, check: string): ProvenanceVerdict<P> => {
       this.#audit("provenance-refused", { gate, check, ...who });
@@ -192,7 +211,7 @@ export class ProvenanceVerifier<P = Alert> {
     };
 
     // ---- structure ----
-    if (wire.length > MAX_WIRE_BYTES) return refuse("structure", "too-large");
+    if (wire.byteLength > MAX_WIRE_BYTES) return refuse("structure", "too-large");
     let text: string;
     try {
       text = STRICT_UTF8.decode(wire);
@@ -233,7 +252,9 @@ export class ProvenanceVerifier<P = Alert> {
     // ---- gate 1: signature ----
     const entry = this.#keys.get(key_id);
     if (entry === undefined) return refuse("signature", "unknown-key");
-    if (now < entry.notBefore || now > entry.notAfter) return refuse("signature", "key-window");
+    // L1 (CSR-WO-2012): a key that has expired by the held clock stays expired after a step back; one not
+    // yet valid is judged by the raw now, so the held clock never makes a future key valid early.
+    if (now < entry.notBefore || this.#nonces.clock(now) > entry.notAfter) return refuse("signature", "key-window");
     // belt-and-suspenders: loadAllowlist admits only Ed25519 KeyObjects (PV-6); the algorithm is never taken from the message.
     if (!(entry.publicKey instanceof KeyObject) || entry.publicKey.asymmetricKeyType !== "ed25519") return refuse("signature", "key-type");
     if (!edVerify(null, canonicalBytes(fields, this.#schema), entry.publicKey, sig)) return refuse("signature", "bad-signature");
@@ -242,8 +263,9 @@ export class ProvenanceVerifier<P = Alert> {
     if (issued_at > now + FUTURE_SKEW_S) return refuse("signature", "future");
     const held = `${sender_id}\n${nonce}`;
     if (this.#nonces.seen(held, t)) return refuse("signature", "replay");
-    if (this.#nonces.senderFull(sender_id, t)) return refuse("signature", "nonce-sender-full");
-    if (this.#nonces.full(t)) return refuse("signature", "nonce-cache-full");
+    const full = this.#nonces.full(sender_id, t);
+    if (full === "sender") return refuse("signature", "nonce-sender-full");
+    if (full === "all") return refuse("signature", "nonce-cache-full");
 
     // ---- gate 2: author ----
     if (!ch.authors.includes(sender_id)) return refuse("author", "not-listed");

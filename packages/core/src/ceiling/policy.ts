@@ -51,9 +51,14 @@ function names(o: Record<string, unknown>, key: "principals" | "tools"): string[
   return list as string[];
 }
 
+/** The sanity cap on max_seconds and idle_seconds: one year. */
+export const MAX_POLICY_SECONDS = 31_536_000;
+
 function seconds(o: Record<string, unknown>, key: "max_seconds" | "idle_seconds"): number {
   const value = o[key];
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new WindowPolicyError(`the window policy's ${key} must be a whole number of seconds, at least 1`);
+  // CSR-WO-2012 §1.14, the architect's reading of the no-core-cap ruling: a window longer than a year is a typo.
+  if (value > MAX_POLICY_SECONDS) throw new WindowPolicyError(`the window policy's ${key} is over a year (${String(MAX_POLICY_SECONDS)} s): a window that long is a typo, not a choice`);
   return value;
 }
 

@@ -109,6 +109,9 @@ function delegateContainedFrom(value: string): readonly Readonly<{ name: string;
   return Object.freeze(out);
 }
 
+/** A loopback host as a URL's hostname spells it. */
+const LOOPBACK_HOST = /^(?:localhost|127(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|\[::1\])$/;
+
 /** A principal as the audit writes one bare: no control character, at most 256 characters. */
 export const PRINCIPAL = /^[^\p{Cc}\p{Cs}\s]{1,256}$/u;
 
@@ -160,6 +163,12 @@ export function approvalFromEnv(env: Readonly<Record<string, string | undefined>
       url = undefined;
     }
     if (url === undefined || (url.protocol !== "https:" && url.protocol !== "http:") || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") throw new ApprovalConfigError("APPROVAL_PUBLIC_URL must be an http or https URL with no credentials, query or fragment");
+    // L9 (CSR-WO-2012): the link a notifier sends carries a one-time token; over plain http it may only
+    // name this host's loopback.
+    // What is checked is what is stored: no backslash, white space, control or non-ASCII character that
+    // another parser could read as a different host (CSR-WO-2012 adversarial L-2).
+    if (!/^[\x21-\x7e]+$/.test(publicUrl) || publicUrl.includes("\\")) throw new ApprovalConfigError("APPROVAL_PUBLIC_URL must be plain printable ASCII with no backslash");
+    if (url.protocol === "http:" && !LOOPBACK_HOST.test(url.hostname)) throw new ApprovalConfigError("APPROVAL_PUBLIC_URL must be https unless its host is loopback (127.0.0.0/8, [::1] or localhost): the link carries a one-time token");
     out["publicUrl"] = publicUrl.replace(/\/+$/, "");
   }
   const audience = get("APPROVAL_AUDIENCE");

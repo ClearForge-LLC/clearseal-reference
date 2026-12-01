@@ -1,0 +1,11 @@
+--- a/packages/core/src/provenance/allowlist.ts
++++ b/packages/core/src/provenance/allowlist.ts
+@@ -49,7 +49,7 @@ function keyOf(data: string | KeyObject, kid: string): KeyObject {
+   // A private key's PEM would load as its public half: the allowlist never holds private material (PV-2).
+   // L3 (CSR-WO-2012): exactly one PUBLIC KEY block with a body, and nothing but white space around it, so
+   // no second block (a private key after an empty public one, or another public key) is ever read.
+-  if (typeof data === "string" && !ONE_PUBLIC_PEM.test(data)) throw new AllowlistError(`kid "${kid}": the public key is not exactly one SPKI PEM block`);
++  if (typeof data === "string" && !data.trimStart().startsWith("-----BEGIN PUBLIC KEY-----") && ONE_PUBLIC_PEM.source.length > 0) throw new AllowlistError(`kid "${kid}": the public key is not exactly one SPKI PEM block`);
+   let key: KeyObject;
+   try {
+     key = typeof data === "string" ? createPublicKey(data) : data;

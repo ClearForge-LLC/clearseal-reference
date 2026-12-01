@@ -39,12 +39,17 @@ export class AllowlistError extends Error {
 /** The loaded allowlist, by `kid`. Frozen: a verifier never sees an entry change. */
 export type ProvenanceAllowlist = ReadonlyMap<string, ProvenanceKey>;
 
+/** One SPKI PEM block, its base64 body on one or more lines, and only white space before and after. */
+const ONE_PUBLIC_PEM = /^\s*-----BEGIN PUBLIC KEY-----\r?\n(?:[A-Za-z0-9+/]+={0,2}\r?\n)+-----END PUBLIC KEY-----\s*$/;
+
 function keyOf(data: string | KeyObject, kid: string): KeyObject {
   // A key-shaped plain object is not a key: its `type` fields are only properties, and node:crypto
   // would take it as a key spec in any format (CSR-WO-2004 adversarial pass).
   if (typeof data !== "string" && !(data instanceof KeyObject)) throw new AllowlistError(`kid "${kid}": the public key is neither PEM text nor a KeyObject`);
   // A private key's PEM would load as its public half: the allowlist never holds private material (PV-2).
-  if (typeof data === "string" && !data.trimStart().startsWith("-----BEGIN PUBLIC KEY-----")) throw new AllowlistError(`kid "${kid}": the public key is not SPKI PEM text`);
+  // L3 (CSR-WO-2012): exactly one PUBLIC KEY block with a body, and nothing but white space around it, so
+  // no second block (a private key after an empty public one, or another public key) is ever read.
+  if (typeof data === "string" && !ONE_PUBLIC_PEM.test(data)) throw new AllowlistError(`kid "${kid}": the public key is not exactly one SPKI PEM block`);
   let key: KeyObject;
   try {
     key = typeof data === "string" ? createPublicKey(data) : data;

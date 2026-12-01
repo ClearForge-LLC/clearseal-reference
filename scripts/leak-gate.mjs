@@ -32,15 +32,16 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { devNull, homedir, tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 /**
  * @typedef {object} Rule
  * @property {string} name
  * @property {RegExp} pattern  global; every match on a line is reported
  * @property {string} reason
- * @property {((match: string, before: string, context: string) => boolean)=} exempt  true = not a finding;
+ * @property {((match: string, before: string, context: string, line?: string) => boolean)=} exempt  true = not a finding;
  *   `context` is "message" for a commit-message line and "" for everything else
  * @property {string=} exemptReason
  * @property {number=} maskChars  how many leading characters a mask may show (default up to 4)
@@ -52,6 +53,7 @@ import path from "node:path";
  * @property {string} path     file path, or "(message)" for a commit message
  * @property {string} where    printable location, already masked
  * @property {string} mask
+ * @property {string} [commit] the commit that added it (history mode only), full id
  */
 
 // The organization's domains. Written as regex source, so this file never contains a hostname.
@@ -195,12 +197,15 @@ const RULES = [
     name: "long-hex",
     pattern: /\b[0-9a-f]{40,}\b/gi,
     reason: "forty or more hex characters is a key, a secret, or a hash that pins something private",
-    exempt: (match, before) =>
+    exempt: (match, before, context, line) =>
       match.length === 40 &&
-      (/(?:^|[^\w./-])[\w.-]+\/[\w.-]+@$/.test(before) || (/^[0-9a-f]{40}$/.test(match) && PLATFORM_COMMIT_URL.test(before))),
+      (/(?:^|[^\w./-])[\w.-]+\/[\w.-]+@$/.test(before) ||
+        (/^[0-9a-f]{40}$/.test(match) && PLATFORM_COMMIT_URL.test(before)) ||
+        (context === "allow" && isHistoryBound(line ?? "", match))),
     exemptReason:
       "an action pin (owner/repo@<40-hex>) is a public reference by construction (architect's ruling); " +
-      "so is a full SHA in the path of a platform commit or compare URL, and only there (CSR-WO-0002a)",
+      "so is a full SHA in the path of a platform commit or compare URL, and only there (CSR-WO-0002a); " +
+      "and so is a history-until bound, a commit of this history, as the third token of an allow entry and nowhere else (CSR-WO-2012 §1.16)",
   },
 
   // Credential shapes.
@@ -325,10 +330,40 @@ function mask(match, limit = 4) {
   return `"${match.slice(0, shown)}…" (len ${String(match.length)})`;
 }
 
+/** An allow entry's history-until bound, read off the whole line: `<path> <rule> history-until:<40 hex> <why>`,
+ *  never a comment. */
+const HISTORY_BOUND_LINE = /^\s*[^#\s(]\S*\s+\S+\s+history-until:([0-9a-f]{40})\s+\S/;
+/** The repository the current scan reads, and what it has answered: a bound is a commit of HEAD's history. */
+let boundRepo = process.cwd();
+/** @type {Map<string, boolean>} */
+const boundAnswers = new Map();
+
+/**
+ * True only when `match` is the history-until bound of a line that parses as an allow entry, and names a
+ * commit object of HEAD's history: so a comment, a fake id or a mid-line imitation is still long-hex
+ * (CSR-WO-2012 §1.16, the adversarial pass on the gate).
+ * @param {string} line
+ * @param {string} match
+ */
+function isHistoryBound(line, match) {
+  if (HISTORY_BOUND_LINE.exec(line)?.[1] !== match) return false;
+  const known = boundAnswers.get(match);
+  if (known !== undefined) return known;
+  let ok;
+  try {
+    ok = git(boundRepo, ["cat-file", "-t", match]).trim() === "commit";
+    if (ok) git(boundRepo, ["merge-base", "--is-ancestor", match, "HEAD"]);
+  } catch {
+    ok = false;
+  }
+  boundAnswers.set(match, ok);
+  return ok;
+}
+
 /**
  * Every non-exempt match of every rule on one line.
  * @param {string} line
- * @param {string=} context  "message" for a commit-message line
+ * @param {string=} context  "message" for a commit-message line, "allow" for the allow file
  * @returns {{ rule: Rule, match: string }[]}
  */
 function matchLine(line, context = "") {
@@ -338,7 +373,7 @@ function matchLine(line, context = "") {
     for (const m of line.matchAll(rule.pattern)) {
       // The exemptions look at most 512 characters back: enough for any real prefix, and a
       // crafted long line cannot make the look-back quadratic.
-      if (rule.exempt?.(m[0], line.slice(Math.max(0, m.index - 512), m.index), context)) continue;
+      if (rule.exempt?.(m[0], line.slice(Math.max(0, m.index - 512), m.index), context, line)) continue;
       out.push({ rule, match: m[0] });
     }
   }
@@ -378,13 +413,31 @@ function scanLine(line, filePath, where, out) {
   const seen = new Set();
   const variants = line.includes("\0") ? [line, line.replaceAll("\0", "")] : [line];
   for (const variant of variants) {
-    for (const { rule, match } of matchLine(variant, filePath === "(message)" ? "message" : "")) {
+    for (const { rule, match } of matchLine(variant, filePath === "(message)" ? "message" : filePath === ALLOW_FILE ? "allow" : "")) {
       const key = `${rule.name}\0${match}`;
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({ rule: rule.name, path: filePath, where, mask: mask(match, rule.maskChars) });
     }
   }
+}
+
+/** @type {string | undefined} */
+let emptyPath;
+
+/**
+ * One empty file of the gate's own, made on first use and removed at exit: git reads it as the global config
+ * and the graft file, so neither the user's settings nor grafts reach the scan. The same on every platform:
+ * os.devNull is `\\.\nul` on Windows, which Git for Windows cannot open (CSR-WO-2012, Windows CI).
+ */
+function emptyFile() {
+  if (emptyPath === undefined) {
+    const dir = mkdtempSync(path.join(tmpdir(), "leak-gate-empty-"));
+    emptyPath = path.join(dir, "empty");
+    writeFileSync(emptyPath, "");
+    process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+  }
+  return emptyPath;
 }
 
 /**
@@ -417,9 +470,9 @@ function git(cwd, args, input = "") {
       env: {
         ...process.env,
         GIT_CONFIG_NOSYSTEM: "1",
-        GIT_CONFIG_GLOBAL: devNull,
+        GIT_CONFIG_GLOBAL: emptyFile(),
         GIT_NO_REPLACE_OBJECTS: "1",
-        GIT_GRAFT_FILE: devNull,
+        GIT_GRAFT_FILE: emptyFile(),
       },
     },
   );
@@ -453,8 +506,12 @@ function decode(bytes) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Allowlist: `<path-glob> <rule-name> <justification...>`, one per line; `#` comments and blank
-// lines ignored. Every entry must suppress at least one finding in the run that reads it, or it is
+// Allowlist: `<path-glob> <rule-name> [history-until:<commit>] <justification...>`, one per line; `#`
+// comments and blank lines ignored. An entry with `history-until:` (CSR-WO-2012 §1.16, the owner's
+// ruling of 2026-11-30) excuses only findings that the named commit or one of its ancestors added, in
+// --history alone: --tree never reads it, so a hit in the current tree, or in any commit after the bound
+// (the same literal re-added included), is never excused by it. Its bound is a full 40-hex commit id in
+// HEAD's history, never a branch or tag, and its path is exact, never a glob; anything else fails closed. Every entry must suppress at least one finding in the run that reads it, or it is
 // stale and the gate fails: stale allows rot into blanket exceptions. Every applied allow is
 // printed with its count, so a broad one is visible in the log, not only in review.
 // ---------------------------------------------------------------------------------------------
@@ -466,6 +523,7 @@ function decode(bytes) {
  * @property {RegExp} glob
  * @property {string} rule
  * @property {number} used
+ * @property {Set<string>} [until] history-until: the named commit and its ancestors
  */
 
 /** @param {string} glob */
@@ -493,7 +551,7 @@ function globToRegExp(glob) {
  * @param {string[]} problems
  * @returns {Allow[]}
  */
-function readAllows(cwd, problems) {
+function readAllows(cwd, problems, mode = "tree") {
   const file = path.join(cwd, ALLOW_FILE);
   if (!existsSync(file)) return [];
   /** @type {Allow[]} */
@@ -504,11 +562,38 @@ function readAllows(cwd, problems) {
     .forEach((raw, i) => {
       const text = raw.trim();
       if (text === "" || text.startsWith("#")) return;
-      const [glob, rule, ...why] = text.split(/\s+/);
+      const [glob, rule, ...rest] = text.split(/\s+/);
+      const bound = /^history-until:(\S*)$/.exec(rest[0] ?? "");
+      const why = bound === null ? rest : rest.slice(1);
       if (glob === undefined || rule === undefined || why.length === 0) {
         problems.push(`${ALLOW_FILE}:${String(i + 1)} malformed: want <path-glob> <rule-name> <justification>`);
       } else if (!ruleNames.has(rule)) {
         problems.push(`${ALLOW_FILE}:${String(i + 1)} names an unknown rule`);
+      } else if (bound !== null) {
+        // Read in --history only; the tree never sees it, so it can neither excuse nor go stale there.
+        if (mode !== "history") return;
+        const sha = bound[1] ?? "";
+        if (/[*?[\]{}]/.test(glob) || glob.startsWith("(")) {
+          problems.push(`${ALLOW_FILE}:${String(i + 1)} a history-until entry names one exact file path, never a glob, a message or an identity`);
+          return;
+        }
+        // The form: a full commit id, so a branch, a tag or an abbreviation is never a bound.
+        if (!/^[0-9a-f]{40}$/.test(sha)) {
+          problems.push(`${ALLOW_FILE}:${String(i + 1)} history-until must be a full 40-hex commit id, never a branch, a tag or an abbreviation`);
+          return;
+        }
+        let until;
+        try {
+          // A commit object, never an annotated tag's object (which merge-base would peel).
+          if (git(cwd, ["cat-file", "-t", sha]).trim() !== "commit") throw new Error("not a commit object");
+          // The history: a commit HEAD's history contains (an absent id or a commit off this history fail here).
+          git(cwd, ["merge-base", "--is-ancestor", sha, "HEAD"]);
+          until = new Set(git(cwd, ["rev-list", sha]).split("\n").filter(Boolean));
+        } catch {
+          problems.push(`${ALLOW_FILE}:${String(i + 1)} history-until names a commit this history does not have`);
+          return;
+        }
+        allows.push({ text: `${rule} ${redact(glob)} history-until:${bound[1] ?? ""}`, lineNo: i + 1, glob: globToRegExp(glob), rule, used: 0, until });
       } else {
         allows.push({ text: `${rule} ${redact(glob)}`, lineNo: i + 1, glob: globToRegExp(glob), rule, used: 0 });
       }
@@ -527,7 +612,7 @@ function applyAllows(findings, allows, problems, applied) {
   const kept = findings.filter((f) => {
     // The allowlist can never excuse itself: an entry carrying an identifier is a finding.
     if (f.path === ALLOW_FILE) return true;
-    const allow = allows.find((a) => a.rule === f.rule && a.glob.test(f.path));
+    const allow = allows.find((a) => a.rule === f.rule && a.glob.test(f.path) && (a.until === undefined || (f.commit !== undefined && a.until.has(f.commit))));
     if (allow === undefined) return true;
     allow.used++;
     return false;
@@ -559,6 +644,8 @@ function applyAllows(findings, allows, problems, applied) {
  * @returns {ScanResult}
  */
 function scanTree(cwd) {
+  boundRepo = cwd;
+  boundAnswers.clear();
   /** @type {Finding[]} */
   const findings = [];
   /** @type {string[]} */
@@ -649,6 +736,8 @@ function diffGitPath(line) {
  * @returns {ScanResult}
  */
 function scanHistory(cwd) {
+  boundRepo = cwd;
+  boundAnswers.clear();
   /** @type {Finding[]} */
   const findings = [];
   /** @type {string[]} */
@@ -671,6 +760,7 @@ function scanHistory(cwd) {
   };
   for (const sha of commits) {
     const short = sha.slice(0, 7);
+    const first = findings.length;
     // The full message, trailers included: a tooling-added trailer never appears in the diff.
     // Read from the raw commit object, not `--format=%B`, which stops at a NUL byte.
     const raw = git(cwd, ["cat-file", "commit", sha]);
@@ -719,10 +809,12 @@ function scanHistory(cwd) {
         lineNo++;
       }
     }
+    // Each finding knows its commit, for a history-until allow.
+    for (const f of findings.slice(first)) f.commit = sha;
   }
   /** @type {string[]} */
   const applied = [];
-  const allows = readAllows(cwd, problems);
+  const allows = readAllows(cwd, problems, "history");
   const kept = applyAllows(findings, allows, problems, applied);
   return { findings: kept, problems, applied, summary: `${String(commits.length)} commit(s)` };
 }
@@ -887,6 +979,9 @@ const CLEAN = () =>
     `see https://github.com/some-org/some-repo/commit/${hex(40)} for the change`,
   ].join("\n");
 
+/** The self-test's hook directory: empty, inside its own temporary root (set when the self-test starts). */
+let noHooks = "";
+
 /**
  * @param {string} cwd
  * @param {string[]} args
@@ -897,7 +992,8 @@ function gitIn(cwd, args, input = "") {
     "-c", "user.name=Self Test",
     "-c", "user.email=selftest@example.com",
     "-c", "commit.gpgsign=false",
-    "-c", "core.hooksPath=/dev/null",
+    // An empty directory of the self-test's own, not /dev/null: that is no path on Windows, and git refuses it.
+    "-c", `core.hooksPath=${noHooks}`,
     "-c", "init.defaultBranch=main",
     ...args,
   ], input);
@@ -945,6 +1041,8 @@ function selfTest() {
   };
   const privateIp = () => dot("10", octet(), octet(), octet());
   const root = mkdtempSync(path.join(tmpdir(), "leak-gate-selftest-"));
+  noHooks = path.join(root, "no-hooks");
+  mkdirSync(noHooks);
   try {
     // 1. Every rule fires on every planted example, by name, and nothing fires cross-rule.
     const planted = newRepo(root, "planted");
@@ -1158,7 +1256,7 @@ function selfTest() {
     rmSync(path.join(hist, "ident.md"));
     writeFileSync(path.join(hist, "plus.md"), `++ ${privateIp()}\n`);
     const plusplus = commitAll(hist, "a line that starts with two plus signs");
-    writeFileSync(path.join(hist, "nul.md"), Buffer.concat([Buffer.from(`reached ${privateIp()}\n`), Buffer.from([0])]));
+    writeFileSync(path.join(hist, "nul-byte.md"), Buffer.concat([Buffer.from(`reached ${privateIp()}\n`), Buffer.from([0])]));
     const nul = commitAll(hist, "a text file with a NUL byte");
     writeFileSync(path.join(hist, "blind.md"), `reached ${privateIp()}\n`);
     const blinded = commitAll(hist, "content later hidden by an attribute");
@@ -1176,7 +1274,7 @@ function selfTest() {
     gitIn(hist, ["merge", "-q", "--no-ff", "--no-commit", "side"]);
     writeFileSync(path.join(hist, "merged.md"), `reached ${privateIp()}\n`);
     const merge = commitAll(hist, "merge side");
-    for (const f of ["plus.md", "nul.md", "blind.md", `${hostName}.txt`, "wide.txt", "merged.md"]) rmSync(path.join(hist, f));
+    for (const f of ["plus.md", "nul-byte.md", "blind.md", `${hostName}.txt`, "wide.txt", "merged.md"]) rmSync(path.join(hist, f));
     writeFileSync(path.join(hist, ".gitattributes"), "* -diff\n");
     commitAll(hist, "remove everything; mark all files as not diffable");
     check(scanTree(hist).findings.length === 0, "clean  history fixture's final tree is clean", "history fixture's final tree is not clean");
@@ -1292,7 +1390,7 @@ function selfTest() {
 
     // 7. A shallow clone is refused, not called clean.
     const shallow = path.join(root, "shallow");
-    gitIn(root, ["clone", "-q", "--depth", "1", `file://${hist}`, shallow]);
+    gitIn(root, ["clone", "-q", "--depth", "1", pathToFileURL(hist).href, shallow]);
     check(
       scanHistory(shallow).problems.some((p) => p.includes("shallow")),
       "fired  a shallow history is refused, not called clean",
@@ -1315,6 +1413,148 @@ function selfTest() {
     );
     writeFileSync(path.join(planted, ALLOW_FILE), "uuid-0.md no-such-rule because\njust-a-glob\n");
     check(scanTree(planted).problems.length === 2, "fired  malformed and unknown-rule allow entries fail", "malformed allow entries did not both fail");
+    // 8b. A history-until allow (CSR-WO-2012 §1.16): it excuses only what its commit or an ancestor added,
+    // in --history alone. Never a hit in the tree, never one after its bound (the same literal re-added at
+    // the same path included), and it is never stale in --tree. Its bound is a full 40-hex commit id in
+    // HEAD's history, and its path exact; anything else fails the gate.
+    const bounded = newRepo(root, "bounded");
+    const then = `then ${privateIp()}`;
+    writeFileSync(path.join(bounded, "old.txt"), `${then}\n`);
+    commitAll(bounded, "the past");
+    const pastCommit = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
+    writeFileSync(path.join(bounded, "old.txt"), "moved away\n");
+    commitAll(bounded, "the literal leaves");
+    writeFileSync(path.join(bounded, "old.txt"), `${then}\nnow ${privateIp()}\n`);
+    commitAll(bounded, "the same literal re-added after the bound, and a new one");
+    const reAdded = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
+    gitIn(bounded, ["tag", "past", pastCommit]);
+    gitIn(bounded, ["tag", "-a", "-m", "annotated", "past-annotated", pastCommit]);
+    const tagObject = gitIn(bounded, ["rev-parse", "past-annotated"]).trim();
+    gitIn(bounded, ["branch", "past-branch", pastCommit]);
+    // A real commit of this repository that HEAD's history does not contain.
+    const mainBranch = gitIn(bounded, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    gitIn(bounded, ["checkout", "-q", "-b", "elsewhere"]);
+    commitAll(bounded, "a commit off HEAD's history");
+    const offHistory = gitIn(bounded, ["rev-parse", "HEAD"]).trim();
+    gitIn(bounded, ["checkout", "-q", mainBranch]);
+    /** @param {string} line */
+    const allowAs = (line) => {
+      writeFileSync(path.join(bounded, ALLOW_FILE), `${line}\n`);
+      commitAll(bounded, "the allow");
+    };
+    allowAs(`old.txt private-ip history-until:${pastCommit} the past only`);
+    const boundedHistory = scanHistory(bounded);
+    const bHits = boundedHistory.findings.filter((f) => f.rule === "private-ip");
+    // Findings are reported once per rule and masked value, so the count is not the proof: what is.
+    check(
+      bHits.some((f) => f.commit === reAdded && f.path === "old.txt") && bHits.every((f) => f.commit !== pastCommit) && boundedHistory.problems.length === 0 && boundedHistory.applied.length === 1,
+      "fired  a history-until allow excuses only what its commit and ancestors added: the same literal re-added after the bound is not excused",
+      "a history-until allow excused a hit after its bound, or missed its own",
+    );
+    const boundedTree = scanTree(bounded);
+    check(
+      boundedTree.findings.some((f) => f.rule === "private-ip" && f.path === "old.txt") && boundedTree.applied.length === 0 && boundedTree.problems.length === 0 && !boundedTree.findings.some((f) => f.rule === "long-hex"),
+      "fired  a history-until allow never excuses a hit in the tree, and --tree never calls it stale",
+      "a history-until allow was read by --tree",
+    );
+    // The bound is exempt from long-hex only as the third token of an entry: anywhere else in the allow file,
+    // a comment included, the same id is a finding.
+    allowAs(`# the bound was ${pastCommit}\nold.txt private-ip history-until:${pastCommit} the past only`);
+    check(
+      scanTree(bounded).findings.filter((f) => f.rule === "long-hex" && f.path === ALLOW_FILE).length === 1,
+      "fired  long-hex on a commit id in the allow file anywhere but a history-until bound",
+      "a commit id elsewhere in the allow file passed long-hex",
+    );
+    // A 40-hex value that is not a commit of this history is long-hex even as a bound, in either mode, and so
+    // is one that only imitates the form: in a comment, or past the look-back of a long line.
+    const fake = "ab".repeat(20);
+    for (const [label, text] of [
+      ["a fake bound in a well-formed entry", `old.txt private-ip history-until:${fake} a value, not a commit`],
+      ["a fake bound in a comment", `# token history-until:${fake}`],
+      ["a bound past a long justification", `old.txt private-ip because ${"j".repeat(600)} x history-until:${fake}`],
+      ["a tag object's id as a bound", `old.txt private-ip history-until:${tagObject} a tag object`],
+    ]) {
+      writeFileSync(path.join(bounded, ALLOW_FILE), `${text ?? ""}\n`);
+      commitAll(bounded, `a 40-hex value: ${label ?? ""}`);
+      check(
+        scanTree(bounded).findings.some((f) => f.rule === "long-hex" && f.path === ALLOW_FILE) && scanHistory(bounded).findings.some((f) => f.rule === "long-hex" && f.path === ALLOW_FILE),
+        `fired  long-hex on ${label ?? ""} in the allow file, in both modes`,
+        `${label ?? ""} passed long-hex`,
+      );
+    }
+    for (const [label, line] of [
+      ["an abbreviated id", `old.txt private-ip history-until:${pastCommit.slice(0, 12)} short`],
+      ["a tag", "old.txt private-ip history-until:past a tag"],
+      ["a branch", "old.txt private-ip history-until:past-branch a branch"],
+      ["an id this history lacks", `old.txt private-ip history-until:${"0".repeat(40)} absent`],
+      ["a commit outside HEAD's history", `old.txt private-ip history-until:${offHistory} not an ancestor`],
+      ["a glob", `*.txt private-ip history-until:${pastCommit} a glob`],
+      ["an annotated tag object", `old.txt private-ip history-until:${tagObject} a tag object`],
+      ["a message, not a path", `(message) private-ip history-until:${pastCommit} a message`],
+      ["an identity, not a path", `(author) private-ip history-until:${pastCommit} an identity`],
+      ["an empty bound", "old.txt private-ip history-until: nothing"],
+    ]) {
+      allowAs(line ?? "");
+      const r = scanHistory(bounded);
+      check(
+        r.problems.some((q) => q.includes("history-until") || q.includes("history does not have")) && r.applied.length === 0,
+        `fired  a history-until bound that is ${label} fails the gate closed`,
+        `a history-until bound that is ${label} was accepted`,
+      );
+    }
+    // 8c. A squash merge (architect review of the PR): the branch's own commits never reach the default
+    // branch, so a bound must be a commit the default branch already has. A bound on the branch alone fails
+    // the gate closed once squashed. A bound on the default branch keeps both modes clean after the squash,
+    // and the same literal re-added at the old path in a further commit is still caught.
+    const squash = newRepo(root, "squash");
+    writeFileSync(path.join(squash, "old.txt"), `${then}\n`);
+    commitAll(squash, "the past, on the default branch");
+    const trunkPast = gitIn(squash, ["rev-parse", "HEAD"]).trim();
+    const trunk = gitIn(squash, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    /**
+     * Branches from the default branch's past, moves the literal away, bounds the old path's entry, and
+     * squash-merges the branch back. Returns the branch's own --history scan.
+     * @param {string} name
+     * @param {string | undefined} bound  undefined: the branch's own commit
+     */
+    const squashFrom = (name, bound) => {
+      gitIn(squash, ["checkout", "-q", "-b", name, trunkPast]);
+      writeFileSync(path.join(squash, "old.txt"), "moved away\n");
+      commitAll(squash, "the literal leaves the old path");
+      const sha = bound ?? gitIn(squash, ["rev-parse", "HEAD"]).trim();
+      writeFileSync(path.join(squash, ALLOW_FILE), `old.txt private-ip history-until:${sha} the old path's past\n`);
+      commitAll(squash, "the allow");
+      const onBranch = scanHistory(squash);
+      gitIn(squash, ["checkout", "-q", trunk]);
+      gitIn(squash, ["reset", "-q", "--hard", trunkPast]);
+      gitIn(squash, ["merge", "-q", "--squash", name]);
+      commitAll(squash, `the branch ${name}, squashed`);
+      return onBranch;
+    };
+    /** @param {{ findings: Finding[], problems: string[] }} r */
+    const nothingFound = (r) => r.findings.length === 0 && r.problems.length === 0;
+    const branchOnly = squashFrom("branch-bound", undefined);
+    check(
+      nothingFound(branchOnly) && scanHistory(squash).problems.some((q) => q.includes("history does not have")),
+      "fired  a bound on the branch alone is clean there and fails the gate closed once the branch is squash-merged",
+      "a bound the default branch does not have survived a squash merge",
+    );
+    const trunkBound = squashFrom("trunk-bound", trunkPast);
+    const squashedHistory = scanHistory(squash);
+    check(
+      nothingFound(trunkBound) && nothingFound(scanTree(squash)) && nothingFound(squashedHistory) && squashedHistory.applied.length === 1,
+      "fired  a bound on the default branch keeps --tree and --history clean after a squash merge",
+      "a bound on the default branch did not survive a squash merge",
+    );
+    writeFileSync(path.join(squash, "old.txt"), `${then}\n`);
+    commitAll(squash, "the same literal re-added at the old path after the squash");
+    const reAddedOnTop = gitIn(squash, ["rev-parse", "HEAD"]).trim();
+    check(
+      scanHistory(squash).findings.some((f) => f.rule === "private-ip" && f.path === "old.txt" && f.commit === reAddedOnTop),
+      "fired  the same literal re-added at the old path on top of the squash is caught",
+      "a literal re-added after a squash merge was excused",
+    );
+
     const excuse = newRepo(root, "excuse");
     const excused = privateIp();
     writeFileSync(path.join(excuse, ALLOW_FILE), `** private-ip because ${excused}\n${excused} uuid glob is itself the shape\n`);
@@ -1362,8 +1602,13 @@ function selfTest() {
  */
 function describeError(err) {
   const text = err instanceof Error ? err.message : String(err);
-  const first = text.split(process.cwd()).join(".").split(tmpdir()).join("<tmp>").split(homedir()).join("<home>").split("\n")[0];
-  return redact(first ?? "");
+  /** @param {string} s */
+  const tidy = (s) => s.split(process.cwd()).join(".").split(tmpdir()).join("<tmp>").split(homedir()).join("<home>");
+  const first = tidy(text).split("\n")[0] ?? "";
+  // A failed git call names itself: the first line git wrote to stderr, not only the command.
+  const stderr = typeof err === "object" && err !== null && "stderr" in err ? String(err.stderr) : "";
+  const said = tidy(stderr).split("\n").find((l) => l.trim() !== "") ?? "";
+  return redact(said === "" ? first : `${first} — git said: ${said.trim()}`);
 }
 
 /**

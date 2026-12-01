@@ -18,5 +18,9 @@
   {
     "path": "packages/core/test/transport/costly-schema.test.ts",
     "reason": "a measurement of the costly_schema fixture's margin (CSR-WO-0002b), which keeps the validation-deadline row honest; it is no control's proof"
+  },
+  {
+    "path": "packages/core/test/provenance/properties.test.ts",
+    "reason": "property-based tests over controls each proven by its own row (the signature over recomputed canonical bytes, provenance-bad-signature; the number forms, provenance-non-shortest-number): they sample inputs, so no single stub is guaranteed to turn them red, as for pinning/properties.test.ts"
   }
 ]

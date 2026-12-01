@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -412,7 +412,6 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
+     }
+     // L8 (CSR-WO-2012): with the human approver's name left at its default, every link decision is
+     // recorded under that one fixed name; the operator is told once, at start.
+-    if (settings.approval.humanApprover === DEFAULT_APPROVAL.humanApprover) prepared.audit("approval-approver-default", { approver: settings.approval.humanApprover });
+     approval = new ApprovalService({ settings: settings.approval, notifier, clock, audit: prepared.audit, listens: true, ...(settings.approvalVerifier === undefined ? {} : { delegatedVerifier: settings.approvalVerifier }), ...(windows === undefined ? {} : { windows }) });
+   }
+   let registry: PinnedRegistry;

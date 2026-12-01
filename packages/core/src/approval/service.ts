@@ -5,7 +5,9 @@
 import { ApprovalBook, type Call, type CallRefusal, type Secret } from "./book.ts";
 import { MemoryNotifier, type Notification, type Notifier, NotifyError } from "./notifier.ts";
 import type { ApprovalSettings } from "./settings.ts";
-import type { Verifier } from "../transport/verifier.ts";
+import type { IncomingHttpHeaders } from "node:http";
+
+import type { Verdict, Verifier } from "../transport/verifier.ts";
 import type { ProposalRefusal, WindowBook, WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
@@ -61,6 +63,8 @@ export class ApprovalService {
   #waitingTotal = 0;
   /** APR-22: unauthenticated refusals in the open window, and the timer that writes their row. */
   #unauthenticated = 0;
+  /** The reasons counted in the open window, by name: the audit's only record of why (CSR-WO-2012 L5). */
+  readonly #unauthenticatedReasons = new Map<string, number>();
   #unauthenticatedTimer: NodeJS.Timeout | undefined;
 
   /** True only for an instance this class constructed (review L1): the transport serves an elevated tool
@@ -119,8 +123,9 @@ export class ApprovalService {
    * written: the first opens a window, and when it closes one `approval-unauthenticated-burst` row
    * carries the count, so junk requests cannot fill the audit store a row each.
    */
-  noteUnauthenticated(): void {
+  noteUnauthenticated(reason?: string): void {
     this.#unauthenticated++;
+    if (reason !== undefined) this.#unauthenticatedReasons.set(reason, (this.#unauthenticatedReasons.get(reason) ?? 0) + 1);
     if (this.#unauthenticatedTimer !== undefined) return;
     this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), UNAUTHENTICATED_WINDOW_SECONDS * 1000);
     this.#unauthenticatedTimer.unref();
@@ -133,7 +138,9 @@ export class ApprovalService {
     if (this.#unauthenticated === 0) return;
     const count = this.#unauthenticated;
     this.#unauthenticated = 0;
-    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: UNAUTHENTICATED_WINDOW_SECONDS });
+    const reasons = [...this.#unauthenticatedReasons].sort(([a], [b]) => (a < b ? -1 : 1)).map(([r, n]) => `${r}:${String(n)}`).join(",");
+    this.#unauthenticatedReasons.clear();
+    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: UNAUTHENTICATED_WINDOW_SECONDS, ...(reasons === "" ? {} : { reasons }) });
   }
 
   /** Set by the listener once bound, when no public URL is configured. */
@@ -189,7 +196,7 @@ export class ApprovalService {
     // APR-22's shape: a refused proposal is unauthenticated junk until a person decides otherwise, so it is
     // counted into one burst row, never a row each.
     if (r.kind === "refused") {
-      this.noteUnauthenticated();
+      this.noteUnauthenticated(r.reason);
       return r;
     }
     const v = r.view;
@@ -198,7 +205,7 @@ export class ApprovalService {
     // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
     // notification never presents the principal as the one asking. Its address, node-authored, comes before
     // the purpose, the proposer's own words (WIN-17); the link lives as long as the proposal (WIN-16).
-    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${v.principal} over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), proposer: ${v.proposer}, purpose: ${v.purpose}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: v.expiresInSeconds };
+    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${v.principal} over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), proposer: ${v.proposer}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: v.expiresInSeconds, purpose: v.purpose };
     this.#deliver(
       n,
       () => {
@@ -209,6 +216,15 @@ export class ApprovalService {
       },
     );
     return { kind: "proposed", view: v };
+  }
+
+  /** A delegated approver's verdict on these headers, bounded at 5 s (APR-9); undefined with no approvers
+   *  configured. The approval routes and the window routes both ask here. */
+  async verifyDelegated(headers: IncomingHttpHeaders): Promise<Verdict | "timeout" | undefined> {
+    const verifier = this.delegatedVerifier;
+    if (verifier === undefined) return undefined;
+    let timer: NodeJS.Timeout | undefined;
+    return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
   }
 
   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */

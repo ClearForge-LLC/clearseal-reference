@@ -6008,7 +6008,7 @@
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2003 APR-30 (adversarial L6): local-use NAT64 (64:ff9b:1::/48), which may embed a private IPv4 address, is refused",
       "touches": [
-        "packages/core/src/approval/webhook-guard.ts"
+        "packages/core/src/approval/reserved-ranges.ts"
       ],
       "stub": "stubs/webhook-guard-nat64-local.patch",
       "tests": [
@@ -7255,6 +7255,504 @@
       ],
       "mustFail": [
         "a trusted elevated arbitrary_exec tool is decided by a human only: a delegate is refused human-required, the confirm-URL decides"
+      ]
+    },
+    {
+      "id": "provenance-key-window-held-clock",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L1: a key's notAfter is checked against the held clock, so a step back never revives an expired key",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-key-window-held-clock.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L1: a key expired by the held clock stays expired after the clock steps back"
+      ]
+    },
+    {
+      "id": "provenance-per-sender-default",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L2: the per-sender nonce bound defaults to a tenth of maxNonces, so one sender cannot fill the memory",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-per-sender-default.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L2: with a small maxNonces the default per-sender bound is a tenth of it, so one sender cannot fill the memory"
+      ]
+    },
+    {
+      "id": "provenance-allowlist-one-pem-block",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L3: the allowlist reads exactly one SPKI PEM block, so no second block (a private key, another public key) or trailing text is read",
+      "touches": [
+        "packages/core/src/provenance/allowlist.ts"
+      ],
+      "stub": "stubs/provenance-allowlist-one-pem-block.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L3: an empty public block before a private key, two public blocks, or text around the block is refused"
+      ]
+    },
+    {
+      "id": "provenance-wire-uint8",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 L4: the wire is a Uint8Array, so the size cap counts bytes, never another view's elements",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-wire-uint8.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "L4: a Uint16Array or a DataView is refused before decoding; a Buffer is a Uint8Array and is read"
+      ]
+    },
+    {
+      "id": "provenance-audit-at-construction",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 I1: a verifier without an audit function is refused at construction",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-audit-at-construction.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "I1: a verifier without an audit function, or with a malformed schema or allowlist, throws when constructed"
+      ]
+    },
+    {
+      "id": "provenance-schema-at-construction",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2012 I1: a malformed payload schema is refused at construction",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-schema-at-construction.patch",
+      "tests": [
+        "packages/core/test/provenance/lows.test.ts"
+      ],
+      "mustFail": [
+        "I1: a verifier without an audit function, or with a malformed schema or allowlist, throws when constructed"
+      ]
+    },
+    {
+      "id": "window-policy-year-cap",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 §1.14: a policy's max_seconds or idle_seconds over a year refuses start",
+      "touches": [
+        "packages/core/src/ceiling/policy.ts"
+      ],
+      "stub": "stubs/window-policy-year-cap.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "§1.14: max_seconds or idle_seconds over a year refuses start; exactly a year is accepted"
+      ]
+    },
+    {
+      "id": "window-proposal-generic-refusal",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L5: an unauthenticated proposer gets one generic refusal body, never the reason",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-proposal-generic-refusal.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L5: every validation refusal is 400 {error: refused}, and the reason is the audit's alone"
+      ]
+    },
+    {
+      "id": "window-proposal-reason-audited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L5: a refused proposal's reason is kept in the audit's burst row",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-proposal-reason-audited.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L5: every validation refusal is 400 {error: refused}, and the reason is the audit's alone"
+      ]
+    },
+    {
+      "id": "window-requests-verified-only",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L6: a decision on a window id writes window-refused only for a verified approver; anyone else is counted",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-requests-verified-only.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L6: without a verified bearer a window id's decision route answers 401, is counted, and writes no window-refused row"
+      ]
+    },
+    {
+      "id": "window-notification-purpose-delimited",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L7: a window proposal's purpose is written inside « » it cannot close",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-notification-purpose-delimited.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7: a purpose imitating the proposer field is written after every node-authored part, inside « »",
+        "L7: a purpose cannot close its delimiter: « and » inside it are escaped"
+      ]
+    },
+    {
+      "id": "window-notification-node-first",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L7: a window notification writes the request, the proposer and how to decide before the proposer's words",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-notification-node-first.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7: a purpose imitating the proposer field is written after every node-authored part, inside « »"
+      ]
+    },
+    {
+      "id": "approval-capacity-next-step",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 §1.21: a call refused at the approval capacity says the node is at capacity and to try later",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/approval-capacity-next-step.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "§1.21: a call refused at the live-record bound tells the caller the node is at capacity and to try later"
+      ]
+    },
+    {
+      "id": "approval-listener-one-authorization",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L10: the approval listener refuses a request carrying Authorization twice",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-one-authorization.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L10: two Authorization headers are a 400, as on the main listener, and counted"
+      ]
+    },
+    {
+      "id": "approval-approver-default-row",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L8: a node left with the default human approver says so once at start",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/approval-approver-default-row.patch",
+      "tests": [
+        "packages/core/test/node/cli.test.ts"
+      ],
+      "mustFail": [
+        "L8: with APPROVAL_HUMAN_APPROVER left at its default, start writes one approval-approver-default row; a named approver writes none"
+      ]
+    },
+    {
+      "id": "window-wall-clock-ceiling",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 I3: a window is bounded on the wall clock at opened + seconds + idle_seconds, so a suspend never stretches it",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-wall-clock-ceiling.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts",
+        "packages/core/test/ceiling/windows.test.ts"
+      ],
+      "mustFail": [
+        "I3: with the monotonic clock stopped (suspend), a window past opened + seconds + idle_seconds on the wall clock closes on honour",
+        "WIN-24 (§1.6.3, CSR-WO-2012 I3): a wall-clock jump back or within the ceiling changes no window or grant; one past the window's wall-clock ceiling only closes it"
+      ]
+    },
+    {
+      "id": "approval-public-url-https",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L9: APPROVAL_PUBLIC_URL over plain http may only name a loopback host",
+      "touches": [
+        "packages/core/src/approval/settings.ts"
+      ],
+      "stub": "stubs/approval-public-url-https.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L9: an http APPROVAL_PUBLIC_URL is refused unless its host is loopback; https is accepted anywhere"
+      ]
+    },
+    {
+      "id": "approval-link-get-brief",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L9: a live link's GET never carries the arguments, only their digest and size",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-link-get-brief.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L9: GET on a live link shows the arguments' digest and size, never the arguments; the code shows them and decides nothing"
+      ]
+    },
+    {
+      "id": "approval-link-show-needs-code",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L9: the whole call comes back only with the link's code",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-link-show-needs-code.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L9: GET on a live link shows the arguments' digest and size, never the arguments; the code shows them and decides nothing"
+      ]
+    },
+    {
+      "id": "window-decision-charged-first",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 L11: a window link's decision is charged to its own budget before it is tried, and refused 429 when that is empty",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/window-decision-charged-first.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L11: with the link's decision budget empty a wrong code, on a close too, is refused 429 before it is weighed"
+      ]
+    },
+    {
+      "id": "approval-webhook-tls-explicit",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L9: the webhook verifies TLS on the request itself, whatever NODE_TLS_REJECT_UNAUTHORIZED says",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/approval-webhook-tls-explicit.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L9: with NODE_TLS_REJECT_UNAUTHORIZED=0 in the environment, a webhook on an untrusted certificate is still refused"
+      ]
+    },
+    {
+      "id": "approval-webhook-pinned-address",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L12: a delivery given the checked address connects to it, never to a second resolution of the name",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/approval-webhook-pinned-address.patch",
+      "tests": [
+        "packages/core/test/approval/lows.test.ts"
+      ],
+      "mustFail": [
+        "L12: pinned to the checked address, a delivery connects there, not to wherever the name resolves, and keeps the name in Host"
+      ]
+    },
+    {
+      "id": "approval-guard-passes-checked-address",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2012 L12: the guard hands the delivery the address it checked",
+      "touches": [
+        "packages/core/src/approval/webhook-guard.ts"
+      ],
+      "stub": "stubs/approval-guard-passes-checked-address.patch",
+      "tests": [
+        "packages/core/test/ceiling/hardening.test.ts"
+      ],
+      "mustFail": [
+        "APR-30: a webhook whose name resolves to a refused address is not sent to; one that resolves to public addresses is"
+      ]
+    },
+    {
+      "id": "window-purpose-lookalikes-escaped",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-purpose-lookalikes-escaped.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7 (adversarial L-4): look-alike brackets are escaped and padding collapses, so a purpose cannot start a fake line"
+      ]
+    },
+    {
+      "id": "window-purpose-padding-collapsed",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2012 adversarial L-4: a purpose's white-space padding collapses, so it cannot push a fake line onto the next row",
+      "touches": [
+        "packages/core/src/approval/notifier.ts"
+      ],
+      "stub": "stubs/window-purpose-padding-collapsed.patch",
+      "tests": [
+        "packages/core/test/ceiling/lows.test.ts"
+      ],
+      "mustFail": [
+        "L7 (adversarial L-4): look-alike brackets are escaped and padding collapses, so a purpose cannot start a fake line"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-bounded",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until entry excuses only what its bound commit or an ancestor added",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-bounded.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (1): it excuses only what its commit and ancestors added, never the same literal re-added after the bound"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-tree-ignored",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: --tree never reads a history-until entry, so it neither excuses nor goes stale there",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-tree-ignored.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (1, 4): it never excuses a hit in the tree, and the tree scan never calls it stale"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-full-id",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until bound is a full 40-hex commit id, never a branch, a tag or an abbreviation",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-full-id.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-in-history",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until bound is a commit in HEAD's history",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-in-history.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-exact-path",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until entry names one exact path, never a glob",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-exact-path.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (3): an entry with a glob, a message or an identity in place of its path fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-hex-narrow",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a commit id in the allow file passes long-hex only as the bound of a line that parses as an entry",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-hex-narrow.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until: a commit id in the allow file is a finding anywhere but a history-until bound"
+      ]
+    },
+    {
+      "id": "leak-gate-history-until-commit-object",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a history-until bound is a commit object, never an annotated tag's object",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-until-commit-object.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until (2): a bound that is abbreviated, a tag, a branch, absent, outside HEAD's history or empty fails the gate closed"
+      ]
+    },
+    {
+      "id": "leak-gate-history-bound-is-commit",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2012 §1.16: a 40-hex bound in the allow file passes long-hex only when it names a commit of HEAD's history",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-history-bound-is-commit.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "history-until: a 40-hex bound passes long-hex only when it is a commit of HEAD's history"
       ]
     }
   ]

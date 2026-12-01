@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/notifier.ts
 +++ b/packages/core/src/approval/notifier.ts
-@@ -68,7 +68,7 @@
-   async notify(n: Notification): Promise<void> {
-     let res: Response;
-     try {
--      res = await fetch(this.#url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(shown(n)), redirect: "manual", signal: AbortSignal.timeout(this.#timeoutMs) });
-+      res = await fetch(this.#url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(shown(n)), redirect: "follow", signal: AbortSignal.timeout(this.#timeoutMs) });
-     } catch (err) {
-       throw new NotifyError(err instanceof Error && err.name === "TimeoutError" ? "timeout" : "unreachable");
-     }
+@@ -130,7 +130,7 @@ export class WebhookNotifier implements Notifier {
+         (res) => {
+           res.destroy();
+           const status = res.statusCode ?? 0;
+-          if (status >= 300 && status < 400) settle(new NotifyError("redirect"));
++          if (status >= 300 && status < 400) settle();
+           else if (status < 200 || status >= 300) settle(new NotifyError(`status-${String(status)}`));
+           else settle();
+         },

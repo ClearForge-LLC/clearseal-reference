@@ -172,7 +172,8 @@ void describe("CSR-WO-2001 approval: the exact call (review M1, M2, L3)", () => 
       const id = approvalOf(await r.call("alice", "deploy", "prod", undefined, { inputResponses: asked })).requestId ?? "";
       const n = r.notifier.sent[0];
       assert.ok(n !== undefined);
-      const shown = await r.listener("GET", `/approval/link/${n.link.split("/").pop() ?? ""}`);
+      // CSR-WO-2012 L9: the arguments come with the link's code, not on its GET.
+      const shown = await r.listener("POST", `/approval/link/${n.link.split("/").pop() ?? ""}`, { body: { code: n.code, decision: "show" } });
       assert.match(shown.text, /one host/, "the approver reads the input responses");
       assert.equal(await approveByLink(r, 0), 200);
       const swapped = await r.call("alice", "deploy", "prod", id, { inputResponses: { confirm: { action: "accept", content: { scope: "every host" } } } });

@@ -101,14 +101,19 @@ digest still set refuses start; unset both to turn windows off.
 2. **The operator's notifier** receives a one-time link and code, as for a call's approval, with
    `proposer: unauthenticated, from <address>` before the purpose. The link shows the proposal, the same
    proposer line included, with every invisible character escaped.
-3. **Approve**: `POST` the link with `{"code", "decision": "approve"}`. Only the link and the code
+3. **Approve**: `POST` the link with `{"code", "decision": "approve"}`. Every link decision is recorded
+   under `APPROVAL_HUMAN_APPROVER` (see its row in `approval/RULES.md`); name your approver. Only the link and the code
    together open a window. A delegated approver's bearer is refused, and the approver can never open a
    window for itself.
-4. **Use**: the named principal's calls to the listed tools run without a per-call approval until the
+4. **Suspend**: a window's seconds run on the monotonic clock, which does not advance while a Linux host
+   is suspended, so suspended time does not count. Each window is also bounded on the wall clock, at
+   its opening plus `seconds` plus `idle_seconds`, so a long suspend never stretches it past that.
+5. **Use**: the named principal's calls to the listed tools run without a per-call approval until the
    window expires, idles out, or is closed. Every such call writes `approval-window-ran`: the window,
    who opened it, the purpose's digest, the policy's digest, and the call's keyed digest.
-5. **Close early**: `POST` the same link with `{"code", "decision": "close"}`. A restart closes every
-   window: windows live in memory only.
+6. **Close early**: `POST` the same link with `{"code", "decision": "close"}`. A restart closes every
+   window: windows live in memory only, so after a restart none exists, and no row is written for the
+   ones that ended (there is no timer to write it; CSR-WO-2012 §1.15).
 
 ## Seams: documented, not built
 

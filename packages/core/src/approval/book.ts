@@ -46,6 +46,10 @@ export interface Described {
   readonly expiresInSeconds: number;
 }
 
+/** What a link's GET shows (L9, CSR-WO-2012): the request without its arguments, only their digest and
+ *  size; the arguments themselves come only with the link's code (`showByLink`). */
+export type Briefed = Omit<Described, "arguments"> & { readonly argumentsDigest: string; readonly argumentsBytes: number };
+
 type State = "pending" | "approved" | "declined" | "redeemed" | "expired";
 
 interface Entry {
@@ -331,9 +335,23 @@ export class ApprovalBook {
   }
 
   /** The request behind a link, for an approver to read (APR-8: reading does not decide). */
-  describeLink(linkToken: string): Described | { kind: "refused"; reason: DecisionRefusal } {
+  describeLink(linkToken: string): Briefed | { kind: "refused"; reason: DecisionRefusal } {
     const e = this.#linkEntry(linkToken);
     if ("kind" in e) return e;
+    const d = this.#describe(e);
+    return Object.freeze({ requestId: d.requestId, tool: d.tool, requester: d.requester, humanOnly: d.humanOnly, expiresInSeconds: d.expiresInSeconds, argumentsDigest: e.call.auditDigest, argumentsBytes: Buffer.byteLength(e.call.argumentsJson) });
+  }
+
+  /** The request behind a link with its full arguments, for the holder of the link and its code (L9). Reading
+   *  decides nothing; a wrong code counts toward burning the link exactly as a decision's does. */
+  showByLink(linkToken: string, code: string, humanApprover: string): Described | { kind: "refused"; reason: DecisionRefusal } {
+    const e = this.#linkEntry(linkToken);
+    if ("kind" in e) return e;
+    if (!same(code.toUpperCase(), e.secret.code)) {
+      // A wrong code never decides: decideByLink counts it, writes its row, and burns the link at the last.
+      const r = this.decideByLink(linkToken, code, "decline", humanApprover);
+      return r.kind === "refused" ? r : { kind: "refused", reason: "wrong-code" };
+    }
     return this.#describe(e);
   }
 

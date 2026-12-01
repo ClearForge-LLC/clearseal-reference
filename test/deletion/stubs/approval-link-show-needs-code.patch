@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -347,7 +347,7 @@ export class ApprovalBook {
+   showByLink(linkToken: string, code: string, humanApprover: string): Described | { kind: "refused"; reason: DecisionRefusal } {
+     const e = this.#linkEntry(linkToken);
+     if ("kind" in e) return e;
+-    if (!same(code.toUpperCase(), e.secret.code)) {
++    if (!same(code.toUpperCase(), e.secret.code) && code.length < 0) {
+       // A wrong code never decides: decideByLink counts it, writes its row, and burns the link at the last.
+       const r = this.decideByLink(linkToken, code, "decline", humanApprover);
+       return r.kind === "refused" ? r : { kind: "refused", reason: "wrong-code" };
