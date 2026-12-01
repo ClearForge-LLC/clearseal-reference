@@ -280,7 +280,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
 - `CSR-WO-2001b` — (built, merged `0840823` 2026-11-30) red-team fixes on `main`'s approval (M4, M5): only live requests count and the
   limit a caller meets is its own; containment lets a delegated approver decide only for a tool the
   operator lists by name and exact hash; and (M5b, stricter than the standard) an untrusted-input state-change tool always needs approval, containment alone no longer registers it.
-- `CSR-WO-2012` — (fireable; written 2026-11-30 after `-2001b`, `-2003a` and `-2004a` merged) the red team's lows and infos as one
+- `CSR-WO-2012` — (built, merged `94d97a4` 2026-12-01; written 2026-11-30 after `-2001b`, `-2003a` and `-2004a` merged) the red team's lows and infos as one
   batch: L1–L12, I1–I3, the window policy's sanity cap, lazy window rows, the property tests §8 lists
   for provenance, and the fix rounds' leftovers: repeated nonce-memory walks at a bound, the purpose text imitating the proposer field, a next-step sentence for the `capacity` refusal, and narrowing the webhook guard's leak-gate allow entries to dedicated data files. Written once the mediums are merged, so it is
   built against their code.
@@ -465,6 +465,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-11-28 | `-2011` built. P2's remaining order: `-2004` → `-2003` (once the gate rules calls 2 and 3) → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | `-2011`'s FEEDBACK. `-2004` moves ahead of `-2003` only because `-2003` still waits on the gate. |
 | 2026-11-29 | `-2003` made fireable: calls 2 and 3 ruled by the gate (architecture §10). P2's remaining order: `-2004` (built, parked for the external red team, PR #99) and `-2003` in parallel → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. P6's trigger is met; P6 follows P2's exit, spike first. | The gate's 2026-11-29 rulings and principle. `-2003` builds while `-2004` waits on its red team, since the two touch disjoint modules. |
 | 2026-11-30 | The external red team's findings ruled by the gate (architecture §10). Added: `-2004a` and `-2003a` (fix rounds in PRs #99 and #101), `-2001b` (approval, on `main`), `-2012` (the lows, one batch, intent), and *Release integrity* as an unplaced, critical, unenforced item. P2's remaining order: `-2004a` → `-2003a` → `-2001b` (each reviewed, then #99 and #101 merge after their round) → `-2012` → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | The gate's 2026-11-30 rulings. `-2004a` first because it is the smallest and its PR has waited longest; `-2001b` is independent of both PRs and could run beside them, but one builder runs one WO at a time. |
+| 2026-12-01 | `-2001b` and `-2012` built: every finding of the 2026-11-30 external red team is closed except the six static-only items reserved for the gate's runtime review (RT-01, RT-02, RT-07, RT-08, RT-10a–c, N1). P2's remaining order resumes: `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path, and *Release integrity* unplaced (the gate's open call against P6). | The fix rounds' merges (`424f527`, `441acd9`, `0840823`, `94d97a4`). |
 
 ## Provenance
 
