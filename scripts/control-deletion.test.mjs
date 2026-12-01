@@ -6,6 +6,8 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
@@ -147,28 +149,55 @@ void describe("CSR-WO-2008a §1.2: refused shard arguments", () => {
 
 void describe("CSR-WO-2012: the runner's output reaches a slow pipe whole", () => {
   void it("--list through a pipe the reader leaves unread for a while still carries the last row (over 64 KB)", async () => {
-    // A reader that reads nothing for two seconds, or until the runner exits if that comes first: the pipe
-    // fills, and a runner that exits without waiting for its own output loses what was still queued. A runner
-    // that waits is still running when the reader starts, and everything arrives.
-    const child = spawn(process.execPath, [RUNNER, "--list"], { stdio: ["ignore", "pipe", "pipe"] });
-    child.stdout.pause();
-    /** @type {Buffer[]} */
-    const chunks = [];
-    /** @type {NodeJS.Timeout | undefined} */
-    let timer;
-    await new Promise((resolve) => {
-      timer = setTimeout(resolve, 2000);
-      child.on("exit", resolve);
-    });
-    clearTimeout(timer);
-    child.stdout.on("data", (/** @type {Buffer} */ c) => chunks.push(c));
-    child.stderr.resume();
-    const closed = new Promise((resolve) => child.on("close", resolve));
-    child.stdout.resume();
-    await closed;
-    const out = Buffer.concat(chunks).toString("utf8");
-    const rows = loadManifest(MANIFEST).rows;
-    assert.ok(Buffer.byteLength(out) > 65_536, `the list is over 64 KB (${String(Buffer.byteLength(out))} bytes arrived)`);
-    assert.ok(out.includes(rows[rows.length - 1]?.id ?? "-"), "the last row arrived");
+    // A synthetic manifest of 3,000 rows lists about 1.4 MB: far more than the pipe and the reader's stream
+    // buffer hold together (about 128 KB), so the runner is held by a full pipe until the reader reads, and
+    // a runner that exits without waiting for its own output loses the rest.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "control-deletion-pipe-"));
+    try {
+      const template = loadManifest(MANIFEST).rows[0];
+      assert.ok(template !== undefined, "the manifest has a row to copy");
+      const count = 3000;
+      const rows = Array.from({ length: count }, (_, k) => ({ ...template, id: `synthetic-row-${String(k).padStart(5, "0")}`, control: `a synthetic row for the pipe test ${"x".repeat(300)}` }));
+      const manifest = path.join(dir, "controls.json");
+      fs.writeFileSync(manifest, JSON.stringify({ rows }));
+      const last = rows[count - 1]?.id ?? "-";
+
+      const child = spawn(process.execPath, [RUNNER, "--manifest", manifest, "--list"], { stdio: ["ignore", "pipe", "pipe"] });
+      // A 'readable' listener keeps stdout paused, and attached from the start it also keeps Node from
+      // resuming the stream when the child exits (which, with no 'data' listener yet, drops what the reader
+      // had buffered: the cause of this test's earlier intermittent failure).
+      child.stdout.on("readable", () => undefined);
+      /** @type {Buffer[]} */
+      const errChunks = [];
+      child.stderr.on("data", (/** @type {Buffer} */ c) => errChunks.push(c));
+      /** @type {{ code: number | null, signal: NodeJS.Signals | null } | undefined} */
+      let exit;
+      const closed = new Promise((resolve) => {
+        child.on("close", (code, signal) => {
+          exit = { code, signal };
+          resolve(undefined);
+        });
+      });
+      child.on("exit", (code, signal) => {
+        exit = { code, signal };
+      });
+      /** @type {NodeJS.Timeout | undefined} */
+      let timer;
+      await Promise.race([closed, new Promise((resolve) => (timer = setTimeout(resolve, 1000)))]);
+      clearTimeout(timer);
+      const heldByThePipe = exit === undefined;
+      /** @type {Buffer[]} */
+      const chunks = [];
+      for await (const c of /** @type {AsyncIterable<Buffer>} */ (child.stdout)) chunks.push(c);
+      await closed;
+      const out = Buffer.concat(chunks).toString("utf8");
+      const why = `exit ${JSON.stringify(exit)}, stderr: ${JSON.stringify(Buffer.concat(errChunks).toString("utf8").slice(0, 2000))}`;
+      assert.ok(heldByThePipe, `the runner was still running after a second unread: held by the full pipe (${why})`);
+      assert.equal(exit?.code, 0, `the runner exits 0 (${why})`);
+      assert.ok(Buffer.byteLength(out) > 65_536, `the list is over 64 KB (${String(Buffer.byteLength(out))} bytes arrived; ${why})`);
+      assert.ok(out.includes(last), `the last row arrived (${String(Buffer.byteLength(out))} bytes; ${why})`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
