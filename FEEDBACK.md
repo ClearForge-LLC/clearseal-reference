@@ -236,10 +236,11 @@ narrowing as `-2012` leftovers. The first two are done here; the third is decisi
 
 ## Gates
 
-- **`npm run check` on the build host, at `5777824`** (the code head; only this file changes after it):
-  green, 21 + 1,174 + 69 + 8 + 5 tests, with typecheck, lint and build.
-- **Deletion rows at `5777824`:** all 266 affected rows RED by assertion, after a 641-test baseline. That
-  covers every provenance, ceiling, approval and leak-gate row and every row on a changed file, in 685 s.
+- **`npm run check` on the build host, at `b589bca`** (the code head; only this file changes after it):
+  green, 21 + 1,175 + 69 + 8 + 5 tests, no test skipped, with typecheck, lint and build.
+- **Deletion rows at `b589bca`:** all 266 affected rows RED by assertion, after a 642-test baseline. That
+  covers every provenance, ceiling, approval and leak-gate row and every row on a changed file, in 673 s.
+  `control-deletion --self-test` passes at the same head.
 - **Self-tests and coverage:** `control-deletion --self-test`, the coverage detector and
   `leak-gate --self-test` pass. The leak gate's self-test passed 25 runs in a row once its two
   count-based assertions were corrected; equal-length masks collapse, so it asserts what proves the
@@ -257,6 +258,11 @@ narrowing as `-2012` leftovers. The first two are done here; the third is decisi
     - The global-config pin is a backup layer behind the explicit `git show` flags (`--text`, `--no-textconv`, `--no-ext-diff`, `--no-color`, `--unified=0`). With the pin removed, seven hostile global settings still left a planted address found. So it has no self-test case, which could only pass for the wrong reason.
     - Finding: label the pin `belt-and-suspenders:`, or let it go. The owner rules.
   - **Windows, a reserved file name.** The self-test wrote `nul.md`, and `NUL` is a device name on Windows (git said: `open("nul.md"): No such file or directory`). It is now `nul-byte.md`. The shallow-clone case now builds its URL with `pathToFileURL`, which is correct on both platforms (`084f00c`).
+  - **Windows, the L12 test's platform skip** (architect review at `21957bf`, where the Windows job ran 1,174 tests with no failure). The test skipped off Linux because it bound `127.0.0.2`, which left L12 unproven on Windows and macOS. It now uses only addresses every OS has (`b589bca`):
+    - the target listens on `127.0.0.1` and a decoy on `::1`, on the same port;
+    - the delivery is handed `127.0.0.1` as the checked address;
+    - any later lookup of the name (`dns.lookup`, replaced for the test only) answers with the decoy.
+    - With the pin, the target is reached with the name in `Host`, three runs in three. With the pin removed (row `approval-webhook-pinned-address`'s stub), the decoy is reached and the test fails by assertion. The row is RED.
   - **The deletion runner's output on a pipe.** `process.exit` dropped output a slow reader had not taken, so `--list` (now 117 KB) lost its last rows on CI. The runner now waits for stdout and stderr to flush before it exits; the signal path still exits 130. A new test in `scripts/control-deletion.test.mjs` leaves the pipe unread for two seconds. Before the fix 26,533 bytes arrived and the last row was missing; after it, the whole list, three runs in three (`70b5d78`).
 - **CI** for the pushed head is on the PR's checks; the Windows job is the one to read.
 
