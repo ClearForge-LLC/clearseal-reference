@@ -2,10 +2,11 @@
 // behaviour, failing on 0840823 and passing after. Every address is loopback.
 
 import assert from "node:assert/strict";
+import dns from "node:dns";
 import { createServer as createHttpServer, request } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 
 import { type Notification, NotifyError, WebhookNotifier } from "../../src/approval/notifier.ts";
 import { ApprovalConfigError, approvalFromEnv } from "../../src/approval/settings.ts";
@@ -118,22 +119,48 @@ void describe("CSR-WO-2012 L9: the webhook's TLS is verified explicitly", () => 
 });
 
 void describe("CSR-WO-2012 L12: the delivery connects to the checked address", () => {
-  // 127.0.0.2 is bound on Linux, where the deletion runner runs; elsewhere the loopback /8 may not be.
-  void it("L12: pinned to the checked address, a delivery connects there, not to wherever the name resolves, and keeps the name in Host", { skip: process.platform !== "linux" }, async () => {
-    let host = "";
-    const server = createHttpServer((req, res) => {
-      host = req.headers.host ?? "";
+  // Only addresses every OS has: the target on 127.0.0.1 and a decoy on ::1, on the same port. The guard's
+  // lookup gave 127.0.0.1 (the checked address the delivery is handed); any later lookup of the name, which
+  // is Node's dns.lookup unless the delivery is pinned, answers with the decoy.
+  void it("L12: pinned to the checked address, a delivery connects there, not to wherever the name resolves, and keeps the name in Host", async () => {
+    const reached = { target: "", decoy: "" };
+    const target = createHttpServer((req, res) => {
+      reached.target = req.headers.host ?? "";
       req.resume();
       res.end("ok");
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.2", resolve));
-    const port = String((server.address() as AddressInfo).port);
+    const decoy = createHttpServer((req, res) => {
+      reached.decoy = req.headers.host ?? "";
+      req.resume();
+      res.end("ok");
+    });
+    // The decoy takes the target's port on ::1; if another process holds it there, try a fresh port.
+    let port = 0;
+    for (let attempt = 0; attempt < 5 && port === 0; attempt++) {
+      await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
+      const candidate = (target.address() as AddressInfo).port;
+      const bound = await new Promise<boolean>((resolve) => {
+        decoy.once("error", () => resolve(false));
+        decoy.listen(candidate, "::1", () => resolve(true));
+      });
+      if (bound) port = candidate;
+      else await new Promise((resolve) => target.close(resolve));
+    }
+    assert.notEqual(port, 0, "a port free on both 127.0.0.1 and ::1");
+    const laterLookups = mock.method(dns, "lookup", (_name: string, options: unknown, callback?: unknown) => {
+      const done = (typeof options === "function" ? options : callback) as (...args: unknown[]) => void;
+      if (typeof options === "object" && options !== null && (options as { all?: boolean }).all === true) done(null, [{ address: "::1", family: 6 }]);
+      else done(null, "::1", 6);
+    });
     try {
-      const hook = new WebhookNotifier(`http://hooks.example.invalid:${port}/hook`);
-      await assert.doesNotReject(hook.notify(NOTE, "127.0.0.2"), "delivered to the checked address");
-      assert.equal(host, `hooks.example.invalid:${port}`, "connected to the checked address, the name kept in Host");
+      const hook = new WebhookNotifier(`http://hooks.example.invalid:${String(port)}/hook`);
+      await assert.doesNotReject(hook.notify(NOTE, "127.0.0.1"), "delivered");
+      assert.equal(reached.decoy, "", "the name was not resolved again: the decoy it would give was never reached");
+      assert.equal(reached.target, `hooks.example.invalid:${String(port)}`, "connected to the checked address, the name kept in Host");
     } finally {
-      await new Promise((resolve) => server.close(resolve));
+      laterLookups.mock.restore();
+      await new Promise((resolve) => decoy.close(resolve));
+      await new Promise((resolve) => target.close(resolve));
     }
   });
 });
