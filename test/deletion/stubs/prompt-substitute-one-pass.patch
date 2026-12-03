@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -170,7 +170,7 @@
+  *  replacement pattern such as `$&` in a value is text (the replacer is a function). A placeholder
+  *  naming no given argument is left as it is. */
+ export function substitute(text: string, args: Readonly<Record<string, string>>): string {
+-  return text.replace(PLACEHOLDER, (whole, name: string) => (Object.hasOwn(args, name) ? (args[name] as string) : whole));
++  return text.replace(PLACEHOLDER, (whole, name: string) => (Object.hasOwn(args, name) ? (args[name] as string) : whole)).replace(PLACEHOLDER, (whole, name: string) => (Object.hasOwn(args, name) ? (args[name] as string) : whole));
+ }
+ 
+ /** The static prompt helper (CSR-WO-2009 §1.8): a prompt handler that returns fixed messages, with

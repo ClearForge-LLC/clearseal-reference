@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -317,7 +317,7 @@
+     });
+     const only = shaped[0];
+     if (shaped.length > 1) ctx.audit("template-ambiguous", { templates: shaped.length });
+-    if (only === undefined || shaped.length > 1) throw resourceNotFound();
++    if (only === undefined) throw resourceNotFound();
+     const { t, raw } = only;
+     ctx.toolNamed(undefined);
+     variables = await checkVariables(t, raw, ctx);

@@ -107,7 +107,7 @@ export interface RegisteredResource {
   readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
 }
 
-/** One template variable's checks, compiled when the node is built (transport/RULES.md TR-6). */
+/** One template variable's checks, compiled when the node is built (transport/RESOURCES.md TR-6). */
 export interface VariableCheck {
   readonly maxLength: number;
   /** The pinned pattern, anchored whole-value, compiled by the core's validator (its ReDoS guard). */

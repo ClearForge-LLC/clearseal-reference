@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/registry.ts
++++ b/packages/core/src/pinning/registry.ts
+@@ -161,7 +161,7 @@
+     this.#classes = classes;
+     this.primitives = buildPrimitives(admission, options, approvalBackend, cageFor);
+     // A refused resource, template or prompt carries its kind; only a refused tool is named on tools/call.
+-    const refusedNames = new Set(admission.refused.filter((r) => r.kind === undefined).map((r) => r.name));
++    const refusedNames = new Set(admission.refused.map((r) => r.name));
+     this.pinning = Object.freeze({
+       strict: options.strict ?? pinStrictFromEnv(),
+       admitted: tools.size,

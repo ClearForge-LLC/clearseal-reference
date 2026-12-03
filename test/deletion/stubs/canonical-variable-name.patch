@@ -1,0 +1,10 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -350,7 +350,6 @@
+ function canonicalVariables(value: unknown): Record<string, unknown> {
+   const out: [string, unknown][] = [];
+   for (const [name, spec] of plainMembers(value, "A12", "variables")) {
+-    matched(name, VARIABLE_NAME, "A12", "a variable name");
+     const v = exactly(spec, ["pattern", "max_length"], "A12", `the variable ${name}`);
+     const pattern = v["pattern"];
+     const maxLength = v["max_length"];

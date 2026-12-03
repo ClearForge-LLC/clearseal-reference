@@ -1,0 +1,13 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -271,8 +271,8 @@
+ function routePrimitive(era: Era, method: string, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> | undefined {
+   const p = ctx.registry.primitives;
+   if (p === undefined) return undefined;
+-  const resources = p.resources.length + p.templates.length > 0;
+-  const prompts = p.prompts.length > 0;
++  const resources = true;
++  const prompts = true;
+   const list = (body: Record<string, unknown>, ttlMs: number): Promise<Record<string, unknown>> => {
+     checkNoCursor(params);
+     return Promise.resolve(listed(era, body, ttlMs, ctx));

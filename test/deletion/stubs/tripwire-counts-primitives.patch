@@ -1,0 +1,26 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -306,7 +306,6 @@
+   let variables: Record<string, string>;
+   let target: Target;
+   if (resource !== undefined) {
+-    ctx.toolNamed(undefined);
+     mimeType = resource.definition.mimeType;
+     variables = {};
+     target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+@@ -319,7 +318,6 @@
+     if (shaped.length > 1) ctx.audit("template-ambiguous", { templates: shaped.length });
+     if (only === undefined || shaped.length > 1) throw resourceNotFound();
+     const { t, raw } = only;
+-    ctx.toolNamed(undefined);
+     variables = await checkVariables(t, raw, ctx);
+     mimeType = t.definition.mimeType;
+     // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).
+@@ -369,7 +367,6 @@
+   const prompt = ctx.registry.primitives?.prompts.find((x) => x.definition.name === name);
+   // An unknown name is not echoed.
+   if (prompt === undefined) throw new Refusal(400, INVALID_PARAMS, "Unknown prompt");
+-  ctx.toolNamed(undefined);
+   const checked = checkPromptArguments(params["arguments"], prompt.definition.arguments, ctx.limits.maxPromptArgumentBytes);
+   if (!checked.ok) throw new Refusal(400, INVALID_PARAMS, `Invalid arguments for prompt ${prompt.definition.name}: ${checked.why}`);
+   const binding = { principal: ctx.principal.id, method: "prompts/get", tool: prompt.definition.name, args: argumentsDigest(checked.args) };

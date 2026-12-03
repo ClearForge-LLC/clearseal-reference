@@ -1,0 +1,165 @@
+# Resources, resource templates and prompts: the rules (CSR-WO-2009)
+
+The server's three remaining primitives, served so that no new way in is weaker than `tools/call`.
+A resource read, a template read and a prompt get each work like a read-only tool call:
+- a pinned descriptor with a capability tag;
+- arguments checked before the handler;
+- a fresh cage from the pinned domain;
+- one audit row;
+- the same rate limit, tripwire, in-flight slot and timeout as `tools/call`.
+
+Template variables are the one new kind of argument. They come out of a URI, so each one is held to
+a pinned pattern, and to a fixed list no pattern can loosen, before any handler sees it.
+
+No `pinning/RULES.md` or `transport/RULES.md` exists, so the rules live here, numbered **TR-n**:
+- the hashed field sets are `docs/canonical-form.md` A11–A13, and the manifest is A9 and A10;
+- the protocol lines are `SPEC-MAP.md` RS-*, PR-* and the updated CA, MR, SH and LG rows;
+- what a port must keep is in `PORTING.md` beside this file.
+
+Each rule names its test and its deletion row, and every row is in `test/deletion/controls.json`.
+- **RP** is `packages/core/test/transport/resources-prompts.test.ts`.
+- **PP** is `packages/core/test/pinning/primitives.test.ts`.
+
+## Pinning and construction
+
+- **Pinned like tools.** A resource, template or prompt is admitted only when its hash matches its
+  manifest entry: unpinned, drifted, invalid, duplicate and removed mean what they mean for a tool.
+  A refused entry is never listed and never served, and strict mode refuses the start naming it.
+  Its refusal carries its kind, so it is never named as a refused tool on `tools/call`.
+  - Proof: PP, the unpinned, drift, removed and strict tests.
+  - Rows: `unpinned-refused`, `drift-refused`, `pin-refused-tool-namespace`.
+- **`read_only`, checked, never assumed.** A class other than `read_only`, or `elevated: true`,
+  refuses the node when it is built, naming the entry. The ceiling and approval do not apply to
+  these primitives, so nothing that would need either may register. The capability obligations
+  and the domain are a tool's own (`capability/RULES.md`, `containment/`).
+  - Rows: `primitive-read-only`, `primitive-elevated-refused`.
+
+## Templates: the one new parsing surface
+
+- **TR-1, RFC 6570 level 1 only.** A template is literals and `{name}` expressions:
+  - a name is 1–64 of `A–Z a–z 0–9 _`;
+  - an operator (`+ # . / ; ? &`), a modifier (`:n`, `*`), a list (`{a,b}`), an unclosed or stray
+    brace, or two variables with no literal between them refuses the template at build.
+
+  The parser refuses an operator on its own, not only through A12's variable-name rule.
+  - Rows: `template-operator-refused`, `template-adjacent-refused`.
+- **TR-2, the variables are exactly the pinned ones.** A template uses each pinned variable exactly
+  once and no other, and has at least one (a template with none is a resource).
+  - Row: `template-declared-variables`.
+- **TR-3, matching.** A requested URI is matched in this order:
+  1. as an exact string against the pinned resources;
+  2. failing that, by shape against every pinned template. The literal parts must match exactly. Each
+     variable takes the shortest span up to the next literal; a last variable with no literal after
+     it takes the rest. The URI must end where the template ends.
+
+  Exactly one template may have the URI's shape. If two do, the read is refused and audited
+  (`template-ambiguous`), never first-wins.
+  - Row: `template-single-match`.
+- **TR-4, one decoding, one spelling.** Each span is percent-decoded once, as UTF-8, and refused when:
+  - an escape is malformed;
+  - a character falls outside ASCII;
+  - the bytes are not UTF-8, overlong forms included;
+  - it is not the one RFC 6570 expansion of its value: no lower-case escape, no escaped unreserved
+    character, no reserved character left raw.
+
+  So a value has exactly one accepted spelling, and re-expanding the decoded values reproduces the
+  URI (the property test).
+  - Row: `template-canonical-spelling`.
+- **TR-5, the fixed refusal list.** A decoded value is refused, whatever its pinned pattern says,
+  when it contains any of:
+  - `/` or `\`;
+  - a dot segment: it is `.` or contains `..`;
+  - `%`: an encoding inside the value, which is a double encoding;
+  - NUL or any other control character (C0, DEL, C1), a format character (bidi overrides,
+    zero-width marks), or U+2028 or U+2029.
+
+  An operator cannot loosen this list, and a port must not (`PORTING.md`). It is proven against a
+  template whose pinned pattern is `.*`, so the list refuses and the pattern does not.
+  - Rows: `template-fixed-refusal`, `template-double-encoding`.
+- **TR-6, the pinned length, then the pinned pattern.** A decoded value is checked in two steps:
+  1. against its pinned `max_length`, in code points;
+  2. against its pinned pattern. The pattern is anchored whole-value as `^(?:p)$`, so an alternation
+     stays inside the anchors. It is compiled once, at build, by the core's schema validator: its
+     ReDoS guard applies, and a pattern it refuses refuses the node. It runs in the validation pool
+     under the validation timeout.
+  - Rows: `template-max-length`, `template-pattern-checked`, `template-pattern-anchored`.
+
+**The one answer.** Every TR-3 to TR-6 refusal gives the same answer before any handler:
+- `400` with JSON-RPC `-32602` `Resource not found`, with no `data.uri` (ruled 2026-12-03);
+- one audit row, `template-variable-refused`, naming the template, the pinned variable and which
+  check refused, never the value.
+
+A URI that matches nothing gets the same answer and no row beyond the transport's `rpc-refused`.
+An empty `contents` is never returned for it.
+
+## Prompts
+
+- **TR-7, arguments.** `prompts/get` checks its arguments against the prompt's pinned declarations
+  before the handler. They must be an object of strings:
+  - a key the prompt does not declare is refused;
+  - a missing `required` one is refused;
+  - each value is at most `maxPromptArgumentBytes` UTF-8 bytes (default 4,096).
+
+  A refusal is `-32602`. It names the pinned key, never a value and never an undeclared key, which
+  is a caller value. An unknown prompt name is `-32602` `Unknown prompt`, with no echo.
+  - Rows: `prompt-undeclared-argument`, `prompt-required-argument`, `prompt-argument-string`,
+    `prompt-argument-bytes`.
+- **TR-8, the static prompt helper.** `staticPrompt` fills `{{name}}` in the text parts of its
+  pinned messages, literally and in one pass. A value is never scanned again, so `{{other}}` in a
+  value stays as written, and `$&` is text. An embedded resource is content the handler returns,
+  never a second read through the resource path.
+  - Row: `prompt-substitute-one-pass`.
+
+**Names that are not prototypes.** A variable or argument named `__proto__` is an ordinary name. It
+is pinned, checked and passed as an own member: every object keyed by a defined or caller name is
+built by `Object.fromEntries`. This was found by the oracle cross-check and is pinned by vectors
+A12-11 and A13-8.
+
+## TR-9: one pipeline
+
+`resources/read` and `prompts/get` run through `runCall` in `dispatch.ts`, the same function that
+runs `tools/call`'s handler. A second copy would be a second place a step could go missing.
+
+- **Rate limit:** each request takes a token before anything else, as every authenticated request
+  does.
+  - Row: `rate-limit-refuses`.
+- **Tripwire:** a named resource, a template whose shape matched, and a named prompt each count as a
+  `read_only` call, before their variables or arguments are checked.
+  - Row: `tripwire-counts-primitives`.
+- **In-flight slot and handler timeout:** shared with tools, and proven by RP's slot test.
+- **Cage:** a fresh one per handler run, from the pinned domain, with a `containment-refused` row
+  that names the method and the identity.
+  - Row: `cage-undeclared-reach`.
+- **Audit:** one row per handler run, `resource-read` or `prompt-get`. Each row carries:
+  - the method;
+  - the pinned identity: the resource URI, the template name or the prompt name;
+  - the outcome;
+  - a keyed digest of the variables or arguments, never their values.
+
+  A template read's concrete URI appears only as a keyed digest.
+  - Rows: `audit-tool-call-row`, `template-read-uri-digested`.
+- **MRTR (modern era only):** request state is bound to:
+  - the principal;
+  - the method;
+  - the identity: the exact URI read, or the prompt name;
+  - the digest of the variables or arguments.
+
+  A state is refused on any other method, identity or argument set.
+  - Row: `prompt-state-binds-identity`.
+- **Mirrored names:** `Mcp-Name` must equal `params.uri` on `resources/read` and `params.name` on
+  `prompts/get` (SH-24).
+  - Row: `mcp-name-resources-prompts`.
+- **Declared only when served:**
+  - `resources: {}` is declared when the node serves a resource or a template, and `prompts: {}`
+    when it serves a prompt;
+  - `subscribe` and `listChanged` are never declared;
+  - a node with none of a kind answers that kind's methods `-32601`, as before.
+  - Rows: `primitive-methods-gated`, `primitive-capabilities-declared`.
+- **Caching:**
+  - the three lists and `resources/read` carry `resultType: "complete"`, `ttlMs` and
+    `cacheScope: "private"` on the modern era, with four TTL settings validated as
+    `toolsListTtlMs` is;
+  - `prompts/get` carries none: the caching page does not list it;
+  - a `cursor` is refused, since nothing is paginated.
+- **Both eras:** the legacy era serves the six methods in its shapes, with no `resultType`, `ttlMs`
+  or MRTR. An input request on the legacy era is refused (LG-8).

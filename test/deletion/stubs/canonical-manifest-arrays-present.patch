@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -452,7 +452,7 @@
+   }
+   const object: Record<string, unknown> = { canonical_form_version: CANONICAL_FORM_VERSION };
+   for (const kind of MANIFEST_KINDS) {
+-    const definitions = manifest[kind.array];
++    const definitions = manifest[kind.array] ?? [];
+     if (definitions === undefined) return refuse("A8", `the array ${kind.array} is missing`);
+     if (!Array.isArray(definitions)) return refuse("A9", `${kind.array} must be an array`);
+     const entries = dataElements(definitions).map((d) => {

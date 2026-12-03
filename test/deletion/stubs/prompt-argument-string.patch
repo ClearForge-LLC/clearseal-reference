@@ -1,0 +1,14 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -152,9 +152,8 @@
+   const entries: [string, string][] = [];
+   for (const [key, value] of Object.entries(given)) {
+     if (!names.has(key)) return { ok: false, why: "an argument the prompt does not declare" };
+-    if (typeof value !== "string") return { ok: false, why: `the argument ${key} must be a string` };
+-    if (Buffer.byteLength(value, "utf8") > maxBytes) return { ok: false, why: `the argument ${key} is longer than ${String(maxBytes)} bytes` };
+-    entries.push([key, value]);
++    if (Buffer.byteLength(String(value), "utf8") > maxBytes) return { ok: false, why: `the argument ${key} is longer than ${String(maxBytes)} bytes` };
++    entries.push([key, value as string]);
+   }
+   const args: Record<string, string> = Object.fromEntries(entries);
+   for (const a of declared) {

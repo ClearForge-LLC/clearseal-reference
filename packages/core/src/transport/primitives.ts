@@ -1,5 +1,5 @@
 // Resources, resource templates and prompts as the transport serves them (CSR-WO-2009; SPEC-MAP RS-*,
-// PR-*; transport/RULES.md TR-1…TR-9). This module owns the one new parsing surface: a resource
+// PR-*; transport/RESOURCES.md TR-1…TR-9). This module owns the one new parsing surface: a resource
 // template's URI. It parses a template when the node is built, and matches, decodes and checks a
 // requested URI before any handler sees a value from it. It also checks prompt arguments, and holds
 // the static prompt helper.

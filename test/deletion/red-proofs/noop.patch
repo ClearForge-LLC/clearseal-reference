@@ -1,7 +1,7 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -118,7 +118,7 @@
-         refused.push({ name: d.name, reason: "duplicate" });
+@@ -201,7 +201,7 @@
+         refused.push({ name, ...kind, reason: "duplicate" });
          continue;
        }
 -      // One read of the definition, into its canonical object; a deep-frozen copy of that object is
