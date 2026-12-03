@@ -344,9 +344,11 @@ function exactly(value: unknown, keys: readonly string[], rule: string, what: st
   return members;
 }
 
-/** A12: the variables object, each member {pattern, max_length}. */
+/** A12: the variables object, each member {pattern, max_length}. Built by Object.fromEntries, which
+ *  defines own members: an assignment would make a variable named `__proto__` the object's prototype
+ *  and drop it from the bytes (found by the oracle cross-check, CSR-WO-2009). */
 function canonicalVariables(value: unknown): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+  const out: [string, unknown][] = [];
   for (const [name, spec] of plainMembers(value, "A12", "variables")) {
     matched(name, VARIABLE_NAME, "A12", "a variable name");
     const v = exactly(spec, ["pattern", "max_length"], "A12", `the variable ${name}`);
@@ -358,9 +360,9 @@ function canonicalVariables(value: unknown): Record<string, unknown> {
     const length = [...pattern].length;
     if (length < 1 || length > MAX_PATTERN) refuse("A12", `a pattern must be 1 to ${String(MAX_PATTERN)} characters`);
     if (typeof maxLength !== "number" || !Number.isInteger(maxLength) || maxLength < 1 || maxLength > MAX_VARIABLE_LENGTH) refuse("A12", `max_length must be an integer from 1 to ${String(MAX_VARIABLE_LENGTH)}`);
-    out[name] = { pattern, max_length: maxLength };
+    out.push([name, { pattern, max_length: maxLength }]);
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 /** A13: the arguments, a set keyed by name: sorted by name, a repeated name refused (A7). */

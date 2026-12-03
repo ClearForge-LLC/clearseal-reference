@@ -148,13 +148,15 @@ export function checkPromptArguments(given: unknown, declared: readonly PromptAr
   if (given === undefined) given = {};
   if (!isPlainObject(given)) return { ok: false, why: "arguments must be an object of strings" };
   const names = new Set(declared.map((a) => a.name));
-  const args: Record<string, string> = {};
+  // Collected, then built by Object.fromEntries: an argument named `__proto__` is a member, not a prototype.
+  const entries: [string, string][] = [];
   for (const [key, value] of Object.entries(given)) {
     if (!names.has(key)) return { ok: false, why: "an argument the prompt does not declare" };
     if (typeof value !== "string") return { ok: false, why: `the argument ${key} must be a string` };
     if (Buffer.byteLength(value, "utf8") > maxBytes) return { ok: false, why: `the argument ${key} is longer than ${String(maxBytes)} bytes` };
-    args[key] = value;
+    entries.push([key, value]);
   }
+  const args: Record<string, string> = Object.fromEntries(entries);
   for (const a of declared) {
     if (a.required && !Object.hasOwn(args, a.name)) return { ok: false, why: `the required argument ${a.name} is missing` };
   }

@@ -334,14 +334,14 @@ async function readResource(era: Era, params: Record<string, unknown>, caps: Rec
 /** TR-3…TR-6: each variable, decoded and checked, or a refusal (`Resource not found`) naming nothing
  *  the caller sent. The audit row names the template, the pinned variable and which check refused. */
 async function checkVariables(t: RegisteredTemplate, raw: readonly string[], ctx: DispatchContext): Promise<Record<string, string>> {
-  const values: Record<string, string> = {};
+  const values: [string, string][] = [];
   const refused = (variable: string, check: string): Refusal => {
     ctx.audit("template-variable-refused", { template: t.definition.name, variable, check });
     return audited(resourceNotFound());
   };
   for (let k = 0; k < t.parsed.names.length; k++) {
     const name = t.parsed.names[k] as string;
-    const check = t.variables[name];
+    const check = Object.hasOwn(t.variables, name) ? t.variables[name] : undefined;
     if (check === undefined) throw refused(name, "undeclared");
     const value = decodeValue(raw[k] ?? "");
     if (value === undefined) throw refused(name, "encoding");
@@ -355,9 +355,10 @@ async function checkVariables(t: RegisteredTemplate, raw: readonly string[], ctx
       throw refused(name, err instanceof ValidationTimeout ? "pattern-timeout" : "pattern-error");
     }
     if (verdict !== true) throw refused(name, "pattern");
-    values[name] = value;
+    values.push([name, value]);
   }
-  return values;
+  // Own members by Object.fromEntries: a variable named `__proto__` is passed as a member.
+  return Object.fromEntries(values);
 }
 
 /** CSR-WO-2009 §1.8: prompts/get. The name is matched exactly against the pinned prompts; the

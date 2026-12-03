@@ -128,13 +128,15 @@ export function resourceInput(resource: PinnableResource): Record<string, unknow
 export function templateInput(template: PinnableResourceTemplate): Record<string, unknown> {
   const given: unknown = template.variables;
   if (typeof given !== "object" || given === null || Array.isArray(given)) throw new CanonicalRefusal("A12", "variables must be an object");
-  const variables: Record<string, unknown> = {};
+  // Own members only, by Object.fromEntries: an assignment would turn a variable named `__proto__` into
+  // the object's prototype and drop it from the hash.
+  const variables: [string, unknown][] = [];
   for (const [name, spec] of Object.entries(given as Record<string, unknown>)) {
     if (typeof spec !== "object" || spec === null || Reflect.ownKeys(spec).length !== 2 || !Object.hasOwn(spec, "pattern") || !Object.hasOwn(spec, "maxLength")) throw new CanonicalRefusal("A12", `the variable ${name} must have exactly pattern and maxLength`);
     const v = spec as Record<string, unknown>;
-    variables[name] = { pattern: v["pattern"], max_length: v["maxLength"] };
+    variables.push([name, { pattern: v["pattern"], max_length: v["maxLength"] }]);
   }
-  return { uri_template: template.uriTemplate, name: template.name, description: template.description, mime_type: template.mimeType, variables, ...tagInput(template.capability) };
+  return { uri_template: template.uriTemplate, name: template.name, description: template.description, mime_type: template.mimeType, variables: Object.fromEntries(variables), ...tagInput(template.capability) };
 }
 
 /** The ten-field canonical input of a pinnable prompt (A13). */

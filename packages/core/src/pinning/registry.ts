@@ -238,7 +238,7 @@ function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, a
       if (err instanceof TemplateError) throw new PrimitiveConstructionError("resource template", t.name, err.message);
       throw err;
     }
-    const variables: Record<string, VariableCheck> = {};
+    const variables: [string, VariableCheck][] = [];
     for (const [name, v] of Object.entries(t.variables)) {
       let validate: VariableCheck["validate"];
       try {
@@ -246,9 +246,10 @@ function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, a
       } catch (err) {
         throw new PrimitiveConstructionError("resource template", t.name, `the pattern of ${name} does not compile in the core's validator: ${err instanceof Error ? err.message : String(err)}`);
       }
-      variables[name] = { maxLength: v.maxLength, validate };
+      variables.push([name, { maxLength: v.maxLength, validate }]);
     }
-    return { definition: { uriTemplate: t.uriTemplate, name: t.name, description: t.description, mimeType: t.mimeType }, parsed, variables, handler: t.handler, newCage };
+    // Own members by Object.fromEntries, so a variable named `__proto__` is a member, not a prototype.
+    return { definition: { uriTemplate: t.uriTemplate, name: t.name, description: t.description, mimeType: t.mimeType }, parsed, variables: Object.fromEntries(variables), handler: t.handler, newCage };
   });
   const prompts: RegisteredPrompt[] = admission.prompts.map((p) => ({
     definition: { name: p.name, description: p.description, arguments: p.arguments },

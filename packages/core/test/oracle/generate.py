@@ -208,6 +208,7 @@ case("A12-7", "A12", "resource_template", with_(TPL, variables={"a-b": {"pattern
 case("A12-8", "A12", "resource_template", with_(TPL, variables={"id": {"pattern": "", "max_length": 9}}), "An empty pattern is refused.")
 case("A12-9", "A12", "resource_template", with_(TPL, uri_template="test://template/{id}/da ta"), "A template string with a space is refused.")
 case("A12-10", "A12", "resource_template", with_(TPL, uri_template="test://template/{id}/{page}", variables={"page": {"max_length": 4, "pattern": "[0-9]{1,4}"}, "id": {"max_length": 9, "pattern": "[0-9]{1,9}"}}), "Two variables, their members given in reverse order: A1 orders them, so it is canonical.")
+case("A12-11", "A12", "resource_template", with_(TPL, uri_template="test://template/{__proto__}", variables={"__proto__": {"pattern": "[0-9]{1,9}", "max_length": 9}}), "A variable named __proto__ is an ordinary name: kept in the bytes like any other (an implementation that assigns members can lose it).")
 # A13
 case("A13-1", "A13", "prompt", PROMPT, "A prompt: arguments are a set, sorted by name; sha256 is prompt_hash.")
 case("A13-2", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg1", "description": "First", "required": True}, {"name": "arg1", "description": "Again", "required": False}]), "Two arguments with one name are refused, not merged.")
@@ -216,6 +217,7 @@ case("A13-4", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg1", "descri
 case("A13-5", "A13", "prompt", with_(PROMPT, arguments=None), "arguments null is refused: a prompt with none has [].")
 case("A13-6", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg-1", "description": "First", "required": False}]), "An argument name outside [A-Za-z0-9_] is refused.")
 case("A13-7", "A13", "prompt", with_(PROMPT, arguments=[]), "A prompt with no arguments: [], accepted.")
+case("A13-8", "A13", "prompt", with_(PROMPT, arguments=[{"name": "__proto__", "description": "An ordinary name", "required": True}]), "An argument named __proto__ is an ordinary name: kept in the bytes like any other.")
 
 
 def build():

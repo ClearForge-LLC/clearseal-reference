@@ -1776,6 +1776,34 @@
       "note": "Two variables, their members given in reverse order: A1 orders them, so it is canonical."
     },
     {
+      "id": "A12-11",
+      "rule": "A12",
+      "kind": "resource_template",
+      "input": {
+        "uri_template": "test://template/{__proto__}",
+        "name": "template-data",
+        "description": "Data by id.",
+        "mime_type": "application/json",
+        "variables": {
+          "__proto__": {
+            "pattern": "[0-9]{1,9}",
+            "max_length": 9
+          }
+        },
+        "capability_class": "read_only",
+        "untrusted_input_facing": false,
+        "scope": "static",
+        "privacy_sensitive": false,
+        "recoverability_basis": null,
+        "elevated": false,
+        "containment_domain": null
+      },
+      "expect": "canonical",
+      "canonical_hex": "7b226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372697074696f6e223a22446174612062792069642e222c22656c657661746564223a66616c73652c226d696d655f74797065223a226170706c69636174696f6e2f6a736f6e222c226e616d65223a2274656d706c6174652d64617461222c22707269766163795f73656e736974697665223a66616c73652c227265636f7665726162696c6974795f6261736973223a6e756c6c2c2273636f7065223a22737461746963222c22756e747275737465645f696e7075745f666163696e67223a66616c73652c227572695f74656d706c617465223a22746573743a2f2f74656d706c6174652f7b5f5f70726f746f5f5f7d222c227661726961626c6573223a7b225f5f70726f746f5f5f223a7b226d61785f6c656e677468223a392c227061747465726e223a225b302d395d7b312c397d227d7d7d",
+      "sha256": "af6811b6a64fc471ee45a9e73b2b88a7c5377db7f8392140a4ae699feb397b9a",
+      "note": "A variable named __proto__ is an ordinary name: kept in the bytes like any other (an implementation that assigns members can lose it)."
+    },
+    {
       "id": "A13-1",
       "rule": "A13",
       "kind": "prompt",
@@ -1952,6 +1980,33 @@
       "canonical_hex": "7b22617267756d656e7473223a5b5d2c226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372697074696f6e223a22412070726f6d707420776974682074776f20617267756d656e74732e222c22656c657661746564223a66616c73652c226e616d65223a2270726f6d70742d776974682d617267756d656e7473222c22707269766163795f73656e736974697665223a66616c73652c227265636f7665726162696c6974795f6261736973223a6e756c6c2c2273636f7065223a22737461746963222c22756e747275737465645f696e7075745f666163696e67223a66616c73657d",
       "sha256": "dc9650928ca96608779f9f2447e418e35f65a12029aafb64835241f532c98051",
       "note": "A prompt with no arguments: [], accepted."
+    },
+    {
+      "id": "A13-8",
+      "rule": "A13",
+      "kind": "prompt",
+      "input": {
+        "name": "prompt-with-arguments",
+        "description": "A prompt with two arguments.",
+        "arguments": [
+          {
+            "name": "__proto__",
+            "description": "An ordinary name",
+            "required": true
+          }
+        ],
+        "capability_class": "read_only",
+        "untrusted_input_facing": false,
+        "scope": "static",
+        "privacy_sensitive": false,
+        "recoverability_basis": null,
+        "elevated": false,
+        "containment_domain": null
+      },
+      "expect": "canonical",
+      "canonical_hex": "7b22617267756d656e7473223a5b7b226465736372697074696f6e223a22416e206f7264696e617279206e616d65222c226e616d65223a225f5f70726f746f5f5f222c227265717569726564223a747275657d5d2c226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372697074696f6e223a22412070726f6d707420776974682074776f20617267756d656e74732e222c22656c657661746564223a66616c73652c226e616d65223a2270726f6d70742d776974682d617267756d656e7473222c22707269766163795f73656e736974697665223a66616c73652c227265636f7665726162696c6974795f6261736973223a6e756c6c2c2273636f7065223a22737461746963222c22756e747275737465645f696e7075745f666163696e67223a66616c73657d",
+      "sha256": "1c46a9b6a89f04c3ed9e8e31134bc1608da77c21f5571e792f11d98d6ff6f6ba",
+      "note": "An argument named __proto__ is an ordinary name: kept in the bytes like any other."
     }
   ]
 }
