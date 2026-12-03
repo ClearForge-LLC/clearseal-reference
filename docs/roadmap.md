@@ -265,7 +265,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   accounting unchanged and no argument value echoed (`-2010` D10).
 - `CSR-WO-2008` — (built, merged `290077a` 2026-09-26: 45 controls; pulled forward during the P1 exit red-team, rows for every control built so far) the control-deletion job: each control stubbed out in turn, the suite required to
   fail for each; wired into CI as its own job.
-- `CSR-WO-2009` — the *resources* and *prompts* primitives (`resources/list`, `resources/read`,
+- `CSR-WO-2009` — (written 2026-12-03; canonical form version 2, ruled by the gate; parked for the external red team, not merged on review alone) the *resources* and *prompts* primitives (`resources/list`, `resources/read`,
   `prompts/list`, `prompts/get`, their list TTLs and `Mcp-Name` mirroring), pinned and validated
   like tools, so the official conformance suite's remaining scored scenarios pass; SSE progress and
   `completion` stay out until a tool needs them. Ruled under the completeness bar.
