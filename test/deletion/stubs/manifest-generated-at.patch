@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/manifest.ts
 +++ b/packages/core/src/pinning/manifest.ts
-@@ -242,7 +242,7 @@
+@@ -245,7 +245,7 @@
    if (record["canonical_form_version"] !== CANONICAL_FORM_VERSION) throw new ManifestError("a canonical_form_version this implementation does not implement");
    if (!schemaValid(record)) throw new ManifestError("the manifest does not match manifest.schema.json");
    const manifest = record as unknown as Manifest;

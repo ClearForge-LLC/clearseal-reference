@@ -14,6 +14,7 @@ import { DelegationError, delegationProblem, humanOnly } from "../approval/polic
 import { type Cage, type CagePolicy, cagePolicy, type Reach, recordingCageFactory } from "../containment/cage.ts";
 import type { HarnessTool } from "../containment/harness.ts";
 import { type Domain, DomainError, parseDomain } from "../containment/domain.ts";
+import { byIdentity } from "./canonical.ts";
 import { type CapabilityTag, type DefinitionsInput, ManifestError } from "./manifest.ts";
 import type { Limits } from "../transport/config.ts";
 import { anchoredPattern, parseTemplate, TemplateError } from "../transport/primitives.ts";
@@ -220,8 +221,6 @@ function readOnlyCage(kind: string, entry: string, tag: Readonly<CapabilityTag>,
   return cageFor(domain, cagePolicy("read_only"));
 }
 
-const byKey = <T>(key: (t: T) => string) => (a: T, b: T): number => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
-
 /** The registered resources, templates and prompts, each list in manifest order and deep-frozen. */
 function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, approvalBackend: ApprovalBackend, cageFor: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void) => Cage): Primitives {
   const resources: RegisteredResource[] = admission.resources.map((r) => ({
@@ -257,9 +256,9 @@ function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, a
     newCage: readOnlyCage("prompt", p.name, p.capability, approvalBackend, cageFor),
   }));
   return deepFreeze({
-    resources: resources.sort(byKey((r) => r.definition.uri)),
-    templates: templates.sort(byKey((t) => t.definition.name)),
-    prompts: prompts.sort(byKey((p) => p.definition.name)),
+    resources: resources.sort((a, b) => byIdentity(a.definition.uri, b.definition.uri)),
+    templates: templates.sort((a, b) => byIdentity(a.definition.name, b.definition.name)),
+    prompts: prompts.sort((a, b) => byIdentity(a.definition.name, b.definition.name)),
   });
 }
 

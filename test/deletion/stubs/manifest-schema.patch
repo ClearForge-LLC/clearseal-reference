@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/manifest.ts
 +++ b/packages/core/src/pinning/manifest.ts
-@@ -240,7 +240,7 @@
+@@ -243,7 +243,7 @@
    if (record["manifest_version"] === 1) throw new ManifestError(VERSION_1_REFUSED);
    if (record["manifest_version"] !== MANIFEST_VERSION) throw new ManifestError("a manifest_version this implementation does not implement");
    if (record["canonical_form_version"] !== CANONICAL_FORM_VERSION) throw new ManifestError("a canonical_form_version this implementation does not implement");

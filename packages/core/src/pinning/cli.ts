@@ -21,9 +21,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { objectHash } from "./canonical.ts";
+import { byIdentity, objectHash } from "./canonical.ts";
 import { PinGate } from "./gate.ts";
-import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, serializeManifest, VERSION_1_REFUSED } from "./manifest.ts";
+import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED } from "./manifest.ts";
 
 export type DiffStatus = "unchanged" | "drifted" | "new" | "removed" | "duplicate";
 export interface DiffLine {
@@ -41,7 +41,7 @@ export function diffManifest(manifestText: string | undefined, definitions: Defi
   const lines: DiffLine[] = [];
   for (const { kind, inputs } of canonicalInputs(definitions)) {
     const label = (id: string): string => (kind.array === "tools" ? id : `${kind.noun} ${id}`);
-    const pinned = new Map(((manifest?.[kind.array] ?? []) as object[]).map((e) => [(e as Record<string, string>)[kind.identity] as string, (e as Record<string, string>)[kind.hash] as string]));
+    const pinned = manifest === undefined ? new Map<string, string>() : pinnedHashes(manifest, kind);
     const current = new Map<string, string>();
     const duplicated = new Set<string>();
     for (const input of inputs) {
@@ -60,7 +60,7 @@ export function diffManifest(manifestText: string | undefined, definitions: Defi
     }
     for (const [id, old] of pinned) if (!current.has(id) && !duplicated.has(id)) lines.push({ name: label(id), status: "removed", old });
   }
-  return lines.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return lines.sort((a, b) => byIdentity(a.name, b.name));
 }
 
 /** True when the text is a manifest refused only for being version 1. */

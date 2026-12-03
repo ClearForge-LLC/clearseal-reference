@@ -16,7 +16,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { CanonicalRefusal, canonicalJson, MANIFEST_KINDS, type ManifestKind, objectHash } from "./canonical.ts";
-import { type CapabilityTag, canonicalInput, type DefinitionsInput, definitionsOf, type Manifest, parseManifest, type PinnablePrompt, type PinnableResource, type PinnableResourceTemplate, type PinnableTool, type PromptArgument, promptInput, resourceInput, type TemplateVariable, templateInput } from "./manifest.ts";
+import { type CapabilityTag, canonicalInput, type DefinitionsInput, definitionsOf, type Manifest, parseManifest, pinnedHashes, type PinnablePrompt, type PinnableResource, type PinnableResourceTemplate, type PinnableTool, type PromptArgument, promptInput, resourceInput, type TemplateVariable, templateInput } from "./manifest.ts";
 
 /** The tag fields of a frozen snapshot; the snapshot is deep-frozen, so this view is too. */
 const tagOf = (s: Record<string, unknown>): Readonly<CapabilityTag> =>
@@ -159,7 +159,7 @@ export class PinGate {
   readonly #entries: ReadonlyMap<string, ReadonlyMap<string, string>>;
 
   private constructor(manifest: Manifest) {
-    this.#entries = new Map(MANIFEST_KINDS.map((kind) => [kind.array, new Map((manifest[kind.array] as object[]).map((e) => [(e as Record<string, string>)[kind.identity] as string, (e as Record<string, string>)[kind.hash] as string]))]));
+    this.#entries = new Map(MANIFEST_KINDS.map((kind) => [kind.array, pinnedHashes(manifest, kind)]));
   }
 
   /** Loads a manifest from its text. The gate keeps its own copy, so editing the file afterwards

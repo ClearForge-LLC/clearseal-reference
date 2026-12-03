@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/registry.ts
 +++ b/packages/core/src/pinning/registry.ts
-@@ -161,7 +161,7 @@
+@@ -162,7 +162,7 @@
      this.#classes = classes;
      this.primitives = buildPrimitives(admission, options, approvalBackend, cageFor);
      // A refused resource, template or prompt carries its kind; only a refused tool is named on tools/call.

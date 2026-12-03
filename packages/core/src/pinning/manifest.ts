@@ -212,6 +212,9 @@ const entryOf = (kind: ManifestKind, e: object): Record<string, string> => {
   return { [kind.identity]: r[kind.identity] as string, [kind.hash]: r[kind.hash] as string };
 };
 
+/** One kind's manifest entries, identity to hash. */
+export const pinnedHashes = (manifest: Manifest, kind: ManifestKind): Map<string, string> => new Map((manifest[kind.array] as readonly object[] as Record<string, string>[]).map((e) => [e[kind.identity] as string, e[kind.hash] as string]));
+
 /** A9: manifest_hash over {canonical_form_version, tools, resources, resource_templates, prompts},
  *  each entry its identity and hash only. */
 export function manifestHashOf(arrays: ManifestArrays): string {
