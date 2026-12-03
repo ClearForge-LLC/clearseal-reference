@@ -44,7 +44,7 @@ void describe("WO §3.7 the registry cannot be built from anything but the gate'
     const forged = { admitted: definitions, refused: [] };
     // @ts-expect-error -- the Admission type is nominal (a private brand), so a look-alike must not type-check.
     assert.throws(() => new PinnedRegistry(forged, options(true)), TypeError);
-    assert.throws(() => new Admission(Symbol("PinGate.admit"), [], []), TypeError);
+    assert.throws(() => new Admission(Symbol("PinGate.admit"), { tools: [], resources: [], templates: [], prompts: [] }, []), TypeError);
   });
 
   void it("the transport serves only a PinnedRegistry", async () => {

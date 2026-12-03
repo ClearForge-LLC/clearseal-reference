@@ -793,7 +793,7 @@ Result: **refused**.
   - every sort is by UTF-16 code units.
 - **All four arrays are always present** (A8). A kind with no entries is `[]`, never omitted. The
   hash input of a manifest is likewise the version and all four arrays of definitions; an absent
-  array is refused.
+  array is refused, and so is any member besides those five (A9-8).
 - Every digest is written as lower-case hex, and sits inside the manifest object as that
   64-character string.
 - **Identities are unique within each array:** two tools with one name, two resources with one

@@ -21,6 +21,32 @@ export type ToolResult =
   | { resultType?: "complete"; content: ContentBlock[]; structuredContent?: unknown; isError?: boolean }
   | { resultType: "input_required"; inputRequests?: Record<string, { method: string; params?: Record<string, unknown> }>; state?: JsonValue };
 
+/** An interim result: the call needs input from the client first (MRTR, modern era only). */
+export type InputRequiredResult = Extract<ToolResult, { resultType: "input_required" }>;
+
+/** One content of a resource read: text or base64 binary. The transport adds the requested `uri` and
+ *  the pinned `mimeType` to each (CSR-WO-2009 §1.7); a handler sets neither. */
+export type ResourceContent = { text: string } | { blob: string };
+
+/** What a resource or template handler returns. */
+export type ResourceResult = { resultType?: "complete"; contents: ResourceContent[] } | InputRequiredResult;
+
+/** One message of a prompt: a role and one content block (text, image or embedded resource). */
+export interface PromptMessage {
+  role: "user" | "assistant";
+  content: ContentBlock;
+}
+
+/** What a prompt handler returns. */
+export type PromptResult = { resultType?: "complete"; messages: PromptMessage[] } | InputRequiredResult;
+
+/** A resource or template handler. A template's handler receives its decoded, checked variables; a
+ *  static resource's receives {}. */
+export type ResourceHandler = (variables: Record<string, string>, ctx: CallContext) => Promise<ResourceResult>;
+
+/** A prompt handler: it receives the checked arguments, every value a string. */
+export type PromptHandler = (args: Record<string, string>, ctx: CallContext) => Promise<PromptResult>;
+
 export interface CallContext {
   principal: Principal;
   /** Aborted on timeout or client disconnect; a handler should stop work when it fires. */
@@ -67,7 +93,7 @@ export interface RegisteredTool {
 export interface PinningStatus {
   strict: boolean;
   admitted: number;
-  refused: readonly { name: string; reason: string; rule?: string }[];
+  refused: readonly { name: string; kind?: string; reason: string; rule?: string }[];
   /** True when the name is a tool the gate refused, so a call to it can say so. */
   isRefused(name: string): boolean;
 }

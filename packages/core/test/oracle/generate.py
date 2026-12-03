@@ -183,6 +183,7 @@ case("A9-4", "A9", "manifest", manifest([ECHO], [RES_TEXT, RES_BIN], [TPL], [PRO
 case("A9-5", "A9", "manifest", manifest(resources=[RES_TEXT, with_(RES_BIN, uri="test://static-text")]), "Two resources with one uri: refused.")
 case("A9-6", "A9", "manifest", {k: v for k, v in manifest([ECHO]).items() if k != "prompts"}, "The prompts array absent: refused. An empty kind is [], never omitted.")
 case("A9-7", "A9", "manifest", manifest(prompts=[PROMPT, with_(PROMPT, description="Another.")]), "Two prompts with one name: refused.")
+case("A9-8", "A9", "manifest", with_(manifest(), extra=[]), "A member besides the version and the four arrays: refused.")
 case("A10-1", "A10", "manifest", {"canonical_form_version": 1, "tools": [ECHO]}, "Version 1 is refused: its manifest pins only tools.")
 case("A10-2", "A10", "manifest", manifest([ECHO]), "The version is inside the manifest hash.")
 # A11

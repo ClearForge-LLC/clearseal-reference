@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { PinGate } from "../../src/pinning/gate.ts";
-import { buildManifest, manifestHashOf, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
+import { buildManifest, type Manifest, manifestHashOf, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { definitions, tag } from "../fixtures/tools.ts";
 
 const manifestText = serializeManifest(buildManifest(definitions));
@@ -103,7 +103,7 @@ void describe("PinGate.admit", () => {
     const entry = m.tools.find((t) => t.name === "echo");
     assert.ok(entry !== undefined);
     entry.tool_hash = entry.tool_hash.slice(0, 63) + (entry.tool_hash.endsWith("0") ? "1" : "0");
-    m.manifest_hash = manifestHashOf(m.tools);
+    m.manifest_hash = manifestHashOf({ ...(JSON.parse(manifestText) as Manifest), tools: m.tools });
     const a = PinGate.load(JSON.stringify({ ...JSON.parse(manifestText), tools: m.tools, manifest_hash: m.manifest_hash })).admit(definitions);
     assert.deepEqual(a.refused, [{ name: "echo", reason: "drifted" }]);
   });

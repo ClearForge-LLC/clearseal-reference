@@ -27,9 +27,10 @@ jobs:
       - run: npm run check
       # CSR-WO-1000: the canonical-form vectors are written only by the Python oracle. Regenerate
       # them and fail on any difference from the committed file. This runs on Linux, where the
-      # checkout keeps the file's line endings as committed.
+      # checkout keeps the file's line endings as committed. CSR-WO-2009: the oracle writes version 2;
+      # version 1's file is frozen, unwritten, and the vectors test holds every tool vector to it.
       - if: runner.os == 'Linux'
-        run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v1.json
+        run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
 
   # CSR-WO-2008 (N5): every built control stubbed out in turn, and the suite required to fail for
   # each, by assertion. The runner's own red-proofs run first, in their own job. Not a required check:

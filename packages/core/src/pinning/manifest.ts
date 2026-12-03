@@ -1,7 +1,8 @@
-// The pin manifest, manifest_version 1 (CSR-WO-1001 §1.1). A file the operator approved: one
-// {name, tool_hash} entry per tool, sorted by name, and manifest_hash over exactly the object
-// docs/canonical-form.md A9 defines, so a hand edit to any entry is detectable without a
-// signature. generated_at and the build block are outside the hash. The build slots are present,
+// The pin manifest, manifest_version 2 (CSR-WO-1001 §1.1; CSR-WO-2009 §1.2). A file the operator
+// approved: four arrays, one {identity, hash} entry per tool, resource, resource template and prompt,
+// each sorted by identity, and manifest_hash over exactly the object docs/canonical-form.md A9
+// defines, so a hand edit to any entry is detectable without a signature. A version-1 manifest is
+// refused (A10-1). generated_at and the build block are outside the hash. The build slots are present,
 // nullable and not enforced; the schema says which control enforces each.
 //
 // The file is JSON. It is parsed by the transport's strict parser, which refuses duplicate keys,
@@ -12,12 +13,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { CANONICAL_FORM_VERSION, CanonicalRefusal, canonicalBytes, toolHash } from "./canonical.ts";
+import { byIdentity, CANONICAL_FORM_VERSION, CanonicalRefusal, canonicalBytes, MANIFEST_KINDS, type ManifestKind, objectHash, TAG_FIELDS } from "./canonical.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
-import type { Tool } from "../transport/registry.ts";
+import type { PromptHandler, ResourceHandler, Tool } from "../transport/registry.ts";
 import { compileSchema } from "../transport/schema.ts";
 
-export const MANIFEST_VERSION = 1;
+export const MANIFEST_VERSION = 2;
 
 /** The capability tag: the seven pinned fields a tool carries beyond name, description and
  *  input_schema (ClearSeal v0.8 §3). Their meaning is enforced by the capability module (-1002);
@@ -39,25 +40,134 @@ export interface PinnableTool extends Omit<Tool, "title" | "annotations" | "desc
   capability: CapabilityTag;
 }
 
-const TAG_FIELDS = ["capability_class", "untrusted_input_facing", "scope", "privacy_sensitive", "recoverability_basis", "elevated", "containment_domain"] as const;
+/** A resource as the node defines it for pinning (A11). Only hashed fields are carried: no `title`,
+ *  `annotations`, `icons` or `size`, so nothing the manifest does not cover is ever served. */
+export interface PinnableResource {
+  uri: string;
+  name: string;
+  description: string;
+  mimeType: string;
+  capability: CapabilityTag;
+  handler: ResourceHandler;
+}
 
-/** The ten-field canonical input of a pinnable tool (A6). Each field is read once and picked by
- *  name. A capability tag carrying any key besides its seven is refused: otherwise a tag named
- *  `description` could replace the description that is hashed while another is served. */
-export function canonicalInput(tool: PinnableTool): Record<string, unknown> {
-  const capability: unknown = tool.capability;
+/** One template variable's pinned check (A12): an anchored pattern and a length bound. */
+export interface TemplateVariable {
+  pattern: string;
+  maxLength: number;
+}
+
+/** A resource template as the node defines it for pinning (A12). */
+export interface PinnableResourceTemplate {
+  uriTemplate: string;
+  name: string;
+  description: string;
+  mimeType: string;
+  variables: Readonly<Record<string, TemplateVariable>>;
+  capability: CapabilityTag;
+  handler: ResourceHandler;
+}
+
+/** One declared prompt argument (A13). */
+export interface PromptArgument {
+  name: string;
+  description: string;
+  required: boolean;
+}
+
+/** A prompt as the node defines it for pinning (A13). */
+export interface PinnablePrompt {
+  name: string;
+  description: string;
+  arguments: readonly PromptArgument[];
+  capability: CapabilityTag;
+  handler: PromptHandler;
+}
+
+/** Everything a node pins: its tools, and the resources, resource templates and prompts it serves. */
+export interface Definitions {
+  tools: readonly PinnableTool[];
+  resources?: readonly PinnableResource[];
+  resourceTemplates?: readonly PinnableResourceTemplate[];
+  prompts?: readonly PinnablePrompt[];
+}
+
+/** A bare array is a node's tools alone. */
+export type DefinitionsInput = readonly PinnableTool[] | Definitions;
+
+/** The four arrays, each present: a kind left out is empty. */
+export function definitionsOf(input: DefinitionsInput): Required<Definitions> {
+  if (Array.isArray(input)) return { tools: input as readonly PinnableTool[], resources: [], resourceTemplates: [], prompts: [] };
+  const d = input as Definitions;
+  return { tools: d.tools, resources: d.resources ?? [], resourceTemplates: d.resourceTemplates ?? [], prompts: d.prompts ?? [] };
+}
+
+/** The seven tag fields of a definition's capability tag, each read once and picked by name. A tag
+ *  carrying any key besides its seven is refused: otherwise a tag named `description` could replace
+ *  the description that is hashed while another is served. */
+function tagInput(capability: unknown): Record<string, unknown> {
   if (typeof capability !== "object" || capability === null) throw new CanonicalRefusal("A6", "a capability tag must be an object");
   const extra = Reflect.ownKeys(capability).filter((k) => !(TAG_FIELDS as readonly PropertyKey[]).includes(k));
   if (extra.length > 0) throw new CanonicalRefusal("A6", `the capability tag has fields outside its seven: ${extra.map(String).join(", ")}`);
   const tag = capability as Record<string, unknown>;
-  const input: Record<string, unknown> = { name: tool.name, description: tool.description, input_schema: tool.inputSchema };
-  for (const field of TAG_FIELDS) input[field] = tag[field];
-  return input;
+  return Object.fromEntries(TAG_FIELDS.map((field) => [field, tag[field]]));
+}
+
+/** The ten-field canonical input of a pinnable tool (A6). */
+export function canonicalInput(tool: PinnableTool): Record<string, unknown> {
+  return { name: tool.name, description: tool.description, input_schema: tool.inputSchema, ...tagInput(tool.capability) };
+}
+
+/** The eleven-field canonical input of a pinnable resource (A11). */
+export function resourceInput(resource: PinnableResource): Record<string, unknown> {
+  return { uri: resource.uri, name: resource.name, description: resource.description, mime_type: resource.mimeType, ...tagInput(resource.capability) };
+}
+
+/** The twelve-field canonical input of a pinnable template (A12). Each variable must carry exactly
+ *  `pattern` and `maxLength`, so no key the hash does not cover rides along beside them. */
+export function templateInput(template: PinnableResourceTemplate): Record<string, unknown> {
+  const given: unknown = template.variables;
+  if (typeof given !== "object" || given === null || Array.isArray(given)) throw new CanonicalRefusal("A12", "variables must be an object");
+  const variables: Record<string, unknown> = {};
+  for (const [name, spec] of Object.entries(given as Record<string, unknown>)) {
+    if (typeof spec !== "object" || spec === null || Reflect.ownKeys(spec).length !== 2 || !Object.hasOwn(spec, "pattern") || !Object.hasOwn(spec, "maxLength")) throw new CanonicalRefusal("A12", `the variable ${name} must have exactly pattern and maxLength`);
+    const v = spec as Record<string, unknown>;
+    variables[name] = { pattern: v["pattern"], max_length: v["maxLength"] };
+  }
+  return { uri_template: template.uriTemplate, name: template.name, description: template.description, mime_type: template.mimeType, variables, ...tagInput(template.capability) };
+}
+
+/** The ten-field canonical input of a pinnable prompt (A13). */
+export function promptInput(prompt: PinnablePrompt): Record<string, unknown> {
+  return { name: prompt.name, description: prompt.description, arguments: prompt.arguments, ...tagInput(prompt.capability) };
 }
 
 export interface ManifestEntry {
   name: string;
   tool_hash: string;
+}
+
+export interface ResourceEntry {
+  uri: string;
+  resource_hash: string;
+}
+
+export interface TemplateEntry {
+  name: string;
+  template_hash: string;
+}
+
+export interface PromptEntry {
+  name: string;
+  prompt_hash: string;
+}
+
+/** The four arrays inside manifest_hash (A9). */
+export interface ManifestArrays {
+  tools: ManifestEntry[];
+  resources: ResourceEntry[];
+  resource_templates: TemplateEntry[];
+  prompts: PromptEntry[];
 }
 
 export interface BuildSlots {
@@ -69,11 +179,10 @@ export interface BuildSlots {
   key_valid_to: string | null;
 }
 
-export interface Manifest {
+export interface Manifest extends ManifestArrays {
   manifest_version: number;
   canonical_form_version: number;
   generated_at: string;
-  tools: ManifestEntry[];
   manifest_hash: string;
   build: BuildSlots;
 }
@@ -95,14 +204,22 @@ function schemaValid(value: unknown): boolean {
   return validateSchema(value);
 }
 
-/** A9: manifest_hash over {canonical_form_version, tools: [{name, tool_hash}]} sorted by name. */
-export function manifestHashOf(entries: readonly ManifestEntry[]): string {
-  const object = { canonical_form_version: CANONICAL_FORM_VERSION, tools: entries.map((e) => ({ name: e.name, tool_hash: e.tool_hash })) };
+/** An entry's identity and hash, picked by name, as A9 hashes it. */
+const entryOf = (kind: ManifestKind, e: object): Record<string, string> => {
+  const r = e as Record<string, string>;
+  return { [kind.identity]: r[kind.identity] as string, [kind.hash]: r[kind.hash] as string };
+};
+
+/** A9: manifest_hash over {canonical_form_version, tools, resources, resource_templates, prompts},
+ *  each entry its identity and hash only. */
+export function manifestHashOf(arrays: ManifestArrays): string {
+  const object: Record<string, unknown> = { canonical_form_version: CANONICAL_FORM_VERSION };
+  for (const kind of MANIFEST_KINDS) object[kind.array] = arrays[kind.array].map((e) => entryOf(kind, e));
   return createHash("sha256").update(canonicalBytes(object)).digest("hex");
 }
 
-/** A9 order: by name in UTF-16 code units, which is how < compares strings. */
-const byName = (a: ManifestEntry, b: ManifestEntry): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+/** The one message a version-1 manifest gets (A10-1): what it lacks, and what the operator runs. */
+export const VERSION_1_REFUSED = "manifest_version 1 is refused: canonical form version 2 pins tools, resources, resource templates and prompts in one manifest (A10-1). Regenerate the pins from the current definitions: npm run pin -- approve --definitions <module> --manifest <file>";
 
 /** Parses and checks a manifest. Every failure is a ManifestError naming what is wrong. */
 export function parseManifest(text: string): Manifest {
@@ -115,44 +232,62 @@ export function parseManifest(text: string): Manifest {
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ManifestError("the manifest is not an object");
   const record = value as Record<string, unknown>;
-  const known = new Set(["manifest_version", "canonical_form_version", "generated_at", "tools", "manifest_hash", "build"]);
+  const known = new Set(["manifest_version", "canonical_form_version", "generated_at", "tools", "resources", "resource_templates", "prompts", "manifest_hash", "build"]);
   const unknown = Object.keys(record).filter((k) => !known.has(k));
   if (unknown.length > 0) throw new ManifestError(`unknown top-level field(s): ${unknown.join(", ")}`);
+  if (record["manifest_version"] === 1) throw new ManifestError(VERSION_1_REFUSED);
   if (record["manifest_version"] !== MANIFEST_VERSION) throw new ManifestError("a manifest_version this implementation does not implement");
   if (record["canonical_form_version"] !== CANONICAL_FORM_VERSION) throw new ManifestError("a canonical_form_version this implementation does not implement");
   if (!schemaValid(record)) throw new ManifestError("the manifest does not match manifest.schema.json");
   const manifest = record as unknown as Manifest;
   if (!RFC3339.test(manifest.generated_at) || Number.isNaN(Date.parse(manifest.generated_at))) throw new ManifestError("generated_at is not an RFC 3339 date-time");
-  for (let i = 1; i < manifest.tools.length; i++) {
-    const order = byName(manifest.tools[i - 1] as ManifestEntry, manifest.tools[i] as ManifestEntry);
-    if (order === 0) throw new ManifestError(`the tool ${manifest.tools[i]?.name ?? ""} appears twice`);
-    if (order > 0) throw new ManifestError("tools are not sorted by name in UTF-16 code units (A9)");
+  for (const kind of MANIFEST_KINDS) {
+    const ids = (manifest[kind.array] as object[]).map((e) => entryOf(kind, e)[kind.identity] as string);
+    for (let i = 1; i < ids.length; i++) {
+      const order = byIdentity(ids[i - 1] as string, ids[i] as string);
+      if (order === 0) throw new ManifestError(`the ${kind.noun} ${ids[i] ?? ""} appears twice`);
+      if (order > 0) throw new ManifestError(`${kind.array} are not sorted by ${kind.identity} in UTF-16 code units (A9)`);
+    }
   }
-  if (manifestHashOf(manifest.tools) !== manifest.manifest_hash) throw new ManifestError("manifest_hash does not recompute: an entry was edited");
+  if (manifestHashOf(manifest) !== manifest.manifest_hash) throw new ManifestError("manifest_hash does not recompute: an entry was edited");
   return manifest;
 }
 
-/** The entries for a set of definitions: each name with its tool_hash, sorted by name. A repeated
- *  name, or a definition the canonical form refuses, is a ManifestError: approve never writes an
- *  ambiguous or unhashable manifest. */
-export function entriesFor(tools: readonly PinnableTool[]): ManifestEntry[] {
-  const entries = tools.map((t) => ({ name: t.name, tool_hash: toolHash(canonicalInput(t)) }));
-  entries.sort(byName);
-  for (let i = 1; i < entries.length; i++) {
-    if (byName(entries[i - 1] as ManifestEntry, entries[i] as ManifestEntry) === 0) throw new ManifestError(`two definitions are named ${entries[i]?.name ?? ""}`);
+/** Each kind's definitions as canonical input, beside the kind that hashes them. */
+export function canonicalInputs(definitions: DefinitionsInput): { kind: ManifestKind; inputs: Record<string, unknown>[] }[] {
+  const d = definitionsOf(definitions);
+  const inputs = [d.tools.map(canonicalInput), d.resources.map(resourceInput), d.resourceTemplates.map(templateInput), d.prompts.map(promptInput)];
+  return MANIFEST_KINDS.map((kind, i) => ({ kind, inputs: inputs[i] ?? [] }));
+}
+
+/** The four arrays for a set of definitions: each identity with its hash, sorted by identity. A
+ *  repeated identity within a kind, or a definition the canonical form refuses, is a ManifestError:
+ *  approve never writes an ambiguous or unhashable manifest. */
+export function entriesFor(definitions: DefinitionsInput): ManifestArrays {
+  const arrays: Record<string, Record<string, string>[]> = {};
+  for (const { kind, inputs } of canonicalInputs(definitions)) {
+    const entries = inputs.map((input) => {
+      const canonical = kind.canonical(input);
+      return { [kind.identity]: canonical[kind.identity] as string, [kind.hash]: objectHash(canonical) };
+    });
+    entries.sort((a, b) => byIdentity(a[kind.identity] as string, b[kind.identity] as string));
+    for (let i = 1; i < entries.length; i++) {
+      if (entries[i]?.[kind.identity] === entries[i - 1]?.[kind.identity]) throw new ManifestError(`two ${kind.noun} definitions are identified as ${entries[i]?.[kind.identity] ?? ""}`);
+    }
+    arrays[kind.array] = entries;
   }
-  return entries;
+  return arrays as unknown as ManifestArrays;
 }
 
 /** A new manifest for the given definitions (the approve path). */
-export function buildManifest(tools: readonly PinnableTool[], now: Date = new Date()): Manifest {
-  const entries = entriesFor(tools);
+export function buildManifest(definitions: DefinitionsInput, now: Date = new Date()): Manifest {
+  const arrays = entriesFor(definitions);
   return {
     manifest_version: MANIFEST_VERSION,
     canonical_form_version: CANONICAL_FORM_VERSION,
     generated_at: now.toISOString(),
-    tools: entries,
-    manifest_hash: manifestHashOf(entries),
+    ...arrays,
+    manifest_hash: manifestHashOf(arrays),
     build: { ...EMPTY_BUILD },
   };
 }

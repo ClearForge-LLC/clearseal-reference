@@ -10,7 +10,10 @@ import {
   CanonicalRefusal,
   canonicalBytes,
   canonicalManifestBytes,
+  canonicalPromptObject,
+  canonicalResourceObject,
   canonicalSet,
+  canonicalTemplateObject,
   canonicalToolBytes,
   checkToolName,
   normalizeDescription,
@@ -21,7 +24,7 @@ import {
 export type Request =
   | { kind: "json"; input_json_text: string }
   | { kind: "json-special"; input_special: "NaN" | "Infinity" | "-Infinity" }
-  | { kind: "description" | "name" | "set" | "tool" | "manifest"; input: unknown };
+  | { kind: "description" | "name" | "set" | "tool" | "resource" | "resource_template" | "prompt" | "manifest"; input: unknown };
 
 export type Result = { ok: true; hex: string; sha256: string } | { ok: false; rule: string };
 
@@ -42,6 +45,12 @@ function bytesFor(r: Request): Buffer {
       return canonicalBytes(canonicalSet(r.input));
     case "tool":
       return canonicalToolBytes(r.input);
+    case "resource":
+      return canonicalBytes(canonicalResourceObject(r.input));
+    case "resource_template":
+      return canonicalBytes(canonicalTemplateObject(r.input));
+    case "prompt":
+      return canonicalBytes(canonicalPromptObject(r.input));
     case "manifest":
       return canonicalManifestBytes(r.input as ManifestInput);
   }

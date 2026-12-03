@@ -1213,6 +1213,21 @@
       "note": "Two prompts with one name: refused."
     },
     {
+      "id": "A9-8",
+      "rule": "A9",
+      "kind": "manifest",
+      "input": {
+        "canonical_form_version": 2,
+        "tools": [],
+        "resources": [],
+        "resource_templates": [],
+        "prompts": [],
+        "extra": []
+      },
+      "expect": "refuse",
+      "note": "A member besides the version and the four arrays: refused."
+    },
+    {
       "id": "A10-1",
       "rule": "A10",
       "kind": "manifest",

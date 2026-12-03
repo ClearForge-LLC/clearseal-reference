@@ -1,11 +1,13 @@
 // The pin gate (CSR-WO-1001 §1.2, northstar N2). It loads an approved manifest, then admits only
-// the definitions whose tool_hash matches their entry:
+// the definitions whose hash matches their entry. Tools, resources, resource templates and prompts
+// (CSR-WO-2009 §1.4) go through the one loop below, each kind against its own array:
 // - a definition with no entry is unpinned;
 // - a definition whose hash differs is drifted;
 // - a definition the canonical form refuses is invalid;
 // - two definitions with one name are both refused, since ambiguity is never first-wins;
 // - an entry with no definition is removed.
-// Every refusal names the tool and the reason. The comparison is constant-time on the hex digests.
+// Every refusal names the entry and the reason (and, for any kind but a tool, the kind). The
+// comparison is constant-time on the hex digests.
 //
 // The gate's output is an Admission. Only this module can create one, and the pinned registry's
 // constructor accepts nothing else, so there is no path from a raw definition to a registered
@@ -13,8 +15,8 @@
 
 import { timingSafeEqual } from "node:crypto";
 
-import { CanonicalRefusal, canonicalJson, canonicalToolObject, toolHash } from "./canonical.ts";
-import { type CapabilityTag, canonicalInput, type ManifestEntry, parseManifest, type PinnableTool } from "./manifest.ts";
+import { CanonicalRefusal, canonicalJson, MANIFEST_KINDS, type ManifestKind, objectHash } from "./canonical.ts";
+import { type CapabilityTag, canonicalInput, type DefinitionsInput, definitionsOf, type Manifest, parseManifest, type PinnablePrompt, type PinnableResource, type PinnableResourceTemplate, type PinnableTool, type PromptArgument, promptInput, resourceInput, type TemplateVariable, templateInput } from "./manifest.ts";
 
 /** The tag fields of a frozen snapshot; the snapshot is deep-frozen, so this view is too. */
 const tagOf = (s: Record<string, unknown>): Readonly<CapabilityTag> =>
@@ -23,7 +25,10 @@ const tagOf = (s: Record<string, unknown>): Readonly<CapabilityTag> =>
 export type RefusalReason = "unpinned" | "drifted" | "invalid" | "duplicate" | "removed";
 
 export interface PinRefusal {
+  /** The entry's identity: a tool's, template's or prompt's name, a resource's URI. */
   name: string;
+  /** Absent for a tool; otherwise "resource", "resource template" or "prompt" (CSR-WO-2009 §1.4). */
+  kind?: string;
   reason: RefusalReason;
   /** For `invalid`: the canonical-form rule that refused the definition. */
   rule?: string;
@@ -40,6 +45,39 @@ export interface AdmittedTool {
   readonly capability: Readonly<CapabilityTag>;
   readonly toolHash: string;
   readonly handler: PinnableTool["handler"];
+}
+
+/** What the registry serves for an admitted resource: the hashed snapshot's fields and the handler. */
+export interface AdmittedResource {
+  readonly uri: string;
+  readonly name: string;
+  readonly description: string;
+  readonly mimeType: string;
+  readonly capability: Readonly<CapabilityTag>;
+  readonly hash: string;
+  readonly handler: PinnableResource["handler"];
+}
+
+/** An admitted resource template; `variables` is the pinned checks, from the hashed snapshot. */
+export interface AdmittedTemplate {
+  readonly uriTemplate: string;
+  readonly name: string;
+  readonly description: string;
+  readonly mimeType: string;
+  readonly variables: Readonly<Record<string, Readonly<TemplateVariable>>>;
+  readonly capability: Readonly<CapabilityTag>;
+  readonly hash: string;
+  readonly handler: PinnableResourceTemplate["handler"];
+}
+
+/** An admitted prompt; `arguments` in canonical order (by name), from the hashed snapshot. */
+export interface AdmittedPrompt {
+  readonly name: string;
+  readonly description: string;
+  readonly arguments: readonly Readonly<PromptArgument>[];
+  readonly capability: Readonly<CapabilityTag>;
+  readonly hash: string;
+  readonly handler: PinnablePrompt["handler"];
 }
 
 function deepFreeze<T>(value: T): T {
@@ -60,11 +98,18 @@ const issued = new WeakSet<object>();
  *  looks like an Admission does not type-check either. */
 export class Admission {
   readonly #brand = "admission";
+  /** The admitted tools. */
   readonly admitted: readonly AdmittedTool[];
+  readonly resources: readonly AdmittedResource[];
+  readonly templates: readonly AdmittedTemplate[];
+  readonly prompts: readonly AdmittedPrompt[];
   readonly refused: readonly PinRefusal[];
-  constructor(token: symbol, admitted: readonly AdmittedTool[], refused: readonly PinRefusal[]) {
+  constructor(token: symbol, admitted: Admitted, refused: readonly PinRefusal[]) {
     if (token !== ISSUE) throw new TypeError("an Admission is issued only by PinGate.admit");
-    this.admitted = Object.freeze([...admitted]);
+    this.admitted = Object.freeze([...admitted.tools]);
+    this.resources = Object.freeze([...admitted.resources]);
+    this.templates = Object.freeze([...admitted.templates]);
+    this.prompts = Object.freeze([...admitted.prompts]);
     this.refused = Object.freeze([...refused]);
     issued.add(this);
     Object.freeze(this);
@@ -88,34 +133,72 @@ const sameHash = (a: string, b: string): boolean => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-export class PinGate {
-  readonly #entries: ReadonlyMap<string, string>;
+interface Admitted {
+  tools: AdmittedTool[];
+  resources: AdmittedResource[];
+  templates: AdmittedTemplate[];
+  prompts: AdmittedPrompt[];
+}
 
-  private constructor(entries: readonly ManifestEntry[]) {
-    this.#entries = new Map(entries.map((e) => [e.name, e.tool_hash]));
+/** One kind's definitions as the gate reads them: each one's identity, its canonical input, and how
+ *  the admitted entry is made from the hashed snapshot. */
+interface Group<D> {
+  kind: ManifestKind;
+  definitions: readonly D[];
+  identity: (d: D) => string;
+  input: (d: D) => Record<string, unknown>;
+  admit: (snapshot: Record<string, unknown>, hash: string, d: D) => void;
+}
+
+/** The pinned variables of a template snapshot, as the registry checks them. */
+const variablesOf = (s: Record<string, unknown>): Record<string, TemplateVariable> =>
+  Object.fromEntries(Object.entries(s["variables"] as Record<string, { pattern: string; max_length: number }>).map(([name, v]) => [name, { pattern: v.pattern, maxLength: v.max_length }]));
+
+export class PinGate {
+  /** Per kind (its manifest array), identity to pinned hash. */
+  readonly #entries: ReadonlyMap<string, ReadonlyMap<string, string>>;
+
+  private constructor(manifest: Manifest) {
+    this.#entries = new Map(MANIFEST_KINDS.map((kind) => [kind.array, new Map((manifest[kind.array] as object[]).map((e) => [(e as Record<string, string>)[kind.identity] as string, (e as Record<string, string>)[kind.hash] as string]))]));
   }
 
   /** Loads a manifest from its text. The gate keeps its own copy, so editing the file afterwards
    *  changes nothing. Throws ManifestError on any defect. */
   static load(manifestText: string): PinGate {
-    return new PinGate(parseManifest(manifestText).tools);
+    return new PinGate(parseManifest(manifestText));
   }
 
-  /** The names the manifest pins, in manifest order. */
+  /** The tool names the manifest pins, in manifest order. */
   pinnedNames(): string[] {
-    return [...this.#entries.keys()];
+    return [...(this.#entries.get("tools")?.keys() ?? [])];
   }
 
-  admit(definitions: readonly PinnableTool[]): Admission {
+  admit(definitions: DefinitionsInput): Admission {
     const refused: PinRefusal[] = [];
-    const admitted: AdmittedTool[] = [];
+    const out: Admitted = { tools: [], resources: [], templates: [], prompts: [] };
+    const d = definitionsOf(definitions);
+    const [tools, resources, templates, prompts] = MANIFEST_KINDS;
+    const groups = [
+      { kind: tools, definitions: d.tools, identity: (t) => t.name, input: canonicalInput, admit: (s, hash, t) => out.tools.push(Object.freeze({ name: s["name"] as string, description: s["description"] as string, inputSchema: s["input_schema"] as Record<string, unknown>, capability: tagOf(s), toolHash: hash, handler: t.handler })) } satisfies Group<PinnableTool>,
+      { kind: resources, definitions: d.resources, identity: (r) => r.uri, input: resourceInput, admit: (s, hash, r) => out.resources.push(Object.freeze({ uri: s["uri"] as string, name: s["name"] as string, description: s["description"] as string, mimeType: s["mime_type"] as string, capability: tagOf(s), hash, handler: r.handler })) } satisfies Group<PinnableResource>,
+      { kind: templates, definitions: d.resourceTemplates, identity: (t) => t.name, input: templateInput, admit: (s, hash, t) => out.templates.push(Object.freeze({ uriTemplate: s["uri_template"] as string, name: s["name"] as string, description: s["description"] as string, mimeType: s["mime_type"] as string, variables: deepFreeze(variablesOf(s)), capability: tagOf(s), hash, handler: t.handler })) } satisfies Group<PinnableResourceTemplate>,
+      { kind: prompts, definitions: d.prompts, identity: (p) => p.name, input: promptInput, admit: (s, hash, p) => out.prompts.push(Object.freeze({ name: s["name"] as string, description: s["description"] as string, arguments: s["arguments"] as readonly PromptArgument[], capability: tagOf(s), hash, handler: p.handler })) } satisfies Group<PinnablePrompt>,
+    ] as const;
+    for (const group of groups) this.#admitKind(group as Group<unknown>, refused);
+    return new Admission(ISSUE, out, refused);
+  }
+
+  #admitKind<D>(group: Group<D>, refused: PinRefusal[]): void {
+    const kind = group.kind.array === "tools" ? {} : { kind: group.kind.noun };
+    const entries = this.#entries.get(group.kind.array) ?? new Map<string, string>();
     const counts = new Map<string, number>();
-    for (const d of definitions) counts.set(d.name, (counts.get(d.name) ?? 0) + 1);
+    for (const d of group.definitions) counts.set(group.identity(d), (counts.get(group.identity(d)) ?? 0) + 1);
     const seen = new Set<string>();
-    for (const d of definitions) {
-      seen.add(d.name);
-      if ((counts.get(d.name) ?? 0) > 1) {
-        refused.push({ name: d.name, reason: "duplicate" });
+    for (const d of group.definitions) {
+      const name = group.identity(d);
+      seen.add(name);
+      if ((counts.get(name) ?? 0) > 1) {
+        refused.push({ name, ...kind, reason: "duplicate" });
         continue;
       }
       // One read of the definition, into its canonical object; a deep-frozen copy of that object is
@@ -123,21 +206,20 @@ export class PinGate {
       let snapshot: Record<string, unknown>;
       let hash: string;
       try {
-        snapshot = deepFreeze(JSON.parse(canonicalJson(canonicalToolObject(canonicalInput(d)))) as Record<string, unknown>);
-        hash = toolHash(snapshot);
+        snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(group.input(d)))) as Record<string, unknown>);
+        hash = objectHash(snapshot);
       } catch (err) {
         if (!(err instanceof CanonicalRefusal)) throw err;
-        refused.push({ name: d.name, reason: "invalid", rule: err.rule });
+        refused.push({ name, ...kind, reason: "invalid", rule: err.rule });
         continue;
       }
-      const pinned = this.#entries.get(d.name);
-      if (pinned === undefined) refused.push({ name: d.name, reason: "unpinned" });
-      else if (!sameHash(hash, pinned)) refused.push({ name: d.name, reason: "drifted" });
-      else admitted.push(Object.freeze({ name: snapshot["name"] as string, description: snapshot["description"] as string, inputSchema: snapshot["input_schema"] as Record<string, unknown>, capability: tagOf(snapshot), toolHash: hash, handler: d.handler }));
+      const pinned = entries.get(name);
+      if (pinned === undefined) refused.push({ name, ...kind, reason: "unpinned" });
+      else if (!sameHash(hash, pinned)) refused.push({ name, ...kind, reason: "drifted" });
+      else group.admit(snapshot, hash, d);
     }
-    for (const name of this.#entries.keys()) {
-      if (!seen.has(name)) refused.push({ name, reason: "removed" });
+    for (const name of entries.keys()) {
+      if (!seen.has(name)) refused.push({ name, ...kind, reason: "removed" });
     }
-    return new Admission(ISSUE, admitted, refused);
   }
 }

@@ -1,24 +1,29 @@
 // The operator path (CSR-WO-1001 §1.5): `npm run pin -- <diff|approve|verify> --definitions <module>
 // --manifest <file> [--yes]`.
 //
-//   diff     one line per tool: unchanged | drifted (old → new) | new (unpinned) | removed.
+//   diff     one line per tool, resource, resource template and prompt: unchanged | drifted
+//            (old → new) | new (unpinned) | removed.
 //            Exits 1 when anything is not unchanged.
 //   approve  prints the diff, and writes a new manifest from the current definitions only when
 //            --yes is given. The flag is required, not a prompt, so the approval is in the shell
 //            history. Never run at node start.
-//   verify   loads the manifest and admits the definitions. Exits 0 only when every tool is admitted
+//   verify   loads the manifest and admits the definitions. Exits 0 only when every entry is admitted
 //            and nothing is removed.
 //
-// The definitions module exports `definitions`, an array of PinnableTool. Hashes are printed as their
-// first 12 hex digits: enough for a human to compare, and the manifest holds the full values.
+// The definitions module exports `definitions`: an array of PinnableTool, or {tools, resources,
+// resourceTemplates, prompts} (CSR-WO-2009). The manifest written is version 2. A version-1 manifest
+// is refused everywhere (A10-1), except that diff and approve read it as pinning nothing and say so,
+// since approve is how the operator regenerates it. Hashes are printed as their first 12 hex digits:
+// enough for a human to compare, and the manifest holds the full values. A tool is named bare; every
+// other entry is named with its kind, as `prompt greeting`.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { toolHash } from "./canonical.ts";
+import { objectHash } from "./canonical.ts";
 import { PinGate } from "./gate.ts";
-import { buildManifest, canonicalInput, parseManifest, type PinnableTool, serializeManifest } from "./manifest.ts";
+import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, serializeManifest, VERSION_1_REFUSED } from "./manifest.ts";
 
 export type DiffStatus = "unchanged" | "drifted" | "new" | "removed" | "duplicate";
 export interface DiffLine {
@@ -31,26 +36,41 @@ export interface DiffLine {
 const short = (hash: string | undefined): string => (hash ?? "").slice(0, 12);
 
 /** The diff between a manifest (or none) and the current definitions, sorted by name. */
-export function diffManifest(manifestText: string | undefined, definitions: readonly PinnableTool[]): DiffLine[] {
-  const pinned = new Map((manifestText === undefined ? [] : parseManifest(manifestText).tools).map((e) => [e.name, e.tool_hash]));
+export function diffManifest(manifestText: string | undefined, definitions: DefinitionsInput): DiffLine[] {
+  const manifest: Manifest | undefined = manifestText === undefined ? undefined : parseManifest(manifestText);
   const lines: DiffLine[] = [];
-  const current = new Map<string, string>();
-  const duplicated = new Set<string>();
-  for (const d of definitions) {
-    if (current.has(d.name)) duplicated.add(d.name);
-    current.set(d.name, toolHash(canonicalInput(d)));
+  for (const { kind, inputs } of canonicalInputs(definitions)) {
+    const label = (id: string): string => (kind.array === "tools" ? id : `${kind.noun} ${id}`);
+    const pinned = new Map(((manifest?.[kind.array] ?? []) as object[]).map((e) => [(e as Record<string, string>)[kind.identity] as string, (e as Record<string, string>)[kind.hash] as string]));
+    const current = new Map<string, string>();
+    const duplicated = new Set<string>();
+    for (const input of inputs) {
+      const id = input[kind.identity] as string;
+      if (current.has(id)) duplicated.add(id);
+      current.set(id, objectHash(kind.canonical(input)));
+    }
+    // Two definitions with one identity are refused by the gate and never approved; diff says so.
+    for (const id of duplicated) current.delete(id);
+    for (const id of duplicated) lines.push({ name: label(id), status: "duplicate" });
+    for (const [id, hash] of current) {
+      const old = pinned.get(id);
+      if (old === undefined) lines.push({ name: label(id), status: "new", new: hash });
+      else if (old === hash) lines.push({ name: label(id), status: "unchanged", new: hash });
+      else lines.push({ name: label(id), status: "drifted", old, new: hash });
+    }
+    for (const [id, old] of pinned) if (!current.has(id) && !duplicated.has(id)) lines.push({ name: label(id), status: "removed", old });
   }
-  // Two definitions with one name are refused by the gate and never approved; diff says so.
-  for (const name of duplicated) current.delete(name);
-  for (const name of duplicated) lines.push({ name, status: "duplicate" });
-  for (const [name, hash] of current) {
-    const old = pinned.get(name);
-    if (old === undefined) lines.push({ name, status: "new", new: hash });
-    else if (old === hash) lines.push({ name, status: "unchanged", new: hash });
-    else lines.push({ name, status: "drifted", old, new: hash });
-  }
-  for (const [name, old] of pinned) if (!current.has(name) && !duplicated.has(name)) lines.push({ name, status: "removed", old });
   return lines.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** True when the text is a manifest refused only for being version 1. */
+function isVersion1(text: string): boolean {
+  try {
+    parseManifest(text);
+    return false;
+  } catch (e) {
+    return e instanceof ManifestError && e.message === VERSION_1_REFUSED;
+  }
 }
 
 export function formatDiff(lines: readonly DiffLine[]): string {
@@ -89,10 +109,11 @@ function parseArgs(argv: readonly string[]): Args {
   return { command, definitions, manifest, yes };
 }
 
-async function loadDefinitions(path: string): Promise<PinnableTool[]> {
+async function loadDefinitions(path: string): Promise<DefinitionsInput> {
   const mod = (await import(pathToFileURL(resolve(path)).href)) as { definitions?: unknown };
-  if (!Array.isArray(mod.definitions)) throw new Error(`${path} does not export an array named definitions`);
-  return mod.definitions as PinnableTool[];
+  const d = mod.definitions;
+  if (!Array.isArray(d) && (typeof d !== "object" || d === null || !Array.isArray((d as { tools?: unknown }).tools))) throw new Error(`${path} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}`);
+  return d as DefinitionsInput;
 }
 
 /** Runs one command; returns the exit code. Output goes through `out`, errors through `err`. */
@@ -118,8 +139,10 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
       out(`verify: ${String(admission.admitted.length)} admitted, ${String(admission.refused.length)} refused`);
       return admission.refused.length === 0 ? 0 : 1;
     }
-    const lines = diffManifest(text, definitions);
-    if (!exists) out(`no manifest at ${args.manifest}: every tool is new`);
+    const version1 = text !== undefined && isVersion1(text);
+    if (version1) out(`the manifest at ${args.manifest} is version 1, which is refused (A10-1): every entry is listed as new, and approve replaces it`);
+    const lines = diffManifest(version1 ? undefined : text, definitions);
+    if (!exists) out(`no manifest at ${args.manifest}: every entry is new`);
     out(formatDiff(lines));
     const changed = lines.some((l) => l.status !== "unchanged");
     if (args.command === "diff") return changed ? 1 : 0;
@@ -128,7 +151,8 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
       return 2;
     }
     writeFileSync(args.manifest, serializeManifest(buildManifest(definitions)));
-    out(`approved: ${args.manifest} written with ${String(definitions.length)} tool(s)`);
+    const d = definitionsOf(definitions);
+    out(`approved: ${args.manifest} written with ${String(d.tools.length)} tool(s), ${String(d.resources.length)} resource(s), ${String(d.resourceTemplates.length)} resource template(s) and ${String(d.prompts.length)} prompt(s)`);
     return 0;
   } catch (e) {
     if (e instanceof Error) {
