@@ -120,6 +120,10 @@ export interface RegisteredTemplate {
   readonly definition: Readonly<{ uriTemplate: string; name: string; description: string; mimeType: string }>;
   readonly parsed: ParsedTemplate;
   readonly variables: Readonly<Record<string, VariableCheck>>;
+  /** The longest URI this template can match (TR-3): its literals, plus each variable's pinned
+   *  max_length at 12 characters a code point (the longest escaped spelling, four UTF-8 bytes as %XX).
+   *  A longer URI is never matched against it, so no URI is scanned or decoded past what could pass. */
+  readonly maxUriLength: number;
   readonly handler: ResourceHandler;
   readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
 }

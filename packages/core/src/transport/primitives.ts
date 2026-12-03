@@ -138,6 +138,14 @@ export function anchoredPattern(pattern: string): string {
   return `^(?:${pattern})$`;
 }
 
+/** The longest escaped spelling of one code point: four UTF-8 bytes, each %XX (TR-3, TR-6). */
+export const MAX_ESCAPED_CHARS_PER_CODE_POINT = 12;
+
+/** The arguments object a handler receives: own members only, and no prototype, so a handler that
+ *  reads an absent optional name (`args.constructor`, `args.toString`) gets undefined, never an
+ *  inherited function (adversarial pass F7). */
+export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.setPrototypeOf(Object.fromEntries(entries), null) as Record<string, string>;
+
 /** A value's length in characters: code points, as A3 counts them, not UTF-16 code units. */
 export const characters = (value: string): number => [...value].length;
 
@@ -156,7 +164,7 @@ export function checkPromptArguments(given: unknown, declared: readonly PromptAr
     if (Buffer.byteLength(value, "utf8") > maxBytes) return { ok: false, why: `the argument ${key} is longer than ${String(maxBytes)} bytes` };
     entries.push([key, value]);
   }
-  const args: Record<string, string> = Object.fromEntries(entries);
+  const args = handlerArgs(entries);
   for (const a of declared) {
     if (a.required && !Object.hasOwn(args, a.name)) return { ok: false, why: `the required argument ${a.name} is missing` };
   }

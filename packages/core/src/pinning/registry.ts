@@ -17,7 +17,8 @@ import { type Domain, DomainError, parseDomain } from "../containment/domain.ts"
 import { byIdentity } from "./canonical.ts";
 import { type CapabilityTag, type DefinitionsInput, ManifestError } from "./manifest.ts";
 import type { Limits } from "../transport/config.ts";
-import { anchoredPattern, parseTemplate, TemplateError } from "../transport/primitives.ts";
+import { anchoredPattern, MAX_ESCAPED_CHARS_PER_CODE_POINT, parseTemplate, TemplateError } from "../transport/primitives.ts";
+import { compileSchema } from "../transport/schema.ts";
 import { type Primitives, prepareTool, type PinningStatus, type RegisteredPrompt, type RegisteredResource, type RegisteredTemplate, type RegisteredTool, type SchemaCompiler, type ToolRegistry, type VariableCheck } from "../transport/registry.ts";
 
 export interface PinnedRegistryOptions {
@@ -241,6 +242,10 @@ function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, a
     for (const [name, v] of Object.entries(t.variables)) {
       let validate: VariableCheck["validate"];
       try {
+        // TR-6: the pattern must be a whole regular expression on its own. Only then does the group in
+        // ^(?:p)$ hold all of it: an unbalanced `)` would close the group early and let an alternation
+        // escape the anchors (adversarial pass F2).
+        compileSchema({ type: "string", pattern: v.pattern });
         validate = options.compile({ type: "string", pattern: anchoredPattern(v.pattern) });
       } catch (err) {
         throw new PrimitiveConstructionError("resource template", t.name, `the pattern of ${name} does not compile in the core's validator: ${err instanceof Error ? err.message : String(err)}`);
@@ -248,7 +253,8 @@ function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, a
       variables.push([name, { maxLength: v.maxLength, validate }]);
     }
     // Own members by Object.fromEntries, so a variable named `__proto__` is a member, not a prototype.
-    return { definition: { uriTemplate: t.uriTemplate, name: t.name, description: t.description, mimeType: t.mimeType }, parsed, variables: Object.fromEntries(variables), handler: t.handler, newCage };
+    const maxUriLength = parsed.literals.reduce((n, l) => n + l.length, 0) + variables.reduce((n, [, v]) => n + v.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT, 0);
+    return { definition: { uriTemplate: t.uriTemplate, name: t.name, description: t.description, mimeType: t.mimeType }, parsed, variables: Object.fromEntries(variables), maxUriLength, handler: t.handler, newCage };
   });
   const prompts: RegisteredPrompt[] = admission.prompts.map((p) => ({
     definition: { name: p.name, description: p.description, arguments: p.arguments },

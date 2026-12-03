@@ -20,7 +20,7 @@ import {
   type RequestId,
   UNSUPPORTED_PROTOCOL_VERSION,
 } from "./jsonrpc.ts";
-import { characters, checkPromptArguments, decodeValue, fixedRefusal, matchShape } from "./primitives.ts";
+import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArgs, MAX_ESCAPED_CHARS_PER_CODE_POINT, matchShape } from "./primitives.ts";
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
@@ -308,11 +308,13 @@ async function readResource(era: Era, params: Record<string, unknown>, caps: Rec
   if (resource !== undefined) {
     ctx.toolNamed(undefined);
     mimeType = resource.definition.mimeType;
-    variables = {};
+    variables = handlerArgs([]);
     target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
   } else {
+    // A URI longer than a template could ever accept is never scanned against it (adversarial pass F1):
+    // matching and decoding cost at most what the pinned bounds allow.
     const shaped = p.templates.flatMap((t) => {
-      const raw = matchShape(t.parsed, uri);
+      const raw = uri.length > t.maxUriLength ? undefined : matchShape(t.parsed, uri);
       return raw === undefined ? [] : [{ t, raw }];
     });
     const only = shaped[0];
@@ -343,7 +345,10 @@ async function checkVariables(t: RegisteredTemplate, raw: readonly string[], ctx
     const name = t.parsed.names[k] as string;
     const check = Object.hasOwn(t.variables, name) ? t.variables[name] : undefined;
     if (check === undefined) throw refused(name, "undeclared");
-    const value = decodeValue(raw[k] ?? "");
+    const span = raw[k] ?? "";
+    // No span longer than its longest possible spelling is decoded.
+    if (span.length > check.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT) throw refused(name, "max-length");
+    const value = decodeValue(span);
     if (value === undefined) throw refused(name, "encoding");
     if (fixedRefusal(value) !== undefined) throw refused(name, "fixed-refusal");
     if (characters(value) > check.maxLength) throw refused(name, "max-length");
@@ -357,8 +362,8 @@ async function checkVariables(t: RegisteredTemplate, raw: readonly string[], ctx
     if (verdict !== true) throw refused(name, "pattern");
     values.push([name, value]);
   }
-  // Own members by Object.fromEntries: a variable named `__proto__` is passed as a member.
-  return Object.fromEntries(values);
+  // Own members and no prototype: a variable named `__proto__` is a member, and nothing is inherited.
+  return handlerArgs(values);
 }
 
 /** CSR-WO-2009 §1.8: prompts/get. The name is matched exactly against the pinned prompts; the
@@ -377,6 +382,8 @@ async function getPrompt(era: Era, params: Record<string, unknown>, caps: Record
   return runCall(era, binding, target, checked.args, params, caps, ctx);
 }
 
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
 /** A ReadResourceResult: each content carries the requested URI and the pinned media type (§1.7),
  *  whatever the handler set; the modern era adds the caching hints the caching page requires. */
 function resourceComplete(era: Era, uri: string, mimeType: string, result: Record<string, unknown>, ctx: DispatchContext): Record<string, unknown> {
@@ -384,7 +391,8 @@ function resourceComplete(era: Era, uri: string, mimeType: string, result: Recor
   if (!Array.isArray(contents) || contents.length === 0) throw new Refusal(500, INTERNAL_ERROR, "The resource returned no contents");
   const out = contents.map((c: unknown) => {
     if (isPlainObject(c) && typeof c["text"] === "string" && c["blob"] === undefined) return { uri, mimeType, text: c["text"] };
-    if (isPlainObject(c) && typeof c["blob"] === "string" && c["text"] === undefined) return { uri, mimeType, blob: c["blob"] };
+    // RS-13: binary data must be properly encoded, so a blob is canonical base64 or it is not sent.
+    if (isPlainObject(c) && typeof c["blob"] === "string" && c["text"] === undefined && BASE64.test(c["blob"]) && c["blob"].length % 4 === 0) return { uri, mimeType, blob: c["blob"] };
     throw new Refusal(500, INTERNAL_ERROR, "The resource returned a content that is neither text nor blob");
   });
   return era === MODERN_VERSION ? { resultType: "complete", contents: out, ttlMs: ctx.config.resourcesReadTtlMs, cacheScope: "private", _meta: serverMeta(ctx) } : { contents: out };

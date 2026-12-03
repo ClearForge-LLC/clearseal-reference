@@ -134,6 +134,8 @@ void describe("CSR-WO-2009 §1.9: only RFC 6570 level 1, refused when the node i
     ["a variable the pins do not declare", "test://a/{y}"],
     ["a declared variable the template does not use", "test://a/{x}", { x: { pattern: ".*", maxLength: 8 }, y: { pattern: ".*", maxLength: 8 } }],
     ["a pattern the validator will not compile", "test://a/{x}", { x: { pattern: "(", maxLength: 8 } }],
+    ["a pattern whose ) would close the anchoring group early (adversarial F2)", "test://a/{x}", { x: { pattern: "[0-9]+)|(?:.*", maxLength: 8 } }],
+    ["a pattern ending in a backslash, which would escape the anchoring group", "test://a/{x}", { x: { pattern: "a\\", maxLength: 8 } }],
   ];
   for (const [what, uriTemplate, variables] of refusedForms) {
     void it(`${what}: ${uriTemplate} refuses the node, naming the template`, () => {

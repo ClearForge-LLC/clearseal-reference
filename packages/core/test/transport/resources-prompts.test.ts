@@ -69,6 +69,27 @@ function extraPrompts(held: { open?: () => void; wait?: Promise<void> }): Pinnab
   ];
 }
 
+/** Two variables with very different bounds: the template's whole-URI bound admits a span far longer
+ *  than `a`'s own, so only the per-span bound refuses one before it is decoded. */
+const twoTemplate: PinnableResourceTemplate = {
+  uriTemplate: "test://two/{a}/{b}",
+  name: "two",
+  description: "Two variables, two bounds.",
+  mimeType: "text/plain",
+  variables: { a: { pattern: "[a-z]{1,2}", maxLength: 2 }, b: { pattern: ".*", maxLength: 256 } },
+  capability: READ,
+  handler: () => Promise.resolve({ contents: [{ text: "two" }] }),
+};
+
+const badBlob = {
+  uri: "test://bad-blob",
+  name: "bad-blob",
+  description: "Returns a blob that is not base64.",
+  mimeType: "application/octet-stream",
+  capability: READ,
+  handler: () => Promise.resolve({ contents: [{ blob: "this is not base64 !!!" }] }),
+};
+
 const reachingTemplate: PinnableResourceTemplate = {
   uriTemplate: "test://reach/{n}",
   name: "reach",
@@ -98,7 +119,7 @@ async function rig(opts: Pick<TransportOptions, "rateLimit" | "tripwire"> & { li
   const held = { wait: g.promise };
   const limits = { ...DEFAULT_LIMITS, ...opts.limits };
   const p = primitives(ran);
-  const registry = pinForTest([askTool], compileSchema, limits, true, {}, opts.none === true ? {} : { resources: p.resources, resourceTemplates: [...p.resourceTemplates, reachingTemplate], prompts: [...p.prompts, ...extraPrompts(held)] });
+  const registry = pinForTest([askTool], compileSchema, limits, true, {}, opts.none === true ? {} : { resources: [...p.resources, badBlob], resourceTemplates: [...p.resourceTemplates, reachingTemplate, twoTemplate], prompts: [...p.prompts, ...extraPrompts(held)] });
   let now = 1_000;
   const t = await startTransport({
     registry,
@@ -176,11 +197,12 @@ void describe("CSR-WO-2009 §1.5, §1.6: capabilities and the list methods", () 
     try {
       const resources = result(await req(r.t, "resources/list"));
       assert.deepEqual(resources["resources"], [
+        { uri: "test://bad-blob", name: "bad-blob", description: "Returns a blob that is not base64.", mimeType: "application/octet-stream" },
         { uri: "test://static-binary", name: "static-binary", description: "A fixed image.", mimeType: "image/png" },
         { uri: "test://static-text", name: "static-text", description: "A fixed text.", mimeType: "text/plain" },
       ]);
       const templates = result(await req(r.t, "resources/templates/list"));
-      assert.deepEqual((templates["resourceTemplates"] as { name: string }[]).map((t) => t.name), ["item-data", "open-view", "reach"]);
+      assert.deepEqual((templates["resourceTemplates"] as { name: string }[]).map((t) => t.name), ["item-data", "open-view", "reach", "two"]);
       assert.deepEqual((templates["resourceTemplates"] as Record<string, unknown>[])[0], { uriTemplate: "test://items/{id}/data", name: "item-data", description: "Data by item id.", mimeType: "application/json" });
       const prompts = result(await req(r.t, "prompts/list"));
       const greeting = (prompts["prompts"] as { name: string; arguments: unknown }[]).find((p) => p.name === "greeting");
@@ -215,6 +237,18 @@ void describe("CSR-WO-2009 §1.7: resources/read", () => {
       assert.equal(res["cacheScope"], "private");
       const bin = result(await read(r.t, "test://static-binary"));
       assert.equal((bin["contents"] as { blob?: string; mimeType: string }[])[0]?.mimeType, "image/png");
+    } finally {
+      await r.close();
+    }
+  });
+
+  void it("a blob that is not canonical base64 is never sent (RS-13): the read is a 500, as any malformed content is", async () => {
+    const r = await rig();
+    try {
+      const res = await read(r.t, "test://bad-blob");
+      assert.equal(res.status, 500);
+      assert.equal(error(res).code, -32603);
+      assert.ok(!res.text.includes("not base64"));
     } finally {
       await r.close();
     }
@@ -297,10 +331,28 @@ void describe("CSR-WO-2009 §1.9: the fixed refusal list and the template checks
     }
   });
 
+  void it("a URI longer than any template could accept is refused without being scanned, and a span over its own bound without being decoded (adversarial F1)", async () => {
+    const r = await rig();
+    try {
+      // About 1 MB on the legacy era, where Mcp-Name (and so the header limit) does not apply.
+      const huge = await legacy(r.t, "resources/read", { uri: `test://open/${"a".repeat(1_000_000)}/view` });
+      assert.deepEqual(error(huge), { code: -32602, message: "Resource not found" });
+      assert.deepEqual(r.of("template-variable-refused"), [], "longer than open-view's bound: never matched, so no variable was checked");
+      // Within two's whole-URI bound, but a's span (30 characters) is over a's own (2 × 12): refused by
+      // length before decoding, so its broken escapes are never read.
+      const span = await read(r.t, `test://two/${"%zz".repeat(10)}/b`);
+      assert.equal(span.status, 400);
+      assert.deepEqual(r.of("template-variable-refused").map((f) => [f["template"], f["variable"], f["check"]]), [["two", "a", "max-length"]]);
+      assert.deepEqual(r.ran, []);
+    } finally {
+      await r.close();
+    }
+  });
+
   void it("two templates that both have a URI's shape: the read is refused, never first-wins, and neither handler runs", async () => {
     const ran: Ran[] = [];
     const twin = (name: string, uriTemplate: string): PinnableResourceTemplate => ({ uriTemplate, name, description: "", mimeType: "text/plain", variables: { v: { pattern: ".*", maxLength: 16 } }, capability: READ, handler: (vars) => {
-      ran.push({ entry: name, args: vars });
+      ran.push({ entry: name, args: { ...vars } });
       return Promise.resolve({ contents: [{ text: name }] });
     } });
     const rows: string[] = [];
@@ -339,6 +391,8 @@ void describe("CSR-WO-2009 §1.9: the fixed refusal list and the template checks
       assert.equal((await req(t, "prompts/get", { name: "proto-prompt", arguments: {} })).status, 400, "it is required, and missing");
       assert.equal(got.length, 2);
       assert.ok(got.every((g) => Object.hasOwn(g, "__proto__")), "an own member, never the prototype");
+      // No prototype at all: an absent name is undefined, never an inherited function (adversarial F7).
+      assert.ok(got.every((g) => Object.getPrototypeOf(g) === null && (g as { constructor?: unknown }).constructor === undefined && (g as { toString?: unknown }).toString === undefined));
       assert.deepEqual(got.map((g) => g["__proto__"]), ["12", "x"]);
     } finally {
       await t.close();
