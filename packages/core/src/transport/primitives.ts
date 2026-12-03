@@ -1,0 +1,183 @@
+// Resources, resource templates and prompts as the transport serves them (CSR-WO-2009; SPEC-MAP RS-*,
+// PR-*; transport/RULES.md TR-1…TR-9). This module owns the one new parsing surface: a resource
+// template's URI. It parses a template when the node is built, and matches, decodes and checks a
+// requested URI before any handler sees a value from it. It also checks prompt arguments, and holds
+// the static prompt helper.
+//
+// The template grammar, as built (RFC 6570 level 1 only, TR-1…TR-4):
+//   template   = literal *( "{" varname "}" literal )     at least one variable
+//   varname    = 1*64( ALPHA / DIGIT / "_" )
+//   literal    = any characters but "{" and "}"; only the first and last may be empty, so two
+//                variables always have a literal between them
+// Any operator (+ # . / ; ? &), modifier (:n, *), list (a,b), unclosed or stray brace, repeated
+// variable, or variable the pinned `variables` does not declare refuses the template at build.
+
+import { isPlainObject } from "./jsonrpc.ts";
+import type { PromptArgument } from "../pinning/manifest.ts";
+
+export class TemplateError extends Error {
+  override name = "TemplateError";
+}
+
+const VARIABLE = /^[A-Za-z0-9_]{1,64}$/;
+
+/** A parsed template: literals[0] var[0] literals[1] … var[n-1] literals[n]. */
+export interface ParsedTemplate {
+  readonly literals: readonly string[];
+  readonly names: readonly string[];
+}
+
+/** TR-1, TR-2: parses a level-1 template, refusing everything else. `declared` is the pinned
+ *  variables' names; the template must use exactly those, each once. */
+export function parseTemplate(template: string, declared: readonly string[]): ParsedTemplate {
+  const literals: string[] = [];
+  const names: string[] = [];
+  let literal = "";
+  for (let i = 0; i < template.length; i++) {
+    const c = template[i] as string;
+    if (c === "}") throw new TemplateError("a } with no { before it");
+    if (c !== "{") {
+      literal += c;
+      continue;
+    }
+    const close = template.indexOf("}", i + 1);
+    if (close < 0) throw new TemplateError("a { with no } after it");
+    const expression = template.slice(i + 1, close);
+    if (!VARIABLE.test(expression)) throw new TemplateError("only RFC 6570 level 1 is supported: {name}, with no operator (+ # . / ; ? &), no modifier (:n, *) and no list");
+    if (names.length > 0 && literal === "") throw new TemplateError("two variables with no literal between them cannot be split");
+    if (names.includes(expression)) throw new TemplateError(`the variable ${expression} appears twice`);
+    literals.push(literal);
+    names.push(expression);
+    literal = "";
+    i = close;
+  }
+  literals.push(literal);
+  if (names.length === 0) throw new TemplateError("a template with no variable is a resource, not a template");
+  const want = [...declared].sort();
+  if (JSON.stringify([...names].sort()) !== JSON.stringify(want)) throw new TemplateError("the template's variables are not exactly the pinned variables");
+  return Object.freeze({ literals: Object.freeze(literals), names: Object.freeze(names) });
+}
+
+/** TR-3: the raw span of each variable, or undefined when the URI does not have the template's
+ *  shape. The literal parts must match exactly; each variable takes the shortest span up to the next
+ *  literal (the last, when the template ends with it, takes the rest); the URI must end exactly there. */
+export function matchShape(t: ParsedTemplate, uri: string): string[] | undefined {
+  const first = t.literals[0] ?? "";
+  if (!uri.startsWith(first)) return undefined;
+  let pos = first.length;
+  const raw: string[] = [];
+  for (let k = 0; k < t.names.length; k++) {
+    const next = t.literals[k + 1] ?? "";
+    const end = next === "" ? uri.length : uri.indexOf(next, pos);
+    if (end < 0) return undefined;
+    raw.push(uri.slice(pos, end));
+    pos = end + next.length;
+  }
+  return pos === uri.length ? raw : undefined;
+}
+
+const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
+
+/** RFC 6570 simple string expansion of one value: each unreserved ASCII character as it is, every
+ *  other UTF-8 byte as %XX in upper case. */
+export function expandValue(value: string): string {
+  let out = "";
+  for (const byte of Buffer.from(value, "utf8")) {
+    const c = String.fromCharCode(byte);
+    out += byte < 0x80 && UNRESERVED.test(c) ? c : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+  }
+  return out;
+}
+
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** TR-4: a raw span percent-decoded once, or undefined. Refused: a `%` not followed by two hex digits,
+ *  a character outside ASCII, bytes that are not UTF-8 (an overlong form among them), and any spelling
+ *  that is not the one expansion of its value: a lower-case escape, an escaped unreserved character, a
+ *  reserved character left raw. So one value has one accepted spelling. */
+export function decodeValue(raw: string): string | undefined {
+  const bytes: number[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    if (c === 0x25) {
+      const hex = raw.slice(i + 1, i + 3);
+      if (!/^[0-9A-Fa-f]{2}$/.test(hex)) return undefined;
+      bytes.push(Number.parseInt(hex, 16));
+      i += 2;
+    } else if (c < 0x80) bytes.push(c);
+    else return undefined;
+  }
+  let value: string;
+  try {
+    value = UTF8.decode(Uint8Array.from(bytes));
+  } catch {
+    return undefined;
+  }
+  return expandValue(value) === raw ? value : undefined;
+}
+
+/** Format, control, and line and paragraph separator characters: NUL and every other C0 and C1
+ *  control, DEL, bidi overrides and zero-width marks, U+2028 and U+2029. */
+const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** TR-5, the fixed refusal list: what a decoded variable may never be or contain, whatever its pinned
+ *  pattern says. An operator cannot loosen it, and a port must not (PORTING.md). Returns the reason,
+ *  naming the class and never the value, or undefined. */
+export function fixedRefusal(value: string): string | undefined {
+  if (value.includes("/")) return "a path separator (/)";
+  if (value.includes("\\")) return "a path separator (\\)";
+  if (value === "." || value.includes("..")) return "a dot segment";
+  if (value.includes("%")) return "a percent sign: an encoding inside the value (a double encoding)";
+  if (CONTROL.test(value)) return "NUL, a control, format or line-separator character";
+  return undefined;
+}
+
+/** The pattern a variable is checked against: the pinned one, anchored whole-value. The group keeps an
+ *  alternation inside the anchors (`a|b` becomes `^(?:a|b)$`, never `^a|b$`). */
+export function anchoredPattern(pattern: string): string {
+  return `^(?:${pattern})$`;
+}
+
+/** A value's length in characters: code points, as A3 counts them, not UTF-16 code units. */
+export const characters = (value: string): number => [...value].length;
+
+/** TR-7: checks prompts/get's `arguments` against the pinned declarations. Returns the arguments as an
+ *  object of strings, or the reason they are refused, naming the pinned argument key and never a value
+ *  or an undeclared key (which is a caller value). */
+export function checkPromptArguments(given: unknown, declared: readonly PromptArgument[], maxBytes: number): { ok: true; args: Record<string, string> } | { ok: false; why: string } {
+  if (given === undefined) given = {};
+  if (!isPlainObject(given)) return { ok: false, why: "arguments must be an object of strings" };
+  const names = new Set(declared.map((a) => a.name));
+  const args: Record<string, string> = {};
+  for (const [key, value] of Object.entries(given)) {
+    if (!names.has(key)) return { ok: false, why: "an argument the prompt does not declare" };
+    if (typeof value !== "string") return { ok: false, why: `the argument ${key} must be a string` };
+    if (Buffer.byteLength(value, "utf8") > maxBytes) return { ok: false, why: `the argument ${key} is longer than ${String(maxBytes)} bytes` };
+    args[key] = value;
+  }
+  for (const a of declared) {
+    if (a.required && !Object.hasOwn(args, a.name)) return { ok: false, why: `the required argument ${a.name} is missing` };
+  }
+  return { ok: true, args };
+}
+
+const PLACEHOLDER = /\{\{([A-Za-z0-9_]{1,64})\}\}/g;
+
+/** TR-8: substitutes `{{name}}` in a text with the argument of that name, literally and in one pass.
+ *  A value is never scanned again, so a value containing `{{other}}` stays as written, and a
+ *  replacement pattern such as `$&` in a value is text (the replacer is a function). A placeholder
+ *  naming no given argument is left as it is. */
+export function substitute(text: string, args: Readonly<Record<string, string>>): string {
+  return text.replace(PLACEHOLDER, (whole, name: string) => (Object.hasOwn(args, name) ? (args[name] as string) : whole));
+}
+
+/** The static prompt helper (CSR-WO-2009 §1.8): a prompt handler that returns fixed messages, with
+ *  `{{name}}` placeholders in their text parts filled from the arguments by `substitute`. Image and
+ *  embedded-resource parts are returned as they are. */
+export function staticPrompt(messages: readonly { role: "user" | "assistant"; content: Record<string, unknown> & { type: string } }[]) {
+  const fixed = structuredClone(messages);
+  return (args: Record<string, string>) =>
+    Promise.resolve({
+      messages: fixed.map((m) => ({ role: m.role, content: m.content.type === "text" && typeof m.content["text"] === "string" ? { ...m.content, text: substitute(m.content["text"], args) } : structuredClone(m.content) })),
+    });
+}

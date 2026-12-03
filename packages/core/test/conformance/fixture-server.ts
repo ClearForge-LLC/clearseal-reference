@@ -4,12 +4,17 @@
 //
 //   node packages/core/test/conformance/fixture-server.ts [port]     (or CONFORMANCE_PORT; default 3999)
 //
-// Out of scope, deliberately not faked: resources, prompts, completion, logging, SSE (so no
-// progress tool), subscriptions/listen, tasks.
+// CSR-WO-2009 §1.14: the resources, resource template and prompts the suite's resources and prompts
+// scenarios call, under the suite's names and its own test:// URIs, pinned like the tools.
+//
+// Out of scope, deliberately not faked: completion, logging, SSE (so no progress tool),
+// subscriptions/listen, tasks.
 
 import { randomBytes } from "node:crypto";
 
+import type { CapabilityTag, PinnablePrompt, PinnableResource, PinnableResourceTemplate } from "../../src/pinning/manifest.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
+import { staticPrompt } from "../../src/transport/primitives.ts";
 import type { JsonValue } from "../../src/transport/json.ts";
 import { type CallContext, type Tool, type ToolResult } from "../../src/transport/registry.ts";
 import { pinForTest } from "../fixtures/pin.ts";
@@ -289,6 +294,105 @@ export function conformanceTools(): Tool[] {
   ];
 }
 
+/** Every fixture resource, template and prompt reads only: read_only, no domain, nothing elevated. */
+const READ: CapabilityTag = { capability_class: "read_only", untrusted_input_facing: false, scope: "conformance", privacy_sensitive: false, recoverability_basis: null, elevated: false, containment_domain: null };
+
+export function conformanceResources(): PinnableResource[] {
+  return [
+    {
+      uri: "test://static-text",
+      name: "static-text",
+      description: "A static text resource (resources-read-text)",
+      mimeType: "text/plain",
+      capability: READ,
+      handler: () => Promise.resolve({ contents: [{ text: "This is the content of the static text resource." }] }),
+    },
+    {
+      uri: "test://static-binary",
+      name: "static-binary",
+      description: "A static binary resource (resources-read-binary)",
+      mimeType: "image/png",
+      capability: READ,
+      handler: () => Promise.resolve({ contents: [{ blob: IMAGE_PNG }] }),
+    },
+  ];
+}
+
+export function conformanceTemplates(): PinnableResourceTemplate[] {
+  return [
+    {
+      uriTemplate: "test://template/{id}/data",
+      name: "template-data",
+      description: "A resource template with one variable (resources-templates-read)",
+      mimeType: "application/json",
+      // The suite reads test://template/123/data; an id is digits.
+      variables: { id: { pattern: "[0-9]{1,16}", maxLength: 16 } },
+      capability: READ,
+      handler: (vars) => {
+        const id = vars["id"] ?? "";
+        return Promise.resolve({ contents: [{ text: JSON.stringify({ id, templateTest: true, data: `Data for ID: ${id}` }) }] });
+      },
+    },
+  ];
+}
+
+export function conformancePrompts(): PinnablePrompt[] {
+  return [
+    {
+      name: "test_simple_prompt",
+      description: "A prompt with no arguments (prompts-get-simple)",
+      arguments: [],
+      capability: READ,
+      handler: staticPrompt([{ role: "user", content: { type: "text", text: "This is a simple prompt for testing." } }]),
+    },
+    {
+      name: "test_prompt_with_arguments",
+      description: "A prompt with two required arguments (prompts-get-with-args)",
+      arguments: [
+        { name: "arg1", description: "First test argument", required: true },
+        { name: "arg2", description: "Second test argument", required: true },
+      ],
+      capability: READ,
+      handler: staticPrompt([{ role: "user", content: { type: "text", text: "Prompt with arguments: arg1='{{arg1}}', arg2='{{arg2}}'" } }]),
+    },
+    {
+      name: "test_prompt_with_embedded_resource",
+      description: "A prompt that embeds a resource (prompts-get-embedded-resource)",
+      arguments: [{ name: "resourceUri", description: "URI of the resource to embed", required: true }],
+      capability: READ,
+      // The embedded resource is content this handler returns, never a second read (§1.8).
+      handler: (args) =>
+        Promise.resolve({
+          messages: [
+            { role: "user", content: { type: "resource", resource: { uri: args["resourceUri"] ?? "", mimeType: "text/plain", text: "Embedded resource content for testing." } } },
+            { role: "user", content: { type: "text", text: "Please process the embedded resource above." } },
+          ],
+        }),
+    },
+    {
+      name: "test_prompt_with_image",
+      description: "A prompt with an image (prompts-get-with-image)",
+      arguments: [],
+      capability: READ,
+      handler: staticPrompt([
+        { role: "user", content: { type: "image", data: IMAGE_PNG, mimeType: "image/png" } },
+        { role: "user", content: { type: "text", text: "Please analyze the image above." } },
+      ]),
+    },
+    {
+      name: "test_input_required_result_prompt",
+      description: "MRTR on a non-tool request (input-required-result-non-tool-request)",
+      arguments: [],
+      capability: READ,
+      handler: (_args, ctx) => {
+        const answer = accepted(ctx, "user_context");
+        if (answer !== undefined) return Promise.resolve({ messages: [{ role: "user", content: { type: "text", text: `Use this context: ${typeof answer["context"] === "string" ? answer["context"] : "none"}` } }] });
+        return Promise.resolve({ resultType: "input_required" as const, inputRequests: { user_context: elicit("What context should the prompt use?", "context") } });
+      },
+    },
+  ];
+}
+
 function portFrom(): number {
   const raw = process.argv[2] ?? process.env["CONFORMANCE_PORT"] ?? "3999";
   const port = Number(raw);
@@ -299,7 +403,7 @@ function portFrom(): number {
 async function main(): Promise<void> {
   const pool = new ValidationPool({ workers: DEFAULT_LIMITS.validationWorkers, timeoutMs: DEFAULT_LIMITS.validationTimeoutMs });
   // The conformance tools through the pin gate, approved in memory for the fixture server.
-  const registry = pinForTest(conformanceTools(), pool.compile, DEFAULT_LIMITS);
+  const registry = pinForTest(conformanceTools(), pool.compile, DEFAULT_LIMITS, true, {}, { resources: conformanceResources(), resourceTemplates: conformanceTemplates(), prompts: conformancePrompts() });
   const t = await startTransport({
     registry,
     serverInfo: { name: "@clearseal/core", version: "0.0.0" },

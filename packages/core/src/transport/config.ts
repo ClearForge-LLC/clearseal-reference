@@ -38,6 +38,8 @@ export interface Limits {
   verifierTimeoutMs: number;
   /** Node's per-request receive deadline (headers and body), replacing its 300 s default. Default 30 s. */
   requestTimeoutMs: number;
+  /** One prompts/get argument value, in UTF-8 bytes (CSR-WO-2009 §1.8). Default 4,096. Over → -32602. */
+  maxPromptArgumentBytes: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
@@ -53,6 +55,7 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   validationWorkers: 2,
   verifierTimeoutMs: 5_000,
   requestTimeoutMs: 30_000,
+  maxPromptArgumentBytes: 4_096,
 });
 
 export interface TransportConfig {
@@ -78,6 +81,12 @@ export interface TransportConfig {
   /** Caching hints (CA-1): server/discover and tools/list. */
   discoverTtlMs: number;
   toolsListTtlMs: number;
+  /** Caching hints on resources/list, resources/templates/list and prompts/list (CSR-WO-2009 §1.6), and
+   *  on resources/read, which the caching page also lists (CA-1). */
+  resourcesListTtlMs: number;
+  resourceTemplatesListTtlMs: number;
+  promptsListTtlMs: number;
+  resourcesReadTtlMs: number;
   limits: Limits;
 }
 
@@ -92,6 +101,10 @@ export const DEFAULT_CONFIG: Readonly<TransportConfig> = Object.freeze({
   instructions: "A ClearSeal reference node. Tools are pinned before they are listed.",
   discoverTtlMs: 60_000,
   toolsListTtlMs: 60_000,
+  resourcesListTtlMs: 60_000,
+  resourceTemplatesListTtlMs: 60_000,
+  promptsListTtlMs: 60_000,
+  resourcesReadTtlMs: 60_000,
   limits: DEFAULT_LIMITS,
 });
 
@@ -113,7 +126,7 @@ export function resolveConfig(partial: Partial<Omit<TransportConfig, "limits">> 
     if (!Number.isSafeInteger(v) || v <= 0) throw new ConfigError(`${name} must be a positive integer`);
   };
   for (const [name, v] of Object.entries(config.limits)) positive(`limits.${name}`, v as number);
-  for (const name of ["discoverTtlMs", "toolsListTtlMs"] as const) {
+  for (const name of ["discoverTtlMs", "toolsListTtlMs", "resourcesListTtlMs", "resourceTemplatesListTtlMs", "promptsListTtlMs", "resourcesReadTtlMs"] as const) {
     if (!Number.isSafeInteger(config[name]) || config[name] < 0) throw new ConfigError(`${name} must be an integer >= 0`);
   }
   if (!config.endpointPath.startsWith("/") || config.endpointPath.includes("?")) throw new ConfigError("endpointPath must be an absolute path");

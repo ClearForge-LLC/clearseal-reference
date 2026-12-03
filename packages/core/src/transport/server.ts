@@ -292,7 +292,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
     audit("tripwire-read-burst", { principal, count, windowS: windowSeconds });
   });
   const { pinning } = registry;
-  for (const r of pinning.refused) audit("pin-refused", { tool: r.name, reason: r.reason, ...(r.rule === undefined ? {} : { rule: r.rule }) });
+  for (const r of pinning.refused) audit("pin-refused", { tool: r.name, ...(r.kind === undefined ? {} : { kind: r.kind }), reason: r.reason, ...(r.rule === undefined ? {} : { rule: r.rule }) });
   if (pinning.refused.length > 0) {
     if (pinning.strict) {
       await options.validationPool?.close();
@@ -516,7 +516,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
         // The tripwire (TW-1, TW-6): counted synchronously, and nothing it does, its audit write
         // included, can refuse, delay or alter the call.
         toolNamed: (tool) => {
-          if (!readOnly.has(tool)) return;
+          if (tool !== undefined && !readOnly.has(tool)) return;
           try {
             if (tripwire.observe(principal.id)) {
               if (!full.trip) {

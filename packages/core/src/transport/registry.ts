@@ -14,6 +14,8 @@ import { walkSchema } from "./schema-walk.ts";
 import type { SchemaFailure } from "./schema.ts";
 import type { Principal } from "./verifier.ts";
 import type { Cage, Reach } from "../containment/cage.ts";
+import type { PromptArgument } from "../pinning/manifest.ts";
+import type { ParsedTemplate } from "./primitives.ts";
 
 export type ContentBlock = Record<string, unknown> & { type: string };
 
@@ -98,12 +100,54 @@ export interface PinningStatus {
   isRefused(name: string): boolean;
 }
 
+/** A registered resource: what resources/list serves, its handler, and its per-read cage. */
+export interface RegisteredResource {
+  readonly definition: Readonly<{ uri: string; name: string; description: string; mimeType: string }>;
+  readonly handler: ResourceHandler;
+  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+}
+
+/** One template variable's checks, compiled when the node is built (transport/RULES.md TR-6). */
+export interface VariableCheck {
+  readonly maxLength: number;
+  /** The pinned pattern, anchored whole-value, compiled by the core's validator (its ReDoS guard). */
+  readonly validate: (value: unknown) => ValidationVerdict | Promise<ValidationVerdict>;
+}
+
+/** A registered resource template: what resources/templates/list serves, its parsed level-1 form,
+ *  its variables' checks, its handler and its per-read cage. */
+export interface RegisteredTemplate {
+  readonly definition: Readonly<{ uriTemplate: string; name: string; description: string; mimeType: string }>;
+  readonly parsed: ParsedTemplate;
+  readonly variables: Readonly<Record<string, VariableCheck>>;
+  readonly handler: ResourceHandler;
+  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+}
+
+/** A registered prompt: what prompts/list serves (its arguments in canonical order), its handler and
+ *  its per-get cage. */
+export interface RegisteredPrompt {
+  readonly definition: Readonly<{ name: string; description: string; arguments: readonly Readonly<PromptArgument>[] }>;
+  readonly handler: PromptHandler;
+  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+}
+
+/** The resources, resource templates and prompts a node serves, each list in manifest order (by URI
+ *  or name), all read_only (CSR-WO-2009). */
+export interface Primitives {
+  readonly resources: readonly RegisteredResource[];
+  readonly templates: readonly RegisteredTemplate[];
+  readonly prompts: readonly RegisteredPrompt[];
+}
+
 export interface ToolRegistry {
   /** The tools currently available, in a deterministic order (TL-3). */
   list(): readonly RegisteredTool[];
   get(name: string): RegisteredTool | undefined;
   /** Present on a pinned registry. */
   readonly pinning?: PinningStatus;
+  /** Present on a pinned registry: the admitted resources, resource templates and prompts. */
+  readonly primitives?: Primitives;
 }
 
 /** Compiles a 2020-12 schema into a validator. Must never fetch or read anything. */
