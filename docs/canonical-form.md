@@ -1,4 +1,18 @@
-# The canonical form, version 1
+# The canonical form, version 2
+
+**Version 2, 2026-12-03** (`CSR-WO-2009`, the gate's ruling of that day, architecture §10). One
+manifest now pins tools, resources, resource templates and prompts. **`canonical_form_version: 2`.**
+- **Added:** A11 (the resource), A12 (the resource template) and A13 (the prompt). Each is built by
+  A6's generating rule and uses A1–A5, A7 and A8 unchanged.
+- **Changed:** A9's manifest hash object gains three arrays, and A10 makes this version 2 and refuses
+  version 1.
+- **Unchanged:** every rule for a tool. Every tool vector keeps its bytes and its `tool_hash`, and a
+  test compares each one with the frozen version-1 file. Only the manifest-level vectors move,
+  because the version is inside the manifest hash (A10-2).
+- The version-1 vectors stay frozen in `packages/core/test/vectors/canonical-v1.json` as that
+  baseline. Version 2's are in `packages/core/test/vectors/canonical-v2.json`.
+
+The history of version 1 follows.
 
 **Status: ratified 2026-09-26** (`CSR-WO-1000` stage A). The gate adopted both argued deviations
 (D-1: every top-level field present; D-2: the version inside the manifest hash) and the
@@ -32,7 +46,7 @@ of fatigue. The fleet paid for that once already: two shipped canonicalizers dis
 trailing U+00A0 (M5, `architecture.md` §2.2).
 
 So every decision an implementer must make is a numbered rule here. Each rule has a reason and at
-least one vector. The same vectors are data in `packages/core/test/vectors/canonical-v1.json`.
+least one vector. The same vectors are data in `packages/core/test/vectors/canonical-v2.json`.
 
 ## How to read the vectors
 
@@ -60,7 +74,11 @@ least one vector. The same vectors are data in `packages/core/test/vectors/canon
 5. The resulting object is serialized (A1, A2, A3).
 6. It is hashed (A9).
 
-**A manifest** is hashed from its tools' names and hashes, with the version inside (A9, A10).
+**A resource, a resource template and a prompt** are hashed in the same order, from their own
+field sets (A11, A12, A13).
+
+**A manifest** is hashed from each entry's identity and hash, in four arrays, with the version
+inside (A9, A10).
 
 The rules are numbered as the work order numbers the decisions, not in pipeline order.
 
@@ -389,6 +407,9 @@ Result: **refused**.
 **Rule.** A tool name is accepted only when the whole string matches
 `[a-z0-9][a-z0-9._-]{0,63}`, and it is refused otherwise, never rewritten.
 
+**Version 2:** the `name` of a resource, a resource template and a prompt (A11–A13) follows this
+rule too, for the same reason.
+
 **Reason.** A name restricted to lower-case ASCII has one spelling, so no normalization question
 can arise. Refusing, rather than lower-casing, keeps the name the author wrote and the name the
 manifest pins the same string.
@@ -684,6 +705,10 @@ different schemas equal.
 **Other set-valued fields.** The prior also names "allowed hosts". That is not one of the ten
 pinned fields today. A future set-valued field is added to this rule by name, with a version bump.
 
+**Version 2** adds one: a prompt's `arguments` (A13), a set of objects keyed by `name`. It is sorted
+by `name` as above, and a repeated `name` is refused rather than deduplicated, since two objects of
+one name may differ.
+
 | ID | Input | Canonical bytes (hex) | SHA-256 | Note |
 |---|---|---|---|---|
 | A7-1 | `["b", "a", "b", "B"]` | `5b2242222c2261222c2262225d` | `756ec021cad39e23f770a62070784c36f95d72f3a6a73be7e37f6ea44e7b058f` | Deduplicated, sorted by UTF-16 code units, case preserved. |
@@ -756,12 +781,24 @@ Result: **refused**.
 
 **Rule.**
 - **`tool_hash`** is the SHA-256 of the A1 bytes of the canonical ten-field object.
+- **`resource_hash`, `template_hash` and `prompt_hash`** are the SHA-256 of the A1 bytes of the
+  canonical resource (A11), resource template (A12) and prompt (A13) objects.
 - **`manifest_hash`** is the SHA-256 of the A1 bytes of the object
-  `{"canonical_form_version": 1, "tools": [...]}`. `tools` holds one `{"name", "tool_hash"}` object
-  per tool, sorted by `name` in UTF-16 code units.
-- Both digests are written as lower-case hex, and `tool_hash` sits inside the manifest object as
-  that 64-character string.
-- Two tools with one name are refused.
+  `{"canonical_form_version": 2, "tools": [...], "resources": [...], "resource_templates": [...],
+  "prompts": [...]}`:
+  - `tools` holds one `{"name", "tool_hash"}` object per tool, sorted by `name`;
+  - `resources` holds one `{"uri", "resource_hash"}` object per resource, sorted by `uri`;
+  - `resource_templates` holds one `{"name", "template_hash"}` object per template, sorted by `name`;
+  - `prompts` holds one `{"name", "prompt_hash"}` object per prompt, sorted by `name`;
+  - every sort is by UTF-16 code units.
+- **All four arrays are always present** (A8). A kind with no entries is `[]`, never omitted. The
+  hash input of a manifest is likewise the version and all four arrays of definitions; an absent
+  array is refused.
+- Every digest is written as lower-case hex, and sits inside the manifest object as that
+  64-character string.
+- **Identities are unique within each array:** two tools with one name, two resources with one
+  `uri`, two templates with one name, or two prompts with one name are refused. Across arrays they
+  are independent: a prompt may share a tool's name.
 
 **Reason.**
 - **Names beside hashes.** The manifest hash binds each name to its hash, so a manifest that swaps
@@ -769,11 +806,16 @@ Result: **refused**.
   node's form) would not notice the swap.
 - **Sorting** removes declaration order, which carries no meaning.
 - **Duplicate names** would make the pin ambiguous.
+- **A resource's identity is its `uri`,** because a read is matched by URI, never by name. A
+  template's and a prompt's identity is the `name` they are requested and logged by.
+- **Four arrays, never omitted:** "absent" and "empty" must not be two spellings of one manifest
+  (A8's reason, at the manifest level).
 - **The version member** was ratified as D-2 (A10).
 
-**Reading the manifest vector.** The manifest vector's canonical bytes contain the tool hashes as
+**Reading the manifest vectors.** A manifest vector's canonical bytes contain the entry hashes as
 64-character strings. In A9-2, the `tool_hash` of `echo` is A6-1's SHA-256 and that of
-`note.append` is A9-1's.
+`note.append` is A9-1's. In A9-4, the resource, template and prompt hashes are those of A11-1,
+A12-1 and A13-1.
 
 
 **A9-1** (tool). The second tool; sha256 is its tool_hash.
@@ -972,11 +1014,17 @@ Result: **refused**.
 ## A10 — Versioning
 
 **Rule.**
-- This specification is `canonical_form_version: 1`.
+- This specification is `canonical_form_version: 2`.
 - The manifest records the version inside the object its hash covers (A9).
-- An implementation refuses a manifest whose version it does not implement.
+- An implementation refuses a manifest whose version it does not implement. Version 1 is refused
+  (A10-1): its manifest pins only tools, so it cannot say whether a resource, template or prompt is
+  approved.
 - Any change to a rule, to the hashed field set, or to a vector's expected result makes a new
   version.
+
+**What version 2 changed.** It added three hashed field sets (A11–A13) and three manifest arrays
+(A9). No rule for a tool changed, so every `tool_hash` is the same under both versions, byte for
+byte. Every `manifest_hash` changed, because the version and the new arrays are inside it.
 
 **Reason.**
 - **A version changes the gate's decision.** A canonical form that changes silently re-hashes
@@ -987,7 +1035,9 @@ Result: **refused**.
   the hash, so the version is inside `manifest_hash` (A10-2) rather than beside it. Ratified as
   D-2.
 - **Old versions.** An implementation may implement more than one version; this one implements
-  exactly version 1 (A10-1).
+  exactly version 2 (A10-1). An operator moves a version-1 manifest forward by regenerating it from
+  the current definitions (`npm run pin -- approve`); nothing converts one in place, because the
+  approval is the operator's.
 
 
 **A10-1** (manifest). A version this implementation does not implement is refused.
@@ -1073,6 +1123,131 @@ Canonical bytes (133 bytes):
 ```
 
 SHA-256: `8aae96f12c5851c178d5a809b33d807e3990b72aa33b69639bfee97db588614a`
+
+## A11 — The resource
+
+**Rule.** `resource_hash` covers exactly these eleven fields:
+- `uri`
+- `name`
+- `description`
+- `mime_type`
+- the seven capability-tag fields of A6: `capability_class`, `untrusted_input_facing`, `scope`,
+  `privacy_sensitive`, `recoverability_basis`, `elevated`, `containment_domain`.
+
+Every field is present, and a field outside the eleven is refused (A6, A8).
+
+| Field | Type in the canonical object | Rule |
+|---|---|---|
+| `uri` | string | this rule (*The URI*) |
+| `name` | string | A5 |
+| `description` | string, normalized | A3, A4 |
+| `mime_type` | string | this rule (*The media type*) |
+| the seven tag fields | as in A6 | A5–A8, exactly as for a tool |
+
+**The URI.** The whole string must match `[a-z][a-z0-9+.-]{0,31}:[!-z|~]{1,2048}`:
+- a lower-case scheme of at most 32 characters and a colon;
+- then 1 to 2,048 printable ASCII characters (U+0021 to U+007E), except `{` and `}`.
+
+It is refused otherwise, never rewritten. It is the resource's identity, and a read matches it as
+an exact string. So it has one spelling, and no space, control character or non-ASCII character
+can make two URIs that look alike. It may not contain `{` or `}`, because a URI with a
+variable in it is a template (A12), not a resource.
+
+**The media type.** The whole string must match
+`[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}`: a lower-case type and subtype,
+with no parameters. Media types compare case-insensitively, so lower case alone gives each one a
+single spelling, as A5 does for names. A resource always declares its type: it is served on every
+content the read returns.
+
+**Reason.** A6's generating rule. Each of these is a field the node serves or decides on:
+- the URI is what a read matches;
+- the name, description and media type are what `resources/list` serves and what a read's content
+  carries;
+- the tag is what the node decides on, exactly as for a tool.
+
+Nothing is served that is not hashed. A resource has no `title`, `annotations`, `icons` or `size`,
+as a tool has no `title`.
+
+## A12 — The resource template
+
+**Rule.** `template_hash` covers exactly these twelve fields:
+- `uri_template`
+- `name`
+- `description`
+- `mime_type`
+- `variables`
+- the seven capability-tag fields of A6.
+
+Every field is present, and a field outside the twelve is refused (A6, A8).
+
+| Field | Type in the canonical object | Rule |
+|---|---|---|
+| `uri_template` | string | this rule (*The template string*) |
+| `name` | string | A5 |
+| `description` | string, normalized | A3, A4 |
+| `mime_type` | string | A11 (*The media type*) |
+| `variables` | object | this rule (*The variables*) |
+| the seven tag fields | as in A6 | A5–A8, exactly as for a tool |
+
+**The template string.** The whole string must match `[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}`: A11's
+URI rule, with `{` and `}` allowed. The canonical form checks only these characters. Which
+expressions a template may hold (RFC 6570 level 1 only), and whether its variables match
+`variables`, are checked when the node is built (`pinning/RULES.md`), as A6 leaves a tool's
+semantics to the capability module.
+
+**The variables.** `variables` is an object. Each member is one template variable:
+- its name matches the whole of `[A-Za-z0-9_]{1,64}`;
+- its value is an object with exactly two members:
+  - `pattern`: a string of 1 to 512 characters (A3);
+  - `max_length`: an integer from 1 to 2,048. A number is its value (A2), so `9` and `9.0` are the
+    same integer and serialize as `9`; a boolean is not a number.
+
+A member outside the two, a missing member, a `max_length` that is not an integer in range (a
+boolean, a fraction, `0`), or a variable name outside the pattern is refused. The object is
+serialized by A1 like any other, so its members are in A1's order whatever order they were given in.
+An empty object is accepted by the canonical form (a template with no variables is refused when the
+node is built).
+
+**Reason.** A6's generating rule. A template variable is the one argument that comes out of a URI,
+and each extracted value is checked against its `pattern` and `max_length` before any handler
+sees it. A pattern or bound that is not hashed could be widened with zero pin drift. The variable
+names are restricted to RFC 6570's unencoded variable characters, without its `.` and
+percent-encoding, so that one name has one spelling.
+
+## A13 — The prompt
+
+**Rule.** `prompt_hash` covers exactly these ten fields:
+- `name`
+- `description`
+- `arguments`
+- the seven capability-tag fields of A6.
+
+Every field is present, and a field outside the ten is refused (A6, A8).
+
+| Field | Type in the canonical object | Rule |
+|---|---|---|
+| `name` | string | A5 |
+| `description` | string, normalized | A3, A4 |
+| `arguments` | array of objects, a set | this rule (*The arguments*) |
+| the seven tag fields | as in A6 | A5–A8, exactly as for a tool |
+
+**The arguments.** `arguments` is an array. Each element is an object with exactly three members:
+- `name`: a string matching the whole of `[A-Za-z0-9_]{1,64}`;
+- `description`: a string (A3; not normalized, since A4 applies to the top-level description only);
+- `required`: `true` or `false` (A6: no truthiness coercion).
+
+A member outside the three, a missing member, or a value of another type is refused.
+
+**A set, by name.** `arguments` is set-valued, so A7 applies:
+- the canonical array holds the elements sorted by `name` in UTF-16 code units;
+- the order given carries no meaning.
+
+Two elements with one `name` are refused, not merged. Two arguments of one name could differ in
+`description` or `required`, and keeping either one silently would pin something the author did
+not see. A prompt with no arguments has `[]`, never `null` (A8).
+
+**Reason.** A6's generating rule. The arguments are what `prompts/list` serves and what
+`prompts/get` checks: an undeclared key is refused, and a missing `required` one is refused.
 
 ---
 
