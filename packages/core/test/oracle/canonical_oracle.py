@@ -1,8 +1,8 @@
-"""The canonical form, version 1: an independent implementation in a second language.
+"""The canonical form, version 2: an independent implementation in a second language.
 
-Written from docs/canonical-form.md (ratified 2026-09-26), rule by rule, and never translated
+Written from docs/canonical-form.md (version 2, 2026-12-03), rule by rule, and never translated
 from the TypeScript canonicalizer. It is the oracle: generate.py uses it to write
-packages/core/test/vectors/canonical-v1.json, and the TypeScript is checked against that file
+packages/core/test/vectors/canonical-v2.json, and the TypeScript is checked against that file
 and against this module (by subprocess, in the property tests). It never works the other way
 round. The standard library only; Python 3.8 or later.
 
@@ -21,7 +21,7 @@ import re
 import sys
 from decimal import Decimal
 
-CANONICAL_FORM_VERSION = 1
+CANONICAL_FORM_VERSION = 2
 MAX_MAGNITUDE = 2**53 - 1
 # A1: an input nested deeper than 512 objects and arrays, counted together, is refused, whether it
 # arrives as text or as a value. Serialization recurses a few frames per level, so the
@@ -35,6 +35,21 @@ PINNED_FIELDS = (
 )
 CAPABILITY_CLASSES = ("read_only", "owned_state", "state_change", "arbitrary_exec")
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+TAG_FIELDS = (
+    "capability_class", "untrusted_input_facing", "scope", "privacy_sensitive",
+    "recoverability_basis", "elevated", "containment_domain",
+)
+RESOURCE_FIELDS = ("uri", "name", "description", "mime_type") + TAG_FIELDS
+TEMPLATE_FIELDS = ("uri_template", "name", "description", "mime_type", "variables") + TAG_FIELDS
+PROMPT_FIELDS = ("name", "description", "arguments") + TAG_FIELDS
+# A11: the URI is a lower-case scheme, a colon, then 1 to 2048 printable ASCII characters except { and }.
+RESOURCE_URI = re.compile(r"[a-z][a-z0-9+.-]{0,31}:[!-z|~]{1,2048}")
+# A12: the template string is the same with { and } allowed.
+URI_TEMPLATE = re.compile(r"[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}")
+# A11: a lower-case type and subtype, no parameters.
+MEDIA_TYPE = re.compile(r"[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}")
+# A12 variable names and A13 argument names.
+IDENTIFIER = re.compile(r"[A-Za-z0-9_]{1,64}")
 
 
 class Refused(Exception):
@@ -229,6 +244,17 @@ def canonical_tool_object(t):
         raise Refused("A6", "description must be a string")
     if not isinstance(t["input_schema"], dict):
         raise Refused("A6", "input_schema must be an object")
+    check_tag_types(t)
+    return {
+        "name": check_name(t["name"]),
+        "description": normalize_description(t["description"]),
+        "input_schema": t["input_schema"],
+        **canonical_tag(t),
+    }
+
+
+# A5, A6: the types of the tag fields that are not booleans or the set.
+def check_tag_types(t):
     if t["capability_class"] not in CAPABILITY_CLASSES or not isinstance(t["capability_class"], str):
         raise Refused("A5", "capability_class outside the four rungs")
     if not isinstance(t["scope"], str):
@@ -236,17 +262,122 @@ def canonical_tool_object(t):
     basis = t["recoverability_basis"]
     if basis is not None and not isinstance(basis, str):
         raise Refused("A6", "recoverability_basis must be a string or null")
+
+
+# A6, A7: the seven capability-tag fields, as a tool, a resource, a template and a prompt carry them.
+def canonical_tag(t):
     return {
-        "name": check_name(t["name"]),
-        "description": normalize_description(t["description"]),
-        "input_schema": t["input_schema"],
         "capability_class": t["capability_class"],
         "untrusted_input_facing": _boolean(t, "untrusted_input_facing"),
         "scope": t["scope"],
         "privacy_sensitive": _boolean(t, "privacy_sensitive"),
-        "recoverability_basis": basis,
+        "recoverability_basis": t["recoverability_basis"],
         "elevated": _boolean(t, "elevated"),
         "containment_domain": canonical_set(t["containment_domain"]),
+    }
+
+
+# A6, A8: exactly these fields, all present.
+def check_field_set(t, fields, rule, what):
+    if not isinstance(t, dict):
+        raise Refused(rule, what + " must be an object")
+    for field in fields:
+        if field not in t:
+            raise Refused("A8", "the field " + field + " is missing")
+    for field in t:
+        if field not in fields:
+            raise Refused("A6", "the field " + field + " is not one of the " + what + "'s")
+
+
+def _whole(pattern, value, rule, what):
+    if not isinstance(value, str):
+        raise Refused(rule, what + " must be a string")
+    check_string(value)
+    if pattern.fullmatch(value) is None:
+        raise Refused(rule, what + " outside its pattern")
+    return value
+
+
+def _check_description_and_tag(t):
+    if not isinstance(t["description"], str):
+        raise Refused("A6", "description must be a string")
+    check_tag_types(t)
+
+
+# A11
+def canonical_resource_object(r):
+    check_field_set(r, RESOURCE_FIELDS, "A11", "resource")
+    _check_description_and_tag(r)
+    return {
+        "uri": _whole(RESOURCE_URI, r["uri"], "A11", "uri"),
+        "name": check_name(r["name"]),
+        "description": normalize_description(r["description"]),
+        "mime_type": _whole(MEDIA_TYPE, r["mime_type"], "A11", "mime_type"),
+        **canonical_tag(r),
+    }
+
+
+# A12
+def canonical_template_object(t):
+    check_field_set(t, TEMPLATE_FIELDS, "A12", "resource template")
+    _check_description_and_tag(t)
+    variables = t["variables"]
+    if not isinstance(variables, dict):
+        raise Refused("A12", "variables must be an object")
+    out = {}
+    for name, spec in variables.items():
+        _whole(IDENTIFIER, name, "A12", "a variable name")
+        if not isinstance(spec, dict) or set(spec) != {"pattern", "max_length"}:
+            raise Refused("A12", "a variable is an object with exactly pattern and max_length")
+        pattern, max_length = spec["pattern"], spec["max_length"]
+        if not isinstance(pattern, str):
+            raise Refused("A12", "pattern must be a string")
+        check_string(pattern)
+        if not 1 <= len(pattern) <= 512:
+            raise Refused("A12", "pattern must be 1 to 512 characters")
+        if isinstance(max_length, bool) or not isinstance(max_length, (int, float)):
+            raise Refused("A12", "max_length must be a number")
+        if isinstance(max_length, float) and not (math.isfinite(max_length) and max_length == int(max_length)):
+            raise Refused("A12", "max_length must be an integer")
+        if not 1 <= max_length <= 2048:
+            raise Refused("A12", "max_length must be 1 to 2048")
+        out[name] = {"pattern": pattern, "max_length": int(max_length)}
+    return {
+        "uri_template": _whole(URI_TEMPLATE, t["uri_template"], "A12", "uri_template"),
+        "name": check_name(t["name"]),
+        "description": normalize_description(t["description"]),
+        "mime_type": _whole(MEDIA_TYPE, t["mime_type"], "A12", "mime_type"),
+        "variables": out,
+        **canonical_tag(t),
+    }
+
+
+# A13: arguments are a set by name; a duplicate name is refused, not merged.
+def canonical_prompt_object(p):
+    check_field_set(p, PROMPT_FIELDS, "A13", "prompt")
+    _check_description_and_tag(p)
+    arguments = p["arguments"]
+    if not isinstance(arguments, list):
+        raise Refused("A13", "arguments must be an array")
+    out = []
+    for a in arguments:
+        if not isinstance(a, dict) or set(a) != {"name", "description", "required"}:
+            raise Refused("A13", "an argument is an object with exactly name, description and required")
+        if not isinstance(a["description"], str):
+            raise Refused("A13", "an argument's description must be a string")
+        check_string(a["description"])
+        if not isinstance(a["required"], bool):
+            raise Refused("A13", "required must be true or false")
+        out.append({"name": _whole(IDENTIFIER, a["name"], "A13", "an argument name"), "description": a["description"], "required": a["required"]})
+    out.sort(key=lambda a: _utf16_key(a["name"]))
+    for a, b in zip(out, out[1:]):
+        if a["name"] == b["name"]:
+            raise Refused("A13", "two arguments with one name")
+    return {
+        "name": check_name(p["name"]),
+        "description": normalize_description(p["description"]),
+        "arguments": out,
+        **canonical_tag(p),
     }
 
 
@@ -258,23 +389,41 @@ def tool_hash(t):
     return sha256(canonical_bytes(canonical_tool_object(t)))
 
 
-# A9, A10: {canonical_form_version, tools: [{name, tool_hash}] sorted by name}.
+# A9: one array of definitions becomes entries {identity, hash} sorted by identity in UTF-16 code
+# units; a duplicate identity is refused.
+def _entries(m, key, canonical, identity, hash_name):
+    if key not in m:
+        raise Refused("A8", "the array " + key + " is missing")
+    items = m[key]
+    if not isinstance(items, list):
+        raise Refused("A9", key + " must be an array")
+    entries = []
+    for item in items:
+        obj = canonical(item)
+        entries.append({identity: obj[identity], hash_name: sha256(canonical_bytes(obj))})
+    entries.sort(key=lambda e: _utf16_key(e[identity]))
+    for a, b in zip(entries, entries[1:]):
+        if a[identity] == b[identity]:
+            raise Refused("A9", "two entries of " + key + " with one " + identity)
+    return entries
+
+
+# A9, A10: {canonical_form_version, tools, resources, resource_templates, prompts}.
 def canonical_manifest_bytes(m):
     version = m.get("canonical_form_version") if isinstance(m, dict) else None
     if isinstance(version, bool) or not isinstance(version, (int, float)) or version != CANONICAL_FORM_VERSION:
         raise Refused("A10", "a canonical_form_version this implementation does not implement")
-    tools = m.get("tools")
-    if not isinstance(tools, list):
-        raise Refused("A9", "tools must be an array")
-    entries = []
-    for t in tools:
-        obj = canonical_tool_object(t)
-        entries.append({"name": obj["name"], "tool_hash": sha256(canonical_bytes(obj))})
-    entries.sort(key=lambda e: _utf16_key(e["name"]))
-    for a, b in zip(entries, entries[1:]):
-        if a["name"] == b["name"]:
-            raise Refused("A9", "two tools with one name")
-    return canonical_bytes({"canonical_form_version": CANONICAL_FORM_VERSION, "tools": entries})
+    members = ("canonical_form_version", "tools", "resources", "resource_templates", "prompts")
+    for key in m:
+        if key not in members:
+            raise Refused("A9", "the manifest has a member " + key + " outside the five")
+    return canonical_bytes({
+        "canonical_form_version": CANONICAL_FORM_VERSION,
+        "tools": _entries(m, "tools", canonical_tool_object, "name", "tool_hash"),
+        "resources": _entries(m, "resources", canonical_resource_object, "uri", "resource_hash"),
+        "resource_templates": _entries(m, "resource_templates", canonical_template_object, "name", "template_hash"),
+        "prompts": _entries(m, "prompts", canonical_prompt_object, "name", "prompt_hash"),
+    })
 
 
 SPECIAL = {"NaN": float("nan"), "Infinity": float("inf"), "-Infinity": float("-inf")}
@@ -298,6 +447,12 @@ def evaluate(request):
         return canonical_bytes(canonical_set(value))
     if kind == "tool":
         return canonical_bytes(canonical_tool_object(value))
+    if kind == "resource":
+        return canonical_bytes(canonical_resource_object(value))
+    if kind == "resource_template":
+        return canonical_bytes(canonical_template_object(value))
+    if kind == "prompt":
+        return canonical_bytes(canonical_prompt_object(value))
     if kind == "manifest":
         return canonical_manifest_bytes(value)
     raise ValueError("unknown kind " + kind)
