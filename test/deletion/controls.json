@@ -8283,6 +8283,81 @@
       "mustFail": [
         "audit: one row per handler run, naming the method and the pinned identity, and no row carries an argument or variable value (the -2002 canary)"
       ]
+    },
+    {
+      "id": "template-uri-length-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F1, TR-3: a URI longer than a template's pinned bounds allow is never matched against it, so no URI is scanned past what could pass (the stub matches every URI)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-uri-length-bound.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a URI longer than any template could accept is refused without being scanned, and a span over its own bound without being decoded (adversarial F1)"
+      ]
+    },
+    {
+      "id": "template-span-length-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F1, TR-6: a span longer than its variable's longest escaped spelling is refused before it is decoded (the stub decodes it)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-span-length-bound.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a URI longer than any template could accept is refused without being scanned, and a span over its own bound without being decoded (adversarial F1)"
+      ]
+    },
+    {
+      "id": "template-pattern-whole",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F2, TR-6: a pinned pattern must compile on its own, so an unbalanced ) cannot close the anchoring group and escape it (the stub compiles only the anchored form)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/template-pattern-whole.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a pattern whose ) would close the anchoring group early (adversarial F2): test://a/{x} refuses the node, naming the template"
+      ]
+    },
+    {
+      "id": "handler-args-no-prototype",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F7: a handler's variables or arguments object has no prototype, so an absent name is never an inherited function (the stub keeps Object.prototype)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/handler-args-no-prototype.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a variable or a prompt argument named __proto__ is an ordinary name: pinned, checked and passed as an own member (the oracle's finding)"
+      ]
+    },
+    {
+      "id": "resource-blob-base64",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F8, RS-13: a resource blob that is not canonical base64 is never sent (the stub passes any string)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/resource-blob-base64.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a blob that is not canonical base64 is never sent (RS-13): the read is a 500, as any malformed content is"
+      ]
     }
   ]
 }

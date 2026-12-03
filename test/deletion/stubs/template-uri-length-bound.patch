@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -314,7 +314,7 @@
+     // A URI longer than a template could ever accept is never scanned against it (adversarial pass F1):
+     // matching and decoding cost at most what the pinned bounds allow.
+     const shaped = p.templates.flatMap((t) => {
+-      const raw = uri.length > t.maxUriLength ? undefined : matchShape(t.parsed, uri);
++      const raw = matchShape(t.parsed, uri);
+       return raw === undefined ? [] : [{ t, raw }];
+     });
+     const only = shaped[0];

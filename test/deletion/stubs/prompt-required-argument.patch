@@ -1,8 +1,8 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -158,7 +158,6 @@
+@@ -166,7 +166,6 @@
    }
-   const args: Record<string, string> = Object.fromEntries(entries);
+   const args = handlerArgs(entries);
    for (const a of declared) {
 -    if (a.required && !Object.hasOwn(args, a.name)) return { ok: false, why: `the required argument ${a.name} is missing` };
    }

@@ -1,10 +1,10 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -354,7 +354,6 @@
+@@ -359,7 +359,6 @@
        if (err instanceof ValidationTimeout) ctx.audit("validation-timeout", { template: t.definition.name, limitMs: ctx.limits.validationTimeoutMs });
        throw refused(name, err instanceof ValidationTimeout ? "pattern-timeout" : "pattern-error");
      }
 -    if (verdict !== true) throw refused(name, "pattern");
      values.push([name, value]);
    }
-   // Own members by Object.fromEntries: a variable named `__proto__` is passed as a member.
+   // Own members and no prototype: a variable named `__proto__` is a member, and nothing is inherited.

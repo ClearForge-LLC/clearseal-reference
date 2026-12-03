@@ -8,4 +8,4 @@
 +  return pattern;
  }
  
- /** A value's length in characters: code points, as A3 counts them, not UTF-16 code units. */
+ /** The longest escaped spelling of one code point: four UTF-8 bytes, each %XX (TR-3, TR-6). */

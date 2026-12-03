@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -347,7 +347,6 @@
+     if (check === undefined) throw refused(name, "undeclared");
+     const span = raw[k] ?? "";
+     // No span longer than its longest possible spelling is decoded.
+-    if (span.length > check.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT) throw refused(name, "max-length");
+     const value = decodeValue(span);
+     if (value === undefined) throw refused(name, "encoding");
+     if (fixedRefusal(value) !== undefined) throw refused(name, "fixed-refusal");

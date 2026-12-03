@@ -525,3 +525,8 @@ primitive-capabilities-declared
 mcp-name-resources-prompts
 tripwire-counts-primitives
 template-read-uri-digested
+template-uri-length-bound
+template-span-length-bound
+template-pattern-whole
+handler-args-no-prototype
+resource-blob-base64

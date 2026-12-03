@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -144,7 +144,7 @@
+ /** The arguments object a handler receives: own members only, and no prototype, so a handler that
+  *  reads an absent optional name (`args.constructor`, `args.toString`) gets undefined, never an
+  *  inherited function (adversarial pass F7). */
+-export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.setPrototypeOf(Object.fromEntries(entries), null) as Record<string, string>;
++export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.fromEntries(entries) as Record<string, string>;
+ 
+ /** A value's length in characters: code points, as A3 counts them, not UTF-16 code units. */
+ export const characters = (value: string): number => [...value].length;

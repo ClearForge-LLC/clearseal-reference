@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -323,7 +323,7 @@
+@@ -325,7 +325,7 @@
      variables = await checkVariables(t, raw, ctx);
      mimeType = t.definition.mimeType;
      // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).

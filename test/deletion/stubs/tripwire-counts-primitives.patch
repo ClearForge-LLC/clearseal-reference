@@ -6,9 +6,9 @@
    if (resource !== undefined) {
 -    ctx.toolNamed(undefined);
      mimeType = resource.definition.mimeType;
-     variables = {};
+     variables = handlerArgs([]);
      target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
-@@ -319,7 +318,6 @@
+@@ -321,7 +320,6 @@
      if (shaped.length > 1) ctx.audit("template-ambiguous", { templates: shaped.length });
      if (only === undefined || shaped.length > 1) throw resourceNotFound();
      const { t, raw } = only;
@@ -16,7 +16,7 @@
      variables = await checkVariables(t, raw, ctx);
      mimeType = t.definition.mimeType;
      // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).
-@@ -369,7 +367,6 @@
+@@ -374,7 +372,6 @@
    const prompt = ctx.registry.primitives?.prompts.find((x) => x.definition.name === name);
    // An unknown name is not echoed.
    if (prompt === undefined) throw new Refusal(400, INVALID_PARAMS, "Unknown prompt");

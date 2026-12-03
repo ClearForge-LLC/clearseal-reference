@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -151,7 +151,6 @@
+@@ -159,7 +159,6 @@
    // Collected, then built by Object.fromEntries: an argument named `__proto__` is a member, not a prototype.
    const entries: [string, string][] = [];
    for (const [key, value] of Object.entries(given)) {

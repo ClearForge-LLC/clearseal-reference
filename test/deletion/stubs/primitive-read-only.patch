@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/registry.ts
 +++ b/packages/core/src/pinning/registry.ts
-@@ -207,7 +207,6 @@
+@@ -208,7 +208,6 @@
   *  approval do not apply to them, so nothing that would need either may be registered. Its domain is
   *  parsed as a tool's, and the capability obligations are the tools' own. */
  function readOnlyCage(kind: string, entry: string, tag: Readonly<CapabilityTag>, approvalBackend: ApprovalBackend, cageFor: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void) => Cage): (onRefused?: (reach: Reach) => void) => Cage {

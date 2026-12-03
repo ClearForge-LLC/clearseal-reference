@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -539,7 +539,6 @@
+@@ -547,7 +547,6 @@
      outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
      return result;
    } finally {
