@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -191,7 +191,7 @@
+@@ -199,7 +199,7 @@
    #admitKind<D>(group: Group<D>, refused: PinRefusal[]): void {
      const kind = group.kind.array === "tools" ? {} : { kind: group.kind.noun };
      const entries = this.#entries.get(group.kind.array) ?? new Map<string, string>();

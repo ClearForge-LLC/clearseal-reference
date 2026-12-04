@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/manifest.ts
 +++ b/packages/core/src/pinning/manifest.ts
-@@ -240,10 +240,7 @@
+@@ -248,10 +248,7 @@
    const known = new Set(["manifest_version", "canonical_form_version", "generated_at", "tools", "resources", "resource_templates", "prompts", "manifest_hash", "build"]);
    const unknown = Object.keys(record).filter((k) => !known.has(k));
    if (unknown.length > 0) throw new ManifestError(`unknown top-level field(s): ${unknown.join(", ")}`);

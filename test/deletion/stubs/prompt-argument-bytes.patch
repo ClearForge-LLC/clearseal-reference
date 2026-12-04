@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -181,7 +181,6 @@
+@@ -219,7 +219,6 @@
    for (const [key, value] of Object.entries(given)) {
      if (!names.has(key)) return { ok: false, why: "an argument the prompt does not declare" };
      if (typeof value !== "string") return { ok: false, why: `the argument ${key} must be a string` };

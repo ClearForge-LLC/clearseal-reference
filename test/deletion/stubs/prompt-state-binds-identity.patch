@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -382,7 +382,7 @@
+@@ -383,7 +383,7 @@
    ctx.toolNamed(undefined);
    const checked = checkPromptArguments(params["arguments"], prompt.definition.arguments, ctx.limits.maxPromptArgumentBytes);
    if (!checked.ok) throw new Refusal(400, INVALID_PARAMS, `Invalid arguments for prompt ${prompt.definition.name}: ${checked.why}`);

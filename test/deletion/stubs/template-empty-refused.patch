@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -138,7 +138,6 @@
+  *  contains a character that is not a dot, and no concatenation of values and literal dots, through any
+  *  separator, can form a dot segment (RESOURCES.md TR-5). */
+ export function fixedRefusal(value: string): FixedRefusal | undefined {
+-  if (value === "") return { check: "empty", reason: "an empty value: beside literal dots, empty values compose a dot segment" };
+   if (value.includes("/")) return fixed("a path separator (/)");
+   if (value.includes("\\")) return fixed("a path separator (\\)");
+   if (value === "." || value.includes("..")) return fixed("a dot segment");

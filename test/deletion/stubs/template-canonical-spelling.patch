@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -113,7 +113,7 @@
+@@ -116,7 +116,7 @@
    } catch {
      return undefined;
    }

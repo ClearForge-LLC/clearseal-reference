@@ -16,7 +16,7 @@
      variables = await checkVariables(t, raw, ctx);
      mimeType = t.definition.mimeType;
      // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).
-@@ -379,7 +377,6 @@
+@@ -380,7 +378,6 @@
    const prompt = ctx.registry.primitives?.prompts.find((x) => x.definition.name === name);
    // An unknown name is not echoed.
    if (prompt === undefined) throw new Refusal(400, INVALID_PARAMS, "Unknown prompt");

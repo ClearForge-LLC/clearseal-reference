@@ -540,3 +540,8 @@ audit-method-templates-list
 admit-identity-from-snapshot
 template-skeleton-unique
 audit-variable-name-kind
+template-empty-refused
+responses-walked-lazily
+template-literal-dot-segment
+admit-refusal-name-once
+admit-input-tag-first

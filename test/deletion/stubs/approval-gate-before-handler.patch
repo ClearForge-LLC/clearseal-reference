@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -534,7 +534,7 @@
+@@ -539,7 +539,7 @@
    // exact call, redeemed once (approval/RULES.md APR-1…APR-3). Anything else answers here. It is the last
    // step before the handler, so a refusal of the call's own form (its request state, its input
    // responses) comes first and never spends a grant (review L3).

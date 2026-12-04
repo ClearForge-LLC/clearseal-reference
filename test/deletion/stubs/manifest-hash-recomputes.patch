@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/manifest.ts
 +++ b/packages/core/src/pinning/manifest.ts
-@@ -254,7 +254,6 @@
+@@ -262,7 +262,6 @@
        if (order > 0) throw new ManifestError(`${kind.array} are not sorted by ${kind.identity} in UTF-16 code units (A9)`);
      }
    }

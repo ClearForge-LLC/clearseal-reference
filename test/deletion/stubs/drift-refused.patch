@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -220,7 +220,6 @@
+@@ -232,7 +232,6 @@
        }
        const pinned = entries.get(name);
        if (pinned === undefined) refused.push({ name, ...kind, reason: "unpinned" });

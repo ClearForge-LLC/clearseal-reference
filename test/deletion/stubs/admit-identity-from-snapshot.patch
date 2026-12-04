@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -191,37 +191,32 @@
+@@ -199,41 +199,32 @@
    #admitKind<D>(group: Group<D>, refused: PinRefusal[]): void {
      const kind = group.kind.array === "tools" ? {} : { kind: group.kind.noun };
      const entries = this.#entries.get(group.kind.array) ?? new Map<string, string>();
@@ -9,12 +9,16 @@
 -    // definition a second time, so a getter cannot hash as one identity and count as another. Only a
 -    // definition the canonical form refuses is named by its own identity, read once, for the refusal.
 -    const read = group.definitions.map((d) => {
+-      let input: Record<string, unknown> | undefined;
 -      try {
--        const snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(group.input(d)))) as Record<string, unknown>);
+-        input = group.input(d);
+-        const snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(input))) as Record<string, unknown>);
 -        return { d, name: snapshot[group.kind.identity] as string, snapshot, hash: objectHash(snapshot) };
 -      } catch (err) {
 -        if (!(err instanceof CanonicalRefusal)) throw err;
--        return { d, name: String(group.identity(d)), rule: err.rule };
+-        // N4: the one read of the identity, the input's own when it was built (its tag and variables are
+-        // read first, so a refusal there leaves the identity unread), cut for the log.
+-        return { d, name: refusalName(input === undefined ? group.identity(d) : input[group.kind.identity]), rule: err.rule };
 -      }
 -    });
      const counts = new Map<string, number>();

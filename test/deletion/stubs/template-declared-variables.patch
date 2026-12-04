@@ -1,8 +1,8 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -54,7 +54,6 @@
-   literals.push(literal);
-   if (names.length === 0) throw new TemplateError("a template with no variable is a resource, not a template");
+@@ -57,7 +57,6 @@
+   // URI is refused before matching (hasDotSegment).
+   if (hasDotSegment(literals.join("x"))) throw new TemplateError("a literal holds a . or .. path segment, so no URI could ever reach the template");
    const want = [...declared].sort();
 -  if (JSON.stringify([...names].sort()) !== JSON.stringify(want)) throw new TemplateError("the template's variables are not exactly the pinned variables");
    return Object.freeze({ literals: Object.freeze(literals), names: Object.freeze(names) });

@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/manifest.ts
 +++ b/packages/core/src/pinning/manifest.ts
-@@ -237,13 +237,10 @@
+@@ -245,13 +245,10 @@
    }
    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ManifestError("the manifest is not an object");
    const record = value as Record<string, unknown>;

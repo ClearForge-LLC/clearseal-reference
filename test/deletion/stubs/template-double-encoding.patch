@@ -1,10 +1,10 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -127,7 +127,6 @@
-   if (value.includes("/")) return "a path separator (/)";
-   if (value.includes("\\")) return "a path separator (\\)";
-   if (value === "." || value.includes("..")) return "a dot segment";
--  if (value.includes("%")) return "a percent sign: an encoding inside the value (a double encoding)";
-   if (CONTROL.test(value)) return "NUL, a control, format or line-separator character";
+@@ -142,7 +142,6 @@
+   if (value.includes("/")) return fixed("a path separator (/)");
+   if (value.includes("\\")) return fixed("a path separator (\\)");
+   if (value === "." || value.includes("..")) return fixed("a dot segment");
+-  if (value.includes("%")) return fixed("a percent sign: an encoding inside the value (a double encoding)");
+   if (CONTROL.test(value)) return fixed("NUL, a control, format or line-separator character");
    return undefined;
  }

@@ -220,5 +220,13 @@ void describe("CSR-WO-2009 fix round 3: N4", () => {
     assert.equal(reads, 1, "the identity is read once");
     assert.equal([...r.name].length, 256 + "…(truncated)".length);
     assert.ok(r.name.startsWith("bad-xxx") && r.name.endsWith("…(truncated)"));
+    // And when the input is built but the canonical form then refuses it (a name outside A5), the refusal
+    // reuses the input's own read of the identity.
+    let reads2 = 0;
+    const badName = { ...base };
+    Object.defineProperty(badName, "name", { enumerable: true, get: () => ((reads2 += 1), "Not A5 Name") });
+    const r2 = PinGate.load(serializeManifest(buildManifest({ tools: definitions }))).admit({ tools: [...definitions, badName] }).refused.find((x) => x.reason === "invalid");
+    assert.equal(r2?.name, "Not A5 Name");
+    assert.equal(reads2, 1, "the input's read names the refusal; the identity is not read again");
   });
 });

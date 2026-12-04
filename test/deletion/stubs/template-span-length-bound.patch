@@ -7,4 +7,4 @@
 -    if (span.length > check.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT) throw refused(name, "max-length");
      const value = decodeValue(span);
      if (value === undefined) throw refused(name, "encoding");
-     if (fixedRefusal(value) !== undefined) throw refused(name, "fixed-refusal");
+     const listed = fixedRefusal(value);

@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -219,8 +219,7 @@
+@@ -231,8 +231,7 @@
          continue;
        }
        const pinned = entries.get(name);

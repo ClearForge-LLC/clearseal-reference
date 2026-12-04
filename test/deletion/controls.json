@@ -8509,6 +8509,83 @@
       "mustFail": [
         "R5 and R8: the store writes resources/templates/list as a method, and a variable name that starts with an underscore as a variable name, bare"
       ]
+    },
+    {
+      "id": "template-empty-refused",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 3, R2-prime: the empty value is on the fixed refusal list, so no concatenation of values and literal dots forms a dot segment (the stub deletes the entry)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-empty-refused.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R2-prime: an empty value is refused by the fixed list, so empty variables cannot compose a double dot through any separator, a query or a fragment",
+        "a value over its pinned max_length, or off its pinned pattern, is refused before the handler"
+      ]
+    },
+    {
+      "id": "responses-walked-lazily",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 3, N1, N2: a request's input responses are walked lazily and once, on a primitive's first refused reach, never for tools/call (the stub walks them as the request is read)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/responses-walked-lazily.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "N1, N2: input responses are scanned lazily and once, on a primitive's first refused reach, and never for tools/call"
+      ]
+    },
+    {
+      "id": "template-literal-dot-segment",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 3, N3: a template whose literals hold a . or .. path segment refuses the node at build (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-literal-dot-segment.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a literal holding a . path segment, which no URI could reach (N3): test://a/./{x} refuses the node, naming the template",
+        "a literal holding a .. path segment, which no URI could reach (N3): test://a/{x}/../b refuses the node, naming the template"
+      ]
+    },
+    {
+      "id": "admit-refusal-name-once",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-2009 fix round 3, N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters (the stub reads the identity again)",
+      "touches": [
+        "packages/core/src/pinning/gate.ts"
+      ],
+      "stub": "stubs/admit-refusal-name-once.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters with a marker"
+      ]
+    },
+    {
+      "id": "admit-input-tag-first",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-2009 fix round 3, N4: a definition's input reads its tag before its identity, so a refusal there leaves the identity for the gate's one read (the stub reads the name first)",
+      "touches": [
+        "packages/core/src/pinning/manifest.ts"
+      ],
+      "stub": "stubs/admit-input-tag-first.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters with a marker"
+      ]
     }
   ]
 }
