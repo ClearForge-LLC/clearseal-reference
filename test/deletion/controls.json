@@ -8358,6 +8358,51 @@
       "mustFail": [
         "a blob that is not canonical base64 is never sent (RS-13): the read is a 500, as any malformed content is"
       ]
+    },
+    {
+      "id": "template-sink-digested",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 1, A4 (the owner's ruling of 2026-12-04): a containment-refused row on a template read carries sinkDigest, sinkLength and the variable names, never the sink (the stub gives the template read today's row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-sink-digested.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a template read: the row holds sinkDigest, sinkLength and the variables in the sink by name, and no part of the value"
+      ]
+    },
+    {
+      "id": "prompt-sink-digested",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 1, A4 (the owner's ruling of 2026-12-04): a containment-refused row on a prompt get carries sinkDigest, sinkLength and the argument names, never the sink (the stub gives the prompt get today's row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/prompt-sink-digested.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a prompt get: the row holds sinkDigest, sinkLength and the arguments in the sink by name (an empty value skipped), and no part of a value"
+      ]
+    },
+    {
+      "id": "audit-primitive-events",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 1: the audit store's event table lists every -2009 row, so none is written as unlisted (the stub drops resource-read from the table)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-primitive-events.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "in the audit store, every primitive row keeps its own event and writes its identities, digests and length bare; no value reaches the store"
+      ]
     }
   ]
 }

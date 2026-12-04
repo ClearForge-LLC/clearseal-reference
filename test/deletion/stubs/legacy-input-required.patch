@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -699,8 +699,6 @@
+@@ -717,8 +717,6 @@
        // available on this revision. It goes back at 200, as every legacy-era JSON-RPC error for
        // a request does (statusForEra); the refusal's own 400 is its status on the modern mapping
        // (SPEC-MAP LG-8).

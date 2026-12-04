@@ -530,3 +530,6 @@ template-span-length-bound
 template-pattern-whole
 handler-args-no-prototype
 resource-blob-base64
+template-sink-digested
+prompt-sink-digested
+audit-primitive-events

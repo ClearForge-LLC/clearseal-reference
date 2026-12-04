@@ -6,6 +6,6 @@
    if (!checked.ok) throw new Refusal(400, INVALID_PARAMS, `Invalid arguments for prompt ${prompt.definition.name}: ${checked.why}`);
 -  const binding = { principal: ctx.principal.id, method: "prompts/get", tool: prompt.definition.name, args: argumentsDigest(checked.args) };
 +  const binding = { principal: ctx.principal.id, method: "prompts/get", tool: "", args: argumentsDigest(checked.args) };
-   const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
+   const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, values: checked.args, complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
    return runCall(era, binding, target, checked.args, params, caps, ctx);
  }

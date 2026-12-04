@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -325,7 +325,7 @@
+     variables = await checkVariables(t, raw, ctx);
+     mimeType = t.definition.mimeType;
+     // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).
+-    target = { subject: { method: "resources/read", template: t.definition.name, uri: ctx.digestArgs(uri) }, row: "resource-read", handler: t.handler as Target["handler"], newCage: t.newCage, values: variables, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
++    target = { subject: { method: "resources/read", template: t.definition.name, uri: ctx.digestArgs(uri) }, row: "resource-read", handler: t.handler as Target["handler"], newCage: t.newCage, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+   }
+   // The request state binds the exact URI read, so one issued for a resource never opens for a template
+   // read or another URI, and the variables by digest.
