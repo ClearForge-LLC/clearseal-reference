@@ -1,0 +1,11 @@
+--- a/packages/core/src/audit/policy.ts
++++ b/packages/core/src/audit/policy.ts
+@@ -76,7 +76,7 @@
+ const ERROR_NAMES: ReadonlySet<string> = new Set(["unhandled", "unknown", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "AbortError", "TimeoutError", "Refusal"]);
+ 
+ /** The MCP methods the transport knows: a method name written bare is one of these. */
+-const METHODS: ReadonlySet<string> = new Set(["initialize", "notifications/initialized", "ping", "tools/list", "tools/call", "server/discover", "resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get", "completion/complete", "logging/setLevel"]);
++const METHODS: ReadonlySet<string> = new Set(["initialize", "notifications/initialized", "ping", "tools/list", "tools/call", "server/discover", "resources/list", "resources/read", "prompts/list", "prompts/get", "completion/complete", "logging/setLevel"]);
+ 
+ const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+ const TOOL = /^[a-z0-9][a-z0-9._-]{0,63}$/;

@@ -1,0 +1,58 @@
+--- a/packages/core/src/pinning/gate.ts
++++ b/packages/core/src/pinning/gate.ts
+@@ -199,41 +199,32 @@
+   #admitKind<D>(group: Group<D>, refused: PinRefusal[]): void {
+     const kind = group.kind.array === "tools" ? {} : { kind: group.kind.noun };
+     const entries = this.#entries.get(group.kind.array) ?? new Map<string, string>();
+-    // One read of each definition, into its canonical object; a deep-frozen copy of that object is
+-    // both what is hashed and what is served, and the identity is read from it (R6): never from the
+-    // definition a second time, so a getter cannot hash as one identity and count as another. Only a
+-    // definition the canonical form refuses is named by its own identity, read once, for the refusal.
+-    const read = group.definitions.map((d) => {
+-      let input: Record<string, unknown> | undefined;
+-      try {
+-        input = group.input(d);
+-        const snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(input))) as Record<string, unknown>);
+-        return { d, name: snapshot[group.kind.identity] as string, snapshot, hash: objectHash(snapshot) };
+-      } catch (err) {
+-        if (!(err instanceof CanonicalRefusal)) throw err;
+-        // N4: the one read of the identity, the input's own when it was built (its tag and variables are
+-        // read first, so a refusal there leaves the identity unread), cut for the log.
+-        return { d, name: refusalName(input === undefined ? group.identity(d) : input[group.kind.identity]), rule: err.rule };
+-      }
+-    });
+     const counts = new Map<string, number>();
+-    for (const r of read) counts.set(r.name, (counts.get(r.name) ?? 0) + 1);
++    for (const d of group.definitions) counts.set(group.identity(d), (counts.get(group.identity(d)) ?? 0) + 1);
+     const seen = new Set<string>();
+-    for (const r of read) {
+-      const { name, snapshot, hash } = r;
++    for (const d of group.definitions) {
++      const name = group.identity(d);
+       seen.add(name);
+       if ((counts.get(name) ?? 0) > 1) {
+         refused.push({ name, ...kind, reason: "duplicate" });
+         continue;
+       }
+-      if (snapshot === undefined || hash === undefined) {
+-        refused.push({ name, ...kind, reason: "invalid", ...(r.rule === undefined ? {} : { rule: r.rule }) });
++      // One read of the definition, into its canonical object; a deep-frozen copy of that object is
++      // both what is hashed and what is served.
++      let snapshot: Record<string, unknown>;
++      let hash: string;
++      try {
++        snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(group.input(d)))) as Record<string, unknown>);
++        hash = objectHash(snapshot);
++      } catch (err) {
++        if (!(err instanceof CanonicalRefusal)) throw err;
++        refused.push({ name, ...kind, reason: "invalid", rule: err.rule });
+         continue;
+       }
+       const pinned = entries.get(name);
+       if (pinned === undefined) refused.push({ name, ...kind, reason: "unpinned" });
+       else if (!sameHash(hash, pinned)) refused.push({ name, ...kind, reason: "drifted" });
+-      else group.admit(snapshot, hash, r.d);
++      else group.admit(snapshot, hash, d);
+     }
+     for (const name of entries.keys()) {
+       if (!seen.has(name)) refused.push({ name, ...kind, reason: "removed" });

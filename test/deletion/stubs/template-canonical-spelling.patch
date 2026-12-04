@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -116,7 +116,7 @@
+   } catch {
+     return undefined;
+   }
+-  return expandValue(value) === raw ? value : undefined;
++  return value;
+ }
+ 
+ /** Format, control, and line and paragraph separator characters: NUL and every other C0 and C1

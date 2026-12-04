@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -150,7 +150,7 @@
+ /** The pattern a variable is checked against: the pinned one, anchored whole-value. The group keeps an
+  *  alternation inside the anchors (`a|b` becomes `^(?:a|b)$`, never `^a|b$`). */
+ export function anchoredPattern(pattern: string): string {
+-  return `^(?:${pattern})$`;
++  return pattern;
+ }
+ 
+ /** The longest escaped spelling of one code point: four UTF-8 bytes, each %XX (TR-3, TR-6). */

@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -529,6 +529,7 @@
+       if (!isPlainObject(inputResponses) || !Object.values(inputResponses).every(isPlainObject)) throw new Refusal(400, INVALID_PARAMS, "inputResponses must be an object of objects");
+       callCtx.inputResponses = inputResponses;
+       inputResponsesGiven = inputResponses;
++      inResponses = responseMatcher(inputResponses);
+     }
+     if (params["requestState"] !== undefined) {
+       callCtx.state = openState(ctx.requestStateKey, params["requestState"], binding, ctx.now());

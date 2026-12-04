@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -398,7 +398,7 @@
+   const out = contents.map((c: unknown) => {
+     if (isPlainObject(c) && typeof c["text"] === "string" && c["blob"] === undefined) return { uri, mimeType, text: c["text"] };
+     // RS-13: binary data must be properly encoded, so a blob is canonical base64 or it is not sent.
+-    if (isPlainObject(c) && typeof c["blob"] === "string" && c["text"] === undefined && BASE64.test(c["blob"]) && c["blob"].length % 4 === 0) return { uri, mimeType, blob: c["blob"] };
++    if (isPlainObject(c) && typeof c["blob"] === "string" && c["text"] === undefined) return { uri, mimeType, blob: c["blob"] };
+     throw new Refusal(500, INTERNAL_ERROR, "The resource returned a content that is neither text nor blob");
+   });
+   return era === MODERN_VERSION ? { resultType: "complete", contents: out, ttlMs: ctx.config.resourcesReadTtlMs, cacheScope: "private", _meta: serverMeta(ctx) } : { contents: out };

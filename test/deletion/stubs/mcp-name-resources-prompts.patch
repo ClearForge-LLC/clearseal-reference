@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -39,7 +39,7 @@
+ const CAPS = "io.modelcontextprotocol/clientCapabilities";
+ const SERVER_INFO = "io.modelcontextprotocol/serverInfo";
+ /** Methods whose name is mirrored into Mcp-Name, and the params field it comes from (SH-24). */
+-const NAMED: Readonly<Record<string, "name" | "uri">> = { "tools/call": "name", "resources/read": "uri", "prompts/get": "name" };
++const NAMED: Readonly<Record<string, "name" | "uri">> = { "tools/call": "name" };
+ /** MRTR input request methods and the client capability each needs (MR-2, MR-8). */
+ const INPUT_CAPABILITY: Readonly<Record<string, string>> = { "elicitation/create": "elicitation", "sampling/createMessage": "sampling", "roots/list": "roots" };
+ 

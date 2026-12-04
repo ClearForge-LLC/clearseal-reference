@@ -1,0 +1,12 @@
+--- a/packages/core/src/pinning/manifest.ts
++++ b/packages/core/src/pinning/manifest.ts
+@@ -119,8 +119,7 @@
+ 
+ /** The ten-field canonical input of a pinnable tool (A6). */
+ export function canonicalInput(tool: PinnableTool): Record<string, unknown> {
+-  const tag = tagInput(tool.capability);
+-  return { name: tool.name, description: tool.description, input_schema: tool.inputSchema, ...tag };
++  return { name: tool.name, description: tool.description, input_schema: tool.inputSchema, ...tagInput(tool.capability) };
+ }
+ 
+ /** The eleven-field canonical input of a pinnable resource (A11). */

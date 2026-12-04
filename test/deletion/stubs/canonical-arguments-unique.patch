@@ -1,0 +1,12 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -377,9 +377,6 @@
+     return { name: matched(a["name"], VARIABLE_NAME, "A13", "an argument name"), description, required: a["required"] };
+   });
+   args.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+-  for (let i = 1; i < args.length; i++) {
+-    if (args[i]?.name === args[i - 1]?.name) refuse("A13", "two arguments with one name");
+-  }
+   return args;
+ }
+ 

@@ -54,7 +54,7 @@ export interface TransportOptions {
    *  message ports keep a process alive despite unref() (CSR-WO-1005a, from -0101's finding). */
   validationPool?: { close(): Promise<void> };
   /** The audit seam: the node's audit store behind it (CSR-WO-2002), or a stderr line by default. */
-  audit?: (event: string, fields: Record<string, string | number>) => void;
+  audit?: (event: string, fields: Record<string, string | number | readonly string[]>) => void;
   /** The keyed digest of a call's arguments for the tool-call row: the audit store's digester
    *  (CSR-WO-2002 §1.2). Default: a key made for this process and never stored. */
   argumentDigest?: (args: unknown) => string;
@@ -133,7 +133,7 @@ const UNSAFE_IN_LOG = /[\u007f-\u009f\u2028\u2029\p{Cf}]/gu;
 /** The default audit sink's line (CSR-WO-1003a §1.4): JSON, with the characters above also escaped
  *  as \uXXXX, so a principal or sink cannot split the line or disguise what it says. A custom sink
  *  receives the fields unchanged; this is rendering, not a change to the values. */
-export function renderAuditLine(event: string, fields: Record<string, string | number>): string {
+export function renderAuditLine(event: string, fields: Record<string, string | number | readonly string[]>): string {
   // Each UTF-16 unit of a match, so an astral format character is escaped as its surrogate pair.
   const escape = (text: string): string => text.replace(UNSAFE_IN_LOG, (c) => c.split("").map((u) => `\\u${u.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
   return `[audit-seam] ${escape(JSON.stringify(event).slice(1, -1))} ${escape(JSON.stringify(fields))}`;
@@ -292,7 +292,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
     audit("tripwire-read-burst", { principal, count, windowS: windowSeconds });
   });
   const { pinning } = registry;
-  for (const r of pinning.refused) audit("pin-refused", { tool: r.name, reason: r.reason, ...(r.rule === undefined ? {} : { rule: r.rule }) });
+  // A tool's row is unchanged. A resource, template or prompt is named by a kind token and its pinned
+  // identity in `entry`, a config-kind field, so the store names it bare (R4).
+  for (const r of pinning.refused) audit("pin-refused", { ...(r.kind === undefined ? { tool: r.name } : { kind: r.kind.replace(/ /g, "-"), entry: r.name }), reason: r.reason, ...(r.rule === undefined ? {} : { rule: r.rule }) });
   if (pinning.refused.length > 0) {
     if (pinning.strict) {
       await options.validationPool?.close();
@@ -516,7 +518,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
         // The tripwire (TW-1, TW-6): counted synchronously, and nothing it does, its audit write
         // included, can refuse, delay or alter the call.
         toolNamed: (tool) => {
-          if (!readOnly.has(tool)) return;
+          if (tool !== undefined && !readOnly.has(tool)) return;
           try {
             if (tripwire.observe(principal.id)) {
               if (!full.trip) {

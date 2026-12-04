@@ -1,77 +1,455 @@
-# FEEDBACK: CSR-WO-2012a (the deletion runner's pipe test: an intermittent failure, its cause and fix)
+# FEEDBACK: CSR-WO-2009 (resources, resource templates and prompts: pinned, validated and caged like tools)
 
-Branch `wo/CSR-WO-2012a`, cut from `main` at `dad91ac`. Asked by the architect after the test failed once
-on docs PR #108 (0 bytes arrived, in 41 ms) and passed on `main` and on the re-run. Built on Node v24.21.0
-on the build host, 2026-12-01. Every commit's author and committer is the project bot's noreply address.
-One pull request, left unmerged.
+Branch `wo/CSR-WO-2009`, cut from `main` at `0000844` (the WO's docs merge). Built on Node v24.21.0 on the
+build host, 2026-12-03. Every commit's author and committer is the project bot's noreply address. One pull
+request, **parked for the external red team and the gate's ruling**; not merged.
 
-## The cause: the test, not the runner
+**Promote-or-needs-none on `-2012a`'s FEEDBACK: needs none.** Its cause, its fix and its correction to
+`-2012`'s flush evidence are recorded in §10 and the roadmap by docs PR #110 (`39498f1`).
 
-The test at `scripts/control-deletion.test.mjs` paused the runner's stdout, waited for the child's `exit`,
-and only then attached its `data` listener. When a child process exits, Node resumes every stdio stream of
-it that has no `readable` listener (`flushStdio`, scheduled on the next tick after `exit`, so before the
-test's awaiting code runs). With no `data` listener yet, everything the reader's stream had already
-buffered was emitted to no one. Only what was still in the kernel pipe arrived: 0 bytes when the stream
-had taken all of it, as on CI.
+## 1. Conformance, before and after
 
-How it was found:
-- **Capture.** The test now carries the child's exit and stderr into every assertion message. A first
-  local failure (1 in 30) read `25368 bytes arrived; exit {"code":0,"signal":null}, stderr: ""`. So the
-  runner was not crashing.
-- **Instrumentation.** A scratch copy of the runner reported its queued stdout just before it exits, over
-  120 runs 8 at a time. Every short read had the last row and lost the head. The runner had exited cleanly
-  in about 30 ms with nothing queued: it had written all 117 KB.
-- **The runner was never held.** The reader's stream buffer plus the pipe hold about 128 KB, more than the
-  real 117 KB list. So the old test could not tell a runner that waits for its output from one that does
-  not.
+`@modelcontextprotocol/conformance` 0.2.0-alpha.12, `--requirements 2026-07-28`, against
+`packages/core/test/conformance/fixture-server.ts` on loopback, through `spikes/2010-interop/conformance.ts`
+(the spike's committed summary file is left as `-2010` recorded it).
 
-Both of the architect's guesses were in it: the listeners came after the exit, and the "slow" reader was
-not slow.
+| | Suite total | Required (scored) | Unscored |
+|---|---|---|---|
+| **Before** (`0000844`), runs 1–3, identical | 140 passed, 45 failed | SUCCESS 96, FAILURE 15, SKIPPED 6, WARNING 2, INFO 1 | SUCCESS 44, FAILURE 30, SKIPPED 1 |
+| **After** (`42cf5bd`, the code head; also `3cd6ac6` before the §5 fixes), runs 1–3 at each, identical | 156 passed, 32 failed | SUCCESS 112, FAILURE 2, WARNING 1, SKIPPED 5, INFO 1 | SUCCESS 44, FAILURE 30, SKIPPED 1 (unchanged: the Tasks extension, D9) |
 
-**A correction to `-2012`'s FEEDBACK.** Its before-and-after for the runner's flush ("before the fix 26,533
-bytes arrived") came from this same test, so that "before" figure was this race, not proof that the runner
-lost output. The runner's flush is now proven directly; see below.
+**Scored non-passing checks, before (15 failures):**
+- D1 (4): `resources-list`, `-read-text`, `-read-binary`, `-templates-read`;
+- D2 (5): `prompts-list` and `prompts-get-*` ×4;
+- D3 (3): the `caching` hints for the three lists;
+- D4 (1): `sep-2322-non-tool-incomplete`;
+- D6: `completion-complete`;
+- D7: `tools-call-with-progress`.
 
-## The fix
+The 2 warnings were `sep-2164-error-code` (-32601, not -32602) and `sep-2164-data-uri`. The 6 skips were
+`sep-2549-resources-read-caching-hints` (nothing listed to read) and `server-stateless` ×5 (D8).
 
-All in the test; the runner is unchanged.
-- **Listener from the start.** A `readable` listener is attached at spawn, so stdout stays paused and Node
-  never resumes it into nothing. The output is read with async iteration after the wait.
-- **A child that is really held.** A synthetic 3,000-row manifest (`--manifest`, copied from the real
-  first row) makes `--list` about 1.4 MB, far beyond the pipe and the stream buffer together. The runner
-  is held by the full pipe until the reader reads.
-- **Assertions:**
-  - the runner is still running after a second unread (held by the pipe);
-  - it exits 0;
-  - the list is over 64 KB, and its last row arrives (both checks kept as they were).
-- **Messages.** Every assertion message carries the child's exit and its stderr, read from the start.
+**After:**
+- **Failures:** only D6 and D7, which `-2010` classed (c).
+- **The one warning:** `sep-2164-data-uri`, as ruled. The resources page shows `data.uri` only in its
+  example error object, and no sentence makes it a MUST or a SHOULD: "If the requested resource does not
+  exist, servers **MUST** return a JSON-RPC error with code `-32602` (Invalid Params)." The suite's
+  "SHOULD" is the suite's.
+- **Skips:** 5. `sep-2549-resources-read-caching-hints` now runs, and passes.
 
-## Proof
+## 2. The vectors that changed
 
-| Run | Result |
+Version 2's vectors are in `canonical-v2.json`, from the oracle. Version 1's file is frozen, and a test
+holds all 65 of its non-manifest vectors to version 2 byte for byte (every `tool_hash`, the four tool
+vectors included). **No tool hash moved.** The committed manifests were regenerated by
+`npm run pin -- approve`, each with identical `tools` arrays:
+
+| Manifest | Tools | `manifest_hash` |
+|---|---|---|
+| `pins/teaching.json` | 1 | moved |
+| `test/fixtures/manifest.json` | 13 | moved |
+| `test/fixtures/containment-manifest.json` | 3 | moved |
+
+| Vector | Version 1 | Version 2 | Why |
+|---|---|---|---|
+| A9-2 | canonical, `e3e7c134…` | canonical, `4310a007…` | The hash object now holds the version 2 and four arrays (empty ones present, A8) |
+| A9-3 | refused | refused | The same duplicate-name refusal, in the four-array input |
+| A10-1 | refused (a version-2 input) | refused (a version-1 input) | The refused version is now 1 |
+| A10-2 | canonical, `8aae96f1…` | canonical, `c164497f…` | The version inside the hash is 2 (A10-2's point) |
+
+Added (34):
+- A9-4 to A9-8: a manifest of every kind; a duplicate URI; an absent array; a duplicate prompt; a member
+  outside the five;
+- A11-1 to A11-10, A12-1 to A12-11, A13-1 to A13-8.
+
+## 3. How §1.11's pipeline is shared
+
+`dispatch.ts` has one function, `runCall`, that runs every handler. `callTool` keeps its own steps up to
+argument validation:
+- lookup;
+- the tripwire;
+- mirrored parameter headers;
+- schema validation.
+
+It then builds a `Target` and calls `runCall`. `readResource` and `getPrompt` do the same after their
+own checks.
+
+A `Target` is:
+- `subject`: the audit fields that name it, pinned identities only;
+- `row`: `tool-call`, `resource-read` or `prompt-get`;
+- `handler` and `newCage`;
+- `approve`: present only for a tool that needs approval;
+- `complete`: how a complete result is shaped for the method.
+
+`runCall` does, once for all four kinds:
+1. the fresh cage and its `containment-refused` rows;
+2. opening the request state against its binding;
+3. the approval gate, when there is one;
+4. `runHandler`: the timeout, the in-flight slot, the containment check and the one audit row;
+5. `shapeResult`: input requests sealed, legacy refusal.
+
+The rate limit was already per request in `server.ts`. The tripwire hook takes `undefined` for a
+primitive, which is `read_only` by construction, so it always counts. No step of `callTool` exists twice.
+
+## 4. The template matcher's grammar, as built
+
+`RESOURCES.md` TR-1 to TR-6 have it with its proofs, and `PORTING.md` has it for a port.
+
+```
+template  = literal *( "{" varname "}" literal )     at least one variable
+varname   = 1*64( ALPHA / DIGIT / "_" )
+literal   = any characters but "{" and "}"; only the first and last may be empty
+```
+
+**At build:**
+- refused: any operator (`+ # . / ; ? &`), modifier (`:n`, `*`), list, unclosed or stray brace, repeated
+  variable, or two adjacent variables;
+- the variables must be exactly the pinned ones.
+
+**On a read:**
+1. The URI is matched against the pinned resources, as an exact string.
+2. Failing that, it is matched against every template by shape. The literals must match exactly; each
+   variable takes the shortest span up to its next literal; the URI must end where the template ends.
+   Exactly one template may match.
+3. Each span is percent-decoded once, as strict UTF-8, and accepted only in its one RFC 6570 expansion.
+4. The fixed list, which no pattern can loosen: `/`, `\`, `.` or `..`, `%`, and C0, C1, format and
+   line-separator characters.
+5. `max_length`, in code points.
+6. The pinned pattern, as `^(?:p)$`, compiled at build by the core's validator.
+
+Every refusal gives the same answer, `-32602` `Resource not found`.
+
+## 5. Decisions made in the build (decision-needed where marked)
+
+1. **A fourth TTL, `resourcesReadTtlMs`: accepted as built (the owner, 2026-12-04).** The WO names three list TTLs. The caching page
+   lists `resources/read` among the results that MUST carry hints ("Servers MUST include caching hints on
+   results with `resultType: "complete"` returned by the following operations: … `resources/read`"), and
+   the suite reads it. Built as a fourth setting with the same default, `cacheScope: "private"` (*Choosing
+   a Cache Scope*). `prompts/get` is not on the list and carries none.
+2. **`elevated: true` is refused for resources, templates and prompts: accepted as built (the owner,
+   2026-12-04).** The WO fixes
+   the class to `read_only`. An elevated `read_only` tool would need approval, and approval does not apply
+   here. Refusing keeps "no ingress weaker than `tools/call`" true, rather than registering something no
+   gate would ask about. Row `primitive-elevated-refused`.
+3. **"`pins regenerate`" is not a command.** The CLI has `diff`, `approve` and `verify`. The version-1
+   refusal names what the operator can run: `npm run pin -- approve --definitions <module> --manifest
+   <file>`. So that the named command works, `diff` and `approve` read a version-1 manifest as pinning
+   nothing and say so; `verify` and the node refuse it.
+4. **The fixed refusal list is wider than §1.9's words: accepted as built (the owner, 2026-12-04);
+   the architect amends §1.9 to match.** §3
+   requires the double-encoded `/` refused, and one decode leaves `%2F`, with no `/` in it. So the list
+   adds:
+   - `%` (any encoding inside a value);
+   - a lone `.` (a dot segment as much as `..`);
+   - Unicode format and line-separator characters, beside the controls.
+
+   A canonical-spelling check (the value must re-expand to its span) also refuses lower-case escapes,
+   escaped unreserved characters and raw reserved characters. Everything added refuses more; nothing
+   accepts more.
+5. **Two templates that both match one URI: refused, never first-wins.** The WO is silent. This is the
+   gate's rule for duplicates applied to matching. It is audited as `template-ambiguous`.
+6. **The new rules in A11–A13 that the WO left to the builder:**
+   - the URI pattern;
+   - the media type (lower-case, no parameters, always present, not nullable);
+   - variable and argument names (`[A-Za-z0-9_]{1,64}`; camelCase allowed, since the suite's argument is
+     `resourceUri`);
+   - A5 applied to every `name`;
+   - `max_length` from 1 to 2,048, and a pattern of 1 to 512 code points.
+7. **A9-8.** The oracle read A9 as refusing any member of the hash input beside the version and the four
+   arrays. Version 1's code ignored extra members. Refusing is the fail-closed reading, so A9's text now
+   says so and both implementations do it.
+8. **The tag field list.** `capability/` diffs to empty, as §2 requires. The seven tag fields are derived
+   in `pinning/canonical.ts` from the capability module's `PINNED_FIELDS`, not restated. A6 says the list
+   is "exported by one module (the capability module)": the source still is, and the derivation lives in
+   pinning.
+9. **The rules file.** Neither `pinning/` nor `transport/` had a `RULES.md`, so the rules are
+   `transport/RESOURCES.md` TR-1 to TR-9, and a port's obligations are `transport/PORTING.md`, as §1.15
+   allows.
+
+## 6. Findings during the build
+
+- **F1, fixed: a variable or argument named `__proto__` (found by the oracle cross-check).**
+  - What: the property tests found TypeScript and Python hashing one template differently. TypeScript
+    assigned variables onto a plain object, and a variable named `__proto__` became the object's
+    prototype, dropping out of the bytes.
+  - Exposure: the node failed closed (its declared variables no longer matched), but the two
+    implementations disagreed, which N3 forbids. The same assignment would have dropped a prompt
+    argument or a decoded variable of that name on the way to its handler.
+  - Fix (`53ee1e3`): every object keyed by a defined or caller name is built by `Object.fromEntries`.
+  - Pinned by: vectors A12-11 and A13-8, and a wire test.
+- **F2, fixed in the tests: five deletion rows did not discriminate at first.**
+  - a strict-start test hung when its refusal was deleted;
+  - an ambiguous-template test was also refused by another check;
+  - a stub broke the build;
+  - two tests failed by `TypeError` rather than assertion.
+
+  Each test or stub was corrected until its row went red by assertion. None was removed.
+
+- **F3, fixed: two existing rows broke, and CI's control-deletion job caught both on the first push**
+  (`487b63a`, shards 1 and 5).
+  - `missing-manifest-refused`: its stub no longer applied once `registry.ts`'s imports changed.
+    Regenerated with the same deletion. An `apply --check` of all 523 stubs now finds no other.
+  - `verify-before-register`: it stayed green. This WO added three arrays to an `Admission`, so the
+    test's forged look-alike, lacking them, crashed with a `TypeError` that the test's
+    `assert.throws(…, TypeError)` accepted: a check passing for the wrong reason. The forgery now has
+    every member, and both refusals are asserted by the constructor's own message. Its row goes red by
+    assertion again.
+
+## 6a. The adversarial pass (§5)
+
+A fresh subagent attacked `487b63a` on loopback only (127.0.0.1), with probes covering all eight of §5's
+items and more. Every finding was checked against the code before it was acted on.
+
+| # | Severity | Finding | New? | Disposition |
+|---|---|---|---|---|
+| A1 | medium | **CPU amplification by a long URI.** On the legacy era `Mcp-Name` is optional, so a ~1 MB URI passes the 16 KB header limit. Matching and decoding cost 150–163 ms of the event loop per request (502 ms against 100 templates sharing a prefix). Under the default rate limit, 20 such reads from one principal held another's `tools/call` at 1,567 ms against 54 | new | **fixed** (`73af011`): each template's `maxUriLength` (its literals plus each `max_length` × 12) bounds what is matched, and a span over its own bound is refused before decoding. Rows `template-uri-length-bound`, `template-span-length-bound` |
+| A2 | medium | **A pinned pattern could escape its anchors.** An unbalanced `)` (`[0-9]+)\|(?:.*`) closed `^(?:p)$` early: `test://esc/abc` reached the handler. The fixed list and `max_length` still applied | new | **fixed**: a pattern must compile on its own in the core's validator, or the node refuses it at build. Row `template-pattern-whole` |
+| A3 | low | The ReDoS guard (safe-regex2) admits exponential patterns of star height 1 (`(a\|a)*b`, `(?:a\|aa)*c`). Each read then holds a pool worker until the validation timeout (2 s) and is refused correctly; 4 concurrent ones delayed another principal by 4 s | guard pre-existing; template variables are a new route to it | **not fixed, recorded.** It needs the operator to pin such a pattern, and the timeout bounds each read. A stricter guard is the validator's (`-1005`), shared with every tool schema: **backlog** |
+| A4 | low | A `containment-refused` row's `sink` carried the path the handler tried, which can hold a caller's template value or prompt argument in the clear (the same row digested the URI) | the cage's row is pre-existing; templates and prompts are a new route | **fixed** in fix round 1 (`4b967a7`), on the owner's ruling of **2026-12-04**: on a template read or a prompt get the row carries `sinkDigest`, `sinkLength` and the names of the values in the sink, never the sink. A static resource read and a tool's row are unchanged. Rows `template-sink-digested`, `prompt-sink-digested`; §10 |
+| A5 | low/info | Timing separates which check refused a template read: the pattern check (in the pool) costs ~100 µs more than the others. Status, body and headers are identical. A gap of +7 to +13 µs between no-match and the encoding or length checks reproduced, inside the IQR | new | **recorded.** Template shapes are public (`resources/templates/list`), so a shape match reveals nothing new; at most the unpublished `max_length` could be searched for |
+| A6 | info | Decoded non-ASCII lookalikes (U+2215, U+FF0F, U+2024, U+FF0E), non-`Cf` invisibles and the empty value pass the fixed list | by design | **recorded.** The list is ASCII, and `PORTING.md` forbids normalizing; the residual risk is a handler that applies NFKC itself |
+| A7 | info | A handler's arguments object inherited `Object.prototype` (`args.constructor` a function when absent) | new | **fixed**: no prototype. Row `handler-args-no-prototype` |
+| A8 | info | A resource `blob` was not checked to be base64; prompt content is passed through, as `toolComplete` passes a tool's | new | **fixed for blobs** (RS-13: "Binary data MUST be properly encoded"), row `resource-blob-base64`; prompt content recorded, as tools |
+| A9 | info | `NAMED[method]` is a plain-object lookup: methods `constructor`, `__proto__` and so on get `-32020`, not `-32601` | pre-existing (`0000844`) | **recorded, not fixed**: outside §1's changes to `transport/`; still a refusal |
+| A10 | info | Odd but harmless: a list over `maxResultBytes` is a permanent 500 (no pagination, fenced); the legacy MRTR refusal says "This tool"; the `pin-refused` row puts a URI under `tool` (with `kind` beside it); `pin-non-strict` counts tools only; `cursor` is ignored on read and get | new / pre-existing | **recorded** |
+| A11 | info | The matcher re-splits a value holding the next literal (`p-q-r` → `p`, `q-r`); a template ending in a variable makes every template sharing its prefix ambiguous, which fails closed | by design (TR-3) | **recorded** |
+
+**What held**, per the subagent, re-checked where cheap:
+- **Item 1:** every pinning and drift case, forged and look-alike admissions, every bad grammar, and every non-`read_only` or elevated tag, for all three kinds.
+- **Item 2:** every separator, dot-segment, control and format smuggling form.
+- **Item 3:** exact match takes precedence over templates, and ambiguity is refused.
+- **Item 4:** prompt arguments stay literal, and the 4,096-byte bound is exact.
+- **Item 5:** every replay of request state is refused.
+- **Item 6:** no caller value appears in an error or row, except A4.
+- **Item 8:** the rate limit gives 429 on each method.
+- **Item 9:** capabilities are declared correctly for a templates-only node and for an empty one.
+
+## 7. Changed tests and stubs
+
+**Changed existing tests**, each for the item that changed its rule:
+- `test/pinning/manifest.test.ts` (§1.2): version 2's arrays, version 1 refused, the version-3 refusal
+  renamed;
+- `test/pinning/gate.test.ts` (§1.2): `manifestHashOf` takes the four arrays;
+- `test/pinning/startup.test.ts` (§1.4): a forged `Admission` takes four arrays;
+- `test/pinning/vectors.test.ts` and `harness.ts` (§1.3): version 2's file, the three new kinds, the frozen
+  version-1 comparison;
+- `test/fixtures/pin.ts` (§1.14): pins primitives too;
+- `test/conformance/fixture-server.ts` (§1.14);
+- `test/pinning/startup.test.ts` again (F3): the forged look-alike `Admission` now has every member, and
+  both refusals are asserted by the constructor's message, not by `TypeError`.
+
+**Regenerated stubs.** Each deletes the same control as before; only the code it applies to changed. The
+`--yes` stub's removed lines are byte-identical to `main`'s.
+
+| Rows | Why the stub moved |
 |---|---|
-| `main`'s test, 50 runs 8 at a time | 4 failures: 0, 17,287, 25,150 and 26,588 bytes arrived |
-| The new test against the runner with its flush removed (a bare `process.exit`) | fails: "the runner was still running after a second unread", the runner having exited 0 |
-| The new test against the runner as it is, 50 runs in a loop | 50 pass, all 18 of the file's tests each time |
-| The same, 50 more runs 8 at a time | 50 pass |
+| `drift-refused`, `unpinned-refused` | the admit loop now serves four kinds |
+| `manifest-schema`, `manifest-generated-at`, `manifest-tools-sorted`, `manifest-hash-recomputes`, `manifest-unknown-field`, `manifest-versions` | `parseManifest` checks four arrays, and version 1 by name |
+| `enumeration-detector` | the tool object is built by the shared helpers |
+| `pin-approve-needs-yes` | context only |
+| `handler-no-this`, `cage-facade`, `discover-versions`, `audit-tool-call-row`, `tripwire-counts-read-only`, `tripwire-counts-refused-calls`, `approval-gate-before-handler`, `approval-gate-last`, `arguments-schema-refused`, `arguments-tool-error-form`, `legacy-input-required` | `callTool`'s tail is now `runCall` |
+| the runner's `noop` and `breaks-the-build` red-proofs | they anchor in `gate.ts` |
 
-The runner's flush, measured on its own on the 1.4 MB list (20 runs each):
-- a bare `process.exit` lost the end of the list 20 times in 20, keeping about 115 KB;
-- the flush as built (an empty write's callback, then exit) lost nothing;
-- `process.exitCode` with no exit also lost nothing.
+**Shared rows that now also name the new methods' tests:**
+- `audit-tool-call-row` (the one audit line);
+- `rate-limit-refuses`;
+- `cage-undeclared-reach`;
+- `canonical-hash` (the property cross-check).
 
-## Gates
+## 8. Gates
 
-- `npm run check` at `611cb65` (the code head; only this file changes after it): green, 21 + 1,175 + 69 +
-  8 + 5 tests, with typecheck, lint and build.
-- Lint and typecheck green. `scripts/control-deletion.test.mjs` passes, run 100 times as above.
-- No deletion row names this file, so no row changes. `control-deletion --self-test` passes.
-- The leak gate passes in all three modes. No deployment identifiers in the diff or the commit messages.
-- **Reduction pass (diff):** +29 net (52 added, 23 removed, one file), all of it the synthetic manifest, the
-  held-runner assertion and the failure messages. 0 duplicates removed, 0 dead paths removed, 0 protected
-  kept, nothing to remove: the old wait and listeners were replaced, not kept beside the new ones.
+- **`npm run check`** at `42cf5bd`: green. 21 + 1,287 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- **The leak gate:** `--self-test` passes; `--tree` is clean (868 files); `--history` is clean (112 commits).
+- **No deployment identifiers** in the diff, FEEDBACK or the PR body. The only scrub hit in commit messages
+  is the required attribution line.
+- **Protected surfaces:** `auth/`, `provenance/`, `approval/`, `ceiling/` and `capability/` diff to empty
+  against `0000844`. `pinning/` and `transport/` change as §1 says.
+- **Control deletion:**
+  - 528 rows, 38 of them new; `--self-test` passes;
+  - every row this WO added or changed went red by assertion locally, the last run 63 of 63 at `42cf5bd`;
+  - CI's sharded job over all rows is the record of the full set;
+  - the coverage detector passes; `rows.lock` is updated.
+- **The vectors:** the oracle regenerates `canonical-v2.json` byte for byte, and CI diffs both files.
+  TypeScript agrees with the oracle on all 103 vectors and on every property-test input (about 4,800 per
+  run, run 8 times).
+- **Conformance:** as in §1.
+- **The five-minute rule:** CI's control-deletion shards were not re-sized. The new rows add about 2.5 s
+  each, spread over 22 shards.
+- **Reduction pass (diff):** +2 net · 2 duplicates removed · 0 dead paths removed · 0 protected kept · 6
+  findings below.
+  - **The removals:** `pinnedHashes` replaces the identity→hash map written out in `gate.ts` and `cli.ts`;
+    `byIdentity` replaces `registry.ts`'s `byKey` and an inline comparator.
+  - **The findings, not acted on:**
+    1. `toolHash` and `canonicalToolBytes` have no `src` caller left; only tests reach them.
+    2. The variable-name pattern is written in `canonical.ts` and twice in `primitives.ts`. The canonical
+       form owns it and the transport re-checks it; unifying it is a layering decision.
+    3. Two comparator copies in `canonical.ts` sit inside the stub context of `canonical-hash` and
+       `canonical-arguments-unique`.
+    4. Three `deepFreeze` copies predate this WO: backlog.
+    5. The manifest-entry loop is written twice with different errors, which tests pin.
+    6. A stale stub, `missing-manifest-refused`, was found and fixed (F3).
 
-## Deliberately not built
+## 9. Deliberately not built
 
-- No change to the runner. Its flush is shown to hold.
-- No retry or longer timeout in the test. The failure was a race in how the test read, not a slow machine.
+- **Everything in §4:**
+  - subscriptions and `listChanged`;
+  - `completion` (D6) and SSE progress (D7);
+  - the Tasks extension;
+  - pagination;
+  - RFC 6570 levels 2–4;
+  - `title`, `annotations`, `icons`;
+  - signing the manifest;
+  - scopes.
+- **Dual support for manifest version 1:** it is refused.
+- **An edition's own resources and prompts (`-2005`).** The edition contract (`startNode`, `node/cli.ts`:
+  an edition exports `definitions` and `configSchema`) is unchanged, so an edition still exports tools
+  only. The pin CLI, `loadPinnedRegistry` and `PinGate.admit` take `{tools, resources, resourceTemplates,
+  prompts}`, ready for `-2005` to widen the edition contract.
+- **`data.uri`** in the not-found error (ruled).
+
+## 10. Fix round 1 (the owner's ruling of 2026-12-04)
+
+Items 1–3 were accepted as built, and A4 was to be fixed in this PR.
+
+**A4, fixed (`4b967a7`).** On a `resources/read` through a template, and on a `prompts/get`, the
+`containment-refused` row now carries no `sink`. In its place:
+- `sinkDigest`: `ctx.digestArgs` over the sink string, the keyed digest the row already uses for the URI;
+- `sinkLength`: its length in characters (code points);
+- `variables`: the sorted names of the template variables or prompt arguments whose checked,
+  non-empty value occurs inside the sink. Names only, `[]` when none.
+
+`kind` and `fileType` are kept. `tools/call` keeps today's row; the tool row is untouched, as the fence
+requires.
+
+**Corrected in fix round 2 (§11, R1).** This round also kept a static resource read's row unchanged,
+on the premise that a static read carries no caller value. That premise is false on the modern era:
+MRTR input responses carry caller values into any handler, a static resource's included. Every
+`resources/read` and `prompts/get` row now has the A4 form.
+
+**Red-proofs.** In `resources-prompts.test.ts`:
+- a template handler reaches a path built from `v` (and not from `w`);
+- a prompt handler reaches one built from `name`, with `extra` given as empty (skipped) and `other`
+  absent from the path.
+
+Each test asserts that the row holds no 4-character substring of the value, holds the digest and the
+length, and names exactly `["v"]` or `["name"]`. **Both were red against the old row first**, by
+assertion: "no sink in the clear". A third test proves the static resource's row keeps its `sink`.
+
+Deletion rows `template-sink-digested` and `prompt-sink-digested` each give their path today's row.
+
+**F4, found while fixing A4, and fixed: the audit store's event table had none of `-2009`'s rows.**
+- **What:** `audit/policy.ts` writes an event bare only when its table lists it. It did not list
+  `resource-read`, `prompt-get`, `template-variable-refused` or `template-ambiguous`, nor the
+  primitives' subject fields (`method`, `resource`, `template`, `prompt`, `uri`) on the shared events.
+- **Exposure:** in a node with the audit store those rows were written as `unlisted`, their fields
+  folded into one keyed digest. That failed safe (no value leaked), but §1.11's "one audit row per
+  handler run: `resource-read`, `prompt-get`" did not hold in the store, and A4's new fields would have
+  been digested away.
+- **Why the tests missed it:** they watched the transport's raw audit seam.
+- **Fix:**
+  - the table and `audit/RULES.md` now list every one;
+  - a test feeds the seam's rows through the store's own `shapeRow`: no row is `unlisted`, every field
+    is listed, and no value reaches the store. It was red without the entries;
+  - deletion row `audit-primitive-events`.
+- **The tool rows:** their fields and kinds are unchanged. Two `-2002` stubs (`audit-sink-digest`,
+  `audit-errname`) anchor on the table, so they were regenerated with the identical deletion:
+  `sink: "digest"` → `"config"`, and `reason: "errname"` → `"code"`.
+
+**Decision-needed: `variables` in the store.** The seam row carries `variables` as an array, as ruled.
+The store's row format (hash-chained, signed, `-2002`'s control) holds only strings and numbers, so
+the store writes `variables` as a keyed digest (its `digest` kind) rather than bare. Writing it bare
+would need a list-of-names field kind in the row format. That is for the gate, and is fail-safe until
+then. `sinkDigest` and `sinkLength` are bare in the store.
+
+**Types.** The audit seam's field type now admits a list of names, so the array is typed honestly along
+its whole path:
+- `transport/dispatch.ts` and `server.ts`;
+- `node/start.ts`;
+- the store's input type, `AuditFields`.
+
+Eight test-harness annotations follow: under `test/approval`, `test/ceiling`, `test/auth`, `test/node`
+and `test/transport`. They are types only, `Record<string, string | number>` →
+`… | readonly string[]`. No file under `src/auth`, `src/provenance`, `src/approval` or `src/ceiling`
+changed.
+
+**Gates, fix round 1:**
+- Control deletion: 531 rows (`rows.lock` updated). `--self-test` passes. The three new rows, and the
+  129 rows touching a changed file or naming the changed test, are red by assertion. Every stub
+  applies (`git apply --check`), and the coverage detector passes.
+- Merged `origin/main` (`7cb8178`, docs PR #113, docs only) with a merge commit, as branch protection
+  requires.
+- `npm run check` and the leak gate's three modes, on the merged head (`4f81dc0`): `npm run check` green, 21 + 1,291 + 69 + 8 + 5 tests, with typecheck, lint and build; the leak gate's `--self-test` passes, `--tree` is clean (871 files) and `--history` is clean (118 commits).
+
+## 11. Fix round 2: the external red team (run on `309cd8e`, 2026-12-04)
+
+No High or Medium; seven Lows fixed, four recorded. Each fix had a test that failed first against
+`309cd8e`, by assertion (the output was kept), and each has a deletion row that is red by assertion.
+
+| Id | Finding | Fix | Red-first test | Row |
+|---|---|---|---|---|
+| R1 | A static resource can take a caller value through MRTR `inputResponses` and open a path built from it; its row carried the sink in the clear | Every `resources/read` and `prompts/get` row has A4's form. Each string in the input responses counts as a value, named only `inputResponses` (their keys are the caller's). A static read with none has `variables: []`. TR-9 and §10 corrected | "R1: a static resource read takes caller values through MRTR input responses…", and "…with no input responses has the A4 form too…" | `resource-sink-digested` |
+| R2 | Empty variables beside literal dots compose a dot segment: `test://raw/{major}.{minor}.{patch}/{file}` with `[0-9]*` accepted `test://raw/../readme` (the cage held; the first layer did not) | A URI whose path has a `.` or `..` segment is refused before any template is matched: `Resource not found`, audited as `template-uri-refused` {check: `dot-segment`}. The per-variable rule stays | "R2: empty variables and literal dots cannot compose a dot segment…" | `template-uri-dot-segment` |
+| R4 | A refused resource or template's `pin-refused` row was fully digested in the store, so a non-strict start named nothing | For a resource, template or prompt, the row carries `kind` as a token (`resource`, `resource-template`, `prompt`) and `entry`, its pinned identity, a config field. Tool rows unchanged (`{tool, reason}`, asserted) | "R4: a non-strict start names every refused resource, template and prompt…" | `pin-refused-entry` |
+| R5 | `resources/templates/list` was not in the store's method list | Added to `METHODS` | "R5 and R8: …" | `audit-method-templates-list` |
+| R6 | The gate read a definition's identity apart from its hashed snapshot, so a getter could admit two entries with one identity | The shared admit loop reads each definition once, into its snapshot, and takes the identity and the duplicate count from that snapshot. **No tool hash moved**: the vectors and the frozen version-1 comparison pass | "R6: a definition's identity is read once, from the hashed snapshot…" | `admit-identity-from-snapshot` (its stub restores the old reads) |
+| R7 | A template too long for a URI was dropped before the ambiguity check, so two templates with one literal skeleton could resolve first-wins | Two templates with the same literal skeleton refuse the node at build | "R7: two templates with the same literal skeleton…" | `template-skeleton-unique` |
+| R8 | In the store, a variable name starting with `_` was digested in `template-variable-refused` | A `varname` kind, A12's grammar (`[A-Za-z0-9_]{1,64}`) | "R5 and R8: …" | `audit-variable-name-kind` |
+
+**Recorded, not fixed (as ruled):**
+- **R3:** the shared ReDoS guard admits exponential patterns of star height 1. An operator would have
+  to pin one. Backlog, with A3.
+- **R9:** decoded non-ASCII lookalikes pass the fixed list, as in A6.
+- **R10:** error text separates a directory or symlink from a missing file, as it does for tools.
+- **R11:** `startNode` cannot serve primitives until `-2005`. The end-to-end test is added then.
+
+**One interpretation.** "The same audit row shape as the other template refusals" (R2) is built as
+its own event, `template-uri-refused` with a `check` field like `template-variable-refused`'s. The
+refusal is before matching, so it has no template and no variable to name.
+
+**Stubs regenerated for context only, each deleting the same control:**
+- `audit-canary`: the store's new `varname` case sits beside its line;
+- the runner's `noop` red-proof: the comment it edits in `gate.ts` was reworded;
+- others for shifted lines.
+
+**Gates, fix round 2:**
+- `main` had not moved (`7cb8178` was already merged).
+- `npm run check` is green: 21 + 1,297 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- The leak gate's `--self-test` passes; `--tree` is clean (878 files) and `--history` is clean (121
+  commits).
+- Control deletion: 538 rows (`rows.lock` updated). `--self-test` passes. The 7 new rows, and the 114
+  rows touching a changed file or naming a changed test, are red by assertion, and every stub applies
+  except the runner's deliberately stale red-proof.
+- Conformance is unchanged: required SUCCESS 112, FAILURE 2 (D6, D7), WARNING 1, SKIPPED 5.
+- No tool hash moved, and nothing under `src/auth`, `src/provenance`, `src/approval` or `src/ceiling`
+  changed.
+
+## 12. Fix round 3: the red team's re-test of `014ebdc` (2026-12-04)
+
+The re-test passed, with no High or Medium; R1 and R4–R8 hold. Four small items were fixed, each with
+a test that was red first against `014ebdc`, by assertion, and a deletion row that is red by assertion.
+
+| Id | Finding | Fix | Row |
+|---|---|---|---|
+| R2-prime | R2's mechanism was wrong. `hasDotSegment` checks the URI's path segments, but a handler composes from its variables, so empty values still composed `..` through other separators: `test://colon/..:readme`, `test://dash/..-readme`, a query, a fragment | The empty value is on the fixed refusal list (`fixedRefusal`, check `empty`). A value that is not empty, not `.` and holds no `..` always contains a non-dot character, so no concatenation of values with literal dots forms a dot segment (the reasoning is in `RESOURCES.md` TR-5 and `PORTING.md`). `hasDotSegment` stays as defence in depth, and its comment now says it is not the guarantee | `template-empty-refused` |
+| N1, N2 | `stringLeaves` over the input responses ran on every `runCall`, `tools/call` included, and every refused reach rescanned them. 200,000 short strings made 500 refused reaches cost 5.4 s (the red team's host) | The responses are walked lazily and once, on a primitive's first refused reach (only when `target.values` is set), never for `tools/call`. Each later reach is checked at a cost of at most min(leaves, sink length × distinct leaf lengths). **Measured on this host:** the same case took 3,509 and 3,549 ms at `014ebdc`, and 126 and 131 ms after | `responses-walked-lazily` |
+| N3 | A template whose literal holds a `.` or `..` path segment built, but could never be read | It is refused at build, with a `PrimitiveConstructionError` | `template-literal-dot-segment` |
+| N4 | On the gate's invalid-definition path, the identity was read a second time | The refusal is named by the one read of the identity, cut to 256 characters with a marker. The inputs read the tag (and a template's variables) before the identity, so a refusal there leaves the identity unread; a refusal after the input is built reuses the input's read. Members are sorted by A1, so **no hash moved** (the vectors pass) | `admit-refusal-name-once`, `admit-input-tag-first` |
+
+**Changed existing test (the rule changed, R2-prime):** "a value over its pinned max_length, or off its
+pinned pattern…". Its empty id is now refused with check `empty`, not `pattern`.
+
+**Stubs regenerated against changed lines, each deleting the same control:** `template-fixed-refusal`
+(the list now returns a check name), `template-double-encoding`, `admit-identity-from-snapshot`.
+
+**Gates, fix round 3:**
+- `main` had not moved (`7cb8178` was already merged).
+- `npm run check` is green: 21 + 1,302 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- The leak gate's `--self-test` passes; `--tree` is clean (883 files) and `--history` is clean (125
+  commits before this section's commit).
+- Control deletion: 543 rows (`rows.lock` updated). `--self-test` passes. The 84 rows touching a
+  changed file or naming a changed test (the 5 new ones included) are red by assertion, and every
+  stub applies except the runner's deliberately stale red-proof.
+- Conformance is unchanged: required SUCCESS 112, FAILURE 2 (D6, D7), WARNING 1, SKIPPED 5.
+- No tool hash moved, and nothing under `src/auth`, `src/provenance`, `src/approval` or `src/ceiling`
+  changed.
+

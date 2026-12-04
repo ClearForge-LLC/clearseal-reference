@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "The pin manifest, manifest_version 1 (CSR-WO-1001). Validated by the core's own validator with remote references off. Only canonical_form_version and tools are inside manifest_hash (docs/canonical-form.md A9, A10); generated_at and build are outside it.",
+  "$comment": "The pin manifest, manifest_version 2 (CSR-WO-1001; CSR-WO-2009, canonical form version 2). Validated by the core's own validator with remote references off. canonical_form_version and the four arrays are inside manifest_hash (docs/canonical-form.md A9, A10); generated_at and build are outside it. Version 1 is refused.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["manifest_version", "canonical_form_version", "generated_at", "tools", "manifest_hash", "build"],
+  "required": ["manifest_version", "canonical_form_version", "generated_at", "tools", "resources", "resource_templates", "prompts", "manifest_hash", "build"],
   "properties": {
-    "manifest_version": { "const": 1 },
-    "canonical_form_version": { "const": 1 },
+    "manifest_version": { "const": 2 },
+    "canonical_form_version": { "const": 2 },
     "generated_at": {
       "$comment": "RFC 3339, informational only, not hashed. The full form is checked by the loader; this prefix keeps the pattern within the validator's ReDoS guard.",
       "type": "string",
@@ -22,6 +22,45 @@
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
           "tool_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "resources": {
+      "$comment": "Sorted by uri in UTF-16 code units, URIs unique (A9, A11); the loader checks the order. The URI's full rule is the canonical form's, applied when a definition is hashed: an entry that names no definition is removed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["uri", "resource_hash"],
+        "properties": {
+          "uri": { "type": "string", "minLength": 3, "maxLength": 2083 },
+          "resource_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "resource_templates": {
+      "$comment": "Sorted by name in UTF-16 code units, names unique (A9, A12); the loader checks the order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "template_hash"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+          "template_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "prompts": {
+      "$comment": "Sorted by name in UTF-16 code units, names unique (A9, A13); the loader checks the order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "prompt_hash"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+          "prompt_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
         }
       }
     },

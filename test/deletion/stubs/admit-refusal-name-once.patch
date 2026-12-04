@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/gate.ts
++++ b/packages/core/src/pinning/gate.ts
+@@ -213,7 +213,7 @@
+         if (!(err instanceof CanonicalRefusal)) throw err;
+         // N4: the one read of the identity, the input's own when it was built (its tag and variables are
+         // read first, so a refusal there leaves the identity unread), cut for the log.
+-        return { d, name: refusalName(input === undefined ? group.identity(d) : input[group.kind.identity]), rule: err.rule };
++        return { d, name: refusalName(group.identity(d)), rule: err.rule };
+       }
+     });
+     const counts = new Map<string, number>();

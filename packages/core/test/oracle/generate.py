@@ -1,10 +1,11 @@
-"""Regenerates packages/core/test/vectors/canonical-v1.json from the oracle.
+"""Regenerates packages/core/test/vectors/canonical-v2.json from the oracle.
 
 This is the only writer of that file (N3): every expected result in it is computed here by
 canonical_oracle.py, the Python implementation. CI runs this script and fails on any difference
 from the committed file, so the file and the oracle cannot drift apart unnoticed.
 
-The inputs and notes below are the vectors of docs/canonical-form.md, rule by rule.
+The inputs and notes below are the vectors of docs/canonical-form.md, rule by rule. canonical-v1.json
+is the frozen version-1 baseline and is never written here.
 
 Usage: python generate.py   (writes the file next to the repository's vectors directory)
 """
@@ -17,7 +18,7 @@ sys.dont_write_bytecode = True  # no __pycache__ beside a committed file
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import canonical_oracle as oracle  # noqa: E402
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "vectors", "canonical-v1.json")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "vectors", "canonical-v2.json")
 
 ECHO = {
     "name": "echo",
@@ -43,6 +44,40 @@ NOTE = {
     "elevated": False,
     "containment_domain": ["notes-file"],
 }
+
+
+TAG = {
+    "capability_class": "read_only",
+    "untrusted_input_facing": False,
+    "scope": "static",
+    "privacy_sensitive": False,
+    "recoverability_basis": None,
+    "elevated": False,
+    "containment_domain": None,
+}
+RES_TEXT = {"uri": "test://static-text", "name": "static-text", "description": "A fixed text.  \n", "mime_type": "text/plain", **TAG}
+RES_BIN = {"uri": "test://static-binary", "name": "static-binary", "description": "A fixed image.", "mime_type": "image/png", **TAG}
+TPL = {
+    "uri_template": "test://template/{id}/data",
+    "name": "template-data",
+    "description": "Data by id.",
+    "mime_type": "application/json",
+    "variables": {"id": {"pattern": "[0-9]{1,9}", "max_length": 9}},
+    **TAG,
+}
+PROMPT = {
+    "name": "prompt-with-arguments",
+    "description": "A prompt with two arguments.",
+    "arguments": [
+        {"name": "arg2", "description": "Second", "required": True},
+        {"name": "arg1", "description": "First", "required": False},
+    ],
+    **TAG,
+}
+
+
+def manifest(tools=(), resources=(), resource_templates=(), prompts=(), version=2):
+    return {"canonical_form_version": version, "tools": list(tools), "resources": list(resources), "resource_templates": list(resource_templates), "prompts": list(prompts)}
 
 
 def with_(tool, **changes):
@@ -142,10 +177,47 @@ json_case("A8-4", "A8", '{"type":"object","default":[]}', "Empty array. Four inp
 case("A8-5", "A8", "tool", without(ECHO, "containment_domain"), "A top-level field that is absent is refused: all ten are always present, null where they do not apply.")
 # A9, A10
 case("A9-1", "A9", "tool", NOTE, "The second tool; sha256 is its tool_hash.")
-case("A9-2", "A9", "manifest", {"canonical_form_version": 1, "tools": [NOTE, ECHO]}, "Two tools given out of order: entries sorted by name; sha256 is manifest_hash.")
-case("A9-3", "A9", "manifest", {"canonical_form_version": 1, "tools": [ECHO, with_(NOTE, name="echo")]}, "Two tools with one name: refused.")
-case("A10-1", "A10", "manifest", {"canonical_form_version": 2, "tools": [ECHO]}, "A version this implementation does not implement is refused.")
-case("A10-2", "A10", "manifest", {"canonical_form_version": 1, "tools": [ECHO]}, "The version is inside the manifest hash.")
+case("A9-2", "A9", "manifest", manifest([NOTE, ECHO]), "Two tools given out of order: entries sorted by name; the other three arrays empty and present; sha256 is manifest_hash.")
+case("A9-3", "A9", "manifest", manifest([ECHO, with_(NOTE, name="echo")]), "Two tools with one name: refused.")
+case("A9-4", "A9", "manifest", manifest([ECHO], [RES_TEXT, RES_BIN], [TPL], [PROMPT]), "All four arrays filled, resources given out of order: each sorted by its identity (uri for resources); sha256 is manifest_hash.")
+case("A9-5", "A9", "manifest", manifest(resources=[RES_TEXT, with_(RES_BIN, uri="test://static-text")]), "Two resources with one uri: refused.")
+case("A9-6", "A9", "manifest", {k: v for k, v in manifest([ECHO]).items() if k != "prompts"}, "The prompts array absent: refused. An empty kind is [], never omitted.")
+case("A9-7", "A9", "manifest", manifest(prompts=[PROMPT, with_(PROMPT, description="Another.")]), "Two prompts with one name: refused.")
+case("A9-8", "A9", "manifest", with_(manifest(), extra=[]), "A member besides the version and the four arrays: refused.")
+case("A10-1", "A10", "manifest", {"canonical_form_version": 1, "tools": [ECHO]}, "Version 1 is refused: its manifest pins only tools.")
+case("A10-2", "A10", "manifest", manifest([ECHO]), "The version is inside the manifest hash.")
+# A11
+case("A11-1", "A11", "resource", RES_TEXT, "A resource: eleven fields; the description is normalized (A4); sha256 is resource_hash.")
+case("A11-2", "A11", "resource", with_(RES_TEXT, title="Static"), "A field outside the eleven is refused, not dropped.")
+case("A11-3", "A11", "resource", without(RES_TEXT, "mime_type"), "A resource always declares its media type: a missing one is refused.")
+case("A11-4", "A11", "resource", with_(RES_TEXT, uri="static-text"), "A uri with no scheme is refused.")
+case("A11-5", "A11", "resource", with_(RES_TEXT, uri="test://item/{id}"), "A uri holding a variable is a template, not a resource: refused.")
+case("A11-6", "A11", "resource", with_(RES_TEXT, uri="test://static text"), "A uri with a space is refused.")
+case("A11-7", "A11", "resource", with_(RES_TEXT, mime_type="Text/Plain"), "Upper case in a media type is refused, never lower-cased.")
+case("A11-8", "A11", "resource", with_(RES_TEXT, mime_type="text/plain; charset=utf-8"), "A media type with parameters is refused.")
+case("A11-9", "A11", "resource", with_(RES_TEXT, name="Static"), "A resource name follows A5: upper case refused.")
+case("A11-10", "A11", "resource", RES_BIN, "A second resource, a binary one; sha256 is its resource_hash.")
+# A12
+case("A12-1", "A12", "resource_template", TPL, "A template: twelve fields and one variable; sha256 is template_hash.")
+case("A12-2", "A12", "resource_template", with_(TPL, variables={"id": {"pattern": "[0-9]{1,9}", "max_length": 9, "flags": "i"}}), "A variable with a third member is refused.")
+case("A12-3", "A12", "resource_template", with_(TPL, variables={"id": {"pattern": "[0-9]{1,9}", "max_length": 0}}), "max_length 0 is below the range: refused.")
+case("A12-4", "A12", "resource_template", with_(TPL, variables={"id": {"pattern": "[0-9]{1,9}", "max_length": True}}), "A boolean is not a number: refused.")
+case("A12-5", "A12", "resource_template", with_(TPL, variables={"id": {"pattern": "[0-9]{1,9}", "max_length": 2049}}), "max_length 2049 is above the range: refused.")
+case("A12-6", "A12", "resource_template", with_(TPL, variables={"id": {"pattern": "[0-9]{1,9}", "max_length": 1.5}}), "A fraction is not an integer: refused.")
+case("A12-7", "A12", "resource_template", with_(TPL, variables={"a-b": {"pattern": "[0-9]{1,9}", "max_length": 9}}), "A variable name outside [A-Za-z0-9_] is refused.")
+case("A12-8", "A12", "resource_template", with_(TPL, variables={"id": {"pattern": "", "max_length": 9}}), "An empty pattern is refused.")
+case("A12-9", "A12", "resource_template", with_(TPL, uri_template="test://template/{id}/da ta"), "A template string with a space is refused.")
+case("A12-10", "A12", "resource_template", with_(TPL, uri_template="test://template/{id}/{page}", variables={"page": {"max_length": 4, "pattern": "[0-9]{1,4}"}, "id": {"max_length": 9, "pattern": "[0-9]{1,9}"}}), "Two variables, their members given in reverse order: A1 orders them, so it is canonical.")
+case("A12-11", "A12", "resource_template", with_(TPL, uri_template="test://template/{__proto__}", variables={"__proto__": {"pattern": "[0-9]{1,9}", "max_length": 9}}), "A variable named __proto__ is an ordinary name: kept in the bytes like any other (an implementation that assigns members can lose it).")
+# A13
+case("A13-1", "A13", "prompt", PROMPT, "A prompt: arguments are a set, sorted by name; sha256 is prompt_hash.")
+case("A13-2", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg1", "description": "First", "required": True}, {"name": "arg1", "description": "Again", "required": False}]), "Two arguments with one name are refused, not merged.")
+case("A13-3", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg1", "description": "First", "required": False, "default": "x"}]), "An argument with a fourth member is refused.")
+case("A13-4", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg1", "description": "First", "required": "true"}]), "required given as the string true is refused: no truthiness coercion.")
+case("A13-5", "A13", "prompt", with_(PROMPT, arguments=None), "arguments null is refused: a prompt with none has [].")
+case("A13-6", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg-1", "description": "First", "required": False}]), "An argument name outside [A-Za-z0-9_] is refused.")
+case("A13-7", "A13", "prompt", with_(PROMPT, arguments=[]), "A prompt with no arguments: [], accepted.")
+case("A13-8", "A13", "prompt", with_(PROMPT, arguments=[{"name": "__proto__", "description": "An ordinary name", "required": True}]), "An argument named __proto__ is an ordinary name: kept in the bytes like any other.")
 
 
 def build():
@@ -167,7 +239,7 @@ def build():
     return {
         "canonical_form_version": oracle.CANONICAL_FORM_VERSION,
         "specification": "docs/canonical-form.md",
-        "status": "Ratified 2026-09-26 (CSR-WO-1000 stage A, deltas D-1 and D-2 adopted). This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
+        "status": "Version 2, 2026-12-03 (CSR-WO-2009: resources, resource templates and prompts added; A9 and A10 rewritten). Version 1 was ratified 2026-09-26 (CSR-WO-1000 stage A); canonical-v1.json is its frozen baseline and is never regenerated. This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
         "format": {
             "canonical_hex": "the canonical bytes as lower-case hex",
             "sha256": "SHA-256 of the canonical bytes as lower-case hex",
@@ -179,7 +251,10 @@ def build():
                 "name": "input is a tool name; the canonical bytes are its UTF-8 when accepted (A5)",
                 "set": "input is a set-valued field's value; the canonical bytes are the JCS of the canonical array or null (A7)",
                 "tool": "input is a tool's ten fields; the canonical bytes are the JCS of the canonical tool object, and sha256 is tool_hash (A6, A9)",
-                "manifest": "input is {canonical_form_version, tools}; the canonical bytes are the JCS of the manifest hash object, and sha256 is manifest_hash (A9, A10)",
+                "resource": "input is a resource's eleven fields; the canonical bytes are the JCS of the canonical resource object, and sha256 is resource_hash (A11)",
+                "resource_template": "input is a resource template's twelve fields; the canonical bytes are the JCS of the canonical template object, and sha256 is template_hash (A12)",
+                "prompt": "input is a prompt's ten fields; the canonical bytes are the JCS of the canonical prompt object, and sha256 is prompt_hash (A13)",
+                "manifest": "input is {canonical_form_version, tools, resources, resource_templates, prompts}, each array holding full definitions; the canonical bytes are the JCS of the manifest hash object, and sha256 is manifest_hash (A9, A10)",
             },
         },
         "vectors": vectors,
@@ -190,4 +265,4 @@ if __name__ == "__main__":
     text = json.dumps(build(), ensure_ascii=True, indent=2) + "\n"
     with open(OUT, "w", encoding="ascii", newline="\n") as f:
         f.write(text)
-    print("wrote packages/core/test/vectors/canonical-v1.json: %d vectors" % len(V))
+    print("wrote packages/core/test/vectors/canonical-v2.json: %d vectors" % len(V))

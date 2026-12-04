@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/cli.ts
 +++ b/packages/core/src/pinning/cli.ts
-@@ -123,10 +123,6 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
+@@ -146,10 +146,6 @@
      out(formatDiff(lines));
      const changed = lines.some((l) => l.status !== "unchanged");
      if (args.command === "diff") return changed ? 1 : 0;
@@ -9,5 +9,5 @@
 -      return 2;
 -    }
      writeFileSync(args.manifest, serializeManifest(buildManifest(definitions)));
-     out(`approved: ${args.manifest} written with ${String(definitions.length)} tool(s)`);
-     return 0;
+     const d = definitionsOf(definitions);
+     out(`approved: ${args.manifest} written with ${String(d.tools.length)} tool(s), ${String(d.resources.length)} resource(s), ${String(d.resourceTemplates.length)} resource template(s) and ${String(d.prompts.length)} prompt(s)`);

@@ -60,8 +60,8 @@ export interface Rig {
   service: ApprovalService;
   notifier: MemoryNotifier;
   entered: Entries;
-  rows: { event: string; fields: Record<string, string | number> }[];
-  of: (event: string) => Record<string, string | number>[];
+  rows: { event: string; fields: Record<string, string | number | readonly string[]> }[];
+  of: (event: string) => Record<string, string | number | readonly string[]>[];
   clock: { now: () => number; advance: (ms: number) => void };
   /** A tools/call as `principal`, with an approval request id in `_meta` when given. */
   call: (principal: string, tool: string, target: string, requestId?: unknown, extra?: Record<string, unknown>) => Promise<Reply>;
@@ -74,7 +74,7 @@ export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: Rig["rows"] = [];
-  const audit = (event: string, fields: Record<string, string | number>): void => {
+  const audit = (event: string, fields: Record<string, string | number | readonly string[]>): void => {
     rows.push({ event, fields });
     seen.texts.push(`${event} ${JSON.stringify(fields)}`);
   };

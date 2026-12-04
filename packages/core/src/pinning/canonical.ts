@@ -1,7 +1,8 @@
-// The canonical form, version 1 (docs/canonical-form.md, ratified 2026-09-26). The ONE
+// The canonical form, version 2 (docs/canonical-form.md; version 1 ratified 2026-09-26, version 2
+// the gate's ruling of 2026-12-03: resources, resource templates and prompts, A11–A13). The ONE
 // canonicalizer: the pin side and the verify side (-1001) both import it; no copy of its logic
 // exists anywhere else (N1). It is written from the specification, rule by rule. The rule ids
-// (A1…A10) in comments and in every refusal point back to that text.
+// (A1…A13) in comments and in every refusal point back to that text.
 //
 // It owns the bytes it hashes: the JCS layer (RFC 8785) is implemented here, with no
 // dependency. Only two platform facilities are used, and both are the definitions JCS itself
@@ -9,7 +10,7 @@
 // - String(number), which is ECMAScript's Number::toString;
 // - the default Array sort, which compares UTF-16 code units.
 //
-// The vectors in packages/core/test/vectors/canonical-v1.json come from an independent Python
+// The vectors in packages/core/test/vectors/canonical-v2.json come from an independent Python
 // oracle. This file is checked against them and never writes them (N3).
 
 import { createHash } from "node:crypto";
@@ -17,7 +18,7 @@ import { createHash } from "node:crypto";
 import { CAPABILITY_CLASSES, GATE_READ_FIELDS, PINNED_FIELDS } from "../capability/fields.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 
-export const CANONICAL_FORM_VERSION = 1;
+export const CANONICAL_FORM_VERSION = 2;
 
 /** The largest accepted magnitude (A2): 2^53 − 1. */
 const MAX_MAGNITUDE = Number.MAX_SAFE_INTEGER;
@@ -223,11 +224,23 @@ export function canonicalSet(value: unknown): string[] | null {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A6, A8 — the ten-field pinned object. Every field is present (null where it does not apply); a
-// missing field or an extra one is refused; booleans are never coerced.
+// A6, A8 — a pinned object's field set. Every field is present (null where it does not apply); a
+// missing field or an extra one is refused; booleans are never coerced. The tool's ten (A6), and the
+// resource's, the resource template's and the prompt's (A11–A13), each the seven capability-tag
+// fields plus its own.
 
-const PINNED: ReadonlySet<string> = new Set(PINNED_FIELDS);
 const CLASSES: ReadonlySet<string> = new Set(CAPABILITY_CLASSES);
+
+/** The seven capability-tag fields (A6): the pinned tool object less the three a tool has of its own.
+ *  Derived from the capability module's one list, never restated. */
+export const TAG_FIELDS: readonly string[] = PINNED_FIELDS.filter((f) => f !== "name" && f !== "description" && f !== "input_schema");
+
+/** A11: the resource's eleven hashed fields. */
+export const RESOURCE_FIELDS: readonly string[] = ["uri", "name", "description", "mime_type", ...TAG_FIELDS];
+/** A12: the resource template's twelve. */
+export const TEMPLATE_FIELDS: readonly string[] = ["uri_template", "name", "description", "mime_type", "variables", ...TAG_FIELDS];
+/** A13: the prompt's ten. */
+export const PROMPT_FIELDS: readonly string[] = ["name", "description", "arguments", ...TAG_FIELDS];
 
 function booleanField(tool: Record<string, unknown>, field: string): boolean {
   const v = tool[field];
@@ -235,32 +248,30 @@ function booleanField(tool: Record<string, unknown>, field: string): boolean {
   return v as boolean;
 }
 
-/** The canonical tool object, before serialization. */
-export function canonicalToolObject(tool: unknown): Record<string, unknown> {
-  if (typeof tool !== "object" || tool === null || Array.isArray(tool) || !isPlainObject(tool)) return refuse("A6", "a tool must be an object");
-  // A snapshot of the fields, read once, so a field cannot read one way when checked and another
-  // when hashed.
-  const t: Record<string, unknown> = Object.fromEntries(dataMembers(tool));
-  for (const field of PINNED_FIELDS) {
+/** A snapshot of an object's fields, read once, so a field cannot read one way when checked and
+ *  another when hashed; every field of the set present (A8) and none outside it (A6). */
+function fieldSnapshot(value: unknown, fields: readonly string[], what: string): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !isPlainObject(value)) return refuse("A6", `a ${what} must be an object`);
+  const t: Record<string, unknown> = Object.fromEntries(dataMembers(value));
+  for (const field of fields) {
     if (!Object.hasOwn(t, field) || t[field] === undefined) refuse("A8", `the field ${field} is missing`);
   }
+  const allowed = new Set(fields);
   for (const field of Object.keys(t)) {
-    if (!PINNED.has(field)) refuse("A6", `the field ${field} is not one of the ten`);
+    if (!allowed.has(field)) refuse("A6", `the field ${field} is not one of the ${what}'s ${String(fields.length)}`);
   }
-  const description = t["description"];
-  const schema = t["input_schema"];
+  return t;
+}
+
+/** The seven capability-tag fields of a snapshot, checked and canonical (A5–A8). */
+function tagMembers(t: Record<string, unknown>): Record<string, unknown> {
   const capabilityClass = t["capability_class"];
   const scope = t["scope"];
   const basis = t["recoverability_basis"];
-  if (typeof description !== "string") return refuse("A6", "description must be a string");
-  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return refuse("A6", "input_schema must be an object");
   if (typeof capabilityClass !== "string" || !CLASSES.has(capabilityClass)) return refuse("A5", "capability_class outside the four rungs");
   if (typeof scope !== "string") return refuse("A6", "scope must be a string");
   if (basis !== null && typeof basis !== "string") return refuse("A6", "recoverability_basis must be a string or null");
   return {
-    name: checkToolName(t["name"]),
-    description: normalizeDescription(description),
-    input_schema: schema,
     capability_class: capabilityClass,
     untrusted_input_facing: booleanField(t, "untrusted_input_facing"),
     scope,
@@ -269,6 +280,22 @@ export function canonicalToolObject(tool: unknown): Record<string, unknown> {
     elevated: booleanField(t, "elevated"),
     containment_domain: canonicalSet(t["containment_domain"]),
   };
+}
+
+/** The top-level description: a string, normalized (A3, A4). */
+function descriptionField(t: Record<string, unknown>): string {
+  const description = t["description"];
+  if (typeof description !== "string") return refuse("A6", "description must be a string");
+  return normalizeDescription(description);
+}
+
+/** The canonical tool object, before serialization. */
+export function canonicalToolObject(tool: unknown): Record<string, unknown> {
+  const t = fieldSnapshot(tool, PINNED_FIELDS, "tool");
+  const schema = t["input_schema"];
+  const description = descriptionField(t);
+  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return refuse("A6", "input_schema must be an object");
+  return { name: checkToolName(t["name"]), description, input_schema: schema, ...tagMembers(t) };
 }
 
 /** A6: the canonical bytes of a tool. */
@@ -284,30 +311,161 @@ export function toolHash(tool: unknown): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A9, A10 — the manifest hash covers {canonical_form_version, tools: [{name, tool_hash}] sorted by
-// name}. A version this implementation does not implement is refused, and so is a repeated name.
+// A11 — the resource. A12 — the resource template. A13 — the prompt. Each whole-string pattern is
+// anchored at both ends with no m flag, so $ is the end of the string only (A5's trap).
+
+/** A11: a lower-case scheme and colon, then 1–2,048 printable ASCII characters other than { and }. */
+const URI = /^[a-z][a-z0-9+.-]{0,31}:[!-z|~]{1,2048}$/;
+/** A12: A11's rule with { and } allowed. */
+const URI_TEMPLATE = /^[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}$/;
+/** A11: a lower-case type and subtype, no parameters. */
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
+/** A12, A13: a template variable's or a prompt argument's name. */
+const VARIABLE_NAME = /^[A-Za-z0-9_]{1,64}$/;
+const MAX_PATTERN = 512;
+const MAX_VARIABLE_LENGTH = 2048;
+
+function matched(value: unknown, pattern: RegExp, rule: string, what: string): string {
+  if (typeof value !== "string" || !pattern.test(value)) return refuse(rule, `${what} outside its pattern`);
+  return value;
+}
+
+/** A plain object's members, or a refusal under `rule`. */
+function plainMembers(value: unknown, rule: string, what: string): [string, unknown][] {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !isPlainObject(value)) return refuse(rule, `${what} must be an object`);
+  return dataMembers(value);
+}
+
+/** An object with exactly the given members, read once. */
+function exactly(value: unknown, keys: readonly string[], rule: string, what: string): Record<string, unknown> {
+  const members = Object.fromEntries(plainMembers(value, rule, what));
+  const given = Object.keys(members);
+  if (given.length !== keys.length || !keys.every((k) => Object.hasOwn(members, k) && members[k] !== undefined)) refuse(rule, `${what} must have exactly ${keys.join(", ")}`);
+  return members;
+}
+
+/** A12: the variables object, each member {pattern, max_length}. Built by Object.fromEntries, which
+ *  defines own members: an assignment would make a variable named `__proto__` the object's prototype
+ *  and drop it from the bytes (found by the oracle cross-check, CSR-WO-2009). */
+function canonicalVariables(value: unknown): Record<string, unknown> {
+  const out: [string, unknown][] = [];
+  for (const [name, spec] of plainMembers(value, "A12", "variables")) {
+    matched(name, VARIABLE_NAME, "A12", "a variable name");
+    const v = exactly(spec, ["pattern", "max_length"], "A12", `the variable ${name}`);
+    const pattern = v["pattern"];
+    const maxLength = v["max_length"];
+    if (typeof pattern !== "string") return refuse("A12", "a pattern must be a string");
+    checkString(pattern);
+    // Characters are code points (A3), not UTF-16 code units.
+    const length = [...pattern].length;
+    if (length < 1 || length > MAX_PATTERN) refuse("A12", `a pattern must be 1 to ${String(MAX_PATTERN)} characters`);
+    if (typeof maxLength !== "number" || !Number.isInteger(maxLength) || maxLength < 1 || maxLength > MAX_VARIABLE_LENGTH) refuse("A12", `max_length must be an integer from 1 to ${String(MAX_VARIABLE_LENGTH)}`);
+    out.push([name, { pattern, max_length: maxLength }]);
+  }
+  return Object.fromEntries(out);
+}
+
+/** A13: the arguments, a set keyed by name: sorted by name, a repeated name refused (A7). */
+function canonicalArguments(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return refuse("A13", "arguments must be an array");
+  const args = dataElements(value).map((element) => {
+    const a = exactly(element, ["name", "description", "required"], "A13", "an argument");
+    const description = a["description"];
+    if (typeof description !== "string") return refuse("A13", "an argument's description must be a string");
+    checkString(description);
+    if (typeof a["required"] !== "boolean") return refuse("A13", "an argument's required must be true or false");
+    return { name: matched(a["name"], VARIABLE_NAME, "A13", "an argument name"), description, required: a["required"] };
+  });
+  args.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+  for (let i = 1; i < args.length; i++) {
+    if (args[i]?.name === args[i - 1]?.name) refuse("A13", "two arguments with one name");
+  }
+  return args;
+}
+
+/** A11: the canonical resource object. */
+export function canonicalResourceObject(resource: unknown): Record<string, unknown> {
+  const t = fieldSnapshot(resource, RESOURCE_FIELDS, "resource");
+  return { uri: matched(t["uri"], URI, "A11", "a resource URI"), name: checkToolName(t["name"]), description: descriptionField(t), mime_type: matched(t["mime_type"], MEDIA_TYPE, "A11", "a media type"), ...tagMembers(t) };
+}
+
+/** A12: the canonical resource template object. */
+export function canonicalTemplateObject(template: unknown): Record<string, unknown> {
+  const t = fieldSnapshot(template, TEMPLATE_FIELDS, "resource template");
+  return {
+    uri_template: matched(t["uri_template"], URI_TEMPLATE, "A12", "a URI template"),
+    name: checkToolName(t["name"]),
+    description: descriptionField(t),
+    mime_type: matched(t["mime_type"], MEDIA_TYPE, "A11", "a media type"),
+    variables: canonicalVariables(t["variables"]),
+    ...tagMembers(t),
+  };
+}
+
+/** A13: the canonical prompt object. */
+export function canonicalPromptObject(prompt: unknown): Record<string, unknown> {
+  const t = fieldSnapshot(prompt, PROMPT_FIELDS, "prompt");
+  return { name: checkToolName(t["name"]), description: descriptionField(t), arguments: canonicalArguments(t["arguments"]), ...tagMembers(t) };
+}
+
+/** A9: the SHA-256 of a canonical object's bytes, lower-case hex. */
+export function objectHash(canonical: Record<string, unknown>): string {
+  return sha256(canonicalBytes(canonical));
+}
+
+// ---------------------------------------------------------------------------------------------
+// A9, A10 — the manifest hash covers {canonical_form_version, tools, resources, resource_templates,
+// prompts}: each an array of {identity, hash} sorted by identity, all four always present. A version
+// this implementation does not implement is refused, and so is a repeated identity within an array.
+
+/** The four kinds a manifest pins: the array's name, its entries' identity and hash members, and the
+ *  canonical object of one definition (A9). The one table both the hash and the manifest file read. */
+export const MANIFEST_KINDS = [
+  { array: "tools", noun: "tool", identity: "name", hash: "tool_hash", canonical: canonicalToolObject },
+  { array: "resources", noun: "resource", identity: "uri", hash: "resource_hash", canonical: canonicalResourceObject },
+  { array: "resource_templates", noun: "resource template", identity: "name", hash: "template_hash", canonical: canonicalTemplateObject },
+  { array: "prompts", noun: "prompt", identity: "name", hash: "prompt_hash", canonical: canonicalPromptObject },
+] as const;
+
+export type ManifestKind = (typeof MANIFEST_KINDS)[number];
 
 export interface ManifestInput {
   canonical_form_version: unknown;
   tools: unknown;
+  resources: unknown;
+  resource_templates: unknown;
+  prompts: unknown;
 }
+
+/** A9 order: by identity in UTF-16 code units, which is how < compares strings. */
+export const byIdentity = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** A9: the canonical bytes of a manifest hash object. */
 export function canonicalManifestBytes(input: ManifestInput): Buffer {
   const given: unknown = input;
   if (typeof given !== "object" || given === null || Array.isArray(given) || !isPlainObject(given)) return refuse("A9", "a manifest must be an object");
-  const manifest = Object.fromEntries(dataMembers(given)) as Partial<ManifestInput>;
-  if (manifest.canonical_form_version !== CANONICAL_FORM_VERSION) refuse("A10", "a canonical_form_version this implementation does not implement");
-  if (!Array.isArray(manifest.tools)) return refuse("A9", "tools must be an array");
-  const entries = (manifest.tools as unknown[]).map((tool) => {
-    const canonical = canonicalToolObject(tool);
-    return { name: canonical["name"] as string, tool_hash: sha256(canonicalBytes(canonical)) };
-  });
-  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  for (let i = 1; i < entries.length; i++) {
-    if (entries[i]?.name === entries[i - 1]?.name) refuse("A9", "two tools with one name");
+  const manifest = Object.fromEntries(dataMembers(given)) as Partial<Record<string, unknown>>;
+  if (manifest["canonical_form_version"] !== CANONICAL_FORM_VERSION) refuse("A10", "a canonical_form_version this implementation does not implement");
+  const members = new Set<string>(["canonical_form_version", ...MANIFEST_KINDS.map((k) => k.array)]);
+  for (const key of Object.keys(manifest)) {
+    if (!members.has(key)) refuse("A9", `the member ${key} is not the version or one of the four arrays`);
   }
-  return canonicalBytes({ canonical_form_version: CANONICAL_FORM_VERSION, tools: entries });
+  const object: Record<string, unknown> = { canonical_form_version: CANONICAL_FORM_VERSION };
+  for (const kind of MANIFEST_KINDS) {
+    const definitions = manifest[kind.array];
+    if (definitions === undefined) return refuse("A8", `the array ${kind.array} is missing`);
+    if (!Array.isArray(definitions)) return refuse("A9", `${kind.array} must be an array`);
+    const entries = dataElements(definitions).map((d) => {
+      const canonical = kind.canonical(d);
+      return { [kind.identity]: canonical[kind.identity] as string, [kind.hash]: objectHash(canonical) };
+    });
+    entries.sort((a, b) => byIdentity(a[kind.identity] as string, b[kind.identity] as string));
+    for (let i = 1; i < entries.length; i++) {
+      if (entries[i]?.[kind.identity] === entries[i - 1]?.[kind.identity]) refuse("A9", `two ${kind.array} with one ${kind.identity}`);
+    }
+    object[kind.array] = entries;
+  }
+  return canonicalBytes(object);
 }
 
 /** A9: manifest_hash, lower-case hex. */

@@ -37,14 +37,16 @@ const drifted = [...definitions.filter((d) => d.name !== "echo"), { ...echo, des
 void describe("WO §3.7 the registry cannot be built from anything but the gate's admission", () => {
   void it("a raw definition list is refused by the constructor's type and at run time", () => {
     // @ts-expect-error -- the point of the test: a raw definition list is not an Admission, so this line must not type-check.
-    assert.throws(() => new PinnedRegistry(definitions, options(true)), TypeError);
+    assert.throws(() => new PinnedRegistry(definitions, options(true)), /built only from PinGate\.admit's Admission/);
   });
 
   void it("an object shaped like an Admission is refused the same way; an Admission cannot be constructed outside the gate", () => {
-    const forged = { admitted: definitions, refused: [] };
+    // Every member an Admission has (CSR-WO-2009 added three), so only the issuance check can refuse it:
+    // the message is asserted, since a look-alike missing a member could also fail by a TypeError.
+    const forged = { admitted: definitions, resources: [], templates: [], prompts: [], refused: [] };
     // @ts-expect-error -- the Admission type is nominal (a private brand), so a look-alike must not type-check.
-    assert.throws(() => new PinnedRegistry(forged, options(true)), TypeError);
-    assert.throws(() => new Admission(Symbol("PinGate.admit"), [], []), TypeError);
+    assert.throws(() => new PinnedRegistry(forged, options(true)), /built only from PinGate\.admit's Admission/);
+    assert.throws(() => new Admission(Symbol("PinGate.admit"), { tools: [], resources: [], templates: [], prompts: [] }, []), TypeError);
   });
 
   void it("the transport serves only a PinnedRegistry", async () => {

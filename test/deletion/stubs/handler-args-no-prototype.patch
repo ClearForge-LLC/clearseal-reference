@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -159,7 +159,7 @@
+ /** The arguments object a handler receives: own members only, and no prototype, so a handler that
+  *  reads an absent optional name (`args.constructor`, `args.toString`) gets undefined, never an
+  *  inherited function (adversarial pass F7). */
+-export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.setPrototypeOf(Object.fromEntries(entries), null) as Record<string, string>;
++export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.fromEntries(entries) as Record<string, string>;
+ 
+ /** R2 (the external red team, 2026-12-04): true when the URI's path (after the scheme, before any `?` or
+  *  `#`) has a segment that is exactly `.` or `..`, and such a URI is refused before any template is

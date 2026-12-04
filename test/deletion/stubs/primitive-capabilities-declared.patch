@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -258,7 +258,7 @@
+  *  when it serves a prompt; never `subscribe` or `listChanged`. */
+ function capabilitiesOf(ctx: DispatchContext): Record<string, unknown> {
+   const p = ctx.registry.primitives;
+-  return { tools: {}, ...(p !== undefined && p.resources.length + p.templates.length > 0 ? { resources: {} } : {}), ...(p !== undefined && p.prompts.length > 0 ? { prompts: {} } : {}) };
++  return { tools: {}, ...(p === undefined ? {} : { resources: {}, prompts: {} }) };
+ }
+ 
+ /** A list result: the modern era adds the caching hints (CA-1, CSR-WO-2009 §1.6); the legacy era has none. */

@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -357,7 +357,6 @@
+     if (value === undefined) throw refused(name, "encoding");
+     const listed = fixedRefusal(value);
+     if (listed !== undefined) throw refused(name, listed.check);
+-    if (characters(value) > check.maxLength) throw refused(name, "max-length");
+     let verdict: ValidationVerdict;
+     try {
+       verdict = await check.validate(value);

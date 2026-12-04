@@ -14,12 +14,40 @@ import { walkSchema } from "./schema-walk.ts";
 import type { SchemaFailure } from "./schema.ts";
 import type { Principal } from "./verifier.ts";
 import type { Cage, Reach } from "../containment/cage.ts";
+import type { PromptArgument } from "../pinning/manifest.ts";
+import type { ParsedTemplate } from "./primitives.ts";
 
 export type ContentBlock = Record<string, unknown> & { type: string };
 
 export type ToolResult =
   | { resultType?: "complete"; content: ContentBlock[]; structuredContent?: unknown; isError?: boolean }
   | { resultType: "input_required"; inputRequests?: Record<string, { method: string; params?: Record<string, unknown> }>; state?: JsonValue };
+
+/** An interim result: the call needs input from the client first (MRTR, modern era only). */
+export type InputRequiredResult = Extract<ToolResult, { resultType: "input_required" }>;
+
+/** One content of a resource read: text or base64 binary. The transport adds the requested `uri` and
+ *  the pinned `mimeType` to each (CSR-WO-2009 §1.7); a handler sets neither. */
+export type ResourceContent = { text: string } | { blob: string };
+
+/** What a resource or template handler returns. */
+export type ResourceResult = { resultType?: "complete"; contents: ResourceContent[] } | InputRequiredResult;
+
+/** One message of a prompt: a role and one content block (text, image or embedded resource). */
+export interface PromptMessage {
+  role: "user" | "assistant";
+  content: ContentBlock;
+}
+
+/** What a prompt handler returns. */
+export type PromptResult = { resultType?: "complete"; messages: PromptMessage[] } | InputRequiredResult;
+
+/** A resource or template handler. A template's handler receives its decoded, checked variables; a
+ *  static resource's receives {}. */
+export type ResourceHandler = (variables: Record<string, string>, ctx: CallContext) => Promise<ResourceResult>;
+
+/** A prompt handler: it receives the checked arguments, every value a string. */
+export type PromptHandler = (args: Record<string, string>, ctx: CallContext) => Promise<PromptResult>;
 
 export interface CallContext {
   principal: Principal;
@@ -67,9 +95,53 @@ export interface RegisteredTool {
 export interface PinningStatus {
   strict: boolean;
   admitted: number;
-  refused: readonly { name: string; reason: string; rule?: string }[];
+  refused: readonly { name: string; kind?: string; reason: string; rule?: string }[];
   /** True when the name is a tool the gate refused, so a call to it can say so. */
   isRefused(name: string): boolean;
+}
+
+/** A registered resource: what resources/list serves, its handler, and its per-read cage. */
+export interface RegisteredResource {
+  readonly definition: Readonly<{ uri: string; name: string; description: string; mimeType: string }>;
+  readonly handler: ResourceHandler;
+  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+}
+
+/** One template variable's checks, compiled when the node is built (transport/RESOURCES.md TR-6). */
+export interface VariableCheck {
+  readonly maxLength: number;
+  /** The pinned pattern, anchored whole-value, compiled by the core's validator (its ReDoS guard). */
+  readonly validate: (value: unknown) => ValidationVerdict | Promise<ValidationVerdict>;
+}
+
+/** A registered resource template: what resources/templates/list serves, its parsed level-1 form,
+ *  its variables' checks, its handler and its per-read cage. */
+export interface RegisteredTemplate {
+  readonly definition: Readonly<{ uriTemplate: string; name: string; description: string; mimeType: string }>;
+  readonly parsed: ParsedTemplate;
+  readonly variables: Readonly<Record<string, VariableCheck>>;
+  /** The longest URI this template can match (TR-3): its literals, plus each variable's pinned
+   *  max_length at 12 characters a code point (the longest escaped spelling, four UTF-8 bytes as %XX).
+   *  A longer URI is never matched against it, so no URI is scanned or decoded past what could pass. */
+  readonly maxUriLength: number;
+  readonly handler: ResourceHandler;
+  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+}
+
+/** A registered prompt: what prompts/list serves (its arguments in canonical order), its handler and
+ *  its per-get cage. */
+export interface RegisteredPrompt {
+  readonly definition: Readonly<{ name: string; description: string; arguments: readonly Readonly<PromptArgument>[] }>;
+  readonly handler: PromptHandler;
+  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+}
+
+/** The resources, resource templates and prompts a node serves, each list in manifest order (by URI
+ *  or name), all read_only (CSR-WO-2009). */
+export interface Primitives {
+  readonly resources: readonly RegisteredResource[];
+  readonly templates: readonly RegisteredTemplate[];
+  readonly prompts: readonly RegisteredPrompt[];
 }
 
 export interface ToolRegistry {
@@ -78,6 +150,8 @@ export interface ToolRegistry {
   get(name: string): RegisteredTool | undefined;
   /** Present on a pinned registry. */
   readonly pinning?: PinningStatus;
+  /** Present on a pinned registry: the admitted resources, resource templates and prompts. */
+  readonly primitives?: Primitives;
 }
 
 /** Compiles a 2020-12 schema into a validator. Must never fetch or read anything. */

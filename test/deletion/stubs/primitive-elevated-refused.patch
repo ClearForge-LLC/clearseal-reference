@@ -1,0 +1,10 @@
+--- a/packages/core/src/pinning/registry.ts
++++ b/packages/core/src/pinning/registry.ts
+@@ -209,7 +209,6 @@
+  *  parsed as a tool's, and the capability obligations are the tools' own. */
+ function readOnlyCage(kind: string, entry: string, tag: Readonly<CapabilityTag>, approvalBackend: ApprovalBackend, cageFor: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void) => Cage): (onRefused?: (reach: Reach) => void) => Cage {
+   if (tag.capability_class !== "read_only") throw new PrimitiveConstructionError(kind, entry, `capability_class must be read_only, not ${tag.capability_class}: a ${kind} reads, and the ceiling and approval do not apply to it`);
+-  if (tag.elevated) throw new PrimitiveConstructionError(kind, entry, "elevated is refused: a resource, template or prompt is never gated by approval, so nothing that needs it may be registered");
+   const unmet = unmetObligations(tag, obligationOf(tag), approvalBackend);
+   if (unmet.length > 0) throw new ObligationError(entry, unmet);
+   let domain: Domain;

@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -224,7 +224,6 @@
+   }
+   const args = handlerArgs(entries);
+   for (const a of declared) {
+-    if (a.required && !Object.hasOwn(args, a.name)) return { ok: false, why: `the required argument ${a.name} is missing` };
+   }
+   return { ok: true, args };
+ }

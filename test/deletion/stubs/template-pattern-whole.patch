@@ -1,0 +1,10 @@
+--- a/packages/core/src/pinning/registry.ts
++++ b/packages/core/src/pinning/registry.ts
+@@ -245,7 +245,6 @@
+         // TR-6: the pattern must be a whole regular expression on its own. Only then does the group in
+         // ^(?:p)$ hold all of it: an unbalanced `)` would close the group early and let an alternation
+         // escape the anchors (adversarial pass F2).
+-        compileSchema({ type: "string", pattern: v.pattern });
+         validate = options.compile({ type: "string", pattern: anchoredPattern(v.pattern) });
+       } catch (err) {
+         throw new PrimitiveConstructionError("resource template", t.name, `the pattern of ${name} does not compile in the core's validator: ${err instanceof Error ? err.message : String(err)}`);

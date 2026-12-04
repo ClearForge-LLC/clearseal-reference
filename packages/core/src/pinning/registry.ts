@@ -14,9 +14,12 @@ import { DelegationError, delegationProblem, humanOnly } from "../approval/polic
 import { type Cage, type CagePolicy, cagePolicy, type Reach, recordingCageFactory } from "../containment/cage.ts";
 import type { HarnessTool } from "../containment/harness.ts";
 import { type Domain, DomainError, parseDomain } from "../containment/domain.ts";
-import { ManifestError, type PinnableTool } from "./manifest.ts";
+import { byIdentity } from "./canonical.ts";
+import { type CapabilityTag, type DefinitionsInput, ManifestError } from "./manifest.ts";
 import type { Limits } from "../transport/config.ts";
-import { prepareTool, type PinningStatus, type RegisteredTool, type SchemaCompiler, type ToolRegistry } from "../transport/registry.ts";
+import { anchoredPattern, MAX_ESCAPED_CHARS_PER_CODE_POINT, parseTemplate, TemplateError } from "../transport/primitives.ts";
+import { compileSchema } from "../transport/schema.ts";
+import { type Primitives, prepareTool, type PinningStatus, type RegisteredPrompt, type RegisteredResource, type RegisteredTemplate, type RegisteredTool, type SchemaCompiler, type ToolRegistry, type VariableCheck } from "../transport/registry.ts";
 
 export interface PinnedRegistryOptions {
   compile: SchemaCompiler;
@@ -51,6 +54,18 @@ export class ContainmentConstructionError extends Error {
   constructor(tool: string, message: string) {
     super(`tool "${tool}": ${message}`);
     this.tool = tool;
+  }
+}
+
+/** A resource, resource template or prompt the registry refuses at construction (CSR-WO-2009 §1.1,
+ *  §1.9): a class other than read_only, elevated, a malformed domain, a template outside RFC 6570
+ *  level 1, or a variable pattern the core's validator will not compile. It names the entry. */
+export class PrimitiveConstructionError extends Error {
+  override name = "PrimitiveConstructionError";
+  readonly entry: string;
+  constructor(kind: string, entry: string, message: string) {
+    super(`${kind} "${entry}": ${message}`);
+    this.entry = entry;
   }
 }
 
@@ -91,6 +106,8 @@ export class PinnedRegistry implements ToolRegistry {
   readonly #domains: ReadonlyMap<string, readonly string[] | null>;
   readonly #classes: ReadonlyMap<string, string>;
   readonly pinning: PinningStatus;
+  /** CSR-WO-2009: the admitted resources, resource templates and prompts, each read_only. */
+  readonly primitives: Primitives;
   /** CSR-WO-2001b (APR-6): the tools whose Rule-of-Two approvals a delegate may decide, as checked at
    *  construction: name, pinned tool_hash and pinned domain, for the start's audit rows. */
   readonly delegatedContained: readonly Readonly<{ name: string; hash: string; domain: readonly string[] }>[];
@@ -144,7 +161,9 @@ export class PinnedRegistry implements ToolRegistry {
     this.#tools = tools;
     this.#domains = domains;
     this.#classes = classes;
-    const refusedNames = new Set(admission.refused.map((r) => r.name));
+    this.primitives = buildPrimitives(admission, options, approvalBackend, cageFor);
+    // A refused resource, template or prompt carries its kind; only a refused tool is named on tools/call.
+    const refusedNames = new Set(admission.refused.filter((r) => r.kind === undefined).map((r) => r.name));
     this.pinning = Object.freeze({
       strict: options.strict ?? pinStrictFromEnv(),
       admitted: tools.size,
@@ -184,6 +203,80 @@ export class PinnedRegistry implements ToolRegistry {
   }
 }
 
+/** CSR-WO-2009 §1.1, §1.11: the cage factory for a resource, template or prompt. Every one is read_only
+ *  and not elevated, checked here from the gate's frozen snapshot rather than assumed: the ceiling and
+ *  approval do not apply to them, so nothing that would need either may be registered. Its domain is
+ *  parsed as a tool's, and the capability obligations are the tools' own. */
+function readOnlyCage(kind: string, entry: string, tag: Readonly<CapabilityTag>, approvalBackend: ApprovalBackend, cageFor: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void) => Cage): (onRefused?: (reach: Reach) => void) => Cage {
+  if (tag.capability_class !== "read_only") throw new PrimitiveConstructionError(kind, entry, `capability_class must be read_only, not ${tag.capability_class}: a ${kind} reads, and the ceiling and approval do not apply to it`);
+  if (tag.elevated) throw new PrimitiveConstructionError(kind, entry, "elevated is refused: a resource, template or prompt is never gated by approval, so nothing that needs it may be registered");
+  const unmet = unmetObligations(tag, obligationOf(tag), approvalBackend);
+  if (unmet.length > 0) throw new ObligationError(entry, unmet);
+  let domain: Domain;
+  try {
+    domain = parseDomain(tag.containment_domain);
+  } catch (err) {
+    if (err instanceof DomainError) throw new PrimitiveConstructionError(kind, entry, err.message);
+    throw err;
+  }
+  return cageFor(domain, cagePolicy("read_only"));
+}
+
+/** The registered resources, templates and prompts, each list in manifest order and deep-frozen. */
+function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, approvalBackend: ApprovalBackend, cageFor: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void) => Cage): Primitives {
+  const resources: RegisteredResource[] = admission.resources.map((r) => ({
+    definition: { uri: r.uri, name: r.name, description: r.description, mimeType: r.mimeType },
+    handler: r.handler,
+    newCage: readOnlyCage("resource", r.uri, r.capability, approvalBackend, cageFor),
+  }));
+  const templates: RegisteredTemplate[] = admission.templates.map((t) => {
+    const newCage = readOnlyCage("resource template", t.name, t.capability, approvalBackend, cageFor);
+    let parsed;
+    try {
+      parsed = parseTemplate(t.uriTemplate, Object.keys(t.variables));
+    } catch (err) {
+      if (err instanceof TemplateError) throw new PrimitiveConstructionError("resource template", t.name, err.message);
+      throw err;
+    }
+    const variables: [string, VariableCheck][] = [];
+    for (const [name, v] of Object.entries(t.variables)) {
+      let validate: VariableCheck["validate"];
+      try {
+        // TR-6: the pattern must be a whole regular expression on its own. Only then does the group in
+        // ^(?:p)$ hold all of it: an unbalanced `)` would close the group early and let an alternation
+        // escape the anchors (adversarial pass F2).
+        compileSchema({ type: "string", pattern: v.pattern });
+        validate = options.compile({ type: "string", pattern: anchoredPattern(v.pattern) });
+      } catch (err) {
+        throw new PrimitiveConstructionError("resource template", t.name, `the pattern of ${name} does not compile in the core's validator: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      variables.push([name, { maxLength: v.maxLength, validate }]);
+    }
+    // Own members by Object.fromEntries, so a variable named `__proto__` is a member, not a prototype.
+    const maxUriLength = parsed.literals.reduce((n, l) => n + l.length, 0) + variables.reduce((n, [, v]) => n + v.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT, 0);
+    return { definition: { uriTemplate: t.uriTemplate, name: t.name, description: t.description, mimeType: t.mimeType }, parsed, variables: Object.fromEntries(variables), maxUriLength, handler: t.handler, newCage };
+  });
+  // R7: two templates with one literal skeleton could each match the same URIs; which one a URI reaches
+  // must never depend on their order (or on one being dropped by its length bound), so they refuse the node.
+  const skeletons = new Map<string, string>();
+  for (const t of templates) {
+    const skeleton = JSON.stringify(t.parsed.literals);
+    const other = skeletons.get(skeleton);
+    if (other !== undefined) throw new PrimitiveConstructionError("resource template", t.definition.name, `its literal skeleton is the same as ${other}'s, so a URI either could match would be decided by order`);
+    skeletons.set(skeleton, t.definition.name);
+  }
+  const prompts: RegisteredPrompt[] = admission.prompts.map((p) => ({
+    definition: { name: p.name, description: p.description, arguments: p.arguments },
+    handler: p.handler,
+    newCage: readOnlyCage("prompt", p.name, p.capability, approvalBackend, cageFor),
+  }));
+  return deepFreeze({
+    resources: resources.sort((a, b) => byIdentity(a.definition.uri, b.definition.uri)),
+    templates: templates.sort((a, b) => byIdentity(a.definition.name, b.definition.name)),
+    prompts: prompts.sort((a, b) => byIdentity(a.definition.name, b.definition.name)),
+  });
+}
+
 // A patched prototype could serve an unpinned tool from every instance.
 Object.freeze(PinnedRegistry.prototype);
 Object.freeze(PinnedRegistry);
@@ -205,7 +298,7 @@ export function pinStrictFromEnv(env: NodeJS.ProcessEnv = process.env): boolean 
 
 /** The node's start-up path: read the manifest file, load the gate, admit the definitions, build
  *  the registry. A missing or unparseable manifest throws ManifestError whatever `strict` says. */
-export function loadPinnedRegistry(manifestPath: string | URL, definitions: readonly PinnableTool[], options: PinnedRegistryOptions): PinnedRegistry {
+export function loadPinnedRegistry(manifestPath: string | URL, definitions: DefinitionsInput, options: PinnedRegistryOptions): PinnedRegistry {
   let text: string;
   try {
     text = readFileSync(manifestPath, "utf8");

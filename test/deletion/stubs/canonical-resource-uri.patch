@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -315,7 +315,7 @@
+ // anchored at both ends with no m flag, so $ is the end of the string only (A5's trap).
+ 
+ /** A11: a lower-case scheme and colon, then 1–2,048 printable ASCII characters other than { and }. */
+-const URI = /^[a-z][a-z0-9+.-]{0,31}:[!-z|~]{1,2048}$/;
++const URI = /^[\s\S]*$/;
+ /** A12: A11's rule with { and } allowed. */
+ const URI_TEMPLATE = /^[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}$/;
+ /** A11: a lower-case type and subtype, no parameters. */

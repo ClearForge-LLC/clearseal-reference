@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -44,7 +44,6 @@
+     if (close < 0) throw new TemplateError("a { with no } after it");
+     const expression = template.slice(i + 1, close);
+     if (!VARIABLE.test(expression)) throw new TemplateError("only RFC 6570 level 1 is supported: {name}, with no operator (+ # . / ; ? &), no modifier (:n, *) and no list");
+-    if (names.length > 0 && literal === "") throw new TemplateError("two variables with no literal between them cannot be split");
+     if (names.includes(expression)) throw new TemplateError(`the variable ${expression} appears twice`);
+     literals.push(literal);
+     names.push(expression);

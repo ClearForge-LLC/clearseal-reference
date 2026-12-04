@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -319,7 +319,7 @@
+ /** A12: A11's rule with { and } allowed. */
+ const URI_TEMPLATE = /^[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}$/;
+ /** A11: a lower-case type and subtype, no parameters. */
+-const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
++const MEDIA_TYPE = /^[\s\S]*$/;
+ /** A12, A13: a template variable's or a prompt argument's name. */
+ const VARIABLE_NAME = /^[A-Za-z0-9_]{1,64}$/;
+ const MAX_PATTERN = 512;

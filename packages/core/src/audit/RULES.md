@@ -34,7 +34,7 @@ Tests are in `packages/core/test/audit/` unless another file is named. Each rule
   Red-proof, in `adversarial.test.ts`: "an event the table does not know is written as unlisted, its name only in the digest; nothing is dropped" [audit-event-unlisted].
 
   Red-proof: "a field outside the table, or of the wrong kind, is written as a keyed digest" [audit-field-policy].
-- **AU-7** `containment-refused`'s `sink` is always a keyed digest. The sink is the path or host a tool tried to reach, and a tool builds it from its arguments (for example, `notes.read` builds it from the note's name). Red-proof: "a containment sink is written as a keyed digest" [audit-sink-digest].
+- **AU-7** `containment-refused`'s `sink` is always a keyed digest. On a template read or a prompt get (CSR-WO-2009, A4, the owner's ruling of 2026-12-04) the row carries no `sink` at all: `sinkDigest` (the keyed digest), `sinkLength` and `variables`, the names of the variables or arguments whose values occur in the sink; `variables` is written as a keyed digest until a list-of-names kind is ruled on. A tool's row and a static resource's are unchanged. The sink is the path or host a tool tried to reach, and a tool builds it from its arguments (for example, `notes.read` builds it from the note's name). Red-proof: "a containment sink is written as a keyed digest" [audit-sink-digest].
 - **AU-8** Canary: the P1 evidence suite runs against a JSON-lines store while its calls carry planted canary values in arguments, a JSON-RPC id, a forged header value and an argument that is refused. No row of the log contains any canary. Red-proof: `packages/teaching/test/p1-exit.test.ts`, "keyed, never bare: no audit row carries a planted value" [audit-canary].
 
 ### The event table
@@ -56,7 +56,7 @@ Kinds of field:
 | `manifest-loaded` | `node/start.ts` | node | path (config), sha256 (hex64) |
 | `manifest-refused` | `node/start.ts` | node | path (config), sha256 (hex64), reason (errname) |
 | `audit-unanchored` | `audit/config.ts` (seam-only start) | node | mode (code) |
-| `pin-refused` | `transport/server.ts` | node | tool (tool), reason (code), rule (code) |
+| `pin-refused` | `transport/server.ts` | node | tool (tool) for a tool; for a resource, template or prompt instead kind (code: `resource`, `resource-template`, `prompt`) and entry (config), its pinned identity; reason (code), rule (code) |
 | `pin-non-strict` | `transport/server.ts` | node | admitted (int), refused (int) |
 | `auth-audience-differs` | `transport/server.ts` | node | audience (config), resource (config) |
 | `verifier-timeout` | `transport/server.ts` | unauthenticated | limitMs (int) |
@@ -67,15 +67,19 @@ Kinds of field:
 | `rpc-refused` | `transport/server.ts` | caller | code (int), method (method) |
 | `transport-error` | `transport/server.ts` | caller, else unauthenticated | reason (errname) |
 | `result-over-cap` | `transport/dispatch.ts` | caller | method (method), limit (int) |
-| `validation-timeout` | `transport/dispatch.ts` | caller | tool (tool), limitMs (int) |
+| `validation-timeout` | `transport/dispatch.ts` | caller | tool (tool), template (tool), limitMs (int) |
 | `validation-worker-not-ready` | `transport/schema-pool.ts` | node | limitMs (int) |
 | `validation-error` | `transport/dispatch.ts` | caller | tool (tool) |
-| `containment-refused` | `transport/dispatch.ts` | caller | tool (tool), kind (code), sink (**digest**), fileType (code) |
-| `handler-timeout`, `client-disconnect` | `transport/dispatch.ts` | caller | tool (tool), limitMs (int) |
-| `handler-error` | `transport/dispatch.ts` | caller | tool (tool) |
-| `legacy-input-required` | `transport/dispatch.ts` | caller | tool (tool) |
-| `request-state-unsealable` | `transport/dispatch.ts` | caller | tool (tool) |
+| `containment-refused` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), kind (code), sink (**digest**), sinkDigest (argdigest), sinkLength (int), variables (**digest**), fileType (code) |
+| `handler-timeout`, `client-disconnect` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), limitMs (int) |
+| `handler-error` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
+| `legacy-input-required` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
+| `request-state-unsealable` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `tool-call` | `transport/dispatch.ts` | caller | tool (tool), outcome (code), args (argdigest) |
+| `resource-read`, `prompt-get` | `transport/dispatch.ts` (CSR-WO-2009 §1.11, transport/RESOURCES.md TR-9) | caller | method (method), resource (config), template (tool), prompt (tool), uri (argdigest), outcome (code), args (argdigest) |
+| `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (varname: `[A-Za-z0-9_]{1,64}`), check (code) |
+| `template-uri-refused` | `transport/dispatch.ts` (R2: a `.` or `..` path segment, refused before matching) | caller | check (code) |
+| `template-ambiguous` | `transport/dispatch.ts` (TR-3) | caller | templates (int) |
 | `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1) | caller | retryAfterS (int) |
 | `tripwire-read-burst` | `transport/server.ts` (CSR-WO-2007, tripwire/RULES.md TW-2) | caller | count (int), windowS (int) |
 | `principal-state-full` | `transport/server.ts` (CSR-WO-2007, RL-8, TW-9) | caller | control (code), cap (int) |

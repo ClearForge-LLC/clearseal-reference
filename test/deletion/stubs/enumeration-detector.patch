@@ -1,10 +1,11 @@
 --- a/packages/core/src/pinning/canonical.ts
 +++ b/packages/core/src/pinning/canonical.ts
-@@ -259,7 +259,6 @@
-   if (basis !== null && typeof basis !== "string") return refuse("A6", "recoverability_basis must be a string or null");
-   return {
-     name: checkToolName(t["name"]),
--    description: normalizeDescription(description),
-     input_schema: schema,
-     capability_class: capabilityClass,
-     untrusted_input_facing: booleanField(t, "untrusted_input_facing"),
+@@ -295,7 +295,7 @@
+   const schema = t["input_schema"];
+   const description = descriptionField(t);
+   if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return refuse("A6", "input_schema must be an object");
+-  return { name: checkToolName(t["name"]), description, input_schema: schema, ...tagMembers(t) };
++  return { name: checkToolName(t["name"]), input_schema: schema, ...tagMembers(t) };
+ }
+ 
+ /** A6: the canonical bytes of a tool. */

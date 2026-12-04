@@ -1,0 +1,10 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -358,7 +358,6 @@
+     checkString(pattern);
+     // Characters are code points (A3), not UTF-16 code units.
+     const length = [...pattern].length;
+-    if (length < 1 || length > MAX_PATTERN) refuse("A12", `a pattern must be 1 to ${String(MAX_PATTERN)} characters`);
+     if (typeof maxLength !== "number" || !Number.isInteger(maxLength) || maxLength < 1 || maxLength > MAX_VARIABLE_LENGTH) refuse("A12", `max_length must be an integer from 1 to ${String(MAX_VARIABLE_LENGTH)}`);
+     out.push([name, { pattern, max_length: maxLength }]);
+   }

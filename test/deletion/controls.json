@@ -42,13 +42,15 @@
         "packages/core/test/pinning/gate.test.ts",
         "packages/core/test/pinning/startup.test.ts",
         "packages/teaching/test/manifest.test.ts",
-        "packages/core/test/pinning/cli.test.ts"
+        "packages/core/test/pinning/cli.test.ts",
+        "packages/core/test/pinning/primitives.test.ts"
       ],
       "mustFail": [
         "an edited description drifts the tool: refused, the rest admitted",
         "a changed capability tag drifts the tool (every pinned field is inside the hash)",
         "strict (the default): a drifted tool stops the node before it binds, with the refusal logged once",
-        "the same check refuses a definition whose description was edited after pinning"
+        "the same check refuses a definition whose description was edited after pinning",
+        "a pinned entry whose descriptor was edited after pinning is refused as drift, for each kind and each served field"
       ]
     },
     {
@@ -60,10 +62,12 @@
       ],
       "stub": "stubs/unpinned-refused.patch",
       "tests": [
-        "packages/core/test/pinning/gate.test.ts"
+        "packages/core/test/pinning/gate.test.ts",
+        "packages/core/test/pinning/primitives.test.ts"
       ],
       "mustFail": [
-        "a definition with no manifest entry is unpinned"
+        "a definition with no manifest entry is unpinned",
+        "an unpinned resource, template and prompt are each refused at registration, named with their kind"
       ]
     },
     {
@@ -367,12 +371,14 @@
       ],
       "tests": [
         "packages/core/test/pinning/vectors.test.ts",
-        "packages/core/test/pinning/boundaries.test.ts"
+        "packages/core/test/pinning/boundaries.test.ts",
+        "packages/core/test/pinning/primitives-properties.test.ts"
       ],
       "mustFail": [
         "A1-1 (A1, json): canonical",
         "A6-1 (A6, tool): canonical",
-        "A9-2 (A9, manifest): canonical"
+        "A9-2 (A9, manifest): canonical",
+        "resource: canonical bytes are stable under key reordering, and the argument order given carries no meaning"
       ],
       "stub": "stubs/canonical-hash.patch"
     },
@@ -447,12 +453,14 @@
       ],
       "tests": [
         "packages/core/test/containment/reach.test.ts",
-        "packages/core/test/containment/adversarial.test.ts"
+        "packages/core/test/containment/adversarial.test.ts",
+        "packages/core/test/transport/resources-prompts.test.ts"
       ],
       "mustFail": [
         "WO §5.2: a path that climbs out with .. is refused",
         "WO §5.5: a 10,000-entry domain parses and checks quickly",
-        "a null-domain tool that reaches is refused: -32603 names the kind, the audit seam gets the path"
+        "a null-domain tool that reaches is refused: -32603 names the kind, the audit seam gets the path",
+        "cage: a template handler reaching outside its pinned domain is refused, with a containment-refused row"
       ],
       "stub": "stubs/cage-undeclared-reach.patch"
     },
@@ -1341,18 +1349,20 @@
     {
       "id": "audit-tool-call-row",
       "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
-      "control": "AU-5: a call that reaches its handler writes one tool-call row",
+      "control": "AU-5: a call that reaches its handler writes one row: tool-call, resource-read or prompt-get (CSR-WO-2009 §1.11, one shared line)",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],
       "stub": "stubs/audit-tool-call-row.patch",
       "tests": [
         "packages/core/test/audit/start.test.ts",
-        "packages/core/test/transport/limits.test.ts"
+        "packages/core/test/transport/limits.test.ts",
+        "packages/core/test/transport/resources-prompts.test.ts"
       ],
       "mustFail": [
         "a call that reaches its handler writes one tool-call row with a keyed digest",
-        "a handler that never returns is ended by the timeout, its signal is aborted, and the slot is released"
+        "a handler that never returns is ended by the timeout, its signal is aborted, and the slot is released",
+        "audit: one row per handler run, naming the method and the pinned identity, and no row carries an argument or variable value (the -2002 canary)"
       ]
     },
     {
@@ -2385,11 +2395,13 @@
       ],
       "stub": "stubs/rate-limit-refuses.patch",
       "tests": [
-        "packages/core/test/transport/rate-limit.test.ts"
+        "packages/core/test/transport/rate-limit.test.ts",
+        "packages/core/test/transport/resources-prompts.test.ts"
       ],
       "mustFail": [
         "RL-1, RL-2: A over budget → 429, Retry-After, a JSON-RPC error and one rate-limited row; B at the same moment → served",
-        "RL-3: A's budget refills with the clock, and after its Retry-After A is served again"
+        "RL-3: A's budget refills with the clock, and after its Retry-After A is served again",
+        "rate limit: resources/read, prompts/get and each list are counted; 429 at the limit"
       ]
     },
     {
@@ -4534,7 +4546,7 @@
     {
       "id": "manifest-tools-sorted",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-2008c §1.4: a manifest whose tools are out of UTF-16 order, or name one tool twice, is refused at load (A9; the stub deletes the check)",
+      "control": "CSR-WO-2008c §1.4; CSR-WO-2009 §1.2: a manifest whose tools, resources, resource templates or prompts are out of UTF-16 order, or name one identity twice, is refused at load (A9; the stub deletes the check for all four arrays)",
       "touches": [
         "packages/core/src/pinning/manifest.ts"
       ],
@@ -4543,13 +4555,14 @@
         "packages/core/test/pinning/manifest.test.ts"
       ],
       "mustFail": [
-        "tools out of order, or a name twice, is refused (A9)"
+        "tools out of order, or a name twice, is refused (A9)",
+        "CSR-WO-2009 §1.2: in every array, an entry out of order or an identity twice is refused; an array left out is refused"
       ]
     },
     {
       "id": "manifest-hash-recomputes",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-2008c §1.4: a manifest whose manifest_hash does not recompute over its tools is refused at load (the stub deletes the check)",
+      "control": "CSR-WO-2008c §1.4: a manifest whose manifest_hash does not recompute over its four arrays is refused at load (the stub deletes the check)",
       "touches": [
         "packages/core/src/pinning/manifest.ts"
       ],
@@ -5027,7 +5040,7 @@
     {
       "id": "manifest-versions",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-2008c §5: a manifest_version or canonical_form_version this implementation does not implement is refused at load (made twice, by the explicit checks and by the schema; the stub deletes both)",
+      "control": "CSR-WO-2008c §5; CSR-WO-2009 §1.2: a manifest_version or canonical_form_version this implementation does not implement is refused at load, version 1 with the command that regenerates it (made twice, by the explicit checks and by the schema; the stub deletes all of them)",
       "touches": [
         "packages/core/src/pinning/manifest.ts"
       ],
@@ -5036,7 +5049,8 @@
         "packages/core/test/pinning/manifest.test.ts"
       ],
       "mustFail": [
-        "canonical_form_version 2, or manifest_version 2, is refused"
+        "canonical_form_version 3, or manifest_version 3, is refused",
+        "CSR-WO-2009 §1.2: a version-1 manifest is refused (A10-1), and the refusal names how to regenerate the pins"
       ]
     },
     {
@@ -7753,6 +7767,824 @@
       ],
       "mustFail": [
         "history-until: a 40-hex bound passes long-hex only when it is a commit of HEAD's history"
+      ]
+    },
+    {
+      "id": "primitive-read-only",
+      "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
+      "control": "CSR-WO-2009 §1.1, §1.11: a resource, template or prompt whose class is not read_only refuses the node at construction, naming it (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/primitive-read-only.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a owned_state resource, template or prompt refuses the node, naming the entry",
+        "a state_change resource, template or prompt refuses the node, naming the entry",
+        "a arbitrary_exec resource, template or prompt refuses the node, naming the entry"
+      ]
+    },
+    {
+      "id": "primitive-elevated-refused",
+      "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
+      "control": "CSR-WO-2009 §1.11: an elevated resource, template or prompt refuses the node: approval never gates them, so nothing that needs it may register (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/primitive-elevated-refused.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a elevated resource, template or prompt refuses the node, naming the entry"
+      ]
+    },
+    {
+      "id": "pin-refused-tool-namespace",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-2009 §1.4: a refused resource, template or prompt is never named as a refused tool on tools/call (the stub drops the kind filter)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/pin-refused-tool-namespace.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a refused entry is never listed and never served: strict refuses the start naming it, non-strict serves the rest without it"
+      ]
+    },
+    {
+      "id": "canonical-resource-uri",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 §1.1, A11: a resource URI outside its pattern (no scheme, a brace, a space) is refused (the stub accepts any string)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-resource-uri.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A11-4 (A11, resource): refuse",
+        "A11-5 (A11, resource): refuse",
+        "A11-6 (A11, resource): refuse"
+      ]
+    },
+    {
+      "id": "canonical-media-type",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 §1.1, A11: a media type that is not lower-case type/subtype, or carries parameters, is refused (the stub accepts any string)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-media-type.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A11-7 (A11, resource): refuse",
+        "A11-8 (A11, resource): refuse"
+      ]
+    },
+    {
+      "id": "canonical-variable-name",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 §1.1, A12: a template variable name outside [A-Za-z0-9_]{1,64} is refused (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-variable-name.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A12-7 (A12, resource_template): refuse"
+      ]
+    },
+    {
+      "id": "canonical-variable-members",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 §1.1, A12: a variable spec with any member besides pattern and max_length is refused (the stub reads any members)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-variable-members.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A12-2 (A12, resource_template): refuse"
+      ]
+    },
+    {
+      "id": "canonical-pattern-length",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 §1.1, A12: a pattern of 0 or over 512 characters is refused (the stub deletes the bound)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-pattern-length.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A12-8 (A12, resource_template): refuse"
+      ]
+    },
+    {
+      "id": "canonical-max-length",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 §1.1, A12: max_length must be an integer from 1 to 2,048 (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-max-length.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A12-3 (A12, resource_template): refuse",
+        "A12-4 (A12, resource_template): refuse",
+        "A12-5 (A12, resource_template): refuse",
+        "A12-6 (A12, resource_template): refuse"
+      ]
+    },
+    {
+      "id": "canonical-arguments-unique",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 §1.1, A13, A7: two prompt arguments with one name are refused, never merged (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-arguments-unique.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A13-2 (A13, prompt): refuse"
+      ]
+    },
+    {
+      "id": "canonical-manifest-members",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 A9: a manifest hash input with a member besides the version and the four arrays is refused (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-manifest-members.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A9-8 (A9, manifest): refuse"
+      ]
+    },
+    {
+      "id": "canonical-manifest-arrays-present",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-2009 A9, A8: a manifest hash input with an array left out is refused, never read as empty (the stub reads it as empty)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-manifest-arrays-present.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A9-6 (A9, manifest): refuse"
+      ]
+    },
+    {
+      "id": "template-operator-refused",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-1: a template expression other than {name} (an operator, a modifier, a list) refuses the template at build (the stub deletes the parser's check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-operator-refused.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "the parser refuses an operator, a modifier or a list on its own, even when the declared names would match (A12's variable-name rule is a second line, not the only one)"
+      ]
+    },
+    {
+      "id": "template-adjacent-refused",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-1: two variables with no literal between them refuse the template at build (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-adjacent-refused.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "two adjacent variables: test://a/{x}{y} refuses the node, naming the template"
+      ]
+    },
+    {
+      "id": "template-declared-variables",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-2: a template's variables are exactly the pinned ones (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-declared-variables.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a variable the pins do not declare: test://a/{y} refuses the node, naming the template",
+        "a declared variable the template does not use: test://a/{x} refuses the node, naming the template"
+      ]
+    },
+    {
+      "id": "template-canonical-spelling",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-4: a variable is accepted only in its one canonical spelling (no lower-case escape, no escaped unreserved character, no raw reserved one) (the stub accepts any decodable spelling)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-canonical-spelling.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "non-canonical spelling: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs"
+      ]
+    },
+    {
+      "id": "template-double-encoding",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-5: a decoded value holding % (a double encoding) is refused by the fixed list (the stub deletes that entry)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-double-encoding.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "/: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "\\: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "..: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "NUL: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "control: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs"
+      ]
+    },
+    {
+      "id": "template-pattern-anchored",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-6: a pinned pattern is anchored whole-value, alternation included (the stub compiles it unanchored)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-pattern-anchored.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a value over its pinned max_length, or off its pinned pattern, is refused before the handler",
+        "an alternation in a pinned pattern is anchored as a whole: (?:a|b) matches a or b, never a prefix or a suffix"
+      ]
+    },
+    {
+      "id": "template-fixed-refusal",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-5: the fixed refusal list (separators, dot segments, NUL, controls) refuses a decoded value whatever its pattern says (the stub skips the list)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-fixed-refusal.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "/: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "\\: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "..: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "NUL: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs",
+        "control: raw, percent-encoded and double-encoded forms are each refused as Resource not found, and the handler never runs"
+      ]
+    },
+    {
+      "id": "template-max-length",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-6: a decoded value over its pinned max_length is refused before its pattern and its handler (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-max-length.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a value over its pinned max_length, or off its pinned pattern, is refused before the handler"
+      ]
+    },
+    {
+      "id": "template-pattern-checked",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-6: a decoded value off its pinned pattern is refused before the handler (the stub ignores the verdict)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-pattern-checked.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a value over its pinned max_length, or off its pinned pattern, is refused before the handler",
+        "an alternation in a pinned pattern is anchored as a whole: (?:a|b) matches a or b, never a prefix or a suffix"
+      ]
+    },
+    {
+      "id": "template-single-match",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.9, TR-3: a URI that two templates both have the shape of is refused, never first-wins (the stub takes the first)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-single-match.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "two templates that both have a URI's shape: the read is refused, never first-wins, and neither handler runs"
+      ]
+    },
+    {
+      "id": "prompt-undeclared-argument",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.8, TR-7: a prompts/get argument the prompt does not declare is refused (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/prompt-undeclared-argument.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "an unknown name is -32602 with no echo; an undeclared argument, a missing required one, a non-string and an over-long value are each refused before the handler, naming no value"
+      ]
+    },
+    {
+      "id": "prompt-argument-string",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.8, TR-7: a prompts/get argument value that is not a string is refused (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/prompt-argument-string.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "an unknown name is -32602 with no echo; an undeclared argument, a missing required one, a non-string and an over-long value are each refused before the handler, naming no value"
+      ]
+    },
+    {
+      "id": "prompt-argument-bytes",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.8, TR-7: a prompts/get argument value over maxPromptArgumentBytes is refused (the stub deletes the bound)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/prompt-argument-bytes.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "an unknown name is -32602 with no echo; an undeclared argument, a missing required one, a non-string and an over-long value are each refused before the handler, naming no value"
+      ]
+    },
+    {
+      "id": "prompt-required-argument",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.8, TR-7: a missing required prompts/get argument is refused (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/prompt-required-argument.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "an unknown name is -32602 with no echo; an undeclared argument, a missing required one, a non-string and an over-long value are each refused before the handler, naming no value"
+      ]
+    },
+    {
+      "id": "prompt-substitute-one-pass",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §1.8, TR-8: the static prompt helper substitutes in one pass, so a value is never expanded again (the stub runs a second pass)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/prompt-substitute-one-pass.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "the static helper fills {{name}} literally in one pass: a value holding {{other}} or $& is not expanded"
+      ]
+    },
+    {
+      "id": "prompt-state-binds-identity",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2009 §1.12: a prompts/get request state is bound to the prompt it was issued for (the stub binds every prompt's state to one identity)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/prompt-state-binds-identity.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a state minted for one URI or one prompt's arguments is refused on another"
+      ]
+    },
+    {
+      "id": "primitive-methods-gated",
+      "section8": "Stateless transport, owned, both eras, revision measured",
+      "control": "CSR-WO-2009 §1.5: a node with no resources or prompts answers their methods -32601, as before (the stub serves them regardless)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/primitive-methods-gated.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a node with no resources or prompts declares neither and answers all six methods -32601, as before"
+      ]
+    },
+    {
+      "id": "primitive-capabilities-declared",
+      "section8": "Stateless transport, owned, both eras, revision measured",
+      "control": "CSR-WO-2009 §1.5: resources and prompts are declared only when the node serves one of that kind (the stub declares both always)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/primitive-capabilities-declared.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a node with no resources or prompts declares neither and answers all six methods -32601, as before"
+      ]
+    },
+    {
+      "id": "mcp-name-resources-prompts",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2009 §1.10, SH-24: Mcp-Name must mirror params.uri on resources/read and params.name on prompts/get (the stub checks it on tools/call only)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/mcp-name-resources-prompts.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "modern: absent or mismatched is 400 -32020 on resources/read and prompts/get, before any handler",
+        "legacy: absent is accepted, present and mismatched is refused"
+      ]
+    },
+    {
+      "id": "tripwire-counts-primitives",
+      "section8": "Tripwire (read burst, loud, no refusal)",
+      "control": "CSR-WO-2009 §1.11: a resource read, template read and prompt get each count for the tripwire as a read_only call (the stub never counts them)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/tripwire-counts-primitives.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "tripwire: a resource read, a template read and a prompt get each count as a read_only call"
+      ]
+    },
+    {
+      "id": "template-read-uri-digested",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 §1.11: a template read's concrete URI reaches the audit row only as a keyed digest (the stub logs it)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-read-uri-digested.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "audit: one row per handler run, naming the method and the pinned identity, and no row carries an argument or variable value (the -2002 canary)"
+      ]
+    },
+    {
+      "id": "template-uri-length-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F1, TR-3: a URI longer than a template's pinned bounds allow is never matched against it, so no URI is scanned past what could pass (the stub matches every URI)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-uri-length-bound.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a URI longer than any template could accept is refused without being scanned, and a span over its own bound without being decoded (adversarial F1)"
+      ]
+    },
+    {
+      "id": "template-span-length-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F1, TR-6: a span longer than its variable's longest escaped spelling is refused before it is decoded (the stub decodes it)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-span-length-bound.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a URI longer than any template could accept is refused without being scanned, and a span over its own bound without being decoded (adversarial F1)"
+      ]
+    },
+    {
+      "id": "template-pattern-whole",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F2, TR-6: a pinned pattern must compile on its own, so an unbalanced ) cannot close the anchoring group and escape it (the stub compiles only the anchored form)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/template-pattern-whole.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a pattern whose ) would close the anchoring group early (adversarial F2): test://a/{x} refuses the node, naming the template"
+      ]
+    },
+    {
+      "id": "handler-args-no-prototype",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F7: a handler's variables or arguments object has no prototype, so an absent name is never an inherited function (the stub keeps Object.prototype)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/handler-args-no-prototype.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a variable or a prompt argument named __proto__ is an ordinary name: pinned, checked and passed as an own member (the oracle's finding)"
+      ]
+    },
+    {
+      "id": "resource-blob-base64",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 §5 F8, RS-13: a resource blob that is not canonical base64 is never sent (the stub passes any string)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/resource-blob-base64.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a blob that is not canonical base64 is never sent (RS-13): the read is a 500, as any malformed content is"
+      ]
+    },
+    {
+      "id": "template-sink-digested",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 1, A4 (the owner's ruling of 2026-12-04): a containment-refused row on a template read carries sinkDigest, sinkLength and the variable names, never the sink (the stub gives the template read today's row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-sink-digested.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a template read: the row holds sinkDigest, sinkLength and the variables in the sink by name, and no part of the value"
+      ]
+    },
+    {
+      "id": "prompt-sink-digested",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 1, A4 (the owner's ruling of 2026-12-04): a containment-refused row on a prompt get carries sinkDigest, sinkLength and the argument names, never the sink (the stub gives the prompt get today's row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/prompt-sink-digested.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "a prompt get: the row holds sinkDigest, sinkLength and the arguments in the sink by name (an empty value skipped), and no part of a value"
+      ]
+    },
+    {
+      "id": "audit-primitive-events",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 1: the audit store's event table lists every -2009 row, so none is written as unlisted (the stub drops resource-read from the table)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-primitive-events.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "in the audit store, every primitive row keeps its own event and writes its identities, digests and length bare; no value reaches the store"
+      ]
+    },
+    {
+      "id": "resource-sink-digested",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R1 (the external red team): a static resource read's containment-refused row has A4's form too, since MRTR input responses carry caller values into it (the stub gives it the tool's row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/resource-sink-digested.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R1: a static resource read takes caller values through MRTR input responses, so its row has the A4 form: no sink, the digest, the length, and the input responses named",
+        "R1: a static resource read with no input responses has the A4 form too, with variables []"
+      ]
+    },
+    {
+      "id": "template-uri-dot-segment",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 2, R2: a URI whose path has a . or .. segment is refused before any template is matched (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-uri-dot-segment.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R2: empty variables and literal dots cannot compose a dot segment: a URI whose path has a . or .. segment is refused before matching, and the handler never runs"
+      ]
+    },
+    {
+      "id": "pin-refused-entry",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R4: a refused resource, template or prompt's pin-refused row names a kind token and its pinned identity as entry, so the store names it bare (the stub writes the old row)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/pin-refused-entry.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "R4: a non-strict start names every refused resource, template and prompt in the store, by a kind token and its pinned identity; a tool's row is unchanged"
+      ]
+    },
+    {
+      "id": "audit-method-templates-list",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R5: resources/templates/list is a method the store writes bare (the stub drops it from the list)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-method-templates-list.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R5 and R8: the store writes resources/templates/list as a method, and a variable name that starts with an underscore as a variable name, bare"
+      ]
+    },
+    {
+      "id": "admit-identity-from-snapshot",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-2009 fix round 2, R6: the admit loop takes each definition's identity, and the duplicate count, from its hashed snapshot, so a getter cannot admit two entries with one identity (the stub restores the separate identity reads)",
+      "touches": [
+        "packages/core/src/pinning/gate.ts"
+      ],
+      "stub": "stubs/admit-identity-from-snapshot.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "R6: a definition's identity is read once, from the hashed snapshot, so a getter cannot admit two entries with one identity"
+      ]
+    },
+    {
+      "id": "template-skeleton-unique",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 2, R7: two templates with one literal skeleton refuse the node at build (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/template-skeleton-unique.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "R7: two templates with the same literal skeleton refuse the node at build, so no URI is decided by their order"
+      ]
+    },
+    {
+      "id": "audit-variable-name-kind",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R8: template-variable-refused's variable has A12's grammar as its kind, so an underscore name is written bare (the stub gives it the code kind)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-variable-name-kind.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R5 and R8: the store writes resources/templates/list as a method, and a variable name that starts with an underscore as a variable name, bare"
+      ]
+    },
+    {
+      "id": "template-empty-refused",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 3, R2-prime: the empty value is on the fixed refusal list, so no concatenation of values and literal dots forms a dot segment (the stub deletes the entry)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-empty-refused.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R2-prime: an empty value is refused by the fixed list, so empty variables cannot compose a double dot through any separator, a query or a fragment",
+        "a value over its pinned max_length, or off its pinned pattern, is refused before the handler"
+      ]
+    },
+    {
+      "id": "responses-walked-lazily",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 3, N1, N2: a request's input responses are walked lazily and once, on a primitive's first refused reach, never for tools/call (the stub walks them as the request is read)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/responses-walked-lazily.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "N1, N2: input responses are scanned lazily and once, on a primitive's first refused reach, and never for tools/call"
+      ]
+    },
+    {
+      "id": "template-literal-dot-segment",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 3, N3: a template whose literals hold a . or .. path segment refuses the node at build (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/primitives.ts"
+      ],
+      "stub": "stubs/template-literal-dot-segment.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "a literal holding a . path segment, which no URI could reach (N3): test://a/./{x} refuses the node, naming the template",
+        "a literal holding a .. path segment, which no URI could reach (N3): test://a/{x}/../b refuses the node, naming the template"
+      ]
+    },
+    {
+      "id": "admit-refusal-name-once",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-2009 fix round 3, N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters (the stub reads the identity again)",
+      "touches": [
+        "packages/core/src/pinning/gate.ts"
+      ],
+      "stub": "stubs/admit-refusal-name-once.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters with a marker"
+      ]
+    },
+    {
+      "id": "admit-input-tag-first",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-2009 fix round 3, N4: a definition's input reads its tag before its identity, so a refusal there leaves the identity for the gate's one read (the stub reads the name first)",
+      "touches": [
+        "packages/core/src/pinning/manifest.ts"
+      ],
+      "stub": "stubs/admit-input-tag-first.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters with a marker"
       ]
     }
   ]

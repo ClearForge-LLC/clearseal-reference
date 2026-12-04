@@ -1,0 +1,12 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -447,9 +447,6 @@
+   const manifest = Object.fromEntries(dataMembers(given)) as Partial<Record<string, unknown>>;
+   if (manifest["canonical_form_version"] !== CANONICAL_FORM_VERSION) refuse("A10", "a canonical_form_version this implementation does not implement");
+   const members = new Set<string>(["canonical_form_version", ...MANIFEST_KINDS.map((k) => k.array)]);
+-  for (const key of Object.keys(manifest)) {
+-    if (!members.has(key)) refuse("A9", `the member ${key} is not the version or one of the four arrays`);
+-  }
+   const object: Record<string, unknown> = { canonical_form_version: CANONICAL_FORM_VERSION };
+   for (const kind of MANIFEST_KINDS) {
+     const definitions = manifest[kind.array];

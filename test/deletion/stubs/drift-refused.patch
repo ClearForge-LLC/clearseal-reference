@@ -1,10 +1,10 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -132,7 +132,6 @@
+@@ -232,7 +232,6 @@
        }
-       const pinned = this.#entries.get(d.name);
-       if (pinned === undefined) refused.push({ name: d.name, reason: "unpinned" });
--      else if (!sameHash(hash, pinned)) refused.push({ name: d.name, reason: "drifted" });
-       else admitted.push(Object.freeze({ name: snapshot["name"] as string, description: snapshot["description"] as string, inputSchema: snapshot["input_schema"] as Record<string, unknown>, capability: tagOf(snapshot), toolHash: hash, handler: d.handler }));
+       const pinned = entries.get(name);
+       if (pinned === undefined) refused.push({ name, ...kind, reason: "unpinned" });
+-      else if (!sameHash(hash, pinned)) refused.push({ name, ...kind, reason: "drifted" });
+       else group.admit(snapshot, hash, r.d);
      }
-     for (const name of this.#entries.keys()) {
+     for (const name of entries.keys()) {

@@ -13,6 +13,8 @@ disagreement is listed at the end.
 Page keys: **SH** = `basic/transports/streamable-http`, **VR** = `basic/versioning`, **BI** =
 `basic/index`, **DS** = `server/discover`, **MR** = `basic/patterns/mrtr`, **TL** = `server/tools`,
 **CA** = `server/utilities/caching`, **AU** = `basic/authorization`, **SC** = `schema.ts`,
+**RS** = `server/resources`, **PR** = `server/prompts` (both added by CSR-WO-2009, from the published
+`2026-07-28` pages; their rules are `RESOURCES.md` TR-1…TR-9),
 **LG** = the legacy revision's `2025-11-25/basic/lifecycle` and `2025-11-25/basic/transports`.
 
 Disposition: **impl** (implemented, test named) · **refuse** (the layer refuses the case) ·
@@ -56,7 +58,7 @@ the same annotation rules at registration (SH-27…SH-29).
 | SH-21 | #protocol-version-header | Header value MUST match `_meta["io.modelcontextprotocol/protocolVersion"]`; mismatch → `400` `HeaderMismatch` | MUST | **impl**: `400`/`-32020` |
 | SH-22 | #protocol-version-header | Version not implemented (unknown or not chosen) → `400` with `UnsupportedProtocolVersionError` listing supported versions | MUST | **impl**: `400`, code `-32022` (SC wins, see the disagreements section), `data: { supported, requested }` |
 | SH-23 | #protocol-version-header | Server supporting pre-`2025-06-18` clients MAY treat a missing header as `2025-03-26`; a server that does not MUST reject per Server Validation | MAY / MUST | **refuse**: pre-`2025-06-18` clients are **not supported**. A missing header → `400`/`-32020` (except D-1) |
-| SH-24 | #standard-request-headers | `Mcp-Method` (all requests) and `Mcp-Name` (`tools/call`, `resources/read`, `prompts/get`) are REQUIRED | REQUIRED | **impl** on the modern era: absent or mismatched → `400`/`-32020`. Legacy era: not required (they postdate `2025-11-25`). If present, they are still validated (D-3) |
+| SH-24 | #standard-request-headers | `Mcp-Method` (all requests) and `Mcp-Name` (`tools/call`, `resources/read`, `prompts/get`) are REQUIRED | REQUIRED | **impl** on the modern era: absent or mismatched → `400`/`-32020`; `Mcp-Name` mirrors `params.name` on `tools/call` and `prompts/get` and `params.uri` on `resources/read` (CSR-WO-2009 §1.10, `resources-prompts.test.ts`, row `mcp-name-resources-prompts`). Legacy era: not required (they postdate `2025-11-25`). If present, they are still validated (D-3) |
 | SH-25 | #standard-request-headers | `Mcp-Name` source not plain-ASCII-safe → the client Base64-sentinel-encodes it | MUST (client) | **impl** (server side): decoded before comparison (SH-31) |
 | SH-26 | #custom-headers-from-tool-parameters | Servers MAY mirror parameters via `x-mcp-header`; clients MUST mirror them | MAY | **impl fully** (architecture §5, *Completeness bar*): SH-27…SH-35. No shipped tool declares one; a test fixture does |
 | SH-27 | #schema-extension | `x-mcp-header` value: not empty; `1*tchar`; no CTLs (CR, LF); case-insensitively unique in the `inputSchema` | MUST | **impl**: the registry refuses a tool whose annotation breaks one |
@@ -123,9 +125,9 @@ the same annotation rules at registration (SH-27…SH-29).
 | DS-1 | #discovery | Servers MUST implement `server/discover` | MUST | **impl** |
 | DS-2 | #response / SC `DiscoverResult` | `resultType: "complete"`, `supportedVersions`, `capabilities`, optional `instructions`, `ttlMs`, `cacheScope` | (schema) | **impl** |
 | DS-3 | #discoverresult | `_meta["io.modelcontextprotocol/serverInfo"]` included | SHOULD | **impl**. SC places `serverInfo` under `_meta`, **not** top-level as the WO's §1.6 wording suggests (SC wins; recorded) |
-| CA-1 | #cacheable-results | Caching hints on `complete` results of `server/discover` and `tools/list` | MUST | **impl**: `ttlMs` and `cacheScope` on both |
+| CA-1 | #cacheable-results | Caching hints on `complete` results of `server/discover`, `tools/list`, `prompts/list`, `resources/list`, `resources/templates/list` and `resources/read` | MUST | **impl**: `ttlMs` and `cacheScope` on all six (the last four by CSR-WO-2009 §1.6; four settings, each validated as `toolsListTtlMs` is). Not on `prompts/get`, which the page does not list, nor on an `input_required` result |
 | CA-2 | #time-to-live | `ttlMs ≥ 0` | MUST | **impl**: configuration refuses a negative value |
-| CA-3 | #cache-scope | `"public"` responses may be shared across callers | MUST (awareness) | **impl**: `server/discover` is `"public"` (identical for every caller); `tools/list` is `"private"`, because `-1003` may filter tools by authorization |
+| CA-3 | #cache-scope | `"public"` responses may be shared across callers | MUST (awareness) | **impl**: `server/discover` is `"public"` (identical for every caller); `tools/list` is `"private"`, because `-1003` may filter tools by authorization; the resources and prompts lists and `resources/read` are `"private"` for the same reason (*Choosing a Cache Scope*: "`"private"` is appropriate for `resources/read` results that depend on the authenticated user") |
 | CA-4 | #cacheable-results | Results of retries carrying `inputResponses` or `requestState` MUST NOT be cached | MUST (client) | n/a |
 
 ## TL — tools
@@ -145,11 +147,44 @@ the same annotation rules at registration (SH-27…SH-29).
 | TL-11 | #security-considerations | Access controls; rate limiting; output sanitizing | MUST | **impl**: access control is the `Verifier` (`-1003`); rate limiting is the per-principal limit after authentication (`-2007`, `rate-limit/RULES.md`: `429` with `Retry-After`, an HTTP-level refusal in both eras, ST-3), with the read-burst tripwire beside it (`tripwire/RULES.md`, no refusal); the output **size** cap is here (`config.maxResultBytes`). Sanitizing is not a transport concern |
 | TL-12 | #output-schema | Structured results conform to `outputSchema` | MUST | **out**: no shipped tool. A handler-side obligation, validated when `-1004` adds the first tool |
 
+## RS — resources (CSR-WO-2009)
+
+| ID | Anchor | Requirement | Level | Disposition |
+|---|---|---|---|---|
+| RS-1 | #capabilities | Servers that support resources declare the `resources` capability | MUST | **impl**: `resources: {}` on `server/discover` and `initialize` when at least one resource or template is registered; never otherwise, and then all four methods answer `404`/`-32601` as before (row `primitive-capabilities-declared`, `primitive-methods-gated`) |
+| RS-2 | #capabilities | `subscribe`, `listChanged` | optional | **out**: never declared; `resources/subscribe` and list-changed notifications are outside CSR-WO-2009 (§4) |
+| RS-3 | #capabilities | `resources/list` returns the currently available set; never per connection or by side effect | MUST / MUST NOT | **impl**: the pinned, admitted resources, from the frozen registry, in manifest order (by `uri`) |
+| RS-4 | #data-types | A resource: `uri`, `name`, optional `title`, `description`, `icons`, `mimeType`, `annotations`, `size` | (definition) | **impl** for `uri`, `name`, `description`, `mimeType`, each hashed (A11); **refuse** to serve `title`, `icons`, `annotations`, `size`: nothing is served that is not hashed (architecture *Unhashed tool fields*) |
+| RS-5 | #resource-templates | Templates per RFC 6570 | (definition) | **impl** for level 1 only (`{name}`); every other form refuses the template when the node is built (TR-1, TR-2). RFC 6570 levels 2–4 are outside CSR-WO-2009 |
+| RS-6 | #reading-resources | `resources/read` returns `contents` of text or base64 `blob`, each with `uri` and `mimeType`; MAY return several | (definition) / MAY | **impl**: each content carries the requested `uri` and the pinned `mimeType` whatever the handler set; a handler that returns none, or a content that is neither text nor blob, is `500`/`-32603`; the result is bounded by `maxResultBytes` |
+| RS-7 | #reading-resources | `resources/read` MAY return `InputRequiredResult` | MAY | **impl** (MR-1) |
+| RS-8 | #error-handling | A resource that does not exist → `-32602` | MUST | **impl**: `400`/`-32602` `Resource not found`, before any handler, for no match, an ambiguous match (TR-3) and any variable refused (TR-4…TR-6) alike |
+| RS-9 | #error-handling | Never an empty `contents` for a resource that does not exist | MUST NOT | **impl**: no match is always the error above |
+| RS-10 | #error-handling (example) | `data.uri` in the error | (example only) | **refuse**: the server echoes no caller value (ruled 2026-12-03); the suite's SHOULD is the suite's, not the text's (`-2010` D5). Its one conformance warning is this |
+| RS-11 | #security-considerations 1 | Validate all resource URIs | MUST | **impl**: exact match or one template's shape; each variable decoded once in its one spelling, held to the fixed refusal list, its pinned length and its pinned anchored pattern, before the handler (TR-3…TR-6) |
+| RS-12 | #security-considerations 2, 4 | Access controls for sensitive resources; check permissions before operations | SHOULD | **impl**: the `Verifier` (`-1003`) before dispatch; every resource is `read_only` by construction and runs in a cage from its pinned domain |
+| RS-13 | #security-considerations 3 | Binary data properly encoded | MUST | **impl**: `blob` is the handler's base64 string, passed as a string; the transport never decodes it |
+| RS-14 | #security-considerations 5 | Sanitize file paths against traversal for `file://` resources | MUST | **impl** in two layers: the fixed refusal list refuses `/`, `\`, dot segments, NUL and controls in any variable whatever its pattern (TR-5), and the handler's cage refuses any reach outside its pinned domain (`containment-refused`; on a template read or a prompt get the row carries the sink only as `sinkDigest`, `sinkLength` and the names of the values in it, A4, `RESOURCES.md` TR-9). The core ships no `file://` resource |
+
+## PR — prompts (CSR-WO-2009)
+
+| ID | Anchor | Requirement | Level | Disposition |
+|---|---|---|---|---|
+| PR-1 | #capabilities | Servers that support prompts declare `prompts` in their `DiscoverResult` | MUST | **impl**: `prompts: {}` when at least one prompt is registered, never otherwise; then `prompts/list` and `prompts/get` are `404`/`-32601` as before |
+| PR-2 | #capabilities | `listChanged` | optional | **out**: never declared (§4) |
+| PR-3 | #capabilities | `prompts/list` returns the currently available set; never per connection or by side effect | MUST / MUST NOT | **impl**: the pinned prompts in manifest order (by `name`), each with its arguments in canonical order (by `name`, A13) |
+| PR-4 | #data-types | A prompt: `name`, optional `title`, `description`, `icons`, `arguments` | (definition) | **impl** for `name`, `description`, `arguments`, each hashed (A13); **refuse** to serve `title`, `icons` |
+| PR-5 | #getting-a-prompt | `prompts/get` returns `messages`, optional `description` | (definition) | **impl**: the handler's messages, each a role (`user`, `assistant`) and one content block (text, image, audio, resource link or embedded resource, as the handler returns them), and the pinned `description` |
+| PR-6 | #getting-a-prompt | `prompts/get` MAY return `InputRequiredResult` | MAY | **impl** (MR-1); the suite's `input-required-result-non-tool-request` passes |
+| PR-7 | #error-handling | Invalid prompt name → `-32602` | SHOULD | **impl**: `400`/`-32602` `Unknown prompt`, no echo |
+| PR-8 | #error-handling | Missing required arguments → `-32602` | SHOULD | **impl**: and an undeclared argument, a non-string and a value over `maxPromptArgumentBytes`, each before the handler, naming the pinned key and never a value (TR-7) |
+| PR-9 | #implementation-considerations 1; #security | Validate prompt arguments before processing; validate inputs and outputs against injection | SHOULD / MUST | **impl** for inputs (TR-7); the static helper substitutes literally in one pass (TR-8). Outputs: a message without a role or a typed content is `500`/`-32603`; what a prompt *says* is the handler's, and the pin covers its definition, not its text |
+
 ## MR — Multi round-trip requests (carriage only)
 
 | ID | Anchor | Requirement | Level | Disposition |
 |---|---|---|---|---|
-| MR-1 | #supported-requests | `InputRequiredResult` only on `tools/call`, `resources/read`, `prompts/get` | MUST NOT | **impl**: only `tools/call` passes one through; the core serves neither of the others. Never on the legacy era (LG-8) |
+| MR-1 | #supported-requests | `InputRequiredResult` only on `tools/call`, `resources/read`, `prompts/get` | MUST NOT | **impl**: those three pass one through (CSR-WO-2009 §1.12: `resources/read` and `prompts/get` through the shared pipeline, the state bound to the method and the URI or prompt name), and no other method can. Never on the legacy era (LG-8) |
 | MR-2 | #server-requirements-basic-workflow 2 | `inputRequests` keys unique; values are Elicit, CreateMessage or ListRoots requests | MUST | **impl**: other methods → `500`/`-32603` (a handler bug, never sent) |
 | MR-3 | #server-requirements-basic-workflow 3 | `requestState` is an opaque string | (definition) | **impl**: a sealed token, `base64url(payload).base64url(HMAC-SHA256)` |
 | MR-4 | #server-requirements-basic-workflow 4 | Treat `requestState` as attacker-controlled; protect its integrity (HMAC/AEAD); reject what fails verification | MUST | **impl**: HMAC-SHA256 under `CLEARSEAL_REQUEST_STATE_KEY` (named in `.env.example`, never valued). A tampered or foreign state → `400`/`-32602`. With no key configured, every `requestState` is refused, and a handler that asks for one fails closed |
@@ -180,6 +215,7 @@ the same annotation rules at registration (SH-27…SH-29).
 | LG-7 | transports #listening-for-messages-from-the-server | `GET` stream | MAY | **out**: `405` (SH-42) |
 | LG-8 | (no MRTR in `2025-11-25`) | A handler's `input_required` result cannot be carried to a legacy-era request | (N4) | **refuse**: `200` (the legacy era's convention, ST-2; `400` until CSR-WO-1005b), `-32601`, message naming `2026-07-28`, `data: {requires: "2026-07-28"}`. The tool name is logged at the audit seam (`legacy-input-required`), and it is never a `500`. The code choice: the `2025-11-25` schema defines only the standard JSON-RPC codes and `-32042`, which is URL-elicitation-specific and which `2026-07-28` forbids emitting; `-32601`'s JSON-RPC meaning includes "is not available". It is also the code `2025-11-25` itself mandates for the same situation: a tool that needs an interaction mode the request does not use (`basic/utilities/tasks` §*Tool-Level Negotiation*, "`taskSupport` is `"required"` … Servers **MUST** return a `-32601`"). CSR-WO-1005a; the status, CSR-WO-1005b |
 | LG-9 | transports #sending-messages-to-the-server | "If the input is a JSON-RPC _response_ or _notification_ … If the server cannot accept the input, it **MUST** return an HTTP error status code (e.g., 400 Bad Request)." A _request_ is answered with "`Content-Type: application/json`, to return one JSON object"; the page prescribes no HTTP error status for a JSON-RPC error that answers a request | MUST | **impl** (ST-2, ST-3): a rejected notification or response is `400`; a JSON-RPC error answering a well-formed legacy-era request is that one JSON object, at `200`. The page's other `4xx` cases (`Origin` → `403`, an invalid or unsupported `MCP-Protocol-Version` → `400`, LG-4) stay HTTP-level refusals |
+| LG-10 | (resources and prompts in `2025-11-25`) | `resources/list`, `resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get` | (served) | **impl** (CSR-WO-2009 §1.13): in the legacy shapes, with no `resultType`, `ttlMs`, `cacheScope` or MRTR; `initialize` declares `resources` and `prompts` exactly as `server/discover` does; a refusal goes back at `200` (ST-2) |
 
 ## ST — HTTP status of an error, by era (architecture §5 *Protocol revision*, CSR-WO-1005b)
 

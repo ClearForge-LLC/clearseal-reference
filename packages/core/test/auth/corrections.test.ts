@@ -250,7 +250,7 @@ void describe("§1.4 the default audit sink escapes line-breaking and bidirectio
     const line = logged.find((l) => l.includes("rpc-refused"));
     console.log(`DEFAULT-SINK ${String(line)}`);
     assert.equal(line, '[audit-seam] rpc-refused {"code":-32602,"method":"tools/call","principal":"user-\\u202enimda\\u2028x"}');
-    const custom: Record<string, string | number>[] = [];
+    const custom: Record<string, string | number | readonly string[]>[] = [];
     const c = await startTransport({
       registry: pinForTest([whoami], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p) }),
       serverInfo: { name: "x", version: "0" },

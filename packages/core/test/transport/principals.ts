@@ -39,9 +39,9 @@ export const writeTool: Tool & { capability: ReturnType<typeof tag> } = {
 export interface Rig {
   t: RunningTransport;
   /** Every audit row: the event and its fields. */
-  rows: { event: string; fields: Record<string, string | number> }[];
+  rows: { event: string; fields: Record<string, string | number | readonly string[]> }[];
   /** The rows of one event. */
-  of: (event: string) => Record<string, string | number>[];
+  of: (event: string) => Record<string, string | number | readonly string[]>[];
   clock: { now: () => number; advance: (ms: number) => void };
   close: () => Promise<void>;
 }

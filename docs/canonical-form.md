@@ -1,4 +1,18 @@
-# The canonical form, version 1
+# The canonical form, version 2
+
+**Version 2, 2026-12-03** (`CSR-WO-2009`, the gate's ruling of that day, architecture §10). One
+manifest now pins tools, resources, resource templates and prompts. **`canonical_form_version: 2`.**
+- **Added:** A11 (the resource), A12 (the resource template) and A13 (the prompt). Each is built by
+  A6's generating rule and uses A1–A5, A7 and A8 unchanged.
+- **Changed:** A9's manifest hash object gains three arrays, and A10 makes this version 2 and refuses
+  version 1.
+- **Unchanged:** every rule for a tool. Every tool vector keeps its bytes and its `tool_hash`, and a
+  test compares each one with the frozen version-1 file. Only the manifest-level vectors move,
+  because the version is inside the manifest hash (A10-2).
+- The version-1 vectors stay frozen in `packages/core/test/vectors/canonical-v1.json` as that
+  baseline. Version 2's are in `packages/core/test/vectors/canonical-v2.json`.
+
+The history of version 1 follows.
 
 **Status: ratified 2026-09-26** (`CSR-WO-1000` stage A). The gate adopted both argued deviations
 (D-1: every top-level field present; D-2: the version inside the manifest hash) and the
@@ -32,7 +46,7 @@ of fatigue. The fleet paid for that once already: two shipped canonicalizers dis
 trailing U+00A0 (M5, `architecture.md` §2.2).
 
 So every decision an implementer must make is a numbered rule here. Each rule has a reason and at
-least one vector. The same vectors are data in `packages/core/test/vectors/canonical-v1.json`.
+least one vector. The same vectors are data in `packages/core/test/vectors/canonical-v2.json`.
 
 ## How to read the vectors
 
@@ -60,7 +74,11 @@ least one vector. The same vectors are data in `packages/core/test/vectors/canon
 5. The resulting object is serialized (A1, A2, A3).
 6. It is hashed (A9).
 
-**A manifest** is hashed from its tools' names and hashes, with the version inside (A9, A10).
+**A resource, a resource template and a prompt** are hashed in the same order, from their own
+field sets (A11, A12, A13).
+
+**A manifest** is hashed from each entry's identity and hash, in four arrays, with the version
+inside (A9, A10).
 
 The rules are numbered as the work order numbers the decisions, not in pipeline order.
 
@@ -389,6 +407,9 @@ Result: **refused**.
 **Rule.** A tool name is accepted only when the whole string matches
 `[a-z0-9][a-z0-9._-]{0,63}`, and it is refused otherwise, never rewritten.
 
+**Version 2:** the `name` of a resource, a resource template and a prompt (A11–A13) follows this
+rule too, for the same reason.
+
 **Reason.** A name restricted to lower-case ASCII has one spelling, so no normalization question
 can arise. Refusing, rather than lower-casing, keeps the name the author wrote and the name the
 manifest pins the same string.
@@ -684,6 +705,10 @@ different schemas equal.
 **Other set-valued fields.** The prior also names "allowed hosts". That is not one of the ten
 pinned fields today. A future set-valued field is added to this rule by name, with a version bump.
 
+**Version 2** adds one: a prompt's `arguments` (A13), a set of objects keyed by `name`. It is sorted
+by `name` as above, and a repeated `name` is refused rather than deduplicated, since two objects of
+one name may differ.
+
 | ID | Input | Canonical bytes (hex) | SHA-256 | Note |
 |---|---|---|---|---|
 | A7-1 | `["b", "a", "b", "B"]` | `5b2242222c2261222c2262225d` | `756ec021cad39e23f770a62070784c36f95d72f3a6a73be7e37f6ea44e7b058f` | Deduplicated, sorted by UTF-16 code units, case preserved. |
@@ -756,12 +781,24 @@ Result: **refused**.
 
 **Rule.**
 - **`tool_hash`** is the SHA-256 of the A1 bytes of the canonical ten-field object.
+- **`resource_hash`, `template_hash` and `prompt_hash`** are the SHA-256 of the A1 bytes of the
+  canonical resource (A11), resource template (A12) and prompt (A13) objects.
 - **`manifest_hash`** is the SHA-256 of the A1 bytes of the object
-  `{"canonical_form_version": 1, "tools": [...]}`. `tools` holds one `{"name", "tool_hash"}` object
-  per tool, sorted by `name` in UTF-16 code units.
-- Both digests are written as lower-case hex, and `tool_hash` sits inside the manifest object as
-  that 64-character string.
-- Two tools with one name are refused.
+  `{"canonical_form_version": 2, "tools": [...], "resources": [...], "resource_templates": [...],
+  "prompts": [...]}`:
+  - `tools` holds one `{"name", "tool_hash"}` object per tool, sorted by `name`;
+  - `resources` holds one `{"uri", "resource_hash"}` object per resource, sorted by `uri`;
+  - `resource_templates` holds one `{"name", "template_hash"}` object per template, sorted by `name`;
+  - `prompts` holds one `{"name", "prompt_hash"}` object per prompt, sorted by `name`;
+  - every sort is by UTF-16 code units.
+- **All four arrays are always present** (A8). A kind with no entries is `[]`, never omitted. The
+  hash input of a manifest is likewise the version and all four arrays of definitions; an absent
+  array is refused, and so is any member besides those five (A9-8).
+- Every digest is written as lower-case hex, and sits inside the manifest object as that
+  64-character string.
+- **Identities are unique within each array:** two tools with one name, two resources with one
+  `uri`, two templates with one name, or two prompts with one name are refused. Across arrays they
+  are independent: a prompt may share a tool's name.
 
 **Reason.**
 - **Names beside hashes.** The manifest hash binds each name to its hash, so a manifest that swaps
@@ -769,11 +806,16 @@ Result: **refused**.
   node's form) would not notice the swap.
 - **Sorting** removes declaration order, which carries no meaning.
 - **Duplicate names** would make the pin ambiguous.
+- **A resource's identity is its `uri`,** because a read is matched by URI, never by name. A
+  template's and a prompt's identity is the `name` they are requested and logged by.
+- **Four arrays, never omitted:** "absent" and "empty" must not be two spellings of one manifest
+  (A8's reason, at the manifest level).
 - **The version member** was ratified as D-2 (A10).
 
-**Reading the manifest vector.** The manifest vector's canonical bytes contain the tool hashes as
+**Reading the manifest vectors.** A manifest vector's canonical bytes contain the entry hashes as
 64-character strings. In A9-2, the `tool_hash` of `echo` is A6-1's SHA-256 and that of
-`note.append` is A9-1's.
+`note.append` is A9-1's. In A9-4, the resource, template and prompt hashes are those of A11-1,
+A12-1 and A13-1.
 
 
 **A9-1** (tool). The second tool; sha256 is its tool_hash.
@@ -830,13 +872,13 @@ Canonical bytes (443 bytes):
 
 SHA-256: `8131e955204dbe8910ad9ea0e2fed4e435f3f1c6da0f8e197b621649ca7b8723`
 
-**A9-2** (manifest). Two tools given out of order: entries sorted by name; sha256 is manifest_hash.
+**A9-2** (manifest). Two tools given out of order: entries sorted by name; the other three arrays empty and present; sha256 is manifest_hash.
 
 Input:
 
 ```json
 {
-  "canonical_form_version": 1,
+  "canonical_form_version": 2,
   "tools": [
     {
       "name": "note.append",
@@ -887,24 +929,28 @@ Input:
       "elevated": false,
       "containment_domain": null
     }
-  ]
+  ],
+  "resources": [],
+  "resource_templates": [],
+  "prompts": []
 }
 ```
 
-Canonical bytes (235 bytes):
+Canonical bytes (287 bytes):
 
 ```
-7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a312c22746f6f
-6c73223a5b7b226e616d65223a226563686f222c22746f6f6c5f68617368223a
-2234306531326536303966323066333666663235383132663532343936373661
-3962343162613530396330386234613963393738383830363531633266663138
-63227d2c7b226e616d65223a226e6f74652e617070656e64222c22746f6f6c5f
-68617368223a2238313331653935353230346462653839313061643965613065
-3266656434653433356633663163366461306638653139376236323136343963
-61376238373233227d5d7d
+7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a322c2270726f
+6d707473223a5b5d2c227265736f757263655f74656d706c61746573223a5b5d
+2c227265736f7572636573223a5b5d2c22746f6f6c73223a5b7b226e616d6522
+3a226563686f222c22746f6f6c5f68617368223a223430653132653630396632
+3066333666663235383132663532343936373661396234316261353039633038
+623461396339373838383036353163326666313863227d2c7b226e616d65223a
+226e6f74652e617070656e64222c22746f6f6c5f68617368223a223831333165
+3935353230346462653839313061643965613065326665643465343335663366
+316336646130663865313937623632313634396361376238373233227d5d7d
 ```
 
-SHA-256: `e3e7c1348daa166f5e9c1bb01c4f314e102ee64e4a83b154d56a2a8ce53b1ff6`
+SHA-256: `4310a00755d918f63afb902b4634097182bc037e6f57c58675ecc591bae12214`
 
 **A9-3** (manifest). Two tools with one name: refused.
 
@@ -912,7 +958,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 1,
+  "canonical_form_version": 2,
   "tools": [
     {
       "name": "echo",
@@ -963,7 +1009,308 @@ Input:
         "notes-file"
       ]
     }
+  ],
+  "resources": [],
+  "resource_templates": [],
+  "prompts": []
+}
+```
+
+Result: **refused**.
+
+**A9-4** (manifest). All four arrays filled, resources given out of order: each sorted by its identity (uri for resources); sha256 is manifest_hash.
+
+Input:
+
+```json
+{
+  "canonical_form_version": 2,
+  "tools": [
+    {
+      "name": "echo",
+      "description": "Returns its text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "echo",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
+  ],
+  "resources": [
+    {
+      "uri": "test://static-text",
+      "name": "static-text",
+      "description": "A fixed text.  \n",
+      "mime_type": "text/plain",
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    },
+    {
+      "uri": "test://static-binary",
+      "name": "static-binary",
+      "description": "A fixed image.",
+      "mime_type": "image/png",
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
+  ],
+  "resource_templates": [
+    {
+      "uri_template": "test://template/{id}/data",
+      "name": "template-data",
+      "description": "Data by id.",
+      "mime_type": "application/json",
+      "variables": {
+        "id": {
+          "pattern": "[0-9]{1,9}",
+          "max_length": 9
+        }
+      },
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
+  ],
+  "prompts": [
+    {
+      "name": "prompt-with-arguments",
+      "description": "A prompt with two arguments.",
+      "arguments": [
+        {
+          "name": "arg2",
+          "description": "Second",
+          "required": true
+        },
+        {
+          "name": "arg1",
+          "description": "First",
+          "required": false
+        }
+      ],
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
   ]
+}
+```
+
+Canonical bytes (630 bytes):
+
+```
+7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a322c2270726f
+6d707473223a5b7b226e616d65223a2270726f6d70742d776974682d61726775
+6d656e7473222c2270726f6d70745f68617368223a2265646533316638363838
+6430303336386561626130346638373835333437383538313532623030666331
+61373933303833353062333039613630316161336436227d5d2c227265736f75
+7263655f74656d706c61746573223a5b7b226e616d65223a2274656d706c6174
+652d64617461222c2274656d706c6174655f68617368223a2261303965666562
+6264303734383432653462656634363735626235623733306532336238326532
+38623535613564666230393663616231333662616637333262227d5d2c227265
+736f7572636573223a5b7b227265736f757263655f68617368223a2265343266
+3163316465393939343738623464373338633462653136636131373365656639
+34643730326161356462383836636263363131336466356132353131222c2275
+7269223a22746573743a2f2f7374617469632d62696e617279227d2c7b227265
+736f757263655f68617368223a22396430303132353837336139653266353633
+3662626662623039646338643731383965393038613437386662386435626361
+3366613165623163626563393837222c22757269223a22746573743a2f2f7374
+617469632d74657874227d5d2c22746f6f6c73223a5b7b226e616d65223a2265
+63686f222c22746f6f6c5f68617368223a223430653132653630396632306633
+3666663235383132663532343936373661396234316261353039633038623461
+396339373838383036353163326666313863227d5d7d
+```
+
+SHA-256: `11aa4a8f1d0e2ba7af5c9d9b510544e4bbcff2d2cb46135cf959bb58c642a5d2`
+
+**A9-5** (manifest). Two resources with one uri: refused.
+
+Input:
+
+```json
+{
+  "canonical_form_version": 2,
+  "tools": [],
+  "resources": [
+    {
+      "uri": "test://static-text",
+      "name": "static-text",
+      "description": "A fixed text.  \n",
+      "mime_type": "text/plain",
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    },
+    {
+      "uri": "test://static-text",
+      "name": "static-binary",
+      "description": "A fixed image.",
+      "mime_type": "image/png",
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
+  ],
+  "resource_templates": [],
+  "prompts": []
+}
+```
+
+Result: **refused**.
+
+**A9-6** (manifest). The prompts array absent: refused. An empty kind is [], never omitted.
+
+Input:
+
+```json
+{
+  "canonical_form_version": 2,
+  "tools": [
+    {
+      "name": "echo",
+      "description": "Returns its text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "echo",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
+  ],
+  "resources": [],
+  "resource_templates": []
+}
+```
+
+Result: **refused**.
+
+**A9-7** (manifest). Two prompts with one name: refused.
+
+Input:
+
+```json
+{
+  "canonical_form_version": 2,
+  "tools": [],
+  "resources": [],
+  "resource_templates": [],
+  "prompts": [
+    {
+      "name": "prompt-with-arguments",
+      "description": "A prompt with two arguments.",
+      "arguments": [
+        {
+          "name": "arg2",
+          "description": "Second",
+          "required": true
+        },
+        {
+          "name": "arg1",
+          "description": "First",
+          "required": false
+        }
+      ],
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    },
+    {
+      "name": "prompt-with-arguments",
+      "description": "Another.",
+      "arguments": [
+        {
+          "name": "arg2",
+          "description": "Second",
+          "required": true
+        },
+        {
+          "name": "arg1",
+          "description": "First",
+          "required": false
+        }
+      ],
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "static",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
+  ]
+}
+```
+
+Result: **refused**.
+
+**A9-8** (manifest). A member besides the version and the four arrays: refused.
+
+Input:
+
+```json
+{
+  "canonical_form_version": 2,
+  "tools": [],
+  "resources": [],
+  "resource_templates": [],
+  "prompts": [],
+  "extra": []
 }
 ```
 
@@ -972,11 +1319,17 @@ Result: **refused**.
 ## A10 — Versioning
 
 **Rule.**
-- This specification is `canonical_form_version: 1`.
+- This specification is `canonical_form_version: 2`.
 - The manifest records the version inside the object its hash covers (A9).
-- An implementation refuses a manifest whose version it does not implement.
+- An implementation refuses a manifest whose version it does not implement. Version 1 is refused
+  (A10-1): its manifest pins only tools, so it cannot say whether a resource, template or prompt is
+  approved.
 - Any change to a rule, to the hashed field set, or to a vector's expected result makes a new
   version.
+
+**What version 2 changed.** It added three hashed field sets (A11–A13) and three manifest arrays
+(A9). No rule for a tool changed, so every `tool_hash` is the same under both versions, byte for
+byte. Every `manifest_hash` changed, because the version and the new arrays are inside it.
 
 **Reason.**
 - **A version changes the gate's decision.** A canonical form that changes silently re-hashes
@@ -987,16 +1340,18 @@ Result: **refused**.
   the hash, so the version is inside `manifest_hash` (A10-2) rather than beside it. Ratified as
   D-2.
 - **Old versions.** An implementation may implement more than one version; this one implements
-  exactly version 1 (A10-1).
+  exactly version 2 (A10-1). An operator moves a version-1 manifest forward by regenerating it from
+  the current definitions (`npm run pin -- approve`); nothing converts one in place, because the
+  approval is the operator's.
 
 
-**A10-1** (manifest). A version this implementation does not implement is refused.
+**A10-1** (manifest). Version 1 is refused: its manifest pins only tools.
 
 Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 1,
   "tools": [
     {
       "name": "echo",
@@ -1033,7 +1388,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 1,
+  "canonical_form_version": 2,
   "tools": [
     {
       "name": "echo",
@@ -1058,21 +1413,1025 @@ Input:
       "elevated": false,
       "containment_domain": null
     }
-  ]
+  ],
+  "resources": [],
+  "resource_templates": [],
+  "prompts": []
 }
 ```
 
-Canonical bytes (133 bytes):
+Canonical bytes (185 bytes):
 
 ```
-7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a312c22746f6f
-6c73223a5b7b226e616d65223a226563686f222c22746f6f6c5f68617368223a
-2234306531326536303966323066333666663235383132663532343936373661
-3962343162613530396330386234613963393738383830363531633266663138
-63227d5d7d
+7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a322c2270726f
+6d707473223a5b5d2c227265736f757263655f74656d706c61746573223a5b5d
+2c227265736f7572636573223a5b5d2c22746f6f6c73223a5b7b226e616d6522
+3a226563686f222c22746f6f6c5f68617368223a223430653132653630396632
+3066333666663235383132663532343936373661396234316261353039633038
+623461396339373838383036353163326666313863227d5d7d
 ```
 
-SHA-256: `8aae96f12c5851c178d5a809b33d807e3990b72aa33b69639bfee97db588614a`
+SHA-256: `c164497f48f6b6b103c312fed2b36df432252074e21ef80a40fe86a29a864294`
+
+## A11 — The resource
+
+**Rule.** `resource_hash` covers exactly these eleven fields:
+- `uri`
+- `name`
+- `description`
+- `mime_type`
+- the seven capability-tag fields of A6: `capability_class`, `untrusted_input_facing`, `scope`,
+  `privacy_sensitive`, `recoverability_basis`, `elevated`, `containment_domain`.
+
+Every field is present, and a field outside the eleven is refused (A6, A8).
+
+| Field | Type in the canonical object | Rule |
+|---|---|---|
+| `uri` | string | this rule (*The URI*) |
+| `name` | string | A5 |
+| `description` | string, normalized | A3, A4 |
+| `mime_type` | string | this rule (*The media type*) |
+| the seven tag fields | as in A6 | A5–A8, exactly as for a tool |
+
+**The URI.** The whole string must match `[a-z][a-z0-9+.-]{0,31}:[!-z|~]{1,2048}`:
+- a lower-case scheme of at most 32 characters and a colon;
+- then 1 to 2,048 printable ASCII characters (U+0021 to U+007E), except `{` and `}`.
+
+It is refused otherwise, never rewritten. It is the resource's identity, and a read matches it as
+an exact string. So it has one spelling, and no space, control character or non-ASCII character
+can make two URIs that look alike. It may not contain `{` or `}`, because a URI with a
+variable in it is a template (A12), not a resource.
+
+**The media type.** The whole string must match
+`[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}`: a lower-case type and subtype,
+with no parameters. Media types compare case-insensitively, so lower case alone gives each one a
+single spelling, as A5 does for names. A resource always declares its type: it is served on every
+content the read returns.
+
+**Reason.** A6's generating rule. Each of these is a field the node serves or decides on:
+- the URI is what a read matches;
+- the name, description and media type are what `resources/list` serves and what a read's content
+  carries;
+- the tag is what the node decides on, exactly as for a tool.
+
+Nothing is served that is not hashed. A resource has no `title`, `annotations`, `icons` or `size`,
+as a tool has no `title`.
+
+**A11-1** (resource). A resource: eleven fields; the description is normalized (A4); sha256 is resource_hash.
+
+Input:
+
+```json
+{
+  "uri": "test://static-text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (280 bytes):
+
+```
+7b226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c
+22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372
+697074696f6e223a224120666978656420746578742e222c22656c6576617465
+64223a66616c73652c226d696d655f74797065223a22746578742f706c61696e
+222c226e616d65223a227374617469632d74657874222c22707269766163795f
+73656e736974697665223a66616c73652c227265636f7665726162696c697479
+5f6261736973223a6e756c6c2c2273636f7065223a22737461746963222c2275
+6e747275737465645f696e7075745f666163696e67223a66616c73652c227572
+69223a22746573743a2f2f7374617469632d74657874227d
+```
+
+SHA-256: `9d00125873a9e2f5636bbfbb09dc8d7189e908a478fb8d5bca3fa1eb1cbec987`
+
+**A11-2** (resource). A field outside the eleven is refused, not dropped.
+
+Input:
+
+```json
+{
+  "uri": "test://static-text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null,
+  "title": "Static"
+}
+```
+
+Result: **refused**.
+
+**A11-3** (resource). A resource always declares its media type: a missing one is refused.
+
+Input:
+
+```json
+{
+  "uri": "test://static-text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A11-4** (resource). A uri with no scheme is refused.
+
+Input:
+
+```json
+{
+  "uri": "static-text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A11-5** (resource). A uri holding a variable is a template, not a resource: refused.
+
+Input:
+
+```json
+{
+  "uri": "test://item/{id}",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A11-6** (resource). A uri with a space is refused.
+
+Input:
+
+```json
+{
+  "uri": "test://static text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A11-7** (resource). Upper case in a media type is refused, never lower-cased.
+
+Input:
+
+```json
+{
+  "uri": "test://static-text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "Text/Plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A11-8** (resource). A media type with parameters is refused.
+
+Input:
+
+```json
+{
+  "uri": "test://static-text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain; charset=utf-8",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A11-9** (resource). A resource name follows A5: upper case refused.
+
+Input:
+
+```json
+{
+  "uri": "test://static-text",
+  "name": "Static",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A11-10** (resource). A second resource, a binary one; sha256 is its resource_hash.
+
+Input:
+
+```json
+{
+  "uri": "test://static-binary",
+  "name": "static-binary",
+  "description": "A fixed image.",
+  "mime_type": "image/png",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (284 bytes):
+
+```
+7b226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c
+22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372
+697074696f6e223a224120666978656420696d6167652e222c22656c65766174
+6564223a66616c73652c226d696d655f74797065223a22696d6167652f706e67
+222c226e616d65223a227374617469632d62696e617279222c22707269766163
+795f73656e736974697665223a66616c73652c227265636f7665726162696c69
+74795f6261736973223a6e756c6c2c2273636f7065223a22737461746963222c
+22756e747275737465645f696e7075745f666163696e67223a66616c73652c22
+757269223a22746573743a2f2f7374617469632d62696e617279227d
+```
+
+SHA-256: `e42f1c1de999478b4d738c4be16ca173eef94d702aa5db886cbc6113df5a2511`
+
+## A12 — The resource template
+
+**Rule.** `template_hash` covers exactly these twelve fields:
+- `uri_template`
+- `name`
+- `description`
+- `mime_type`
+- `variables`
+- the seven capability-tag fields of A6.
+
+Every field is present, and a field outside the twelve is refused (A6, A8).
+
+| Field | Type in the canonical object | Rule |
+|---|---|---|
+| `uri_template` | string | this rule (*The template string*) |
+| `name` | string | A5 |
+| `description` | string, normalized | A3, A4 |
+| `mime_type` | string | A11 (*The media type*) |
+| `variables` | object | this rule (*The variables*) |
+| the seven tag fields | as in A6 | A5–A8, exactly as for a tool |
+
+**The template string.** The whole string must match `[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}`: A11's
+URI rule, with `{` and `}` allowed. The canonical form checks only these characters. Which
+expressions a template may hold (RFC 6570 level 1 only), and whether its variables match
+`variables`, are checked when the node is built (`pinning/RULES.md`), as A6 leaves a tool's
+semantics to the capability module.
+
+**The variables.** `variables` is an object. Each member is one template variable:
+- its name matches the whole of `[A-Za-z0-9_]{1,64}`;
+- its value is an object with exactly two members:
+  - `pattern`: a string of 1 to 512 characters (A3);
+  - `max_length`: an integer from 1 to 2,048. A number is its value (A2), so `9` and `9.0` are the
+    same integer and serialize as `9`; a boolean is not a number.
+
+A member outside the two, a missing member, a `max_length` that is not an integer in range (a
+boolean, a fraction, `0`), or a variable name outside the pattern is refused. The object is
+serialized by A1 like any other, so its members are in A1's order whatever order they were given in.
+An empty object is accepted by the canonical form (a template with no variables is refused when the
+node is built).
+
+**Reason.** A6's generating rule. A template variable is the one argument that comes out of a URI,
+and each extracted value is checked against its `pattern` and `max_length` before any handler
+sees it. A pattern or bound that is not hashed could be widened with zero pin drift. The variable
+names are restricted to RFC 6570's unencoded variable characters, without its `.` and
+percent-encoding, so that one name has one spelling.
+
+**A12-1** (resource_template). A template: twelve fields and one variable; sha256 is template_hash.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 9
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (361 bytes):
+
+```
+7b226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c
+22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372
+697074696f6e223a22446174612062792069642e222c22656c65766174656422
+3a66616c73652c226d696d655f74797065223a226170706c69636174696f6e2f
+6a736f6e222c226e616d65223a2274656d706c6174652d64617461222c227072
+69766163795f73656e736974697665223a66616c73652c227265636f76657261
+62696c6974795f6261736973223a6e756c6c2c2273636f7065223a2273746174
+6963222c22756e747275737465645f696e7075745f666163696e67223a66616c
+73652c227572695f74656d706c617465223a22746573743a2f2f74656d706c61
+74652f7b69647d2f64617461222c227661726961626c6573223a7b226964223a
+7b226d61785f6c656e677468223a392c227061747465726e223a225b302d395d
+7b312c397d227d7d7d
+```
+
+SHA-256: `a09efebbd074842e4bef4675bb5b730e23b82e28b55a5dfb096cab136baf732b`
+
+**A12-2** (resource_template). A variable with a third member is refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 9,
+      "flags": "i"
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-3** (resource_template). max_length 0 is below the range: refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 0
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-4** (resource_template). A boolean is not a number: refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": true
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-5** (resource_template). max_length 2049 is above the range: refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 2049
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-6** (resource_template). A fraction is not an integer: refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 1.5
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-7** (resource_template). A variable name outside [A-Za-z0-9_] is refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "a-b": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 9
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-8** (resource_template). An empty pattern is refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/data",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "",
+      "max_length": 9
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-9** (resource_template). A template string with a space is refused.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/da ta",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "id": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 9
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A12-10** (resource_template). Two variables, their members given in reverse order: A1 orders them, so it is canonical.
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{id}/{page}",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "page": {
+      "max_length": 4,
+      "pattern": "[0-9]{1,4}"
+    },
+    "id": {
+      "max_length": 9,
+      "pattern": "[0-9]{1,9}"
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (410 bytes):
+
+```
+7b226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c
+22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372
+697074696f6e223a22446174612062792069642e222c22656c65766174656422
+3a66616c73652c226d696d655f74797065223a226170706c69636174696f6e2f
+6a736f6e222c226e616d65223a2274656d706c6174652d64617461222c227072
+69766163795f73656e736974697665223a66616c73652c227265636f76657261
+62696c6974795f6261736973223a6e756c6c2c2273636f7065223a2273746174
+6963222c22756e747275737465645f696e7075745f666163696e67223a66616c
+73652c227572695f74656d706c617465223a22746573743a2f2f74656d706c61
+74652f7b69647d2f7b706167657d222c227661726961626c6573223a7b226964
+223a7b226d61785f6c656e677468223a392c227061747465726e223a225b302d
+395d7b312c397d227d2c2270616765223a7b226d61785f6c656e677468223a34
+2c227061747465726e223a225b302d395d7b312c347d227d7d7d
+```
+
+SHA-256: `3388c8753b4109a958dbe13f3edae9a422745bd7c99270e6b4ac7db1196fd82e`
+
+**A12-11** (resource_template). A variable named __proto__ is an ordinary name: kept in the bytes like any other (an implementation that assigns members can lose it).
+
+Input:
+
+```json
+{
+  "uri_template": "test://template/{__proto__}",
+  "name": "template-data",
+  "description": "Data by id.",
+  "mime_type": "application/json",
+  "variables": {
+    "__proto__": {
+      "pattern": "[0-9]{1,9}",
+      "max_length": 9
+    }
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (370 bytes):
+
+```
+7b226361706162696c6974795f636c617373223a22726561645f6f6e6c79222c
+22636f6e7461696e6d656e745f646f6d61696e223a6e756c6c2c226465736372
+697074696f6e223a22446174612062792069642e222c22656c65766174656422
+3a66616c73652c226d696d655f74797065223a226170706c69636174696f6e2f
+6a736f6e222c226e616d65223a2274656d706c6174652d64617461222c227072
+69766163795f73656e736974697665223a66616c73652c227265636f76657261
+62696c6974795f6261736973223a6e756c6c2c2273636f7065223a2273746174
+6963222c22756e747275737465645f696e7075745f666163696e67223a66616c
+73652c227572695f74656d706c617465223a22746573743a2f2f74656d706c61
+74652f7b5f5f70726f746f5f5f7d222c227661726961626c6573223a7b225f5f
+70726f746f5f5f223a7b226d61785f6c656e677468223a392c22706174746572
+6e223a225b302d395d7b312c397d227d7d7d
+```
+
+SHA-256: `af6811b6a64fc471ee45a9e73b2b88a7c5377db7f8392140a4ae699feb397b9a`
+
+## A13 — The prompt
+
+**Rule.** `prompt_hash` covers exactly these ten fields:
+- `name`
+- `description`
+- `arguments`
+- the seven capability-tag fields of A6.
+
+Every field is present, and a field outside the ten is refused (A6, A8).
+
+| Field | Type in the canonical object | Rule |
+|---|---|---|
+| `name` | string | A5 |
+| `description` | string, normalized | A3, A4 |
+| `arguments` | array of objects, a set | this rule (*The arguments*) |
+| the seven tag fields | as in A6 | A5–A8, exactly as for a tool |
+
+**The arguments.** `arguments` is an array. Each element is an object with exactly three members:
+- `name`: a string matching the whole of `[A-Za-z0-9_]{1,64}`;
+- `description`: a string (A3; not normalized, since A4 applies to the top-level description only);
+- `required`: `true` or `false` (A6: no truthiness coercion).
+
+A member outside the three, a missing member, or a value of another type is refused.
+
+**A set, by name.** `arguments` is set-valued, so A7 applies:
+- the canonical array holds the elements sorted by `name` in UTF-16 code units;
+- the order given carries no meaning.
+
+Two elements with one `name` are refused, not merged. Two arguments of one name could differ in
+`description` or `required`, and keeping either one silently would pin something the author did
+not see. A prompt with no arguments has `[]`, never `null` (A8).
+
+**Reason.** A6's generating rule. The arguments are what `prompts/list` serves and what
+`prompts/get` checks: an undeclared key is refused, and a missing `required` one is refused.
+
+**A13-1** (prompt). A prompt: arguments are a set, sorted by name; sha256 is prompt_hash.
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": [
+    {
+      "name": "arg2",
+      "description": "Second",
+      "required": true
+    },
+    {
+      "name": "arg1",
+      "description": "First",
+      "required": false
+    }
+  ],
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (377 bytes):
+
+```
+7b22617267756d656e7473223a5b7b226465736372697074696f6e223a224669
+727374222c226e616d65223a2261726731222c227265717569726564223a6661
+6c73657d2c7b226465736372697074696f6e223a225365636f6e64222c226e61
+6d65223a2261726732222c227265717569726564223a747275657d5d2c226361
+706162696c6974795f636c617373223a22726561645f6f6e6c79222c22636f6e
+7461696e6d656e745f646f6d61696e223a6e756c6c2c22646573637269707469
+6f6e223a22412070726f6d707420776974682074776f20617267756d656e7473
+2e222c22656c657661746564223a66616c73652c226e616d65223a2270726f6d
+70742d776974682d617267756d656e7473222c22707269766163795f73656e73
+6974697665223a66616c73652c227265636f7665726162696c6974795f626173
+6973223a6e756c6c2c2273636f7065223a22737461746963222c22756e747275
+737465645f696e7075745f666163696e67223a66616c73657d
+```
+
+SHA-256: `ede31f8688d00368eaba04f8785347858152b00fc1a79308350b309a601aa3d6`
+
+**A13-2** (prompt). Two arguments with one name are refused, not merged.
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": [
+    {
+      "name": "arg1",
+      "description": "First",
+      "required": true
+    },
+    {
+      "name": "arg1",
+      "description": "Again",
+      "required": false
+    }
+  ],
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A13-3** (prompt). An argument with a fourth member is refused.
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": [
+    {
+      "name": "arg1",
+      "description": "First",
+      "required": false,
+      "default": "x"
+    }
+  ],
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A13-4** (prompt). required given as the string true is refused: no truthiness coercion.
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": [
+    {
+      "name": "arg1",
+      "description": "First",
+      "required": "true"
+    }
+  ],
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A13-5** (prompt). arguments null is refused: a prompt with none has [].
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": null,
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A13-6** (prompt). An argument name outside [A-Za-z0-9_] is refused.
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": [
+    {
+      "name": "arg-1",
+      "description": "First",
+      "required": false
+    }
+  ],
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Result: **refused**.
+
+**A13-7** (prompt). A prompt with no arguments: [], accepted.
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": [],
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (268 bytes):
+
+```
+7b22617267756d656e7473223a5b5d2c226361706162696c6974795f636c6173
+73223a22726561645f6f6e6c79222c22636f6e7461696e6d656e745f646f6d61
+696e223a6e756c6c2c226465736372697074696f6e223a22412070726f6d7074
+20776974682074776f20617267756d656e74732e222c22656c65766174656422
+3a66616c73652c226e616d65223a2270726f6d70742d776974682d617267756d
+656e7473222c22707269766163795f73656e736974697665223a66616c73652c
+227265636f7665726162696c6974795f6261736973223a6e756c6c2c2273636f
+7065223a22737461746963222c22756e747275737465645f696e7075745f6661
+63696e67223a66616c73657d
+```
+
+SHA-256: `dc9650928ca96608779f9f2447e418e35f65a12029aafb64835241f532c98051`
+
+**A13-8** (prompt). An argument named __proto__ is an ordinary name: kept in the bytes like any other.
+
+Input:
+
+```json
+{
+  "name": "prompt-with-arguments",
+  "description": "A prompt with two arguments.",
+  "arguments": [
+    {
+      "name": "__proto__",
+      "description": "An ordinary name",
+      "required": true
+    }
+  ],
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": null
+}
+```
+
+Canonical bytes (337 bytes):
+
+```
+7b22617267756d656e7473223a5b7b226465736372697074696f6e223a22416e
+206f7264696e617279206e616d65222c226e616d65223a225f5f70726f746f5f
+5f222c227265717569726564223a747275657d5d2c226361706162696c697479
+5f636c617373223a22726561645f6f6e6c79222c22636f6e7461696e6d656e74
+5f646f6d61696e223a6e756c6c2c226465736372697074696f6e223a22412070
+726f6d707420776974682074776f20617267756d656e74732e222c22656c6576
+61746564223a66616c73652c226e616d65223a2270726f6d70742d776974682d
+617267756d656e7473222c22707269766163795f73656e736974697665223a66
+616c73652c227265636f7665726162696c6974795f6261736973223a6e756c6c
+2c2273636f7065223a22737461746963222c22756e747275737465645f696e70
+75745f666163696e67223a66616c73657d
+```
+
+SHA-256: `1c46a9b6a89f04c3ed9e8e31134bc1608da77c21f5571e792f11d98d6ff6f6ba`
 
 ---
 

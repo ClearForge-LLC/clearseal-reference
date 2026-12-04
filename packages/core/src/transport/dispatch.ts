@@ -20,7 +20,8 @@ import {
   type RequestId,
   UNSUPPORTED_PROTOCOL_VERSION,
 } from "./jsonrpc.ts";
-import type { CallContext, RegisteredTool, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
+import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArgs, hasDotSegment, MAX_ESCAPED_CHARS_PER_CODE_POINT, matchShape, responseMatcher } from "./primitives.ts";
+import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type Reach, RecordingCage } from "../containment/cage.ts";
@@ -52,7 +53,7 @@ export interface DispatchContext {
   requestStateKey: Uint8Array | undefined;
   signal: AbortSignal;
   now: () => number;
-  audit: (event: string, fields: Record<string, string | number>) => void;
+  audit: (event: string, fields: Record<string, string | number | readonly string[]>) => void;
   /** The keyed digest of a call's arguments, for the tool-call row (CSR-WO-2002 §1.2): arguments
    *  never reach the audit seam, only this digest. */
   digestArgs: (args: unknown) => string;
@@ -60,8 +61,10 @@ export interface DispatchContext {
   trackHandler: (running: Promise<unknown>) => void;
   /** Called once when a `tools/call` names an admitted tool, before its headers and arguments are
    *  checked: the tripwire's count (CSR-WO-2007 §1.3, tripwire/RULES.md TW-1). It returns nothing
-   *  and never throws, so it cannot refuse, delay or alter the call (TW-6). */
-  toolNamed: (tool: string) => void;
+   *  and never throws, so it cannot refuse, delay or alter the call (TW-6). Called with undefined when
+   *  a resources/read or prompts/get names a pinned entry, before its variables or arguments are
+   *  checked: every such entry is read_only by construction (CSR-WO-2009 §1.11), so it always counts. */
+  toolNamed: (tool: string | undefined) => void;
   /** The approval backend (CSR-WO-2001), when the node has one. A tool that needs approval is never run
    *  without it (approval/RULES.md APR-14). */
   approval?: ApprovalService;
@@ -206,13 +209,16 @@ async function route(era: Era, request: JsonRpcRequest, params: Record<string, u
   const notFound = (): never => {
     throw new Refusal(404, METHOD_NOT_FOUND, "Method not found");
   };
+  // CSR-WO-2009: the resources and prompts methods, on both eras, only when the node serves that kind.
+  const primitive = routePrimitive(era, request.method, params, caps, ctx);
+  if (primitive !== undefined) return primitive;
   if (era === MODERN_VERSION) {
     switch (request.method) {
       case "server/discover":
         return {
           resultType: "complete",
           supportedVersions: [...SUPPORTED_VERSIONS],
-          capabilities: { tools: {} },
+          capabilities: capabilitiesOf(ctx),
           instructions: ctx.config.instructions,
           ttlMs: ctx.config.discoverTtlMs,
           cacheScope: "public",
@@ -232,7 +238,7 @@ async function route(era: Era, request: JsonRpcRequest, params: Record<string, u
       // LG-1: a pure function of the request. No session is minted (D-2, SH-43).
       return {
         protocolVersion: LEGACY_VERSION,
-        capabilities: { tools: {} },
+        capabilities: capabilitiesOf(ctx),
         serverInfo: { name: ctx.serverInfo.name, version: ctx.serverInfo.version },
         instructions: ctx.config.instructions,
       };
@@ -246,6 +252,167 @@ async function route(era: Era, request: JsonRpcRequest, params: Record<string, u
     default:
       return notFound();
   }
+}
+
+/** CSR-WO-2009 §1.5: `resources` is declared when the node serves a resource or a template, `prompts`
+ *  when it serves a prompt; never `subscribe` or `listChanged`. */
+function capabilitiesOf(ctx: DispatchContext): Record<string, unknown> {
+  const p = ctx.registry.primitives;
+  return { tools: {}, ...(p !== undefined && p.resources.length + p.templates.length > 0 ? { resources: {} } : {}), ...(p !== undefined && p.prompts.length > 0 ? { prompts: {} } : {}) };
+}
+
+/** A list result: the modern era adds the caching hints (CA-1, CSR-WO-2009 §1.6); the legacy era has none. */
+function listed(era: Era, body: Record<string, unknown>, ttlMs: number, ctx: DispatchContext): Record<string, unknown> {
+  return era === MODERN_VERSION ? { resultType: "complete", ...body, ttlMs, cacheScope: "private", _meta: serverMeta(ctx) } : body;
+}
+
+/** The six methods of CSR-WO-2009, or undefined when the method is not one of them or the node serves
+ *  no entry of its kind: then it is answered as any unknown method (-32601), as before (§1.5). */
+function routePrimitive(era: Era, method: string, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> | undefined {
+  const p = ctx.registry.primitives;
+  if (p === undefined) return undefined;
+  const resources = p.resources.length + p.templates.length > 0;
+  const prompts = p.prompts.length > 0;
+  const list = (body: Record<string, unknown>, ttlMs: number): Promise<Record<string, unknown>> => {
+    checkNoCursor(params);
+    return Promise.resolve(listed(era, body, ttlMs, ctx));
+  };
+  if (resources && method === "resources/list") return list({ resources: p.resources.map((r) => r.definition) }, ctx.config.resourcesListTtlMs);
+  if (resources && method === "resources/templates/list") return list({ resourceTemplates: p.templates.map((t) => t.definition) }, ctx.config.resourceTemplatesListTtlMs);
+  if (resources && method === "resources/read") return readResource(era, params, caps, ctx);
+  if (prompts && method === "prompts/list") return list({ prompts: p.prompts.map((x) => x.definition) }, ctx.config.promptsListTtlMs);
+  if (prompts && method === "prompts/get") return getPrompt(era, params, caps, ctx);
+  return undefined;
+}
+
+/** The one answer for a URI that names no resource: no match, an ambiguous match, or a template
+ *  variable that fails a check. It echoes nothing the caller sent (no `data.uri`, ruled 2026-12-03). */
+const resourceNotFound = (): Refusal => new Refusal(400, INVALID_PARAMS, "Resource not found");
+
+/**
+ * CSR-WO-2009 §1.7, §1.9: resources/read. The URI is matched as an exact string against the pinned
+ * resources first; failing that, by shape against each pinned template. Exactly one template must have
+ * the URI's shape, and each of its variables is decoded once and checked (canonical spelling, the fixed
+ * refusal list, the pinned length, the pinned pattern) before any handler sees it. Anything else is
+ * `Resource not found`, before any handler.
+ */
+async function readResource(era: Era, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> {
+  const uri = params["uri"];
+  if (typeof uri !== "string") throw new Refusal(400, INVALID_PARAMS, "params.uri is required");
+  const p = ctx.registry.primitives;
+  if (p === undefined) throw resourceNotFound();
+  const resource = p.resources.find((r) => r.definition.uri === uri);
+  let mimeType: string;
+  let variables: Record<string, string>;
+  let target: Target;
+  if (resource !== undefined) {
+    ctx.toolNamed(undefined);
+    mimeType = resource.definition.mimeType;
+    variables = handlerArgs([]);
+    target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, values: [], complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+  } else {
+    // R2: a dot segment refused before any template is matched, so variables cannot compose one.
+    if (hasDotSegment(uri)) {
+      ctx.audit("template-uri-refused", { check: "dot-segment" });
+      throw audited(resourceNotFound());
+    }
+    // A URI longer than a template could ever accept is never scanned against it (adversarial pass F1):
+    // matching and decoding cost at most what the pinned bounds allow.
+    const shaped = p.templates.flatMap((t) => {
+      const raw = uri.length > t.maxUriLength ? undefined : matchShape(t.parsed, uri);
+      return raw === undefined ? [] : [{ t, raw }];
+    });
+    const only = shaped[0];
+    if (shaped.length > 1) ctx.audit("template-ambiguous", { templates: shaped.length });
+    if (only === undefined || shaped.length > 1) throw resourceNotFound();
+    const { t, raw } = only;
+    ctx.toolNamed(undefined);
+    variables = await checkVariables(t, raw, ctx);
+    mimeType = t.definition.mimeType;
+    // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).
+    target = { subject: { method: "resources/read", template: t.definition.name, uri: ctx.digestArgs(uri) }, row: "resource-read", handler: t.handler as Target["handler"], newCage: t.newCage, values: Object.entries(variables), complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+  }
+  // The request state binds the exact URI read, so one issued for a resource never opens for a template
+  // read or another URI, and the variables by digest.
+  const binding = { principal: ctx.principal.id, method: "resources/read", tool: uri, args: argumentsDigest(variables) };
+  return runCall(era, binding, target, variables, params, caps, ctx);
+}
+
+/** TR-3…TR-6: each variable, decoded and checked, or a refusal (`Resource not found`) naming nothing
+ *  the caller sent. The audit row names the template, the pinned variable and which check refused. */
+async function checkVariables(t: RegisteredTemplate, raw: readonly string[], ctx: DispatchContext): Promise<Record<string, string>> {
+  const values: [string, string][] = [];
+  const refused = (variable: string, check: string): Refusal => {
+    ctx.audit("template-variable-refused", { template: t.definition.name, variable, check });
+    return audited(resourceNotFound());
+  };
+  for (let k = 0; k < t.parsed.names.length; k++) {
+    const name = t.parsed.names[k] as string;
+    const check = Object.hasOwn(t.variables, name) ? t.variables[name] : undefined;
+    if (check === undefined) throw refused(name, "undeclared");
+    const span = raw[k] ?? "";
+    // No span longer than its longest possible spelling is decoded.
+    if (span.length > check.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT) throw refused(name, "max-length");
+    const value = decodeValue(span);
+    if (value === undefined) throw refused(name, "encoding");
+    const listed = fixedRefusal(value);
+    if (listed !== undefined) throw refused(name, listed.check);
+    if (characters(value) > check.maxLength) throw refused(name, "max-length");
+    let verdict: ValidationVerdict;
+    try {
+      verdict = await check.validate(value);
+    } catch (err) {
+      if (err instanceof ValidationTimeout) ctx.audit("validation-timeout", { template: t.definition.name, limitMs: ctx.limits.validationTimeoutMs });
+      throw refused(name, err instanceof ValidationTimeout ? "pattern-timeout" : "pattern-error");
+    }
+    if (verdict !== true) throw refused(name, "pattern");
+    values.push([name, value]);
+  }
+  // Own members and no prototype: a variable named `__proto__` is a member, and nothing is inherited.
+  return handlerArgs(values);
+}
+
+/** CSR-WO-2009 §1.8: prompts/get. The name is matched exactly against the pinned prompts; the
+ *  arguments are checked against the pinned declarations before the handler. */
+async function getPrompt(era: Era, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> {
+  const name = params["name"];
+  if (typeof name !== "string") throw new Refusal(400, INVALID_PARAMS, "params.name is required");
+  const prompt = ctx.registry.primitives?.prompts.find((x) => x.definition.name === name);
+  // An unknown name is not echoed.
+  if (prompt === undefined) throw new Refusal(400, INVALID_PARAMS, "Unknown prompt");
+  ctx.toolNamed(undefined);
+  const checked = checkPromptArguments(params["arguments"], prompt.definition.arguments, ctx.limits.maxPromptArgumentBytes);
+  if (!checked.ok) throw new Refusal(400, INVALID_PARAMS, `Invalid arguments for prompt ${prompt.definition.name}: ${checked.why}`);
+  const binding = { principal: ctx.principal.id, method: "prompts/get", tool: prompt.definition.name, args: argumentsDigest(checked.args) };
+  const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, values: Object.entries(checked.args), complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
+  return runCall(era, binding, target, checked.args, params, caps, ctx);
+}
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** A ReadResourceResult: each content carries the requested URI and the pinned media type (§1.7),
+ *  whatever the handler set; the modern era adds the caching hints the caching page requires. */
+function resourceComplete(era: Era, uri: string, mimeType: string, result: Record<string, unknown>, ctx: DispatchContext): Record<string, unknown> {
+  const contents = result["contents"];
+  if (!Array.isArray(contents) || contents.length === 0) throw new Refusal(500, INTERNAL_ERROR, "The resource returned no contents");
+  const out = contents.map((c: unknown) => {
+    if (isPlainObject(c) && typeof c["text"] === "string" && c["blob"] === undefined) return { uri, mimeType, text: c["text"] };
+    // RS-13: binary data must be properly encoded, so a blob is canonical base64 or it is not sent.
+    if (isPlainObject(c) && typeof c["blob"] === "string" && c["text"] === undefined && BASE64.test(c["blob"]) && c["blob"].length % 4 === 0) return { uri, mimeType, blob: c["blob"] };
+    throw new Refusal(500, INTERNAL_ERROR, "The resource returned a content that is neither text nor blob");
+  });
+  return era === MODERN_VERSION ? { resultType: "complete", contents: out, ttlMs: ctx.config.resourcesReadTtlMs, cacheScope: "private", _meta: serverMeta(ctx) } : { contents: out };
+}
+
+/** A GetPromptResult: the pinned description and the handler's messages, each a role and one content. */
+function promptComplete(era: Era, description: string, result: Record<string, unknown>, ctx: DispatchContext): Record<string, unknown> {
+  const messages = result["messages"];
+  if (!Array.isArray(messages) || messages.length === 0) throw new Refusal(500, INTERNAL_ERROR, "The prompt returned no messages");
+  for (const m of messages as unknown[]) {
+    if (!isPlainObject(m) || (m["role"] !== "user" && m["role"] !== "assistant") || !isPlainObject(m["content"]) || typeof m["content"]["type"] !== "string") throw new Refusal(500, INTERNAL_ERROR, "The prompt returned a malformed message");
+  }
+  const out = { description, messages: messages as { role: string; content: ContentBlock }[] };
+  return era === MODERN_VERSION ? { resultType: "complete", ...out, _meta: serverMeta(ctx) } : out;
 }
 
 /** The list is never paginated, so any cursor is one this server did not issue. */
@@ -284,21 +451,84 @@ async function callTool(era: Era, params: Record<string, unknown>, caps: Record<
   }
   if (valid !== true) return refusedArguments(era, name, valid, ctx);
   const binding = { principal: ctx.principal.id, method: "tools/call", tool: name, args: argumentsDigest(args) };
+  const approval = tool.approval;
+  const target: Target = {
+    subject: { tool: name },
+    row: "tool-call",
+    handler: tool.handler,
+    ...(tool.newCage === undefined ? {} : { newCage: tool.newCage }),
+    ...(approval === undefined ? {} : { approve: () => gateApproval(era, name, args, params, approval.humanOnly, ctx) }),
+    complete: (result) => toolComplete(era, result, ctx),
+  };
+  return runCall(era, binding, target, args, params, caps, ctx);
+}
 
+/**
+ * What one handler run is for (CSR-WO-2009 §1.11): a tool, a resource, a resource template or a prompt.
+ * `subject` is the audit fields that name it, pinned identities only (a template read's concrete URI
+ * only as a keyed digest); `row` is the row each run writes. `approve` is the approval gate, present only
+ * for a tool that needs approval; `complete` shapes a complete result in the method's form.
+ */
+interface Target {
+  subject: Record<string, string>;
+  row: "tool-call" | "resource-read" | "prompt-get";
+  /** Called as a plain function with the checked arguments: a tool's object, a template's variables or
+   *  a prompt's arguments (each an object of strings for the last two, {} for a static resource). */
+  handler: (args: Record<string, unknown>, ctx: CallContext) => Promise<unknown>;
+  newCage?: (onRefused?: (reach: Reach) => void) => Cage;
+  approve?: () => Promise<Record<string, unknown> | undefined>;
+  /** The caller's checked values, as [name, value] (a template read's variables, a prompt get's
+   *  arguments; none for a static resource). When present, a containment-refused row carries the sink
+   *  only as a keyed digest, its length and the names whose values occur in it (A4, the owner's ruling
+   *  of 2026-12-04). Every resources/read and prompts/get has it: on the modern era input responses
+   *  carry caller values even into a static read, and are added in runCall (R1). Absent for a tool,
+   *  whose row is unchanged. */
+  values?: readonly (readonly [string, string])[];
+  complete: (result: Record<string, unknown>) => Record<string, unknown>;
+}
+
+/**
+ * A4 (the owner's ruling of 2026-12-04, RESOURCES.md TR-9): a refused sink reached on a template read or a
+ * prompt get may be built from a caller's value, so the row carries it only as the keyed digest the row
+ * already uses for a URI, its length in characters, and the sorted names of the variables or arguments
+ * whose (non-empty) values occur in it. Never a value.
+ */
+function sinkRedacted(sink: string, values: readonly (readonly [string, string])[], inResponses: (sink: string) => boolean, ctx: DispatchContext): { sinkDigest: string; sinkLength: number; variables: string[] } {
+  const named = values.filter(([, value]) => value !== "" && sink.includes(value)).map(([name]) => name);
+  // The input responses are named only by their source: their keys are the caller's (R1).
+  if (inResponses(sink)) named.push("inputResponses");
+  const variables = [...new Set(named)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return { sinkDigest: ctx.digestArgs(sink), sinkLength: characters(sink), variables };
+}
+
+/**
+ * The steps every handler run shares, one copy for all four kinds (CSR-WO-2009 §1.11): a fresh cage
+ * from the pinned domain, the request state opened against its binding, the approval gate when there
+ * is one, the handler under its timeout and in-flight slot with its one audit row, and the result
+ * shaped with any input request sealed. The rate limit has already counted the request (server.ts), and
+ * the caller has counted it for the tripwire and checked its arguments before calling this.
+ */
+async function runCall(era: Era, binding: StateBinding, target: Target, args: Record<string, unknown>, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> {
+  const modern = era === MODERN_VERSION;
+  // R1: the request's input responses, from which a handler may build a sink. N1, N2: walked lazily, once,
+  // on the first refused reach of a target with values (a primitive), never for a tool.
+  let inputResponsesGiven: unknown;
+  let inResponses: ((sink: string) => boolean) | undefined;
   // CSR-WO-1002 §1.6: a fresh cage per call, from the tool's pinned domain (empty if none).
   // Every refusal is audited as it happens, including one made after the handler returned; the
   // response never carries the sink.
   const onRefused = (r: Reach): void => {
     // A refusal because the file is not a regular one names what it is (CSR-WO-1006 D-1).
-    ctx.audit("containment-refused", { tool: name, kind: r.kind, sink: r.sink, ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
+    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
   };
-  const cage = tool.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
+  const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
   const callCtx: Omit<CallContext, "signal"> & { signal?: AbortSignal } = { principal: ctx.principal, protocolVersion: era, clientCapabilities: caps, cage };
   if (modern) {
     const inputResponses = params["inputResponses"];
     if (inputResponses !== undefined) {
       if (!isPlainObject(inputResponses) || !Object.values(inputResponses).every(isPlainObject)) throw new Refusal(400, INVALID_PARAMS, "inputResponses must be an object of objects");
       callCtx.inputResponses = inputResponses;
+      inputResponsesGiven = inputResponses;
     }
     if (params["requestState"] !== undefined) {
       callCtx.state = openState(ctx.requestStateKey, params["requestState"], binding, ctx.now());
@@ -309,12 +539,12 @@ async function callTool(era: Era, params: Record<string, unknown>, caps: Record<
   // exact call, redeemed once (approval/RULES.md APR-1…APR-3). Anything else answers here. It is the last
   // step before the handler, so a refusal of the call's own form (its request state, its input
   // responses) comes first and never spends a grant (review L3).
-  if (tool.approval !== undefined) {
-    const answered = await gateApproval(era, name, args, params, tool.approval.humanOnly, ctx);
+  if (target.approve !== undefined) {
+    const answered = await target.approve();
     if (answered !== undefined) return answered;
   }
-  const result = await runHandler(tool, args, callCtx, ctx);
-  return shapeResult(era, binding, result, caps, ctx);
+  const result = await runHandler(target, args, callCtx, ctx);
+  return shapeResult(era, binding, result, caps, ctx, target);
 }
 
 /** The longest text a refused call's result carries (CSR-WO-2011 §1.2): the tool's name and at most
@@ -342,18 +572,18 @@ function refusedArguments(era: Era, name: string, verdict: ValidationVerdict, ct
  * that reaches a handler is recorded, with its outcome, the tool and a keyed digest of its arguments,
  * after whatever else the call audited. The call's refusals are unchanged: the row only records them.
  */
-async function runHandler(tool: RegisteredTool, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext): Promise<ToolResult> {
+async function runHandler(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext): Promise<unknown> {
   const outcome = { value: "error" };
   try {
-    const result = await runHandlerOnce(tool, args, callCtx, ctx, outcome);
-    outcome.value = isPlainObject(result) && (result as Record<string, unknown>)["isError"] === true ? "tool-error" : "ok";
+    const result = await runHandlerOnce(target, args, callCtx, ctx, outcome);
+    outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
     return result;
   } finally {
-    ctx.audit("tool-call", { tool: tool.definition.name, outcome: outcome.value, args: ctx.digestArgs(args) });
+    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: ctx.digestArgs(args) });
   }
 }
 
-async function runHandlerOnce(tool: RegisteredTool, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }): Promise<ToolResult> {
+async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }): Promise<unknown> {
   const timeout = new AbortController();
   const signal = AbortSignal.any([ctx.signal, timeout.signal]);
   let timer: NodeJS.Timeout | undefined;
@@ -372,7 +602,7 @@ async function runHandlerOnce(tool: RegisteredTool, args: Record<string, unknown
   // Its cage is a frozen facade over dispatch's own: the four methods, bound, and nothing else, so no
   // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
   // adversarial H6).
-  const handler = tool.handler;
+  const handler = target.handler;
   const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal, cage: cageFacade(callCtx.cage) }]));
   ctx.trackHandler(running);
   // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
@@ -386,7 +616,7 @@ async function runHandlerOnce(tool: RegisteredTool, args: Record<string, unknown
     // Each refused reach already wrote its containment-refused line.
     return audited(new Refusal(500, INTERNAL_ERROR, `The tool reached outside its containment domain (${REACH_KIND[kind]})`));
   };
-  let result: ToolResult;
+  let result: unknown;
   try {
     result = await Promise.race([running, deadline]);
   } catch (err) {
@@ -399,12 +629,12 @@ async function runHandlerOnce(tool: RegisteredTool, args: Record<string, unknown
       timeout.abort(new Error("handler timeout"));
       const disconnected = ctx.signal.aborted;
       outcome.value = disconnected ? "client-disconnect" : "handler-timeout";
-      ctx.audit(disconnected ? "client-disconnect" : "handler-timeout", { tool: tool.definition.name, limitMs: ctx.limits.handlerTimeoutMs });
+      ctx.audit(disconnected ? "client-disconnect" : "handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
       throw audited(new Refusal(500, INTERNAL_ERROR, disconnected ? "The client disconnected" : "The tool call timed out"));
     }
     // Whatever a handler throws, even a Refusal, becomes the same opaque error: its text and code
     // never reach the client (F12).
-    ctx.audit("handler-error", { tool: tool.definition.name });
+    ctx.audit("handler-error", { ...target.subject });
     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call failed"));
   } finally {
     clearTimeout(timer);
@@ -489,9 +719,9 @@ function approvalAnswer(era: Era, tool: string, outcome: Exclude<GateOutcome, { 
   return out;
 }
 
-function shapeResult(era: Era, binding: StateBinding, result: ToolResult, caps: Record<string, unknown>, ctx: DispatchContext): Record<string, unknown> {
-  const name = binding.tool;
-  if (!isPlainObject(result)) throw new Refusal(500, INTERNAL_ERROR, "The tool returned no result");
+function shapeResult(era: Era, binding: StateBinding, given: unknown, caps: Record<string, unknown>, ctx: DispatchContext, target: Target): Record<string, unknown> {
+  if (!isPlainObject(given)) throw new Refusal(500, INTERNAL_ERROR, "The tool returned no result");
+  const result = given as ToolResult | ResourceResult | PromptResult;
   if (result.resultType === "input_required") {
     if (era !== MODERN_VERSION) {
       // The legacy revision has no MRTR, so this result cannot be carried to it. That is a clean
@@ -501,7 +731,7 @@ function shapeResult(era: Era, binding: StateBinding, result: ToolResult, caps: 
       // available on this revision. It goes back at 200, as every legacy-era JSON-RPC error for
       // a request does (statusForEra); the refusal's own 400 is its status on the modern mapping
       // (SPEC-MAP LG-8).
-      ctx.audit("legacy-input-required", { tool: name });
+      ctx.audit("legacy-input-required", { ...target.subject });
       throw audited(new Refusal(400, METHOD_NOT_FOUND, `This tool needs a multi round-trip request, which protocol revision ${LEGACY_VERSION} cannot carry; use ${MODERN_VERSION}`, { requires: MODERN_VERSION }));
     }
     const out: Record<string, unknown> = { resultType: "input_required" };
@@ -520,7 +750,7 @@ function shapeResult(era: Era, binding: StateBinding, result: ToolResult, caps: 
       try {
         out["requestState"] = sealState(ctx.requestStateKey, binding, result.state, ctx.now(), ctx.limits.requestStateTtlMs);
       } catch {
-        ctx.audit("request-state-unsealable", { tool: name });
+        ctx.audit("request-state-unsealable", { ...target.subject });
         throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call failed"));
       }
     }
@@ -529,6 +759,12 @@ function shapeResult(era: Era, binding: StateBinding, result: ToolResult, caps: 
     return out;
   }
   if (result.resultType !== undefined && result.resultType !== "complete") throw new Refusal(500, INTERNAL_ERROR, "The tool returned an unknown result type");
+  return target.complete(given);
+}
+
+/** A CallToolResult in the era's shape. */
+function toolComplete(era: Era, given: Record<string, unknown>, ctx: DispatchContext): Record<string, unknown> {
+  const result = given as Extract<ToolResult, { content: ContentBlock[] }>;
   if (!Array.isArray(result.content)) throw new Refusal(500, INTERNAL_ERROR, "The tool returned no content");
   const out: Record<string, unknown> = { content: result.content };
   if (result.structuredContent !== undefined) out["structuredContent"] = result.structuredContent;

@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -351,7 +351,7 @@
+   const out: [string, unknown][] = [];
+   for (const [name, spec] of plainMembers(value, "A12", "variables")) {
+     matched(name, VARIABLE_NAME, "A12", "a variable name");
+-    const v = exactly(spec, ["pattern", "max_length"], "A12", `the variable ${name}`);
++    const v = Object.fromEntries(plainMembers(spec, "A12", `the variable ${name}`));
+     const pattern = v["pattern"];
+     const maxLength = v["max_length"];
+     if (typeof pattern !== "string") return refuse("A12", "a pattern must be a string");
