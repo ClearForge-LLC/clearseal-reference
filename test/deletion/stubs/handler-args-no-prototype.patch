@@ -7,5 +7,5 @@
 -export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.setPrototypeOf(Object.fromEntries(entries), null) as Record<string, string>;
 +export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.fromEntries(entries) as Record<string, string>;
  
- /** A value's length in characters: code points, as A3 counts them, not UTF-16 code units. */
- export const characters = (value: string): number => [...value].length;
+ /** R2 (the external red team, 2026-12-04): true when the URI's path (after the scheme, before any `?` or
+  *  `#`) has a segment that is exactly `.` or `..`. Empty variables beside literal dots can compose one

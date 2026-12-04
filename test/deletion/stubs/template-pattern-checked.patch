@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -359,7 +359,6 @@
+@@ -364,7 +364,6 @@
        if (err instanceof ValidationTimeout) ctx.audit("validation-timeout", { template: t.definition.name, limitMs: ctx.limits.validationTimeoutMs });
        throw refused(name, err instanceof ValidationTimeout ? "pattern-timeout" : "pattern-error");
      }

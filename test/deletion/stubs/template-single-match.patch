@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -319,7 +319,7 @@
+@@ -324,7 +324,7 @@
      });
      const only = shaped[0];
      if (shaped.length > 1) ctx.audit("template-ambiguous", { templates: shaped.length });

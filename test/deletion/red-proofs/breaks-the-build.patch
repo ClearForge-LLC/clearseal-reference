@@ -1,10 +1,10 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -214,6 +214,7 @@
+@@ -219,6 +219,7 @@
          continue;
        }
        const pinned = entries.get(name);
 +      const brokenOnPurpose: number = "a string, so the tree no longer builds";
        if (pinned === undefined) refused.push({ name, ...kind, reason: "unpinned" });
        else if (!sameHash(hash, pinned)) refused.push({ name, ...kind, reason: "drifted" });
-       else group.admit(snapshot, hash, d);
+       else group.admit(snapshot, hash, r.d);

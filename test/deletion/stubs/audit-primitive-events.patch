@@ -6,5 +6,5 @@
    "tool-call": { principal: "caller", fields: { tool: "tool", outcome: "code", args: "argdigest" } },
 -  "resource-read": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
    "prompt-get": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
-   "template-variable-refused": { principal: "caller", fields: { template: "tool", variable: "code", check: "code" } },
-   "template-ambiguous": { principal: "caller", fields: { templates: "int" } },
+   "template-variable-refused": { principal: "caller", fields: { template: "tool", variable: "varname", check: "code" } },
+   "template-uri-refused": { principal: "caller", fields: { check: "code" } },

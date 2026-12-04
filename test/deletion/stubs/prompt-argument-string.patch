@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -160,9 +160,8 @@
+@@ -180,9 +180,8 @@
    const entries: [string, string][] = [];
    for (const [key, value] of Object.entries(given)) {
      if (!names.has(key)) return { ok: false, why: "an argument the prompt does not declare" };

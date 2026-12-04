@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -347,7 +347,6 @@
+@@ -352,7 +352,6 @@
      if (check === undefined) throw refused(name, "undeclared");
      const span = raw[k] ?? "";
      // No span longer than its longest possible spelling is decoded.

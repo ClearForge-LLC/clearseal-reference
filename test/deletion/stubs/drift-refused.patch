@@ -1,10 +1,10 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -215,7 +215,6 @@
+@@ -220,7 +220,6 @@
        }
        const pinned = entries.get(name);
        if (pinned === undefined) refused.push({ name, ...kind, reason: "unpinned" });
 -      else if (!sameHash(hash, pinned)) refused.push({ name, ...kind, reason: "drifted" });
-       else group.admit(snapshot, hash, d);
+       else group.admit(snapshot, hash, r.d);
      }
      for (const name of entries.keys()) {

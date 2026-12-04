@@ -1,11 +1,11 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -377,7 +377,7 @@
+@@ -382,7 +382,7 @@
    ctx.toolNamed(undefined);
    const checked = checkPromptArguments(params["arguments"], prompt.definition.arguments, ctx.limits.maxPromptArgumentBytes);
    if (!checked.ok) throw new Refusal(400, INVALID_PARAMS, `Invalid arguments for prompt ${prompt.definition.name}: ${checked.why}`);
 -  const binding = { principal: ctx.principal.id, method: "prompts/get", tool: prompt.definition.name, args: argumentsDigest(checked.args) };
 +  const binding = { principal: ctx.principal.id, method: "prompts/get", tool: "", args: argumentsDigest(checked.args) };
-   const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, values: checked.args, complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
+   const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, values: Object.entries(checked.args), complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
    return runCall(era, binding, target, checked.args, params, caps, ctx);
  }

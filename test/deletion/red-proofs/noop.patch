@@ -1,11 +1,11 @@
 --- a/packages/core/src/pinning/gate.ts
 +++ b/packages/core/src/pinning/gate.ts
-@@ -201,7 +201,7 @@
-         refused.push({ name, ...kind, reason: "duplicate" });
-         continue;
-       }
--      // One read of the definition, into its canonical object; a deep-frozen copy of that object is
-+      // One read of the definition, into its canonical object; a deep-frozen copy of that object is (a comment edit, and nothing else)
-       // both what is hashed and what is served.
-       let snapshot: Record<string, unknown>;
-       let hash: string;
+@@ -191,7 +191,7 @@
+   #admitKind<D>(group: Group<D>, refused: PinRefusal[]): void {
+     const kind = group.kind.array === "tools" ? {} : { kind: group.kind.noun };
+     const entries = this.#entries.get(group.kind.array) ?? new Map<string, string>();
+-    // One read of each definition, into its canonical object; a deep-frozen copy of that object is
++    // One read of each definition, into its canonical object; a deep-frozen copy of that object is (a comment edit, and nothing else)
+     // both what is hashed and what is served, and the identity is read from it (R6): never from the
+     // definition a second time, so a getter cannot hash as one identity and count as another. Only a
+     // definition the canonical form refuses is named by its own identity, read once, for the refusal.

@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -392,7 +392,7 @@
+@@ -397,7 +397,7 @@
    const out = contents.map((c: unknown) => {
      if (isPlainObject(c) && typeof c["text"] === "string" && c["blob"] === undefined) return { uri, mimeType, text: c["text"] };
      // RS-13: binary data must be properly encoded, so a blob is canonical base64 or it is not sent.

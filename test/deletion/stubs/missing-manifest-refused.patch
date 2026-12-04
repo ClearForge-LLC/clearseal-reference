@@ -9,7 +9,7 @@
  import type { Limits } from "../transport/config.ts";
  import { anchoredPattern, MAX_ESCAPED_CHARS_PER_CODE_POINT, parseTemplate, TemplateError } from "../transport/primitives.ts";
  import { compileSchema } from "../transport/schema.ts";
-@@ -293,8 +293,8 @@
+@@ -302,8 +302,8 @@
    let text: string;
    try {
      text = readFileSync(manifestPath, "utf8");

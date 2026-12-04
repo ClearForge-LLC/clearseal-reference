@@ -8403,6 +8403,112 @@
       "mustFail": [
         "in the audit store, every primitive row keeps its own event and writes its identities, digests and length bare; no value reaches the store"
       ]
+    },
+    {
+      "id": "resource-sink-digested",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R1 (the external red team): a static resource read's containment-refused row has A4's form too, since MRTR input responses carry caller values into it (the stub gives it the tool's row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/resource-sink-digested.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R1: a static resource read takes caller values through MRTR input responses, so its row has the A4 form: no sink, the digest, the length, and the input responses named",
+        "R1: a static resource read with no input responses has the A4 form too, with variables []"
+      ]
+    },
+    {
+      "id": "template-uri-dot-segment",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 2, R2: a URI whose path has a . or .. segment is refused before any template is matched (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/template-uri-dot-segment.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R2: empty variables and literal dots cannot compose a dot segment: a URI whose path has a . or .. segment is refused before matching, and the handler never runs"
+      ]
+    },
+    {
+      "id": "pin-refused-entry",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R4: a refused resource, template or prompt's pin-refused row names a kind token and its pinned identity as entry, so the store names it bare (the stub writes the old row)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/pin-refused-entry.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "R4: a non-strict start names every refused resource, template and prompt in the store, by a kind token and its pinned identity; a tool's row is unchanged"
+      ]
+    },
+    {
+      "id": "audit-method-templates-list",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R5: resources/templates/list is a method the store writes bare (the stub drops it from the list)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-method-templates-list.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R5 and R8: the store writes resources/templates/list as a method, and a variable name that starts with an underscore as a variable name, bare"
+      ]
+    },
+    {
+      "id": "admit-identity-from-snapshot",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-2009 fix round 2, R6: the admit loop takes each definition's identity, and the duplicate count, from its hashed snapshot, so a getter cannot admit two entries with one identity (the stub restores the separate identity reads)",
+      "touches": [
+        "packages/core/src/pinning/gate.ts"
+      ],
+      "stub": "stubs/admit-identity-from-snapshot.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "R6: a definition's identity is read once, from the hashed snapshot, so a getter cannot admit two entries with one identity"
+      ]
+    },
+    {
+      "id": "template-skeleton-unique",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-2009 fix round 2, R7: two templates with one literal skeleton refuse the node at build (the stub deletes the check)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/template-skeleton-unique.patch",
+      "tests": [
+        "packages/core/test/pinning/primitives.test.ts"
+      ],
+      "mustFail": [
+        "R7: two templates with the same literal skeleton refuse the node at build, so no URI is decided by their order"
+      ]
+    },
+    {
+      "id": "audit-variable-name-kind",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2009 fix round 2, R8: template-variable-refused's variable has A12's grammar as its kind, so an underscore name is written bare (the stub gives it the code kind)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-variable-name-kind.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "R5 and R8: the store writes resources/templates/list as a method, and a variable name that starts with an underscore as a variable name, bare"
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -351,7 +351,6 @@
+@@ -356,7 +356,6 @@
      const value = decodeValue(span);
      if (value === undefined) throw refused(name, "encoding");
      if (fixedRefusal(value) !== undefined) throw refused(name, "fixed-refusal");

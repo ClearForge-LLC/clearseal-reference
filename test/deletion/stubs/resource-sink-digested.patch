@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -309,7 +309,7 @@
+     ctx.toolNamed(undefined);
+     mimeType = resource.definition.mimeType;
+     variables = handlerArgs([]);
+-    target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, values: [], complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
++    target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+   } else {
+     // R2: a dot segment refused before any template is matched, so variables cannot compose one.
+     if (hasDotSegment(uri)) {

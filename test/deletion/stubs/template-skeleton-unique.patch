@@ -1,0 +1,10 @@
+--- a/packages/core/src/pinning/registry.ts
++++ b/packages/core/src/pinning/registry.ts
+@@ -262,7 +262,6 @@
+   for (const t of templates) {
+     const skeleton = JSON.stringify(t.parsed.literals);
+     const other = skeletons.get(skeleton);
+-    if (other !== undefined) throw new PrimitiveConstructionError("resource template", t.definition.name, `its literal skeleton is the same as ${other}'s, so a URI either could match would be decided by order`);
+     skeletons.set(skeleton, t.definition.name);
+   }
+   const prompts: RegisteredPrompt[] = admission.prompts.map((p) => ({

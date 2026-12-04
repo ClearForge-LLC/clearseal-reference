@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -443,7 +443,7 @@
+@@ -448,7 +448,7 @@
      ctx.audit("validation-error", { tool: name });
      throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
    }

@@ -533,3 +533,10 @@ resource-blob-base64
 template-sink-digested
 prompt-sink-digested
 audit-primitive-events
+resource-sink-digested
+template-uri-dot-segment
+pin-refused-entry
+audit-method-templates-list
+admit-identity-from-snapshot
+template-skeleton-unique
+audit-variable-name-kind

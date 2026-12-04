@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -589,7 +589,7 @@
+@@ -598,7 +598,7 @@
    // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
    // adversarial H6).
    const handler = target.handler;

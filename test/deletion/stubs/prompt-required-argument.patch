@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/primitives.ts
 +++ b/packages/core/src/transport/primitives.ts
-@@ -166,7 +166,6 @@
+@@ -186,7 +186,6 @@
    }
    const args = handlerArgs(entries);
    for (const a of declared) {
