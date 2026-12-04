@@ -318,8 +318,13 @@ Items 1–3 were accepted as built, and A4 was to be fixed in this PR.
 - `variables`: the sorted names of the template variables or prompt arguments whose checked,
   non-empty value occurs inside the sink. Names only, `[]` when none.
 
-`kind` and `fileType` are kept. A static resource read (no caller value) and `tools/call` keep today's
-row; the tool row is untouched, as the fence requires.
+`kind` and `fileType` are kept. `tools/call` keeps today's row; the tool row is untouched, as the fence
+requires.
+
+**Corrected in fix round 2 (§11, R1).** This round also kept a static resource read's row unchanged,
+on the premise that a static read carries no caller value. That premise is false on the modern era:
+MRTR input responses carry caller values into any handler, a static resource's included. Every
+`resources/read` and `prompts/get` row now has the A4 form.
 
 **Red-proofs.** In `resources-prompts.test.ts`:
 - a template handler reaches a path built from `v` (and not from `w`);
@@ -374,3 +379,46 @@ changed.
 - Merged `origin/main` (`7cb8178`, docs PR #113, docs only) with a merge commit, as branch protection
   requires.
 - `npm run check` and the leak gate's three modes, on the merged head (`4f81dc0`): `npm run check` green, 21 + 1,291 + 69 + 8 + 5 tests, with typecheck, lint and build; the leak gate's `--self-test` passes, `--tree` is clean (871 files) and `--history` is clean (118 commits).
+
+## 11. Fix round 2: the external red team (run on `309cd8e`, 2026-12-04)
+
+No High or Medium; seven Lows fixed, four recorded. Each fix had a test that failed first against
+`309cd8e`, by assertion (the output was kept), and each has a deletion row that is red by assertion.
+
+| Id | Finding | Fix | Red-first test | Row |
+|---|---|---|---|---|
+| R1 | A static resource can take a caller value through MRTR `inputResponses` and open a path built from it; its row carried the sink in the clear | Every `resources/read` and `prompts/get` row has A4's form. Each string in the input responses counts as a value, named only `inputResponses` (their keys are the caller's). A static read with none has `variables: []`. TR-9 and §10 corrected | "R1: a static resource read takes caller values through MRTR input responses…", and "…with no input responses has the A4 form too…" | `resource-sink-digested` |
+| R2 | Empty variables beside literal dots compose a dot segment: `test://raw/{major}.{minor}.{patch}/{file}` with `[0-9]*` accepted `test://raw/../readme` (the cage held; the first layer did not) | A URI whose path has a `.` or `..` segment is refused before any template is matched: `Resource not found`, audited as `template-uri-refused` {check: `dot-segment`}. The per-variable rule stays | "R2: empty variables and literal dots cannot compose a dot segment…" | `template-uri-dot-segment` |
+| R4 | A refused resource or template's `pin-refused` row was fully digested in the store, so a non-strict start named nothing | For a resource, template or prompt, the row carries `kind` as a token (`resource`, `resource-template`, `prompt`) and `entry`, its pinned identity, a config field. Tool rows unchanged (`{tool, reason}`, asserted) | "R4: a non-strict start names every refused resource, template and prompt…" | `pin-refused-entry` |
+| R5 | `resources/templates/list` was not in the store's method list | Added to `METHODS` | "R5 and R8: …" | `audit-method-templates-list` |
+| R6 | The gate read a definition's identity apart from its hashed snapshot, so a getter could admit two entries with one identity | The shared admit loop reads each definition once, into its snapshot, and takes the identity and the duplicate count from that snapshot. **No tool hash moved**: the vectors and the frozen version-1 comparison pass | "R6: a definition's identity is read once, from the hashed snapshot…" | `admit-identity-from-snapshot` (its stub restores the old reads) |
+| R7 | A template too long for a URI was dropped before the ambiguity check, so two templates with one literal skeleton could resolve first-wins | Two templates with the same literal skeleton refuse the node at build | "R7: two templates with the same literal skeleton…" | `template-skeleton-unique` |
+| R8 | In the store, a variable name starting with `_` was digested in `template-variable-refused` | A `varname` kind, A12's grammar (`[A-Za-z0-9_]{1,64}`) | "R5 and R8: …" | `audit-variable-name-kind` |
+
+**Recorded, not fixed (as ruled):**
+- **R3:** the shared ReDoS guard admits exponential patterns of star height 1. An operator would have
+  to pin one. Backlog, with A3.
+- **R9:** decoded non-ASCII lookalikes pass the fixed list, as in A6.
+- **R10:** error text separates a directory or symlink from a missing file, as it does for tools.
+- **R11:** `startNode` cannot serve primitives until `-2005`. The end-to-end test is added then.
+
+**One interpretation.** "The same audit row shape as the other template refusals" (R2) is built as
+its own event, `template-uri-refused` with a `check` field like `template-variable-refused`'s. The
+refusal is before matching, so it has no template and no variable to name.
+
+**Stubs regenerated for context only, each deleting the same control:**
+- `audit-canary`: the store's new `varname` case sits beside its line;
+- the runner's `noop` red-proof: the comment it edits in `gate.ts` was reworded;
+- others for shifted lines.
+
+**Gates, fix round 2:**
+- `main` had not moved (`7cb8178` was already merged).
+- `npm run check` is green: 21 + 1,297 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- The leak gate's `--self-test` passes; `--tree` is clean (878 files) and `--history` is clean (121
+  commits).
+- Control deletion: 538 rows (`rows.lock` updated). `--self-test` passes. The 7 new rows, and the 114
+  rows touching a changed file or naming a changed test, are red by assertion, and every stub applies
+  except the runner's deliberately stale red-proof.
+- Conformance is unchanged: required SUCCESS 112, FAILURE 2 (D6, D7), WARNING 1, SKIPPED 5.
+- No tool hash moved, and nothing under `src/auth`, `src/provenance`, `src/approval` or `src/ceiling`
+  changed.
