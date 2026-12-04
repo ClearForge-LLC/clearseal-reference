@@ -422,3 +422,34 @@ refusal is before matching, so it has no template and no variable to name.
 - Conformance is unchanged: required SUCCESS 112, FAILURE 2 (D6, D7), WARNING 1, SKIPPED 5.
 - No tool hash moved, and nothing under `src/auth`, `src/provenance`, `src/approval` or `src/ceiling`
   changed.
+
+## 12. Fix round 3: the red team's re-test of `014ebdc` (2026-12-04)
+
+The re-test passed, with no High or Medium; R1 and R4–R8 hold. Four small items were fixed, each with
+a test that was red first against `014ebdc`, by assertion, and a deletion row that is red by assertion.
+
+| Id | Finding | Fix | Row |
+|---|---|---|---|
+| R2-prime | R2's mechanism was wrong. `hasDotSegment` checks the URI's path segments, but a handler composes from its variables, so empty values still composed `..` through other separators: `test://colon/..:readme`, `test://dash/..-readme`, a query, a fragment | The empty value is on the fixed refusal list (`fixedRefusal`, check `empty`). A value that is not empty, not `.` and holds no `..` always contains a non-dot character, so no concatenation of values with literal dots forms a dot segment (the reasoning is in `RESOURCES.md` TR-5 and `PORTING.md`). `hasDotSegment` stays as defence in depth, and its comment now says it is not the guarantee | `template-empty-refused` |
+| N1, N2 | `stringLeaves` over the input responses ran on every `runCall`, `tools/call` included, and every refused reach rescanned them. 200,000 short strings made 500 refused reaches cost 5.4 s (the red team's host) | The responses are walked lazily and once, on a primitive's first refused reach (only when `target.values` is set), never for `tools/call`. Each later reach is checked at a cost of at most min(leaves, sink length × distinct leaf lengths). **Measured on this host:** the same case took 3,509 and 3,549 ms at `014ebdc`, and 126 and 131 ms after | `responses-walked-lazily` |
+| N3 | A template whose literal holds a `.` or `..` path segment built, but could never be read | It is refused at build, with a `PrimitiveConstructionError` | `template-literal-dot-segment` |
+| N4 | On the gate's invalid-definition path, the identity was read a second time | The refusal is named by the one read of the identity, cut to 256 characters with a marker. The inputs read the tag (and a template's variables) before the identity, so a refusal there leaves the identity unread; a refusal after the input is built reuses the input's read. Members are sorted by A1, so **no hash moved** (the vectors pass) | `admit-refusal-name-once`, `admit-input-tag-first` |
+
+**Changed existing test (the rule changed, R2-prime):** "a value over its pinned max_length, or off its
+pinned pattern…". Its empty id is now refused with check `empty`, not `pattern`.
+
+**Stubs regenerated against changed lines, each deleting the same control:** `template-fixed-refusal`
+(the list now returns a check name), `template-double-encoding`, `admit-identity-from-snapshot`.
+
+**Gates, fix round 3:**
+- `main` had not moved (`7cb8178` was already merged).
+- `npm run check` is green: 21 + 1,302 + 69 + 8 + 5 tests, with typecheck, lint and build.
+- The leak gate's `--self-test` passes; `--tree` is clean (883 files) and `--history` is clean (125
+  commits before this section's commit).
+- Control deletion: 543 rows (`rows.lock` updated). `--self-test` passes. The 84 rows touching a
+  changed file or naming a changed test (the 5 new ones included) are red by assertion, and every
+  stub applies except the runner's deliberately stale red-proof.
+- Conformance is unchanged: required SUCCESS 112, FAILURE 2 (D6, D7), WARNING 1, SKIPPED 5.
+- No tool hash moved, and nothing under `src/auth`, `src/provenance`, `src/approval` or `src/ceiling`
+  changed.
+
