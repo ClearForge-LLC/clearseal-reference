@@ -121,12 +121,13 @@ Every refusal gives the same answer, `-32602` `Resource not found`.
 
 ## 5. Decisions made in the build (decision-needed where marked)
 
-1. **A fourth TTL, `resourcesReadTtlMs` (decision-needed).** The WO names three list TTLs. The caching page
+1. **A fourth TTL, `resourcesReadTtlMs`: accepted as built (the owner, 2026-12-04).** The WO names three list TTLs. The caching page
    lists `resources/read` among the results that MUST carry hints ("Servers MUST include caching hints on
    results with `resultType: "complete"` returned by the following operations: … `resources/read`"), and
    the suite reads it. Built as a fourth setting with the same default, `cacheScope: "private"` (*Choosing
    a Cache Scope*). `prompts/get` is not on the list and carries none.
-2. **`elevated: true` is refused for resources, templates and prompts (decision-needed).** The WO fixes
+2. **`elevated: true` is refused for resources, templates and prompts: accepted as built (the owner,
+   2026-12-04).** The WO fixes
    the class to `read_only`. An elevated `read_only` tool would need approval, and approval does not apply
    here. Refusing keeps "no ingress weaker than `tools/call`" true, rather than registering something no
    gate would ask about. Row `primitive-elevated-refused`.
@@ -134,7 +135,8 @@ Every refusal gives the same answer, `-32602` `Resource not found`.
    refusal names what the operator can run: `npm run pin -- approve --definitions <module> --manifest
    <file>`. So that the named command works, `diff` and `approve` read a version-1 manifest as pinning
    nothing and say so; `verify` and the node refuse it.
-4. **The fixed refusal list is wider than §1.9's words (decision-needed for the wording only).** §3
+4. **The fixed refusal list is wider than §1.9's words: accepted as built (the owner, 2026-12-04);
+   the architect amends §1.9 to match.** §3
    requires the double-encoded `/` refused, and one decode leaves `%2F`, with no `/` in it. So the list
    adds:
    - `%` (any encoding inside a value);
@@ -203,7 +205,7 @@ items and more. Every finding was checked against the code before it was acted o
 | A1 | medium | **CPU amplification by a long URI.** On the legacy era `Mcp-Name` is optional, so a ~1 MB URI passes the 16 KB header limit. Matching and decoding cost 150–163 ms of the event loop per request (502 ms against 100 templates sharing a prefix). Under the default rate limit, 20 such reads from one principal held another's `tools/call` at 1,567 ms against 54 | new | **fixed** (`73af011`): each template's `maxUriLength` (its literals plus each `max_length` × 12) bounds what is matched, and a span over its own bound is refused before decoding. Rows `template-uri-length-bound`, `template-span-length-bound` |
 | A2 | medium | **A pinned pattern could escape its anchors.** An unbalanced `)` (`[0-9]+)\|(?:.*`) closed `^(?:p)$` early: `test://esc/abc` reached the handler. The fixed list and `max_length` still applied | new | **fixed**: a pattern must compile on its own in the core's validator, or the node refuses it at build. Row `template-pattern-whole` |
 | A3 | low | The ReDoS guard (safe-regex2) admits exponential patterns of star height 1 (`(a\|a)*b`, `(?:a\|aa)*c`). Each read then holds a pool worker until the validation timeout (2 s) and is refused correctly; 4 concurrent ones delayed another principal by 4 s | guard pre-existing; template variables are a new route to it | **not fixed, recorded.** It needs the operator to pin such a pattern, and the timeout bounds each read. A stricter guard is the validator's (`-1005`), shared with every tool schema: **backlog** |
-| A4 | low | A `containment-refused` row's `sink` carries the path the handler tried, which can hold a caller's template value in the clear (the same row digests the URI) | the cage's row is pre-existing, and does the same for a tool whose argument shapes a path; templates are a new route | **decision-needed.** Digesting `sink` for primitives alone would make the cage's row mean two things; digesting it for every kind changes `-2002`'s row for tools, outside this WO's fence. The operator needs the sink to investigate a reach. Recorded for a ruling |
+| A4 | low | A `containment-refused` row's `sink` carried the path the handler tried, which can hold a caller's template value or prompt argument in the clear (the same row digested the URI) | the cage's row is pre-existing; templates and prompts are a new route | **fixed** in fix round 1 (`4b967a7`), on the owner's ruling of **2026-12-04**: on a template read or a prompt get the row carries `sinkDigest`, `sinkLength` and the names of the values in the sink, never the sink. A static resource read and a tool's row are unchanged. Rows `template-sink-digested`, `prompt-sink-digested`; §10 |
 | A5 | low/info | Timing separates which check refused a template read: the pattern check (in the pool) costs ~100 µs more than the others. Status, body and headers are identical. A gap of +7 to +13 µs between no-match and the encoding or length checks reproduced, inside the IQR | new | **recorded.** Template shapes are public (`resources/templates/list`), so a shape match reveals nothing new; at most the unpublished `max_length` could be searched for |
 | A6 | info | Decoded non-ASCII lookalikes (U+2215, U+FF0F, U+2024, U+FF0E), non-`Cf` invisibles and the empty value pass the fixed list | by design | **recorded.** The list is ASCII, and `PORTING.md` forbids normalizing; the residual risk is a handler that applies NFKC itself |
 | A7 | info | A handler's arguments object inherited `Object.prototype` (`args.constructor` a function when absent) | new | **fixed**: no prototype. Row `handler-args-no-prototype` |
@@ -304,3 +306,71 @@ items and more. Every finding was checked against the code before it was acted o
   only. The pin CLI, `loadPinnedRegistry` and `PinGate.admit` take `{tools, resources, resourceTemplates,
   prompts}`, ready for `-2005` to widen the edition contract.
 - **`data.uri`** in the not-found error (ruled).
+
+## 10. Fix round 1 (the owner's ruling of 2026-12-04)
+
+Items 1–3 were accepted as built, and A4 was to be fixed in this PR.
+
+**A4, fixed (`4b967a7`).** On a `resources/read` through a template, and on a `prompts/get`, the
+`containment-refused` row now carries no `sink`. In its place:
+- `sinkDigest`: `ctx.digestArgs` over the sink string, the keyed digest the row already uses for the URI;
+- `sinkLength`: its length in characters (code points);
+- `variables`: the sorted names of the template variables or prompt arguments whose checked,
+  non-empty value occurs inside the sink. Names only, `[]` when none.
+
+`kind` and `fileType` are kept. A static resource read (no caller value) and `tools/call` keep today's
+row; the tool row is untouched, as the fence requires.
+
+**Red-proofs.** In `resources-prompts.test.ts`:
+- a template handler reaches a path built from `v` (and not from `w`);
+- a prompt handler reaches one built from `name`, with `extra` given as empty (skipped) and `other`
+  absent from the path.
+
+Each test asserts that the row holds no 4-character substring of the value, holds the digest and the
+length, and names exactly `["v"]` or `["name"]`. **Both were red against the old row first**, by
+assertion: "no sink in the clear". A third test proves the static resource's row keeps its `sink`.
+
+Deletion rows `template-sink-digested` and `prompt-sink-digested` each give their path today's row.
+
+**F4, found while fixing A4, and fixed: the audit store's event table had none of `-2009`'s rows.**
+- **What:** `audit/policy.ts` writes an event bare only when its table lists it. It did not list
+  `resource-read`, `prompt-get`, `template-variable-refused` or `template-ambiguous`, nor the
+  primitives' subject fields (`method`, `resource`, `template`, `prompt`, `uri`) on the shared events.
+- **Exposure:** in a node with the audit store those rows were written as `unlisted`, their fields
+  folded into one keyed digest. That failed safe (no value leaked), but §1.11's "one audit row per
+  handler run: `resource-read`, `prompt-get`" did not hold in the store, and A4's new fields would have
+  been digested away.
+- **Why the tests missed it:** they watched the transport's raw audit seam.
+- **Fix:**
+  - the table and `audit/RULES.md` now list every one;
+  - a test feeds the seam's rows through the store's own `shapeRow`: no row is `unlisted`, every field
+    is listed, and no value reaches the store. It was red without the entries;
+  - deletion row `audit-primitive-events`.
+- **The tool rows:** their fields and kinds are unchanged. Two `-2002` stubs (`audit-sink-digest`,
+  `audit-errname`) anchor on the table, so they were regenerated with the identical deletion:
+  `sink: "digest"` → `"config"`, and `reason: "errname"` → `"code"`.
+
+**Decision-needed: `variables` in the store.** The seam row carries `variables` as an array, as ruled.
+The store's row format (hash-chained, signed, `-2002`'s control) holds only strings and numbers, so
+the store writes `variables` as a keyed digest (its `digest` kind) rather than bare. Writing it bare
+would need a list-of-names field kind in the row format. That is for the gate, and is fail-safe until
+then. `sinkDigest` and `sinkLength` are bare in the store.
+
+**Types.** The audit seam's field type now admits a list of names, so the array is typed honestly along
+its whole path:
+- `transport/dispatch.ts` and `server.ts`;
+- `node/start.ts`;
+- the store's input type, `AuditFields`.
+
+Eight test-harness annotations follow: under `test/approval`, `test/ceiling`, `test/auth`, `test/node`
+and `test/transport`. They are types only, `Record<string, string | number>` →
+`… | readonly string[]`. No file under `src/auth`, `src/provenance`, `src/approval` or `src/ceiling`
+changed.
+
+**Gates, fix round 1:**
+- Control deletion: 531 rows (`rows.lock` updated). `--self-test` passes. The three new rows, and the
+  129 rows touching a changed file or naming the changed test, are red by assertion. Every stub
+  applies (`git apply --check`), and the coverage detector passes.
+- Merged `origin/main` (`7cb8178`, docs PR #113, docs only) with a merge commit, as branch protection
+  requires.
+- `npm run check` and the leak gate's three modes, on the merged head: MERGED_GATES.
