@@ -31,10 +31,12 @@ Each rule names its test and its deletion row, and every row is in `test/deletio
 
   A definition is read once, into its canonical snapshot. Its identity, and the count of duplicates,
   come from that snapshot, never from a second read of the definition: a getter cannot hash as one
-  identity and count as another (R6).
-  - Proof: PP, the unpinned, drift, removed and strict tests, and the round-2 tests.
+  identity and count as another (R6). A definition the canonical form refuses is named by the one
+  read of its identity, cut to 256 characters with a marker (N4): the inputs read the tag, and a
+  template's variables, before the identity.
+  - Proof: PP, the unpinned, drift, removed and strict tests, and the round-2 and round-3 tests.
   - Rows: `unpinned-refused`, `drift-refused`, `pin-refused-tool-namespace`, `pin-refused-entry`,
-    `admit-identity-from-snapshot`.
+    `admit-identity-from-snapshot`, `admit-refusal-name-once`.
 - **`read_only`, checked, never assumed.** A class other than `read_only`, or `elevated: true`,
   refuses the node when it is built, naming the entry. The ceiling and approval do not apply to
   these primitives, so nothing that would need either may register. The capability obligations
@@ -48,8 +50,10 @@ Each rule names its test and its deletion row, and every row is in `test/deletio
   - an operator (`+ # . / ; ? &`), a modifier (`:n`, `*`), a list (`{a,b}`), an unclosed or stray
     brace, or two variables with no literal between them refuses the template at build.
 
-  The parser refuses an operator on its own, not only through A12's variable-name rule.
-  - Rows: `template-operator-refused`, `template-adjacent-refused`.
+  The parser refuses an operator on its own, not only through A12's variable-name rule. A template
+  whose literals hold a `.` or `..` path segment is refused too (N3): no URI could ever reach it,
+  since such a URI is refused before matching.
+  - Rows: `template-operator-refused`, `template-adjacent-refused`, `template-literal-dot-segment`.
 - **TR-2, the variables are exactly the pinned ones.** A template uses each pinned variable exactly
   once and no other, and has at least one (a template with none is a resource).
   - Row: `template-declared-variables`.
@@ -61,10 +65,11 @@ Each rule names its test and its deletion row, and every row is in `test/deletio
 - **TR-3, matching.** A requested URI is matched in this order:
   1. as an exact string against the pinned resources;
   2. failing that, it is refused if its path (after the scheme, before any `?` or `#`) has a segment
-     that is exactly `.` or `..`. Empty variables beside literal dots can compose a dot segment that no
-     single variable holds, so it is refused before any template is matched. The refusal is the same
-     `Resource not found`, audited as `template-uri-refused` with `check: "dot-segment"` (R2). TR-5's
-     per-variable rule stays;
+     that is exactly `.` or `..`. The refusal is the same `Resource not found`, audited as
+     `template-uri-refused` with `check: "dot-segment"` (R2). **Defence in depth, not the guarantee:**
+     a handler composes from its variables, not from the URI's path, so empty values beside literal
+     dots composed `..` through other separators (`:`, `-`), a query or a fragment (R2-prime). The
+     guarantee is TR-5's empty-value rule;
      - Row: `template-uri-dot-segment`.
   3. then, by shape against every pinned template. The literal parts must match exactly. Each
      variable takes the shortest span up to the next literal; a last variable with no literal after
@@ -85,15 +90,23 @@ Each rule names its test and its deletion row, and every row is in `test/deletio
   - Row: `template-canonical-spelling`.
 - **TR-5, the fixed refusal list.** A decoded value is refused, whatever its pinned pattern says,
   when it contains any of:
+  - nothing at all: the empty value (check `empty`, R2-prime);
   - `/` or `\`;
   - a dot segment: it is `.` or contains `..`;
   - `%`: an encoding inside the value, which is a double encoding;
   - NUL or any other control character (C0, DEL, C1), a format character (bidi overrides,
     zero-width marks), or U+2028 or U+2029.
 
+  **Why the empty value, and why it closes dot segments.** A value that is not empty, is not `.`, and
+  holds no `..` always contains a character that is not a dot. Wherever values are concatenated with
+  literal dots, by any separator, in a path, a query or a fragment, every run of dots between two
+  separators is then either a literal run the template itself holds, or broken by such a character. A
+  template whose literals hold a `.` or `..` segment is refused at build (N3). So no handler that
+  composes from its variables and its literals can form a `.` or `..` segment.
+
   An operator cannot loosen this list, and a port must not (`PORTING.md`). It is proven against a
   template whose pinned pattern is `.*`, so the list refuses and the pattern does not.
-  - Rows: `template-fixed-refusal`, `template-double-encoding`.
+  - Rows: `template-fixed-refusal`, `template-double-encoding`, `template-empty-refused`.
 - **TR-6, the pinned length, then the pinned pattern.** A decoded value is checked in two steps:
   1. against its pinned `max_length`, in code points;
   2. against its pinned pattern. The pattern is anchored whole-value as `^(?:p)$`, so an alternation
@@ -165,7 +178,12 @@ runs `tools/call`'s handler. A second copy would be a second place a step could 
   the caller's). A static read with none has `variables: []`. A tool's row is unchanged (`-2002`,
   outside this WO). In the audit store, `sink` and `variables` are always keyed digests
   (`audit/RULES.md` AU-7).
-  - Rows: `template-sink-digested`, `prompt-sink-digested`, `resource-sink-digested`.
+
+  The input responses are walked lazily and once, on the first refused reach of a resource read or a
+  prompt get, and never for `tools/call` (N1). Each later reach is checked against the walked set at a
+  cost of at most min(leaves, sink length × distinct leaf lengths), never a fresh walk (N2).
+  - Rows: `template-sink-digested`, `prompt-sink-digested`, `resource-sink-digested`,
+    `responses-walked-lazily`.
 - **Every row reaches the audit store as itself.** The store's event table (`audit/policy.ts`,
   `audit/RULES.md`) lists `resource-read`, `prompt-get`, `template-variable-refused` and
   `template-ambiguous`, and the primitives' subject fields on the shared events, so none is written

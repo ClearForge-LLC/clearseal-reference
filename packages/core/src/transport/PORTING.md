@@ -50,12 +50,20 @@ Do not decode twice. Do not normalize Unicode.
 
 ## The fixed refusal list: not a pattern, not configurable
 
-Whatever the variable's pinned pattern says, a decoded value is refused when it contains any of:
+Whatever the variable's pinned pattern says, a decoded value is refused when it is empty, or contains
+any of:
 - `/` or `\`;
 - a dot segment: the value is `.`, or contains `..`;
 - `%`: after one decode, a `%` means the URI carried a double encoding;
 - NUL or any control character (C0, DEL, C1);
 - a format character (bidi overrides, zero-width marks), or U+2028 or U+2029.
+
+**The empty value is the one that closes dot segments.** A non-empty value that is not `.` and holds no
+`..` always contains a character that is not a dot. So no concatenation of values with literal dots,
+through any separator (`/`, `:`, `-`), a query or a fragment, can form a `.` or `..` segment, provided
+the template's own literals hold none (refused at build). A port that lets an empty value through
+reopens `{major}.{minor}.{patch}` → `..`, and a check on the URI's path segments does not close it:
+the handler composes from the values, not from the path.
 
 The list runs on the decoded value, before the length and the pattern. A port keeps every entry. It
 may add one, as a new rule with its own test, and must not remove one: an operator's pattern is
