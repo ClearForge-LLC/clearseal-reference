@@ -130,6 +130,23 @@ runs `tools/call`'s handler. A second copy would be a second place a step could 
 - **Cage:** a fresh one per handler run, from the pinned domain, with a `containment-refused` row
   that names the method and the identity.
   - Row: `cage-undeclared-reach`.
+- **The refused sink, never in the clear (A4, the owner's ruling of 2026-12-04).** On a template read
+  or a prompt get, a handler can build the path or host it reaches from a caller's value. So the
+  `containment-refused` row carries no `sink`; it carries:
+  - `sinkDigest`: the keyed digest of the sink, the same digest the row already uses for a URI;
+  - `sinkLength`: its length in characters (code points);
+  - `variables`: the sorted names of the variables or arguments whose non-empty checked values occur
+    in the sink; names only, never values, and `[]` when none.
+
+  `kind` and `fileType` are kept. A static resource read carries no caller value, and keeps the
+  `sink` as before; so does a tool's row (`-2002`, outside this WO). In the audit store, `sink` and
+  `variables` are always keyed digests (`audit/RULES.md` AU-7).
+  - Rows: `template-sink-digested`, `prompt-sink-digested`.
+- **Every row reaches the audit store as itself.** The store's event table (`audit/policy.ts`,
+  `audit/RULES.md`) lists `resource-read`, `prompt-get`, `template-variable-refused` and
+  `template-ambiguous`, and the primitives' subject fields on the shared events, so none is written
+  as `unlisted`.
+  - Row: `audit-primitive-events`.
 - **Audit:** one row per handler run, `resource-read` or `prompt-get`. Each row carries:
   - the method;
   - the pinned identity: the resource URI, the template name or the prompt name;

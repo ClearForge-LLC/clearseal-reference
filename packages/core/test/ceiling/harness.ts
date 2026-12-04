@@ -70,8 +70,8 @@ export interface WindowRig {
   windows: WindowBook;
   notifier: MemoryNotifier;
   entered: string[];
-  rows: { event: string; fields: Record<string, string | number> }[];
-  of: (event: string) => Record<string, string | number>[];
+  rows: { event: string; fields: Record<string, string | number | readonly string[]> }[];
+  of: (event: string) => Record<string, string | number | readonly string[]>[];
   clock: { now: () => number; advance: (ms: number) => void };
   call: (principal: string, tool: string, target: string, requestId?: string, extra?: Record<string, unknown>) => Promise<Reply>;
   listener: (method: string, path: string, opts?: { body?: unknown; bearer?: string; rawBody?: string }) => Promise<{ status: number; json: unknown; text: string }>;
@@ -90,7 +90,7 @@ export async function windowRig(opts: { settings?: Partial<ApprovalSettings>; po
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: WindowRig["rows"] = [];
-  const audit = (event: string, fields: Record<string, string | number>): void => {
+  const audit = (event: string, fields: Record<string, string | number | readonly string[]>): void => {
     rows.push({ event, fields });
     seen.texts.push(`${event} ${JSON.stringify(fields)}`);
   };

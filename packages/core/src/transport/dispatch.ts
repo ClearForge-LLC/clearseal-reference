@@ -53,7 +53,7 @@ export interface DispatchContext {
   requestStateKey: Uint8Array | undefined;
   signal: AbortSignal;
   now: () => number;
-  audit: (event: string, fields: Record<string, string | number>) => void;
+  audit: (event: string, fields: Record<string, string | number | readonly string[]>) => void;
   /** The keyed digest of a call's arguments, for the tool-call row (CSR-WO-2002 §1.2): arguments
    *  never reach the audit seam, only this digest. */
   digestArgs: (args: unknown) => string;
@@ -325,7 +325,7 @@ async function readResource(era: Era, params: Record<string, unknown>, caps: Rec
     variables = await checkVariables(t, raw, ctx);
     mimeType = t.definition.mimeType;
     // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).
-    target = { subject: { method: "resources/read", template: t.definition.name, uri: ctx.digestArgs(uri) }, row: "resource-read", handler: t.handler as Target["handler"], newCage: t.newCage, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+    target = { subject: { method: "resources/read", template: t.definition.name, uri: ctx.digestArgs(uri) }, row: "resource-read", handler: t.handler as Target["handler"], newCage: t.newCage, values: variables, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
   }
   // The request state binds the exact URI read, so one issued for a resource never opens for a template
   // read or another URI, and the variables by digest.
@@ -378,7 +378,7 @@ async function getPrompt(era: Era, params: Record<string, unknown>, caps: Record
   const checked = checkPromptArguments(params["arguments"], prompt.definition.arguments, ctx.limits.maxPromptArgumentBytes);
   if (!checked.ok) throw new Refusal(400, INVALID_PARAMS, `Invalid arguments for prompt ${prompt.definition.name}: ${checked.why}`);
   const binding = { principal: ctx.principal.id, method: "prompts/get", tool: prompt.definition.name, args: argumentsDigest(checked.args) };
-  const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
+  const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, values: checked.args, complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
   return runCall(era, binding, target, checked.args, params, caps, ctx);
 }
 
@@ -471,7 +471,25 @@ interface Target {
   handler: (args: Record<string, unknown>, ctx: CallContext) => Promise<unknown>;
   newCage?: (onRefused?: (reach: Reach) => void) => Cage;
   approve?: () => Promise<Record<string, unknown> | undefined>;
+  /** The caller's checked values, by name (a template read's variables, a prompt get's arguments). When
+   *  present, a containment-refused row carries the sink only as a keyed digest, its length and the
+   *  names whose values occur in it (A4, the owner's ruling of 2026-12-04). Absent for a tool and a
+   *  static resource, whose row is unchanged. */
+  values?: Readonly<Record<string, string>>;
   complete: (result: Record<string, unknown>) => Record<string, unknown>;
+}
+
+/**
+ * A4 (the owner's ruling of 2026-12-04, RESOURCES.md TR-9): a refused sink reached on a template read or a
+ * prompt get may be built from a caller's value, so the row carries it only as the keyed digest the row
+ * already uses for a URI, its length in characters, and the sorted names of the variables or arguments
+ * whose (non-empty) values occur in it. Never a value.
+ */
+function sinkRedacted(sink: string, values: Readonly<Record<string, string>>, ctx: DispatchContext): { sinkDigest: string; sinkLength: number; variables: string[] } {
+  const variables = Object.keys(values)
+    .filter((name) => values[name] !== "" && sink.includes(values[name] as string))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return { sinkDigest: ctx.digestArgs(sink), sinkLength: characters(sink), variables };
 }
 
 /**
@@ -488,7 +506,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   // response never carries the sink.
   const onRefused = (r: Reach): void => {
     // A refusal because the file is not a regular one names what it is (CSR-WO-1006 D-1).
-    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, sink: r.sink, ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
+    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
   };
   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
   const callCtx: Omit<CallContext, "signal"> & { signal?: AbortSignal } = { principal: ctx.principal, protocolVersion: era, clientCapabilities: caps, cage };

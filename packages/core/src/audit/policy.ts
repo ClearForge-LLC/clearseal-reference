@@ -17,12 +17,17 @@ interface EventRule {
 
 const TOOL_FIELDS = { tool: "tool" } as const;
 
+/** What names the subject of a resource read, a template read or a prompt get (CSR-WO-2009 §1.11): the
+ *  method, and the pinned identity. A resource's URI is the operator's, pinned; a template read's concrete
+ *  URI is a caller value, so it arrives only as a keyed digest. */
+const PRIMITIVE_FIELDS = { method: "method", resource: "config", template: "tool", prompt: "tool", uri: "argdigest" } as const;
+
 /** The table in RULES.md, as data. */
 export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "manifest-loaded": { principal: "node", fields: { path: "config", sha256: "hex64" } },
   "audit-unanchored": { principal: "node", fields: { mode: "code" } },
   "manifest-refused": { principal: "node", fields: { path: "config", sha256: "hex64", reason: "errname" } },
-  "pin-refused": { principal: "node", fields: { tool: "tool", reason: "code", rule: "code" } },
+  "pin-refused": { principal: "node", fields: { tool: "tool", kind: "code", reason: "code", rule: "code" } },
   "pin-non-strict": { principal: "node", fields: { admitted: "int", refused: "int" } },
   "auth-audience-differs": { principal: "node", fields: { audience: "config", resource: "config" } },
   "verifier-timeout": { principal: "unauthenticated", fields: { limitMs: "int" } },
@@ -33,16 +38,22 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "rpc-refused": { principal: "caller", fields: { code: "int", method: "method" } },
   "transport-error": { principal: "caller-or-unauthenticated", fields: { reason: "errname" } },
   "result-over-cap": { principal: "caller", fields: { method: "method", limit: "int" } },
-  "validation-timeout": { principal: "caller", fields: { tool: "tool", limitMs: "int" } },
+  "validation-timeout": { principal: "caller", fields: { tool: "tool", template: "tool", limitMs: "int" } },
   "validation-worker-not-ready": { principal: "node", fields: { limitMs: "int" } },
   "validation-error": { principal: "caller", fields: TOOL_FIELDS },
-  "containment-refused": { principal: "caller", fields: { tool: "tool", kind: "code", sink: "digest", fileType: "code" } },
-  "handler-timeout": { principal: "caller", fields: { tool: "tool", limitMs: "int" } },
-  "client-disconnect": { principal: "caller", fields: { tool: "tool", limitMs: "int" } },
-  "handler-error": { principal: "caller", fields: TOOL_FIELDS },
-  "legacy-input-required": { principal: "caller", fields: TOOL_FIELDS },
-  "request-state-unsealable": { principal: "caller", fields: TOOL_FIELDS },
+  // A4 (2026-12-04): on a template read or a prompt get the sink arrives as sinkDigest, sinkLength and
+  // variables (names). variables is written as a keyed digest until a list-of-names kind is ruled on.
+  "containment-refused": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, kind: "code", sink: "digest", sinkDigest: "argdigest", sinkLength: "int", variables: "digest", fileType: "code" } },
+  "handler-timeout": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
+  "client-disconnect": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
+  "handler-error": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
+  "legacy-input-required": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
+  "request-state-unsealable": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
   "tool-call": { principal: "caller", fields: { tool: "tool", outcome: "code", args: "argdigest" } },
+  "resource-read": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
+  "prompt-get": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
+  "template-variable-refused": { principal: "caller", fields: { template: "tool", variable: "code", check: "code" } },
+  "template-ambiguous": { principal: "caller", fields: { templates: "int" } },
   "rate-limited": { principal: "caller", fields: { retryAfterS: "int" } },
   "tripwire-read-burst": { principal: "caller", fields: { count: "int", windowS: "int" } },
   "principal-state-full": { principal: "caller", fields: { control: "code", cap: "int" } },

@@ -20,8 +20,10 @@ import { shapeRow } from "./policy.ts";
 import { type Signer, verifyWith } from "./signer.ts";
 import { decodeStrict } from "./verify.ts";
 
-/** What the transport's audit seam calls. */
-export type AuditFields = Record<string, string | number>;
+/** What the transport's audit seam calls. A field is a string, a number, or (A4's `variables`, the
+ *  owner's ruling of 2026-12-04) a list of names; each is shaped by the event table (policy.ts), which
+ *  writes a value bare only when it is of its listed kind. */
+export type AuditFields = Record<string, string | number | readonly string[]>;
 
 export interface AuditStore {
   /** The digester whose key the store's rows use: the transport's tool-call row digests with it. */

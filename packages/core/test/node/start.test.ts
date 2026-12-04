@@ -160,7 +160,7 @@ void describe("CSR-WO-1007a §1.1: startNode reads the manifest the operator nam
 
   void it("started, the node writes manifest-loaded with the file's path and the SHA-256 of the bytes it admitted from, and serves exactly what that file pins", async () => {
     process.env["CLEARSEAL_MANIFEST"] = MANIFEST;
-    const audits: [string, Record<string, string | number>][] = [];
+    const audits: [string, Record<string, string | number | readonly string[]>][] = [];
     const node = await startNodeFromEnv(edition, process.env, { audit: (e, f) => audits.push([e, f]) });
     try {
       const loaded = audits.filter(([e]) => e === "manifest-loaded");

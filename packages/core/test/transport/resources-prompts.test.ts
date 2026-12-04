@@ -8,6 +8,8 @@ import { describe, it } from "node:test";
 
 import type { CapabilityTag, PinnablePrompt, PinnableResourceTemplate, PinnableTool } from "../../src/pinning/manifest.ts";
 import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
+import { keyedDigester } from "../../src/audit/digest.ts";
+import { shapeRow } from "../../src/audit/policy.ts";
 import { staticPrompt } from "../../src/transport/primitives.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
 import { startTransport, type RunningTransport, type TransportOptions } from "../../src/transport/server.ts";
@@ -106,8 +108,8 @@ const reachingTemplate: PinnableResourceTemplate = {
 interface Rig {
   t: RunningTransport;
   ran: Ran[];
-  rows: { event: string; fields: Record<string, string | number> }[];
-  of: (event: string) => Record<string, string | number>[];
+  rows: { event: string; fields: Record<string, string | number | readonly string[]> }[];
+  of: (event: string) => Record<string, string | number | readonly string[]>[];
   open: () => void;
   close: () => Promise<void>;
 }
@@ -660,6 +662,145 @@ void describe("CSR-WO-2009 §1.11: every control of tools/call applies to the ne
       assert.ok(!all.includes(canary), "no audit row carries a value from a URI or the arguments");
     } finally {
       await r.close();
+    }
+  });
+});
+
+void describe("CSR-WO-2009 fix round 1 (A4, the owner's ruling of 2026-12-04): a containment-refused row on a template read or a prompt get never carries the sink in the clear", () => {
+  const OUT = "/tmp/clearseal-reach/outside";
+  const sinkTemplate: PinnableResourceTemplate = {
+    uriTemplate: "test://sinky/{v}/{w}",
+    name: "sink-template",
+    description: "Reaches a path built from v (and not from w).",
+    mimeType: "text/plain",
+    variables: { v: { pattern: "[A-Za-z0-9]{1,16}", maxLength: 16 }, w: { pattern: "[A-Za-z0-9]{1,16}", maxLength: 16 } },
+    capability: READ,
+    handler: async (vars, ctx) => {
+      await ctx.cage.open(`${OUT}/${vars["v"] ?? ""}.txt`, "r");
+      return { contents: [{ text: "reached" }] };
+    },
+  };
+  const sinkPrompt: PinnablePrompt = {
+    name: "sink-prompt",
+    description: "Reaches a path built from its arguments.",
+    arguments: [
+      { name: "name", description: "Part of the path", required: true },
+      { name: "extra", description: "Optional, empty here", required: false },
+      { name: "other", description: "Not in the path", required: false },
+    ],
+    capability: READ,
+    handler: async (args, ctx) => {
+      await ctx.cage.open(`${OUT}/${args["name"] ?? ""}${args["extra"] ?? ""}`, "r");
+      return { messages: [{ role: "user", content: { type: "text", text: "reached" } }] };
+    },
+  };
+  const sinkStatic = {
+    uri: "test://sinky-static",
+    name: "sinky-static",
+    description: "Reaches a fixed path: no caller value.",
+    mimeType: "text/plain",
+    capability: READ,
+    handler: async (_vars: Record<string, string>, ctx: { cage: { open: (p: string, m?: string) => Promise<unknown> } }) => {
+      await ctx.cage.open(`${OUT}/fixed.txt`, "r");
+      return { contents: [{ text: "reached" }] };
+    },
+  };
+
+  async function sinkRig(): Promise<{ t: RunningTransport; rows: { event: string; fields: Record<string, unknown> }[] }> {
+    const rows: { event: string; fields: Record<string, unknown> }[] = [];
+    const t = await startTransport({
+      registry: pinForTest([], compileSchema, DEFAULT_LIMITS, true, {}, { resources: [sinkStatic], resourceTemplates: [sinkTemplate], prompts: [sinkPrompt] }),
+      serverInfo: { name: "x", version: "0" },
+      verifier: new PrincipalVerifier(),
+      audit: (event, fields) => rows.push({ event, fields }),
+    });
+    return { t, rows };
+  }
+  const refusedRows = (rows: { event: string; fields: Record<string, unknown> }[]): Record<string, unknown>[] => rows.filter((r) => r.event === "containment-refused").map((r) => r.fields);
+
+  void it("a template read: the row holds sinkDigest, sinkLength and the variables in the sink by name, and no part of the value", async () => {
+    const { t, rows } = await sinkRig();
+    try {
+      const v = "CanaryVq7Lm2";
+      const res = await read(t, `test://sinky/${v}/OtherW9`);
+      assert.equal(res.status, 500);
+      const row = refusedRows(rows)[0];
+      assert.ok(row !== undefined, "one containment-refused row");
+      const sink = `${OUT}/${v}.txt`;
+      assert.equal(row["sink"], undefined, "no sink in the clear");
+      assert.match(String(row["sinkDigest"]), /^hmac-sha256:[A-Za-z0-9._-]+:[A-Za-z0-9_-]{43}$/);
+      assert.equal(row["sinkLength"], [...sink].length);
+      assert.deepEqual(row["variables"], ["v"], "v is inside the sink; w is not");
+      assert.equal(row["kind"], "fs");
+      assert.equal(row["template"], "sink-template");
+      const text = JSON.stringify(rows);
+      for (let i = 0; i + 4 <= v.length; i++) assert.ok(!text.includes(v.slice(i, i + 4)), `no row holds ${v.slice(i, i + 4)}, a part of the value`);
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("a prompt get: the row holds sinkDigest, sinkLength and the arguments in the sink by name (an empty value skipped), and no part of a value", async () => {
+    const { t, rows } = await sinkRig();
+    try {
+      const name = "CanaryPx4Tz8";
+      const res = await req(t, "prompts/get", { name: "sink-prompt", arguments: { name, extra: "", other: "NotInSink5" } });
+      assert.equal(res.status, 500);
+      const row = refusedRows(rows)[0];
+      assert.ok(row !== undefined, "one containment-refused row");
+      const sink = `${OUT}/${name}`;
+      assert.equal(row["sink"], undefined, "no sink in the clear");
+      assert.match(String(row["sinkDigest"]), /^hmac-sha256:[A-Za-z0-9._-]+:[A-Za-z0-9_-]{43}$/);
+      assert.equal(row["sinkLength"], [...sink].length);
+      assert.deepEqual(row["variables"], ["name"], "extra is empty (skipped), other is not in the sink");
+      assert.equal(row["prompt"], "sink-prompt");
+      const text = JSON.stringify(rows);
+      for (let i = 0; i + 4 <= name.length; i++) assert.ok(!text.includes(name.slice(i, i + 4)), `no row holds ${name.slice(i, i + 4)}, a part of the value`);
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("in the audit store, every primitive row keeps its own event and writes its identities, digests and length bare; no value reaches the store", async () => {
+    const { t, rows } = await sinkRig();
+    try {
+      const v = "CanaryStore9Q";
+      await read(t, `test://sinky/${v}/Other2`);
+      await req(t, "prompts/get", { name: "sink-prompt", arguments: { name: v } });
+      const digester = keyedDigester("test", new Uint8Array(32).fill(7));
+      const shaped = rows.map((r) => shapeRow(r.event, r.fields, digester));
+      const of = (event: string): Record<string, string | number>[] => shaped.filter((r) => r.event === event).map((r) => r.fields);
+      assert.deepEqual(shaped.filter((r) => r.event === "unlisted"), [], "no primitive row is written as unlisted");
+      const reads = of("resource-read");
+      assert.equal(reads[0]?.["template"], "sink-template");
+      assert.equal(reads[0]?.["method"], "resources/read");
+      assert.equal(reads[0]?.["unlisted"], undefined, "every field of the row is listed");
+      assert.equal(of("prompt-get")[0]?.["prompt"], "sink-prompt");
+      const refused = of("containment-refused");
+      assert.equal(refused.length, 2);
+      for (const row of refused) {
+        assert.equal(row["sink"], undefined);
+        assert.match(String(row["sinkDigest"]), /^hmac-sha256:/);
+        assert.equal(typeof row["sinkLength"], "number");
+        assert.match(String(row["variables"]), /^hmac-sha256:/, "variables is a keyed digest in the store until a list-of-names kind is ruled on");
+        assert.equal(row["unlisted"], undefined);
+      }
+      assert.ok(!JSON.stringify(shaped).includes(v.slice(0, 6)), "no value reaches the store");
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("a static resource read, which carries no caller value, keeps today's row: the sink as it is", async () => {
+    const { t, rows } = await sinkRig();
+    try {
+      assert.equal((await read(t, "test://sinky-static")).status, 500);
+      const row = refusedRows(rows)[0];
+      assert.equal(row?.["sink"], `${OUT}/fixed.txt`);
+      assert.equal(row?.["sinkDigest"], undefined);
+      assert.equal(row?.["variables"], undefined);
+    } finally {
+      await t.close();
     }
   });
 });

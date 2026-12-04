@@ -164,7 +164,7 @@ the same annotation rules at registration (SH-27…SH-29).
 | RS-11 | #security-considerations 1 | Validate all resource URIs | MUST | **impl**: exact match or one template's shape; each variable decoded once in its one spelling, held to the fixed refusal list, its pinned length and its pinned anchored pattern, before the handler (TR-3…TR-6) |
 | RS-12 | #security-considerations 2, 4 | Access controls for sensitive resources; check permissions before operations | SHOULD | **impl**: the `Verifier` (`-1003`) before dispatch; every resource is `read_only` by construction and runs in a cage from its pinned domain |
 | RS-13 | #security-considerations 3 | Binary data properly encoded | MUST | **impl**: `blob` is the handler's base64 string, passed as a string; the transport never decodes it |
-| RS-14 | #security-considerations 5 | Sanitize file paths against traversal for `file://` resources | MUST | **impl** in two layers: the fixed refusal list refuses `/`, `\`, dot segments, NUL and controls in any variable whatever its pattern (TR-5), and the handler's cage refuses any reach outside its pinned domain (`containment-refused`). The core ships no `file://` resource |
+| RS-14 | #security-considerations 5 | Sanitize file paths against traversal for `file://` resources | MUST | **impl** in two layers: the fixed refusal list refuses `/`, `\`, dot segments, NUL and controls in any variable whatever its pattern (TR-5), and the handler's cage refuses any reach outside its pinned domain (`containment-refused`; on a template read or a prompt get the row carries the sink only as `sinkDigest`, `sinkLength` and the names of the values in it, A4, `RESOURCES.md` TR-9). The core ships no `file://` resource |
 
 ## PR — prompts (CSR-WO-2009)
 

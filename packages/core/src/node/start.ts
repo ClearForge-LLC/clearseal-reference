@@ -33,6 +33,7 @@ import { compileSchema } from "../transport/schema.ts";
 import { ValidationPool } from "../transport/schema-pool.ts";
 import { renderAuditLine, type RunningTransport, startTransport } from "../transport/server.ts";
 import { openAuditStore } from "../audit/config.ts";
+import type { AuditFields } from "../audit/store.ts";
 import { captureSettings, NodeStartError, type Settings } from "./settings.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { type Notifier, StderrNotifier, WebhookNotifier } from "../approval/notifier.ts";
@@ -60,7 +61,7 @@ const CORE_PREFIXES: readonly string[] = ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_"
 export interface StartNodeOptions {
   /** The audit seam; observes every row when a store is configured, and replaces the stderr line when
    *  one is not. For the core's own tests: a node's entry passes none. */
-  audit?: (event: string, fields: Record<string, string | number>) => void;
+  audit?: (event: string, fields: AuditFields) => void;
 }
 
 /** The identity every node reports: the core's, not the edition's, so an edition cannot claim one. */
@@ -222,12 +223,12 @@ export class PreparedNode {
   readonly gate: PinGate;
   /** CSR-WO-2003: the window policy, when CLEARSEAL_WINDOW_POLICY names one; undefined: windows are off. */
   readonly windowPolicy: LoadedWindowPolicy | undefined;
-  readonly audit: (event: string, fields: Record<string, string | number>) => void;
+  readonly audit: (event: string, fields: AuditFields) => void;
   readonly #store: ReturnType<typeof openAuditStore>;
   #running: RunningTransport | undefined;
   #stopping = false;
 
-  private constructor(settings: Settings, manifest: Readonly<{ path: string; sha256: string }>, gate: PinGate, store: ReturnType<typeof openAuditStore>, audit: (event: string, fields: Record<string, string | number>) => void) {
+  private constructor(settings: Settings, manifest: Readonly<{ path: string; sha256: string }>, gate: PinGate, store: ReturnType<typeof openAuditStore>, audit: (event: string, fields: AuditFields) => void) {
     this.settings = settings;
     this.manifest = manifest;
     this.gate = gate;
@@ -280,7 +281,7 @@ export class PreparedNode {
     // The log and the anchor are never the manifest (nor the key files: the store checks those).
     const manifestStat = statSync(file.path, { bigint: true });
     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
-    const stderr = (event: string, fields: Record<string, string | number>): void => {
+    const stderr = (event: string, fields: AuditFields): void => {
       console.error(renderAuditLine(event, fields));
     };
     const prepared = { value: undefined as PreparedNode | undefined };
@@ -288,7 +289,7 @@ export class PreparedNode {
     // (seam-only), options.audit replaces the stderr line, as before -2002. A row that cannot be written
     // stops the node: before start it refuses start; after, the transport is closed, so the node never
     // serves unrecorded (N4).
-    const audit = (event: string, fields: Record<string, string | number>): void => {
+    const audit = (event: string, fields: AuditFields): void => {
       if (store === undefined) {
         (options.audit ?? stderr)(event, fields);
         return;
@@ -334,7 +335,7 @@ export class PreparedNode {
  * The window-policy-loaded row is written only after every check passes; a policy read and refused writes
  * window-policy-refused with the path, both digests and the reason, and start is refused.
  */
-function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, audit: (event: string, fields: Record<string, string | number>) => void, settings: Settings): LoadedWindowPolicy {
+function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, audit: (event: string, fields: AuditFields) => void, settings: Settings): LoadedWindowPolicy {
   const sha256 = createHash("sha256").update(file.bytes).digest("hex");
   // WIN-6 (CSR-WO-2003a, red-team M1): pinned means compared. A mismatch is refused before a byte of the
   // file is parsed, so nothing in it can shape the refusal. The hex text is compared as text, so the check

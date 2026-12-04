@@ -43,7 +43,7 @@ const pick: Tool = {
 
 interface Node {
   t: RunningTransport;
-  rows: { event: string; fields: Record<string, string | number> }[];
+  rows: { event: string; fields: Record<string, string | number | readonly string[]> }[];
   close: () => Promise<void>;
 }
 
