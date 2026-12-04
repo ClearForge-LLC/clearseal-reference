@@ -155,10 +155,15 @@ above).
      - against its pinned `pattern`, compiled once by the core's schema validator, so its ReDoS
        bounds apply, and anchored whole-value;
      - before any handler sees it.
-   - **A value that decodes to `/`, `\`, `..`, NUL or a control character is refused whatever the
-     pattern says.** That is a fixed rule, not a pattern the operator can loosen. A URI that matches a
-     template's shape but fails a variable gets `-32602` `Resource not found`, the same answer as no
-     match.
+   - **A value that contains `/`, `\` or `..` anywhere, a `%` after decoding (double encoding), NUL,
+     or a control, format, line-separator or paragraph-separator character is refused whatever the
+     pattern says.** Each value must also be spelled canonically: unreserved characters raw, every
+     other byte as uppercase `%XX` of its UTF-8. That is a fixed rule, not a pattern the operator can
+     loosen. A URI that matches a template's shape but fails a variable gets `-32602`
+     `Resource not found`, the same answer as no match.
+     *(Amended 2026-12-04 to match the build. The first wording named `..` only as a decoded value and
+     said nothing of format characters, double encoding or spelling; the build refuses all of these,
+     and the gate kept the wider list.)*
    - **The handler receives the decoded variables as its arguments object.** It runs inside its cage,
      so a value that passed every check still cannot reach outside the pinned domain.
 10. **Mirrored names (SH-24).**
