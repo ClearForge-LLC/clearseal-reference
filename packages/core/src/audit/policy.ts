@@ -7,7 +7,7 @@
 
 import { DIGEST_FORM, type Digester } from "./digest.ts";
 
-type Kind = "code" | "errname" | "int" | "tool" | "method" | "hex64" | "config" | "argdigest" | "digest" | "principal";
+type Kind = "code" | "errname" | "int" | "tool" | "method" | "hex64" | "config" | "argdigest" | "digest" | "principal" | "varname";
 type PrincipalRule = "node" | "caller" | "caller-or-unauthenticated" | "unauthenticated";
 
 interface EventRule {
@@ -27,7 +27,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "manifest-loaded": { principal: "node", fields: { path: "config", sha256: "hex64" } },
   "audit-unanchored": { principal: "node", fields: { mode: "code" } },
   "manifest-refused": { principal: "node", fields: { path: "config", sha256: "hex64", reason: "errname" } },
-  "pin-refused": { principal: "node", fields: { tool: "tool", kind: "code", reason: "code", rule: "code" } },
+  "pin-refused": { principal: "node", fields: { tool: "tool", kind: "code", entry: "config", reason: "code", rule: "code" } },
   "pin-non-strict": { principal: "node", fields: { admitted: "int", refused: "int" } },
   "auth-audience-differs": { principal: "node", fields: { audience: "config", resource: "config" } },
   "verifier-timeout": { principal: "unauthenticated", fields: { limitMs: "int" } },
@@ -52,7 +52,8 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "tool-call": { principal: "caller", fields: { tool: "tool", outcome: "code", args: "argdigest" } },
   "resource-read": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
   "prompt-get": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
-  "template-variable-refused": { principal: "caller", fields: { template: "tool", variable: "code", check: "code" } },
+  "template-variable-refused": { principal: "caller", fields: { template: "tool", variable: "varname", check: "code" } },
+  "template-uri-refused": { principal: "caller", fields: { check: "code" } },
   "template-ambiguous": { principal: "caller", fields: { templates: "int" } },
   "rate-limited": { principal: "caller", fields: { retryAfterS: "int" } },
   "tripwire-read-burst": { principal: "caller", fields: { count: "int", windowS: "int" } },
@@ -75,11 +76,13 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
 const ERROR_NAMES: ReadonlySet<string> = new Set(["unhandled", "unknown", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "AbortError", "TimeoutError", "Refusal"]);
 
 /** The MCP methods the transport knows: a method name written bare is one of these. */
-const METHODS: ReadonlySet<string> = new Set(["initialize", "notifications/initialized", "ping", "tools/list", "tools/call", "server/discover", "resources/list", "resources/read", "prompts/list", "prompts/get", "completion/complete", "logging/setLevel"]);
+const METHODS: ReadonlySet<string> = new Set(["initialize", "notifications/initialized", "ping", "tools/list", "tools/call", "server/discover", "resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get", "completion/complete", "logging/setLevel"]);
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const TOOL = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+/** A template variable's name, by A12's grammar (R8). */
+const VARNAME = /^[A-Za-z0-9_]{1,64}$/;
 // No control character, and nothing a canonical string refuses (a lone surrogate).
 const CONFIG = /^[^\p{Cc}\p{Cs}]{1,2048}$/u;
 const PRINCIPAL = /^[^\p{Cc}\p{Cs}]{1,512}$/u;
@@ -98,6 +101,8 @@ function ofKind(kind: Kind, v: unknown): boolean {
       return typeof v === "string" && METHODS.has(v);
     case "hex64":
       return typeof v === "string" && HEX64.test(v);
+    case "varname":
+      return typeof v === "string" && VARNAME.test(v);
     case "config":
       return typeof v === "string" && CONFIG.test(v);
     case "argdigest":

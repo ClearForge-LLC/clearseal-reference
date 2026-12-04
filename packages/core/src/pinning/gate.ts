@@ -191,32 +191,37 @@ export class PinGate {
   #admitKind<D>(group: Group<D>, refused: PinRefusal[]): void {
     const kind = group.kind.array === "tools" ? {} : { kind: group.kind.noun };
     const entries = this.#entries.get(group.kind.array) ?? new Map<string, string>();
+    // One read of each definition, into its canonical object; a deep-frozen copy of that object is
+    // both what is hashed and what is served, and the identity is read from it (R6): never from the
+    // definition a second time, so a getter cannot hash as one identity and count as another. Only a
+    // definition the canonical form refuses is named by its own identity, read once, for the refusal.
+    const read = group.definitions.map((d) => {
+      try {
+        const snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(group.input(d)))) as Record<string, unknown>);
+        return { d, name: snapshot[group.kind.identity] as string, snapshot, hash: objectHash(snapshot) };
+      } catch (err) {
+        if (!(err instanceof CanonicalRefusal)) throw err;
+        return { d, name: String(group.identity(d)), rule: err.rule };
+      }
+    });
     const counts = new Map<string, number>();
-    for (const d of group.definitions) counts.set(group.identity(d), (counts.get(group.identity(d)) ?? 0) + 1);
+    for (const r of read) counts.set(r.name, (counts.get(r.name) ?? 0) + 1);
     const seen = new Set<string>();
-    for (const d of group.definitions) {
-      const name = group.identity(d);
+    for (const r of read) {
+      const { name, snapshot, hash } = r;
       seen.add(name);
       if ((counts.get(name) ?? 0) > 1) {
         refused.push({ name, ...kind, reason: "duplicate" });
         continue;
       }
-      // One read of the definition, into its canonical object; a deep-frozen copy of that object is
-      // both what is hashed and what is served.
-      let snapshot: Record<string, unknown>;
-      let hash: string;
-      try {
-        snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(group.input(d)))) as Record<string, unknown>);
-        hash = objectHash(snapshot);
-      } catch (err) {
-        if (!(err instanceof CanonicalRefusal)) throw err;
-        refused.push({ name, ...kind, reason: "invalid", rule: err.rule });
+      if (snapshot === undefined || hash === undefined) {
+        refused.push({ name, ...kind, reason: "invalid", ...(r.rule === undefined ? {} : { rule: r.rule }) });
         continue;
       }
       const pinned = entries.get(name);
       if (pinned === undefined) refused.push({ name, ...kind, reason: "unpinned" });
       else if (!sameHash(hash, pinned)) refused.push({ name, ...kind, reason: "drifted" });
-      else group.admit(snapshot, hash, d);
+      else group.admit(snapshot, hash, r.d);
     }
     for (const name of entries.keys()) {
       if (!seen.has(name)) refused.push({ name, ...kind, reason: "removed" });

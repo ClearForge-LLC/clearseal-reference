@@ -6,6 +6,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { keyedDigester } from "../../src/audit/digest.ts";
+import { shapeRow } from "../../src/audit/policy.ts";
 import { PinGate } from "../../src/pinning/gate.ts";
 import { buildManifest, type CapabilityTag, type Definitions, type PinnableResourceTemplate, serializeManifest } from "../../src/pinning/manifest.ts";
 import { PinnedRegistry, PinRefusedError, PrimitiveConstructionError } from "../../src/pinning/registry.ts";
@@ -152,5 +154,53 @@ void describe("CSR-WO-2009 §1.9: only RFC 6570 level 1, refused when the node i
   void it("a level-1 template with literals between its variables builds", () => {
     const r = build(template("test://a/{x}-{y}/z", { x: { pattern: "[a-z]+", maxLength: 8 }, y: { pattern: "[0-9]+", maxLength: 8 } }));
     assert.deepEqual(r.primitives.templates[0]?.parsed, { literals: ["test://a/", "-", "/z"], names: ["x", "y"] });
+  });
+});
+
+void describe("CSR-WO-2009 fix round 2 (the external red team, 2026-12-04): R4, R6, R7", () => {
+  void it("R6: a definition's identity is read once, from the hashed snapshot, so a getter cannot admit two entries with one identity", () => {
+    const d = all();
+    const manifest = serializeManifest(buildManifest(d));
+    const shifty = <T extends object>(base: T, key: string, real: string): T => {
+      let reads = 0;
+      const copy = { ...base };
+      Object.defineProperty(copy, key, { enumerable: true, get: () => (++reads === 1 ? "decoy-first-read" : real) });
+      return copy;
+    };
+    const tool = d.tools[0] as (typeof d.tools)[number];
+    const prompt = d.prompts[0] as (typeof d.prompts)[number];
+    const admission = PinGate.load(manifest).admit({ ...d, tools: [...d.tools, shifty(tool, "name", tool.name)], prompts: [...d.prompts, shifty(prompt, "name", prompt.name)] });
+    for (const names of [admission.admitted.map((t) => t.name), admission.prompts.map((p) => p.name)]) {
+      assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], "no identity admitted twice");
+    }
+  });
+
+  void it("R7: two templates with the same literal skeleton refuse the node at build, so no URI is decided by their order", () => {
+    const t = (name: string, uriTemplate: string, v: string): PinnableResourceTemplate => ({ uriTemplate, name, description: "", mimeType: "text/plain", variables: { [v]: { pattern: ".*", maxLength: v === "a" ? 4 : 400 } }, capability: tag("t"), handler: () => Promise.resolve({ contents: [{ text: "" }] }) });
+    const d = { tools: [], resourceTemplates: [t("short", "test://s/{a}/x", "a"), t("long", "test://s/{b}/x", "b")] };
+    assert.throws(() => registry(PinGate.load(serializeManifest(buildManifest(d))).admit(d)), (err: unknown) => err instanceof PrimitiveConstructionError && /literal skeleton/.test(err.message));
+  });
+
+  void it("R4: a non-strict start names every refused resource, template and prompt in the store, by a kind token and its pinned identity; a tool's row is unchanged", async () => {
+    const ran: Ran[] = [];
+    const d = all(ran);
+    const manifest = serializeManifest(buildManifest(d));
+    (d.resources[0] as { description: string }).description = "Drifted.";
+    (d.resourceTemplates[0] as { description: string }).description = "Drifted.";
+    (d.prompts[0] as { description: string }).description = "Drifted.";
+    const echo = d.tools.find((x) => x.name === "echo");
+    assert.ok(echo !== undefined);
+    d.tools = d.tools.map((x) => (x.name === "echo" ? { ...x, description: "Drifted." } : x));
+    const rows: { event: string; fields: Record<string, unknown> }[] = [];
+    const t = await startTransport({ registry: registry(PinGate.load(manifest).admit(d), false), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), audit: (event, fields) => rows.push({ event, fields }) });
+    await t.close();
+    const digester = keyedDigester("test", new Uint8Array(32).fill(7));
+    const pinRows = rows.filter((r) => r.event === "pin-refused").map((r) => shapeRow(r.event, r.fields, digester).fields);
+    assert.deepEqual(pinRows, [
+      { tool: "echo", reason: "drifted" },
+      { kind: "resource", entry: "test://static-text", reason: "drifted" },
+      { kind: "resource-template", entry: "item-data", reason: "drifted" },
+      { kind: "prompt", entry: "plain", reason: "drifted" },
+    ]);
   });
 });

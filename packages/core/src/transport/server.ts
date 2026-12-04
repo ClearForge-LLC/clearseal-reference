@@ -292,7 +292,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
     audit("tripwire-read-burst", { principal, count, windowS: windowSeconds });
   });
   const { pinning } = registry;
-  for (const r of pinning.refused) audit("pin-refused", { tool: r.name, ...(r.kind === undefined ? {} : { kind: r.kind }), reason: r.reason, ...(r.rule === undefined ? {} : { rule: r.rule }) });
+  // A tool's row is unchanged. A resource, template or prompt is named by a kind token and its pinned
+  // identity in `entry`, a config-kind field, so the store names it bare (R4).
+  for (const r of pinning.refused) audit("pin-refused", { ...(r.kind === undefined ? { tool: r.name } : { kind: r.kind.replace(/ /g, "-"), entry: r.name }), reason: r.reason, ...(r.rule === undefined ? {} : { rule: r.rule }) });
   if (pinning.refused.length > 0) {
     if (pinning.strict) {
       await options.validationPool?.close();

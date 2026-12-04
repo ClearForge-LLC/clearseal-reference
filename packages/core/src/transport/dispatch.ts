@@ -20,7 +20,7 @@ import {
   type RequestId,
   UNSUPPORTED_PROTOCOL_VERSION,
 } from "./jsonrpc.ts";
-import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArgs, MAX_ESCAPED_CHARS_PER_CODE_POINT, matchShape } from "./primitives.ts";
+import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArgs, hasDotSegment, MAX_ESCAPED_CHARS_PER_CODE_POINT, matchShape, stringLeaves } from "./primitives.ts";
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
@@ -309,8 +309,13 @@ async function readResource(era: Era, params: Record<string, unknown>, caps: Rec
     ctx.toolNamed(undefined);
     mimeType = resource.definition.mimeType;
     variables = handlerArgs([]);
-    target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+    target = { subject: { method: "resources/read", resource: resource.definition.uri }, row: "resource-read", handler: resource.handler as Target["handler"], newCage: resource.newCage, values: [], complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
   } else {
+    // R2: a dot segment refused before any template is matched, so variables cannot compose one.
+    if (hasDotSegment(uri)) {
+      ctx.audit("template-uri-refused", { check: "dot-segment" });
+      throw audited(resourceNotFound());
+    }
     // A URI longer than a template could ever accept is never scanned against it (adversarial pass F1):
     // matching and decoding cost at most what the pinned bounds allow.
     const shaped = p.templates.flatMap((t) => {
@@ -325,7 +330,7 @@ async function readResource(era: Era, params: Record<string, unknown>, caps: Rec
     variables = await checkVariables(t, raw, ctx);
     mimeType = t.definition.mimeType;
     // The concrete URI is a caller value: the row carries its keyed digest, never the URI (§1.11).
-    target = { subject: { method: "resources/read", template: t.definition.name, uri: ctx.digestArgs(uri) }, row: "resource-read", handler: t.handler as Target["handler"], newCage: t.newCage, values: variables, complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
+    target = { subject: { method: "resources/read", template: t.definition.name, uri: ctx.digestArgs(uri) }, row: "resource-read", handler: t.handler as Target["handler"], newCage: t.newCage, values: Object.entries(variables), complete: (r) => resourceComplete(era, uri, mimeType, r, ctx) };
   }
   // The request state binds the exact URI read, so one issued for a resource never opens for a template
   // read or another URI, and the variables by digest.
@@ -378,7 +383,7 @@ async function getPrompt(era: Era, params: Record<string, unknown>, caps: Record
   const checked = checkPromptArguments(params["arguments"], prompt.definition.arguments, ctx.limits.maxPromptArgumentBytes);
   if (!checked.ok) throw new Refusal(400, INVALID_PARAMS, `Invalid arguments for prompt ${prompt.definition.name}: ${checked.why}`);
   const binding = { principal: ctx.principal.id, method: "prompts/get", tool: prompt.definition.name, args: argumentsDigest(checked.args) };
-  const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, values: checked.args, complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
+  const target: Target = { subject: { method: "prompts/get", prompt: prompt.definition.name }, row: "prompt-get", handler: prompt.handler as Target["handler"], newCage: prompt.newCage, values: Object.entries(checked.args), complete: (r) => promptComplete(era, prompt.definition.description, r, ctx) };
   return runCall(era, binding, target, checked.args, params, caps, ctx);
 }
 
@@ -471,11 +476,13 @@ interface Target {
   handler: (args: Record<string, unknown>, ctx: CallContext) => Promise<unknown>;
   newCage?: (onRefused?: (reach: Reach) => void) => Cage;
   approve?: () => Promise<Record<string, unknown> | undefined>;
-  /** The caller's checked values, by name (a template read's variables, a prompt get's arguments). When
-   *  present, a containment-refused row carries the sink only as a keyed digest, its length and the
-   *  names whose values occur in it (A4, the owner's ruling of 2026-12-04). Absent for a tool and a
-   *  static resource, whose row is unchanged. */
-  values?: Readonly<Record<string, string>>;
+  /** The caller's checked values, as [name, value] (a template read's variables, a prompt get's
+   *  arguments; none for a static resource). When present, a containment-refused row carries the sink
+   *  only as a keyed digest, its length and the names whose values occur in it (A4, the owner's ruling
+   *  of 2026-12-04). Every resources/read and prompts/get has it: on the modern era input responses
+   *  carry caller values even into a static read, and are added in runCall (R1). Absent for a tool,
+   *  whose row is unchanged. */
+  values?: readonly (readonly [string, string])[];
   complete: (result: Record<string, unknown>) => Record<string, unknown>;
 }
 
@@ -485,10 +492,8 @@ interface Target {
  * already uses for a URI, its length in characters, and the sorted names of the variables or arguments
  * whose (non-empty) values occur in it. Never a value.
  */
-function sinkRedacted(sink: string, values: Readonly<Record<string, string>>, ctx: DispatchContext): { sinkDigest: string; sinkLength: number; variables: string[] } {
-  const variables = Object.keys(values)
-    .filter((name) => values[name] !== "" && sink.includes(values[name] as string))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+function sinkRedacted(sink: string, values: readonly (readonly [string, string])[], ctx: DispatchContext): { sinkDigest: string; sinkLength: number; variables: string[] } {
+  const variables = [...new Set(values.filter(([, value]) => value !== "" && sink.includes(value)).map(([name]) => name))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return { sinkDigest: ctx.digestArgs(sink), sinkLength: characters(sink), variables };
 }
 
@@ -501,12 +506,15 @@ function sinkRedacted(sink: string, values: Readonly<Record<string, string>>, ct
  */
 async function runCall(era: Era, binding: StateBinding, target: Target, args: Record<string, unknown>, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> {
   const modern = era === MODERN_VERSION;
+  // R1: the strings of this request's input responses, named only by their source (their keys are the
+  // caller's): a handler may build a sink from them.
+  let responses: readonly (readonly [string, string])[] = [];
   // CSR-WO-1002 §1.6: a fresh cage per call, from the tool's pinned domain (empty if none).
   // Every refusal is audited as it happens, including one made after the handler returned; the
   // response never carries the sink.
   const onRefused = (r: Reach): void => {
     // A refusal because the file is not a regular one names what it is (CSR-WO-1006 D-1).
-    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
+    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, [...target.values, ...responses], ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
   };
   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
   const callCtx: Omit<CallContext, "signal"> & { signal?: AbortSignal } = { principal: ctx.principal, protocolVersion: era, clientCapabilities: caps, cage };
@@ -515,6 +523,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
     if (inputResponses !== undefined) {
       if (!isPlainObject(inputResponses) || !Object.values(inputResponses).every(isPlainObject)) throw new Refusal(400, INVALID_PARAMS, "inputResponses must be an object of objects");
       callCtx.inputResponses = inputResponses;
+      responses = stringLeaves(inputResponses).map((value) => ["inputResponses", value] as const);
     }
     if (params["requestState"] !== undefined) {
       callCtx.state = openState(ctx.requestStateKey, params["requestState"], binding, ctx.now());

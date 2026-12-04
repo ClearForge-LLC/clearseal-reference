@@ -146,6 +146,26 @@ export const MAX_ESCAPED_CHARS_PER_CODE_POINT = 12;
  *  inherited function (adversarial pass F7). */
 export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.setPrototypeOf(Object.fromEntries(entries), null) as Record<string, string>;
 
+/** R2 (the external red team, 2026-12-04): true when the URI's path (after the scheme, before any `?` or
+ *  `#`) has a segment that is exactly `.` or `..`. Empty variables beside literal dots can compose one
+ *  that no single variable holds, so it is refused before any template is matched. */
+export function hasDotSegment(uri: string): boolean {
+  const afterScheme = uri.slice(uri.indexOf(":") + 1);
+  const end = afterScheme.search(/[?#]/);
+  const path = end < 0 ? afterScheme : afterScheme.slice(0, end);
+  return path.split("/").some((segment) => segment === "." || segment === "..");
+}
+
+/** R1: every string in a request's input responses, wherever it sits. A handler may build a path or host
+ *  from any of them, so a refused sink is checked against them all. Bounded by the request's own
+ *  parse depth. */
+export function stringLeaves(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(stringLeaves);
+  if (isPlainObject(value)) return Object.values(value).flatMap(stringLeaves);
+  return [];
+}
+
 /** A value's length in characters: code points, as A3 counts them, not UTF-16 code units. */
 export const characters = (value: string): number => [...value].length;
 

@@ -24,12 +24,16 @@ loosens any rule below opens a way in that `tools/call` does not have. None of t
 ## Matching
 
 1. A requested URI is matched against the pinned resources first, as an exact string.
-2. Failing that, it is matched against each pinned template by shape:
+2. Failing that, a URI whose path has a segment that is exactly `.` or `..` is refused. Empty variables
+   beside literal dots (`{major}.{minor}.{patch}`) can compose one that no single variable holds, so
+   the per-variable list alone is not enough.
+3. Then it is matched against each pinned template by shape:
    - the literal parts must match exactly;
    - each variable takes the shortest span up to its next literal;
    - the URI must end where the template ends.
-3. **Exactly one template may match.** Two that both match refuse the read. Never take the first,
-   because then the order of definitions would decide which handler a caller reaches.
+4. **Exactly one template may match.** Two that both match refuse the read. Never take the first,
+   because then the order of definitions would decide which handler a caller reaches. Two templates
+   with the same literal skeleton are refused when the node is built.
 
 ## Decoding: once, and in one spelling
 

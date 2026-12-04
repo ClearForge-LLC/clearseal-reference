@@ -256,6 +256,15 @@ function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, a
     const maxUriLength = parsed.literals.reduce((n, l) => n + l.length, 0) + variables.reduce((n, [, v]) => n + v.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT, 0);
     return { definition: { uriTemplate: t.uriTemplate, name: t.name, description: t.description, mimeType: t.mimeType }, parsed, variables: Object.fromEntries(variables), maxUriLength, handler: t.handler, newCage };
   });
+  // R7: two templates with one literal skeleton could each match the same URIs; which one a URI reaches
+  // must never depend on their order (or on one being dropped by its length bound), so they refuse the node.
+  const skeletons = new Map<string, string>();
+  for (const t of templates) {
+    const skeleton = JSON.stringify(t.parsed.literals);
+    const other = skeletons.get(skeleton);
+    if (other !== undefined) throw new PrimitiveConstructionError("resource template", t.definition.name, `its literal skeleton is the same as ${other}'s, so a URI either could match would be decided by order`);
+    skeletons.set(skeleton, t.definition.name);
+  }
   const prompts: RegisteredPrompt[] = admission.prompts.map((p) => ({
     definition: { name: p.name, description: p.description, arguments: p.arguments },
     handler: p.handler,

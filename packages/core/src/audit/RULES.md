@@ -56,7 +56,7 @@ Kinds of field:
 | `manifest-loaded` | `node/start.ts` | node | path (config), sha256 (hex64) |
 | `manifest-refused` | `node/start.ts` | node | path (config), sha256 (hex64), reason (errname) |
 | `audit-unanchored` | `audit/config.ts` (seam-only start) | node | mode (code) |
-| `pin-refused` | `transport/server.ts` | node | tool (tool), kind (code), reason (code), rule (code) |
+| `pin-refused` | `transport/server.ts` | node | tool (tool) for a tool; for a resource, template or prompt instead kind (code: `resource`, `resource-template`, `prompt`) and entry (config), its pinned identity; reason (code), rule (code) |
 | `pin-non-strict` | `transport/server.ts` | node | admitted (int), refused (int) |
 | `auth-audience-differs` | `transport/server.ts` | node | audience (config), resource (config) |
 | `verifier-timeout` | `transport/server.ts` | unauthenticated | limitMs (int) |
@@ -77,7 +77,8 @@ Kinds of field:
 | `request-state-unsealable` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `tool-call` | `transport/dispatch.ts` | caller | tool (tool), outcome (code), args (argdigest) |
 | `resource-read`, `prompt-get` | `transport/dispatch.ts` (CSR-WO-2009 §1.11, transport/RESOURCES.md TR-9) | caller | method (method), resource (config), template (tool), prompt (tool), uri (argdigest), outcome (code), args (argdigest) |
-| `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (code), check (code) |
+| `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (varname: `[A-Za-z0-9_]{1,64}`), check (code) |
+| `template-uri-refused` | `transport/dispatch.ts` (R2: a `.` or `..` path segment, refused before matching) | caller | check (code) |
 | `template-ambiguous` | `transport/dispatch.ts` (TR-3) | caller | templates (int) |
 | `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1) | caller | retryAfterS (int) |
 | `tripwire-read-burst` | `transport/server.ts` (CSR-WO-2007, tripwire/RULES.md TW-2) | caller | count (int), windowS (int) |

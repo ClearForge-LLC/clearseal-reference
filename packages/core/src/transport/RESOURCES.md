@@ -25,9 +25,16 @@ Each rule names its test and its deletion row, and every row is in `test/deletio
 - **Pinned like tools.** A resource, template or prompt is admitted only when its hash matches its
   manifest entry: unpinned, drifted, invalid, duplicate and removed mean what they mean for a tool.
   A refused entry is never listed and never served, and strict mode refuses the start naming it.
-  Its refusal carries its kind, so it is never named as a refused tool on `tools/call`.
-  - Proof: PP, the unpinned, drift, removed and strict tests.
-  - Rows: `unpinned-refused`, `drift-refused`, `pin-refused-tool-namespace`.
+  Its refusal carries its kind, so it is never named as a refused tool on `tools/call`, and its
+  `pin-refused` row names it by a kind token (`resource`, `resource-template`, `prompt`) and its
+  pinned identity (`entry`), so the store names it bare (R4).
+
+  A definition is read once, into its canonical snapshot. Its identity, and the count of duplicates,
+  come from that snapshot, never from a second read of the definition: a getter cannot hash as one
+  identity and count as another (R6).
+  - Proof: PP, the unpinned, drift, removed and strict tests, and the round-2 tests.
+  - Rows: `unpinned-refused`, `drift-refused`, `pin-refused-tool-namespace`, `pin-refused-entry`,
+    `admit-identity-from-snapshot`.
 - **`read_only`, checked, never assumed.** A class other than `read_only`, or `elevated: true`,
   refuses the node when it is built, naming the entry. The ceiling and approval do not apply to
   these primitives, so nothing that would need either may register. The capability obligations
@@ -46,9 +53,20 @@ Each rule names its test and its deletion row, and every row is in `test/deletio
 - **TR-2, the variables are exactly the pinned ones.** A template uses each pinned variable exactly
   once and no other, and has at least one (a template with none is a resource).
   - Row: `template-declared-variables`.
+
+  Two templates with the same literal skeleton (the same literals in the same order) refuse the node
+  at build. They could match the same URIs, and which one a URI reached would depend on their order,
+  or on one being dropped by its length bound (R7).
+  - Row: `template-skeleton-unique`.
 - **TR-3, matching.** A requested URI is matched in this order:
   1. as an exact string against the pinned resources;
-  2. failing that, by shape against every pinned template. The literal parts must match exactly. Each
+  2. failing that, it is refused if its path (after the scheme, before any `?` or `#`) has a segment
+     that is exactly `.` or `..`. Empty variables beside literal dots can compose a dot segment that no
+     single variable holds, so it is refused before any template is matched. The refusal is the same
+     `Resource not found`, audited as `template-uri-refused` with `check: "dot-segment"` (R2). TR-5's
+     per-variable rule stays;
+     - Row: `template-uri-dot-segment`.
+  3. then, by shape against every pinned template. The literal parts must match exactly. Each
      variable takes the shortest span up to the next literal; a last variable with no literal after
      it takes the rest. The URI must end where the template ends.
 
@@ -138,10 +156,16 @@ runs `tools/call`'s handler. A second copy would be a second place a step could 
   - `variables`: the sorted names of the variables or arguments whose non-empty checked values occur
     in the sink; names only, never values, and `[]` when none.
 
-  `kind` and `fileType` are kept. A static resource read carries no caller value, and keeps the
-  `sink` as before; so does a tool's row (`-2002`, outside this WO). In the audit store, `sink` and
-  `variables` are always keyed digests (`audit/RULES.md` AU-7).
-  - Rows: `template-sink-digested`, `prompt-sink-digested`.
+  `kind` and `fileType` are kept.
+
+  **Every** `resources/read` and `prompts/get` row has this form, a static resource read included. Fix
+  round 1 assumed a static read carries no caller value; that is false on the modern era, where MRTR
+  input responses carry caller values into any handler (the external red team's R1). So each string
+  in the request's input responses counts as a value too, named only `inputResponses` (their keys are
+  the caller's). A static read with none has `variables: []`. A tool's row is unchanged (`-2002`,
+  outside this WO). In the audit store, `sink` and `variables` are always keyed digests
+  (`audit/RULES.md` AU-7).
+  - Rows: `template-sink-digested`, `prompt-sink-digested`, `resource-sink-digested`.
 - **Every row reaches the audit store as itself.** The store's event table (`audit/policy.ts`,
   `audit/RULES.md`) lists `resource-read`, `prompt-get`, `template-variable-refused` and
   `template-ambiguous`, and the primitives' subject fields on the shared events, so none is written

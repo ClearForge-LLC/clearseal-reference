@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { describe, it } from "node:test";
 
-import type { CapabilityTag, PinnablePrompt, PinnableResourceTemplate, PinnableTool } from "../../src/pinning/manifest.ts";
+import type { CapabilityTag, PinnablePrompt, PinnableResource, PinnableResourceTemplate, PinnableTool } from "../../src/pinning/manifest.ts";
 import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
 import { keyedDigester } from "../../src/audit/digest.ts";
 import { shapeRow } from "../../src/audit/policy.ts";
@@ -706,10 +706,25 @@ void describe("CSR-WO-2009 fix round 1 (A4, the owner's ruling of 2026-12-04): a
     },
   };
 
+  // R1 (red team, fix round 2): a static resource that takes a caller value through MRTR input responses.
+  const sinkAsk: PinnableResource = {
+    uri: "test://sinky-ask",
+    name: "sinky-ask",
+    description: "Asks for a name, then reaches a path built from it.",
+    mimeType: "text/plain",
+    capability: READ,
+    handler: async (_vars, ctx) => {
+      const answer = ctx.inputResponses?.["q"] as { content?: { name?: unknown } } | undefined;
+      if (typeof answer?.content?.name !== "string") return { resultType: "input_required", inputRequests: { q: { method: "elicitation/create", params: { message: "name?", requestedSchema: { type: "object", properties: { name: { type: "string" } } } } } } };
+      await ctx.cage.open(`${OUT}/${answer.content.name}`, "r");
+      return { contents: [{ text: "reached" }] };
+    },
+  };
+
   async function sinkRig(): Promise<{ t: RunningTransport; rows: { event: string; fields: Record<string, unknown> }[] }> {
     const rows: { event: string; fields: Record<string, unknown> }[] = [];
     const t = await startTransport({
-      registry: pinForTest([], compileSchema, DEFAULT_LIMITS, true, {}, { resources: [sinkStatic], resourceTemplates: [sinkTemplate], prompts: [sinkPrompt] }),
+      registry: pinForTest([], compileSchema, DEFAULT_LIMITS, true, {}, { resources: [sinkStatic, sinkAsk], resourceTemplates: [sinkTemplate], prompts: [sinkPrompt] }),
       serverInfo: { name: "x", version: "0" },
       verifier: new PrincipalVerifier(),
       audit: (event, fields) => rows.push({ event, fields }),
@@ -791,14 +806,66 @@ void describe("CSR-WO-2009 fix round 1 (A4, the owner's ruling of 2026-12-04): a
     }
   });
 
-  void it("a static resource read, which carries no caller value, keeps today's row: the sink as it is", async () => {
+  void it("R1: a static resource read takes caller values through MRTR input responses, so its row has the A4 form: no sink, the digest, the length, and the input responses named", async () => {
+    const { t, rows } = await sinkRig();
+    try {
+      const name = "CanaryIr5Kw3";
+      assert.equal(result(await read(t, "test://sinky-ask"))["resultType"], "input_required");
+      const res = await req(t, "resources/read", { uri: "test://sinky-ask", inputResponses: { q: { action: "accept", content: { name } } } });
+      assert.equal(res.status, 500);
+      const row = refusedRows(rows)[0];
+      assert.ok(row !== undefined, "one containment-refused row");
+      assert.equal(row["sink"], undefined, "no sink in the clear");
+      assert.match(String(row["sinkDigest"]), /^hmac-sha256:/);
+      assert.equal(row["sinkLength"], [...`${OUT}/${name}`].length);
+      assert.deepEqual(row["variables"], ["inputResponses"], "a value from the input responses is in the sink; its keys are the caller's, so only the source is named");
+      const text = JSON.stringify(rows);
+      for (let i = 0; i + 4 <= name.length; i++) assert.ok(!text.includes(name.slice(i, i + 4)), `no row holds ${name.slice(i, i + 4)}`);
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("R1: a static resource read with no input responses has the A4 form too, with variables []", async () => {
     const { t, rows } = await sinkRig();
     try {
       assert.equal((await read(t, "test://sinky-static")).status, 500);
       const row = refusedRows(rows)[0];
-      assert.equal(row?.["sink"], `${OUT}/fixed.txt`);
-      assert.equal(row?.["sinkDigest"], undefined);
-      assert.equal(row?.["variables"], undefined);
+      assert.equal(row?.["sink"], undefined);
+      assert.match(String(row?.["sinkDigest"]), /^hmac-sha256:/);
+      assert.equal(row?.["sinkLength"], [...`${OUT}/fixed.txt`].length);
+      assert.deepEqual(row?.["variables"], []);
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("R5 and R8: the store writes resources/templates/list as a method, and a variable name that starts with an underscore as a variable name, bare", () => {
+    const digester = keyedDigester("test", new Uint8Array(32).fill(7));
+    assert.equal(shapeRow("rpc-refused", { code: -32602, method: "resources/templates/list", principal: "p" }, digester).fields["method"], "resources/templates/list");
+    const v = shapeRow("template-variable-refused", { template: "t", variable: "__proto__", check: "pattern", principal: "p" }, digester).fields;
+    assert.equal(v["variable"], "__proto__");
+    assert.equal(v["unlisted"], undefined);
+    assert.match(String(shapeRow("template-variable-refused", { template: "t", variable: "a-b", check: "pattern", principal: "p" }, digester).fields["variable"]), /^hmac-sha256:/, "a name outside the grammar is still digested");
+  });
+
+  void it("R2: empty variables and literal dots cannot compose a dot segment: a URI whose path has a . or .. segment is refused before matching, and the handler never runs", async () => {
+    const ran: Ran[] = [];
+    const raw: PinnableResourceTemplate = { uriTemplate: "test://raw/{major}.{minor}.{patch}/{file}", name: "raw", description: "", mimeType: "text/plain", variables: { major: { pattern: "[0-9]*", maxLength: 8 }, minor: { pattern: "[0-9]*", maxLength: 8 }, patch: { pattern: "[0-9]*", maxLength: 8 }, file: { pattern: "[a-z]{1,16}", maxLength: 16 } }, capability: READ, handler: (vars) => {
+      ran.push({ entry: "raw", args: { ...vars } });
+      return Promise.resolve({ contents: [{ text: "ok" }] });
+    } };
+    const audited: { event: string; fields: Record<string, unknown> }[] = [];
+    const t = await startTransport({ registry: pinForTest([], compileSchema, DEFAULT_LIMITS, true, {}, { resourceTemplates: [raw] }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), audit: (event, fields) => audited.push({ event, fields }) });
+    try {
+      for (const uri of ["test://raw/../readme", "test://raw/./readme", "test://raw/1.2.3/../readme"]) {
+        const res = await read(t, uri);
+        assert.equal(res.status, 400, uri);
+        assert.deepEqual(error(res), { code: -32602, message: "Resource not found" }, uri);
+      }
+      assert.deepEqual(ran, [], "the handler never ran");
+      assert.deepEqual(audited.filter((r) => r.event === "template-uri-refused").map((r) => r.fields["check"]), ["dot-segment", "dot-segment", "dot-segment"]);
+      assert.equal((await read(t, "test://raw/1.2.3/readme")).status, 200, "an ordinary version path is read");
     } finally {
       await t.close();
     }
