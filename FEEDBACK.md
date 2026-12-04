@@ -373,4 +373,4 @@ changed.
   applies (`git apply --check`), and the coverage detector passes.
 - Merged `origin/main` (`7cb8178`, docs PR #113, docs only) with a merge commit, as branch protection
   requires.
-- `npm run check` and the leak gate's three modes, on the merged head: MERGED_GATES.
+- `npm run check` and the leak gate's three modes, on the merged head (`4f81dc0`): `npm run check` green, 21 + 1,291 + 69 + 8 + 5 tests, with typecheck, lint and build; the leak gate's `--self-test` passes, `--tree` is clean (871 files) and `--history` is clean (118 commits).
