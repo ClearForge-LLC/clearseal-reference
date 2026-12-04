@@ -150,6 +150,14 @@ interface Group<D> {
   admit: (snapshot: Record<string, unknown>, hash: string, d: D) => void;
 }
 
+/** The longest identity a refusal names, in characters (N4): an invalid definition's identity is
+ *  unchecked, so it is cut, with a marker, before it reaches the start-up log. */
+const MAX_REFUSAL_NAME = 256;
+const refusalName = (identity: unknown): string => {
+  const chars = [...String(identity)];
+  return chars.length > MAX_REFUSAL_NAME ? `${chars.slice(0, MAX_REFUSAL_NAME).join("")}…(truncated)` : chars.join("");
+};
+
 /** The pinned variables of a template snapshot, as the registry checks them. */
 const variablesOf = (s: Record<string, unknown>): Record<string, TemplateVariable> =>
   Object.fromEntries(Object.entries(s["variables"] as Record<string, { pattern: string; max_length: number }>).map(([name, v]) => [name, { pattern: v.pattern, maxLength: v.max_length }]));
@@ -196,12 +204,16 @@ export class PinGate {
     // definition a second time, so a getter cannot hash as one identity and count as another. Only a
     // definition the canonical form refuses is named by its own identity, read once, for the refusal.
     const read = group.definitions.map((d) => {
+      let input: Record<string, unknown> | undefined;
       try {
-        const snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(group.input(d)))) as Record<string, unknown>);
+        input = group.input(d);
+        const snapshot = deepFreeze(JSON.parse(canonicalJson(group.kind.canonical(input))) as Record<string, unknown>);
         return { d, name: snapshot[group.kind.identity] as string, snapshot, hash: objectHash(snapshot) };
       } catch (err) {
         if (!(err instanceof CanonicalRefusal)) throw err;
-        return { d, name: String(group.identity(d)), rule: err.rule };
+        // N4: the one read of the identity, the input's own when it was built (its tag and variables are
+        // read first, so a refusal there leaves the identity unread), cut for the log.
+        return { d, name: refusalName(input === undefined ? group.identity(d) : input[group.kind.identity]), rule: err.rule };
       }
     });
     const counts = new Map<string, number>();

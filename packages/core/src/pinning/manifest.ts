@@ -113,19 +113,26 @@ function tagInput(capability: unknown): Record<string, unknown> {
   return Object.fromEntries(TAG_FIELDS.map((field) => [field, tag[field]]));
 }
 
+// Each input reads (and so checks) the capability tag, and a template its variables, before the identity:
+// a definition the canonical form refuses there has had its identity read by nothing, so the gate's one
+// read of it names the refusal (N4). Member order does not reach the hash: A1 sorts members.
+
 /** The ten-field canonical input of a pinnable tool (A6). */
 export function canonicalInput(tool: PinnableTool): Record<string, unknown> {
-  return { name: tool.name, description: tool.description, input_schema: tool.inputSchema, ...tagInput(tool.capability) };
+  const tag = tagInput(tool.capability);
+  return { name: tool.name, description: tool.description, input_schema: tool.inputSchema, ...tag };
 }
 
 /** The eleven-field canonical input of a pinnable resource (A11). */
 export function resourceInput(resource: PinnableResource): Record<string, unknown> {
-  return { uri: resource.uri, name: resource.name, description: resource.description, mime_type: resource.mimeType, ...tagInput(resource.capability) };
+  const tag = tagInput(resource.capability);
+  return { uri: resource.uri, name: resource.name, description: resource.description, mime_type: resource.mimeType, ...tag };
 }
 
 /** The twelve-field canonical input of a pinnable template (A12). Each variable must carry exactly
  *  `pattern` and `maxLength`, so no key the hash does not cover rides along beside them. */
 export function templateInput(template: PinnableResourceTemplate): Record<string, unknown> {
+  const tag = tagInput(template.capability);
   const given: unknown = template.variables;
   if (typeof given !== "object" || given === null || Array.isArray(given)) throw new CanonicalRefusal("A12", "variables must be an object");
   // Own members only, by Object.fromEntries: an assignment would turn a variable named `__proto__` into
@@ -136,12 +143,13 @@ export function templateInput(template: PinnableResourceTemplate): Record<string
     const v = spec as Record<string, unknown>;
     variables.push([name, { pattern: v["pattern"], max_length: v["maxLength"] }]);
   }
-  return { uri_template: template.uriTemplate, name: template.name, description: template.description, mime_type: template.mimeType, variables: Object.fromEntries(variables), ...tagInput(template.capability) };
+  return { uri_template: template.uriTemplate, name: template.name, description: template.description, mime_type: template.mimeType, variables: Object.fromEntries(variables), ...tag };
 }
 
 /** The ten-field canonical input of a pinnable prompt (A13). */
 export function promptInput(prompt: PinnablePrompt): Record<string, unknown> {
-  return { name: prompt.name, description: prompt.description, arguments: prompt.arguments, ...tagInput(prompt.capability) };
+  const tag = tagInput(prompt.capability);
+  return { name: prompt.name, description: prompt.description, arguments: prompt.arguments, ...tag };
 }
 
 export interface ManifestEntry {

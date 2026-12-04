@@ -53,6 +53,9 @@ export function parseTemplate(template: string, declared: readonly string[]): Pa
   }
   literals.push(literal);
   if (names.length === 0) throw new TemplateError("a template with no variable is a resource, not a template");
+  // N3: a literal `.` or `..` segment (each variable stood in by a letter) can never be read, since such a
+  // URI is refused before matching (hasDotSegment).
+  if (hasDotSegment(literals.join("x"))) throw new TemplateError("a literal holds a . or .. path segment, so no URI could ever reach the template");
   const want = [...declared].sort();
   if (JSON.stringify([...names].sort()) !== JSON.stringify(want)) throw new TemplateError("the template's variables are not exactly the pinned variables");
   return Object.freeze({ literals: Object.freeze(literals), names: Object.freeze(names) });
@@ -120,15 +123,27 @@ export function decodeValue(raw: string): string | undefined {
  *  control, DEL, bidi overrides and zero-width marks, U+2028 and U+2029. */
 const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
+/** A refusal by the fixed list: the audit row's check name, and the reason (naming the class, never the
+ *  value). */
+export interface FixedRefusal {
+  check: "empty" | "fixed-refusal";
+  reason: string;
+}
+
+const fixed = (reason: string): FixedRefusal => ({ check: "fixed-refusal", reason });
+
 /** TR-5, the fixed refusal list: what a decoded variable may never be or contain, whatever its pinned
- *  pattern says. An operator cannot loosen it, and a port must not (PORTING.md). Returns the reason,
- *  naming the class and never the value, or undefined. */
-export function fixedRefusal(value: string): string | undefined {
-  if (value.includes("/")) return "a path separator (/)";
-  if (value.includes("\\")) return "a path separator (\\)";
-  if (value === "." || value.includes("..")) return "a dot segment";
-  if (value.includes("%")) return "a percent sign: an encoding inside the value (a double encoding)";
-  if (CONTROL.test(value)) return "NUL, a control, format or line-separator character";
+ *  pattern says. An operator cannot loosen it, and a port must not (PORTING.md). The empty value is on it
+ *  (R2-prime): with it refused, every value is non-empty, not a single dot and holds no double dot, so it
+ *  contains a character that is not a dot, and no concatenation of values and literal dots, through any
+ *  separator, can form a dot segment (RESOURCES.md TR-5). */
+export function fixedRefusal(value: string): FixedRefusal | undefined {
+  if (value === "") return { check: "empty", reason: "an empty value: beside literal dots, empty values compose a dot segment" };
+  if (value.includes("/")) return fixed("a path separator (/)");
+  if (value.includes("\\")) return fixed("a path separator (\\)");
+  if (value === "." || value.includes("..")) return fixed("a dot segment");
+  if (value.includes("%")) return fixed("a percent sign: an encoding inside the value (a double encoding)");
+  if (CONTROL.test(value)) return fixed("NUL, a control, format or line-separator character");
   return undefined;
 }
 
@@ -147,8 +162,10 @@ export const MAX_ESCAPED_CHARS_PER_CODE_POINT = 12;
 export const handlerArgs = (entries: Iterable<readonly [string, string]>): Record<string, string> => Object.setPrototypeOf(Object.fromEntries(entries), null) as Record<string, string>;
 
 /** R2 (the external red team, 2026-12-04): true when the URI's path (after the scheme, before any `?` or
- *  `#`) has a segment that is exactly `.` or `..`. Empty variables beside literal dots can compose one
- *  that no single variable holds, so it is refused before any template is matched. */
+ *  `#`) has a segment that is exactly `.` or `..`, and such a URI is refused before any template is
+ *  matched. Defence in depth only, NOT the guarantee: a handler composes from variables, not from the
+ *  URI's path, and empty values once composed `..` through other separators, a query or a fragment
+ *  (R2-prime). The guarantee is the fixed list's empty-value rule (fixedRefusal, TR-5). */
 export function hasDotSegment(uri: string): boolean {
   const afterScheme = uri.slice(uri.indexOf(":") + 1);
   const end = afterScheme.search(/[?#]/);
@@ -158,12 +175,33 @@ export function hasDotSegment(uri: string): boolean {
 
 /** R1: every string in a request's input responses, wherever it sits. A handler may build a path or host
  *  from any of them, so a refused sink is checked against them all. Bounded by the request's own
- *  parse depth. */
+ *  parse depth. Walked only by responseMatcher, lazily (N1, N2). */
 export function stringLeaves(value: unknown): string[] {
   if (typeof value === "string") return [value];
   if (Array.isArray(value)) return value.flatMap(stringLeaves);
   if (isPlainObject(value)) return Object.values(value).flatMap(stringLeaves);
   return [];
+}
+
+/** N1, N2: whether any non-empty string of a request's input responses occurs in a sink. The responses are
+ *  walked once, when the matcher is built (on a primitive's first refused reach, never for a tool), and each
+ *  sink is then checked whichever way is cheaper: every distinct leaf against the sink, or every window of
+ *  the sink whose length is some leaf's length against the set of leaves. So one refused reach costs at most
+ *  min(leaves, sink length × distinct leaf lengths), never a fresh walk. */
+export function responseMatcher(inputResponses: unknown): (sink: string) => boolean {
+  const leaves = new Set(stringLeaves(inputResponses).filter((v) => v !== ""));
+  const list = [...leaves];
+  const lengths = [...new Set(list.map((v) => v.length))].sort((a, b) => a - b);
+  return (sink: string): boolean => {
+    if (list.length === 0) return false;
+    let windows = 0;
+    for (const k of lengths) if (k <= sink.length) windows += sink.length - k + 1;
+    if (list.length <= windows) return list.some((v) => sink.includes(v));
+    for (const k of lengths) {
+      for (let i = 0; i + k <= sink.length; i++) if (leaves.has(sink.slice(i, i + k))) return true;
+    }
+    return false;
+  };
 }
 
 /** A value's length in characters: code points, as A3 counts them, not UTF-16 code units. */

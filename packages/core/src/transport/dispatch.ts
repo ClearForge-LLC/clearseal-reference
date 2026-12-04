@@ -20,7 +20,7 @@ import {
   type RequestId,
   UNSUPPORTED_PROTOCOL_VERSION,
 } from "./jsonrpc.ts";
-import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArgs, hasDotSegment, MAX_ESCAPED_CHARS_PER_CODE_POINT, matchShape, stringLeaves } from "./primitives.ts";
+import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArgs, hasDotSegment, MAX_ESCAPED_CHARS_PER_CODE_POINT, matchShape, responseMatcher } from "./primitives.ts";
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
@@ -355,7 +355,8 @@ async function checkVariables(t: RegisteredTemplate, raw: readonly string[], ctx
     if (span.length > check.maxLength * MAX_ESCAPED_CHARS_PER_CODE_POINT) throw refused(name, "max-length");
     const value = decodeValue(span);
     if (value === undefined) throw refused(name, "encoding");
-    if (fixedRefusal(value) !== undefined) throw refused(name, "fixed-refusal");
+    const listed = fixedRefusal(value);
+    if (listed !== undefined) throw refused(name, listed.check);
     if (characters(value) > check.maxLength) throw refused(name, "max-length");
     let verdict: ValidationVerdict;
     try {
@@ -492,8 +493,11 @@ interface Target {
  * already uses for a URI, its length in characters, and the sorted names of the variables or arguments
  * whose (non-empty) values occur in it. Never a value.
  */
-function sinkRedacted(sink: string, values: readonly (readonly [string, string])[], ctx: DispatchContext): { sinkDigest: string; sinkLength: number; variables: string[] } {
-  const variables = [...new Set(values.filter(([, value]) => value !== "" && sink.includes(value)).map(([name]) => name))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+function sinkRedacted(sink: string, values: readonly (readonly [string, string])[], inResponses: (sink: string) => boolean, ctx: DispatchContext): { sinkDigest: string; sinkLength: number; variables: string[] } {
+  const named = values.filter(([, value]) => value !== "" && sink.includes(value)).map(([name]) => name);
+  // The input responses are named only by their source: their keys are the caller's (R1).
+  if (inResponses(sink)) named.push("inputResponses");
+  const variables = [...new Set(named)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return { sinkDigest: ctx.digestArgs(sink), sinkLength: characters(sink), variables };
 }
 
@@ -506,15 +510,16 @@ function sinkRedacted(sink: string, values: readonly (readonly [string, string])
  */
 async function runCall(era: Era, binding: StateBinding, target: Target, args: Record<string, unknown>, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> {
   const modern = era === MODERN_VERSION;
-  // R1: the strings of this request's input responses, named only by their source (their keys are the
-  // caller's): a handler may build a sink from them.
-  let responses: readonly (readonly [string, string])[] = [];
+  // R1: the request's input responses, from which a handler may build a sink. N1, N2: walked lazily, once,
+  // on the first refused reach of a target with values (a primitive), never for a tool.
+  let inputResponsesGiven: unknown;
+  let inResponses: ((sink: string) => boolean) | undefined;
   // CSR-WO-1002 §1.6: a fresh cage per call, from the tool's pinned domain (empty if none).
   // Every refusal is audited as it happens, including one made after the handler returned; the
   // response never carries the sink.
   const onRefused = (r: Reach): void => {
     // A refusal because the file is not a regular one names what it is (CSR-WO-1006 D-1).
-    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, [...target.values, ...responses], ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
+    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
   };
   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
   const callCtx: Omit<CallContext, "signal"> & { signal?: AbortSignal } = { principal: ctx.principal, protocolVersion: era, clientCapabilities: caps, cage };
@@ -523,7 +528,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
     if (inputResponses !== undefined) {
       if (!isPlainObject(inputResponses) || !Object.values(inputResponses).every(isPlainObject)) throw new Refusal(400, INVALID_PARAMS, "inputResponses must be an object of objects");
       callCtx.inputResponses = inputResponses;
-      responses = stringLeaves(inputResponses).map((value) => ["inputResponses", value] as const);
+      inputResponsesGiven = inputResponses;
     }
     if (params["requestState"] !== undefined) {
       callCtx.state = openState(ctx.requestStateKey, params["requestState"], binding, ctx.now());

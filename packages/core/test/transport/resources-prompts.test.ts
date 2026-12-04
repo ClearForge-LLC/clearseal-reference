@@ -323,7 +323,8 @@ void describe("CSR-WO-2009 §1.9: the fixed refusal list and the template checks
         assert.equal(error(res).message, "Resource not found");
       }
       const checks = r.of("template-variable-refused").map((f) => f["check"]);
-      assert.deepEqual(checks, ["max-length", "pattern", "pattern", "pattern", "pattern"]);
+      // The empty id is refused by the fixed list before its pattern (R2-prime).
+      assert.deepEqual(checks, ["max-length", "pattern", "pattern", "pattern", "empty"]);
       const long = await read(r.t, `test://open/${"x".repeat(257)}/view`);
       assert.equal(long.status, 400, "over open-view's 256");
       assert.deepEqual(r.ran, []);
@@ -847,6 +848,62 @@ void describe("CSR-WO-2009 fix round 1 (A4, the owner's ruling of 2026-12-04): a
     assert.equal(v["variable"], "__proto__");
     assert.equal(v["unlisted"], undefined);
     assert.match(String(shapeRow("template-variable-refused", { template: "t", variable: "a-b", check: "pattern", principal: "p" }, digester).fields["variable"]), /^hmac-sha256:/, "a name outside the grammar is still digested");
+  });
+
+  void it("R2-prime: an empty value is refused by the fixed list, so empty variables cannot compose a double dot through any separator, a query or a fragment", async () => {
+    const ran: Ran[] = [];
+    const vars = { major: { pattern: "[0-9]*", maxLength: 8 }, minor: { pattern: "[0-9]*", maxLength: 8 }, patch: { pattern: "[0-9]*", maxLength: 8 }, file: { pattern: "[a-z]{1,16}", maxLength: 16 } };
+    const composing = (name: string, uriTemplate: string): PinnableResourceTemplate => ({ uriTemplate, name, description: "", mimeType: "text/plain", variables: vars, capability: READ, handler: (v) => {
+      // What a handler builds from its variables: here, a version directory and a file.
+      ran.push({ entry: name, args: { path: `${v["major"] ?? ""}.${v["minor"] ?? ""}.${v["patch"] ?? ""}/${v["file"] ?? ""}` } });
+      return Promise.resolve({ contents: [{ text: "ok" }] });
+    } });
+    const audited: { event: string; fields: Record<string, unknown> }[] = [];
+    const templates = [composing("colon", "test://colon/{major}.{minor}.{patch}:{file}"), composing("dash", "test://dash/{major}.{minor}.{patch}-{file}"), composing("query", "test://query/{file}?v={major}.{minor}.{patch}"), composing("fragment", "test://fragment/{file}#{major}.{minor}.{patch}")];
+    const t = await startTransport({ registry: pinForTest([], compileSchema, DEFAULT_LIMITS, true, {}, { resourceTemplates: templates }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), audit: (event, fields) => audited.push({ event, fields }) });
+    try {
+      for (const uri of ["test://colon/..:readme", "test://dash/..-readme", "test://query/readme?v=..", "test://fragment/readme#.."]) {
+        const res = await read(t, uri);
+        assert.equal(res.status, 400, uri);
+        assert.deepEqual(error(res), { code: -32602, message: "Resource not found" }, uri);
+      }
+      assert.deepEqual(ran, [], "no handler composed a path");
+      assert.deepEqual([...new Set(audited.filter((r) => r.event === "template-variable-refused").map((r) => r.fields["check"]))], ["empty"]);
+      assert.equal((await read(t, "test://colon/1.2.3:readme")).status, 200, "a full version is read");
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("N1, N2: input responses are scanned lazily and once, on a primitive's first refused reach, and never for tools/call", async () => {
+    const reads = { prompt: 0, tool: 0 };
+    // A handler plants a getter in its own input responses, then reaches outside its cage twice: the
+    // getter counts how many times the transport walks the input responses afterwards.
+    const plant = (ir: Record<string, unknown> | undefined, which: "prompt" | "tool"): void => {
+      Object.defineProperty(ir?.["q"] as object, "probe", { enumerable: true, get: () => ((reads[which] += 1), "probe-value") });
+    };
+    const twice: PinnablePrompt = { name: "twice", description: "", arguments: [], capability: READ, handler: async (_a, ctx) => {
+      plant(ctx.inputResponses, "prompt");
+      await ctx.cage.open("/tmp/clearseal-reach/outside/a", "r").catch(() => undefined);
+      await ctx.cage.open("/tmp/clearseal-reach/outside/b", "r").catch(() => undefined);
+      return { messages: [{ role: "user", content: { type: "text", text: "x" } }] };
+    } };
+    const twiceTool: PinnableTool = { name: "twice_tool", description: "", inputSchema: { type: "object", properties: {}, additionalProperties: false }, capability: tag("t"), handler: async (_a, ctx) => {
+      plant(ctx.inputResponses, "tool");
+      await ctx.cage.open("/tmp/clearseal-reach/outside/a", "r").catch(() => undefined);
+      await ctx.cage.open("/tmp/clearseal-reach/outside/b", "r").catch(() => undefined);
+      return { content: [{ type: "text", text: "x" }] };
+    } };
+    const t = await startTransport({ registry: pinForTest([twiceTool], compileSchema, DEFAULT_LIMITS, true, {}, { prompts: [twice] }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), requestStateKey: randomBytes(32) });
+    try {
+      const ir = { q: { action: "accept", content: { name: "n" } } };
+      assert.equal((await req(t, "prompts/get", { name: "twice", inputResponses: ir })).status, 500);
+      assert.equal((await req(t, "tools/call", { name: "twice_tool", arguments: {}, inputResponses: ir })).status, 500);
+      assert.equal(reads.prompt, 1, "walked once, on the first refused reach, not again on the second");
+      assert.equal(reads.tool, 0, "tools/call never walks its input responses");
+    } finally {
+      await t.close();
+    }
   });
 
   void it("R2: empty variables and literal dots cannot compose a dot segment: a URI whose path has a . or .. segment is refused before matching, and the handler never runs", async () => {

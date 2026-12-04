@@ -138,6 +138,8 @@ void describe("CSR-WO-2009 §1.9: only RFC 6570 level 1, refused when the node i
     ["a pattern the validator will not compile", "test://a/{x}", { x: { pattern: "(", maxLength: 8 } }],
     ["a pattern whose ) would close the anchoring group early (adversarial F2)", "test://a/{x}", { x: { pattern: "[0-9]+)|(?:.*", maxLength: 8 } }],
     ["a pattern ending in a backslash, which would escape the anchoring group", "test://a/{x}", { x: { pattern: "a\\", maxLength: 8 } }],
+    ["a literal holding a . path segment, which no URI could reach (N3)", "test://a/./{x}"],
+    ["a literal holding a .. path segment, which no URI could reach (N3)", "test://a/{x}/../b"],
   ];
   for (const [what, uriTemplate, variables] of refusedForms) {
     void it(`${what}: ${uriTemplate} refuses the node, naming the template`, () => {
@@ -202,5 +204,21 @@ void describe("CSR-WO-2009 fix round 2 (the external red team, 2026-12-04): R4, 
       { kind: "resource-template", entry: "item-data", reason: "drifted" },
       { kind: "prompt", entry: "plain", reason: "drifted" },
     ]);
+  });
+});
+
+void describe("CSR-WO-2009 fix round 3: N4", () => {
+  void it("N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters with a marker", () => {
+    let reads = 0;
+    const long = `bad-${"x".repeat(1000)}`;
+    const base = (definitions[0] as (typeof definitions)[number]);
+    const invalid = { ...base, capability: { ...base.capability, extra: true } };
+    Object.defineProperty(invalid, "name", { enumerable: true, get: () => ((reads += 1), long) });
+    const refused = PinGate.load(serializeManifest(buildManifest({ tools: definitions }))).admit({ tools: [...definitions, invalid] }).refused;
+    const r = refused.find((x) => x.reason === "invalid");
+    assert.ok(r !== undefined);
+    assert.equal(reads, 1, "the identity is read once");
+    assert.equal([...r.name].length, 256 + "…(truncated)".length);
+    assert.ok(r.name.startsWith("bad-xxx") && r.name.endsWith("…(truncated)"));
   });
 });
