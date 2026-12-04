@@ -265,7 +265,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   accounting unchanged and no argument value echoed (`-2010` D10).
 - `CSR-WO-2008` — (built, merged `290077a` 2026-09-26: 45 controls; pulled forward during the P1 exit red-team, rows for every control built so far) the control-deletion job: each control stubbed out in turn, the suite required to
   fail for each; wired into CI as its own job.
-- `CSR-WO-2009` — (written 2026-12-03; canonical form version 2, ruled by the gate; parked for the external red team, not merged on review alone) the *resources* and *prompts* primitives (`resources/list`, `resources/read`,
+- `CSR-WO-2009` — (written 2026-12-03; canonical form version 2, ruled by the gate; built as PR #112; the gate ruled its four open items 2026-12-04, A4 fixed in the PR; parked for the external red team, not merged on review alone) the *resources* and *prompts* primitives (`resources/list`, `resources/read`,
   `prompts/list`, `prompts/get`, their list TTLs and `Mcp-Name` mirroring), pinned and validated
   like tools, so the official conformance suite's remaining scored scenarios pass; SSE progress and
   `completion` stay out until a tool needs them. Ruled under the completeness bar.
@@ -295,7 +295,12 @@ red-proof named; the control-deletion job is green, meaning every stub made the 
 unapproved `elevated` call is proven not to execute; a window opened for one principal is proven not
 to authorise another; an unsigned message and a signed-but-unlisted-author message are both rejected;
 the local walkthrough completes against the harness with an audience-bound token; a grant redeemed
-twice is refused the second time; `audit verify` reports a deliberately truncated chain.
+twice is refused the second time; `audit verify` reports a deliberately truncated chain. **And a full-system red
+team has passed over the whole core as it stands at the gate** (ruled 2026-12-04): an external,
+Mythos- or Fable-class reviewer that built none of it, given the code rather than the architect's
+conclusions, across every P2 control together (approval, provenance, ceiling, tripwire, rate limit,
+resources and prompts), with no High open. The per-PR red teams on security-critical work orders do
+not stand in for it: they look at one diff, and this one looks at how the controls compose.
 
 ### P3 · Linux host edition
 **Goal:** a generic Linux host server an operator can install in minutes, with the cage a port
