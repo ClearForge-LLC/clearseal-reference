@@ -3787,6 +3787,66 @@
       ]
     },
     {
+      "id": "approval-visible-compat",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 2), APR-32: a compatibility form of a letter or digit is shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-compat.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: a compatibility form of a letter or digit is shown as a visible escape (-2013 adversarial 2)"
+      ]
+    },
+    {
+      "id": "approval-visible-unassigned",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 3), APR-32: private-use and unassigned code points are shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-unassigned.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: private-use and unassigned code points are shown as visible escapes, and do not split a word (-2013 adversarial 3)"
+      ]
+    },
+    {
+      "id": "approval-visible-word-joins",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 3), APR-32: a code point the helper escapes does not split a word",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-word-joins.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: an escaped blank between letters does not split the word, so a borrowed letter beside it is marked (-2013 adversarial 3)"
+      ]
+    },
+    {
+      "id": "approval-visible-backslash-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 8), APR-29: the backslash's look-alikes are shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-backslash-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-29 amended: a backslash look-alike is shown as a visible escape, so it cannot pass for one the helper wrote (-2013 adversarial 8)"
+      ]
+    },
+    {
       "id": "validation-deadline",
       "section8": "Runtime input validation against the pinned schema; output size cap",
       "control": "a validation that overruns validationTimeoutMs is abandoned: its worker is terminated and the call answers 400 -32602 (the stub deletes the timer, so no deadline is armed)",
@@ -4926,7 +4986,7 @@
     {
       "id": "replace-temp-checked",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2013 §1.1, CNT-6: before the rename the temporary file's descriptor is checked again (regular; on Linux #heldInside), so a swapped temporary file is never renamed over the path",
+      "control": "CSR-WO-2013 §1.1, CNT-6: before the rename the temporary file's descriptor is checked again (regular; on Linux #heldInside), so a temporary file whose directory was moved out of the root is never renamed",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
@@ -4935,7 +4995,22 @@
         "packages/core/test/containment/replace.test.ts"
       ],
       "mustFail": [
-        "a temporary file swapped for a hard link to an outside file after its open: refused before the rename, nothing moved"
+        "the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged"
+      ]
+    },
+    {
+      "id": "replace-temp-named",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 4), CNT-6: before the rename the temporary file's name must still name its descriptor",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-named.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "the temporary file renamed away inside the root and an outside file's hard link put at its name: refused before the rename, the note unchanged"
       ]
     },
     {
@@ -4955,6 +5030,21 @@
       ]
     },
     {
+      "id": "replace-landed-one-name",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 5), CNT-7: after the rename the file written must have exactly one name",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-landed-one-name.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "the file written hard-linked outside the root after the rename: refused (-2013 adversarial 5)"
+      ]
+    },
+    {
       "id": "replace-removes-temp",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-2013 §1.1, CNT-8: on any failure before the rename the temporary file is removed",
@@ -4966,7 +5056,38 @@
         "packages/core/test/containment/replace.test.ts"
       ],
       "mustFail": [
-        "a write that fails part way (ENOSPC, simulated on the handle): the error passes through, the note is unchanged, no temporary file is left"
+        "a write that fails part way (ENOSPC, simulated on the handle): the error passes through, the note is unchanged, no temporary file is left",
+        "the same failure with the close failing too: no temporary file is left (-2013 adversarial 6)"
+      ]
+    },
+    {
+      "id": "replace-keeps-mode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 1), CNT-10: an existing file's permission bits are kept by replace",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-keeps-mode.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a 0600 note is still 0600 after the replace"
+      ]
+    },
+    {
+      "id": "replace-refuses-unwritable",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 1), CNT-10: replace refuses an existing file this process may not write, as open(w) would",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-refuses-unwritable.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a note this process may not write is refused as open(w) would be, unchanged, with no temporary file left"
       ]
     },
     {

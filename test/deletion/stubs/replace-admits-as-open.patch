@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -455,7 +455,7 @@ export class RecordingCage implements Cage {
-    * 5. On any failure before the rename, the temporary file is removed (CNT-8).
+@@ -466,7 +466,7 @@ export class RecordingCage implements Cage {
+    * 5. On any failure before the rename, the temporary file is removed, even if closing it fails (CNT-8).
     */
    async replace(path: string, bytes: Uint8Array): Promise<void> {
 -    const { normalized } = this.#admit(path, "w");
 +    const normalized: string | undefined = posix.normalize(path);
      // #admit throws unless the path was normalized, so this never runs; it narrows the type.
      if (normalized === undefined) throw new TypeError("replace: an admitted path is always normalized");
-     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
+     const mode = modeAt(normalized);

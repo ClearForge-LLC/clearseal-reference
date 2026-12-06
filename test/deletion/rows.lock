@@ -240,6 +240,10 @@ approval-ipv6-keyed-by-64
 approval-visible-backslash
 approval-visible-blanks
 approval-visible-mixed-script
+approval-visible-compat
+approval-visible-unassigned
+approval-visible-word-joins
+approval-visible-backslash-alikes
 validation-deadline
 request-timeout
 approval-listener-request-timeout
@@ -303,8 +307,12 @@ cage-held-dev-ino
 replace-admits-as-open
 replace-temp-through-cage
 replace-temp-checked
+replace-temp-named
 replace-lands-where-named
+replace-landed-one-name
 replace-removes-temp
+replace-keeps-mode
+replace-refuses-unwritable
 cage-backslash-drive
 cage-port-bounds
 cage-frozen
