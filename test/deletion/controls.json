@@ -9053,7 +9053,7 @@
     {
       "id": "teaching-write-serialised",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2005 fix round 2 (F1), CSR-WO-2013 §1.6: every teaching write runs inside serialised(path), so two approved writes to one path in this node never overlap in the cage (whose CNT-7 check would report a whole write as a refusal when the other's rename superseded it), and notes.publish never writes a copy its note no longer holds (the stub makes every write wait for nothing)",
+      "control": "CSR-WO-2005 fix round 2 (F1), CSR-WO-2013 §1.6: every teaching write runs inside serialised(path), so two approved writes to one path in this node never overlap in the cage (whose CNT-7 check would report a whole write as a refusal when the other's rename superseded it), and a notes.publish that compared earlier never overwrites a later publish's copy (the stub makes every write wait for nothing)",
       "touches": [
         "packages/teaching/src/write.ts"
       ],
@@ -9065,7 +9065,7 @@
         "notes.replace: two approved replaces of one note never interleave; both are reported replaced, and the note is the later text, whole",
         "notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; both are reported published, and the copy is the later text, whole",
         "notes.publish: two approved publishes that make a new copy never interleave; both are reported published, and the copy is the later text, whole",
-        "notes.publish: a publish held between its compare and its write never writes a copy the note no longer holds"
+        "notes.publish: a publish held between its compare and its write is never overtaken by a later publish: the copy is the later approval's text"
       ]
     }
   ]

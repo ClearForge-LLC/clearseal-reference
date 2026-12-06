@@ -9,8 +9,8 @@
 //   a planted hard link or symbolic link included, is refused and never opened for writing.
 // - N2, and the architect's ruling on PR 117 (fix round 2, F1): two approved writes to one path in this
 //   node run one after the other, in the order they arrived. Under `cage.replace` no interleaving tears
-//   a file, but the lock still keeps notes.publish's read, compare and write together (so a copy is never
-//   a text the note no longer holds), and keeps one call's rename from superseding another's before the
+//   a file, but the lock still keeps notes.publish's read, compare and write together (so a publish that
+//   compared earlier never overwrites a later one's copy), and keeps one call's rename from superseding another's before the
 //   cage's after-the-fact check (CNT-7), which would report a whole write as a refusal. The lock is this
 //   process's only; README (known limits) states what it does not cover.
 // - It reaches outside the process only through `ctx.cage` (architecture §3.1: editions are thin).

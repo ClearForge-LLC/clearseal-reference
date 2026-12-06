@@ -117,7 +117,8 @@ delivers the notification to a person, by its host name, and nothing else.
 **How the two writing tools write over a file** (CSR-WO-2013 §1.6). `notes.replace` and
 `notes.publish` write a whole file through the core's `cage.replace` (`containment/RULES.md`,
 CNT-4…CNT-9): a new file in the same directory, written and synced, renamed over the old one. Nothing is
-truncated or written in place, so a reader sees the old file or the new one, and a hard link planted in
+truncated or written in place, so a reader sees the old file or the new one, or is refused (never a part),
+and a hard link planted in
 either root keeps its other name's bytes: the rename replaces the root's name only. A symbolic link, a
 FIFO and a directory are refused by the core's cage, and `notes.publish` also refuses to publish a note
 that has a second link. The cage's `replace` creates a file that is not there, so `notes.replace` first
@@ -130,7 +131,9 @@ built when the tools wrote in place, where two approved writes to one file could
 both write, leaving the shorter text followed by the tail of the longer: a copy neither approval covered
 (the red team's F1, 3 in 1,000 publishes over HTTP). Under `cage.replace` that tear cannot happen, but the
 lock still does two things. `notes.publish` holds the copy's path over the read, the compare and the
-write, so the copy is never a text the note no longer holds. And two writes to one path never overlap in
+write, so a publish that compared earlier never overwrites a later publish's copy. (It does not hold the
+note itself against `notes.replace`, which locks the note's own path: see the known limits.) And two
+writes to one path never overlap in
 the cage, whose after-the-fact check (CNT-7) would otherwise report a write whose bytes were whole as a
 refusal when the other write's rename superseded it. Proven in `test/one-writer.test.ts`:
 deterministically, with the cage's rename and reads held so that the two calls would interleave, and
@@ -161,12 +164,14 @@ P4 editions do). Each limit names the test that measures it.
   tools rename a new file over the root's name, so a planted hard link's other name is byte for byte
   unchanged, in either root (`test/writing.test.ts`, the §1.2 cases). That includes D2, the case the old
   in-place write could not see: a hard link whose name in the root is removed after the tool opened it,
-  which was then written through. Measured, made deterministic, in `test/writing.test.ts`, "a hard link
-  whose name in the root is removed after the check": the other name is unchanged.
+  which was then written through. The tools no longer open the file they write, so there is nothing to
+  write through. The proof is the planted-link cases above, which go red if an in-place write is put back
+  (deletion rows `teaching-replace-through-cage-replace` and `teaching-publish-through-cage-replace`).
 - **notes.replace's check, then its replace: stays.** `notes.replace` checks that the note exists, then
   replaces it, and the cage's `replace` creates a file that is not there. A note removed between the two
   by something outside the edition (the edition has no tool that removes a note) is made again, with the
-  approved text. Measured in the same test: the note is made again. Doing it needs write access to the
+  approved text. Measured in `test/writing.test.ts`, "a hard link whose name in the root is removed
+  after the check": the note is made again. Doing it needs write access to the
   notes root, live, during an approved call.
 - **A `notes.publish` approval covered the note's name, not its text: closed.** Found by this WO's
   adversarial pass: a note added or replaced after the approval was what got published. Since the
@@ -189,6 +194,18 @@ P4 editions do). Each limit names the test that measures it.
   its bytes were whole, because the other process's rename superseded it before the cage's
   after-the-fact check. Two roots that name one directory through a link would also be two keys for one
   file. Measured: the core's CNT-9, in `packages/core/test/containment/replace.test.ts`.
+- **A read or a publish during a replace of the same note: refused, not torn.** `notes.read` takes no
+  lock, and `notes.publish` locks the copy's path, not the note's. So a `notes.replace` that renames a new
+  note over the one they have just opened makes the core's cage refuse them: the descriptor's file has no
+  name left (CNT-1). The call answers as a containment refusal (a 500, with a `containment-refused` audit
+  row), and a `notes.publish` grant redeemed for it is spent. Before CSR-WO-2013 such a read could see an
+  empty or partial note. Measured by the adversarial pass at the handler, with `notes.replace` running
+  continuously: 9.5% of reads and 14.7% of publishes refused (20,000 each); with one replace per round, at
+  most 0.2%. Holding the note's path in `notes.read` and `notes.publish` too would serialise them; that is
+  the architect's call, since `notes.read` is `read_only`.
+- **A write keeps the file's permission bits, not its owner.** The core's `cage.replace` refuses a file this
+  process may not write, and copies an existing file's permission bits to the new one (CNT-10). The owner,
+  ACLs and extended attributes of the old file are not kept; the new file belongs to the node's user.
 - **A crash during a write: a temporary file stays.** A crash between the cage's temporary file and its
   rename leaves the old file whole and one `.clearseal-replace-*` file in the root. Nothing removes it
   automatically; the operator may. Measured: the core's CNT-9, in the same test file.
@@ -197,11 +214,12 @@ P4 editions do). Each limit names the test that measures it.
   rename, which then lands outside the root. The cage's after-the-fact check finds it and the call is
   refused, but the file has been written there. An OS cage, or a path only the operator can write,
   prevents it. Measured: the core's CNT-7 and CNT-9, in the same test file.
-- **The root's parent directory: notes.append.** Someone who can rename entries in the directory that
-  holds a root (`/srv/clearseal/teaching`, the parent of both default roots) can swap the root for a
-  symbolic link between the cage's checks and its open. `notes.append` opens with `wx`, which creates
-  the file before the cage can refuse it, so it can leave empty files outside the root; nothing is
-  written to them. This is the core's in-process cage's stated limit (a path resolved, then opened); an
+- **The root's parent directory: every writing tool.** Someone who can rename entries in the directory
+  that holds a root (`/srv/clearseal/teaching`, the parent of both default roots) can swap the root for a
+  symbolic link between the cage's checks and its open. `notes.append` opens its note with `wx`, and
+  `notes.replace` and `notes.publish` open the cage's temporary file with `wx`. That creates the file
+  before the cage can refuse it, so each can leave an empty file outside the root (a note name, or a
+  `.clearseal-replace-*` name); nothing is written to it. This is the core's in-process cage's stated limit (a path resolved, then opened); an
   OS cage, or a parent directory only the operator can write, closes it.
 - **Windows, the writing tools** (§3.6; `test/writing.test.ts` prints its WINDOWS-MEASURE and
   KNOWN-LIMIT lines on windows-latest): a hard link planted in either root is refused by

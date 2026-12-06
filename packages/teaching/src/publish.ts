@@ -20,7 +20,9 @@
 // - CSR-WO-2005 §1.2: it publishes no source note that has a second link, whose bytes may be another
 //   file's (README, known limits).
 // - Fix round 2 (F1): it holds the copy's path (src/write.ts `serialised`) over the read and compare too,
-//   not the write alone, so a publish never writes a copy the note no longer holds (test/one-writer.test.ts).
+//   not the write alone, so two publishes of one copy never interleave: a publish that compared earlier
+//   never overwrites a later one's copy (test/one-writer.test.ts). It does not hold the note against
+//   notes.replace, which locks the note's own path (README, known limits).
 
 import type { PinnableTool } from "@clearseal/core";
 
@@ -56,8 +58,11 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
         if (source === undefined) return refusal(`There is no note named ${name}.`);
         let bytes: Buffer;
         try {
+          const links = (await source.stat()).nlink;
+          // No name left: notes.replace renamed a new note over this one after it was opened.
+          if (links === 0) return refusal(`The note ${name} was replaced while it was being published, so it is not published; try again.`);
           // A second name for the note may lie outside the root: its bytes are then another file's.
-          if ((await source.stat()).nlink !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
+          if (links !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
           bytes = await readUpTo(source, approved.length);
         } finally {
           await source.close();

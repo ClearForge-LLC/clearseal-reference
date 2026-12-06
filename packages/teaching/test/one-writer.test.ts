@@ -4,7 +4,7 @@
 // hybrid. Without src/write.ts's `serialised`, two things still go wrong. One call's rename can supersede
 // the other's before the other's after-the-fact check (containment/RULES.md CNT-7), which then reports a
 // whole write as a containment refusal. And a publish that compared before another publish wrote can
-// write a copy the note no longer holds.
+// overwrite that later publish's copy with the earlier text.
 //
 // Proven two ways. First, deterministically: the handlers run against the core's cage with its rename
 // seam gated, and with each call's replace and each read handle's close waiting for a named moment in the
@@ -197,7 +197,7 @@ void describe("F1, deterministic: the gates force the interleaving wherever the 
     assert.equal(now, B, `the copy holds ${describeBytes(now)}`);
   });
 
-  void it("notes.publish: a publish held between its compare and its write never writes a copy the note no longer holds", async () => {
+  void it("notes.publish: a publish held between its compare and its write is never overtaken by a later publish: the copy is the later approval's text", async () => {
     // Why the read and the compare sit inside the lock: A compares, B compares and publishes, then A
     // writes. The copy is whole, but it would be A while the note, and the later approval, say B.
     const note = `${root}/stale-race.md`;

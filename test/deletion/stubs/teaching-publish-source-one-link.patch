@@ -1,11 +1,11 @@
 --- a/packages/teaching/src/publish.ts
 +++ b/packages/teaching/src/publish.ts
-@@ -55,7 +55,7 @@
-         let bytes: Buffer;
-         try {
+@@ -62,7 +62,7 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
+           // No name left: notes.replace renamed a new note over this one after it was opened.
+           if (links === 0) return refusal(`The note ${name} was replaced while it was being published, so it is not published; try again.`);
            // A second name for the note may lie outside the root: its bytes are then another file's.
--          if ((await source.stat()).nlink !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
-+          if ((await source.stat()).nlink < 0) return refusal(`The note ${name} has more than one link, so it is not published.`);
+-          if (links !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
++          if (links < 0) return refusal(`The note ${name} has more than one link, so it is not published.`);
            bytes = await readUpTo(source, approved.length);
          } finally {
            await source.close();
