@@ -58,9 +58,15 @@ export interface Node {
 /** Every audit kit a started (or refused) node was given, in order: the canary scans all of them. */
 export const kits: AuditKit[] = [];
 
+/** Every temporary directory this harness made besides the roots (the issuer's CA, each audit kit's keys
+ *  and log): the tour removes them all. */
+export const temporaries: string[] = [];
+
 /** The AUTH_* settings for the test issuer, its CA written to a file of its own. */
 export function authEnv(issuer: TestIssuer): Record<string, string> {
-  const caFile = join(mkdtempSync(join(tmpdir(), "clearseal-teaching-ca-")), "issuer-ca.pem");
+  const caDir = mkdtempSync(join(tmpdir(), "clearseal-teaching-ca-"));
+  temporaries.push(caDir);
+  const caFile = join(caDir, "issuer-ca.pem");
   writeFileSync(caFile, issuer.ca);
   return { AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile };
 }
@@ -73,6 +79,7 @@ export function authEnv(issuer: TestIssuer): Record<string, string> {
 export async function startNode(issuer: TestIssuer, root: string, manifest: string, extra: Record<string, string | undefined> = {}, definitions: PinnableTool[] = definitionsFor(root)): Promise<Node> {
   // Each node its own store: two nodes appending one log would interleave two chains.
   const kit = auditKit();
+  temporaries.push(kit.dir);
   const vars: Record<string, string | undefined> = {
     ...process.env,
     TEACHING_RESOURCE_URL: AUDIENCE,
@@ -168,20 +175,21 @@ process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]): boolea
   return (write as (c: string | Uint8Array, ...r: unknown[]) => boolean)(chunk, ...rest);
 });
 
-/** The link and code the stderr notifier delivered for this request: what a person reads. Waits up to
- *  two seconds for the line, since the notifier runs after the pending answer is built. */
-export async function notification(requestId: string): Promise<{ link: string; code: string; line: string }> {
+/** The link and code the stderr notifier delivered for this request (or for the one line that carries
+ *  `match`, such as a window proposal's): what a person reads. Waits up to two seconds for the line,
+ *  since the notifier runs after the pending answer is built. */
+export async function notification(requestId: string, match = `(request ${requestId}`): Promise<{ link: string; code: string; line: string }> {
   for (const deadline = Date.now() + 2_000; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 10))) {
-    const line = approvalLines.find((l) => l.includes(`(request ${requestId}`));
+    const line = approvalLines.find((l) => l.includes(match));
     const m = line === undefined ? null : /open (\S+) and enter the code (\S+) within/.exec(line);
     if (line !== undefined && m !== null) return { link: m[1] ?? "", code: m[2] ?? "", line: line.trimEnd() };
   }
-  throw new Error(`no approval notification for request ${requestId}`);
+  throw new Error(`no approval notification carrying ${match}`);
 }
 
 /** A person's decision, through the link and code the notifier delivered (APR-8). */
-export async function decideByLink(requestId: string, decision: "approve" | "decline" = "approve"): Promise<{ status: number; text: string }> {
-  const { link, code } = await notification(requestId);
+export async function decideByLink(requestId: string, decision: "approve" | "decline" = "approve", match?: string): Promise<{ status: number; text: string }> {
+  const { link, code } = await notification(requestId, match);
   const res = await fetch(link, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, decision }) });
   return { status: res.status, text: await res.text() };
 }
