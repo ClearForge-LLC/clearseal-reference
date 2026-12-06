@@ -6667,6 +6667,23 @@
       ]
     },
     {
+      "id": "provenance-unknown-key",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2013 §1.4, PV-4: a kid with no allowlist entry is answered with the named refusal and audited (the stub deletes the check; the verifier then throws and audits nothing)",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-unknown-key.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts",
+        "packages/teaching/test/tour.test.ts"
+      ],
+      "mustFail": [
+        "unknown-key: answered with a refusal verdict, never a throw, and the refusal is audited (CSR-WO-2013 §1.4)",
+        "tour step 3: Unsigned messages"
+      ]
+    },
+    {
       "id": "provenance-key-window",
       "section8": "Message provenance, three gates",
       "control": "CSR-WO-2004 PV-4: the kid's entry is used only inside its validity window",

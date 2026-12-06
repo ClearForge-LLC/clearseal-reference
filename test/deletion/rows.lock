@@ -415,6 +415,7 @@ provenance-integer-range
 provenance-nonce-pattern
 provenance-alert-unknown-field
 provenance-signature-canonical
+provenance-unknown-key
 provenance-key-window
 provenance-bad-signature
 provenance-stale
