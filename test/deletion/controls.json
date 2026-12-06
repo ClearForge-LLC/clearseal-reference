@@ -425,11 +425,14 @@
       ],
       "tests": [
         "packages/core/test/containment/construction.test.ts",
-        "packages/teaching/test/exec-fixture.test.ts"
+        "packages/teaching/test/exec-fixture.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "arbitrary_exec is refused a domain, and refused outright under the default flag (N7)",
-        "refused with the flag off, because exec is refused a containment domain"
+        "refused with the flag off, because exec is refused a containment domain",
+        "tour step 9: The exec fixture",
+        "tour step 9, half 1: the flag off and a domain: the domain rule alone refuses it"
       ],
       "stub": "stubs/exec-domain-refused.patch"
     },
@@ -442,11 +445,14 @@
       ],
       "tests": [
         "packages/core/test/containment/construction.test.ts",
-        "packages/teaching/test/exec-fixture.test.ts"
+        "packages/teaching/test/exec-fixture.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "arbitrary_exec is refused a domain, and refused outright under the default flag (N7)",
-        "refused with EXEC_TOOLS_FORBIDDEN on, the default: the flag alone refuses it"
+        "refused with EXEC_TOOLS_FORBIDDEN on, the default: the flag alone refuses it",
+        "tour step 9: The exec fixture",
+        "tour step 9, half 2: the flag on and no domain: the flag alone refuses it"
       ],
       "stub": "stubs/exec-tools-forbidden.patch"
     },
@@ -8747,6 +8753,24 @@
         "2,713 is the largest text at which the worst call the schema admits fits APR-17's measure",
         "notes.replace: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema",
         "notes.publish: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema"
+      ]
+    },
+    {
+      "id": "teaching-write-serialised",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2005 fix round 2 (F1): every teaching write runs inside serialised(path), so two approved writes to one path never interleave into a hybrid, and notes.publish never writes a copy its note no longer holds (the stub makes every write wait for nothing)",
+      "touches": [
+        "packages/teaching/src/write.ts"
+      ],
+      "stub": "stubs/teaching-write-serialised.patch",
+      "tests": [
+        "packages/teaching/test/one-writer.test.ts"
+      ],
+      "mustFail": [
+        "notes.replace: two approved replaces of one note never interleave; the note is the later text, whole",
+        "notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; the copy is the later text, whole",
+        "notes.publish: a create racing an overwrite of the same copy never interleaves; the copy is the later text, whole",
+        "notes.publish: a publish held between its compare and its write never writes a copy the note no longer holds"
       ]
     }
   ]

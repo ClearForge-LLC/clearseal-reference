@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/write.ts
++++ b/packages/teaching/src/write.ts
+@@ -32,7 +32,7 @@
+  *  NOTE_NAME admits no separator, so one file has one key unless two roots name one directory through
+  *  a link (README, known limits). */
+ export async function serialised<T>(path: string, work: () => Promise<T>): Promise<T> {
+-  const before = queued.get(path) ?? Promise.resolve();
++  const before = Promise.resolve();
+   const mine = before.then(work);
+   const settled = mine.then(
+     () => undefined,

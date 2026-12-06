@@ -1,11 +1,11 @@
 --- a/packages/teaching/src/publish.ts
 +++ b/packages/teaching/src/publish.ts
-@@ -57,7 +57,7 @@
-         await source.close();
-       }
-       // What is published is what was approved: the note's bytes, only when they are the call's text.
--      if (!bytes.equals(approved)) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
-+      if (bytes.length < 0) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
-       const target = `${publishRoot}/${name}`;
-       const done = (await create(ctx.cage, target, bytes)) === "created" ? "created" : await overwrite(ctx.cage, target, bytes);
-       if (done === "linked") return refusal(`The published copy of ${name} has more than one link, so it is not overwritten.`);
+@@ -64,7 +64,7 @@
+           await source.close();
+         }
+         // What is published is what was approved: the note's bytes, only when they are the call's text.
+-        if (!bytes.equals(approved)) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
++        if (bytes.length < 0) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
+         const done = (await create(ctx.cage, target, bytes)) === "created" ? "created" : await overwrite(ctx.cage, target, bytes);
+         if (done === "linked") return refusal(`The published copy of ${name} has more than one link, so it is not overwritten.`);
+         if (done === "missing") return refusal(`The published copy of ${name} changed while it was being written; try again.`);
