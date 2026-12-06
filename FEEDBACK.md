@@ -270,8 +270,10 @@ characters, for both elevated tools.** `notes.append` keeps 64 KiB.
   a schema-valid call's arguments are exactly `name` and `text` (`additionalProperties: false`, both
   required), in either order; every character `NOTE_NAME` admits is one byte in JSON, so the overhead is
   largest for the longest name; and `JSON.stringify` writes each code point of the text on its own, so the
-  call's size is that overhead plus the sum of the text's code points' costs, each at most 6. The test checks
-  that decomposition exactly over 1,000 random schema-valid calls (names of every length and both
+  call's size is that overhead plus the sum of the text's code points' costs, each at most 6. The test then
+  enumerates the whole name space by cost (every stem length 1–64, both extensions, both key orders: 256)
+  and asserts overhead + 6 × 2,713 ≤ 16,384 for each, the costliest at 16,381; and it checks the
+  decomposition exactly over 1,000 random schema-valid calls (names of every length and both
   extensions, either key order, texts at random lengths and at the limit, from cheap to the costliest code
   points): every one fits, the largest at 16,374 bytes.
 - **On a node** (`test/writing.test.ts`, one test per tool): 2,713 × U+0000 and 2,713 × U+001F with the
@@ -321,8 +323,10 @@ exactly when the tool said it wrote (on POSIX it still asserts the write-through
   green, release skipped as always. ubuntu-latest and windows-latest: 21 + 1,345 + 69 + 8 + 5 (the
   measurement split one test in two), no skip. The tour: 0.8 s and 1.5 s.
 - CI at `a47b9cc` (FEEDBACK and README only): green, push run `47654041520` and pull-request run
-  `47654046033`, 30 of 30 jobs each. The commit that adds this line adds the test above and changes this
-  file; its own checks are on the PR.
+  `47654046033`, 30 of 30 jobs each.
+- CI at `7372079` (the every-call test): green, push run `47654717218` and pull-request run `47654722064`,
+  30 of 30 jobs each; provenance green. The commit that adds this line extends that test to the whole name
+  space and changes this file; its own checks are on the PR.
 - windows-latest, newly measured: the removed-after-open race reproduces there as on Linux
   (`KNOWN-LIMIT platform=win32 a hard link removed after the open: replaced, target written`); a directory
   is refused (500); no FIFO can be made. README's known limits say so.

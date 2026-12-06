@@ -274,6 +274,23 @@ void describe("the elevated tools' text limit is measured, not chosen (D6, the a
     for (const ch of "abcdefghijklmnopqrstuvwxyz0123456789_-.") assert.equal(cost(ch.codePointAt(0) ?? 0), 1, ch);
     const name = new RegExp(NOTE_NAME);
     const overhead = (n: string): number => Buffer.byteLength(JSON.stringify({ arguments: { name: n, text: "" } }));
+    // The whole name space, by what it costs: every name's characters are one byte each, so its overhead
+    // depends only on its length, its extension and the key order. All of them, enumerated: with the
+    // costliest text the schema admits (APPROVABLE_TEXT code points of 6 bytes), each call fits.
+    let names = 0;
+    for (let stem = 1; stem <= 64; stem++) {
+      for (const ext of [".md", ".txt"]) {
+        const n = `${"a".repeat(stem)}${ext}`;
+        assert.match(n, name);
+        for (const args of [{ name: n, text: "" }, { text: "", name: n }]) {
+          const bound = Buffer.byteLength(JSON.stringify({ arguments: args })) + 6 * APPROVABLE_TEXT;
+          assert.ok(bound <= MAX_APPROVAL_CALL_BYTES, `${n}: ${String(bound)} bytes`);
+          names++;
+        }
+      }
+    }
+    assert.doesNotMatch(`${"a".repeat(65)}.md`, name, "no stem is longer than 64");
+    console.log(`APR17-MEASURE every name length, extension and key order (${String(names)}): the costliest call is at most ${String(overhead(LONGEST_NAME) + 6 * APPROVABLE_TEXT)} bytes`);
     // A thousand random schema-valid calls, from cheap to the costliest code points, at random lengths up to the
     // limit and at the limit: each call's size is exactly overhead + Σ cost, and each fits.
     const pool = [0x00, 0x1f, 0x22, 0x5c, 0x0a, 0x41, 0xe9, 0x2028, 0xfeff, 0x1f331, 0x10ffff];
