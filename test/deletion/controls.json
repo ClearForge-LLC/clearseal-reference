@@ -43,14 +43,16 @@
         "packages/core/test/pinning/startup.test.ts",
         "packages/teaching/test/manifest.test.ts",
         "packages/core/test/pinning/cli.test.ts",
-        "packages/core/test/pinning/primitives.test.ts"
+        "packages/core/test/pinning/primitives.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "an edited description drifts the tool: refused, the rest admitted",
         "a changed capability tag drifts the tool (every pinned field is inside the hash)",
         "strict (the default): a drifted tool stops the node before it binds, with the refusal logged once",
         "the same check refuses a definition whose description was edited after pinning",
-        "a pinned entry whose descriptor was edited after pinning is refused as drift, for each kind and each served field"
+        "a pinned entry whose descriptor was edited after pinning is refused as drift, for each kind and each served field",
+        "tour step 1: An edited description"
       ]
     },
     {
@@ -422,10 +424,15 @@
         "packages/core/src/pinning/registry.ts"
       ],
       "tests": [
-        "packages/core/test/containment/construction.test.ts"
+        "packages/core/test/containment/construction.test.ts",
+        "packages/teaching/test/exec-fixture.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "arbitrary_exec is refused a domain, and refused outright under the default flag (N7)"
+        "arbitrary_exec is refused a domain, and refused outright under the default flag (N7)",
+        "refused with the flag off, because exec is refused a containment domain",
+        "tour step 9: The exec fixture",
+        "tour step 9, half 1: the flag off and a domain: the domain rule alone refuses it"
       ],
       "stub": "stubs/exec-domain-refused.patch"
     },
@@ -437,10 +444,15 @@
         "packages/core/src/pinning/registry.ts"
       ],
       "tests": [
-        "packages/core/test/containment/construction.test.ts"
+        "packages/core/test/containment/construction.test.ts",
+        "packages/teaching/test/exec-fixture.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "arbitrary_exec is refused a domain, and refused outright under the default flag (N7)"
+        "arbitrary_exec is refused a domain, and refused outright under the default flag (N7)",
+        "refused with EXEC_TOOLS_FORBIDDEN on, the default: the flag alone refuses it",
+        "tour step 9: The exec fixture",
+        "tour step 9, half 2: the flag on and no domain: the flag alone refuses it"
       ],
       "stub": "stubs/exec-tools-forbidden.patch"
     },
@@ -521,10 +533,12 @@
       ],
       "tests": [
         "packages/core/test/containment/reach.test.ts",
-        "packages/core/test/containment/adversarial.test.ts"
+        "packages/core/test/containment/adversarial.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "three pass with their reaches listed; the misbehaving one fails, naming the tool and the sink"
+        "three pass with their reaches listed; the misbehaving one fails, naming the tool and the sink",
+        "tour step 2: An undeclared sink"
       ],
       "stub": "stubs/reach-harness-verdict.patch"
     },
@@ -803,11 +817,13 @@
         "packages/core/src/auth/verifier.ts"
       ],
       "tests": [
-        "packages/core/test/auth/verifier.test.ts"
+        "packages/core/test/auth/verifier.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "C3 aud \"them\" → invalid_token / aud",
-        "C3 aud missing → invalid_token / aud"
+        "C3 aud missing → invalid_token / aud",
+        "tour step 5: A token minted for a different server"
       ],
       "stub": "stubs/audience-check.patch",
       "checks": [
@@ -998,11 +1014,13 @@
       ],
       "stub": "stubs/rule-of-two-state-change.patch",
       "tests": [
-        "packages/core/test/capability/ladder.test.ts"
+        "packages/core/test/capability/ladder.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "the full table: every combination gets exactly RULES.md's obligation, frozen, and the same twice",
-        "Rule-of-Two refuses an untrusted state_change tool with no containment"
+        "Rule-of-Two refuses an untrusted state_change tool with no containment",
+        "tour step 7: Rule-of-Two cannot be bypassed by dropping elevated"
       ]
     },
     {
@@ -1046,12 +1064,14 @@
       ],
       "stub": "stubs/owned-state-basis-required.patch",
       "tests": [
-        "packages/core/test/capability/ladder.test.ts"
+        "packages/core/test/capability/ladder.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "the full table: every combination gets exactly RULES.md's obligation, frozen, and the same twice",
         "owned_state refuses a missing, empty, whitespace or over-long basis",
-        "owned_state refuses a basis broken by any line terminator or control"
+        "owned_state refuses a basis broken by any line terminator or control",
+        "tour step 8: owned_state without a basis"
       ]
     },
     {
@@ -1078,10 +1098,12 @@
       ],
       "stub": "stubs/owned-state-basis-one-line.patch",
       "tests": [
-        "packages/core/test/capability/ladder.test.ts"
+        "packages/core/test/capability/ladder.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "owned_state refuses a basis broken by any line terminator or control"
+        "owned_state refuses a basis broken by any line terminator or control",
+        "tour step 8: owned_state without a basis"
       ]
     },
     {
@@ -1586,10 +1608,12 @@
       ],
       "stub": "stubs/audit-verify-truncation.patch",
       "tests": [
-        "packages/core/test/audit/verify.test.ts"
+        "packages/core/test/audit/verify.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "verify names a truncation behind a checkpoint"
+        "verify names a truncation behind a checkpoint",
+        "tour step 12: The audit chain"
       ]
     },
     {
@@ -2396,12 +2420,14 @@
       "stub": "stubs/rate-limit-refuses.patch",
       "tests": [
         "packages/core/test/transport/rate-limit.test.ts",
-        "packages/core/test/transport/resources-prompts.test.ts"
+        "packages/core/test/transport/resources-prompts.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "RL-1, RL-2: A over budget → 429, Retry-After, a JSON-RPC error and one rate-limited row; B at the same moment → served",
         "RL-3: A's budget refills with the clock, and after its Retry-After A is served again",
-        "rate limit: resources/read, prompts/get and each list are counted; 429 at the limit"
+        "rate limit: resources/read, prompts/get and each list are counted; 429 at the limit",
+        "tour step 11: Rate limit and tripwire"
       ]
     },
     {
@@ -2414,11 +2440,13 @@
       "stub": "stubs/rate-limit-per-principal.patch",
       "tests": [
         "packages/core/test/rate-limit/limiter.test.ts",
-        "packages/core/test/transport/rate-limit.test.ts"
+        "packages/core/test/transport/rate-limit.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "RL-2: buckets are per principal: A drained is refused while B is served",
-        "RL-1, RL-2: A over budget → 429, Retry-After, a JSON-RPC error and one rate-limited row; B at the same moment → served"
+        "RL-1, RL-2: A over budget → 429, Retry-After, a JSON-RPC error and one rate-limited row; B at the same moment → served",
+        "tour step 11: Rate limit and tripwire"
       ]
     },
     {
@@ -2589,11 +2617,13 @@
       "stub": "stubs/tripwire-fires.patch",
       "tests": [
         "packages/core/test/tripwire/tripwire.test.ts",
-        "packages/core/test/transport/tripwire.test.ts"
+        "packages/core/test/transport/tripwire.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "TW-2: the threshold's reads inside one window write exactly one burst, naming the principal",
-        "TW-2, TW-6: a burst of read_only calls by A → exactly one tripwire-read-burst row, and every call answered as by a transport whose tripwire does not fire"
+        "TW-2, TW-6: a burst of read_only calls by A → exactly one tripwire-read-burst row, and every call answered as by a transport whose tripwire does not fire",
+        "tour step 11: Rate limit and tripwire"
       ]
     },
     {
@@ -2606,11 +2636,13 @@
       "stub": "stubs/tripwire-one-row-per-burst.patch",
       "tests": [
         "packages/core/test/tripwire/tripwire.test.ts",
-        "packages/core/test/transport/tripwire.test.ts"
+        "packages/core/test/transport/tripwire.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "TW-3: continued reading inside one burst writes no further row",
-        "TW-3, TW-4: continued reading inside one burst writes no further row; after the quiet period a second burst writes a second row"
+        "TW-3, TW-4: continued reading inside one burst writes no further row; after the quiet period a second burst writes a second row",
+        "tour step 11: Rate limit and tripwire"
       ]
     },
     {
@@ -2778,11 +2810,16 @@
       ],
       "stub": "stubs/approval-gate-before-handler.patch",
       "tests": [
-        "packages/core/test/approval/flow.test.ts"
+        "packages/core/test/approval/flow.test.ts",
+        "packages/teaching/test/writing.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "APR-1: an approval-requiring call with no grant answers pending, and its handler is never entered",
-        "APR-3: approved, then re-invoked → runs once; re-invoked again → used"
+        "APR-3: approved, then re-invoked → runs once; re-invoked again → used",
+        "without approval it does not run: the note is unchanged",
+        "without approval it does not run: nothing is published",
+        "tour step 4: A state-changing call without approval"
       ]
     },
     {
@@ -2856,10 +2893,14 @@
       ],
       "stub": "stubs/approval-redeemed-once.patch",
       "tests": [
-        "packages/core/test/approval/flow.test.ts"
+        "packages/core/test/approval/flow.test.ts",
+        "packages/teaching/test/writing.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "APR-3: approved, then re-invoked → runs once; re-invoked again → used"
+        "APR-3: approved, then re-invoked → runs once; re-invoked again → used",
+        "approved, it replaces the note; the same grant redeemed again is refused as used",
+        "tour step 4: A state-changing call without approval"
       ]
     },
     {
@@ -2901,10 +2942,14 @@
       ],
       "stub": "stubs/approval-human-for-rule-of-two.patch",
       "tests": [
-        "packages/core/test/approval/flow.test.ts"
+        "packages/core/test/approval/flow.test.ts",
+        "packages/teaching/test/writing.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "APR-6: an approval that discharges Rule-of-Two is refused to a delegated approver and granted through the confirm-URL"
+        "APR-6: an approval that discharges Rule-of-Two is refused to a delegated approver and granted through the confirm-URL",
+        "a delegate's decision is refused (human-required), and nothing is published",
+        "tour step 6: Rule-of-Two is a person's"
       ]
     },
     {
@@ -3865,12 +3910,14 @@
       "tests": [
         "packages/core/test/transport/arguments-refused.test.ts",
         "packages/core/test/transport/refusals.test.ts",
-        "packages/teaching/test/notes.test.ts"
+        "packages/teaching/test/notes.test.ts",
+        "packages/teaching/test/writing.test.ts"
       ],
       "mustFail": [
         "§1.1 both eras: 200, isError true, resultType only on 2026-07-28; no handler, no cage; the one audit line",
         "TL-10 D-7 extra request property against a tool schema → refused as a tool execution error (CSR-WO-2011)",
-        "WO §5.1: names that climb, are absolute, carry a NUL or a backslash, or are very long are refused by the pinned schema"
+        "WO §5.1: names that climb, are absolute, carry a NUL or a backslash, or are very long are refused by the pinned schema",
+        "refuses text over 64 KiB: by the pinned schema in code points, and by the handler in bytes"
       ]
     },
     {
@@ -5153,11 +5200,13 @@
       "stub": "stubs/window-ceiling-rule-of-two.patch",
       "tests": [
         "packages/core/test/ceiling/eligible.test.ts",
-        "packages/core/test/ceiling/policy.test.ts"
+        "packages/core/test/ceiling/policy.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "WIN-1: an untrusted-facing state_change tool is above the ceiling, elevated or not",
-        "WIN-8: a listed tool above the ceiling refuses, naming it; so does one the gate did not admit"
+        "WIN-8: a listed tool above the ceiling refuses, naming it; so does one the gate did not admit",
+        "tour step 10: A window is one principal's"
       ]
     },
     {
@@ -5232,11 +5281,13 @@
       "stub": "stubs/window-binds-principal.patch",
       "tests": [
         "packages/core/test/ceiling/windows.test.ts",
-        "packages/core/test/ceiling/flow.test.ts"
+        "packages/core/test/ceiling/flow.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "WIN-19 (the honour layer alone): the principal is compared byte for byte",
-        "WIN-19 (the phase gate): a window opened for one principal does not authorise another"
+        "WIN-19 (the phase gate): a window opened for one principal does not authorise another",
+        "tour step 10: A window is one principal's"
       ]
     },
     {
@@ -7052,10 +7103,14 @@
       ],
       "stub": "stubs/approval-delegation-hash.patch",
       "tests": [
-        "packages/core/test/approval/live-and-delegation.test.ts"
+        "packages/core/test/approval/live-and-delegation.test.ts",
+        "packages/teaching/test/writing.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
-        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges"
+        "the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges",
+        "listed in APPROVAL_DELEGATE_CONTAINED by its exact hash, a delegate may decide it; one character off refuses start",
+        "tour step 6: Rule-of-Two is a person's"
       ]
     },
     {
@@ -7204,11 +7259,13 @@
       "stub": "stubs/cap2-approval-only.patch",
       "tests": [
         "packages/core/test/node/cli.test.ts",
-        "packages/core/test/capability/ladder.test.ts"
+        "packages/core/test/capability/ladder.test.ts",
+        "packages/teaching/test/tour.test.ts"
       ],
       "mustFail": [
         "M5b: a non-elevated untrusted-input state_change tool with a containment domain refuses start, naming the tool and the fix",
-        "Rule-of-Two refuses an untrusted state_change tool with no containment"
+        "Rule-of-Two refuses an untrusted state_change tool with no containment",
+        "tour step 7: Rule-of-Two cannot be bypassed by dropping elevated"
       ]
     },
     {
@@ -8585,6 +8642,135 @@
       ],
       "mustFail": [
         "N4: a definition the canonical form refuses is named by the one read of its identity, cut to 256 characters with a marker"
+      ]
+    },
+    {
+      "id": "teaching-write-one-link",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2005 §1.2: a teaching tool writes over an existing file only through a handle that shows one link, so a hard link planted in either root is refused and its target is unchanged (the stub drops the link count from the check)",
+      "touches": [
+        "packages/teaching/src/write.ts"
+      ],
+      "stub": "stubs/teaching-write-one-link.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "a hard link planted in the notes root: notes.replace refuses, and the link's target is byte for byte unchanged",
+        "a hard link planted in the publish root: notes.publish refuses, and the link's target is byte for byte unchanged"
+      ]
+    },
+    {
+      "id": "teaching-write-checks-before-truncate",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2005 §1.2: nothing is truncated before the checks on the open handle pass (the stub truncates straight after the open, as mode w would)",
+      "touches": [
+        "packages/teaching/src/write.ts"
+      ],
+      "stub": "stubs/teaching-write-checks-before-truncate.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "a hard link planted in the notes root: notes.replace refuses, and the link's target is byte for byte unchanged",
+        "a hard link planted in the publish root: notes.publish refuses, and the link's target is byte for byte unchanged"
+      ]
+    },
+    {
+      "id": "teaching-publish-source-one-link",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2005 §1.2 (beyond the WO, FEEDBACK): notes.publish publishes no source note with a second link, whose bytes may be another file's",
+      "touches": [
+        "packages/teaching/src/publish.ts"
+      ],
+      "stub": "stubs/teaching-publish-source-one-link.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "a hard link planted as the note to publish: its bytes, which may be another file's, are not published"
+      ]
+    },
+    {
+      "id": "teaching-append-create-only",
+      "section8": "`owned_state` with pinned recoverability basis",
+      "control": "CSR-WO-2005 §1.1, CAP-5: notes.append opens with wx only, so its one-line basis (create-only) is true of the code (the stub opens with w)",
+      "touches": [
+        "packages/teaching/src/write.ts"
+      ],
+      "stub": "stubs/teaching-append-create-only.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "refuses a name already in use, and the note is unchanged",
+        "§1.2: a hard link planted under a new note's name is never opened for writing"
+      ]
+    },
+    {
+      "id": "teaching-module-headers",
+      "section8": "Teaching edition: every module names its clause",
+      "control": "CSR-WO-2005 §1.4: every module of the teaching edition opens with the clause header and names a clause (the stub removes src/config.ts's header line)",
+      "touches": [
+        "packages/teaching/src/config.ts"
+      ],
+      "stub": "stubs/teaching-module-headers.patch",
+      "tests": [
+        "packages/teaching/test/headers.test.ts"
+      ],
+      "mustFail": [
+        "every src/ module opens with the clause header, and names a clause"
+      ]
+    },
+    {
+      "id": "teaching-publish-binds-text",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2005 fix round 1 (D3): notes.publish publishes only when the note holds exactly the call's text, so the grant, which binds the text, covers the bytes published (the stub drops the comparison)",
+      "touches": [
+        "packages/teaching/src/publish.ts"
+      ],
+      "stub": "stubs/teaching-publish-binds-text.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "a note added by notes.append after the approval, with other text, is refused: nothing is published",
+        "a note replaced under a window after the approval is refused: nothing is published"
+      ]
+    },
+    {
+      "id": "teaching-approvable-text-limit",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2005 fix round 1 (D6), APR-17: the elevated tools' pinned text limit is the largest at which every call the schema admits can be approved (the stub raises it by one, so the worst call is refused as too-large instead of by the schema)",
+      "touches": [
+        "packages/teaching/src/notes.ts"
+      ],
+      "stub": "stubs/teaching-approvable-text-limit.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "2,713 is the largest text at which the worst call the schema admits fits APR-17's measure",
+        "notes.replace: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema",
+        "notes.publish: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema"
+      ]
+    },
+    {
+      "id": "teaching-write-serialised",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2005 fix round 2 (F1): every teaching write runs inside serialised(path), so two approved writes to one path never interleave into a hybrid, and notes.publish never writes a copy its note no longer holds (the stub makes every write wait for nothing)",
+      "touches": [
+        "packages/teaching/src/write.ts"
+      ],
+      "stub": "stubs/teaching-write-serialised.patch",
+      "tests": [
+        "packages/teaching/test/one-writer.test.ts"
+      ],
+      "mustFail": [
+        "notes.replace: two approved replaces of one note never interleave; the note is the later text, whole",
+        "notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; the copy is the later text, whole",
+        "notes.publish: a create racing an overwrite of the same copy never interleaves; the copy is the later text, whole",
+        "notes.publish: a publish held between its compare and its write never writes a copy the note no longer holds"
       ]
     }
   ]

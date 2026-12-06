@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { cleanup, definitionsFor, notesRoot, pin, restoreEnv, startNode, TestIssuer } from "./node.ts";
+import { cleanup, definitionsFor, notesRoot, pin, startNode, TestIssuer } from "./node.ts";
 
 let issuer: TestIssuer;
 let root: string;
@@ -18,7 +18,6 @@ before(async () => {
 });
 after(async () => {
   await issuer.close();
-  restoreEnv();
   cleanup(root);
 });
 
@@ -40,7 +39,6 @@ void describe("the teaching configuration", () => {
       } catch (e) {
         err = e;
       }
-      restoreEnv();
       assert.match(String(err), message, label);
     });
   }
@@ -48,6 +46,5 @@ void describe("the teaching configuration", () => {
   void it("the valid configuration starts", async () => {
     const n = await startNode(issuer, root, manifest);
     await n.close();
-    restoreEnv();
   });
 });

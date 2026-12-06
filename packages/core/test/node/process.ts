@@ -26,6 +26,9 @@ export const TEACHING_CONFIG: Readonly<Record<string, string>> = Object.freeze({
   AUTH_ISSUER: ISSUER,
   AUTH_JWKS_URL: `${ISSUER}/jwks`,
   AUTH_AUDIENCE: AUDIENCE,
+  // CSR-WO-2005: the teaching edition pins elevated tools, so it starts only with an approval backend (CAP-7).
+  APPROVAL_BACKEND: "listener",
+  APPROVAL_LISTENER_PORT: "0",
 });
 
 /**

@@ -1,4 +1,5 @@
-// notes.read: the teaching edition's first tool (CSR-WO-1004 §1.2).
+// notes.read: the teaching edition's first tool (CSR-WO-1004 §1.2), and what the four tools share: the
+// two roots, a note's name, and reading a note no larger than a result may be (CSR-WO-2005 §1.1).
 //
 // ClearSeal clauses it serves:
 // - Capability class `read_only` (N7, the four rungs): it changes nothing, and its cage opens files
@@ -8,11 +9,15 @@
 //   contract, so moving the store is a re-approval (CSR-WO-1004 §1.3).
 // - It reaches outside the process only through `ctx.cage` (architecture §3.1: editions are thin).
 
-import type { PinnableTool } from "@clearseal/core";
+import type { Cage, PinnableTool } from "@clearseal/core";
 
 /** Where the store lives unless the operator moves it (and re-pins). A POSIX path: the `fs:` grammar
  *  is POSIX-only (upstream entry 13). */
 export const DEFAULT_NOTES_ROOT = "/srv/clearseal/teaching/notes";
+
+/** Where notes.publish copies a note to (CSR-WO-2005 §1.1). Part of the pinned contract like the notes
+ *  root: it is in notes.publish's hashed containment domain, so moving it is a re-approval. */
+export const DEFAULT_PUBLISH_ROOT = "/srv/clearseal/teaching/published";
 
 /** A note's name: a lower-case stem and a .md or .txt extension. Nothing that could name a
  *  directory, climb out, or carry a separator. */
@@ -25,10 +30,57 @@ const NAME = new RegExp(NOTE_NAME);
 const MAX_NOTE = 256 * 1024;
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
-/** The edition's tools for a store root: the one list the exported definitions are built from, so
- *  what is pinned is what is served. Tests build it for a temporary root and pin that. */
-export function toolsFor(root: string): PinnableTool[] {
-  return [notesRead(root)];
+/** A file the cage opened. */
+export type Handle = Awaited<ReturnType<Cage["open"]>>;
+
+/** A tool's own refusal: a tool execution error the model sees, naming the note and nothing else. */
+export const refusal = (text: string): { content: { type: "text"; text: string }[]; isError: true } => ({ content: [{ type: "text", text }], isError: true });
+
+/** An error's `code`, if it has one. */
+export const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null)?.code;
+
+/** The note name a handler was given. The core validated it against the pinned schema before the
+ *  handler runs; it is checked again so a path is built from nothing but a name that matched. */
+export function nameOf(args: Record<string, unknown>): string {
+  const name = args["name"];
+  if (typeof name !== "string" || !NAME.test(name)) throw new Error("not a note name");
+  return name;
+}
+
+/** The text a handler was given, checked again as the name is. */
+export function textOf(args: Record<string, unknown>): string {
+  const text = args["text"];
+  if (typeof text !== "string") throw new Error("not a text");
+  return text;
+}
+
+/** The most text a call to an elevated tool may carry, in code points: 2,713. APR-17 refuses approval
+ *  to a call whose JSON.stringify form is over 16,384 bytes, so that an approver always sees the whole
+ *  call. The costliest code point is 6 bytes there (a control character or a lone surrogate, written
+ *  \uXXXX), and the longest note name with its keys and quotes is 103 bytes: 103 + 6 × 2,713 = 16,381,
+ *  and one more is over (measured: FEEDBACK §11). So every call the pinned schema admits can be approved. */
+export const APPROVABLE_TEXT = 2713;
+
+/** The `text` input of the two elevated tools, bounded so that every call can be approved. */
+export const APPROVABLE_TEXT_SCHEMA = { type: "string", maxLength: APPROVABLE_TEXT, description: "The note's text: at most 2,713 characters, so that the person approving the call is always shown all of it." } as const;
+
+/** Opens a note in the root for reading: undefined if there is none. */
+export async function openNote(cage: Cage, root: string, name: string): Promise<Handle | undefined> {
+  try {
+    return await cage.open(`${root}/${name}`, "r");
+  } catch (err) {
+    if (codeOf(err) === "ENOENT") return undefined;
+    throw err;
+  }
+}
+
+/** Reads from the handle to its end, but never more than `max + 1` bytes: the one more tells a note
+ *  larger than `max`. */
+export async function readUpTo(handle: Handle, max: number): Promise<Buffer> {
+  const buf = Buffer.alloc(max + 1);
+  let n = 0;
+  for (let r = -1; r !== 0 && n < buf.length; n += r) r = (await handle.read(buf, n, buf.length - n, null)).bytesRead;
+  return buf.subarray(0, n);
 }
 
 /** The notes.read definition for a store root. */
@@ -52,27 +104,17 @@ export function notesRead(root: string): PinnableTool {
       containment_domain: [`fs:${root}`],
     },
     handler: async (args, ctx) => {
-      // The core validated `name` against the pinned schema before this runs; the check is repeated
-      // so the path is built from nothing but a name that matched.
-      const name = args["name"];
-      if (typeof name !== "string" || !NAME.test(name)) throw new Error("not a note name");
-      let handle: Awaited<ReturnType<typeof ctx.cage.open>>;
+      const name = nameOf(args);
+      const handle = await openNote(ctx.cage, root, name);
+      if (handle === undefined) return refusal(`There is no note named ${name}.`);
       try {
-        handle = await ctx.cage.open(`${root}/${name}`, "r");
-      } catch (err) {
-        if ((err as { code?: unknown } | null)?.code === "ENOENT") return { content: [{ type: "text", text: `There is no note named ${name}.` }], isError: true };
-        throw err;
-      }
-      try {
-        const buf = Buffer.alloc(MAX_NOTE + 1);
-        let n = 0;
-        for (let r = -1; r !== 0 && n < buf.length; n += r) r = (await handle.read(buf, n, buf.length - n, null)).bytesRead;
-        if (n > MAX_NOTE) return { content: [{ type: "text", text: `The note ${name} is larger than a result may be.` }], isError: true };
+        const bytes = await readUpTo(handle, MAX_NOTE);
+        if (bytes.length > MAX_NOTE) return refusal(`The note ${name} is larger than a result may be.`);
         let text: string;
         try {
-          text = UTF8.decode(buf.subarray(0, n));
+          text = UTF8.decode(bytes);
         } catch {
-          return { content: [{ type: "text", text: `The note ${name} is not UTF-8 text.` }], isError: true };
+          return refusal(`The note ${name} is not UTF-8 text.`);
         }
         return { content: [{ type: "text", text }] };
       } finally {

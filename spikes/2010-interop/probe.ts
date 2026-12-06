@@ -10,7 +10,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { startFixture } from "./fixture.ts";
-import { AUDIENCE, cleanup, definitionsFor, notesRoot, pin, restoreEnv, startNode, TestIssuer } from "../../packages/teaching/test/node.ts";
+import { AUDIENCE, cleanup, definitionsFor, notesRoot, pin, startNode, TestIssuer } from "../../packages/teaching/test/node.ts";
 
 /** The slice of the client this probe uses, declared here: the spike is not a workspace, so the
  *  repository's lint runs without its node_modules and cannot resolve the SDK's own types. */
@@ -211,7 +211,6 @@ try {
 } finally {
   await node.close();
   await issuer.close();
-  restoreEnv();
   cleanup(root);
 }
 
