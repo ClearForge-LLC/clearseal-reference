@@ -27,7 +27,7 @@ const NAME = new RegExp(NOTE_NAME);
 /** The largest note returned: 256 KiB, the core's default result cap, stated here because an edition
  *  imports only types from the core (CSR-WO-1007 §1.3). The core's transport refuses a larger result
  *  whatever this says. One byte more is read to tell a longer note. */
-export const MAX_NOTE = 256 * 1024;
+const MAX_NOTE = 256 * 1024;
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 /** A file the cage opened. */
@@ -46,6 +46,23 @@ export function nameOf(args: Record<string, unknown>): string {
   if (typeof name !== "string" || !NAME.test(name)) throw new Error("not a note name");
   return name;
 }
+
+/** The text a handler was given, checked again as the name is. */
+export function textOf(args: Record<string, unknown>): string {
+  const text = args["text"];
+  if (typeof text !== "string") throw new Error("not a text");
+  return text;
+}
+
+/** The most text a call to an elevated tool may carry, in code points: 2,713. APR-17 refuses approval
+ *  to a call whose JSON.stringify form is over 16,384 bytes, so that an approver always sees the whole
+ *  call. The costliest code point is 6 bytes there (a control character or a lone surrogate, written
+ *  \uXXXX), and the longest note name with its keys and quotes is 103 bytes: 103 + 6 × 2,713 = 16,381,
+ *  and one more is over (measured: FEEDBACK §11). So every call the pinned schema admits can be approved. */
+export const APPROVABLE_TEXT = 2713;
+
+/** The `text` input of the two elevated tools, bounded so that every call can be approved. */
+export const APPROVABLE_TEXT_SCHEMA = { type: "string", maxLength: APPROVABLE_TEXT, description: "The note's text: at most 2,713 characters, so that the person approving the call is always shown all of it." } as const;
 
 /** Opens a note in the root for reading: undefined if there is none. */
 export async function openNote(cage: Cage, root: string, name: string): Promise<Handle | undefined> {

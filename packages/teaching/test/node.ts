@@ -11,8 +11,8 @@
 // stderr notifier's lines are what a person reads; `notification` reads them the same way. A node is
 // configured by an environment object of its own: process.env is never changed.
 
-import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
@@ -192,6 +192,23 @@ export async function notification(requestId: string, match = `(request ${reques
     if (line !== undefined && m !== null) return { link: m[1] ?? "", code: m[2] ?? "", line: line.trimEnd() };
   }
   throw new Error(`no approval notification carrying ${match}`);
+}
+
+/** The settings for a ceiling window policy over these tools, for agent-a and agent-b, written beside the
+ *  roots and pinned by the SHA-256 of its bytes (WIN-6). */
+export function windowPolicy(root: string, tools: readonly string[]): Record<string, string> {
+  const path = `${posix.dirname(root)}/window-policy-${tools.join("-")}.json`;
+  writeFileSync(path, JSON.stringify({ v: 1, max_seconds: 3600, idle_seconds: 900, principals: ["agent-a", "agent-b"], tools }));
+  return { CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: createHash("sha256").update(readFileSync(path)).digest("hex") };
+}
+
+/** Proposes a window for one principal over one tool on the approval listener, and has a person open it
+ *  through the link and code: the proposal's answer, and the person's. */
+export async function openWindow(t: RunningTransport, principal: string, tool: string): Promise<{ proposed: { status: number; text: string }; opened: { status: number; text: string } }> {
+  const res = await fetch(`${t.approvalUrl ?? ""}/approval/windows`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ principal, tools: [tool], purpose: "A window for a test", seconds: 600 }) });
+  const proposed = { status: res.status, text: await res.text() };
+  if (proposed.status !== 202) return { proposed, opened: { status: 0, text: "not proposed" } };
+  return { proposed, opened: await decideByLink("", "approve", `a window for ${principal} over ${tool}`) };
 }
 
 /** A person's decision, through the link and code the notifier delivered (APR-8). */

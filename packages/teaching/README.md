@@ -23,7 +23,7 @@ manifest: an edition that could would approve itself.
 |---|---|---|
 | `src/notes.ts` | `notes.read`, a `read_only` tool contained to the notes root; the two roots and a note's name, which every tool shares | N7 (capability class, containment domain); the cage is the only way out |
 | `src/append.ts` | `notes.append`, an `owned_state` tool: it adds a new note and never overwrites one | CAP-4, CAP-5: its one-line recoverability basis discharges Rule-of-Two |
-| `src/publish.ts` | `notes.publish`, an `elevated` `state_change` tool fed untrusted text: it copies a note to the publish root | CAP-2 (Rule-of-Two), APR-6 (a person decides), WIN-1 (no window covers it) |
+| `src/publish.ts` | `notes.publish`, an `elevated` `state_change` tool fed untrusted text: it copies a note to the publish root | CAP-2 (Rule-of-Two), APR-6 (a person decides), APR-2 (the grant binds the text published), WIN-1 (no window covers it) |
 | `src/replace.ts` | `notes.replace`, an `elevated` `state_change` tool: it overwrites an existing note | CAP-7, APR-2, APR-3; a delegate may decide it, and a window may cover it (WIN-3) |
 | `src/write.ts` | how a tool writes: create with `wx`, or overwrite only through a handle that shows one link | N2; the cage refuses a symlink, and this refuses a hard link |
 | `src/tools.ts` | the four tools for a pair of roots: the one list the exported definitions come from | N1, N7: one tool per rung that is served |
@@ -73,10 +73,12 @@ such a tool with no gate behind it. Each call then runs only after a different p
 exact call on a second listener the caller cannot reach, and a call that discharges Rule-of-Two is
 approved by a person only. The `APPROVAL_*` settings are in `.env.example`.
 
-An approver sees the whole call or decides nothing: a call over 16 KiB serialized is refused approval
-as `too-large` (APR-17). So although `notes.replace`'s pinned schema takes 64 KiB of text, about 16 KiB
-is the most a person can approve (measured in `test/writing.test.ts`). `notes.append` needs no approval
-and takes the full 64 KiB.
+An approver sees the whole call or decides nothing: a call whose JSON is over 16,384 bytes is refused
+approval as `too-large` (APR-17). So the two elevated tools take at most **2,713 characters** of text,
+the most at which every call their pinned schemas admit can be approved: a control character costs 6
+bytes in the call's JSON (`\u0000`), and the longest note name with the call's keys costs 103, so
+103 + 6 × 2,713 = 16,381 bytes, and one character more would be over. Measured, with the longest name and
+the costliest characters, in `test/writing.test.ts`. `notes.append` needs no approval and takes 64 KiB.
 The webhook URL is the operator's to choose, and the node checks only that it is `https`: it does
 not refuse an IP literal, a private address or a cloud metadata address. Name the service that
 delivers the notification to a person, by its host name, and nothing else.
@@ -93,6 +95,9 @@ delivers the notification to a person, by its host name, and nothing else.
 - **`notes.publish`**: `state_change`, untrusted-facing, `elevated`. It copies a note's untrusted bytes
   to the publish root, and may replace an earlier copy there. That is Rule-of-Two (CAP-2): every call
   is approved first, by a person only, through the link and code the notifier delivers (APR-6). The
+  call gives the note's text as well as its name, and the note is published only if it holds exactly
+  that text, so the grant, which binds both, covers the exact bytes published: a note changed after the
+  approval is refused, and the person sees the text they approve. The
   operator may let a delegated approver decide it by listing its exact pinned hash,
   `APPROVAL_DELEGATE_CONTAINED=notes.publish@<tool_hash>`: the listing is the operator's statement that
   its cage holds it to its two roots, and any edit to the tool voids it. No ceiling window ever covers
@@ -139,12 +144,11 @@ P4 editions do). Each limit names the test that measures it.
   during an approved call; on Linux with `fs.protected_hardlinks=1`, the common default, it also needs
   a target the attacker could already write. Closing it needs a write that never touches an existing
   file in place (a new file renamed over the note), which the core's cage does not offer.
-- **A `notes.publish` approval covers the note's name, not its text: new, found by this WO's
-  adversarial pass.** The grant binds the call's arguments, and `notes.publish`'s only argument is the
-  name, so the note is read when the approved call runs, not when it is approved. A note added with
-  `notes.append` after the approval (no approval needed), or replaced under a window, is what gets
-  published. The person deciding sees the name only, never the text. Measured in the adversarial pass
-  (FEEDBACK); recorded for a ruling, since binding the bytes changes the tool's ruled input.
+- **A `notes.publish` approval covered the note's name, not its text: closed.** Found by this WO's
+  adversarial pass: a note added or replaced after the approval was what got published. Since the
+  architect's ruling on PR 117 the call gives the text, the grant binds it, and the handler publishes
+  only the note's exact bytes for it (`test/writing.test.ts`, "notes.publish binds the text it
+  publishes": an append after the approval and a replace under a window are each refused).
 - **A symbolic link, on Windows: changed.** Since CSR-WO-1006 the cage resolves links and junctions on
   Windows too, and refuses a planted one (`test/notes.test.ts`, the symlink and junction cases, run on
   windows-latest). What remains is a link swapped in between the cage's check and its open, which only

@@ -11,21 +11,13 @@
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { nameOf, NOTE_NAME, refusal } from "./notes.ts";
+import { nameOf, NOTE_NAME, refusal, textOf } from "./notes.ts";
 import { create } from "./write.ts";
 
-/** The most text a writing tool takes: 64 KiB of UTF-8. The pinned schema's maxLength bounds code
- *  points; the handler bounds the bytes. */
+/** The most text notes.append takes: 64 KiB of UTF-8. It needs no approval, so APR-17 does not bound
+ *  it. The pinned schema's maxLength bounds code points; the handler bounds the bytes. */
 const MAX_TEXT = 64 * 1024;
-
-/** The `text` input of the two tools that write a caller's text. */
-export const TEXT_SCHEMA = { type: "string", maxLength: MAX_TEXT, description: "The note's text: at most 64 KiB of UTF-8." } as const;
-
-/** The text as the bytes to write, or the refusal for text over MAX_TEXT bytes. */
-export function textBytes(name: string, text: unknown): Buffer | ReturnType<typeof refusal> {
-  const bytes = Buffer.from(typeof text === "string" ? text : "", "utf8");
-  return typeof text === "string" && bytes.length <= MAX_TEXT ? bytes : refusal(`The text for ${name} is larger than 64 KiB of UTF-8.`);
-}
+const TEXT_SCHEMA = { type: "string", maxLength: MAX_TEXT, description: "The note's text: at most 64 KiB of UTF-8." } as const;
 
 /** The notes.append definition for a store root. */
 export function notesAppend(root: string): PinnableTool {
@@ -49,8 +41,8 @@ export function notesAppend(root: string): PinnableTool {
     },
     handler: async (args, ctx) => {
       const name = nameOf(args);
-      const bytes = textBytes(name, args["text"]);
-      if (!Buffer.isBuffer(bytes)) return bytes;
+      const bytes = Buffer.from(textOf(args), "utf8");
+      if (bytes.length > MAX_TEXT) return refusal(`The text for ${name} is larger than 64 KiB of UTF-8.`);
       const done = await create(ctx.cage, `${root}/${name}`, bytes);
       return done === "created" ? { content: [{ type: "text", text: `Added the note ${name}.` }] } : refusal(`There is already a note named ${name}; notes.append never overwrites one.`);
     },

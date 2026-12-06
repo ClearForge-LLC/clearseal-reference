@@ -13,7 +13,7 @@ import { after, before, describe, it } from "node:test";
 import { parseDomain, recordingCageFactory, cagePolicy, type Cage } from "@clearseal/core";
 
 import { overwrite } from "../src/write.ts";
-import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, pin, publishRootOf, redeeming, type Reply, startNode, textOf, TestIssuer } from "./node.ts";
+import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, textOf, TestIssuer, windowPolicy } from "./node.ts";
 
 const POSIX = process.platform !== "win32";
 let issuer: TestIssuer;
@@ -26,6 +26,9 @@ const now = (): number => Math.floor(Date.now() / 1000);
 const token = (sub = "user-42"): string => issuer.mint(TestIssuer.claims(now(), { sub }));
 const delegateToken = (): string => issuer.mint(TestIssuer.claims(now(), { sub: "delegate-1", aud: APPROVAL_AUDIENCE }));
 const ORIGINAL = "THE OUTSIDE FILE, UNCHANGED\n";
+const TODAY = "Water the plants.\n";
+/** The longest note name NOTE_NAME admits: the costliest name a call can carry. */
+const LONGEST_NAME = `${"a".repeat(64)}.txt`;
 
 before(async () => {
   issuer = await TestIssuer.start();
@@ -64,6 +67,24 @@ async function approved(name: string, args: Record<string, unknown>, sub = fresh
   const decided = await decideByLink(requestId);
   assert.equal(decided.status, 200, decided.text);
   return { first, run: await call(n, name, args, sub, requestId), requestId };
+}
+
+/** D6 (the architect's ruling on PR 117): the worst call the pinned schema admits can be approved. The
+ *  costliest character a call can carry (a control character, 6 bytes in the call's JSON) at the pinned
+ *  limit, with the longest name, is asked for; one character more is refused by the schema, never as
+ *  too-large (APR-17). A lone surrogate, also 6 bytes there, never reaches the schema: the transport's
+ *  parser refuses it. */
+async function approvableAtTheLimit(tool: string): Promise<void> {
+  const lone = await call(live(), tool, { name: LONGEST_NAME, text: "\ud800" }, fresh());
+  assert.match(lone.text, /lone surrogate/, `a lone surrogate: ${lone.text.slice(0, 200)}`);
+  for (const ch of ["\u0000", "\u001f"]) {
+    const at = await call(live(), tool, { name: LONGEST_NAME, text: ch.repeat(2713) }, fresh());
+    assert.equal(approvalOf(at)?.status, "pending", `${tool}, 2,713 × ${JSON.stringify(ch)}: ${at.text.slice(0, 200)}`);
+    assert.equal((await decideByLink(approvalOf(at)?.requestId ?? "", "decline")).status, 200);
+    const over = await call(live(), tool, { name: LONGEST_NAME, text: ch.repeat(2714) }, fresh());
+    assert.equal(approvalOf(over), undefined, `${tool}, 2,714: ${over.text.slice(0, 200)}`);
+    assert.match(textOf(over), new RegExp(`Invalid arguments for tool ${tool.replace(".", "\\.")}`));
+  }
 }
 
 /** A file planted outside both roots, and its bytes. */
@@ -160,39 +181,33 @@ void describe("notes.replace (elevated: approved per call, by a person or a dele
     assert.equal(readFileSync(`${root}/delegated.md`, "utf8"), "After.\n");
   });
 
-  void it("APR-17 bounds what an approver is shown: 15 KB of text is asked for, 17 KB is refused as too-large", async () => {
-    // The pinned schema takes 64 KiB, but a call over 16 KiB serialized cannot be shown whole, so it
-    // cannot be approved (approval/RULES.md APR-17; README, notes.replace).
-    const small = await call(live(), "notes.replace", { name: "today.md", text: "a".repeat(15_000) }, fresh());
-    assert.equal(approvalOf(small)?.status, "pending", small.text);
-    assert.equal((await decideByLink(approvalOf(small)?.requestId ?? "", "decline")).status, 200);
-    const large = await call(live(), "notes.replace", { name: "today.md", text: "a".repeat(17_000) }, fresh());
-    assert.equal(approvalOf(large)?.status, "too-large", large.text);
+  void it("notes.replace: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema", async () => {
+    await approvableAtTheLimit("notes.replace");
   });
 });
 
 void describe("notes.publish (Rule-of-Two: a person decides, unless the operator lists its hash)", () => {
   void it("without approval it does not run: nothing is published", async () => {
-    const r = await call(live(), "notes.publish", { name: "today.md" }, fresh());
+    const r = await call(live(), "notes.publish", { name: "today.md", text: TODAY }, fresh());
     assert.equal(approvalOf(r)?.status, "pending", r.text);
     assert.equal(existsSync(`${published}/today.md`), false);
     assert.equal((await decideByLink(approvalOf(r)?.requestId ?? "", "decline")).status, 200);
   });
 
   void it("with a person's approval it publishes the note's exact bytes, and replaces an earlier copy", async () => {
-    const bytes = Buffer.from([0x68, 0x69, 0x00, 0xff, 0x0a]);
-    writeFileSync(`${root}/bytes.md`, bytes);
-    const first = await approved("notes.publish", { name: "bytes.md" });
+    const text = "hi\u0000 é \u{1F331}\n";
+    writeFileSync(`${root}/bytes.md`, text);
+    const first = await approved("notes.publish", { name: "bytes.md", text });
     assert.equal(isError(first.run), false, first.run.text);
-    assert.deepEqual(readFileSync(`${published}/bytes.md`), bytes);
+    assert.deepEqual(readFileSync(`${published}/bytes.md`), Buffer.from(text, "utf8"));
     writeFileSync(`${root}/bytes.md`, "shorter\n");
-    const second = await approved("notes.publish", { name: "bytes.md" });
+    const second = await approved("notes.publish", { name: "bytes.md", text: "shorter\n" });
     assert.equal(isError(second.run), false, second.run.text);
     assert.equal(readFileSync(`${published}/bytes.md`, "utf8"), "shorter\n");
   });
 
   void it("a delegate's decision is refused (human-required), and nothing is published", async () => {
-    const r = await call(live(), "notes.publish", { name: "today.md" }, fresh());
+    const r = await call(live(), "notes.publish", { name: "today.md", text: TODAY }, fresh());
     const id = approvalOf(r)?.requestId ?? "";
     const decided = await decideAsDelegate(live().t, id, delegateToken());
     assert.equal(decided.status, 403, decided.text);
@@ -208,11 +223,12 @@ void describe("notes.publish (Rule-of-Two: a person decides, unless the operator
       assert.ok(optedIn.lines.some((l) => l.startsWith('approval-delegation-contained {"tool":"notes.publish"')));
       writeFileSync(`${root}/delegated-publish.md`, "Published by a delegate's decision.\n");
       const sub = fresh();
-      const first = await call(optedIn, "notes.publish", { name: "delegated-publish.md" }, sub);
+      const args = { name: "delegated-publish.md", text: "Published by a delegate's decision.\n" };
+      const first = await call(optedIn, "notes.publish", args, sub);
       const id = approvalOf(first)?.requestId ?? "";
       const decided = await decideAsDelegate(optedIn.t, id, delegateToken());
       assert.equal(decided.status, 200, decided.text);
-      const run = await call(optedIn, "notes.publish", { name: "delegated-publish.md" }, sub, id);
+      const run = await call(optedIn, "notes.publish", args, sub, id);
       assert.equal(isError(run), false, run.text);
       assert.equal(readFileSync(`${published}/delegated-publish.md`, "utf8"), "Published by a delegate's decision.\n");
     } finally {
@@ -227,6 +243,60 @@ void describe("notes.publish (Rule-of-Two: a person decides, unless the operator
       refused = String(err);
     }
     assert.match(refused, /APPROVAL_DELEGATE_CONTAINED: "notes\.publish": its pinned tool_hash is [0-9a-f]{64}, not the one listed/);
+  });
+});
+
+void describe("notes.publish binds the text it publishes (D3, the architect's ruling on PR 117)", () => {
+  void it("notes.publish: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema", async () => {
+    await approvableAtTheLimit("notes.publish");
+  });
+
+  void it("a note added by notes.append after the approval, with other text, is refused: nothing is published", async () => {
+    const sub = fresh();
+    const args = { name: "later.md", text: "The text the person approved.\n" };
+    const first = await call(live(), "notes.publish", args, sub);
+    const id = approvalOf(first)?.requestId ?? "";
+    assert.equal(existsSync(`${root}/later.md`), false, "the note does not exist when it is approved");
+    assert.equal((await decideByLink(id)).status, 200);
+    const added = await call(live(), "notes.append", { name: "later.md", text: "Written after the approval.\n" }, fresh());
+    assert.equal(isError(added), false, added.text);
+    const run = await call(live(), "notes.publish", args, sub, id);
+    assert.equal(isError(run), true, run.text);
+    assert.match(textOf(run), /The note later\.md does not hold exactly the text this call gives, so nothing is published\./);
+    assert.equal(existsSync(`${published}/later.md`), false);
+  });
+
+  void it("the grant does not cover other text: redeemed with the note's new text, it is refused as wrong-arguments", async () => {
+    writeFileSync(`${root}/changed.md`, "Reviewed.\n");
+    const sub = fresh();
+    const first = await call(live(), "notes.publish", { name: "changed.md", text: "Reviewed.\n" }, sub);
+    const id = approvalOf(first)?.requestId ?? "";
+    assert.equal((await decideByLink(id)).status, 200);
+    writeFileSync(`${root}/changed.md`, "Changed after the approval.\n");
+    const other = await call(live(), "notes.publish", { name: "changed.md", text: "Changed after the approval.\n" }, sub, id);
+    assert.equal(approvalOf(other)?.status, "wrong-arguments", other.text);
+    assert.equal(existsSync(`${published}/changed.md`), false);
+  });
+
+  void it("a note replaced under a window after the approval is refused: nothing is published", async () => {
+    const w = await startNode(issuer, root, manifest, windowPolicy(root, ["notes.replace"]));
+    try {
+      writeFileSync(`${root}/w.md`, "Reviewed, harmless text.\n");
+      const args = { name: "w.md", text: "Reviewed, harmless text.\n" };
+      const first = await call(w, "notes.publish", args, "agent-a");
+      const id = approvalOf(first)?.requestId ?? "";
+      assert.equal((await decideByLink(id)).status, 200);
+      const { proposed, opened } = await openWindow(w.t, "agent-a", "notes.replace");
+      assert.deepEqual([proposed.status, opened.status], [202, 200], `${proposed.text} ${opened.text}`);
+      const swapped = await call(w, "notes.replace", { name: "w.md", text: "SWAPPED AFTER APPROVAL\n" }, "agent-a");
+      assert.match(textOf(swapped), /Replaced the text of w\.md\./, "the window let agent-a replace the note");
+      const run = await call(w, "notes.publish", args, "agent-a", id);
+      assert.equal(isError(run), true, run.text);
+      assert.match(textOf(run), /The note w\.md does not hold exactly the text this call gives, so nothing is published\./);
+      assert.equal(existsSync(`${published}/w.md`), false);
+    } finally {
+      await w.close();
+    }
   });
 });
 
@@ -256,7 +326,7 @@ void describe("§1.2: no writing tool truncates or writes through a planted link
       return;
     }
     try {
-      const { run } = await approved("notes.publish", { name: "today.md" });
+      const { run } = await approved("notes.publish", { name: "today.md", text: TODAY });
       console.log(`WINDOWS-MEASURE platform=${process.platform} notes.publish over a planted hard link: ${String(run.status)} ${textOf(run)}`);
       assert.equal(isError(run), true);
       assert.match(textOf(run), /The published copy of today\.md has more than one link, so it is not overwritten\./);
@@ -273,7 +343,8 @@ void describe("§1.2: no writing tool truncates or writes through a planted link
     } catch {
       return;
     }
-    const { run } = await approved("notes.publish", { name: "source-link.md" });
+    // The call gives the linked file's own text, so only the link check can refuse it.
+    const { run } = await approved("notes.publish", { name: "source-link.md", text: ORIGINAL });
     assert.equal(isError(run), true);
     assert.match(textOf(run), /The note source-link\.md has more than one link, so it is not published\./);
     assert.equal(existsSync(`${published}/source-link.md`), false);
@@ -291,7 +362,7 @@ void describe("§1.2: no writing tool truncates or writes through a planted link
     }
     try {
       const replace = await approved("notes.replace", { name: "sym.md", text: "THROUGH THE LINK\n" });
-      const publish = await approved("notes.publish", { name: "today.md" });
+      const publish = await approved("notes.publish", { name: "today.md", text: TODAY });
       console.log(`WINDOWS-MEASURE platform=${process.platform} symlink: notes.replace ${String(replace.run.status)}, notes.publish ${String(publish.run.status)}`);
       for (const r of [replace.run, publish.run]) {
         assert.equal(r.status, 500, r.text);

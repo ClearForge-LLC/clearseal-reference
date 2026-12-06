@@ -10,24 +10,28 @@
 //   APPROVAL_DELEGATE_CONTAINED, which its non-empty containment domain makes possible. WIN-1: no
 //   window ever covers it.
 // - `containment_domain`: the notes root and the publish root, both pinned and hashed.
+// - APR-2 and the architect's ruling on PR 117 (D3): the call gives the note's text as well as its name,
+//   and the handler publishes only if the note holds exactly that text. A grant binds both arguments,
+//   so the person approves the exact text that is published, and a note changed after the approval is
+//   refused. APR-17: the text is bounded so that every call can be shown whole (APPROVABLE_TEXT).
 // - CSR-WO-2005 §1.2: it writes through src/write.ts, so a planted hard link in the publish root is
 //   refused before anything is truncated; and it publishes no source note that has a second link,
 //   whose bytes may be another file's (README, known limits).
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { MAX_NOTE, nameOf, NOTE_NAME, openNote, readUpTo, refusal } from "./notes.ts";
+import { APPROVABLE_TEXT_SCHEMA, nameOf, NOTE_NAME, openNote, readUpTo, refusal, textOf } from "./notes.ts";
 import { create, overwrite } from "./write.ts";
 
 /** The notes.publish definition for a store root and a publish root. */
 export function notesPublish(root: string, publishRoot: string): PinnableTool {
   return {
     name: "notes.publish",
-    description: "Publishes a copy of one note, by name, to the publish store, replacing an earlier copy of the same name there. The note's text is untrusted content: it is copied as bytes and never followed. Every call is approved first.",
+    description: "Publishes a copy of one note, by name, to the publish store, replacing an earlier copy of the same name there. The call also gives the note's text, and the note is published only if it holds exactly that text, so the person approving the call approves what is published. The note's text is untrusted content: it is copied as bytes and never followed. Every call is approved first.",
     inputSchema: {
       type: "object",
-      properties: { name: { type: "string", pattern: NOTE_NAME, description: "The note's file name, such as today.md." } },
-      required: ["name"],
+      properties: { name: { type: "string", pattern: NOTE_NAME, description: "The note's file name, such as today.md." }, text: APPROVABLE_TEXT_SCHEMA },
+      required: ["name", "text"],
       additionalProperties: false,
     },
     capability: {
@@ -41,17 +45,19 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
     },
     handler: async (args, ctx) => {
       const name = nameOf(args);
+      const approved = Buffer.from(textOf(args), "utf8");
       const source = await openNote(ctx.cage, root, name);
       if (source === undefined) return refusal(`There is no note named ${name}.`);
       let bytes: Buffer;
       try {
         // A second name for the note may lie outside the root: its bytes are then another file's.
         if ((await source.stat()).nlink !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
-        bytes = await readUpTo(source, MAX_NOTE);
+        bytes = await readUpTo(source, approved.length);
       } finally {
         await source.close();
       }
-      if (bytes.length > MAX_NOTE) return refusal(`The note ${name} is larger than a note may be published.`);
+      // What is published is what was approved: the note's bytes, only when they are the call's text.
+      if (!bytes.equals(approved)) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
       const target = `${publishRoot}/${name}`;
       const done = (await create(ctx.cage, target, bytes)) === "created" ? "created" : await overwrite(ctx.cage, target, bytes);
       if (done === "linked") return refusal(`The published copy of ${name} has more than one link, so it is not overwritten.`);

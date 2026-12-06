@@ -3271,12 +3271,10 @@
       ],
       "stub": "stubs/approval-refuses-too-large.patch",
       "tests": [
-        "packages/core/test/approval/flow.test.ts",
-        "packages/teaching/test/writing.test.ts"
+        "packages/core/test/approval/flow.test.ts"
       ],
       "mustFail": [
-        "APR-17 (review M2): a call too large to show an approver whole is refused approval, never shown cut",
-        "APR-17 bounds what an approver is shown: 15 KB of text is asked for, 17 KB is refused as too-large"
+        "APR-17 (review M2): a call too large to show an approver whole is refused approval, never shown cut"
       ]
     },
     {
@@ -8705,8 +8703,8 @@
     },
     {
       "id": "teaching-module-headers",
-      "section8": "Leak gate over tree and history",
-      "control": "CSR-WO-2005 §1.4: every module of the teaching edition opens with the clause header and names a clause (the stub removes src/config.ts's header line). Filed under the leak gate, the other check over the repository's own text: §8 has no row for the edition's own annotations (FEEDBACK, decision-needed)",
+      "section8": "Teaching edition: every module names its clause",
+      "control": "CSR-WO-2005 §1.4: every module of the teaching edition opens with the clause header and names a clause (the stub removes src/config.ts's header line)",
       "touches": [
         "packages/teaching/src/config.ts"
       ],
@@ -8716,6 +8714,38 @@
       ],
       "mustFail": [
         "every src/ module opens with the clause header, and names a clause"
+      ]
+    },
+    {
+      "id": "teaching-publish-binds-text",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2005 fix round 1 (D3): notes.publish publishes only when the note holds exactly the call's text, so the grant, which binds the text, covers the bytes published (the stub drops the comparison)",
+      "touches": [
+        "packages/teaching/src/publish.ts"
+      ],
+      "stub": "stubs/teaching-publish-binds-text.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "a note added by notes.append after the approval, with other text, is refused: nothing is published",
+        "a note replaced under a window after the approval is refused: nothing is published"
+      ]
+    },
+    {
+      "id": "teaching-approvable-text-limit",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2005 fix round 1 (D6), APR-17: the elevated tools' pinned text limit is the largest at which every call the schema admits can be approved (the stub raises it by one, so the worst call is refused as too-large instead of by the schema)",
+      "touches": [
+        "packages/teaching/src/notes.ts"
+      ],
+      "stub": "stubs/teaching-approvable-text-limit.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "notes.replace: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema",
+        "notes.publish: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema"
       ]
     }
   ]

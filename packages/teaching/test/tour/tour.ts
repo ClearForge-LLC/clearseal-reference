@@ -20,7 +20,6 @@
 
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import fs, { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { formatVerdicts, type PinnableTool, provenance, runReachHarness } from "@clearseal/core";
 
 import { notesExec } from "../exec-fixture.ts";
-import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, pin, publishRootOf, redeeming, type Reply, startNode, textOf, temporaries, TestIssuer } from "../node.ts";
+import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, temporaries, TestIssuer, textOf, windowPolicy } from "../node.ts";
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const AUDIT_CLI = `${REPO}packages/core/src/audit/cli.ts`;
@@ -215,7 +214,8 @@ const steps: Step[] = [
     clause: "CAP-2 (CSR-WO-2001b M5b), APR-6",
     run: async () => {
       const n = await mainNode();
-      const first = await call(n, "notes.publish", { name: "today.md" }, "tour-publisher");
+      const publish = { name: "today.md", text: readFileSync(`${root}/today.md`, "utf8") };
+      const first = await call(n, "notes.publish", publish, "tour-publisher");
       const id = approvalOf(first)?.requestId ?? "";
       const refused = await decideAsDelegate(n.t, id, delegateToken());
       expect(refused.status === 403 && refused.text.includes("human-required"), `the delegate's decision: ${String(refused.status)} ${refused.text}`);
@@ -225,11 +225,11 @@ const steps: Step[] = [
       const optedIn = await start({ APPROVAL_DELEGATE_CONTAINED: `notes.publish@${hash}` });
       let allowed: string;
       try {
-        const asked = await call(optedIn, "notes.publish", { name: "today.md" }, "tour-publisher");
+        const asked = await call(optedIn, "notes.publish", publish, "tour-publisher");
         const askedId = approvalOf(asked)?.requestId ?? "";
         const decided = await decideAsDelegate(optedIn.t, askedId, delegateToken());
         expect(decided.status === 200, `the delegate's decision, opted in: ${String(decided.status)} ${decided.text}`);
-        const run = await call(optedIn, "notes.publish", { name: "today.md" }, "tour-publisher", askedId);
+        const run = await call(optedIn, "notes.publish", publish, "tour-publisher", askedId);
         expect(!isError(run) && existsSync(`${published}/today.md`), `the opted-in call: ${run.text}`);
         allowed = `${String(decided.status)} ${decided.text}; then ${textOf(run)}`;
       } finally {
@@ -287,18 +287,12 @@ const steps: Step[] = [
     expected: "agent-a's call runs under the window; agent-b's is answered approval pending; and a window policy listing notes.publish refuses start, by WIN-1's check",
     clause: "WIN-19 (one principal), WIN-1 (no window over a Rule-of-Two approval); architecture §8 \"Capability ceiling and tiered windows\"",
     run: async () => {
-      const policy = (tools: string[]): Record<string, string> => {
-        const path = `${base}/window-policy-${tools.join("-")}.json`;
-        writeFileSync(path, JSON.stringify({ v: 1, max_seconds: 3600, idle_seconds: 900, principals: ["agent-a", "agent-b"], tools }));
-        return { CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: createHash("sha256").update(readFileSync(path)).digest("hex") };
-      };
       writeFileSync(`${root}/window.md`, "Before the window.\n");
-      const w = await start(policy(["notes.replace"]));
+      const w = await start(windowPolicy(root, ["notes.replace"]));
       let shown: string;
       try {
-        const proposed = await fetch(`${w.t.approvalUrl ?? ""}/approval/windows`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ principal: "agent-a", tools: ["notes.replace"], purpose: "The tour's window", seconds: 600 }) });
-        expect(proposed.status === 202, `the proposal: ${String(proposed.status)} ${await proposed.text()}`);
-        const opened = await decideByLink("", "approve", "a window for agent-a over notes.replace");
+        const { proposed, opened } = await openWindow(w.t, "agent-a", "notes.replace");
+        expect(proposed.status === 202, `the proposal: ${String(proposed.status)} ${proposed.text}`);
         expect(opened.status === 200, `the person's decision: ${String(opened.status)} ${opened.text}`);
         const a = await call(w, "notes.replace", { name: "window.md", text: "agent-a, under its window.\n" }, "agent-a");
         expect(!isError(a), `agent-a's call under its window: ${a.text}`);
@@ -308,7 +302,7 @@ const steps: Step[] = [
       } finally {
         await stop(w);
       }
-      const listed = await refusedStart(policy(["notes.publish"]), definitionsFor(root), manifest);
+      const listed = await refusedStart(windowPolicy(root, ["notes.publish"]), definitionsFor(root), manifest);
       expect(/^WindowPolicyError: the window policy lists "notes\.publish", which no window may cover/.test(listed), `the start with a policy listing notes.publish: ${listed}`);
       return `${shown}\na policy listing notes.publish: ${listed}`;
     },
