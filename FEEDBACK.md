@@ -250,6 +250,17 @@ therefore makes them answer as containment refusals (CNT-1).
   - Paths that are only strings, never opened, need nothing: refused config values, supply-boundary
     fixture text, and the 10,000-entry domain test.
   - Files that already used per-file random roots were left alone.
+- **A full-suite check, run at the end.** A script read every tracked test file that names `/tmp`,
+  `tmpdir()` or `mkdtemp`: 30 files.
+  - **Every file that creates or opens a fixture makes its own root:** `mkdtemp`, or a random name.
+  - **The one fixed root still opened is the pinned `/tmp/clearseal-reach`.** Only `reach.test.ts` imports
+    it, and that file creates it in its `before()` and removes it in its `after()`.
+  - **Every other literal `/tmp` path is a string that is never opened:**
+    - domain strings that `construction.test.ts` parses;
+    - source text the supply-boundary checker scans;
+    - environment values the config schema refuses (`teaching/test/config.test.ts`);
+    - a CLI specifier and an edition's source text (`node/cli.test.ts`);
+    - `/tmp/clearseal-reach/zzz` in `reach.test.ts`, which the cage refuses before any open.
 - **The 50-run loop.** `cage-undeclared-reach`, run 50 times with its three files in parallel: **50 of 50
   red** after the change. It was also 50 of 50 on the base, so the PR #118 miss did not reproduce in 50 runs.
   The fix removes its cause, which is a file shared across test files. Command:
