@@ -8705,7 +8705,8 @@
     },
     {
       "id": "teaching-module-headers",
-      "control": "CSR-WO-2005 §1.4: every module of the teaching edition opens with the clause header and names a clause (the stub removes src/config.ts's header line); no §8 row covers the edition's own annotations (FEEDBACK)",
+      "section8": "Leak gate over tree and history",
+      "control": "CSR-WO-2005 §1.4: every module of the teaching edition opens with the clause header and names a clause (the stub removes src/config.ts's header line). Filed under the leak gate, the other check over the repository's own text: §8 has no row for the edition's own annotations (FEEDBACK, decision-needed)",
       "touches": [
         "packages/teaching/src/config.ts"
       ],
