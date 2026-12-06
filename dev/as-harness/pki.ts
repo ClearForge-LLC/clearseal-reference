@@ -1,4 +1,4 @@
-// A throwaway CA (basicConstraints CA:true, keyCertSign) and a leaf (IP SAN for the loopback address) signed by it,
+// A throwaway CA (basicConstraints CA:true) and a leaf (IP SAN for the loopback address) signed by it,
 // made with node:crypto and a minimal DER encoder. OIDs are numeric arcs. NOT A PRODUCT. Keys live in memory;
 // the caller writes only the CA certificate (a public certificate) to a file the node can trust.
 import { createSign, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -43,7 +43,7 @@ function cert(opts: { subject: Buffer; issuer: Buffer; subjectPub: Buffer; signe
 export interface Pki { caPem: string; keyPem: string; certPem: string }
 
 export function makePki(): Pki {
-  const cn = (s: string): Buffer => seq(set(seq(oid([2, 5, 4, 3]), utf8(`${s}-${randomBytes(6).toString("hex")}`))));
+  const cn = (s: string): Buffer => seq(set(seq(oid([2, 5, 4, 3]), utf8(s))));
   const caKeys = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const leafKeys = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const caName = cn("dev-as-harness-ca");
@@ -52,15 +52,11 @@ export function makePki(): Pki {
     subject: caName, issuer: caName, subjectPub: caKeys.publicKey.export({ type: "spki", format: "der" }), signer: caKeys.privateKey,
     extensions: [
       ext([2, 5, 29, 19], true, seq(tlv(0x01, Buffer.from([0xff])))), // basicConstraints CA:true
-      ext([2, 5, 29, 15], true, tlv(0x03, Buffer.from([0x01, 0x06]))), // keyUsage keyCertSign, cRLSign (bits 5,6)
     ],
   });
   const leafDer = cert({
     subject: leafName, issuer: caName, subjectPub: leafKeys.publicKey.export({ type: "spki", format: "der" }), signer: caKeys.privateKey,
     extensions: [
-      ext([2, 5, 29, 19], true, seq()), // basicConstraints CA:false
-      ext([2, 5, 29, 15], true, tlv(0x03, Buffer.from([0x07, 0x80]))), // digitalSignature
-      ext([2, 5, 29, 37], false, seq(oid([1, 3, 6, 1, 5, 5, 7, 3, 1]))), // extKeyUsage serverAuth
       ext([2, 5, 29, 17], false, seq(tlv(0x87, Buffer.from([127, 0, 0, 1])))), // SAN: IP 127.0.0.1
     ],
   });

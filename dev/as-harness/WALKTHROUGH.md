@@ -23,7 +23,8 @@ npm ci && npm run build && npm ci --prefix dev/as-harness && npm --prefix dev/as
 ```
 
 It starts the server and a teaching node, runs the ten steps below, prints each as what was tried, what was expected and what
-was observed, exits non-zero at the first step that does not hold, and removes everything it made, including when interrupted.
+was observed, exits non-zero at the first step that does not hold, and removes everything it made, also when it fails, crashes, or is stopped by SIGINT, SIGTERM, SIGHUP or SIGQUIT (a SIGKILL
+cannot be caught, and leaves the two child processes running).
 The output under each step is from a real run, with the repository path replaced by `<repo>`. Ports, `kid`, `jti` and times
 differ on every run. Tokens and authorization codes are never printed.
 
@@ -45,7 +46,7 @@ DEVELOPMENT AUTHORIZATION SERVER — NOT A PRODUCT. No identity, consent, storag
 Login is automatic for one development user, dev-user-1 (DEVELOPMENT-ONLY AUTOMATIC LOGIN): there is no login page and no consent screen.
 oidc-provider WARNING: a quick start development-only in-memory adapter is used, you MUST change it in order to not lose all stateful provider data upon restart and to be able to share these between processes
 Listening on https://127.0.0.1:39041 (loopback only, HTTPS, a CA made just now). Access tokens: ES256 JWT, at+jwt, 300 s, no refresh token.
-Clients (public, PKCE S256 required, redirect http://127.0.0.1:8765/callback): dev-walkthrough-client; dev-short-lived-client (2 s tokens, for the walkthrough's expiry check only).
+Clients (public, PKCE S256 required, redirect http://127.0.0.1:8765/callback): dev-walkthrough-client; dev-short-lived-client (5 s tokens, for the walkthrough's expiry check only).
 Resources this server issues for (anything else is invalid_target):
   http://127.0.0.1:3100/mcp
   http://127.0.0.1:3101/mcp
@@ -119,13 +120,13 @@ clock skew; a reader's node keeps the default.
 
 ```
 == Step 4 of 10: the official client's discovery
-   tried:    @modelcontextprotocol/client 2.4.0 (main entry, protocol 2026-07-28 pinned) connects to http://127.0.0.1:44567/mcp with no token; every request it makes is recorded through its fetch
+   tried:    @modelcontextprotocol/client 2.4.0 (main entry, protocol 2026-07-28 pinned) connects to http://127.0.0.1:38337/mcp with no token; every request it makes is recorded through its fetch
    expected: it reads the 401 challenge, fetches the protected-resource metadata (200), then the authorization-server metadata (200, S256 the only PKCE method), and asks to be sent to the authorization endpoint (its first connect throws UnauthorizedError, as the client documents)
    observed: POST NODE/mcp -> 401
              GET NODE/.well-known/oauth-protected-resource/mcp -> 200
              GET AS/.well-known/oauth-authorization-server -> 200
-             PRM: resource=http://127.0.0.1:44567/mcp authorization_servers=["https://127.0.0.1:34263"]
-             AS metadata: authorization_endpoint=https://127.0.0.1:34263/auth token_endpoint=https://127.0.0.1:34263/token code_challenge_methods_supported=["S256"]
+             PRM: resource=http://127.0.0.1:38337/mcp authorization_servers=["https://127.0.0.1:43419"]
+             AS metadata: authorization_endpoint=https://127.0.0.1:43419/auth token_endpoint=https://127.0.0.1:43419/token code_challenge_methods_supported=["S256"]
              first connect: UnauthorizedError, as documented
 PASS step 4: the official client's discovery
 ```
@@ -139,11 +140,11 @@ same `resource`. The client declares `scope: "mcp"` in its own metadata, because
 == Step 5 of 10: the code flow with PKCE and a resource indicator
    tried:    the client's authorization URL fetched by the scripted redirect (login and consent are automatic), then the code redeemed through the client's finishAuth
    expected: the authorization URL's query carries code_challenge_method=S256, a code_challenge, and resource equal to the node's resource; the redirect back carries a code; the token request carries the code_verifier and the same resource; the token endpoint answers a bearer access token
-   observed: authorization URL query: {"response_type":"code","client_id":"dev-walkthrough-client","code_challenge":"bTT8irS_6ew83yXlrZMT5oI74K2JMONoSutuoFBXPWs","code_challenge_method":"S256","redirect_uri":"http://127.0.0.1:8765/callback","scope":"mcp","resource":"http://127.0.0.1:44567/mcp"}
-             login and consent, driven: 303 /auth -> /interaction/g9De-hw4NrBK76EXDeF-nEDcJNDIrtzMCspu5Sz6E09 ; 303 /interaction/g9De-hw4NrBK76EXDeF-nEDcJNDIrtzMCspu5Sz6E09 -> https://127.0.0.1:34263/auth/g9De-hw4NrBK76EXDeF-nEDcJNDIrtzMCspu5Sz6E09 ; 303 /auth/g9De-hw4NrBK76EXDeF-nEDcJNDIrtzMCspu5Sz6E09 -> /interaction/-2gbn1U0scRxYdVAoahWmrvcF-9KC_L5cV4cZ9pxgVL ; 303 /interaction/-2gbn1U0scRxYdVAoahWmrvcF-9KC_L5cV4cZ9pxgVL -> https://127.0.0.1:34263/auth/-2gbn1U0scRxYdVAoahWmrvcF-9KC_L5cV4cZ9pxgVL ; 303 /auth/-2gbn1U0scRxYdVAoahWmrvcF-9KC_L5cV4cZ9pxgVL -> http://127.0.0.1:8765/callback
+   observed: authorization URL query: {"response_type":"code","client_id":"dev-walkthrough-client","code_challenge":"Ld-lG_BZaPHqRN1dyOY3LjbfxuGGkqipjaw36v2C5Xs","code_challenge_method":"S256","redirect_uri":"http://127.0.0.1:8765/callback","scope":"mcp","resource":"http://127.0.0.1:38337/mcp"}
+             login and consent, driven: 303 /auth -> /interaction/ZLev1Muiu8kr46K36Lzw15NeiZzcZ8Pf6owahMi_WlK ; 303 /interaction/ZLev1Muiu8kr46K36Lzw15NeiZzcZ8Pf6owahMi_WlK -> https://127.0.0.1:43419/auth/ZLev1Muiu8kr46K36Lzw15NeiZzcZ8Pf6owahMi_WlK ; 303 /auth/ZLev1Muiu8kr46K36Lzw15NeiZzcZ8Pf6owahMi_WlK -> /interaction/2nPYUG0SmA1kp798G8hciEei_bISphehn4ZW800lJGp ; 303 /interaction/2nPYUG0SmA1kp798G8hciEei_bISphehn4ZW800lJGp -> https://127.0.0.1:43419/auth/2nPYUG0SmA1kp798G8hciEei_bISphehn4ZW800lJGp ; 303 /auth/2nPYUG0SmA1kp798G8hciEei_bISphehn4ZW800lJGp -> http://127.0.0.1:8765/callback
              redirect back: http://127.0.0.1:8765/callback?code=<redacted>&…
-             token request body: grant_type=authorization_code&code=<redacted>&code_verifier=<redacted>&redirect_uri=http%3A%2F%2F127.0.0.1%3A8765%2Fcallback&resource=http%3A%2F%2F127.0.0.1%3A44567%2Fmcp&client_id=dev-walkthrough-client
-             token response: token_type=Bearer expires_in=300 scope=mcp access_token=<redacted, 461 characters>
+             token request body: grant_type=authorization_code&code=<redacted>&code_verifier=<redacted>&redirect_uri=http%3A%2F%2F127.0.0.1%3A8765%2Fcallback&resource=http%3A%2F%2F127.0.0.1%3A38337%2Fmcp&client_id=dev-walkthrough-client
+             token response: token_type=Bearer expires_in=300 scope=mcp access_token=<redacted, 497 characters>
 PASS step 5: the code flow with PKCE and a resource indicator
 ```
 
@@ -153,9 +154,9 @@ PASS step 5: the code flow with PKCE and a resource indicator
 == Step 6 of 10: the token's header and claims, with the audience
    tried:    the access token decoded (not verified here: the node verifies it in the next step)
    expected: an ES256 at+jwt whose aud is the node's resource, byte for byte, as a plain string; iss is the server; a lifetime of 300 s; the one development user as sub
-   observed: header: {"alg":"ES256","typ":"at+jwt","kid":"dev-9318ab8592c9"}
-             claims: {"jti":"kw8G2zZxPvJlI-JMJn6ESHdATAKSWhX34wVDSyOdyQ9","sub":"dev-user-1","iat":1796578008,"exp":1796578308,"scope":"mcp","client_id":"dev-walkthrough-client","iss":"https://127.0.0.1:34263","aud":"http://127.0.0.1:44567/mcp"}
-             aud is "http://127.0.0.1:44567/mcp", equal to the resource http://127.0.0.1:44567/mcp
+   observed: header: {"alg":"ES256","typ":"at+jwt","kid":"AR8c8lJ_5Ck6jmvaWW2gT8emI86JhQHM81Si4vg7QJc"}
+             claims: {"jti":"qrjH3Qc-s1WS3ncDiJUM1Lm5KP9D_2JpQceL5GxVVhn","sub":"dev-user-1","iat":1796578849,"exp":1796579149,"scope":"mcp","client_id":"dev-walkthrough-client","iss":"https://127.0.0.1:43419","aud":"http://127.0.0.1:38337/mcp"}
+             aud is "http://127.0.0.1:38337/mcp", equal to the resource http://127.0.0.1:38337/mcp
 PASS step 6: the token's header and claims, with the audience
 ```
 
@@ -177,25 +178,25 @@ The server also issues for the second resource; no node serves it. The node refu
 
 ```
 == Step 8 of 10: the same flow for another resource: refused (audience)
-   tried:    the same code flow with PKCE and a resource indicator, for http://127.0.0.1:39065/mcp, which the server also issues for and no node serves; the token then sent to the node at http://127.0.0.1:44567/mcp
+   tried:    the same code flow with PKCE and a resource indicator, for http://127.0.0.1:37279/mcp, which the server also issues for and no node serves; the token then sent to the node at http://127.0.0.1:38337/mcp
    expected: the server issues a token whose aud is the other resource; the node answers 401 with error="invalid_token"; its audit line names the reason aud
-   observed: the token's aud: "http://127.0.0.1:39065/mcp"
-             the node: status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:44567/.well-known/oauth-protected-resource/mcp", error="invalid_token"
+   observed: the token's aud: "http://127.0.0.1:37279/mcp"
+             the node: status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:38337/.well-known/oauth-protected-resource/mcp", error="invalid_token"
              the node's audit line: [audit-seam] auth-refused {"reason":"aud"}
 PASS step 8: the same flow for another resource: refused (audience)
 ```
 
 ### Step 9. An expired token
 
-A real token from `dev-short-lived-client`, whose tokens last 2 s (it exists for this step only). It is accepted once at issue,
+A real token from `dev-short-lived-client`, whose tokens last 5 s (it exists for this step only). It is accepted once at issue,
 then refused after it expires.
 
 ```
 == Step 9 of 10: an expired token: refused (exp)
-   tried:    a real token from dev-short-lived-client (its tokens last 2 s) for http://127.0.0.1:44567/mcp: sent once at once, then again after it expired (the node's clock skew is 0 here, so expiry is exact)
+   tried:    a real token from dev-short-lived-client (its tokens last 5 s) for http://127.0.0.1:38337/mcp: sent once at once, then again after it expired (the node's clock skew is 0 here, so expiry is exact)
    expected: 200 at once; after exp, 401 with error="invalid_token" and an audit line naming the reason exp
    observed: at issue: status 200
-             after exp (1796578010): status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:44567/.well-known/oauth-protected-resource/mcp", error="invalid_token"
+             after exp (1796578854): status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:38337/.well-known/oauth-protected-resource/mcp", error="invalid_token"
              the node's audit line: [audit-seam] auth-refused {"reason":"exp"}
 PASS step 9: an expired token: refused (exp)
 ```
@@ -210,9 +211,9 @@ is accepted beside it, so the copy fails for its signature only.
    tried:    the step-5 token's header and payload unchanged (same kid, same claims), re-signed with a fresh ES256 key made here and never published; sent to the node beside the original
    expected: the original: 200; the re-signed copy: 401 with error="invalid_token" and an audit line naming the reason signature
    observed: original: status 200
-             re-signed: status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:44567/.well-known/oauth-protected-resource/mcp", error="invalid_token"
+             re-signed: status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:38337/.well-known/oauth-protected-resource/mcp", error="invalid_token"
              the node's audit line: [audit-seam] auth-refused {"reason":"signature"}
-             (header and claims identical; aud "http://127.0.0.1:44567/mcp" is still the node's)
+             (header and claims identical; aud "http://127.0.0.1:38337/mcp" is still the node's)
 PASS step 10: a token signed by a key the server never published: refused (signature)
 ```
 
@@ -220,7 +221,7 @@ The run ends with:
 
 ```
 LEFTOVERS: none
-WALKTHROUGH PASSED: 10 of 10 steps held, in 1.8 s
+WALKTHROUGH PASSED: 10 of 10 steps held, in 5.0 s
 ```
 
 ## If a step fails

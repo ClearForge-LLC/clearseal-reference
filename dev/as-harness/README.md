@@ -3,21 +3,13 @@
 **DEVELOPMENT AUTHORIZATION SERVER — NOT A PRODUCT.** No identity, consent, storage, revocation or key custody. Never point a
 deployed node at it.
 
-**What it is.** A local OAuth server (the `oidc-provider` library, pinned exactly) on loopback, over HTTPS, with its keys and a CA
-made at start and removed at exit. A client completes the authorization-code flow with PKCE (S256) and a resource indicator
-(RFC 8707) and gets a short-lived JWT access token whose `aud` is the resource. A teaching node, configured only with the printed
-`AUTH_*` lines and the CA file, accepts that token and refuses the others. One development user is signed in automatically
-(labelled DEVELOPMENT-ONLY AUTOMATIC LOGIN); there is no login page.
+A local OAuth server (`oidc-provider`, pinned exactly) on `127.0.0.1` over HTTPS, with its keys and a CA made at start and
+removed at exit, and one development user signed in automatically (DEVELOPMENT-ONLY AUTOMATIC LOGIN). What it proves, and the
+one command that proves it, are in [WALKTHROUGH.md](WALKTHROUGH.md). `npm --prefix dev/as-harness start -- --resource <url>`
+starts the server alone.
 
-**The one command.** From the repository root, after `npm ci` and `npm run build`:
-
-```
-npm ci --prefix dev/as-harness && npm --prefix dev/as-harness run walkthrough
-```
-
-It starts the server and a teaching node, runs the flow and three refusals (another audience, an expired token, a forged
-signature), and exits non-zero at the first step that does not hold. `npm --prefix dev/as-harness start -- --resource <url>`
-starts the server alone. Each step, with real output, is in [WALKTHROUGH.md](WALKTHROUGH.md).
+**It authenticates no one.** While it runs, any local user or process that can reach its loopback port can get a token for the
+resources it was started with. Run it only on a machine you alone use, and only for as long as you need it.
 
 **What it is not.** It is not a workspace, and nothing depends on it: no package, edition, release tarball or image. It is
 installed only by `npm ci --prefix dev/as-harness` (its `.npmrc` sets `ignore-scripts=true`), and this package is never in the

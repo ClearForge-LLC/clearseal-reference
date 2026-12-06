@@ -7,12 +7,13 @@
 //
 // It starts the development authorization server (server.ts) and a teaching node (the core's own bin, the
 // committed pins/teaching.json) as child processes, configured with ONLY the AUTH_* lines the server prints,
-// then runs WALKTHROUGH.md's eight steps and the three refusals: each is printed as what was tried, what was
+// then runs WALKTHROUGH.md's ten steps (the WO's eight, the last of them the first refusal, then two more refusals): each is printed as what was tried, what was
 // expected and what was observed, and each observation is read from the reply to the call the step made (the
 // refusals also from the audit line the node wrote for that call). The first step that does not hold stops the
 // run with a non-zero exit, naming it. Everything made at run time (the CA, the keys, the temporary directory)
 // belongs to the server child, which removes it on exit; both children are stopped and the directory is checked
-// when the run ends, fails, or is interrupted with SIGINT or SIGTERM.
+// when the run ends, fails, crashes, or is interrupted with SIGINT, SIGTERM, SIGHUP or SIGQUIT. A SIGKILL cannot
+// be caught: it leaves both children running.
 //
 // The official client (@modelcontextprotocol/client) is imported from its main entry only, never its stdio entry.
 
@@ -201,7 +202,7 @@ const steps: Step[] = [
   {
     title: "start the development authorization server",
     tried: `node server.ts --resource ${RESOURCE} --resource ${OTHER}, as a child process (the same command a reader types, with a node's resource and one other)`,
-    expected: "its first line is the not-a-product banner, it says login is automatic for one development user, it prints AUTH_ISSUER, AUTH_JWKS_URL, one AUTH_AUDIENCE per resource, AUTH_JWKS_CA_FILE, AUTH_REQUIRE_AT_JWT and AUTH_ALGS, then `ready`; it binds 127.0.0.1 only",
+    expected: "its first line is the not-a-product banner, it says login is automatic for one development user, it prints AUTH_ISSUER, AUTH_JWKS_URL, one AUTH_AUDIENCE per resource, AUTH_JWKS_CA_FILE, AUTH_REQUIRE_AT_JWT and AUTH_ALGS, then `ready`; its issuer is an https URL on 127.0.0.1",
     run: async () => {
       asChild = launch("server", [`${import.meta.dirname}/server.ts`, "--resource", RESOURCE, "--resource", OTHER], {});
       await waitFor(asChild, (l) => l.includes("ready"), "`ready`");
@@ -225,7 +226,7 @@ const steps: Step[] = [
   {
     title: "start a teaching node with the printed settings",
     tried: "packages/core/dist/node/cli.js (the core's own bin) with the committed pins/teaching.json, given only the printed AUTH_* lines (AUTH_AUDIENCE the one that is its own resource) and the non-auth settings it needs, plus AUTH_CLOCK_SKEW_S=0 so that the expiry refusal below does not wait out the default 60 s of skew",
-    expected: "the node starts and says it is listening on its resource's loopback port; it was told nothing about the server except the four AUTH_* values and the CA file",
+    expected: "the node starts and says it is listening on its resource's loopback port; it was told nothing about the server except the AUTH_* lines the server printed (the CA file among them)",
     run: async () => {
       const authLines = printed.filter((l) => /^AUTH_[A-Z_]+=/.test(l) && !l.startsWith("AUTH_AUDIENCE="));
       const authEnv = Object.fromEntries(authLines.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
@@ -384,12 +385,12 @@ const steps: Step[] = [
   },
   {
     title: "an expired token: refused (exp)",
-    tried: `a real token from ${SHORT_CLIENT} (its tokens last 2 s) for ${RESOURCE}: sent once at once, then again after it expired (the node's clock skew is 0 here, so expiry is exact)`,
+    tried: `a real token from ${SHORT_CLIENT} (its tokens last 5 s) for ${RESOURCE}: sent once at once, then again after it expired (the node's clock skew is 0 here, so expiry is exact)`,
     expected: "200 at once; after exp, 401 with error=\"invalid_token\" and an audit line naming the reason exp",
     run: async () => {
       const { accessToken, expiresIn } = await scriptedFlow(SHORT_CLIENT, RESOURCE, issuer);
       const c = decode(accessToken).claims;
-      expect(c["aud"] === RESOURCE && typeof c["exp"] === "number" && expiresIn === 2, `aud ${JSON.stringify(c["aud"])}, expires_in ${String(expiresIn)}`);
+      expect(c["aud"] === RESOURCE && typeof c["exp"] === "number" && expiresIn === 5, `aud ${JSON.stringify(c["aud"])}, expires_in ${String(expiresIn)}`);
       const first = await callNode(accessToken);
       expect(first.status === 200, `at issue the node answered ${String(first.status)} (${first.www}): the token must be valid until it expires`);
       const exp = c["exp"] as number;
@@ -437,7 +438,7 @@ function cleanup(): Promise<string[]> {
 }
 let interrupted = false;
 // The handlers stay for the whole run, as the tour's do: a second Ctrl-C during the cleanup is said and ignored.
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129], ["SIGQUIT", 131]] as const) {
   process.on(signal, () => {
     if (cleaned !== undefined) { console.log(`WALKTHROUGH ${signal} ignored: the cleanup is running`); return; }
     interrupted = true;
@@ -445,6 +446,14 @@ for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
     void cleanup().then((left) => { console.log(left.length === 0 ? "LEFTOVERS: none" : `LEFTOVERS: ${left.join(", ")}`); process.exit(code); });
   });
 }
+
+// A crash still stops both children: an EPIPE when the output goes to a reader that has closed (`| head`), among others.
+process.on("uncaughtException", (err) => {
+  void cleanup().finally(() => {
+    try { console.error(`WALKTHROUGH CRASHED: ${errorText(err)}`); } catch { /* the output may be gone */ }
+    process.exit(1);
+  });
+});
 
 const indent = (label: string, text: string): string => text.split("\n").map((line, i) => `   ${i === 0 ? label.padEnd(10) : " ".repeat(10)}${line}`).join("\n");
 
