@@ -210,8 +210,9 @@ jobs:
       - run: node scripts/test.mjs ".github/scripts/audit-summary.test.mjs"
       # `npm audit` exits 1 both for findings and for an audit that failed, so its exit code is not
       # read here. The gate reads each report, and fails when one is missing or incomplete. The flags
-      # stop npm configuration (an `.npmrc` with `offline` or `omit`, or the environment) from skipping
-      # the registry or part of a tree: npm then writes a complete, clean report it never asked for.
-      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer > audit-root.json || true
-      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer --prefix dev/as-harness > audit-dev-as-harness.json || true
+      # stop npm configuration (an `.npmrc` or the environment setting `offline`, `omit` or `workspace`)
+      # from skipping the registry or part of a tree, where npm would write a complete-looking report of
+      # less than the tree; with `--workspaces=false`, a `workspace` setting makes npm error instead.
+      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer --workspaces=false > audit-root.json || true
+      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer --workspaces=false --prefix dev/as-harness > audit-dev-as-harness.json || true
       - run: node .github/scripts/audit-summary.mjs

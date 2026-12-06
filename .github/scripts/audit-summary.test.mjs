@@ -4,7 +4,8 @@
 // rule cannot stand in for another's deletion. "Today" is an input, never the clock.
 //
 // The deletion proof (northstar N5; the control-deletion harness does not reach .github/scripts, CSR-WO-2014
-// FEEDBACK §1 Q2): every guard of the gate has a stub below, an exact text replacement in audit-summary.mjs.
+// FEEDBACK §1 Q2): every guard of the gate whose deletion leaves it running has a stub below, an exact
+// text replacement in audit-summary.mjs.
 // For each, the stubbed source is imported (from a data: URL; nothing is written) and its cases must fail
 // BY ASSERTION. A stub whose text no longer occurs exactly once, a case that stays green, and a case that
 // fails by any other error each fail the run. Every `fail("…",` call in the gate must be deleted by a stub.

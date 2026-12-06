@@ -16,7 +16,8 @@
 // The summary is on every run. It says what failed, which entries applied, and plainly when a tree's
 // audit could not run. Only the command-line wrapper at the end reads the clock; `evaluate` takes today.
 //
-// Every guard has a deletion stub in audit-summary.test.mjs (northstar N5).
+// Every guard whose deletion leaves the gate running has a deletion stub in audit-summary.test.mjs
+// (northstar N5). The rest are type narrowing: deleting one makes the gate throw, which exits non-zero.
 //
 // Usage (from the repository root, after writing the two reports):
 //   node .github/scripts/audit-summary.mjs   (appends to $GITHUB_STEP_SUMMARY when it is set)

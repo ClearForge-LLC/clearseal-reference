@@ -77,6 +77,12 @@ Package-level counts: root `critical 1, low 1` (2 packages); harness `critical 1
   accepts it. The WO does not ask for a ceiling, and only the gate extends an expiry, which is a review rule, not a code
   rule. · `.github/scripts/audit-summary.mjs` · policy gap (adversarial pass) · backlog: a maximum lifetime, if the gate
   wants one · decision-needed.
+- **D4. The job's flags have no test.** `--offline=false --include=dev --include=optional --include=peer
+  --workspaces=false` (§5, finding 1) are the only thing that stops npm configuration from blinding a tree, and nothing
+  goes red if a later edit drops them. The same holds for the rest of the workflow plumbing: the two report files, `|| true`,
+  and the gate step. They were proven by the local runs in §4 and the CI red and green runs in §8, not by a test. A test
+  that reads `ci.yml` and requires the flags is possible, but it was not built unasked · `.github/workflows/ci.yml` ·
+  proof gap · decision-needed: whether to pin the flags with a test.
 
 ## 3. What was built (part A)
 
@@ -97,11 +103,11 @@ Package-level counts: root `critical 1, low 1` (2 packages); harness `critical 1
 - **The job** (`.github/workflows/ci.yml`, `audit`): it runs the gate's tests first, then `npm audit --json` for each tree
   into its own file, then the gate. `|| true` hides only npm's exit code, which is 1 both for "findings" and for "failed",
   so the gate judges the report instead. Both audit lines force `--offline=false --include=dev --include=optional
-  --include=peer` (§5, finding 1).
+  --include=peer --workspaces=false` (§5, finding 1).
 - **Tests:** `.github/scripts/audit-summary.test.mjs`, 83 tests.
   - 42 rule cases, §A.3's eight among them, each its own test. Each asserts the *exact set* of rules that failed, so
     one rule cannot stand in for another's deletion.
-  - 37 deletion stubs (§1 Q2) and one completeness check: every `fail("…",` call must be deleted by some stub, and every
+  - 37 deletion stubs (§1 Q2), one per guard whose deletion leaves the gate running, and one completeness check: every `fail("…",` call must be deleted by some stub, and every
     failing case must be named by one.
   - Three command-line tests that run the script as CI does: exit 0; exit 1 with an annotation on an injected unexcepted
     finding; exit 1 when nothing was written.
@@ -118,7 +124,8 @@ Package-level counts: root `critical 1, low 1` (2 packages); harness `critical 1
 **Guards not proven by a stub, and why.** Each of these is type narrowing. Its deletion makes the gate throw, and a throw
 exits non-zero, which fails closed. The deletion runner rejects a non-assertion failure, so a stub for it would be
 counted as a miss: `!Array.isArray(list)` in the exception reader, the cycle guard `seen.has` in `reach`, `isDay`'s NaN
-check, and the `typeof` checks before each validator.
+check, and the `typeof` checks before each validator. The workflow's own lines are not unit-tested either (D4). The PR body
+says "one per guard"; it means one per guard of this kind, and the PR body could not be edited after opening.
 
 ## 4. Gates (on the build host, at the last code commit)
 
@@ -137,15 +144,23 @@ check, and the `typeof` checks before each validator.
 | One entry removed, so GHSA-ghv9 is unexcepted | exit 1, an `::error` annotation for each tree |
 | Registry unreachable | exit 1, "the audit did not complete" for both trees |
 | The harness's `.npmrc` set to `offline=true`, with the job's flags | npm still asks the registry; exit 0 on the real report |
+| A root `.npmrc` with `workspace=packages/core` (or the same in the environment), with the job's flags | npm errors ("Cannot use --no-workspaces and --workspace"); the gate reports the audit incomplete |
 
 ## 5. Adversarial pass (a fresh subagent that wrote none of it; no network)
 
-1. **Fail-open, fixed.** npm configuration can blind a tree. With `offline=true` in a tree's `.npmrc`, `npm audit --json`
-   exits 0 and writes a complete, all-zero report without asking the registry. Reproduced here for the harness tree.
-   - The subagent also reported `omit=dev` and `NODE_ENV=production`. In this repository's copy both still asked the
-     registry, so they were not reproduced.
-   - The gate cannot tell a blinded report from a clean one. The fix is in the job: `--offline=false
-     --include=dev --include=optional --include=peer` on both lines. It was re-run with the hostile `.npmrc` in place.
+1. **Fail-open, closed for the settings probed.** npm configuration can blind a tree, and the gate cannot tell a blinded
+   report from a clean one, so the fix is in the job's flags.
+   - **`offline=true`** in a tree's `.npmrc`: `npm audit --json` exits 0 and writes a complete, all-zero report without
+     asking the registry. Reproduced for the harness tree. Closed by `--offline=false`, re-run with the hostile `.npmrc`.
+   - **`workspace=packages/core`**, found while re-checking this finding: npm audits only that workspace, so the root's
+     `minimatch` advisory vanished from a report that looked complete. Closed by `--workspaces=false`, which makes npm
+     refuse the combination, and the gate then reports the audit incomplete. Without a filter, the flag gives the same
+     report as before: 224 dependencies at the root, 52 in the harness.
+   - **`omit=dev`/`optional`/`peer`, `production=true`, `NODE_ENV=production`, `audit=false`, `workspaces=false`,
+     `dry-run=true` and `audit-level`**: probed against an unreachable registry with the job's flags. Each still asked the
+     registry. The `--include` flags are kept for the `omit` the subagent reported, which was not reproduced here.
+   - **Not closable by flags:** a `registry=` line pointing at a mirror that answers "no advisories". That is a reviewed
+     `.npmrc` change, the same as any other edit to CI.
 2. **Fail-closed-wrongly, fixed.** An advisory reported on two packages could never be excepted: `entry-package` fired
    on both entries. Coverage is now per advisory *and* package, and a severity is judged on the entry's own package.
    New cases: "the same advisory on another package fails"; "an advisory on two packages, with an entry for each,
@@ -173,6 +188,12 @@ check, and the `typeof` checks before each validator.
 - An uppercase GHSA id, an `http:` url and a `High` severity are each refused.
 - The exception file as `{}`, `[]`, with extra or `__proto__` keys, all fail, and `{"exceptions": []}` excuses nothing.
 - The deletion machinery is not vacuous.
+
+**Re-run against the parked gate.** The pass attacked `be4ed38`. Its scripts were re-run against the final gate and
+against `be4ed38`, and the outputs compared. They differ only where this pass's fixes intended: an advisory on two
+packages with an entry for each now passes; `cross-spawn\n::stop-commands::zz` is now a malformed entry; the same
+advisory on another package is now uncovered. Everything in "what held" still holds, and the 3,000-deep chain still
+overflows the stack, as before.
 
 ## 6. Reduction pass (a fresh subagent; diff-sized; each removal tested alone, then together)
 
@@ -205,4 +226,4 @@ After the survivors: 83 of 83 pass, and `tsc` and `eslint` are clean.
 | **Red-proof** 47715486184 | `d83149f`, a temporary commit removing the GHSA-ghv9 entry | `audit` **failed**: the gate's 83 tests passed, then "root: GHSA-ghv9-86vm-4v8m (cross-spawn, critical) is not covered by an unexpired exception entry", the same for `dev/as-harness`, exit 1 |
 | **Green** 47715555954 | `44d6c9d`, the entry restored (tree identical to `b7e7171`) | 31 of 31 jobs succeeded: `test` on ubuntu and windows, every control-deletion shard, `dev-as-walkthrough`, `leak-gate`, `sbom`, and `audit` ("Dependency audit: passed", with the three entries applied) |
 
-The commit that adds this section changes only `FEEDBACK.md`; its own run is on the PR.
+After these runs, a later commit added `--workspaces=false` to both audit lines (§5, finding 1) and corrected this file. The run of the final head is on the PR.
