@@ -266,6 +266,14 @@ characters, for both elevated tools.** `notes.append` keeps 64 KiB.
   The key order a caller chooses measures the same. (`requestState` and `inputResponses`, which only a
   modern-era caller adds and these tools never ask for, are outside the schema and count toward APR-17 too:
   a caller who adds them can still make its own call too large.)
+- **Why the worst call bounds every call** (`test/writing.test.ts`, "so every call the schema admits fits"):
+  a schema-valid call's arguments are exactly `name` and `text` (`additionalProperties: false`, both
+  required), in either order; every character `NOTE_NAME` admits is one byte in JSON, so the overhead is
+  largest for the longest name; and `JSON.stringify` writes each code point of the text on its own, so the
+  call's size is that overhead plus the sum of the text's code points' costs, each at most 6. The test checks
+  that decomposition exactly over 1,000 random schema-valid calls (names of every length and both
+  extensions, either key order, texts at random lengths and at the limit, from cheap to the costliest code
+  points): every one fits, the largest at 16,374 bytes.
 - **On a node** (`test/writing.test.ts`, one test per tool): 2,713 × U+0000 and 2,713 × U+001F with the
   longest name are each answered *approval pending*; 2,714 is refused by the pinned schema, never as
   `too-large`.
@@ -312,6 +320,9 @@ exactly when the tool said it wrote (on POSIX it still asserts the write-through
   (both runners' `npm run check`, the leak gate, the self-test, all 22 shards, audit, sbom); provenance
   green, release skipped as always. ubuntu-latest and windows-latest: 21 + 1,345 + 69 + 8 + 5 (the
   measurement split one test in two), no skip. The tour: 0.8 s and 1.5 s.
+- CI at `a47b9cc` (FEEDBACK and README only): green, push run `47654041520` and pull-request run
+  `47654046033`, 30 of 30 jobs each. The commit that adds this line adds the test above and changes this
+  file; its own checks are on the PR.
 - windows-latest, newly measured: the removed-after-open race reproduces there as on Linux
   (`KNOWN-LIMIT platform=win32 a hard link removed after the open: replaced, target written`); a directory
   is refused (500); no FIFO can be made. README's known limits say so.

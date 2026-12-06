@@ -264,6 +264,38 @@ void describe("the elevated tools' text limit is measured, not chosen (D6, the a
     console.log(`APR17-MEASURE limit ${String(MAX_APPROVAL_CALL_BYTES)} bytes; worst code point ${String(worst)} bytes; overhead ${String(callBytes(0))} bytes; largest text ${String(largest)} (${String(callBytes(largest))} bytes; one more ${String(callBytes(largest + 1))})`);
     assert.equal(APPROVABLE_TEXT, largest);
   });
+
+  void it("so every call the schema admits fits: its size is the name's overhead plus each code point's cost, each bounded above", () => {
+    // Why the worst case bounds every case. A schema-valid call's arguments are exactly { name, text }
+    // (additionalProperties: false; both required), in either key order. Every character NOTE_NAME admits is
+    // one byte in JSON, so the overhead is largest for the longest name. And JSON.stringify writes each code
+    // point of the text on its own, so the text's cost is the sum of its code points' costs, each at most 6.
+    const cost = (cp: number): number => Buffer.byteLength(JSON.stringify(String.fromCodePoint(cp))) - 2;
+    for (const ch of "abcdefghijklmnopqrstuvwxyz0123456789_-.") assert.equal(cost(ch.codePointAt(0) ?? 0), 1, ch);
+    const name = new RegExp(NOTE_NAME);
+    const overhead = (n: string): number => Buffer.byteLength(JSON.stringify({ arguments: { name: n, text: "" } }));
+    // A thousand random schema-valid calls, from cheap to the costliest code points, at random lengths up to the
+    // limit and at the limit: each call's size is exactly overhead + Σ cost, and each fits.
+    const pool = [0x00, 0x1f, 0x22, 0x5c, 0x0a, 0x41, 0xe9, 0x2028, 0xfeff, 0x1f331, 0x10ffff];
+    let seed = 2005;
+    const rand = (n: number): number => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+    let biggest = 0;
+    for (let i = 0; i < 1000; i++) {
+      const stem = "abcdefghijklmnopqrstuvwxyz0123456789"[rand(36)] + Array.from({ length: rand(64) }, () => "abcdefghijklmnopqrstuvwxyz0123456789_-"[rand(38)]).join("");
+      const n = `${stem}${rand(2) === 0 ? ".md" : ".txt"}`;
+      assert.match(n, name);
+      const length = i % 4 === 0 ? APPROVABLE_TEXT : rand(APPROVABLE_TEXT + 1);
+      const cps = Array.from({ length }, () => (i % 2 === 0 ? (pool[rand(2)] ?? 0) : (pool[rand(pool.length)] ?? 0)));
+      const text = String.fromCodePoint(...cps);
+      const args = rand(2) === 0 ? { name: n, text } : { text, name: n };
+      const size = Buffer.byteLength(JSON.stringify({ arguments: args }));
+      assert.equal(size, overhead(n) + cps.reduce((sum, cp) => sum + cost(cp), 0), "size = overhead + Σ cost");
+      assert.ok(overhead(n) <= overhead(LONGEST_NAME));
+      assert.ok(size <= MAX_APPROVAL_CALL_BYTES, `${String(size)} bytes`);
+      biggest = Math.max(biggest, size);
+    }
+    console.log(`APR17-MEASURE 1,000 random schema-valid calls: the largest is ${String(biggest)} bytes of ${String(MAX_APPROVAL_CALL_BYTES)}`);
+  });
 });
 
 void describe("notes.publish binds the text it publishes (D3, the architect's ruling on PR 117)", () => {
