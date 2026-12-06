@@ -4,6 +4,19 @@ Branch `wo/CSR-WO-2013`, cut from `main` at `2f33756` (the WO's docs merge). Mea
 build host (Linux, x86_64), 2026-12-06, and on the CI matrix (ubuntu and windows) where named. Every
 commit's author and committer is the project bot's noreply address.
 
+**Built, and parked unmerged for the external red team and the gate** (the WO classes this PR
+security-critical).
+- **Every §1 item is built.** `cage.replace` writes a whole file atomically or not at all. The post-open
+  check judges the descriptor on Linux. The approver's view escapes blank look-alikes and marks
+  mixed-script words. The edition writes through `replace`. Every test file owns its `/tmp` fixtures.
+- **Two §7 flags, both ruled the same day.**
+  - §1.4: `unknown-key` gets a row; `unsigned` is exempt as a layer.
+  - macOS is not a claimed platform.
+- **Decisions for the gate:** D1, D2 and D4 (section 2), and the probe's future (section 7).
+- **Pinned hashes are unchanged.**
+- **Rows:** 551 → 570, every one red by assertion.
+- **`main` moved by one docs commit during the build** (`14b8ffe`, #121). It merges cleanly with this branch.
+
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
 ## 0. Promote-or-needs-none on `-2006`'s FEEDBACK: needs none
@@ -205,6 +218,16 @@ Each control moved, and the regenerated stub makes the same edit to it.
 
 Every row is red after the change (section 4).
 
+### D4 · A read or publish during a replace of the same note is refused · `packages/teaching` · design · decision-needed: yes
+
+`notes.read` takes no lock, and `notes.publish` locks the copy, not the note. A concurrent `notes.replace`
+therefore makes them answer as containment refusals (CNT-1).
+- **Measured:** 9.5% and 14.7% with replaces running continuously, at most 0.2% with one per round.
+- **Grants:** a refused publish's grant is spent.
+- **Before this WO** such a read could see an empty or partial note.
+- **The fix:** holding the note's path in both tools. That serialises a `read_only` tool behind writers, so
+  it is the architect's call. It is stated in the README meanwhile.
+
 ## 3. What was built
 
 | Item | What | Rules | Rows |
@@ -249,8 +272,10 @@ lock removed by applying `teaching-write-serialised`'s stub:
 
 ## 4. Gates and acceptance
 
-- **Row counts.** `controls.json` went from **551** rows (at `2f33756`) to **562**: 13 added, and 2 removed
-  with the control they deleted. `exempt.json` went from 35 to 36 entries. `rows.lock` matches.
+- **Row counts.** `controls.json` went from **551** rows (at `2f33756`) to **570**: 21 added, and 2 removed
+  with the control they deleted (`teaching-write-one-link` and `teaching-write-checks-before-truncate`, both
+  in `overwrite`). `exempt.json` went from 35 to 36 entries. `rows.lock` matches. Thirteen rows came from
+  §1, eight from §5's fixes.
 - **Every new or regenerated row is red by assertion** in a local `--row` run:
   - `cage-deleted-name`, `cage-held-dev-ino`, `cage-descriptor-recheck` and `cage-backslash-drive`;
   - the five `replace-*` rows;
@@ -260,10 +285,10 @@ lock removed by applying `teaching-write-serialised`'s stub:
   - `teaching-replace-never-creates`, `teaching-replace-through-cage-replace`,
     `teaching-publish-through-cage-replace`, `teaching-write-serialised` (4 of 4) and
     `teaching-publish-binds-text`.
-- **Every stub applies:** 562 of 562 pass `git apply --check`.
+- **Every stub applies:** 570 of 570 pass `git apply --check`, on the final tree.
 - **The full job runs on CI** for every push (section 9).
 - **Locally:**
-  - `npm test` is green: 1,389 tests before §1.6. The teaching suite after it: 85 of 85.
+  - `npm test` is green on the final tree (`abf28dd`): 21, 1,399, 69 and 8 tests, 0 failed.
   - `npm run lint`, `npm run typecheck` and `node scripts/deletion-coverage.mjs` all pass.
   - `npm run tour`: 12 of 12, nothing left behind, step titles unchanged.
 - **`pins/` is unchanged:** `git diff 2f33756 -- pins` is empty, and the drift test passes.
@@ -289,20 +314,96 @@ lock removed by applying `teaching-write-serialised`'s stub:
   - on Windows a rename over a file another handle holds open fails (`EPERM`), and the directory is not
     synced;
   - durability is only what the platform's `fsync` gives.
-- **APR-32:** a whole-script confusable is not marked; UTS #39 is not attempted (D2).
+- **CNT-1:** a file whose real name ends in ` (deleted)` is refused too.
+- **CNT-9, added by §5:**
+  - a landed file moved back to the path evades CNT-7;
+  - a temporary file created outside a root by a swap before its own open stays there;
+  - readers are refused during a concurrent replace: 12–16% under a tight loop.
+- **CNT-10:** a replaced file's owner, ACLs and extended attributes are not kept, and on Windows no
+  permission bits are copied.
+- **APR-32:** a whole-script confusable is not marked; UTS #39 is not attempted (D2). Japanese and Korean
+  words that mix scripts are marked.
 - **The edition's README:**
   - `notes.replace`'s check-then-replace race: a note removed from outside the edition between the check
     and the rename is created again;
   - the limits above, in the edition's words.
 - **Closed, and moved there:** D2 (a hard link removed after the open) and the torn copy.
 
-## 6. Adversarial pass
+## 6. Adversarial pass (two fresh subagents that wrote none of it; loopback only; no filesystem filled)
 
-_In progress._
+The core reviewer took the core diff at `b7c34cf`. The edition reviewer took §1.6 at `8bf18f4`. Each worked
+with running probes in the session scratchpad. **A process slip, mine.** I applied the core reviewer's fixes
+in the shared checkout while the edition reviewer was still reading it. The edition reviewer saw the tree
+move and re-ran every probe on an archive of `8bf18f4`, and every row on a clean clone, so its results
+stand.
 
-## 7. Reduction pass
+**Nothing found lets a caller write outside a root.** Every finding is fixed or stated:
 
-_Not yet run._
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| C1 | Medium | `replace` overwrote a file that `open("w")` cannot write (a rename needs only the directory's permission), and reset the file's mode, so a 0600 note came out 0664. The edition reviewer found the same at the tool level (E1): a regression from the in-place write, which refused with `EACCES` | **fixed:** CNT-10. An existing file must pass `access(W_OK)`, and its permission bits are copied to the temporary file before the rename. Rows `replace-refuses-unwritable` and `replace-keeps-mode`. Stated: owner, ACLs and extended attributes are not kept |
+| C2 | Medium | APR-32 ignored the compatibility forms of letters whose script is Common: mathematical, fullwidth and letterlike `a`, `p`, `l`, `K`, Roman numerals, `µ` (1,006 code points) | **fixed:** any letter or digit that NFKC changes is escaped. Row `approval-visible-compat` |
+| C3 | Medium | Private-use and unassigned code points split a word silently and were shown raw. An escaped blank also split a word, so a borrowed letter beside it stayed raw | **fixed:** `Co` and `Cn` are escaped, and a word now runs across every code point the helper escapes. Rows `approval-visible-unassigned` and `approval-visible-word-joins` |
+| C4 | Medium (needs a racer) | CNT-6 did not tie the temporary file's *name* to its descriptor. A racer could rename the temp away inside the root and put an outside file's hard link at its name; the rename then moved the outside link over the note | **fixed:** the temp's name must still name its descriptor before the rename. Row `replace-temp-named`. `replace-temp-checked` now names the test only its own check refuses (the temp's directory moved out of the root) |
+| C5 | Low (racer) | CNT-7 could be evaded by hard-linking the landed file back at the path after a directory swap | **fixed:** the file written must have exactly one name after the rename. Row `replace-landed-one-name`. Stated in CNT-9: a racer who *moves* the file back still evades it |
+| C6 | Low | A rejected `close()` skipped the temp's removal. A temp created outside a root, by a swap just before its own open, stays | **fixed:** the first (row `replace-removes-temp`, which now names both tests). **Stated:** the second, in CNT-9 and the README |
+| C7 | Low | The ` (deleted)` rule refuses a file whose real name ends in ` (deleted)` | **stated** in CNT-1. The WO mandates the rule |
+| C8 | Low, pre-existing | Backslash look-alikes (U+FF3C, U+FE68, U+2216, U+29F5, U+29F9, U+2572) could forge an APR-29 escape | **fixed:** they are escaped. Row `approval-visible-backslash-alikes` |
+| C9 | Info | Readers refused during a concurrent `replace`: 12–16% of `open("r")` in a tight loop of 2,000 replaces (8–10% with the cage of `2f33756`). "A narrow window" understated it | **stated** with the numbers, in `containment/RULES.md` |
+| E2 | Medium (claim) | The edition's README said a reader sees the old note or the new one. A concurrent `notes.replace` makes `notes.read` and `notes.publish` refuse as containment escapes, and a refused publish's grant is spent. Measured: 9.5% of reads and 14.7% of publishes with `notes.replace` running continuously; at most 0.2% with one replace per round | **stated** in the README with the numbers. Holding the note's path in `notes.read` (`read_only`) and `notes.publish` too is **the architect's call** |
+| E3 | Low | `notes.publish` refused a note replaced mid-publish (`nlink` 0) as "has more than one link" | **fixed:** its own reason. The decision (`nlink !== 1`) is unchanged, so this is no new control and has no row. `teaching-publish-source-one-link`'s stub was regenerated for the moved line |
+| E4 | Low (claim) | "A publish never writes a copy the note no longer holds" overclaimed: the lock holds the copy, not the note | **fixed:** reworded to what the test proves (a publish that compared earlier never overwrites a later one's copy) in the code, the README, the test's name and the row |
+| E5 | Low | The D2 test cannot fail for D2's claim: it stays green when an in-place write is put back | **fixed:** the README cites the planted-link cases and their rows as D2's proof. The D2 test is cited for the check-then-replace limit it does measure |
+| E6 | Low (claim) | The README said only `notes.append` leaves empty files outside a swapped root; all three writing tools can | **fixed** in the README |
+| E7 | Info | A handler that never settles holds its path's lock for good. No way to reach it was found | recorded here. Pre-existing |
+
+**What held** (both reviewers, with probes):
+- **Plain ASCII is unchanged:** 0 differences over 200,000 random strings.
+- **The script list is complete**, and the worst view at the 16,384-byte cap takes 13.9 ms.
+- **ZWJ, VS16 and combining marks do not split a word.**
+- **`replace` refuses or errors on every bad path:** `..`, a backslash, a drive letter, a relative path,
+  NUL, the root itself, `read_only`. It records only `w` and `wx`. A forced name collision gives `EEXIST`.
+  ENOSPC on write, sync or rename leaves no temp. A SIGKILL mid-write leaves the old file and one temp.
+- **No write through the edition ever changed another name's bytes,** whether the hard link was planted
+  or raced.
+- **The edition's lock:** 1,000 rounds of 3 replaces and 3 publishes at once gave 0 torn and 0 false
+  refusals, and its key map drains to 0.
+- **Every row of this WO is red by assertion,** read against its `control` line.
+
+**Not tested:**
+- bind mounts and overlayfs (unprivileged user namespaces are denied on the build host);
+- a sticky directory or a second owner;
+- real font rendering beyond §0 Q3's measurement;
+- on Windows, the core reviewer only read the code. CI runs the tests there.
+
+## 7. Reduction pass (a fresh subagent; diff-sized; each removal tested alone, then together)
+
+**Removed (3 net lines):**
+- **the cage's default `rename` effect.** It was stated twice: `replace` already falls back to Node's rename.
+- **`replace`'s unreachable `normalized === undefined` branch.** `#admit` throws first, and the line now
+  reads as `open`'s does.
+
+Two stubs (`replace-admits-as-open` and `replace-refuses-unwritable`) were regenerated for the moved
+context. All 21 rows whose stubs touch `cage.ts` are red after it.
+
+**Kept, with the reason:**
+- **the `serialised` lock.** No torn copies without it, but 63 false refusals in 3,000 publish rounds,
+  2,839 in 6,000 concurrent replaces, and the stale-copy test goes red;
+- **every check in `replace`.** Each has its own row, several are the WO's own steps, and no two are the
+  same check;
+- **`#admit`**, so `replace` is judged by `open`'s code (§2);
+- **`#heldInside`'s three checks**, one row each;
+- **the view's ASCII fast paths.** The verdict is the same without them, but every ASCII digit would then
+  run about 160 regex tests;
+- **the backslash look-alikes in `INVISIBLE`.** They are not letters or digits, so NFKC does not cover them;
+- **`create` in `write.ts`**, which `notes.append` uses;
+- **the platform probe `replace-platform.test.ts`.** About five of its raw-fs tests repeat guarantees that
+  `replace.test.ts` asserts through the cage, but its `REPLACE-MEASURE` lines are §0 Q1's evidence on each
+  platform. Whether to drop it now that FEEDBACK holds the numbers is **the architect's call**.
+
+**Prose findings, left to the owner:** three facts are stated in two or three places (the lock's rationale,
+the two-process measurement and the reader-refusal rate): the edition README, `containment/RULES.md` and
+here.
 
 ## 8. Found here, belonging elsewhere
 
@@ -311,3 +412,7 @@ _Not yet run._
   shared path). It is a backlog item.
 - **Architecture §10's `-2005` row** (2026-12-06) still describes the `r+`/`nlink` discipline. It is a dated
   record and was left as history; the architect may want to annotate it.
+
+## 9. CI
+
+_Filled at the last push._
