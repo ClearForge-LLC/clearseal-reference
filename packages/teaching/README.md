@@ -161,8 +161,9 @@ P4 editions do). Each limit names the test that measures it.
 - **Windows, the writing tools** (§3.6, measured on windows-latest by `test/writing.test.ts`, its
   WINDOWS-MEASURE lines): a hard link planted in either root is created there and refused by all three
   writing tools, its target unchanged, so the one-link check holds on Windows; a planted symbolic link
-  is refused by the cage for `notes.replace` and `notes.publish`. The removed-after-open race is
-  measured on POSIX only; on Windows the cage's own stated race (a link swapped in between its check and
+  is refused by the cage for `notes.replace` and `notes.publish`; a directory is refused there too, and
+  no FIFO can be made in its file system. The removed-after-open race reproduces on Windows as on Linux
+  (the target is written). The cage's own stated Windows race (a link swapped in between its check and
   its open, with no `O_NOFOLLOW`) is the larger one, and only an OS cage closes it.
 
 So the notes root and the publish root must be writable only by the operator who pins them.

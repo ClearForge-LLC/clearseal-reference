@@ -301,10 +301,17 @@ the race measurement runs on Windows too, recording what happens and asserting o
 exactly when the tool said it wrote (on POSIX it still asserts the write-through).
 
 **Gates, this round** (build host, at the round's last code commit):
-- `npm run check`: green, 21 + **1,344** + 69 + 8 + 5 (was 21 + 1,336 of 1,339 + 69 + 8 + 5).
+- `npm run check`: green, 21 + **1,344** + 69 + 8 + 5 (was 21 + 1,336 of 1,339 + 69 + 8 + 5); 1,345 after the
+  skip fix below.
 - `npm run control-deletion`: rows **548 → 550** (`teaching-publish-binds-text`, `teaching-approvable-text-limit`);
   the self-test passes, and the 38 rows that name a teaching test, the four `entry-*` rows and
   `approval-refuses-too-large` each go red by assertion on a green baseline (36 files, 698 tests).
 - `npm run leak-gate`: clean. `git diff a046c00 -- packages/core`: the three D1 lines only.
 - `npm run tour`: 12 of 12, 0.6 s; LEFTOVERS: none.
-- CI: the checks on this PR at this round's head (recorded after they pass, below).
+- CI at `2f71601`: green. Push run `47653365270` and pull-request run `47653371093`, 30 of 30 jobs each
+  (both runners' `npm run check`, the leak gate, the self-test, all 22 shards, audit, sbom); provenance
+  green, release skipped as always. ubuntu-latest and windows-latest: 21 + 1,345 + 69 + 8 + 5 (the
+  measurement split one test in two), no skip. The tour: 0.8 s and 1.5 s.
+- windows-latest, newly measured: the removed-after-open race reproduces there as on Linux
+  (`KNOWN-LIMIT platform=win32 a hard link removed after the open: replaced, target written`); a directory
+  is refused (500); no FIFO can be made. README's known limits say so.
