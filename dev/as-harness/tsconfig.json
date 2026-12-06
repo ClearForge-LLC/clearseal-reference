@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The client's own declarations use DOM types, as the -2010 spike measured. Nothing here imports
+    // them (the client is declared by local interfaces below), but a checkout with node_modules present
+    // would otherwise type the package's files under the Node-only lib.
+    "lib": ["ES2024", "DOM"]
+  },
+  "include": ["*.ts"]
+}
