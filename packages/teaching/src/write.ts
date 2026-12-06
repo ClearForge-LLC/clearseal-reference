@@ -1,20 +1,17 @@
-// How a teaching tool writes a note (CSR-WO-2005 §1.2): create a new file, or write over an existing
-// one only after the handle shows it is a regular file with one link. notes.append creates only;
-// notes.publish creates or writes over; notes.replace writes over only. Every write runs inside
-// `serialised` for its path, so no two writes to one path in this node interleave.
+// How a teaching tool writes a note (CSR-WO-2005 §1.2, CSR-WO-2013 §1.6): notes.append creates a new
+// file with `wx` here; notes.replace and notes.publish write a whole file through the core's
+// `cage.replace` (a new file renamed over the old one, containment/RULES.md CNT-4…CNT-9). Every write
+// runs inside `serialised` for its path, so no two writes to one path in this node interleave.
 //
 // ClearSeal clauses it serves:
-// - N2, fail closed: a file that exists is opened `r+`, which neither creates nor truncates, and is
-//   truncated only after the checks on the open handle pass. Mode `w` would truncate a planted hard
-//   link's target before any check could run.
-// - Containment (architecture §5 *Containment matching*): the cage's O_NOFOLLOW refuses a symlink at
-//   the last component, but a hard link is not a link to follow. The one-link check on the handle is
-//   what refuses a hard link planted in a root (README, known limits, states what it does not close).
 // - CAP-4 and CAP-5 (`capability/RULES.md`): `create` never opens an existing file for writing, which
-//   is the structural fact notes.append's one-line recoverability basis states.
-// - N2, and the architect's ruling on PR 117 (fix round 2, F1): two approved writes to one path never
-//   interleave. Without the lock, two writes that both truncate and then both write leave the shorter
-//   text followed by the tail of the longer one: a copy neither approval covered. The lock is this
+//   is the structural fact notes.append's one-line recoverability basis states. A name already in use,
+//   a planted hard link or symbolic link included, is refused and never opened for writing.
+// - N2, and the architect's ruling on PR 117 (fix round 2, F1): two approved writes to one path in this
+//   node run one after the other, in the order they arrived. Under `cage.replace` no interleaving tears
+//   a file, but the lock still keeps notes.publish's read, compare and write together (so a copy is never
+//   a text the note no longer holds), and keeps one call's rename from superseding another's before the
+//   cage's after-the-fact check (CNT-7), which would report a whole write as a refusal. The lock is this
 //   process's only; README (known limits) states what it does not cover.
 // - It reaches outside the process only through `ctx.cage` (architecture §3.1: editions are thin).
 
@@ -63,31 +60,4 @@ export async function create(cage: Cage, path: string, bytes: Uint8Array): Promi
     await handle.close();
   }
   return "created";
-}
-
-/** Writes `bytes` over the existing file at `path`: "missing" if there is none (nothing is created),
- *  "linked" if the open handle is not a regular file with exactly one link (nothing is written). The
- *  caller holds `serialised(path)`. */
-export async function overwrite(cage: Cage, path: string, bytes: Uint8Array): Promise<"replaced" | "missing" | "linked"> {
-  let handle: Handle;
-  try {
-    handle = await cage.open(path, "r+");
-  } catch (err) {
-    if (codeOf(err) === "ENOENT") return "missing";
-    throw err;
-  }
-  try {
-    const st = await handle.stat();
-    // belt-and-suspenders: the cage fstat-s the descriptor after every open and refuses anything but a
-    // regular file (CSR-WO-1006 §1.2), so this check is not reached through the core's cage; it is §1.2's
-    // own statement of the rule, kept for a cage that does not make that check.
-    // The control: a second name for this file may lie outside the root, and writing would change it.
-    if (!st.isFile() || st.nlink !== 1) return "linked";
-    // Only now, with both checks passed on this handle, is anything changed.
-    await handle.truncate(0);
-    await handle.writeFile(bytes);
-    return "replaced";
-  } finally {
-    await handle.close();
-  }
 }

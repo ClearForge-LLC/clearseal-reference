@@ -10,15 +10,21 @@
 // - APR-2, APR-3: a grant binds this tool, this caller and these exact arguments, and is spent once.
 // - APR-17: its text is bounded so that every call its pinned schema admits can be shown whole to the
 //   person approving it, and so approved (src/notes.ts, APPROVABLE_TEXT).
-// - CSR-WO-2005 §1.2: it writes through src/write.ts, so a planted hard link is refused before
-//   anything is truncated; and inside `serialised` for the note's path, so two approved replaces of
-//   one note never interleave (fix round 2, F1).
+// - CSR-WO-2013 §1.6: it writes the whole note through the core's `cage.replace` (containment/RULES.md
+//   CNT-4…CNT-9): a new file renamed over the note, so nothing is truncated or written in place, and a
+//   hard link planted in the root keeps its other name's bytes.
+// - N2 and its pinned description ("It never creates a note"): `cage.replace` creates a file that is not
+//   there, so the handler first opens the note through the cage to read. A missing note is refused here;
+//   anything but a regular file inside the root is refused by the cage. README (known limits) states the
+//   race this leaves: a note removed by something outside the edition between the check and the rename.
+// - Fix round 2 (F1): the check and the replace run inside `serialised` for the note's path
+//   (src/write.ts), so two approved replaces of one note in this node run one after the other.
 // - `containment_domain`: the notes root, and nothing else.
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { APPROVABLE_TEXT_SCHEMA, nameOf, NOTE_NAME, refusal, textOf } from "./notes.ts";
-import { overwrite, serialised } from "./write.ts";
+import { APPROVABLE_TEXT_SCHEMA, nameOf, NOTE_NAME, openNote, refusal, textOf } from "./notes.ts";
+import { serialised } from "./write.ts";
 
 /** The notes.replace definition for a store root. */
 export function notesReplace(root: string): PinnableTool {
@@ -43,10 +49,16 @@ export function notesReplace(root: string): PinnableTool {
     handler: async (args, ctx) => {
       const name = nameOf(args);
       const path = `${root}/${name}`;
-      const done = await serialised(path, () => overwrite(ctx.cage, path, Buffer.from(textOf(args), "utf8")));
-      if (done === "missing") return refusal(`There is no note named ${name}; notes.replace never creates one.`);
-      if (done === "linked") return refusal(`The note ${name} has more than one link, so it is not overwritten.`);
-      return { content: [{ type: "text", text: `Replaced the text of ${name}.` }] };
+      const bytes = Buffer.from(textOf(args), "utf8");
+      return serialised(path, async () => {
+        const note = await openNote(ctx.cage, root, name);
+        // The control: it never creates a note, and the cage's replace would.
+        if (note === undefined) return refusal(`There is no note named ${name}; notes.replace never creates one.`);
+        // Closed before the rename: on Windows a rename over a file that a handle holds open fails.
+        await note.close();
+        await ctx.cage.replace(path, bytes);
+        return { content: [{ type: "text", text: `Replaced the text of ${name}.` }] };
+      });
     },
   };
 }

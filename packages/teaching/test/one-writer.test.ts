@@ -1,20 +1,24 @@
-// The architect's ruling on PR 117, fix round 2 (F1): two approved writes to one path never interleave.
-// Without src/write.ts's `serialised`, two calls that both truncate and then both write leave the
-// shorter text followed by the tail of the longer one, a copy neither approval covered; and a publish
-// that compared before another publish wrote can write a copy the note no longer holds.
+// The architect's ruling on PR 117, fix round 2 (F1): two approved writes to one path in this node run
+// one after the other, in the order they arrived. The writes go through the core's cage.replace
+// (CSR-WO-2013 §1.6), a new file renamed over the old one, so two writes no longer tear a file into a
+// hybrid. Without src/write.ts's `serialised`, two things still go wrong. One call's rename can supersede
+// the other's before the other's after-the-fact check (containment/RULES.md CNT-7), which then reports a
+// whole write as a containment refusal. And a publish that compared before another publish wrote can
+// write a copy the note no longer holds.
 //
-// Proven two ways. First, deterministically: the handlers run against the core's cage wrapped so that
-// each handle's own truncate, writeFile and close wait for a named moment in the other call. Where the
-// code lets the two calls interleave, the gates force the interleaving above, every time. Where the lock
-// holds the second call back, its moment never comes, the first call's gate gives up after PATIENCE_MS,
-// and the calls run one after the other. Second, concurrently, on a real node over HTTP: rounds of two
-// calls at once, and every copy must be exactly one approved text.
+// Proven two ways. First, deterministically: the handlers run against the core's cage with its rename
+// seam gated, and with each call's replace and each read handle's close waiting for a named moment in the
+// other call. Where the code lets the two calls interleave, the gates force the interleaving above, every
+// time. Where the lock holds the second call back, its moment never comes, the first call's gate gives up
+// after PATIENCE_MS, and the calls run one after the other. Second, concurrently, on a real node over
+// HTTP: rounds of two calls at once, and every copy must be exactly one approved text.
 
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { open as openFile, rename as renameFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 
-import { cagePolicy, parseDomain, type Cage, type PinnableTool, recordingCageFactory } from "@clearseal/core";
+import { cagePolicy, type CageEffects, parseDomain, type Cage, type PinnableTool, recordingCageFactory } from "@clearseal/core";
 
 import { APPROVABLE_TEXT } from "../src/notes.ts";
 import { approvalOf, cleanup, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, TestIssuer, textOf, windowPolicy } from "./node.ts";
@@ -26,7 +30,7 @@ type Result = Awaited<ReturnType<PinnableTool["handler"]>>;
  *  lock holds back is waited on this long; an interleaving the code allows arrives in milliseconds. */
 const PATIENCE_MS = 1_000;
 
-/** A longer approved text and a shorter one: B over A leaves A's tail if the two writes interleave. */
+/** Two approved texts, different lengths. */
 const A = `${"Approved text A, the longer one. ".repeat(30)}\n`;
 const B = "Approved text B.\n";
 
@@ -57,40 +61,61 @@ class Moments {
   }
 }
 
-/** The core's cage for the notes and publish roots, wrapped: each handle opened for writing `target`
- *  (mode r+ or wx) is w1, w2, … in the order opened, and each opened to read `source` is r1, r2, ….
- *  A handle's truncate, writeFile and close mark `<role>.<op>:begun`, wait for the moment
- *  `gates["<role>.<op>"]` names (if any), run, and mark `<role>.<op>`. */
+/** The core's cage for the notes and publish roots, gated. Each `replace` of `target` is w1, w2, … in the
+ *  order called, and each rename over `target` is w1, w2, … in the order made; each handle opened to read
+ *  `source` is r1, r2, …. A step marks `<role>.<step>:begun`, waits for the moment `gates["<role>.<step>"]`
+ *  names (if any), and marks `<role>.<step>` when it is done. The steps: `replace` (before the core's
+ *  replace starts), `rename` (after the core's rename has landed, before its CNT-7 check) and `close`. */
 function gatedCage(m: Moments, target: string, source: string, gates: Record<string, string>): Cage {
-  const real = recordingCageFactory(parseDomain([`fs:${root}`, `fs:${published}`]), cagePolicy("state_change"))();
-  let writes = 0;
+  const gate = async (step: string): Promise<void> => {
+    m.mark(`${step}:begun`);
+    const name = gates[step];
+    if (name !== undefined) await m.wait(name);
+  };
+  let renames = 0;
+  const effects: CageEffects = {
+    open: (path, flags) => openFile(path, flags),
+    connect: () => Promise.reject(new Error("no network in this test")),
+    service: () => Promise.reject(new Error("no service in this test")),
+    rename: async (from, to) => {
+      await renameFile(from, to);
+      if (to !== target) return;
+      const step = `w${String(++renames)}.rename`;
+      m.mark(step);
+      await gate(step);
+    },
+  };
+  const real = recordingCageFactory(parseDomain([`fs:${root}`, `fs:${published}`]), cagePolicy("state_change"), effects)();
+  let replaces = 0;
   let reads = 0;
   return {
     open: async (path, mode) => {
       const handle = await real.open(path, mode);
-      const role = path === target && (mode === "r+" || mode === "wx") ? `w${String(++writes)}` : path === source && mode === "r" ? `r${String(++reads)}` : undefined;
-      if (role === undefined) return handle;
+      if (path !== source || mode !== "r") return handle;
+      const role = `r${String(++reads)}`;
       m.mark(`${role}.open`);
       return new Proxy(handle, {
         get(h, prop) {
           const value: unknown = Reflect.get(h, prop, h);
           if (typeof value !== "function") return value;
-          if (prop !== "truncate" && prop !== "writeFile" && prop !== "close") return (value as (...a: unknown[]) => unknown).bind(h);
-          return async (...args: unknown[]) => {
-            const op = `${role}.${prop}`;
-            m.mark(`${op}:begun`);
-            const gate = gates[op];
-            if (gate !== undefined) await m.wait(gate);
-            const out = await (value as (...a: unknown[]) => Promise<unknown>).apply(h, args);
-            m.mark(op);
-            return out;
+          if (prop !== "close") return (value as (...a: unknown[]) => unknown).bind(h);
+          return async () => {
+            await gate(`${role}.close`);
+            await h.close();
+            m.mark(`${role}.close`);
           };
         },
       });
     },
+    replace: async (path, bytes) => {
+      if (path !== target) return real.replace(path, bytes);
+      const step = `w${String(++replaces)}.replace`;
+      await gate(step);
+      await real.replace(path, bytes);
+      m.mark(step);
+    },
     connect: (host, port) => real.connect(host, port),
     service: (name) => real.service(name),
-    replace: (path, bytes) => real.replace(path, bytes),
     reached: () => real.reached(),
   };
 }
@@ -102,8 +127,11 @@ const tool = (name: string): PinnableTool => {
 };
 const context = (cage: Cage): Context => ({ principal: { sub: "user-1" }, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage }) as unknown as Context;
 const said = (r: Result): string => ((r as { content?: { text?: string }[] }).content ?? []).map((c) => c.text ?? "").join("");
-/** What a copy holds, said plainly: which approved text, or the hybrid's length and tail. */
-const describeBytes = (text: string): string => (text === A ? "exactly A" : text === B ? "exactly B" : text === B + A.slice(B.length) ? `B followed by the tail of A (${String(text.length)} characters): a hybrid` : JSON.stringify(text.slice(0, 80)));
+/** What each call reported: its text, or what it threw (a containment refusal among them), as a string,
+ *  so that the test's own assertion compares them. */
+const reported = (calls: Promise<Result>[]): Promise<string[]> => Promise.allSettled(calls).then((all) => all.map((s) => (s.status === "fulfilled" ? said(s.value) : `threw: ${String(s.reason)}`)));
+/** What a copy holds, said plainly. */
+const describeBytes = (text: string): string => (text === A ? "exactly A" : text === B ? "exactly B" : JSON.stringify(text.slice(0, 80)));
 
 before(() => {
   root = notesRoot();
@@ -114,25 +142,26 @@ after(() => {
 });
 
 void describe("F1, deterministic: the gates force the interleaving wherever the code allows it", () => {
-  // Both calls truncate, then A writes, then the shorter B writes at offset 0.
-  const interleave = { "w1.writeFile": "w2.truncate", "w2.writeFile": "w1.writeFile" };
+  // The first call's rename lands, then the second call's replace runs whole and renames over it, and only
+  // then does the first call's CNT-7 check run: it finds the path naming a file it did not write.
+  const interleave = { "w2.replace": "w1.rename", "w1.rename": "w2.rename" };
 
-  void it("notes.replace: two approved replaces of one note never interleave; the note is the later text, whole", async () => {
+  void it("notes.replace: two approved replaces of one note never interleave; both are reported replaced, and the note is the later text, whole", async () => {
     const note = `${root}/replace-race.md`;
     writeFileSync(note, "Before either replace.\n");
     const m = new Moments();
     const cage = gatedCage(m, note, note, interleave);
     const replace = tool("notes.replace");
     const first = replace.handler({ name: "replace-race.md", text: A }, context(cage));
-    assert.equal(await m.wait("w1.open"), true, "the first replace opened the note");
+    assert.equal(await m.wait("w1.replace:begun"), true, "the first replace checked the note and began to write");
     const second = replace.handler({ name: "replace-race.md", text: B }, context(cage));
-    const results = (await Promise.all([first, second])).map(said);
+    const results = await reported([first, second]);
     assert.deepEqual(results, ["Replaced the text of replace-race.md.", "Replaced the text of replace-race.md."]);
     const now = readFileSync(note, "utf8");
     assert.equal(now, B, `the note holds ${describeBytes(now)}`);
   });
 
-  void it("notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; the copy is the later text, whole", async () => {
+  void it("notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; both are reported published, and the copy is the later text, whole", async () => {
     const note = `${root}/publish-race.md`;
     const copy = `${published}/publish-race.md`;
     writeFileSync(note, A);
@@ -141,28 +170,28 @@ void describe("F1, deterministic: the gates force the interleaving wherever the 
     const cage = gatedCage(m, copy, note, interleave);
     const publish = tool("notes.publish");
     const first = publish.handler({ name: "publish-race.md", text: A }, context(cage));
-    assert.equal(await m.wait("w1.open"), true, "the first publish compared and opened the copy");
+    assert.equal(await m.wait("w1.replace:begun"), true, "the first publish compared and began to write the copy");
     writeFileSync(note, B);
     const second = publish.handler({ name: "publish-race.md", text: B }, context(cage));
-    const results = (await Promise.all([first, second])).map(said);
+    const results = await reported([first, second]);
     assert.deepEqual(results, [`Published publish-race.md (${String(A.length)} bytes).`, `Published publish-race.md (${String(B.length)} bytes).`]);
     const now = readFileSync(copy, "utf8");
     assert.equal(now, B, `the copy holds ${describeBytes(now)}`);
   });
 
-  void it("notes.publish: a create racing an overwrite of the same copy never interleaves; the copy is the later text, whole", async () => {
+  void it("notes.publish: two approved publishes that make a new copy never interleave; both are reported published, and the copy is the later text, whole", async () => {
     const note = `${root}/create-race.md`;
     const copy = `${published}/create-race.md`;
     writeFileSync(note, A);
     const m = new Moments();
-    // A creates the copy (wx: no truncate); B finds it there and writes over it.
+    // There is no copy yet: the first rename makes it, and the second renames over it.
     const cage = gatedCage(m, copy, note, interleave);
     const publish = tool("notes.publish");
     const first = publish.handler({ name: "create-race.md", text: A }, context(cage));
-    assert.equal(await m.wait("w1.open"), true, "the first publish created the copy");
+    assert.equal(await m.wait("w1.replace:begun"), true, "the first publish compared and began to write the copy");
     writeFileSync(note, B);
     const second = publish.handler({ name: "create-race.md", text: B }, context(cage));
-    const results = (await Promise.all([first, second])).map(said);
+    const results = await reported([first, second]);
     assert.deepEqual(results, [`Published create-race.md (${String(A.length)} bytes).`, `Published create-race.md (${String(B.length)} bytes).`]);
     const now = readFileSync(copy, "utf8");
     assert.equal(now, B, `the copy holds ${describeBytes(now)}`);
@@ -170,7 +199,7 @@ void describe("F1, deterministic: the gates force the interleaving wherever the 
 
   void it("notes.publish: a publish held between its compare and its write never writes a copy the note no longer holds", async () => {
     // Why the read and the compare sit inside the lock: A compares, B compares and publishes, then A
-    // writes. No hybrid, but the copy would be A while the note, and the later approval, say B.
+    // writes. The copy is whole, but it would be A while the note, and the later approval, say B.
     const note = `${root}/stale-race.md`;
     const copy = `${published}/stale-race.md`;
     writeFileSync(note, A);
@@ -181,7 +210,7 @@ void describe("F1, deterministic: the gates force the interleaving wherever the 
     assert.equal(await m.wait("r1.close:begun"), true, "the first publish read and compared the note");
     writeFileSync(note, B);
     const second = publish.handler({ name: "stale-race.md", text: B }, context(cage)).finally(() => m.mark("second.done"));
-    const results = (await Promise.all([first, second])).map(said);
+    const results = await reported([first, second]);
     assert.deepEqual(results, [`Published stale-race.md (${String(A.length)} bytes).`, `Published stale-race.md (${String(B.length)} bytes).`]);
     const now = readFileSync(copy, "utf8");
     assert.equal(now, readFileSync(note, "utf8"), `the copy holds ${describeBytes(now)}, the note B`);

@@ -1,8 +1,9 @@
 // CSR-WO-2005 §3.1, §3.2: the three new tools through a real teaching node, with its approval listener.
 // notes.append creates and never overwrites; notes.publish runs only on a person's approval, or a
-// delegate's when the operator lists its exact hash; notes.replace runs once per approval. And the §1.2
-// write discipline: a hard link planted in either root is refused before anything is truncated, and the
-// link's target is byte for byte unchanged; a symlink, a FIFO and a directory are refused by the cage.
+// delegate's when the operator lists its exact hash; notes.replace runs once per approval. And the write
+// discipline (§1.2, CSR-WO-2013 §1.6): the two writing tools write through the cage's replace, so a hard
+// link planted in either root keeps its other name's bytes; a symlink, a FIFO and a directory are refused
+// by the cage.
 // The Windows behaviour is measured and printed (WINDOWS-MEASURE lines; README, known limits).
 
 import assert from "node:assert/strict";
@@ -14,7 +15,6 @@ import { parseDomain, recordingCageFactory, cagePolicy, type Cage } from "@clear
 
 import { MAX_APPROVAL_CALL_BYTES } from "../../core/src/transport/dispatch.ts";
 import { APPROVABLE_TEXT, NOTE_NAME } from "../src/notes.ts";
-import { overwrite } from "../src/write.ts";
 import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, textOf, TestIssuer, windowPolicy } from "./node.ts";
 
 const POSIX = process.platform !== "win32";
@@ -369,8 +369,8 @@ void describe("notes.publish binds the text it publishes (D3, the architect's ru
   });
 });
 
-void describe("§1.2: no writing tool truncates or writes through a planted link", () => {
-  void it("a hard link planted in the notes root: notes.replace refuses, and the link's target is byte for byte unchanged", async () => {
+void describe("§1.2, CSR-WO-2013 §1.6: no writing tool truncates or writes through a planted link", () => {
+  void it("a hard link planted in the notes root: notes.replace replaces the note, and the link's other name is byte for byte unchanged", async () => {
     const target = plantOutside("replace-target.md");
     try {
       linkSync(target, `${root}/hard.md`);
@@ -380,13 +380,15 @@ void describe("§1.2: no writing tool truncates or writes through a planted link
     }
     const { run } = await approved("notes.replace", { name: "hard.md", text: "THROUGH THE LINK\n" });
     console.log(`WINDOWS-MEASURE platform=${process.platform} notes.replace over a planted hard link: ${String(run.status)} ${textOf(run)}`);
-    assert.equal(isError(run), true);
-    assert.match(textOf(run), /The note hard\.md has more than one link, so it is not overwritten\./);
-    assert.ok(!textOf(run).includes("outside"), "the refusal never names the link's target");
+    assert.equal(isError(run), false, run.text);
+    assert.match(textOf(run), /Replaced the text of hard\.md\./);
+    assert.ok(!textOf(run).includes("outside"), "the reply never names the link's other name");
+    // The rename replaced the root's name only: the note is new, and the other name keeps its bytes.
+    assert.equal(readFileSync(`${root}/hard.md`, "utf8"), "THROUGH THE LINK\n");
     assert.equal(readFileSync(target, "utf8"), ORIGINAL);
   });
 
-  void it("a hard link planted in the publish root: notes.publish refuses, and the link's target is byte for byte unchanged", async () => {
+  void it("a hard link planted in the publish root: notes.publish replaces the copy, and the link's other name is byte for byte unchanged", async () => {
     const target = plantOutside("publish-target.md");
     try {
       linkSync(target, `${published}/today.md`);
@@ -397,8 +399,9 @@ void describe("§1.2: no writing tool truncates or writes through a planted link
     try {
       const { run } = await approved("notes.publish", { name: "today.md", text: TODAY });
       console.log(`WINDOWS-MEASURE platform=${process.platform} notes.publish over a planted hard link: ${String(run.status)} ${textOf(run)}`);
-      assert.equal(isError(run), true);
-      assert.match(textOf(run), /The published copy of today\.md has more than one link, so it is not overwritten\./);
+      assert.equal(isError(run), false, run.text);
+      assert.match(textOf(run), /Published today\.md /);
+      assert.equal(readFileSync(`${published}/today.md`, "utf8"), TODAY);
       assert.equal(readFileSync(target, "utf8"), ORIGINAL);
     } finally {
       unlinkSync(`${published}/today.md`);
@@ -468,23 +471,28 @@ void describe("§1.2: no writing tool truncates or writes through a planted link
   });
 });
 
-void describe("known limit: the write discipline cannot see a link removed after the open (README, known limits)", () => {
-  void it("a hard link whose name in the root is removed between the cage's open and the check is written through", async () => {
-    // The racer's move, made deterministic: the root's name is removed right after the cage opened it, so
-    // the handle's file has one link left, and that link is outside the root. nlink is 1, and the check
-    // passes. Asserted so that a change in the limit is seen. Closing it needs a write that never touches
-    // an existing file in place (a new file renamed over the note), which the core's cage does not offer.
+void describe("a hard link removed after notes.replace's check (D2 closed; README, known limits)", () => {
+  void it("a hard link whose name in the root is removed after the check: its other name is byte for byte unchanged, and the note is made again", async () => {
+    // The racer's move, made deterministic: the root's name is removed right after the handler's check
+    // opened it. Under the old in-place write the handle's file then had one link left, outside the root,
+    // and was written through (D2). cage.replace renames a new file over the root's name, so the other
+    // name is never written. The name is gone by then, so the rename makes the note again: the
+    // check-then-replace race the README states. Asserted, so that a change in either is seen.
     const target = plantOutside("race-target.md");
     linkSync(target, `${root}/race.md`);
     let unlinkRefused: string | undefined;
     const real = recordingCageFactory(parseDomain([`fs:${root}`]), cagePolicy("state_change"))();
+    let raced = false;
     const racing: Cage = {
       open: async (path, mode) => {
         const handle = await real.open(path, mode);
-        try {
-          unlinkSync(`${root}/race.md`);
-        } catch (err) {
-          unlinkRefused = String((err as { code?: unknown }).code);
+        if (!raced) {
+          raced = true;
+          try {
+            unlinkSync(`${root}/race.md`);
+          } catch (err) {
+            unlinkRefused = String((err as { code?: unknown }).code);
+          }
         }
         return handle;
       },
@@ -493,15 +501,16 @@ void describe("known limit: the write discipline cannot see a link removed after
       replace: (path, bytes) => real.replace(path, bytes),
       reached: () => real.reached(),
     };
-    const done = await overwrite(racing, `${root}/race.md`, Buffer.from("THROUGH THE LINK\n"));
-    const written = readFileSync(target, "utf8") === "THROUGH THE LINK\n";
-    console.log(`KNOWN-LIMIT platform=${process.platform} a hard link removed after the open: ${done}${unlinkRefused === undefined ? "" : ` (the unlink was refused: ${unlinkRefused})`}, target ${written ? "written" : "unchanged"}`);
-    if (POSIX) {
-      assert.equal(done, "replaced");
-      assert.equal(written, true);
-    } else {
-      // Measured on Windows, not assumed: whatever the outcome, the target changed exactly when the tool said it wrote.
-      assert.equal(written, done === "replaced");
-    }
+    const replace = definitionsFor(root).find((d) => d.name === "notes.replace");
+    assert.ok(replace !== undefined);
+    const context = { principal: { sub: "user-1" }, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage: racing } as unknown as Parameters<typeof replace.handler>[1];
+    const run = await replace.handler({ name: "race.md", text: "THROUGH THE LINK\n" }, context);
+    const said = ((run as { content?: { text?: string }[] }).content ?? []).map((c) => c.text ?? "").join("");
+    const unchanged = readFileSync(target, "utf8") === ORIGINAL;
+    const remade = readFileSync(`${root}/race.md`, "utf8") === "THROUGH THE LINK\n";
+    console.log(`KNOWN-LIMIT platform=${process.platform} a hard link removed after the check: ${said}${unlinkRefused === undefined ? "" : ` (the unlink was refused: ${unlinkRefused})`}, other name ${unchanged ? "unchanged" : "written"}, note ${remade ? "made again" : "not made"}`);
+    assert.equal(said, "Replaced the text of race.md.");
+    assert.equal(unchanged, true, "the link's other name is byte for byte unchanged");
+    assert.equal(remade, true, "the root's name holds the new text");
   });
 });

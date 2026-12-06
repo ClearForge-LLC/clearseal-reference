@@ -8806,35 +8806,48 @@
       ]
     },
     {
-      "id": "teaching-write-one-link",
+      "id": "teaching-replace-through-cage-replace",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2005 §1.2: a teaching tool writes over an existing file only through a handle that shows one link, so a hard link planted in either root is refused and its target is unchanged (the stub drops the link count from the check)",
+      "control": "CSR-WO-2013 §1.6: notes.replace writes the note through the cage's replace (a new file renamed over the root's name), so a hard link planted in the notes root keeps its other name's bytes (the stub puts an in-place write back: a mode w open and a write)",
       "touches": [
-        "packages/teaching/src/write.ts"
+        "packages/teaching/src/replace.ts"
       ],
-      "stub": "stubs/teaching-write-one-link.patch",
+      "stub": "stubs/teaching-replace-through-cage-replace.patch",
       "tests": [
         "packages/teaching/test/writing.test.ts"
       ],
       "mustFail": [
-        "a hard link planted in the notes root: notes.replace refuses, and the link's target is byte for byte unchanged",
-        "a hard link planted in the publish root: notes.publish refuses, and the link's target is byte for byte unchanged"
+        "a hard link planted in the notes root: notes.replace replaces the note, and the link's other name is byte for byte unchanged"
       ]
     },
     {
-      "id": "teaching-write-checks-before-truncate",
+      "id": "teaching-publish-through-cage-replace",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2005 §1.2: nothing is truncated before the checks on the open handle pass (the stub truncates straight after the open, as mode w would)",
+      "control": "CSR-WO-2013 §1.6: notes.publish writes the copy through the cage's replace (a new file renamed over the copy's name), so a hard link planted in the publish root keeps its other name's bytes (the stub puts an in-place write back: a mode w open and a write)",
       "touches": [
-        "packages/teaching/src/write.ts"
+        "packages/teaching/src/publish.ts"
       ],
-      "stub": "stubs/teaching-write-checks-before-truncate.patch",
+      "stub": "stubs/teaching-publish-through-cage-replace.patch",
       "tests": [
         "packages/teaching/test/writing.test.ts"
       ],
       "mustFail": [
-        "a hard link planted in the notes root: notes.replace refuses, and the link's target is byte for byte unchanged",
-        "a hard link planted in the publish root: notes.publish refuses, and the link's target is byte for byte unchanged"
+        "a hard link planted in the publish root: notes.publish replaces the copy, and the link's other name is byte for byte unchanged"
+      ]
+    },
+    {
+      "id": "teaching-replace-never-creates",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.6: notes.replace's pinned description says it never creates a note, and the cage's replace creates a file that is not there, so the handler refuses a note its cage open does not find (the stub drops that refusal)",
+      "touches": [
+        "packages/teaching/src/replace.ts"
+      ],
+      "stub": "stubs/teaching-replace-never-creates.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "a missing note is refused, and nothing is created"
       ]
     },
     {
@@ -8919,7 +8932,7 @@
     {
       "id": "teaching-write-serialised",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2005 fix round 2 (F1): every teaching write runs inside serialised(path), so two approved writes to one path never interleave into a hybrid, and notes.publish never writes a copy its note no longer holds (the stub makes every write wait for nothing)",
+      "control": "CSR-WO-2005 fix round 2 (F1), CSR-WO-2013 §1.6: every teaching write runs inside serialised(path), so two approved writes to one path in this node never overlap in the cage (whose CNT-7 check would report a whole write as a refusal when the other's rename superseded it), and notes.publish never writes a copy its note no longer holds (the stub makes every write wait for nothing)",
       "touches": [
         "packages/teaching/src/write.ts"
       ],
@@ -8928,9 +8941,9 @@
         "packages/teaching/test/one-writer.test.ts"
       ],
       "mustFail": [
-        "notes.replace: two approved replaces of one note never interleave; the note is the later text, whole",
-        "notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; the copy is the later text, whole",
-        "notes.publish: a create racing an overwrite of the same copy never interleaves; the copy is the later text, whole",
+        "notes.replace: two approved replaces of one note never interleave; both are reported replaced, and the note is the later text, whole",
+        "notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; both are reported published, and the copy is the later text, whole",
+        "notes.publish: two approved publishes that make a new copy never interleave; both are reported published, and the copy is the later text, whole",
         "notes.publish: a publish held between its compare and its write never writes a copy the note no longer holds"
       ]
     }

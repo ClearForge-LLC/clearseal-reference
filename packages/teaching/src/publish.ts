@@ -14,16 +14,18 @@
 //   and the handler publishes only if the note holds exactly that text. A grant binds both arguments,
 //   so the person approves the exact text that is published, and a note changed after the approval is
 //   refused. APR-17: the text is bounded so that every call can be shown whole (APPROVABLE_TEXT).
-// - CSR-WO-2005 §1.2: it writes through src/write.ts, so a planted hard link in the publish root is
-//   refused before anything is truncated; and it publishes no source note that has a second link,
-//   whose bytes may be another file's (README, known limits).
+// - CSR-WO-2013 §1.6: it writes the copy whole through the core's `cage.replace` (containment/RULES.md
+//   CNT-4…CNT-9), which creates it or renames a new file over an earlier copy, so nothing is truncated or
+//   written in place, and a hard link planted in the publish root keeps its other name's bytes.
+// - CSR-WO-2005 §1.2: it publishes no source note that has a second link, whose bytes may be another
+//   file's (README, known limits).
 // - Fix round 2 (F1): it holds the copy's path (src/write.ts `serialised`) over the read and compare too,
 //   not the write alone, so a publish never writes a copy the note no longer holds (test/one-writer.test.ts).
 
 import type { PinnableTool } from "@clearseal/core";
 
 import { APPROVABLE_TEXT_SCHEMA, nameOf, NOTE_NAME, openNote, readUpTo, refusal, textOf } from "./notes.ts";
-import { create, overwrite, serialised } from "./write.ts";
+import { serialised } from "./write.ts";
 
 /** The notes.publish definition for a store root and a publish root. */
 export function notesPublish(root: string, publishRoot: string): PinnableTool {
@@ -62,9 +64,7 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
         }
         // What is published is what was approved: the note's bytes, only when they are the call's text.
         if (!bytes.equals(approved)) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
-        const done = (await create(ctx.cage, target, bytes)) === "created" ? "created" : await overwrite(ctx.cage, target, bytes);
-        if (done === "linked") return refusal(`The published copy of ${name} has more than one link, so it is not overwritten.`);
-        if (done === "missing") return refusal(`The published copy of ${name} changed while it was being written; try again.`);
+        await ctx.cage.replace(target, bytes);
         return { content: [{ type: "text", text: `Published ${name} (${String(bytes.length)} bytes).` }] };
       });
     },
