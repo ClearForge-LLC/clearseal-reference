@@ -72,6 +72,9 @@ function rootAdvisoryWith(i, change) {
   return r;
 }
 
+/** The harness report with GHSA-ghv9 also on a second package, `other-pkg`. */
+const OTHER = withPackage(HARNESS, "other-pkg", { name: "other-pkg", severity: "critical", via: [advisory("GHSA-ghv9-86vm-4v8m", "critical", "other-pkg")] });
+
 /**
  * The sorted, distinct rules that failed.
  * @param {Gate} gate @param {{ root?: unknown, harness?: unknown, exceptions?: unknown, today?: string }} over
@@ -106,13 +109,18 @@ const CASES = [
   expect("malformed: an advisory that is not a GHSA id", { exceptions: firstWith({ advisory: "CVE-2026-0001" }) }, MALFORMED),
   expect("malformed: a missing package", { exceptions: firstWith({ package: undefined }) }, MALFORMED),
   expect("malformed: a severity the gate does not gate", { exceptions: firstWith({ severity: "moderate" }) }, MALFORMED),
+  expect("malformed: a package that is not an npm name", { exceptions: firstWith({ package: "cross-spawn\n::stop-commands::zz" }) }, MALFORMED),
   expect("malformed: a blank reason", { exceptions: firstWith({ reason: "  " }) }, MALFORMED),
   expect("malformed: a reason on two lines", { exceptions: firstWith({ reason: "line one\nline two" }) }, MALFORMED),
+  expect("malformed: a reason with a DEL character", { exceptions: firstWith({ reason: `${REASON}\x7f` }) }, MALFORMED),
   expect("malformed: an expiry that is not a calendar day", { exceptions: firstWith({ expires: "2026-02-30" }) }, MALFORMED),
   expect("malformed: an expiry with a time of day", { exceptions: firstWith({ expires: "2026-12-13T23:59Z" }) }, MALFORMED),
   expect("malformed: an extra field (an entry excuses only what it names)", { exceptions: firstWith({ also: ["GHSA-0000-0000-0001"] }) }, MALFORMED),
   expect("malformed: an entry that is not an object", { exceptions: firstIs("GHSA-ghv9-86vm-4v8m") }, MALFORMED),
-  expect("an entry whose package differs from its advisory's fails", { exceptions: firstWith({ package: "cross-spawn-fork" }) }, ["entry-package"]),
+  expect("an entry whose package differs from its advisory's fails", { exceptions: firstWith({ package: "cross-spawn-fork" }) }, ["entry-package", "finding-uncovered"]),
+  expect("an advisory reported at two severities fails", { harness: (() => { const r = structuredClone(HARNESS); crossSpawnVia(r).push(advisory("GHSA-ghv9-86vm-4v8m", "high", "cross-spawn")); return r; })() }, ["entry-severity"]),
+  expect("the same advisory on another package fails", { harness: OTHER }, ["finding-uncovered"]),
+  expect("an advisory on two packages, with an entry for each, passes", { harness: OTHER, exceptions: { exceptions: [...THREE, { ...THREE[0], package: "other-pkg" }] } }, []),
   expect("an entry whose severity differs from its advisory's fails", { exceptions: firstWith({ severity: "high" }) }, ["entry-severity"]),
   expect(
     "a same-package, different-advisory finding fails",
@@ -122,6 +130,7 @@ const CASES = [
   expect("an incomplete report fails: the registry unreachable", { root: UNREACHABLE }, ["report-incomplete"]),
   expect("an incomplete report fails: no report for either tree, and no entry is called unused", { root: undefined, harness: undefined }, ["report-incomplete"]),
   expect("an incomplete report fails: a version-1 report", { root: { advisories: {}, metadata: ROOT.metadata } }, ["report-incomplete"]),
+  expect("an incomplete report fails: packages given as a list", { root: { ...ROOT, vulnerabilities: [], metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0 } } } }, ["report-incomplete"]),
   expect("an incomplete report fails: counts missing a level", { root: { ...ROOT, metadata: { vulnerabilities: { critical: 1, low: 1 } } } }, ["report-incomplete"]),
   // Shapes that would otherwise read as clean.
   expect("a report whose counts disagree with its packages fails", { root: { ...ROOT, vulnerabilities: {} } }, ["report-counts"]),
@@ -130,6 +139,7 @@ const CASES = [
   expect("an advisory without a GHSA url fails", { root: rootAdvisoryWith(0, { url: "https://example.invalid/advisory/1" }) }, ["advisory-unreadable"]),
   expect("an advisory without a package name fails", { root: rootAdvisoryWith(0, { name: undefined }) }, ["advisory-unreadable"]),
   expect("an advisory with an unknown severity fails", { root: rootAdvisoryWith(1, { severity: "severe" }) }, ["advisory-unreadable"]),
+  expect("a High package that no advisory explains fails", { root: withPackage(ROOT, "example-pkg", { name: "example-pkg", severity: "high", via: [] }) }, ["severity-unattributed"]),
   expect("a Critical package that no advisory explains fails", { root: withPackage(ROOT, "example-pkg", { name: "example-pkg", severity: "critical", via: [] }) }, ["severity-unattributed"]),
   expect("the exception file missing or unreadable fails", { exceptions: undefined }, ["exceptions-file", "finding-uncovered"]),
   expect("the exception file a bare list fails", { exceptions: THREE }, ["exceptions-file", "finding-uncovered"]),
@@ -166,31 +176,37 @@ const STUBS = [
   deleteFail("report-incomplete", CASES.map((c) => c.name).filter((n) => n.startsWith("an incomplete report fails"))),
   deleteFail("report-counts", ["a report whose counts disagree with its packages fails", "a package with an unknown severity fails"]),
   deleteFail("advisory-unreadable", ["a package with no advisory list fails", "an advisory without a GHSA url fails", "an advisory without a package name fails", "an advisory with an unknown severity fails"]),
-  deleteFail("severity-unattributed", ["a Critical package that no advisory explains fails"]),
+  deleteFail("severity-unattributed", ["a High package that no advisory explains fails", "a Critical package that no advisory explains fails"]),
   deleteFail("exceptions-file", ["the exception file missing or unreadable fails", "the exception file a bare list fails", "the exception file with a second key fails"]),
   deleteFail("entry-malformed", MALFORMED_CASES),
-  deleteFail("finding-uncovered", ["a High fails", "a Critical fails", "a same-package, different-advisory finding fails", "an empty exception list is valid, and excuses nothing"]),
+  deleteFail("finding-uncovered", ["a High fails", "a Critical fails", "a same-package, different-advisory finding fails", "the same advisory on another package fails", "an empty exception list is valid, and excuses nothing"]),
   deleteFail("entry-expired", ["the same, one day after expiry, fails", "an expired entry fails when its advisory no longer appears"]),
   deleteFail("entry-unused", ["an unused entry fails"]),
   deleteFail("entry-package", ["an entry whose package differs from its advisory's fails"]),
-  deleteFail("entry-severity", ["an entry whose severity differs from its advisory's fails"]),
+  deleteFail("entry-severity", ["an entry whose severity differs from its advisory's fails", "an advisory reported at two severities fails"]),
   { guard: "every level counted", old: "LEVELS.every((l) => Number.isInteger(get(counts, l))) && ", new: "", cases: ["an incomplete report fails: counts missing a level"] },
+  { guard: "packages must be an object", old: "&& isRecord(packages);", new: "&& packages !== undefined;", cases: ["an incomplete report fails: packages given as a list"] },
   { guard: "every package at a known severity", old: "tally.reduce((a, b) => a + b, 0) !== listed.length || ", new: "", cases: ["a package with an unknown severity fails"] },
   { guard: "counts equal per level", old: "LEVELS.some((l, i) => tally[i] !== get(counts, l))", new: "false", cases: ["a report whose counts disagree with its packages fails"] },
   { guard: "a missing advisory list is unreadable", old: ': [undefined]))', new: ": []))", cases: ["a package with no advisory list fails"] },
   { guard: "an advisory needs a GHSA url", old: "advisory === undefined || typeof pkg", new: "typeof pkg", cases: ["an advisory without a GHSA url fails"] },
   { guard: "an advisory needs a package name", old: 'typeof pkg !== "string" || ', new: "", cases: ["an advisory without a package name fails"] },
   { guard: "an advisory needs a known severity", old: 'typeof severity !== "string" || !LEVELS.includes(severity)', new: "false", cases: ["an advisory with an unknown severity fails"] },
+  { guard: "High is gated as well as Critical", old: 'typeof severity === "string" && GATED.includes(severity) && reach', new: 'severity === "critical" && reach', cases: ["a High package that no advisory explains fails"] },
   { guard: "the exception file has one key", old: " || Object.keys(/** @type {object} */ (doc)).length !== 1", new: "", cases: ["the exception file with a second key fails"] },
   { guard: "advisory is a GHSA id", old: "/^GHSA(?:-[0-9a-z]{4}){3}$/.test(v)", new: "true", cases: ["malformed: an advisory that is not a GHSA id"] },
-  { guard: "package is a name", old: 'typeof v === "string" && v !== ""', new: "true", cases: ["malformed: a missing package"] },
+  { guard: "package is an npm name", old: "/^(?:@[a-z0-9-*~][a-z0-9-*._~]*\\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(v)", new: "true", cases: ["malformed: a package that is not an npm name"] },
   { guard: "severity is high or critical", old: 'typeof v === "string" && GATED.includes(v)', new: "true", cases: ["malformed: a severity the gate does not gate"] },
   { guard: "reason is not blank", old: 'v.trim() !== "" && ', new: "", cases: ["malformed: a blank reason"] },
-  { guard: "reason is one line", old: " && !/[\\r\\n]/.test(v)", new: "", cases: ["malformed: a reason on two lines"] },
+  { guard: "reason has no control character", old: " && [...v].every((c) => (c.codePointAt(0) ?? 0) >= 0x20 && c !== \"\\x7f\")", new: "", cases: ["malformed: a reason on two lines", "malformed: a reason with a DEL character"] },
+  { guard: "reason has no DEL", old: " && c !== \"\\x7f\"", new: "", cases: ["malformed: a reason with a DEL character"] },
   { guard: "expires is a calendar day", old: "expires: isDay,", new: "expires: () => true,", cases: ["malformed: an expiry that is not a calendar day", "malformed: an expiry with a time of day"] },
   { guard: "a day is the day it parses to", old: "t.toISOString().slice(0, 10) === v", new: "true", cases: ["malformed: an expiry that is not a calendar day"] },
   { guard: "no field beyond the five", old: " || extra.length > 0", new: "", cases: ["malformed: an extra field (an entry excuses only what it names)"] },
-  { guard: "coverage is per advisory, not per package", old: "e.advisory === a.advisory && today", new: "e.package === a.package && today", cases: ["a same-package, different-advisory finding fails"] },
+  { guard: "coverage is per advisory", old: "e.advisory === a.advisory && ", new: "", cases: ["a same-package, different-advisory finding fails"] },
+  { guard: "coverage is per package", old: " && e.package === a.package && today", new: " && today", cases: ["the same advisory on another package fails"] },
+  { guard: "a severity is judged on its own package", old: "named.some((a) => a.package === e.package && a.severity !== e.severity)", new: "named.every((a) => a.package === e.package && a.severity !== e.severity)", cases: ["an advisory reported at two severities fails"] },
+  { guard: "an unused entry is not also a package mismatch", old: "named.length > 0 && !named.some", new: "!named.some", cases: ["an unused entry fails"] },
   { guard: "an expired entry covers nothing", old: " && today <= e.expires)", new: ")", cases: ["the same, one day after expiry, fails"] },
   { guard: "unused is judged only on complete reports", old: " && trees.every((t) => t.advisories !== undefined)", new: "", cases: ["an incomplete report fails: no report for either tree, and no entry is called unused"] },
   { guard: "the exit code", old: "return result.failures.length === 0 ? 0 : 1;", new: "return 0;", cases: ["main returns 1 on a failure and 0 on a pass, and writes the summary"] },
@@ -205,7 +221,7 @@ void describe("each guard, deleted, turns its tests red (N5)", () => {
     const deleted = STUBS.filter((s) => s.old.startsWith("fail(")).map((s) => /"([a-z-]+)"/.exec(s.old)?.[1]).sort();
     assert.deepEqual(calls, deleted);
     const named = new Set(STUBS.flatMap((s) => s.cases));
-    const passing = new Set(["an excepted Critical passes", "an excepted Critical passes on the last day of its expiry (UTC)"]);
+    const passing = new Set(["an excepted Critical passes", "an excepted Critical passes on the last day of its expiry (UTC)", "an advisory on two packages, with an entry for each, passes"]);
     assert.deepEqual(CASES.map((c) => c.name).filter((n) => !named.has(n) && !passing.has(n)), []);
   });
   for (const s of STUBS) {

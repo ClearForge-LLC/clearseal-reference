@@ -56,9 +56,9 @@ const isDay = (v) => {
 /** Each field of an exception entry, and what it must be. No other field is allowed. */
 const FIELDS = {
   /** @param {unknown} v */ advisory: (v) => typeof v === "string" && /^GHSA(?:-[0-9a-z]{4}){3}$/.test(v),
-  /** @param {unknown} v */ package: (v) => typeof v === "string" && v !== "",
+  /** @param {unknown} v */ package: (v) => typeof v === "string" && /^(?:@[a-z0-9-*~][a-z0-9-*._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(v),
   /** @param {unknown} v */ severity: (v) => typeof v === "string" && GATED.includes(v),
-  /** @param {unknown} v */ reason: (v) => typeof v === "string" && v.trim() !== "" && !/[\r\n]/.test(v),
+  /** @param {unknown} v */ reason: (v) => typeof v === "string" && v.trim() !== "" && [...v].every((c) => (c.codePointAt(0) ?? 0) >= 0x20 && c !== "\x7f"),
   expires: isDay,
 };
 
@@ -153,7 +153,7 @@ export function evaluate({ reports, exceptions, today }) {
   /** @type {{ finding: Advisory, entry: Entry | undefined }[]} */
   const findings = [];
   for (const a of advisories.filter((x) => GATED.includes(x.severity))) {
-    const entry = entries.find((e) => e.advisory === a.advisory && today <= e.expires);
+    const entry = entries.find((e) => e.advisory === a.advisory && e.package === a.package && today <= e.expires);
     if (entry === undefined) fail("finding-uncovered", `${a.tree}: ${a.advisory} (${a.package}, ${a.severity}) is not covered by an unexpired exception entry`);
     findings.push({ finding: a, entry });
   }
@@ -162,8 +162,8 @@ export function evaluate({ reports, exceptions, today }) {
     if (today > e.expires) fail("entry-expired", `${e.advisory}: the exception expired at the end of ${e.expires} (UTC); today is ${today}`);
     // Judged only on complete reports: an advisory in a tree that was not read is not known to be absent.
     if (named.length === 0 && trees.every((t) => t.advisories !== undefined)) fail("entry-unused", `${e.advisory}: the exception matches no advisory in either tree; remove it`);
-    if (named.some((a) => a.package !== e.package)) fail("entry-package", `${e.advisory}: the exception names package ${e.package}, but the advisory is on ${named.map((a) => a.package).join(", ")}`);
-    if (named.some((a) => a.severity !== e.severity)) fail("entry-severity", `${e.advisory}: the exception excuses ${e.severity}, but the advisory is ${named.map((a) => a.severity).join(", ")}`);
+    if (named.length > 0 && !named.some((a) => a.package === e.package)) fail("entry-package", `${e.advisory}: the exception names package ${e.package}, but the advisory is on ${named.map((a) => a.package).join(", ")}`);
+    if (named.some((a) => a.package === e.package && a.severity !== e.severity)) fail("entry-severity", `${e.advisory}: the exception excuses ${e.severity}, but the advisory is ${named.map((a) => a.severity).join(", ")}`);
   }
   const applied = entries.filter((e) => findings.some((f) => f.entry === e));
   return { failures, trees: trees.map((t) => ({ name: t.name, complete: t.advisories !== undefined })), findings, applied };
