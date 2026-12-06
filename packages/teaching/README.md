@@ -15,7 +15,12 @@ manifest: an edition that could would approve itself.
 
 | Module | What it is | ClearSeal clause |
 |---|---|---|
-| `src/notes.ts` | `notes.read`, a `read_only` tool contained to the notes root | N7 (capability class, containment domain); the cage is the only way out |
+| `src/notes.ts` | `notes.read`, a `read_only` tool contained to the notes root; the two roots and a note's name, which every tool shares | N7 (capability class, containment domain); the cage is the only way out |
+| `src/append.ts` | `notes.append`, an `owned_state` tool: it adds a new note and never overwrites one | CAP-4, CAP-5: its one-line recoverability basis discharges Rule-of-Two |
+| `src/publish.ts` | `notes.publish`, an `elevated` `state_change` tool fed untrusted text: it copies a note to the publish root | CAP-2 (Rule-of-Two), APR-6 (a person decides), WIN-1 (no window covers it) |
+| `src/replace.ts` | `notes.replace`, an `elevated` `state_change` tool: it overwrites an existing note | CAP-7, APR-2, APR-3; a delegate may decide it, and a window may cover it (WIN-3) |
+| `src/write.ts` | how a tool writes: create with `wx`, or overwrite only through a handle that shows one link | N2; the cage refuses a symlink, and this refuses a hard link |
+| `src/tools.ts` | the four tools for a pair of roots: the one list the exported definitions come from | N1, N7: one tool per rung that is served |
 | `src/config.ts` | the configuration schema, read and validated by the core's `startNode` | N4: a configuration outside the schema refuses start |
 | `src/index.ts` | the public entry: `definitions` and `configSchema`, each declared by kind (`package.json`, `clearseal.exports`) | N1: the supply boundary |
 
