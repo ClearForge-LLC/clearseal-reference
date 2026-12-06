@@ -3,10 +3,14 @@
 Branch `wo/CSR-WO-2006`, cut from `main` at `42df470` (the WO's docs merge). Measured on Node v24.21.0 on the
 build host, 2026-12-06. Every commit's author and committer is the project bot's noreply address.
 
-**Stopped at §7, fourth bullet** ("the dependency's `npm audit` shows a High or Critical"), at §0 Q1, before
-any harness code was written. The decision is in §2, and the architect **ruled it on 2026-12-06**: accept,
-with conditions. The build continued under that ruling. Nothing under `packages/` changed. `git diff 42df470 -- packages/core`
-is empty, and so is `git diff 42df470 -- packages package.json package-lock.json`.
+**Built, and left unmerged for review.** The build stopped once, at §7's fourth bullet ("the dependency's `npm audit`
+shows a High or Critical"), at §0 Q1 and before any harness code. The architect ruled on it the same day (§2 D1: accept,
+with conditions), and the build continued under that ruling. Each condition is met in §2.
+
+- **The core diff is empty.** `git diff 42df470 -- packages/core`: nothing, tests and helpers included.
+- **Outside `dev/`**, the diff is: one pointer in `packages/teaching/README.md` and one in the root README (§1.3
+  item 4), the optional CI job (item 3), and the architecture §2.3 row (item 5).
+- **Lockfiles.** The root lockfile is unchanged, and so is the harness's own since the D1 stop.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
@@ -91,12 +95,15 @@ wrong audience configured: {"ok":false,"error":"invalid_token","reason":"aud"}
   | No `resource` | Refused by the harness (`access_denied`): there is no default resource | — |
   | An unknown resource | Refused (`invalid_target`) | — |
   | Two at `/auth`, one at `/token` | A JWT bound to the one named | Accepted, because its `aud` is the node's own |
-  | Two at `/auth` and at `/token` | `200` with an **opaque** 43-character token, `scope` `""` | **Refused**: `invalid_token`, reason `malformed` |
-  | One at `/auth`, two at `/token` | `200`, opaque | **Refused**: `malformed` |
+  | Two at `/auth` and at `/token` | Refused at `/token`: `invalid_target`, "only a single resource indicator value must be requested/resolved" | — |
+  | One at `/auth`, two at `/token` | Refused at `/token`: `invalid_target` | — |
   | Another allowed resource | A JWT whose `aud` is that resource | **Refused**: reason `aud` |
 
-  So with more than one `resource`, the library answers with a token the node refuses, not with an
-  error. The WO asked which: it is the second.
+  **The WO asked which: refused.** More than one `resource` at the token endpoint is refused by the AS.
+  The §0 probe first measured an opaque 43-character token there, which the node refused as `malformed`.
+  That came from the probe's own `defaultResource` callback. The reduction pass (§8) removed the callback,
+  and the table shows the shipped configuration, re-measured by the adversarial pass's probe `p3`. A
+  request with two values at `/auth` and one at `/token` is narrowed to that one, which RFC 8707 allows.
 - **PKCE.** S256 only. `code_challenge_method=plain` gets `invalid_request` ("not supported value of
   code_challenge_method"), and no challenge at all gets "Authorization Server policy requires PKCE".
 
@@ -204,19 +211,213 @@ conditions.**
 A separate note for the gate, not this WO's scope: the root and spike lockfiles carry the same Critical.
 The open dependabot branch may already cover the root.
 
-## 3. Gates (at the stop)
+### D1's conditions, met
 
+- **(a) No `cross-spawn` module is loaded.** `strace -f -e trace=openat,open -o … npm --prefix dev/as-harness run
+  walkthrough` traced a full run on the final code (exit 0). It covers every process: npm, the walkthrough, the server
+  and the node.
+
+  ```
+  cross-spawn: 0
+  oidc-provider: 200
+  @modelcontextprotocol/client: 9
+  packages/core/dist: 71
+  packages/teaching/dist: 9
+  ```
+
+  The last four counts show that each process was traced. **The static path:** the walkthrough imports the client
+  only by its package name, which resolves to the main entry `dist/index.mjs`. That file imports `./public-*.mjs`,
+  `./src-*.mjs`, the `_shims` (Node: `shimsNode.mjs`), `eventsource`, `eventsource-parser/stream`, `pkce-challenge`,
+  `zod` and `@modelcontextprotocol/core/internal`. In the client's `dist`, only `stdio.mjs` and `stdio.cjs` (and their
+  maps) name `cross-spawn`, and no file here imports `@modelcontextprotocol/client/stdio`. The walkthrough starts its
+  two children with `node:child_process`. Condition (c) did not fire.
+- **(b) The advisories are written down.** `dev/as-harness/README.md`, *Known advisories*, lists
+  GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, why each is unreachable here, and the re-lock to
+  7.1.1 on or after 2026-12-13.
+
+**D2 · `dev/as-harness/package-lock.json` · scope-question · decision-needed: yes.** Re-lock `cross-spawn` to 7.1.1 on
+or after 2026-12-13, as D1 rules. A small follow-up, outside this PR: a dated item for the gate or the next WO.
+
+**D3 · `.github/workflows/ci.yml`, `dev-as-walkthrough` · scope-question · decision-needed: yes.** The job is optional
+(§1.3 item 3). Whether a third-party dependency's flow should gate merges is the gate's decision. It runs in about
+5 s after install and build. Its one known flake (A7) is fixed: the expiry token now lasts 5 s.
+
+**D4 · `CHECKS.md` (no scope row), `server.ts` · note · decision-needed: no.** The node does not check `scope`, as
+`CHECKS.md` says: scopes are entitlement, deferred to P6. The adversarial pass got a JWT with an empty `scope` and the
+right `aud` (`scope=openid` plus `resource`), and the node answered `200`. The harness's scope `mcp` exists only
+because the library refuses a grant with no scope. Nothing in the walkthrough implies that a scope authorizes.
+
+## 3. Gates
+
+- `npm run check` on the build host: **green**. Typecheck, lint, build, then tests: 21 (deletion coverage) +
+  **1,355** + 69 + 8 + 5 (`test:subset`).
+- `npm run leak-gate`: the self-test passes; the tree (914 files) and the history are clean (run before push).
+- `npm run control-deletion`: rows **551 before, 551 after**. `test/deletion/` is unchanged, the self-test passes,
+  and the one stub that mentions a README (`teaching-write-serialised`, in a comment) still goes red when run alone.
+  The full sharded run is CI's. **N5:** the harness adds no control, so it adds no row. Its three negatives are
+  tests that observe the core's existing refusals (`aud`, `exp`, `signature`), not new controls.
 - `git diff 42df470 -- packages/core`: **empty**.
-- `git diff 42df470 -- package.json package-lock.json packages`: **empty**. The new tree touches neither
-  the root lockfile nor any workspace.
-- `npm audit --prefix dev/as-harness`: **1 critical**. This is the stop.
-- `npm run check` on the build host: **green**. Typecheck, lint, build, the suite and `test:subset`. The
-  harness package holds no source file yet, so lint sees nothing new.
-- `npm run leak-gate`: the self-test passes; the tree (908 files) and the history (110 commits) are clean.
-- `npm run control-deletion`: **not run** at the stop. The change adds no control and touches no row or
-  stub: `dev/as-harness/{package.json,.npmrc,package-lock.json}` and this file.
+- `npm audit --prefix dev/as-harness`: one Critical, `cross-spawn` 7.0.6, accepted under D1 on a path that is never
+  loaded. Nothing else.
+- The core's SBOM and the `audit` job are unchanged: the root lockfile did not change.
+- `npx eslint --max-warnings 0 dev/` and `npx tsc -p dev/as-harness`: clean, with the harness's `node_modules` present
+  and with it moved aside, which is the root lint's situation in CI.
+- The new CI job, `dev-as-walkthrough`: see the PR's checks.
 
-## 4. Deliberately not built
+## 4. The library and the tree
 
-Everything in §1.1 to §1.3: the harness, the walkthrough document and program, the CI job, the README
-pointers and the §2.3 row. Each waits on D1.
+| | |
+|---|---|
+| Library | `oidc-provider` **9.15.1**, MIT, published 2026-11-20 |
+| Client | `@modelcontextprotocol/client` **2.4.0**, Apache-2.0, published 2026-10-23 |
+| Dependency count | **52** packages in `dev/as-harness/package-lock.json`, not counting the root entry |
+| Age floor | `npm install --before=2026-11-22`: every package is at least two weeks old |
+| Install | `npm ci --prefix dev/as-harness`, with `.npmrc` `ignore-scripts=true` |
+
+## 5. The walkthrough's output
+
+From the repository root, on the build host, after `npm ci`, `npm run build` and `npm ci --prefix dev/as-harness`:
+`npm --prefix dev/as-harness run walkthrough`. The full run, each step with what was tried, what was expected and what
+was observed, is pasted in `dev/as-harness/WALKTHROUGH.md`. The verdict lines:
+
+```
+PASS step 1: start the development authorization server (0.17 s)
+PASS step 2: start a teaching node with the printed settings (0.12 s)
+PASS step 3: an unauthenticated request (0.02 s)
+PASS step 4: the official client's discovery (0.04 s)
+PASS step 5: the code flow with PKCE and a resource indicator (0.01 s)
+PASS step 6: the token's header and claims, with the audience (0.00 s)
+PASS step 7: tools/list with the token, through the official client (0.03 s)
+PASS step 8: the same flow for another resource: refused (audience) (0.01 s)
+PASS step 9: an expired token: refused (exp) (4.62 s)
+PASS step 10: a token signed by a key the server never published: refused (signature) (0.01 s)
+
+LEFTOVERS: none
+WALKTHROUGH PASSED: 10 of 10 steps held, in 5.0 s
+```
+
+Steps 1 to 8 are §1.2's eight. Steps 8 to 10 are §1.3 item 2's three negatives. Each is a `401` with
+`error="invalid_token"`, and the node's own audit line for that call names the reason (`aud`, `exp`, `signature`).
+
+## 6. Acceptance (§3)
+
+1. **The flow, from a clean clone.** §5 above. The program exits 0.
+2. **A negative made to succeed by hand.** In a temporary copy, the other resource was made the node's own:
+
+   ```
+   PASS step 1 … PASS step 7
+   FAIL step 8: the same flow for another resource: refused (audience)
+   LEFTOVERS: none
+   WALKTHROUGH FAILED at step 8 (…): expected … the node answers 401 with error="invalid_token"; its audit line names the reason aud; saw status 200, WWW-Authenticate (none)
+   exit=1
+   ```
+
+   The adversarial pass ran nine more mutations (A6), each of which exits non-zero and names the step:
+   - the forged token made identical to the original;
+   - a forgery with an unknown `kid`, which is the right status for the wrong reason, and is caught;
+   - the clock skew left at its default;
+   - a stale audit mark in step 9 and in step 10;
+   - the node killed before step 8, and the AS killed before step 9;
+   - the client without its token in step 7.
+3. **Loopback only.** `node server.ts --host 0.0.0.0` and `--host ::`: exit 2, and nothing is bound. The adversarial
+   pass refused twelve more spellings (A3), among them `localhost`, `127.0.0.2`, `127.1`, `::1` and padded forms.
+   While the harness runs, `ss -ltnpu` shows one `127.0.0.1` listener for the AS and two for the node, and nothing else.
+4. **Nothing left behind.** Each of these left no `clearseal-as-harness-*` directory and no process or listener from
+   the run (`ss -ltn` gives the same set before and after):
+   - a normal run;
+   - a SIGINT during step 9 (exit 130);
+   - a SIGINT then a SIGTERM (the second is "ignored: the cleanup is running");
+   - a SIGHUP during step 9 (exit 129);
+   - `walkthrough | head -2` (EPIPE, exit 1).
+
+   A SIGKILL cannot be caught. It leaves the two children running and the CA certificate (a public certificate, mode
+   600) in its directory, and no private key, because none is written.
+5. **Absent everywhere else.**
+   - **The root lockfile.** It is unchanged since base, and has 0 matches for `dev/as-harness`, `dev-as-harness` and
+     `@modelcontextprotocol/client`.
+   - **The SBOM.** `npm sbom --sbom-format cyclonedx` passes `check-sbom.mjs` (215 components, 14 direct), with 0
+     matches for the harness and 0 for the client.
+   - **The tarballs.** `npm pack --dry-run` of `@clearseal/core` (128 files) and `@clearseal/teaching` (18 files)
+     holds no file from `dev/` and nothing named `oidc`, and bundles nothing.
+   - **The caveat.** `oidc-provider` 9.15.1 itself **is** in the root lockfile and the SBOM already, at base: it is
+     a devDependency of `@clearseal/core`, for `packages/core/dev/oidc` (`-1003` §1.6). This WO adds nothing to
+     either.
+   - **No other path.** Nothing in `packages/` names `as-harness`. `provenance.yml` packs `--workspace packages` only.
+     The root `tsconfig.json` includes scripts only. The CI job is a `needs` of nothing.
+6. **Gates.** §3.
+
+## 7. Adversarial pass (a fresh subagent that wrote none of it; loopback only)
+
+| Id | Finding | Severity | Done |
+|---|---|---|---|
+| A1 | A SIGHUP, or a crash such as an EPIPE from a closed pipe, left both children running, and the CA directory behind | medium | **Fixed:** SIGHUP and SIGQUIT handled in both programs. A crash in the walkthrough stops both children. Re-tested (§6 item 4) |
+| A2 | A SIGKILL leaves the CA certificate and the children | note | Stated in WALKTHROUGH.md and here |
+| A3 | Loopback only holds, for every host spelling and form tried | note | — |
+| A4 | No token that is not bound to the node was accepted. Tried: no resource, two, a trailing slash, scheme or path case, a query, another port, dot segments, userinfo, percent-encoding, and an ID token as a bearer (`typ`, or `aud` without `AUTH_REQUIRE_AT_JWT`) | note | Re-run after the reduction (§1 Q2 table) |
+| A5 | The node does not check `scope` | low | D4: by design, P6 |
+| A6 | Every step observes the reply to its own call and that call's audit line. Nine mutations failed by name | note | — |
+| A7 | Step 9's 2 s token could expire before the first call on a slow runner (it fails closed) | low | **Fixed:** 5 s |
+| A8 | Steps 1 and 2 said more than they observe | low | **Fixed:** reworded |
+| A9 | Pushed authorization requests, userinfo and logout were on, and unused | low | **Fixed:** off (WO §4) |
+| A10 | The native client accepts a loopback redirect on any port. Off-host, another path and `localhost` are refused. Codes are single-use, and PKCE is checked at both ends | note | — |
+| A11 | Any local user or process can get a token while the harness runs | note | **Fixed:** the README says so |
+| A12 | The interaction route's pattern holds. An unknown uid is a `500` with an empty body. Grants never exceed what was asked | low | — |
+| A13 | The library warns about its in-memory adapter after the banner. Its error page imports a web font that a browser would fetch | low | Stated here. The banner is still line 1, and the walkthrough asserts that |
+| A14 | Nothing in `dev/` is reachable from `packages/`, a release, or the root lockfile | note | — |
+| A15 | The harness's own typecheck was in no gate | low | **Fixed:** `npx tsc -p dev/as-harness` in the optional job |
+| A16 | No token, key or secret in any output or in the tree, after every exit path | note | — |
+
+## 8. Reduction pass (a fresh subagent; diff-sized; each removal tested alone, then together)
+
+- **Library options removed: −12.** Each restated a library default, or was a probe leftover:
+  - `application_type`, `grant_types` and `response_types`;
+  - `cookies.keys` (its comment said the library refuses to start without it, which is false);
+  - `pkce.required` (a public client already requires PKCE);
+  - `interactions.url`;
+  - `resourceIndicators.enabled` and `useGrantedResource`;
+  - the resource server's `audience`;
+  - the signing key's `kid`, `alg` and `use` (the `kid` is now the key's thumbprint, which is in H9's grammar);
+  - `mergeWithLastSubmission`.
+- **`defaultResource` removed.** It refused nothing, and it made one case weaker: an opaque token where the library
+  now answers `invalid_target` (§1 Q2).
+- **Certificates.** The leaf keeps only its IP SAN. Its basicConstraints, keyUsage and extKeyUsage went, and so did
+  the CA's keyUsage. The CA keeps CA:true, so it is a CA.
+- **Prose.** The README points to WALKTHROUGH.md instead of restating it.
+- **Kept, each needed or refusing something:**
+  - `token_endpoint_auth_method: none`: needed, or `/auth` fails 400;
+  - `id_token_signed_response_alg`: needed, or `/auth` fails 400;
+  - `ttl.AccessToken`: needed, or the lifetime is 3,600 s;
+  - `accessTokenFormat: jwt` and `jwt.sign.alg`: needed;
+  - resource scope `mcp`: needed, or `/auth` fails 500;
+  - `devInteractions` off: refuses the library's own login pages;
+  - the three endpoints off (A9): refuse;
+  - the resource allow-list: refuses an unlisted resource, which otherwise gets a JWT;
+  - the leaf's SAN: needed.
+- **Kept by judgement.**
+  - The automatic login's `missingOIDCScope` line and its `Grant.find` branch keep it answering every prompt the
+    library can raise. The walkthrough does not exercise them.
+  - Step 7's direct `200` beside the client's is the same-call observation.
+- **Totals (`server.ts`, `walkthrough.ts`, `pki.ts`, the README):** −12 options, 1 refusal made stronger, 4
+  certificate extensions removed, 1 duplicated passage replaced by a pointer.
+
+## 9. What did not work, and why
+
+- **The age floor and the audit disagreed** (§2 D1). Ruled.
+- **The probe rewrote a scope-less authorization request inside the AS.** The library refuses a grant with no scope,
+  and the node's metadata lists none. The client's own `clientMetadata.scope` does the job, so the harness rewrites
+  nothing.
+- **The official client cannot run step 8's "same flow for another resource".** It takes its `resource` from the
+  server it connects to, and no node serves the other resource. Step 8, and step 9's short-lived token, use a scripted
+  flow written in `walkthrough.ts`: the same PKCE S256 and `resource`, the same automatic login and the same token
+  endpoint. Steps 4, 5 and 7 use the official client.
+
+## 10. Deliberately not built
+
+- An authorization server's features: users, consent, storage, refresh tokens, revocation, persistent keys and dynamic
+  registration (WO §4).
+- DPoP and token exchange.
+- A required check.
+- Any harness code in an edition, `bin/`, a tarball or an image.
+- A change to the tour, beyond the one pointer in the teaching README.
+- `-2013`'s items.
+- The root lockfile's own `cross-spawn` advisories. The architect records them as a separate follow-up (D1).

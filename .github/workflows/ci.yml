@@ -143,6 +143,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm ci --prefix dev/as-harness
+      # The harness's own types, with its dependencies installed (the root lint checks it without them).
+      - run: npx tsc -p dev/as-harness
       - run: npm --prefix dev/as-harness run walkthrough
 
   leak-gate:
