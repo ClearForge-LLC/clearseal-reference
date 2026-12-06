@@ -4,9 +4,8 @@ Branch `wo/CSR-WO-2005`, cut from `main` at `dbc44a8` (the WO's docs merge). Bui
 build host, 2026-12-06. Every commit's author and committer is the project bot's noreply address. One pull
 request, left unmerged.
 
-**Stopped at §7, first bullet: the build needs a change under `packages/core`** (a test helper, §4 D1). The
-change is not made: the core's diff is empty, and three core tests that start the teaching edition fail
-until the gate rules. Everything else in the WO is built.
+**Stopped at §7, first bullet** (a core test helper, §4 D1), then **ruled**: the architect's rulings on this
+PR's FEEDBACK are built in fix round 1 (§11). D1 is applied; the core's diff is that helper's three lines.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
@@ -215,3 +214,89 @@ nothing, and the tour prints its own account), and the tour itself is a test.
 - Placement, beyond the WO's words: the exec fixture's definition is in `test/exec-fixture.ts`, which
   `exec-fixture.test.ts` and the tour both import (a tour importing a `*.test.ts` file would run its
   tests). Both files open with the architecture §3.3 and N7 comment.
+
+## 11. Fix round 1: the architect's rulings on this PR's FEEDBACK
+
+Every fix has a red-first test, shown failing by assertion on the old head (`d985687`), and a deletion row.
+The class stays not security-critical (D1 is test configuration; the architect records it in §10).
+
+**D1, applied as measured.** `packages/core/test/node/process.ts`, `TEACHING_CONFIG`, gains
+`APPROVAL_BACKEND: "listener"` and `APPROVAL_LISTENER_PORT: "0"` with a one-line comment: the three lines of
+§4 D1, unchanged. It is the whole core diff (`git diff a046c00 -- packages/core`: 3 lines added).
+- Red first: CI run `47647238399` on `1e8fe6c`, both runners: `installed.test.ts` (2) and `preload.test.ts`
+  (1) fail, `ObligationError: tool "notes.publish": elevated requires an approval backend; none is
+  configured`, and the shards holding `entry-shebang`, `entry-main-real-path`, `entry-refuses-preloads` and
+  `entry-preloads-from-node-options` stop at their baseline.
+- After: both pass on the build host (`npm run check` below), and the four rows' baselines are green
+  (`control-deletion --row`, 38 rows, below).
+
+**D3, `notes.publish` binds the text it publishes.** It takes `name` and `text`. The handler reads the note
+(after its one-link check), reads at most the text's length plus one byte, and refuses unless the bytes equal
+the UTF-8 of `text` exactly; then it publishes those bytes. The grant binds both arguments (APR-2), so the
+person approves the exact text published, and sees it. `untrusted_input_facing` stays true. The description
+says so. Refusal: "The note <name> does not hold exactly the text this call gives, so nothing is published."
+- The adversarial pass's two cases, on a real node, now refused (`test/writing.test.ts`, "notes.publish binds
+  the text it publishes"): a note added by `notes.append` after its name and text were approved, with other
+  text; and a note replaced under a window (agent-a's window over `notes.replace`) after the approval. In
+  each, nothing is published. A third: redeemed with the note's new text instead, the grant answers
+  `wrong-arguments`.
+- Red first: on `d985687` each fails by assertion (the old schema refuses `text`); the adversarial pass's
+  repros against that head published the swapped text.
+- Row: `teaching-publish-binds-text` (the stub drops the comparison): both cases red by assertion.
+- The publish tests now give the note's text; the exact-bytes case publishes a control character, an
+  accented letter and an astral one. A note that is not UTF-8 cannot be published any more: no text equals
+  it. Its old `larger than a note may be published` refusal is gone with `MAX_NOTE`'s use there.
+
+**D6, extended to D3: the largest limit at which every schema-valid call can be approved is 2,713
+characters, for both elevated tools.** `notes.append` keeps 64 KiB.
+- **The measure** (APR-17, `packages/core/src/transport/dispatch.ts:673`): a call is refused approval when
+  `Buffer.byteLength(JSON.stringify({ arguments }))` is over `MAX_APPROVAL_CALL_BYTES`, 16,384. The pinned
+  `maxLength` counts code points.
+- **The worst code point:** every code point from U+0000 to U+10FFFF is put through `JSON.stringify` and its
+  UTF-8 bytes counted, in a test (`test/writing.test.ts`, "2,713 is the largest text at which the worst call
+  the schema admits fits APR-17's measure", which derives the number from the core's own
+  `MAX_APPROVAL_CALL_BYTES` and `NOTE_NAME` and requires it to equal the pinned `APPROVABLE_TEXT`; it prints
+  `APR17-MEASURE limit 16384 bytes; worst code point 6 bytes; overhead 103 bytes; largest text 2713 (16381
+  bytes; one more 16387)`): the most is 6, for the control characters
+  `JSON.stringify` writes as `\u00XX` (U+0000–U+001F but for `\b \t \n \f \r`) and for a lone surrogate
+  (`\udXXX`). A lone surrogate never reaches the schema: the transport's parser refuses it ("Parse error:
+  lone surrogate escape", measured on a node). An astral code point is 4 bytes for one code point.
+- **The worst call:** the longest name `NOTE_NAME` admits (a 64-character stem and `.txt`, 68 bytes) and the
+  call's keys and quotes are 103 bytes. 103 + 6 × 2,713 = **16,381** bytes; 2,714 characters is 16,387, over.
+  The key order a caller chooses measures the same. (`requestState` and `inputResponses`, which only a
+  modern-era caller adds and these tools never ask for, are outside the schema and count toward APR-17 too:
+  a caller who adds them can still make its own call too large.)
+- **On a node** (`test/writing.test.ts`, one test per tool): 2,713 × U+0000 and 2,713 × U+001F with the
+  longest name are each answered *approval pending*; 2,714 is refused by the pinned schema, never as
+  `too-large`.
+- Red first: on `d985687` (`notes.replace`'s 64 KiB) the 2,714-character call was refused `too-large`,
+  failing the test by assertion.
+- Row: `teaching-approvable-text-limit` (the stub raises the limit by one): the measurement test and both
+  node tests red by assertion.
+- `approval-refuses-too-large` no longer names the writing test: the old 15 KB / 17 KB case is replaced, and
+  no schema-valid call reaches that refusal any more, so the new tests cannot discriminate its stub. Its own
+  core tests still do.
+
+**D5, done.** Architecture §8 has the row "Teaching edition: every module names its clause" (built, P2,
+`-2005`), and `teaching-module-headers` is filed under it.
+
+**D2, D4, D7 and the step-3 gap:** accepted or recorded by the architect; nothing changes here. README's D2
+limit stays as stated.
+
+**Hashes** (the first 12 hex digits; the full hashes are in `pins/teaching.json`):
+
+| Tool | `d985687` | Now |
+|---|---|---|
+| `notes.read` | `8d8cfa77e141…` | unchanged |
+| `notes.append` | `63d3668ba2a3…` | unchanged |
+| `notes.publish` | `eb3c89718dfb…` | `938e314bf2f0…` (name and text; the limit) |
+| `notes.replace` | `a46920fcf2f0…` | `bacd71ea3c98…` (the limit) |
+
+**Gates, this round** (build host, at the round's last code commit):
+- `npm run check`: green, 21 + **1,344** + 69 + 8 + 5 (was 21 + 1,336 of 1,339 + 69 + 8 + 5).
+- `npm run control-deletion`: rows **548 → 550** (`teaching-publish-binds-text`, `teaching-approvable-text-limit`);
+  the self-test passes, and the 38 rows that name a teaching test, the four `entry-*` rows and
+  `approval-refuses-too-large` each go red by assertion on a green baseline (36 files, 698 tests).
+- `npm run leak-gate`: clean. `git diff a046c00 -- packages/core`: the three D1 lines only.
+- `npm run tour`: 12 of 12, 0.6 s; LEFTOVERS: none.
+- CI: the checks on this PR at this round's head (recorded after they pass, below).
