@@ -1,6 +1,6 @@
 --- a/packages/teaching/src/write.ts
 +++ b/packages/teaching/src/write.ts
-@@ -33,7 +33,7 @@
+@@ -22,7 +22,7 @@
  export async function create(cage: Cage, path: string, bytes: Uint8Array): Promise<"created" | "exists"> {
    let handle: Handle;
    try {
