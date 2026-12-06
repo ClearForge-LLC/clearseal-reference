@@ -157,3 +157,157 @@ was applied and the verifier's answer measured:
   message with an exception instead of a verdict, and the refusal is never audited. Both are visible to its
   caller. **Ruled: a row, whose test asserts the named refusal and its audit row and catches any throw.**
 - **The rest of the WO was ruled to proceed meanwhile.**
+
+### Rulings on this WO itself (2026-12-06)
+
+- **macOS:** the architect ruled that the WO's "Linux, macOS and Windows" means Linux and Windows. CI is
+  left alone, no runner is added, and §3 is green on ubuntu and windows. The WO text is corrected on `main`
+  by the architect's next docs PR.
+
+### D1 · CNT-7 refuses a replace another process superseded · `containment/cage.ts` · design · decision-needed: yes
+
+§1.1 step 4 says that if the path does not name the file written, "record a refusal naming `path` and
+throw". Built literally. That fails closed, but it cannot tell a benign race from an attack.
+- **The benign race.** When two writers replace one path, the later rename can land before the earlier
+  one's check. The earlier one then records a refusal, although its bytes were whole and simply replaced.
+  - Measured on Linux: 76 refusals in 400 replaces from two processes.
+  - Through the edition with its lock removed: 63 false refusals in 3,000 concurrent publish rounds, and
+    2,839 of 6,000 concurrent replaces.
+  - Within one process the edition's lock prevents it.
+- **The alternative.** Treat "the written file now has no name anywhere" (`fstat` `nlink` 0, measured on
+  Linux) as superseded rather than refused.
+- **What that would cost.** A racer who removes the temporary file and puts a planted file at its name
+  between the CNT-6 check and the rename would then go unrecorded. That racer could already plant the file
+  at `path` directly, so the alternative closes nothing new and loses only the record.
+- **Recommendation:** keep it strict. The gate decides.
+
+### D2 · APR-32 marks Japanese words that mix Han and kana · `approval/visible.ts` · design · decision-needed: yes
+
+- **What happens.** By `Script_Extensions` alone, Han, Hiragana and Katakana are three scripts. So in
+  `東京タワー` the two Han letters are escaped (`\u{6771}\u{4EAC}タワー`), and most Japanese text gains
+  escapes. Korean that mixes Hangul and Han is affected the same way.
+- **Safe, but noisy.** Escaping too much only lengthens a view, but it hurts a Japanese-reading approver.
+- **The usual fix.** UTS #39 §5.1's augmented script sets: Han with Hiragana and Katakana as Japanese, Han
+  with Hangul as Korean, Han with Bopomofo. That is about ten lines. It is not built, because §1.3 says to
+  judge by `Script_Extensions` and §4 fences UTS #39 off.
+- **Recommendation:** a follow-up item, if the gate wants it.
+
+### D3 · Four existing stubs regenerated, with the same edits · `test/deletion/stubs/` · process · decision-needed: no
+
+Each control moved, and the regenerated stub makes the same edit to it.
+- **`cage-backslash-drive`:** `open`'s check before the open moved into `#admit`, so that `replace` is judged
+  by the same code.
+- **`cage-descriptor-recheck`:** the inside-a-root comparison moved into `#heldInside`. The stub deletes
+  that comparison alone; CNT-1 and CNT-2 have their own rows.
+- **`approval-visible-classes` and `approval-visible-backslash`:** `INVISIBLE` became one `v`-flag class
+  with the blanks added.
+- **`teaching-publish-binds-text`** (in §1.6): its trailing context named the removed line.
+
+Every row is red after the change (section 4).
+
+## 3. What was built
+
+| Item | What | Rules | Rows |
+|---|---|---|---|
+| §1.1 | `Cage.replace`. `#admit` is shared with `open`. `CageEffects.rename` is an optional seam. The dispatch facade forwards `replace` | CNT-4…CNT-9 (`containment/RULES.md`, new) | `replace-admits-as-open`, `replace-temp-through-cage`, `replace-temp-checked`, `replace-lands-where-named`, `replace-removes-temp` |
+| §1.2 | `#heldInside`: the ` (deleted)` suffix refused, and dev/ino of the descriptor equal to its resolved name's. Linux only | CNT-1…CNT-3 | `cage-deleted-name`, `cage-held-dev-ino`; `cage-descriptor-recheck` regenerated |
+| §1.3 | The blank look-alikes escaped; mixed-script words marked | APR-32 (`approval/RULES.md`) | `approval-visible-blanks`, `approval-visible-mixed-script`; two regenerated |
+| §1.4 | `unknown-key`: a row asserting the verdict and the audit row, and that nothing is thrown. `unsigned`: exempt as a layer (§2, the operator's ruling) | `provenance/RULES.md`, new section | `provenance-unknown-key`; one `exempt.json` entry |
+| §1.5 | Every test file that opens a `/tmp` path creates and removes its own (`mkdtemp`). The undeclared-reach tests assert the refused reach's kind and sink | — | `cage-undeclared-reach`, names unchanged |
+| §1.6 | `notes.replace` and `notes.publish` write through `cage.replace`; `overwrite` goes. `notes.replace` still never creates. The lock stays | README known limits | `teaching-replace-through-cage-replace`, `teaching-publish-through-cage-replace`, `teaching-replace-never-creates` added; `teaching-write-one-link` and `teaching-write-checks-before-truncate` removed with `overwrite`; `teaching-write-serialised` rebuilt on the rename seam |
+
+**§1.5's files.**
+- **Changed:** `test/fixtures/containment-tools.ts` (the outside file is per process: `/tmp/clearseal-reach-out-<random>`),
+  `containment/reach.test.ts`, `transport/resources-prompts.test.ts`, `containment/corrections.test.ts` and
+  `containment/adversarial.test.ts`.
+- **Left as they are, with the reason:**
+  - The pinned notes root `/tmp/clearseal-reach/notes` cannot move: the fixture manifest hashes the
+    `read_note` domain. Only `reach.test.ts` uses it now.
+  - Paths that are only strings, never opened, need nothing: refused config values, supply-boundary
+    fixture text, and the 10,000-entry domain test.
+  - Files that already used per-file random roots were left alone.
+- **The 50-run loop.** `cage-undeclared-reach`, run 50 times with its three files in parallel: **50 of 50
+  red** after the change. It was also 50 of 50 on the base, so the PR #118 miss did not reproduce in 50 runs.
+  The fix removes its cause, which is a file shared across test files. Command:
+  `node scripts/control-deletion.mjs --row cage-undeclared-reach` in a loop, in a capped scope.
+
+**§1.6's F1 re-test.** Two concurrent approved publishes of one copy, on a real node over HTTP, with the
+lock removed by applying `teaching-write-serialised`'s stub:
+
+| | Lock removed | Lock in place |
+|---|---|---|
+| Rounds | 3,000 | 3,000 |
+| Hybrid copies | **0** | 0 |
+| Rounds in which both publishes wrote | 19 | 898 |
+| False containment refusals (500) | **63** | 0 |
+| Leftover temporary files | 0 | 0 |
+
+- Concurrent `notes.replace`, 3,000 rounds without the lock: 0 hybrids in 6,000 writes, but **2,839 false
+  refusals**. With the lock: 0 refusals.
+- **The lock is kept.** Without it there are no torn copies, but real calls get false 500s with refusal audit
+  rows, and the stale-copy test goes red. These numbers go to the reduction pass.
+
+## 4. Gates and acceptance
+
+- **Row counts.** `controls.json` went from **551** rows (at `2f33756`) to **562**: 13 added, and 2 removed
+  with the control they deleted. `exempt.json` went from 35 to 36 entries. `rows.lock` matches.
+- **Every new or regenerated row is red by assertion** in a local `--row` run:
+  - `cage-deleted-name`, `cage-held-dev-ino`, `cage-descriptor-recheck` and `cage-backslash-drive`;
+  - the five `replace-*` rows;
+  - `approval-visible-classes`, `approval-visible-backslash`, `approval-visible-blanks` and
+    `approval-visible-mixed-script`;
+  - `provenance-unknown-key`, 2 of 2: the new test and tour step 3;
+  - `teaching-replace-never-creates`, `teaching-replace-through-cage-replace`,
+    `teaching-publish-through-cage-replace`, `teaching-write-serialised` (4 of 4) and
+    `teaching-publish-binds-text`.
+- **Every stub applies:** 562 of 562 pass `git apply --check`.
+- **The full job runs on CI** for every push (section 9).
+- **Locally:**
+  - `npm test` is green: 1,389 tests before §1.6. The teaching suite after it: 85 of 85.
+  - `npm run lint`, `npm run typecheck` and `node scripts/deletion-coverage.mjs` all pass.
+  - `npm run tour`: 12 of 12, nothing left behind, step titles unchanged.
+- **`pins/` is unchanged:** `git diff 2f33756 -- pins` is empty, and the drift test passes.
+
+| Tool | `2f33756` (first 24 hex digits) | Now |
+|---|---|---|
+| `notes.append` | `63d3668ba2a36738d71d7c1d` | unchanged |
+| `notes.publish` | `938e314bf2f0ba7130e520ef` | unchanged |
+| `notes.read` | `8d8cfa77e141f0dec1c96a23` | unchanged |
+| `notes.replace` | `bacd71ea3c985f31d46914c7` | unchanged |
+
+## 5. Stated limits added
+
+- **CNT-3:** on Windows no post-open descriptor check runs (there is no `/proc`). Other platforms are
+  neither measured nor claimed.
+- **CNT-7:** after the rename, the check is detection, not prevention.
+- **CNT-9:**
+  - a directory component swapped for a symlink between the check and the rename is followed, then
+    detected, never prevented. The edition OS cage closes it (a `renameat2` on a descriptor, or `openat2`
+    `RESOLVE_BENEATH`);
+  - a crash leaves a `.clearseal-replace-*` file;
+  - a second process can make a replace record a refusal although its bytes were whole (D1);
+  - on Windows a rename over a file another handle holds open fails (`EPERM`), and the directory is not
+    synced;
+  - durability is only what the platform's `fsync` gives.
+- **APR-32:** a whole-script confusable is not marked; UTS #39 is not attempted (D2).
+- **The edition's README:**
+  - `notes.replace`'s check-then-replace race: a note removed from outside the edition between the check
+    and the rename is created again;
+  - the limits above, in the edition's words.
+- **Closed, and moved there:** D2 (a hard link removed after the open) and the torn copy.
+
+## 6. Adversarial pass
+
+_In progress._
+
+## 7. Reduction pass
+
+_Not yet run._
+
+## 8. Found here, belonging elsewhere
+
+- **The `/tmp/clearseal-audit-*` directories.** The core's `test/audit/keys.ts` leaves them behind after
+  test runs. It is test litter, not a fixture this WO's §1.5 governs (§1.5 is about files that *read* a
+  shared path). It is a backlog item.
+- **Architecture §10's `-2005` row** (2026-12-06) still describes the `r+`/`nlink` discipline. It is a dated
+  record and was left as history; the architect may want to annotate it.
