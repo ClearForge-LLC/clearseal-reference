@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/notes.ts
++++ b/packages/teaching/src/notes.ts
+@@ -59,7 +59,7 @@
+  *  call. The costliest code point is 6 bytes there (a control character or a lone surrogate, written
+  *  \uXXXX), and the longest note name with its keys and quotes is 103 bytes: 103 + 6 × 2,713 = 16,381,
+  *  and one more is over (measured: FEEDBACK §11). So every call the pinned schema admits can be approved. */
+-export const APPROVABLE_TEXT = 2713;
++export const APPROVABLE_TEXT = 2714;
+ 
+ /** The `text` input of the two elevated tools, bounded so that every call can be approved. */
+ export const APPROVABLE_TEXT_SCHEMA = { type: "string", maxLength: APPROVABLE_TEXT, description: "The note's text: at most 2,713 characters, so that the person approving the call is always shown all of it." } as const;
