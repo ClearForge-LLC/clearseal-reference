@@ -438,13 +438,15 @@ here.
 
 ## 9. CI
 
-Commit `499a16a`, PR #122, all green:
-- **`ci` on push (47707780932) and on the pull request (47707784397):**
+**The last code commit is `82eb9aa`, and its CI is green.** Every commit after it changes `FEEDBACK.md`
+only.
+- **`ci` on push (47709521081) and on PR #122 (47709525789):**
   - `test (ubuntu-latest)` and `test (windows-latest)`, each running `npm run check`;
   - the leak gate, `audit`, `sbom` and `dev-as-walkthrough`;
   - **the control-deletion job: 570 rows over 22 shards, every stub turning its named tests red by
     assertion.**
-- **`provenance` (47707784392).**
+- **`provenance` (47709525847).**
 
 The Windows runner measured every `REPLACE-MEASURE` line §0 Q1 quotes, ran the post-open and `replace`
-tests, and ran the edition's rewritten hard-link tests.
+tests, and ran the edition's rewritten hard-link tests. The earlier PR head `499a16a` was also green on
+every run, before the final review's fixes.
