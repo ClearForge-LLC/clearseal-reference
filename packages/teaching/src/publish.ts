@@ -16,7 +16,7 @@
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { type Handle, MAX_NOTE, NAME, NOTE_NAME, readUpTo, refusal } from "./notes.ts";
+import { MAX_NOTE, nameOf, NOTE_NAME, openNote, readUpTo, refusal } from "./notes.ts";
 import { create, overwrite } from "./write.ts";
 
 /** The notes.publish definition for a store root and a publish root. */
@@ -40,15 +40,9 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
       containment_domain: [`fs:${root}`, `fs:${publishRoot}`],
     },
     handler: async (args, ctx) => {
-      const name = args["name"];
-      if (typeof name !== "string" || !NAME.test(name)) throw new Error("not a note name");
-      let source: Handle;
-      try {
-        source = await ctx.cage.open(`${root}/${name}`, "r");
-      } catch (err) {
-        if ((err as { code?: unknown } | null)?.code === "ENOENT") return refusal(`There is no note named ${name}.`);
-        throw err;
-      }
+      const name = nameOf(args);
+      const source = await openNote(ctx.cage, root, name);
+      if (source === undefined) return refusal(`There is no note named ${name}.`);
       let bytes: Buffer;
       try {
         // A second name for the note may lie outside the root: its bytes are then another file's.

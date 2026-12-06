@@ -22,7 +22,7 @@ export const DEFAULT_PUBLISH_ROOT = "/srv/clearseal/teaching/published";
 /** A note's name: a lower-case stem and a .md or .txt extension. Nothing that could name a
  *  directory, climb out, or carry a separator. */
 export const NOTE_NAME = "^[a-z0-9][a-z0-9_-]{0,63}\\.(md|txt)$";
-export const NAME = new RegExp(NOTE_NAME);
+const NAME = new RegExp(NOTE_NAME);
 
 /** The largest note returned: 256 KiB, the core's default result cap, stated here because an edition
  *  imports only types from the core (CSR-WO-1007 §1.3). The core's transport refuses a larger result
@@ -35,6 +35,27 @@ export type Handle = Awaited<ReturnType<Cage["open"]>>;
 
 /** A tool's own refusal: a tool execution error the model sees, naming the note and nothing else. */
 export const refusal = (text: string): { content: { type: "text"; text: string }[]; isError: true } => ({ content: [{ type: "text", text }], isError: true });
+
+/** An error's `code`, if it has one. */
+export const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null)?.code;
+
+/** The note name a handler was given. The core validated it against the pinned schema before the
+ *  handler runs; it is checked again so a path is built from nothing but a name that matched. */
+export function nameOf(args: Record<string, unknown>): string {
+  const name = args["name"];
+  if (typeof name !== "string" || !NAME.test(name)) throw new Error("not a note name");
+  return name;
+}
+
+/** Opens a note in the root for reading: undefined if there is none. */
+export async function openNote(cage: Cage, root: string, name: string): Promise<Handle | undefined> {
+  try {
+    return await cage.open(`${root}/${name}`, "r");
+  } catch (err) {
+    if (codeOf(err) === "ENOENT") return undefined;
+    throw err;
+  }
+}
 
 /** Reads from the handle to its end, but never more than `max + 1` bytes: the one more tells a note
  *  larger than `max`. */
@@ -66,17 +87,9 @@ export function notesRead(root: string): PinnableTool {
       containment_domain: [`fs:${root}`],
     },
     handler: async (args, ctx) => {
-      // The core validated `name` against the pinned schema before this runs; the check is repeated
-      // so the path is built from nothing but a name that matched.
-      const name = args["name"];
-      if (typeof name !== "string" || !NAME.test(name)) throw new Error("not a note name");
-      let handle: Awaited<ReturnType<typeof ctx.cage.open>>;
-      try {
-        handle = await ctx.cage.open(`${root}/${name}`, "r");
-      } catch (err) {
-        if ((err as { code?: unknown } | null)?.code === "ENOENT") return refusal(`There is no note named ${name}.`);
-        throw err;
-      }
+      const name = nameOf(args);
+      const handle = await openNote(ctx.cage, root, name);
+      if (handle === undefined) return refusal(`There is no note named ${name}.`);
       try {
         const bytes = await readUpTo(handle, MAX_NOTE);
         if (bytes.length > MAX_NOTE) return refusal(`The note ${name} is larger than a result may be.`);

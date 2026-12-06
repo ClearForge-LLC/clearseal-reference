@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { formatVerdicts, type PinnableTool, provenance, runReachHarness } from "@clearseal/core";
 
 import { notesExec } from "../exec-fixture.ts";
-import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, mcp, type Node, notesRoot, pin, publishRootOf, redeeming, type Reply, startNode, temporaries, TestIssuer } from "../node.ts";
+import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, pin, publishRootOf, redeeming, type Reply, startNode, textOf, temporaries, TestIssuer } from "../node.ts";
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const AUDIT_CLI = `${REPO}packages/core/src/audit/cli.ts`;
@@ -65,8 +65,6 @@ let main: Node | undefined;
 const nowS = (): number => Math.floor(Date.now() / 1000);
 const token = (sub: string, extra: Record<string, unknown> = {}): string => issuer.mint(TestIssuer.claims(nowS(), { sub, ...extra }));
 const delegateToken = (): string => token("tour-delegate", { aud: APPROVAL_AUDIENCE });
-const textOf = (r: Reply): string => ((r.json as { result?: { content?: { text?: string }[] } } | undefined)?.result?.content ?? []).map((c) => c.text ?? "").join("");
-const isError = (r: Reply): boolean => (r.json as { result?: { isError?: boolean } } | undefined)?.result?.isError === true;
 const errorText = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}` : String(err));
 const call = (n: Node, name: string, args: Record<string, unknown>, sub: string, requestId?: string): Promise<Reply> => mcp(n.t, "tools/call", { name, arguments: args }, { name, token: token(sub), ...(requestId === undefined ? {} : { meta: redeeming(requestId) }) });
 
@@ -178,7 +176,7 @@ const steps: Step[] = [
     title: "A state-changing call without approval",
     tried: "notes.replace called on today.md with no approval",
     expected: "the call does not execute and today.md is byte for byte unchanged; approved by a different principal on the approval listener, the same call runs once; the same grant redeemed again is refused",
-    clause: "CAP-7; APR-1 (no grant, no handler), APR-3 (spent once), APR-5 (never the requester); architecture §8 \"Approval gate; grant ≠ redemption; expiry\"",
+    clause: "CAP-7; APR-1 (no grant, no handler), APR-3 (spent once); architecture §8 \"Approval gate; grant ≠ redemption; expiry\"",
     run: async () => {
       const n = await mainNode();
       const args = { name: "today.md", text: "Replaced, once, through an approval.\n" };
@@ -382,8 +380,10 @@ function cleanup(): Promise<string[]> {
   })();
   return cleaned;
 }
+let interrupted = false;
 for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
   process.once(signal, () => {
+    interrupted = true;
     console.log(`\nTOUR INTERRUPTED (${signal}): cleaning up`);
     void cleanup().then((left) => {
       console.log(left.length === 0 ? "LEFTOVERS: none" : `LEFTOVERS: ${left.join(", ")}`);
@@ -410,6 +410,8 @@ for (const [i, step] of steps.entries()) {
     console.log(indent("clause:", step.clause));
     console.log(`PASS ${label}: ${step.title} (${((performance.now() - s0) / 1000).toFixed(2)} s)\n`);
   } catch (err) {
+    // Interrupted mid-step: the cleanup closed this step's node under it. Not a control's failure.
+    if (interrupted) break;
     const saw = err instanceof StepFailed ? err.message : `an error, not the refusal: ${errorText(err)}`;
     console.log(indent("saw:", saw));
     console.log(indent("clause:", step.clause));

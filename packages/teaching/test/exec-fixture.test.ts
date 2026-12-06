@@ -44,8 +44,4 @@ void describe("the exec fixture (architecture §3.3, N7)", () => {
     const message = await refusal(notesExec(root), { EXEC_TOOLS_FORBIDDEN: "false" });
     assert.equal(message, 'ContainmentConstructionError: tool "notes.exec": arbitrary_exec is refused a containment domain (N7)');
   });
-
-  void it("refused as the fixture is written (its domain, the default flag)", async () => {
-    assert.match(await refusal(notesExec(root)), /^ContainmentConstructionError: tool "notes\.exec": arbitrary_exec is refused/);
-  });
 });

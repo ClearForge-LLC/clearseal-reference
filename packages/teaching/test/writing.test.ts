@@ -13,7 +13,7 @@ import { after, before, describe, it } from "node:test";
 import { parseDomain, recordingCageFactory, cagePolicy, type Cage } from "@clearseal/core";
 
 import { overwrite } from "../src/write.ts";
-import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, mcp, type Node, notesRoot, pin, publishRootOf, redeeming, type Reply, startNode, TestIssuer } from "./node.ts";
+import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, pin, publishRootOf, redeeming, type Reply, startNode, textOf, TestIssuer } from "./node.ts";
 
 const POSIX = process.platform !== "win32";
 let issuer: TestIssuer;
@@ -54,8 +54,6 @@ let principals = 0;
 /** A fresh principal per case: an undecided request holds its principal's allowance (APR-11). */
 const fresh = (): string => `user-${String(++principals)}`;
 const call = (n: Node, name: string, args: Record<string, unknown>, sub: string, requestId?: string): Promise<Reply> => mcp(n.t, "tools/call", { name, arguments: args }, { name, token: token(sub), ...(requestId === undefined ? {} : { meta: redeeming(requestId) }) });
-const textOf = (r: Reply): string => ((r.json as { result?: { content?: { text?: string }[] } } | undefined)?.result?.content ?? []).map((c) => c.text ?? "").join("");
-const isError = (r: Reply): boolean => (r.json as { result?: { isError?: boolean } } | undefined)?.result?.isError === true;
 
 /** Calls, has a person approve through the link and code, and calls again with the request id. */
 async function approved(name: string, args: Record<string, unknown>, sub = fresh(), n: Node = live()): Promise<{ first: Reply; run: Reply; requestId: string }> {

@@ -15,18 +15,7 @@
 
 import type { Cage } from "@clearseal/core";
 
-import type { Handle } from "./notes.ts";
-
-const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null)?.code;
-
-/** Writes all of `bytes` from the handle's start, and closes it. */
-async function writeAndClose(handle: Handle, bytes: Uint8Array): Promise<void> {
-  try {
-    await handle.writeFile(bytes);
-  } finally {
-    await handle.close();
-  }
-}
+import { codeOf, type Handle } from "./notes.ts";
 
 /** Creates `path` with mode `wx` and writes `bytes`: "exists" if anything is already there, which is
  *  never opened for writing. */
@@ -38,7 +27,11 @@ export async function create(cage: Cage, path: string, bytes: Uint8Array): Promi
     if (codeOf(err) === "EEXIST") return "exists";
     throw err;
   }
-  await writeAndClose(handle, bytes);
+  try {
+    await handle.writeFile(bytes);
+  } finally {
+    await handle.close();
+  }
   return "created";
 }
 
@@ -52,23 +45,18 @@ export async function overwrite(cage: Cage, path: string, bytes: Uint8Array): Pr
     if (codeOf(err) === "ENOENT") return "missing";
     throw err;
   }
-  let st: Awaited<ReturnType<Handle["stat"]>>;
   try {
-    st = await handle.stat();
-  } catch (err) {
+    const st = await handle.stat();
+    // belt-and-suspenders: the cage fstat-s the descriptor after every open and refuses anything but a
+    // regular file (CSR-WO-1006 §1.2), so this check is not reached through the core's cage; it is §1.2's
+    // own statement of the rule, kept for a cage that does not make that check.
+    // The control: a second name for this file may lie outside the root, and writing would change it.
+    if (!st.isFile() || st.nlink !== 1) return "linked";
+    // Only now, with both checks passed on this handle, is anything changed.
+    await handle.truncate(0);
+    await handle.writeFile(bytes);
+    return "replaced";
+  } finally {
     await handle.close();
-    throw err;
   }
-  // belt-and-suspenders: the cage fstat-s the descriptor after every open and refuses anything but a
-  // regular file (CSR-WO-1006 §1.2), so this check is not reached through the core's cage; it is §1.2's
-  // own statement of the rule, kept for a cage that does not make that check.
-  // The control: a second name for this file may lie outside the root, and writing would change it.
-  if (!st.isFile() || st.nlink !== 1) {
-    await handle.close();
-    return "linked";
-  }
-  // Only now, with both checks passed on this handle, is anything changed.
-  await handle.truncate(0);
-  await writeAndClose(handle, bytes);
-  return "replaced";
 }

@@ -105,8 +105,9 @@ export async function startNode(issuer: TestIssuer, root: string, manifest: stri
   return { t, lines, kit, close: () => t.close() };
 }
 
+/** Removes a test's roots, and every temporary directory the harness made so far (keys included). */
 export function cleanup(root: string): void {
-  rmSync(dirname(root), { recursive: true, force: true });
+  for (const dir of [dirname(root), ...temporaries.splice(0)]) rmSync(dir, { recursive: true, force: true });
 }
 
 export interface Reply {
@@ -155,6 +156,12 @@ export function mcp(t: Pick<RunningTransport, "port">, method: string, params: R
 export function definitionsFor(root: string): PinnableTool[] {
   return toolsFor(root, publishRootOf(root));
 }
+
+/** A tool result's text, joined. */
+export const textOf = (r: Reply): string => ((r.json as { result?: { content?: { text?: string }[] } } | undefined)?.result?.content ?? []).map((c) => c.text ?? "").join("");
+
+/** Whether a tool result is a tool execution error. */
+export const isError = (r: Reply): boolean => (r.json as { result?: { isError?: boolean } } | undefined)?.result?.isError === true;
 
 /** The approval state a tool result carries in `_meta["clearseal/approval"]`, if any (approval/RULES.md). */
 export function approvalOf(r: Reply): { status?: string; requestId?: string; kind?: string } | undefined {

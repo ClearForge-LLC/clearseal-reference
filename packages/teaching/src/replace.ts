@@ -15,7 +15,7 @@
 import type { PinnableTool } from "@clearseal/core";
 
 import { TEXT_SCHEMA, textBytes } from "./append.ts";
-import { NAME, NOTE_NAME, refusal } from "./notes.ts";
+import { nameOf, NOTE_NAME, refusal } from "./notes.ts";
 import { overwrite } from "./write.ts";
 
 /** The notes.replace definition for a store root. */
@@ -39,10 +39,9 @@ export function notesReplace(root: string): PinnableTool {
       containment_domain: [`fs:${root}`],
     },
     handler: async (args, ctx) => {
-      const name = args["name"];
-      if (typeof name !== "string" || !NAME.test(name)) throw new Error("not a note name");
-      const bytes = textBytes(args["text"]);
-      if (bytes === undefined) return refusal(`The text for ${name} is larger than 64 KiB of UTF-8.`);
+      const name = nameOf(args);
+      const bytes = textBytes(name, args["text"]);
+      if (!Buffer.isBuffer(bytes)) return bytes;
       const done = await overwrite(ctx.cage, `${root}/${name}`, bytes);
       if (done === "missing") return refusal(`There is no note named ${name}; notes.replace never creates one.`);
       if (done === "linked") return refusal(`The note ${name} has more than one link, so it is not overwritten.`);

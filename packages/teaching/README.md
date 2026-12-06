@@ -139,6 +139,12 @@ P4 editions do). Each limit names the test that measures it.
   during an approved call; on Linux with `fs.protected_hardlinks=1`, the common default, it also needs
   a target the attacker could already write. Closing it needs a write that never touches an existing
   file in place (a new file renamed over the note), which the core's cage does not offer.
+- **A `notes.publish` approval covers the note's name, not its text: new, found by this WO's
+  adversarial pass.** The grant binds the call's arguments, and `notes.publish`'s only argument is the
+  name, so the note is read when the approved call runs, not when it is approved. A note added with
+  `notes.append` after the approval (no approval needed), or replaced under a window, is what gets
+  published. The person deciding sees the name only, never the text. Measured in the adversarial pass
+  (FEEDBACK); recorded for a ruling, since binding the bytes changes the tool's ruled input.
 - **A symbolic link, on Windows: changed.** Since CSR-WO-1006 the cage resolves links and junctions on
   Windows too, and refuses a planted one (`test/notes.test.ts`, the symlink and junction cases, run on
   windows-latest). What remains is a link swapped in between the cage's check and its open, which only
