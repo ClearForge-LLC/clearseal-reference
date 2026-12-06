@@ -1,8 +1,8 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -470,7 +470,6 @@ export class RecordingCage implements Cage {
-     // #admit throws unless the path was normalized, so this never runs; it narrows the type.
-     if (normalized === undefined) throw new TypeError("replace: an admitted path is always normalized");
+@@ -468,7 +468,6 @@ export class RecordingCage implements Cage {
+     // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
+     const normalized = this.#admit(path, "w").normalized ?? path;
      const mode = modeAt(normalized);
 -    if (mode !== undefined) accessOwn(normalized, constants.W_OK);
      const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;

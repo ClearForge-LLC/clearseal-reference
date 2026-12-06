@@ -137,7 +137,6 @@ const DEFAULT_EFFECTS: CageEffects = {
       socket.once("error", reject);
     }),
   service: (name) => Promise.reject(new Error(`no binding for service ${name}: the edition binds services at deploy`)),
-  rename: (from, to) => renameFile(from, to),
 };
 
 /** Syncs a directory after a rename into it, so the rename survives a crash. Durability only: a
@@ -466,9 +465,8 @@ export class RecordingCage implements Cage {
    * 5. On any failure before the rename, the temporary file is removed, even if closing it fails (CNT-8).
    */
   async replace(path: string, bytes: Uint8Array): Promise<void> {
-    const { normalized } = this.#admit(path, "w");
-    // #admit throws unless the path was normalized, so this never runs; it narrows the type.
-    if (normalized === undefined) throw new TypeError("replace: an admitted path is always normalized");
+    // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
+    const normalized = this.#admit(path, "w").normalized ?? path;
     const mode = modeAt(normalized);
     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
