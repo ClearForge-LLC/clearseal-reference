@@ -288,7 +288,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
 - `CSR-WO-2005` — (built, merged `37eaa75` 2026-12-06 after an independent red team and two fix rounds; tools ruled in architecture §10 that day; `npm run tour` is the walkthrough clause as a command) the teaching edition completes: four tools, the construction-refused exec fixture
   in the test suite, every module annotated with its ClearSeal clause, and the guided failure tour
   (`npm run tour`) that runs each red-proof live and prints what refused and why.
-- `CSR-WO-2006` — the development authorization-server harness under `dev/`, labelled not-a-product,
+- `CSR-WO-2006` — (written 2026-12-06) the development authorization-server harness under `dev/`, labelled not-a-product,
   with a written walkthrough of the flow completing locally.
 - `CSR-WO-2013` — (intent, from `-2005`'s FEEDBACK and red team) four core follow-ups the edition could
   not make: (1) a cage `replace(path, bytes)` that writes a new file inside the root and renames it over
