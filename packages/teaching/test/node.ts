@@ -105,9 +105,15 @@ export async function startNode(issuer: TestIssuer, root: string, manifest: stri
   return { t, lines, kit, close: () => t.close() };
 }
 
-/** Removes a test's roots, and every temporary directory the harness made so far (keys included). */
+/** Removes every temporary directory the harness made so far (keys and CAs included), and no root. */
+export function removeTemporaries(): void {
+  for (const dir of temporaries.splice(0)) rmSync(dir, { recursive: true, force: true });
+}
+
+/** Removes a test's roots, and every temporary directory the harness made so far. */
 export function cleanup(root: string): void {
-  for (const dir of [dirname(root), ...temporaries.splice(0)]) rmSync(dir, { recursive: true, force: true });
+  rmSync(dirname(root), { recursive: true, force: true });
+  removeTemporaries();
 }
 
 export interface Reply {

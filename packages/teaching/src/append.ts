@@ -12,7 +12,7 @@
 import type { PinnableTool } from "@clearseal/core";
 
 import { nameOf, NOTE_NAME, refusal, textOf } from "./notes.ts";
-import { create } from "./write.ts";
+import { create, serialised } from "./write.ts";
 
 /** The most text notes.append takes: 64 KiB of UTF-8. It needs no approval, so APR-17 does not bound
  *  it. The pinned schema's maxLength bounds code points; the handler bounds the bytes. */
@@ -43,7 +43,8 @@ export function notesAppend(root: string): PinnableTool {
       const name = nameOf(args);
       const bytes = Buffer.from(textOf(args), "utf8");
       if (bytes.length > MAX_TEXT) return refusal(`The text for ${name} is larger than 64 KiB of UTF-8.`);
-      const done = await create(ctx.cage, `${root}/${name}`, bytes);
+      const path = `${root}/${name}`;
+      const done = await serialised(path, () => create(ctx.cage, path, bytes));
       return done === "created" ? { content: [{ type: "text", text: `Added the note ${name}.` }] } : refusal(`There is already a note named ${name}; notes.append never overwrites one.`);
     },
   };

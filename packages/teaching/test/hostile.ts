@@ -18,12 +18,14 @@
 // is the operator's install, which is exactly the trust root under test.
 
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { buildManifest, type PinnableTool, serializeManifest } from "@clearseal/core";
+
+import { temporaries } from "./node.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
@@ -164,17 +166,12 @@ export function startNodeProcess(env: Record<string, string>): Promise<Started> 
   });
 }
 
-/** A directory holding a certificate authority file for a test issuer. */
+/** A certificate authority file for a test issuer, in a directory of its own that the harness's
+ *  cleanup removes. */
 export function caFileFor(ca: string): string {
-  const file = join(mkdtempSync(join(tmpdir(), "clearseal-hostile-ca-")), "issuer-ca.pem");
+  const dir = mkdtempSync(join(tmpdir(), "clearseal-hostile-ca-"));
+  temporaries.push(dir);
+  const file = join(dir, "issuer-ca.pem");
   writeFileSync(file, ca);
-  return file;
-}
-
-/** A copy of the committed manifest, for a test that needs one it may not write to. */
-export function copyCommittedManifest(): string {
-  const dir = mkdtempSync(join(tmpdir(), "clearseal-pins-"));
-  const file = join(dir, "teaching.json");
-  copyFileSync(COMMITTED_MANIFEST, file);
   return file;
 }

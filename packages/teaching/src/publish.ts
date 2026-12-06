@@ -17,11 +17,16 @@
 // - CSR-WO-2005 §1.2: it writes through src/write.ts, so a planted hard link in the publish root is
 //   refused before anything is truncated; and it publishes no source note that has a second link,
 //   whose bytes may be another file's (README, known limits).
+// - Fix round 2 (F1): it holds the copy's path (`serialised`) over the read, the compare and the whole
+//   create-or-overwrite, so two publishes of one note run one after the other. Holding it over the
+//   write alone would stop a hybrid copy but not a stale one: A compares, B compares and publishes, then
+//   A writes, and the copy is a text the note no longer holds. Only a publish writes the copy, so each
+//   publish takes effect at its compare; a replace of the note after that compare is a later change.
 
 import type { PinnableTool } from "@clearseal/core";
 
 import { APPROVABLE_TEXT_SCHEMA, nameOf, NOTE_NAME, openNote, readUpTo, refusal, textOf } from "./notes.ts";
-import { create, overwrite } from "./write.ts";
+import { create, overwrite, serialised } from "./write.ts";
 
 /** The notes.publish definition for a store root and a publish root. */
 export function notesPublish(root: string, publishRoot: string): PinnableTool {
@@ -46,23 +51,25 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
     handler: async (args, ctx) => {
       const name = nameOf(args);
       const approved = Buffer.from(textOf(args), "utf8");
-      const source = await openNote(ctx.cage, root, name);
-      if (source === undefined) return refusal(`There is no note named ${name}.`);
-      let bytes: Buffer;
-      try {
-        // A second name for the note may lie outside the root: its bytes are then another file's.
-        if ((await source.stat()).nlink !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
-        bytes = await readUpTo(source, approved.length);
-      } finally {
-        await source.close();
-      }
-      // What is published is what was approved: the note's bytes, only when they are the call's text.
-      if (!bytes.equals(approved)) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
       const target = `${publishRoot}/${name}`;
-      const done = (await create(ctx.cage, target, bytes)) === "created" ? "created" : await overwrite(ctx.cage, target, bytes);
-      if (done === "linked") return refusal(`The published copy of ${name} has more than one link, so it is not overwritten.`);
-      if (done === "missing") return refusal(`The published copy of ${name} changed while it was being written; try again.`);
-      return { content: [{ type: "text", text: `Published ${name} (${String(bytes.length)} bytes).` }] };
+      return serialised(target, async () => {
+        const source = await openNote(ctx.cage, root, name);
+        if (source === undefined) return refusal(`There is no note named ${name}.`);
+        let bytes: Buffer;
+        try {
+          // A second name for the note may lie outside the root: its bytes are then another file's.
+          if ((await source.stat()).nlink !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
+          bytes = await readUpTo(source, approved.length);
+        } finally {
+          await source.close();
+        }
+        // What is published is what was approved: the note's bytes, only when they are the call's text.
+        if (!bytes.equals(approved)) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
+        const done = (await create(ctx.cage, target, bytes)) === "created" ? "created" : await overwrite(ctx.cage, target, bytes);
+        if (done === "linked") return refusal(`The published copy of ${name} has more than one link, so it is not overwritten.`);
+        if (done === "missing") return refusal(`The published copy of ${name} changed while it was being written; try again.`);
+        return { content: [{ type: "text", text: `Published ${name} (${String(bytes.length)} bytes).` }] };
+      });
     },
   };
 }

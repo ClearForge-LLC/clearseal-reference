@@ -5,6 +5,9 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -25,6 +28,10 @@ const STEPS = [
   "Rate limit and tripwire",
   "The audit chain",
 ];
+
+/** Step 9's two halves (fix round 2, F2): each leaves one exec rule alone to refuse the fixture, so the
+ *  deletion rows exec-domain-refused and exec-tools-forbidden each name their own half. */
+const HALVES = ["the flag off and a domain: the domain rule alone refuses it", "the flag on and no domain: the flag alone refuses it"];
 
 let run: { code: number | null; out: string; ms: number };
 
@@ -54,11 +61,64 @@ void describe("npm run tour (CSR-WO-2005 §1.5)", () => {
     });
   }
 
+  for (const [i, title] of HALVES.entries()) {
+    void it(`tour step 9, half ${String(i + 1)}: ${title}`, () => {
+      assert.ok(run.out.includes(`   PASS step 9 half ${String(i + 1)}: ${title}\n`), failure());
+    });
+  }
+
   void it("the tour prints exactly these steps, exits 0, leaves nothing behind, and takes under 60 s", () => {
     const printed = [...run.out.matchAll(/^== Step \d+ of \d+: (.*)$/gm)].map((m) => m[1]);
     assert.deepEqual(printed, STEPS, failure());
     assert.equal(run.code, 0, failure());
     assert.match(run.out, /^LEFTOVERS: none$/m);
     assert.ok(run.ms < 60_000, `the tour took ${String(Math.round(run.ms))} ms`);
+  });
+});
+
+void describe("the tour interrupted (fix round 2, F3)", () => {
+  void it("a second SIGINT while the cleanup runs is ignored: the tour exits 130 and leaves no keys, CA or roots behind", { timeout: 60_000 }, async () => {
+    // Its own temporary directory, so that the keys and the CA the tour makes can be counted; and a
+    // cleanup that waits a second before removing anything, so that the second signal lands inside it.
+    const temp = mkdtempSync(join(tmpdir(), "clearseal-tour-sigint-"));
+    let base: string | undefined;
+    try {
+      const child = spawn(process.execPath, [TOUR], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, TOUR_CLEANUP_PAUSE_MS: "1000" } });
+      let out = "";
+      const waiters: { text: string; resolve: () => void }[] = [];
+      const take = (c: Buffer): void => {
+        out += c.toString("utf8");
+        for (const w of waiters.splice(0)) (out.includes(w.text) ? w.resolve : () => waiters.push(w))();
+      };
+      child.stdout.on("data", take);
+      child.stderr.on("data", take);
+      const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
+      const printed = (text: string): Promise<void> => new Promise((resolve) => (out.includes(text) ? resolve() : waiters.push({ text, resolve })));
+      // By step 4's end the shared node is up: its audit keys and the issuer's CA are on disk.
+      await printed("PASS step 4: ");
+      base = /^It works in (\S+) and/m.exec(out)?.[1];
+      const made = readdirSync(temp);
+      assert.ok(made.some((d) => d.startsWith("clearseal-audit-")) && made.some((d) => d.startsWith("clearseal-teaching-ca-")), `keys and the CA exist before the signal: ${made.join(", ")}`);
+      child.kill("SIGINT");
+      if (process.platform === "win32") {
+        // Measured, not assumed: on Windows, kill() ends the process at once whatever the signal (Node's
+        // documentation), so no handler runs. The README says the cleanup is for a console's Ctrl-C.
+        const end = await closed;
+        console.log(`WINDOWS-MEASURE platform=${process.platform} SIGINT sent by kill(): code ${String(end.code)}, signal ${String(end.signal)}, interrupted line ${String(out.includes("TOUR INTERRUPTED"))}, left ${String(readdirSync(temp).length)}`);
+        assert.equal(out.includes("TOUR INTERRUPTED"), false);
+        return;
+      }
+      await printed("TOUR INTERRUPTED (SIGINT): cleaning up");
+      child.kill("SIGINT");
+      const end = await closed;
+      assert.deepEqual([end.code, end.signal], [130, null], `the tour's end: ${out.split("\n").slice(-5).join(" | ")}`);
+      assert.match(out, /^TOUR SIGINT ignored: the cleanup is running$/m);
+      assert.match(out, /^LEFTOVERS: none$/m);
+      assert.deepEqual(readdirSync(temp), [], "no keys or CA left");
+      assert.ok(base !== undefined && !existsSync(base), `the roots are gone: ${String(base)}`);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+      if (base !== undefined) rmSync(base, { recursive: true, force: true });
+    }
   });
 });

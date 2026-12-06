@@ -11,7 +11,7 @@ import { PinGate } from "@clearseal/core";
 
 import { definitions } from "../src/index.ts";
 import { COMMITTED_MANIFEST } from "./hostile.ts";
-import { startNode, TestIssuer } from "./node.ts";
+import { removeTemporaries, startNode, TestIssuer } from "./node.ts";
 
 const manifest = readFileSync(COMMITTED_MANIFEST, "utf8");
 
@@ -47,6 +47,8 @@ void describe("what the scaffold registers is what is pinned", () => {
       }
     } finally {
       await issuer.close();
+      // Its keys and CA only: the root here is the deployed default, never made and never removed.
+      removeTemporaries();
     }
   });
 });

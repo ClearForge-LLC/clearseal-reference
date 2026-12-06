@@ -79,7 +79,9 @@ the most at which every call their pinned schemas admit can be approved: a contr
 bytes in the call's JSON (`\u0000`), and the longest note name with the call's keys costs 103, so
 103 + 6 × 2,713 = 16,381 bytes, and one character more would be over. Measured, with the longest name and
 the costliest characters, in `test/writing.test.ts`, which also derives 2,713 from the core's own limit
-and fails if either moves. `notes.append` needs no approval and takes 64 KiB.
+and fails if either moves. `notes.append` needs no approval and takes 64 KiB. A caller that adds
+`inputResponses` or `requestState` to its call (modern-era fields these tools never ask for, outside
+their schemas) counts them toward the 16,384 bytes too, and can make its own call too large to approve.
 The webhook URL is the operator's to choose, and the node checks only that it is `https`: it does
 not refuse an IP literal, a private address or a cloud metadata address. Name the service that
 delivers the notification to a person, by its host name, and nothing else.
@@ -108,12 +110,24 @@ delivers the notification to a person, by its host name, and nothing else.
   is approved first (CAP-7), by a person or by a delegated approver (`APPROVAL_AUDIENCE`). A ceiling
   window opened for one principal may cover it for that principal only (WIN-3, WIN-19). It never
   creates a note. A grant covers that caller, that note and that exact text, once (APR-2, APR-3).
+  `untrusted_input_facing` says what a tool takes in, and `notes.replace` reads no untrusted content:
+  it writes the caller's own text and returns none. So the flag stays false, and every replace is still
+  approved.
 
 **How the two writing tools write over a file** (`src/write.ts`). A file that exists is opened `r+`,
 which neither creates nor truncates it, and nothing is truncated until the open handle shows a regular
 file with exactly one link: a second link may lie outside the root, and mode `w` would destroy that
 file before any check could run. A symbolic link, a FIFO and a directory are refused by the core's cage
 before that, and `notes.publish` also refuses to publish a note that has a second link.
+
+**One writer per path** (`serialised` in `src/write.ts`, the architect's ruling on PR 117, fix round 2).
+Every write runs inside a lock for its path, held by this node, in the order the calls arrive. Without
+it, two approved writes to one file could both truncate and then both write, leaving the shorter text
+followed by the tail of the longer: a copy neither approval covered (the red team's F1, 3 in 1,000
+publishes over HTTP). `notes.publish` holds the note's path and then the copy's over the read, the
+compare and the whole create-or-overwrite, so the copy is never a text the note no longer holds.
+Proven in `test/one-writer.test.ts`: deterministically, with the cage's handles held so that the two
+writes would interleave, and concurrently, on a real node.
 
 **The notes root and the publish root are part of the pinned contract.** Each tool's containment domain
 names its roots, and the domain is hashed. Moving a store is a code change (the roots in
@@ -158,6 +172,18 @@ P4 editions do). Each limit names the test that measures it.
 - **A FIFO: gone.** Since CSR-WO-1006 the cage opens with `O_NONBLOCK` and refuses anything that is not
   a regular file, so a FIFO planted in a root is refused at once and holds nothing
   (`test/p1-exit.test.ts`, the containment clause; `test/writing.test.ts`, the FIFO case).
+- **One writer per path: within this node only.** The lock is held in the node's own memory. It does
+  not cover a second process writing the same root (a second node, or anything else with write access
+  to it), and it cannot help a crash between the truncate and the write, which leaves a short or empty
+  copy. Both close only with the core cage's replace (a new file renamed over the old one), the same
+  change the hard-link race above needs. Two roots that name one directory through a link would also be
+  two keys for one file.
+- **The root's parent directory: notes.append.** Someone who can rename entries in the directory that
+  holds a root (`/srv/clearseal/teaching`, the parent of both default roots) can swap the root for a
+  symbolic link between the cage's checks and its open. `notes.append` opens with `wx`, which creates
+  the file before the cage can refuse it, so it can leave empty files outside the root; nothing is
+  written to them. This is the core's in-process cage's stated limit (a path resolved, then opened); an
+  OS cage, or a parent directory only the operator can write, closes it.
 - **Windows, the writing tools** (§3.6, measured on windows-latest by `test/writing.test.ts`, its
   WINDOWS-MEASURE lines): a hard link planted in either root is created there and refused by all three
   writing tools, its target unchanged, so the one-link check holds on Windows; a planted symbolic link
@@ -166,17 +192,20 @@ P4 editions do). Each limit names the test that measures it.
   (the target is written). The cage's own stated Windows race (a link swapped in between its check and
   its open, with no `O_NOFOLLOW`) is the larger one, and only an OS cage closes it.
 
-So the notes root and the publish root must be writable only by the operator who pins them.
+So the notes root and the publish root, and the directory that holds them, must be writable only by the
+operator who pins them.
 
-**The failure tour: `npm run tour`** (CSR-WO-2005 §1.5). Run from the repository root after `npm ci`, it
-starts real teaching nodes on loopback, with throwaway keys, roots and manifests made at run time in
+**The failure tour: `npm run tour`** (CSR-WO-2005 §1.5). Run from the repository root after `npm ci`
+(it builds the core first, so a fresh clone needs nothing else), it starts real teaching nodes on loopback, with throwaway keys, roots and manifests made at run time in
 temporary directories, and walks through twelve controls refusing: northstar §3's five steps (an edited
 description, an undeclared sink, unsigned messages, a state-changing call without approval, a token for
 another server), then Rule-of-Two as a person's, dropping `elevated`, `owned_state` without a basis,
 the exec fixture, a window as one principal's, the rate limit and the tripwire, and a truncated audit
 log. Each step prints what was tried, the expected refusal, the core's own words, and the clause with
 its rule id. The tour exits non-zero at the first control that does not refuse, naming the step and
-what it saw instead, and removes everything it made, also on failure or on Ctrl-C.
+what it saw instead, and removes everything it made, also on failure or on Ctrl-C; a second Ctrl-C
+while it cleans up is ignored. On Windows a kill from another process ends it at once, with no cleanup
+(Node's documented behaviour, measured in `test/tour.test.ts`).
 
 **It is development code, not a boundary.** It lives in `test/tour/`, beside the tests: it is never
 exported or published, nothing in `src/` reaches it, and a deployed edition cannot. `test/tour.test.ts`

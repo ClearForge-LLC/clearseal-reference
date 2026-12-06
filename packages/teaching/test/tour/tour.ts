@@ -271,14 +271,27 @@ const steps: Step[] = [
   },
   {
     title: "The exec fixture",
-    tried: "notes.exec (arbitrary_exec, untrusted-facing, a domain over the notes root), pinned beside the four tools",
-    expected: "construction refuses it",
+    tried: "notes.exec (arbitrary_exec, untrusted-facing), pinned beside the four tools, in two halves that each leave one rule alone to refuse it: half 1 with EXEC_TOOLS_FORBIDDEN=false and a domain over the notes root; half 2 with the flag on (the default) and no domain",
+    expected: "construction refuses it in each half, for that half's own reason: half 1 because arbitrary_exec is refused a containment domain, half 2 because EXEC_TOOLS_FORBIDDEN is on",
     clause: "N7; architecture §3.3 (the fifth definition exists only in the test suite), §8 \"containment_domain as a sink set; exec refused a domain\"",
     run: async () => {
-      const definitions = [...definitionsFor(root), notesExec(root)];
-      const message = await refusedStart({}, definitions, pin(definitions, root, "pins-the-exec-fixture"));
-      expect(/ContainmentConstructionError: tool "notes\.exec": arbitrary_exec is refused/.test(message), `the start: ${message}`);
-      return message;
+      const halves: { half: number; title: string; env: Record<string, string>; fixture: PinnableTool; refusal: string }[] = [
+        { half: 1, title: "the flag off and a domain: the domain rule alone refuses it", env: { EXEC_TOOLS_FORBIDDEN: "false" }, fixture: notesExec(root), refusal: 'ContainmentConstructionError: tool "notes.exec": arbitrary_exec is refused a containment domain (N7)' },
+        { half: 2, title: "the flag on and no domain: the flag alone refuses it", env: {}, fixture: notesExec(root, null), refusal: 'ContainmentConstructionError: tool "notes.exec": arbitrary_exec is refused while EXEC_TOOLS_FORBIDDEN is on (N7)' },
+      ];
+      const said: string[] = [];
+      const failed: string[] = [];
+      // Both halves run whatever the first shows, so that each rule's removal reddens its own half.
+      for (const h of halves) {
+        const definitions = [...definitionsFor(root), h.fixture];
+        const message = await refusedStart(h.env, definitions, pin(definitions, root, `pins-the-exec-fixture-${String(h.half)}`));
+        const ok = message === h.refusal;
+        console.log(`   ${ok ? "PASS" : "FAIL"} step 9 half ${String(h.half)}: ${h.title}`);
+        said.push(`half ${String(h.half)}: ${message}`);
+        if (!ok) failed.push(`half ${String(h.half)} (${h.title}): ${message}`);
+      }
+      expect(failed.length === 0, failed.join("; "));
+      return said.join("\n");
     },
   },
   {
@@ -362,9 +375,13 @@ const steps: Step[] = [
 ];
 
 let cleaned: Promise<string[]> | undefined;
+/** For tour.test.ts's double-interrupt test only: how long the cleanup waits before it removes anything,
+ *  so that a second signal lands inside it every time. Unset, it does not wait. */
+const PAUSE_MS = Number(process.env["TOUR_CLEANUP_PAUSE_MS"] ?? "0");
 /** Closes every node and the issuer, and removes everything the tour made; the paths still there after. */
 function cleanup(): Promise<string[]> {
   cleaned ??= (async () => {
+    if (PAUSE_MS > 0) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
     for (const n of open) await n.close().catch(() => undefined);
     open.clear();
     await issuer.close().catch(() => undefined);
@@ -375,8 +392,15 @@ function cleanup(): Promise<string[]> {
   return cleaned;
 }
 let interrupted = false;
+// The handlers stay for the whole run (fix round 2, F3): with `once`, a second Ctrl-C during the cleanup
+// found no handler and killed the process with keys and the CA still on disk. A signal that arrives
+// while the cleanup runs, from an interruption or from the tour's own end, is said and ignored.
 for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
-  process.once(signal, () => {
+  process.on(signal, () => {
+    if (cleaned !== undefined) {
+      console.log(`TOUR ${signal} ignored: the cleanup is running`);
+      return;
+    }
     interrupted = true;
     console.log(`\nTOUR INTERRUPTED (${signal}): cleaning up`);
     void cleanup().then((left) => {
@@ -389,7 +413,8 @@ for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
 const indent = (label: string, text: string): string => text.split("\n").map((line, i) => `   ${i === 0 ? label.padEnd(10) : " ".repeat(10)}${line}`).join("\n");
 
 console.log("ClearSeal teaching edition: the failure tour (CSR-WO-2005 §1.5).");
-console.log("Development code, not a boundary. Each step tries something a control must refuse, on a real node.\n");
+console.log("Development code, not a boundary. Each step tries something a control must refuse, on a real node.");
+console.log(`It works in ${base} and in temporary directories of its own, and removes them all when it ends.\n`);
 const t0 = performance.now();
 let failed: string | undefined;
 for (const [i, step] of steps.entries()) {

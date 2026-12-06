@@ -11,13 +11,14 @@
 // - APR-17: its text is bounded so that every call its pinned schema admits can be shown whole to the
 //   person approving it, and so approved (src/notes.ts, APPROVABLE_TEXT).
 // - CSR-WO-2005 §1.2: it writes through src/write.ts, so a planted hard link is refused before
-//   anything is truncated.
+//   anything is truncated; and inside `serialised` for the note's path, so two approved replaces of
+//   one note never interleave (fix round 2, F1).
 // - `containment_domain`: the notes root, and nothing else.
 
 import type { PinnableTool } from "@clearseal/core";
 
 import { APPROVABLE_TEXT_SCHEMA, nameOf, NOTE_NAME, refusal, textOf } from "./notes.ts";
-import { overwrite } from "./write.ts";
+import { overwrite, serialised } from "./write.ts";
 
 /** The notes.replace definition for a store root. */
 export function notesReplace(root: string): PinnableTool {
@@ -41,7 +42,8 @@ export function notesReplace(root: string): PinnableTool {
     },
     handler: async (args, ctx) => {
       const name = nameOf(args);
-      const done = await overwrite(ctx.cage, `${root}/${name}`, Buffer.from(textOf(args), "utf8"));
+      const path = `${root}/${name}`;
+      const done = await serialised(path, () => overwrite(ctx.cage, path, Buffer.from(textOf(args), "utf8")));
       if (done === "missing") return refusal(`There is no note named ${name}; notes.replace never creates one.`);
       if (done === "linked") return refusal(`The note ${name} has more than one link, so it is not overwritten.`);
       return { content: [{ type: "text", text: `Replaced the text of ${name}.` }] };
