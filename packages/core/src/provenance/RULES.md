@@ -101,8 +101,12 @@ Each was measured with its check deleted. The operator ruled on both, 2026-12-06
   the verifier throws a `TypeError` on an unknown kid instead of answering with a verdict, and the refusal
   is never audited. The row's test asserts the named refusal, its audit row, and that nothing is thrown.
   Tour step 3 goes red under the same stub.
-- **`unsigned` is exempt as a layer** (`test/deletion/exempt.json`). With it deleted, an unsigned message
-  is still refused at the structure gate, as `missing-field` (the name arm dropped) or as
-  `signature-encoding` (the signature no longer a required key). Only the refusal's name changes, which the
-  deletion job does not count as a control going (`test/deletion/README.md`). PV-3's test still names
-  `unsigned`, and tour step 3 still shows it.
+- **`unsigned` has a row** (`provenance-unsigned`), decided again by the operator the same day.
+  - **It is decided in two places:** the structure gate's required `signature` key, and the
+    absent-signature path of the `signature-encoding` check. Deleting either one alone leaves the message
+    refused under another name, which is a layer.
+  - **The row's stub deletes the absent-signature decision in both places**, as the deletion job's README
+    asks when a control is decided twice. The refusal of a malformed signature is kept.
+  - **With it applied,** the verifier throws on an unsigned message, and audits nothing.
+  - **The row's test** asserts the named refusal, its audit row, and that nothing is thrown. Tour step 3
+    goes red too.

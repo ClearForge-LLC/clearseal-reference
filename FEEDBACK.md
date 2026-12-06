@@ -10,11 +10,12 @@ security-critical).
   check judges the descriptor on Linux. The approver's view escapes blank look-alikes and marks
   mixed-script words. The edition writes through `replace`. Every test file owns its `/tmp` fixtures.
 - **Two §7 flags, both ruled the same day.**
-  - §1.4: `unknown-key` gets a row; `unsigned` is exempt as a layer.
+  - §1.4: both `unsigned` and `unknown-key` get rows. `unsigned` was first ruled exempt, then given a row by
+    a stub that deletes it in both places it is decided.
   - macOS is not a claimed platform.
 - **Decisions for the gate:** D1, D2 and D4 (section 2), and the probe's future (section 7).
 - **Pinned hashes are unchanged.**
-- **Rows:** 551 → 570, every one red by assertion.
+- **Rows:** 551 → 571, every one red by assertion.
 - **`main` moved by one docs commit during the build** (`14b8ffe`, #121). It merges cleanly with this branch.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
@@ -166,7 +167,17 @@ was applied and the verifier's answer measured:
 
 - **`unsigned` is a layer.** With it gone, an unsigned message is still refused at the same gate, and only the
   check's name changes. A row would go red for a name only, which `test/deletion/README.md` and `exempt.json`
-  (WIN-15's wildcard) call a layer. **Ruled: exempt as a layer.**
+  (WIN-15's wildcard) call a layer. **First ruled: exempt as a layer.**
+  - **Re-ruled the same day, at the end of the build: a row.** A third stub I had not offered is honest.
+  - **Two places decide it.** The refusal of an unsigned message is decided by the structure gate's required
+    `signature` key and by the absent-signature path of `signature-encoding`. The README's rule for a
+    control decided in two places is that its stub deletes both.
+  - **The stub** (`provenance-unsigned`) removes only the absent-signature decision in each place. It keeps
+    the refusal of a malformed signature: every `signature-encoding` test passes under it.
+  - **With it applied,** the verifier throws on an unsigned message (`TypeError` in `edVerify`) and audits
+    nothing. That is `unknown-key`'s basis.
+  - **Its test** asserts the verdict, the audit row and that nothing is thrown. Tour step 3 goes red too
+    (2 of 2).
 - **`unknown-key` is not a layer.** With it gone, nothing is accepted. But the verifier answers an attacker's
   message with an exception instead of a verdict, and the refusal is never audited. Both are visible to its
   caller. **Ruled: a row, whose test asserts the named refusal and its audit row and catches any throw.**
@@ -236,7 +247,7 @@ therefore makes them answer as containment refusals (CNT-1).
 | §1.1 | `Cage.replace`. `#admit` is shared with `open`. `CageEffects.rename` is an optional seam. The dispatch facade forwards `replace` | CNT-4…CNT-10 (`containment/RULES.md`, new) | `replace-admits-as-open`, `replace-temp-through-cage`, `replace-temp-checked`, `replace-lands-where-named`, `replace-removes-temp` |
 | §1.2 | `#heldInside`: the ` (deleted)` suffix refused, and dev/ino of the descriptor equal to its resolved name's. Linux only | CNT-1…CNT-3 | `cage-deleted-name`, `cage-held-dev-ino`; `cage-descriptor-recheck` regenerated |
 | §1.3 | The blank look-alikes escaped; mixed-script words marked | APR-32 (`approval/RULES.md`) | `approval-visible-blanks`, `approval-visible-mixed-script`; two regenerated |
-| §1.4 | `unknown-key`: a row asserting the verdict and the audit row, and that nothing is thrown. `unsigned`: exempt as a layer (§2, the operator's ruling) | `provenance/RULES.md`, new section | `provenance-unknown-key`; one `exempt.json` entry |
+| §1.4 | `unknown-key`: a row asserting the verdict and the audit row, and that nothing is thrown. `unsigned`: the same, by a stub that deletes it in both places it is decided (§2, the operator's re-ruling) | `provenance/RULES.md`, new section | `provenance-unknown-key`, `provenance-unsigned` |
 | §1.5 | Every test file that opens a `/tmp` path creates and removes its own (`mkdtemp`). The undeclared-reach tests assert the refused reach's kind and sink | — | `cage-undeclared-reach`, names unchanged |
 | §1.6 | `notes.replace` and `notes.publish` write through `cage.replace`; `overwrite` goes. `notes.replace` still never creates. The lock stays | README known limits | `teaching-replace-through-cage-replace`, `teaching-publish-through-cage-replace`, `teaching-replace-never-creates` added; `teaching-write-one-link` and `teaching-write-checks-before-truncate` removed with `overwrite`; `teaching-write-serialised` rebuilt on the rename seam |
 
@@ -284,20 +295,20 @@ lock removed by applying `teaching-write-serialised`'s stub:
 
 ## 4. Gates and acceptance
 
-- **Row counts.** `controls.json` went from **551** rows (at `2f33756`) to **570**: 21 added, and 2 removed
+- **Row counts.** `controls.json` went from **551** rows (at `2f33756`) to **571**: 22 added, and 2 removed
   with the control they deleted (`teaching-write-one-link` and `teaching-write-checks-before-truncate`, both
-  in `overwrite`). `exempt.json` went from 35 to 36 entries. `rows.lock` matches. Thirteen rows came from
-  §1, eight from §5's fixes.
+  in `overwrite`). `exempt.json` is unchanged at 35 entries: the `unsigned` exemption was added, then
+  removed by the re-ruling. `rows.lock` matches. Fourteen rows came from §1, eight from §5's fixes.
 - **Every new or regenerated row is red by assertion** in a local `--row` run:
   - `cage-deleted-name`, `cage-held-dev-ino`, `cage-descriptor-recheck` and `cage-backslash-drive`;
   - the five `replace-*` rows;
   - `approval-visible-classes`, `approval-visible-backslash`, `approval-visible-blanks` and
     `approval-visible-mixed-script`;
-  - `provenance-unknown-key`, 2 of 2: the new test and tour step 3;
+  - `provenance-unknown-key` and `provenance-unsigned`, 2 of 2 each: the new test and tour step 3;
   - `teaching-replace-never-creates`, `teaching-replace-through-cage-replace`,
     `teaching-publish-through-cage-replace`, `teaching-write-serialised` (4 of 4) and
     `teaching-publish-binds-text`.
-- **Every stub applies:** 570 of 570 pass `git apply --check`, on the final tree.
+- **Every stub applies:** 571 of 571 pass `git apply --check`, on the final tree.
 - **The full job runs on CI** for every push (section 9).
 - **Locally:**
   - `npm test` is green on the final tree (`abf28dd`): 21, 1,399, 69 and 8 tests, 0 failed.
