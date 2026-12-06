@@ -197,3 +197,12 @@ After the survivors: 83 of 83 pass, and `tsc` and `eslint` are clean.
 - No duplicate-entry rule, no byte-order-mark tolerance, and no lifetime ceiling (§5 item 5, D3).
 - The gate's tests run in the `audit` job only, not in `npm run check`. The job runs on Linux, and the tests use no
   platform path.
+
+## 8. CI on the branch (PR #124)
+
+| Run | Commit | Result |
+|---|---|---|
+| **Red-proof** 47715486184 | `d83149f`, a temporary commit removing the GHSA-ghv9 entry | `audit` **failed**: the gate's 83 tests passed, then "root: GHSA-ghv9-86vm-4v8m (cross-spawn, critical) is not covered by an unexpired exception entry", the same for `dev/as-harness`, exit 1 |
+| **Green** 47715555954 | `44d6c9d`, the entry restored (tree identical to `b7e7171`) | 31 of 31 jobs succeeded: `test` on ubuntu and windows, every control-deletion shard, `dev-as-walkthrough`, `leak-gate`, `sbom`, and `audit` ("Dependency audit: passed", with the three entries applied) |
+
+The commit that adds this section changes only `FEEDBACK.md`; its own run is on the PR.
