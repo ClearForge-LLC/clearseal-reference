@@ -99,9 +99,9 @@ Package-level counts: root `critical 1, low 1` (2 packages); harness `critical 1
   so the gate judges the report instead. Both audit lines force `--offline=false --include=dev --include=optional
   --include=peer` (§5, finding 1).
 - **Tests:** `.github/scripts/audit-summary.test.mjs`, 83 tests.
-  - 40 rule cases, §A.3's eight among them, each its own test. Each asserts the *exact set* of rules that failed, so
+  - 42 rule cases, §A.3's eight among them, each its own test. Each asserts the *exact set* of rules that failed, so
     one rule cannot stand in for another's deletion.
-  - 40 deletion stubs (§1 Q2) and one completeness check: every `fail("…",` call must be deleted by some stub, and every
+  - 37 deletion stubs (§1 Q2) and one completeness check: every `fail("…",` call must be deleted by some stub, and every
     failing case must be named by one.
   - Three command-line tests that run the script as CI does: exit 0; exit 1 with an annotation on an injected unexcepted
     finding; exit 1 when nothing was written.
@@ -176,7 +176,7 @@ check, and the `typeof` checks before each validator.
 
 ## 6. Reduction pass (a fresh subagent; diff-sized; each removal tested alone, then together)
 
-Accepted, 33 lines:
+Accepted, 30 lines net:
 - the fixture `exceptions.json`, a byte copy of the real file, which part B would have stranded;
 - two single-use test helpers;
 - a dead branch in `reach`: `get` already returns undefined for a name the report does not own;
