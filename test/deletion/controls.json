@@ -6788,6 +6788,23 @@
       ]
     },
     {
+      "id": "provenance-unsigned",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2013 §1.4, PV-3: a wire with no signature is answered with the named refusal and audited. The refusal is decided in two places, the structure gate's required signature key and the absent-signature path of the signature-encoding check, so the stub deletes both and keeps the malformed-signature refusal; the verifier then throws and audits nothing",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-unsigned.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts",
+        "packages/teaching/test/tour.test.ts"
+      ],
+      "mustFail": [
+        "unsigned: answered with a refusal verdict, never a throw, and the refusal is audited (CSR-WO-2013 §1.4)",
+        "tour step 3: Unsigned messages"
+      ]
+    },
+    {
       "id": "provenance-unknown-key",
       "section8": "Message provenance, three gates",
       "control": "CSR-WO-2013 §1.4, PV-4: a kid with no allowlist entry is answered with the named refusal and audited (the stub deletes the check; the verifier then throws and audits nothing)",
