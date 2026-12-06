@@ -330,3 +330,138 @@ exactly when the tool said it wrote (on POSIX it still asserts the write-through
 - windows-latest, newly measured: the removed-after-open race reproduces there as on Linux
   (`KNOWN-LIMIT platform=win32 a hard link removed after the open: replaced, target written`); a directory
   is refused (500); no FIFO can be made. README's known limits say so.
+
+## 12. Fix round 2: the independent red team on `6d67bbc`, and the architect's rulings
+
+The red team's verdict was FAIL on one High (F1), which the architect reproduced; the rest Low or Info.
+Red-first for F1, F2 and F3 below was taken against `6d67bbc` and fails by assertion there. The only core
+diff is still D1's three lines; the four tool hashes are unchanged (the descriptions and schemas did not
+move: `test/manifest.test.ts` admits `8d8cfa77e141`, `63d3668ba2a3`, `938e314bf2f0`, `bacd71ea3c98`).
+
+**F1 HIGH, closed: two approved writes to one path no longer interleave.** `src/write.ts` gains
+`serialised(path, work)`, a per-path async lock held in the node's memory: each write to a path waits for
+the one queued before it, and the entry is dropped when the last one settles. `notes.append` and
+`notes.replace` hold it over their one write; `notes.publish` holds the copy's path.
+- **The key.** The edition reaches nothing outside `ctx.cage`, so it cannot `realpath`. "Resolved" here is
+  structural: a tool's path is its pinned root and a note name, the core refuses a root that is not
+  canonical (`containment/domain.ts`: absolute, no empty, `.` or `..` segment, no trailing slash), and
+  `NOTE_NAME` is lower-case with no separator. So one file is one key, unless two roots name one directory
+  through a link (README, known limits).
+- **Read and compare: inside the lock.** `notes.publish` holds the copy's path over the read, the compare
+  and the whole create-or-overwrite. Over the write alone, a hybrid is gone but a stale copy is not: A
+  compares, B compares and publishes, then A writes, and the copy is A while the note and the later
+  approval say B. Measured: with the lock moved to the write alone, the stale case below fails ("the copy
+  holds exactly A, the note B") and the other three pass. I first also held the note's path, and took it
+  out: only a publish writes the copy, so with the read inside the copy's lock each publish takes effect at
+  its compare, and a replace of the note after that compare is a later change, the same outcome in either
+  order.
+- **Deterministic** (`test/one-writer.test.ts`, "F1, deterministic"): the handlers run against the core's
+  cage, wrapped so that each handle's own `truncate`, `writeFile` and `close` wait for a named moment in
+  the other call. Where the code allows the interleaving, the gates force it every time; where the lock
+  holds the second call back, its moment never comes, the first gate gives up after a second, and the
+  calls run in turn. Four cases: two replaces of one note; two publishes over one copy with the note
+  swapped between their compares (the red team's mechanism); a create racing an overwrite; and a publish
+  held between its compare and its write.
+- **Red first, on `6d67bbc`:** all four fail by assertion: "the note holds B followed by the tail of A (991
+  characters): a hybrid", the same for the two publish cases, and "the copy holds exactly A, the note B".
+- **Concurrent, on a real node over HTTP** (same file, "F1, concurrent", 400 rounds each): two replaces of
+  one note at once (agent-a under a window), and two approved publishes redeemed at once with the note
+  swapped a varying number of event-loop turns later. Every note and every copy must be exactly one text
+  that was written or published. On `6d67bbc` this same test is red: replace at round 0, publish at round
+  168 (`published: 2`, a hybrid). Measured at 1,000 rounds with a counting copy: on `6d67bbc`, 958 of
+  1,000 replace rounds and 11 of 1,000 publish rounds ended in a copy no approval covered (11 of the 12
+  rounds where both publishes ran), close to the red team's 3 in 1,000; with the lock, 0 and 0 (both
+  publishes ran in 376 rounds). Only the deterministic tests are named in the deletion row: the publish
+  rate is too low to go red every time.
+- **Row:** `teaching-write-serialised` (the stub makes every write wait for nothing): the four
+  deterministic tests red by assertion; under it the two concurrent tests went red too.
+- **README:** "One writer per path", and a known limit: the lock is this process's only. It does not cover
+  a second process writing the same root, nor a crash between the truncate and the write, which leaves a
+  short or empty copy; both close only with the core cage's replace (D2).
+
+**Fresh clone, the architect's own finding: fixed.** `npm run tour` is now `npm run build --workspace
+@clearseal/core && node packages/teaching/test/tour/tour.ts`: the tour needs only the core's `dist` (the
+clone told me; nothing else is built). `test/tour.test.ts` still runs `tour.ts` directly, so no test
+rebuilds `dist` under another. Proven in a fresh clone of `16ddac4` on the build host's scratch disk, with
+no `node_modules` and no `dist`: `npm ci` built nothing (0 dists after), and `npm run tour` exited 0, 12 of
+12, LEFTOVERS: none. On `6d67bbc` the same steps fail with `ERR_MODULE_NOT_FOUND` for
+`node_modules/@clearseal/core/dist/index.js`. README: "it builds the core first, so a fresh clone needs
+nothing else".
+
+**F2 LOW, fixed: step 9 isolates each exec rule.** Step 9 now runs two halves, both whatever the first
+shows, and asserts each refusal exactly, class and message: half 1, `EXEC_TOOLS_FORBIDDEN=false` and a
+domain, `ContainmentConstructionError: … arbitrary_exec is refused a containment domain (N7)`; half 2, the
+flag on and no domain, `… refused while EXEC_TOOLS_FORBIDDEN is on (N7)`. Each half prints its own PASS
+line, and `test/tour.test.ts` has a test for each ("tour step 9, half 1: …", "half 2: …"). Still 12 steps.
+- **Red first:** on `6d67bbc`, with either row's stub applied, the tour passed 12 of 12: its regex matched
+  both refusals.
+- **Now:** under `exec-domain-refused`, half 1 fails and half 2 passes; under `exec-tools-forbidden`, half
+  2 fails ("started": the node starts) and half 1 passes. Both rows name step 9 and their own half, and
+  each goes red by assertion (4 of 4 named tests each).
+- Under the domain stub, half 1 is still refused, by the capability ladder (`ObligationError: … arbitrary_exec
+  is refused a containment domain (N7)`, `capability/ladder.ts`), with the same words: the class is what the
+  half anchors on. That second layer is the core's; I record it, nothing more.
+
+**F3 LOW, fixed: a second SIGINT during the cleanup is ignored.** The tour's handlers are `process.on` now,
+not `once`, and a signal that arrives while the cleanup runs prints `TOUR SIGINT ignored: the cleanup is
+running`. The tour also prints the directory it works in.
+- **Proof** (`test/tour.test.ts`, "a second SIGINT while the cleanup runs is ignored…"): the tour runs with
+  a `TMPDIR` of its own; once step 4 has passed, the test checks the audit keys and the CA exist, sends
+  SIGINT, waits for `TOUR INTERRUPTED`, and sends a second. A test-only setting,
+  `TOUR_CLEANUP_PAUSE_MS=1000`, holds the cleanup open for a second so that the second signal lands inside
+  it every time (without it the cleanup is often done first). Asserted: exit 130, the ignored line,
+  LEFTOVERS: none, an empty `TMPDIR`, and the roots gone.
+- **Red first:** with `6d67bbc`'s `once` handlers (and the pause), the test fails by assertion: the tour
+  ends by the signal, not with 130. Measured by hand the same way: it left three `clearseal-audit-*` key
+  directories, three `clearseal-teaching-ca-*` directories and its roots; the fixed tour leaves nothing.
+- **Windows:** `child.kill` there ends the process at once whatever the signal (Node's documentation), so
+  no handler can run; the test measures that (no `TOUR INTERRUPTED` line) and prints a WINDOWS-MEASURE line.
+  README says so.
+
+**F4 LOW, stated:** README's known limits name the root's parent directory (`/srv/clearseal/teaching`):
+someone who can rename entries there can swap a root for a symbolic link between the cage's checks and its
+open, and `notes.append`'s `wx` can then leave empty files outside the root. The core cage's stated limit;
+the closing line now says the directory holding the roots must be the operator's only.
+
+**F5 LOW, stated:** one README line under the 2,713 limit: a caller that adds `inputResponses` or
+`requestState` counts them toward the 16,384 bytes, and can make its own call too large. No hash change.
+
+**F6 LOW, core:** recorded by the architect for a core approval WO; nothing here.
+
+**F7 INFO, fixed (both leaks were teaching files).** `test/manifest.test.ts` started a node and never
+removed its audit keys or CA; it now calls the harness's new `removeTemporaries()` (never `cleanup(root)`,
+whose root there is the deployed default). `test/hostile.ts`'s `caFileFor` made a `clearseal-hostile-ca-*`
+directory nothing tracked; it now joins the harness's temporaries, which `p1-exit.test.ts`'s cleanup
+removes. Measured with a fresh `TMPDIR` per file, before: `manifest.test.ts` left one `clearseal-audit-*`
+and one `clearseal-teaching-ca-*`, `p1-exit.test.ts` one `clearseal-hostile-ca-*`; after, every teaching
+test file leaves nothing, and the count of `/tmp/clearseal-teaching-*` roots did not move. §6.4's claim was
+wrong for these two files: I had checked the roots, not the temporary directories.
+
+**F8 INFO, stated:** the `notes.replace` entry in README says `untrusted_input_facing` describes what a tool
+takes in, that `notes.replace` reads no untrusted content, and that every replace is still approved.
+
+**Reduction pass (diff):** −8 lines (hostile.ts's `copyCommittedManifest`, no caller) · 0 duplicates removed · 1
+dead path removed · 1 mechanism removed before commit (publish's lock on the note's path, shown above to add
+nothing) · 1 protected kept (`write.ts`'s labelled `isFile` check) · 0 findings below. Run by a fresh
+subagent over `git diff 6d67bbc`; it also caught a README sentence still describing the note's lock, now
+corrected, and a five-line clause comment in `publish.ts`, now two. It kept the tour's pause setting (the
+second signal otherwise races a cleanup that takes milliseconds) and the `HALVES` list (checked against
+what the tour prints).
+
+**Gates, this round** (build host, at `8e7cbab`):
+- `npm run check`: green, 21 + **1,355** + 69 + 8 + 5, no skip (was 21 + 1,345 + 69 + 8 + 5: six one-writer
+  tests, two step-9 halves and the double-SIGINT test).
+- `npm run control-deletion`: rows **550 → 551** (`teaching-write-serialised`); `exec-domain-refused` and
+  `exec-tools-forbidden` each name step 9 and their half. Every row that names a teaching test (34) goes
+  red by assertion on a green baseline; the self-test passes. The two publish stubs were regenerated for the
+  handler's new indentation; every stub applies.
+- `npm run leak-gate`: clean. `git diff a046c00 -- packages/core`: the three D1 lines only. The four hashes
+  unchanged.
+- `npm run tour`: 12 of 12, 0.6 s, LEFTOVERS: none; and from a fresh clone, as above.
+- CI at `8e7cbab`: green. Push run `47665376856` and pull-request run `47665380918`, 30 of 30 jobs each;
+  provenance green, release skipped as always. ubuntu-latest and windows-latest: 21 + 1,355 + 69 + 8 + 5,
+  no skip; the tour 0.7 s and 2.0 s. The concurrent tests on both runners: every note and every copy one
+  whole text (both publishes ran in 296 and 288 of 400 rounds).
+- windows-latest, newly measured: `WINDOWS-MEASURE platform=win32 SIGINT sent by kill(): code null, signal
+  SIGINT, interrupted line false, left 6`: the process ends at once and the test removes what it left. The
+  commit that adds this section changes only this file; its own checks are on the PR.
