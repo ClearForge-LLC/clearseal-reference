@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import fs, { constants, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { constants, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile } from "node:fs/promises";
 import type { Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
@@ -21,7 +21,8 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 
-const ROOT = "/tmp/clearseal-reach-1002a";
+mkdirSync("/tmp", { recursive: true });
+const ROOT = mkdtempSync("/tmp/clearseal-reach-1002a-");
 const IN = `${ROOT}/in`;
 const VICTIM = `${ROOT}/out/victim.txt`;
 const POSIX = process.platform !== "win32";

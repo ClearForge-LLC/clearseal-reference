@@ -15,7 +15,7 @@ import { loadPinnedRegistry } from "../../src/pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
 import { startTransport } from "../../src/transport/server.ts";
-import { definitions, harnessTools, NOTES, OUTSIDE, REACH_ROOT } from "../fixtures/containment-tools.ts";
+import { definitions, harnessTools, NOTES, OUTSIDE, OUTSIDE_DIR, REACH_ROOT } from "../fixtures/containment-tools.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
@@ -29,12 +29,13 @@ const effects: CageEffects = {
 
 before(() => {
   mkdirSync(NOTES, { recursive: true });
-  mkdirSync(`${REACH_ROOT}/outside`, { recursive: true });
+  mkdirSync(OUTSIDE_DIR, { recursive: true });
   writeFileSync(`${NOTES}/today.txt`, "a note");
   writeFileSync(OUTSIDE, "not yours");
 });
 after(() => {
   rmSync(REACH_ROOT, { recursive: true, force: true });
+  rmSync(OUTSIDE_DIR, { recursive: true, force: true });
 });
 
 void describe("the reach harness over the fixtures (WO §3.3)", () => {
@@ -140,6 +141,10 @@ void describe("dispatch runs every handler inside a per-call cage (WO §1.6, §3
       const r = await modern(t, "tools/call", { name: "null_reacher", arguments: {} });
       const s = await modern(t, "tools/call", { name: "swallower", arguments: {} });
       console.log(`DISPATCH response ${String(r.status)} ${r.text}\nDISPATCH audit ${audits.filter((a) => a.startsWith("containment")).join(" | ")}`);
+      // The refusal the control makes, by its kind and sink: a reach refused for another reason (a
+      // vanished file, a failed open) carries neither.
+      const refused = audits.filter((a) => a.startsWith("containment-refused ")).map((a) => JSON.parse(a.slice("containment-refused ".length)) as Record<string, unknown>);
+      assert.deepEqual(refused.filter((f) => f["tool"] === "null_reacher").map((f) => [f["kind"], f["sink"]]), [["fs", OUTSIDE]]);
       assert.equal(r.status, 500);
       assert.deepEqual((r.json as { error: unknown }).error, { code: -32603, message: "The tool reached outside its containment domain (file system)" });
       assert.ok(!r.text.includes(OUTSIDE) && !r.text.includes("secret"), "the path never reaches the response");
