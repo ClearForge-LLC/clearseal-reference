@@ -285,11 +285,20 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   for provenance, and the fix rounds' leftovers: repeated nonce-memory walks at a bound, the purpose text imitating the proposer field, a next-step sentence for the `capacity` refusal, and narrowing the webhook guard's leak-gate allow entries to dedicated data files. Written once the mediums are merged, so it is
   built against their code.
 - `CSR-WO-2012a` — (built, merged `d76afdc` 2026-12-01) the deletion runner's pipe test, intermittent on docs PR #108: the cause was the test's listener order, not the runner; the test now holds the runner on a full pipe and names the child's exit and stderr on failure. Test only.
-- `CSR-WO-2005` — (written 2026-12-06; tools ruled in architecture §10 that day) the teaching edition completes: four tools, the construction-refused exec fixture
+- `CSR-WO-2005` — (built, merged `37eaa75` 2026-12-06 after an independent red team and two fix rounds; tools ruled in architecture §10 that day; `npm run tour` is the walkthrough clause as a command) the teaching edition completes: four tools, the construction-refused exec fixture
   in the test suite, every module annotated with its ClearSeal clause, and the guided failure tour
   (`npm run tour`) that runs each red-proof live and prints what refused and why.
 - `CSR-WO-2006` — the development authorization-server harness under `dev/`, labelled not-a-product,
   with a written walkthrough of the flow completing locally.
+- `CSR-WO-2013` — (intent, from `-2005`'s FEEDBACK and red team) four core follow-ups the edition could
+  not make: (1) a cage `replace(path, bytes)` that writes a new file inside the root and renames it over
+  the old (or `openat2` with `RESOLVE_BENEATH`), closing the hard link removed after the open (D2), the
+  torn copy a crash between truncate and write leaves, and a second process writing the same root;
+  (2) the post-open check treating a `/proc/self/fd` target ending ` (deleted)` as unresolvable, or
+  comparing the descriptor's dev/ino; (3) the approval view escaping invisible blanks (U+00A0, U+2800,
+  U+3000) and marking mixed-script look-alikes, so an approver can tell `admin` from `аdmin` (F6);
+  (4) deletion rows for the provenance verifier's `unsigned` and `unknown-key` checks, which no row
+  deletes today (an N5 gap the tour's step 3 exposed). After `-2006`, before the full-system red team.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
 red-proof named; the control-deletion job is green, meaning every stub made the suite fail; the northstar §3 walkthrough reproduces step for step on a fresh clone; an
 unapproved `elevated` call is proven not to execute; a window opened for one principal is proven not
@@ -450,6 +459,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2011` | `-2010` D10: schema refusals answered as protocol errors where the text prefers tool execution errors | Not planned; inserted after `-2010` as the interop spike's one defect |
 | `CSR-WO-2004a`, `-2003a` | Red-team fix rounds landing in PRs #99 and #101 before their merge | Not planned; inserted 2026-11-30 from the external red team's mediums, as the gate ruled them |
 | `CSR-WO-2001b` | Red-team fixes to `-2001`'s approval book and policy (M4, M5) | Not planned; `-2001a` is already the deferred in-call tier, so the refinement takes the next letter |
+| `CSR-WO-2013` | Core follow-ups from `-2005`: the cage's atomic replace, the ` (deleted)` post-open check, the approval view's invisible characters, provenance deletion rows | Not planned; added 2026-12-06 because an edition cannot change the core, and each was found by building or attacking the teaching edition |
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
 
 ## Amendments
@@ -472,6 +482,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-11-29 | `-2003` made fireable: calls 2 and 3 ruled by the gate (architecture §10). P2's remaining order: `-2004` (built, parked for the external red team, PR #99) and `-2003` in parallel → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. P6's trigger is met; P6 follows P2's exit, spike first. | The gate's 2026-11-29 rulings and principle. `-2003` builds while `-2004` waits on its red team, since the two touch disjoint modules. |
 | 2026-11-30 | The external red team's findings ruled by the gate (architecture §10). Added: `-2004a` and `-2003a` (fix rounds in PRs #99 and #101), `-2001b` (approval, on `main`), `-2012` (the lows, one batch, intent), and *Release integrity* as an unplaced, critical, unenforced item. P2's remaining order: `-2004a` → `-2003a` → `-2001b` (each reviewed, then #99 and #101 merge after their round) → `-2012` → `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path. | The gate's 2026-11-30 rulings. `-2004a` first because it is the smallest and its PR has waited longest; `-2001b` is independent of both PRs and could run beside them, but one builder runs one WO at a time. |
 | 2026-12-01 | `-2001b` and `-2012` built: every finding of the 2026-11-30 external red team is closed except the six static-only items reserved for the gate's runtime review (RT-01, RT-02, RT-07, RT-08, RT-10a–c, N1). P2's remaining order resumes: `-2009` → `-2005` → `-2006`, with `-2008e` and `-2008f` off the critical path, and *Release integrity* unplaced (the gate's open call against P6). | The fix rounds' merges (`424f527`, `441acd9`, `0840823`, `94d97a4`). |
+| 2026-12-06 | `-2005` built (`37eaa75`); `-2013` added as intent. P2's remaining order, by the architect under the gate's standing delegation: `-2006` → `-2013` → the full-system red team, with `-2008e` and `-2008f` off the critical path and *Release integrity* unplaced. | `-2005`'s FEEDBACK and its red team: four findings only the core can close, three of them in controls the full-system red team will look at, so they land first. |
 
 ## Provenance
 
