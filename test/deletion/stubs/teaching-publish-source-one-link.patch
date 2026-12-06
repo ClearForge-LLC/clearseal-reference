@@ -1,6 +1,6 @@
 --- a/packages/teaching/src/publish.ts
 +++ b/packages/teaching/src/publish.ts
-@@ -58,7 +58,7 @@
+@@ -55,7 +55,7 @@
          let bytes: Buffer;
          try {
            // A second name for the note may lie outside the root: its bytes are then another file's.
