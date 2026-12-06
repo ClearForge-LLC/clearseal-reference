@@ -17,11 +17,8 @@
 // - CSR-WO-2005 §1.2: it writes through src/write.ts, so a planted hard link in the publish root is
 //   refused before anything is truncated; and it publishes no source note that has a second link,
 //   whose bytes may be another file's (README, known limits).
-// - Fix round 2 (F1): it holds the copy's path (`serialised`) over the read, the compare and the whole
-//   create-or-overwrite, so two publishes of one note run one after the other. Holding it over the
-//   write alone would stop a hybrid copy but not a stale one: A compares, B compares and publishes, then
-//   A writes, and the copy is a text the note no longer holds. Only a publish writes the copy, so each
-//   publish takes effect at its compare; a replace of the note after that compare is a later change.
+// - Fix round 2 (F1): it holds the copy's path (src/write.ts `serialised`) over the read and compare too,
+//   not the write alone, so a publish never writes a copy the note no longer holds (test/one-writer.test.ts).
 
 import type { PinnableTool } from "@clearseal/core";
 

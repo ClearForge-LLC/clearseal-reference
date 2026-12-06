@@ -124,8 +124,8 @@ before that, and `notes.publish` also refuses to publish a note that has a secon
 Every write runs inside a lock for its path, held by this node, in the order the calls arrive. Without
 it, two approved writes to one file could both truncate and then both write, leaving the shorter text
 followed by the tail of the longer: a copy neither approval covered (the red team's F1, 3 in 1,000
-publishes over HTTP). `notes.publish` holds the note's path and then the copy's over the read, the
-compare and the whole create-or-overwrite, so the copy is never a text the note no longer holds.
+publishes over HTTP). `notes.publish` holds the copy's path over the read, the compare and the whole
+create-or-overwrite, so the copy is never a text the note no longer holds.
 Proven in `test/one-writer.test.ts`: deterministically, with the cage's handles held so that the two
 writes would interleave, and concurrently, on a real node.
 
