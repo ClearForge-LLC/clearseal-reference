@@ -141,7 +141,6 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm run build
       - run: npm ci --prefix dev/as-harness
       # The harness's own types, with its dependencies installed (the root lint checks it without them).
       - run: npx tsc -p dev/as-harness

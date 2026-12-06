@@ -19,7 +19,7 @@ pre-registered, and the library's registration feature is off). It runs on loopb
 ## The program, in one command
 
 ```
-npm ci && npm run build && npm ci --prefix dev/as-harness && npm --prefix dev/as-harness run walkthrough
+npm ci && npm ci --prefix dev/as-harness && npm --prefix dev/as-harness run walkthrough
 ```
 
 It starts the server and a teaching node, runs the ten steps below, prints each as what was tried, what was expected and what
@@ -30,7 +30,7 @@ differ on every run. Tokens and authorization codes are never printed.
 
 ## By hand: steps 1 to 3
 
-Run from the repository root, after `npm ci` and `npm run build`. Two terminals.
+Run from the repository root, after `npm ci` and `npm run build` (the program's npm script builds by itself). Two terminals.
 
 ### Step 1. Start the harness
 

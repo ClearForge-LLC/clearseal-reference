@@ -3,7 +3,8 @@
 // DEVELOPMENT CODE, NOT A PRODUCT, and never reachable from a deployed edition. The authorization server it
 // starts is a development tool with no identity, consent, storage, revocation or key custody.
 //
-// Needs, once, from the repository root: `npm ci && npm run build && npm ci --prefix dev/as-harness`.
+// Needs, once, from the repository root: `npm ci && npm ci --prefix dev/as-harness`. Its npm script builds the
+// workspaces before it runs; `node walkthrough.ts` alone needs `npm run build` first.
 //
 // It starts the development authorization server (server.ts) and a teaching node (the core's own bin, the
 // committed pins/teaching.json) as child processes, configured with ONLY the AUTH_* lines the server prints,
@@ -53,7 +54,7 @@ const SHORT_CLIENT = "dev-short-lived-client";
 const PROTOCOL = "2026-07-28";
 
 if (!existsSync(CLI)) {
-  console.error(`walkthrough: ${CLI} is missing. From the repository root run \`npm ci && npm run build\` first, then \`npm ci --prefix dev/as-harness\`.`);
+  console.error(`walkthrough: ${CLI} is missing. Run it as \`npm --prefix dev/as-harness run walkthrough\`, which builds first, or run \`npm run build\` from the repository root.`);
   process.exit(2);
 }
 

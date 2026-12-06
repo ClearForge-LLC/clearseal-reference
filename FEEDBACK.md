@@ -262,7 +262,13 @@ because the library refuses a grant with no scope. Nothing in the walkthrough im
 - The core's SBOM and the `audit` job are unchanged: the root lockfile did not change.
 - `npx eslint --max-warnings 0 dev/` and `npx tsc -p dev/as-harness`: clean, with the harness's `node_modules` present
   and with it moved aside, which is the root lint's situation in CI.
-- The new CI job, `dev-as-walkthrough`: see the PR's checks.
+- **The new CI job, `dev-as-walkthrough`: green**, on the PR run `47681307007` and the push run `47681294840` for
+  `8e7a512`. So are `test (ubuntu-latest)`, the leak gate, the sbom, the audit, the control-deletion self-test and
+  the plan, and the `provenance` dry run `47681307185` (the teaching README is under `packages/`). The final commit's
+  runs are on the PR.
+- Reduction pass (diff): **−18 net** (`server.ts` −5 with the three endpoint switches added, `pki.ts` −4, the
+  README −8, the CI job −1) · 1 duplicate removed (the README restating WALKTHROUGH.md) · 13 dead or default
+  settings removed · 0 protected kept · 1 finding (§8, the walkthrough's oracle copies).
 
 ## 4. The library and the tree
 
@@ -301,7 +307,13 @@ Steps 1 to 8 are §1.2's eight. Steps 8 to 10 are §1.3 item 2's three negatives
 
 ## 6. Acceptance (§3)
 
-1. **The flow, from a clean clone.** §5 above. The program exits 0.
+1. **The flow, from a clean clone.** A fresh clone of the pushed commit, on disk, with the WO's own sequence:
+   `npm ci`, then `npm ci --prefix dev/as-harness`, then `npm --prefix dev/as-harness run walkthrough`. This first
+   **failed**, at exit 2: the program needs the workspaces built, and that sequence has no build. Its npm script now
+   builds first (`npm --prefix ../.. run build && node walkthrough.ts`), as the tour's does since `-2005`, and the CI
+   job's separate build step is gone. The same clean clone, re-run: `WALKTHROUGH PASSED: 10 of 10 steps held`,
+   exit 0, `LEFTOVERS: none`, 14.8 s with the build. With the build in the path, D1(a)'s trace was re-run: 0 files
+   named `cross-spawn` opened, by tsc, npm, the walkthrough, the server or the node.
 2. **A negative made to succeed by hand.** In a temporary copy, the other resource was made the node's own:
 
    ```
@@ -359,13 +371,25 @@ Steps 1 to 8 are §1.2's eight. Steps 8 to 10 are §1.3 item 2's three negatives
 | A7 | Step 9's 2 s token could expire before the first call on a slow runner (it fails closed) | low | **Fixed:** 5 s |
 | A8 | Steps 1 and 2 said more than they observe | low | **Fixed:** reworded |
 | A9 | Pushed authorization requests, userinfo and logout were on, and unused | low | **Fixed:** off (WO §4) |
-| A10 | The native client accepts a loopback redirect on any port. Off-host, another path and `localhost` are refused. Codes are single-use, and PKCE is checked at both ends | note | — |
+| A10 | The native client accepted a loopback redirect on any port. Off-host, another path and `localhost` were refused. Codes are single-use, and PKCE is checked at both ends | note | **Now refused:** with `application_type` back at the library default (web), another port gets a `400` |
 | A11 | Any local user or process can get a token while the harness runs | note | **Fixed:** the README says so |
 | A12 | The interaction route's pattern holds. An unknown uid is a `500` with an empty body. Grants never exceed what was asked | low | — |
 | A13 | The library warns about its in-memory adapter after the banner. Its error page imports a web font that a browser would fetch | low | Stated here. The banner is still line 1, and the walkthrough asserts that |
 | A14 | Nothing in `dev/` is reachable from `packages/`, a release, or the root lockfile | note | — |
 | A15 | The harness's own typecheck was in no gate | low | **Fixed:** `npx tsc -p dev/as-harness` in the optional job |
 | A16 | No token, key or secret in any output or in the tree, after every exit path | note | — |
+
+### The final configuration, re-probed
+
+The adversarial probes `p3`, `p3b` and `p5` ran again on the final, combined configuration:
+- **PKCE:** `plain` is refused, and so is a missing challenge.
+- **Grants:** a refresh grant gets `unauthorized_client`; client credentials and the implicit flow are refused.
+- **Endpoints:** PAR, userinfo, end-session, introspection, revocation and registration answer `404`.
+- **Codes:** a second redemption, or a wrong verifier, gets `invalid_grant`. `request_uri` and `request=` are not
+  supported, and nothing is fetched outbound.
+- **Redirects:** off-host, another port, another path, a query or `localhost` gets a `400`.
+- **ID tokens:** an ID token sent as a bearer is refused by the node.
+- **Signals:** a SIGHUP to the server alone exits 129 and removes its CA directory.
 
 ## 8. Reduction pass (a fresh subagent; diff-sized; each removal tested alone, then together)
 
@@ -399,8 +423,20 @@ Steps 1 to 8 are §1.2's eight. Steps 8 to 10 are §1.3 item 2's three negatives
   - Step 7's direct `200` beside the client's is the same-call observation.
 - **Totals (`server.ts`, `walkthrough.ts`, `pki.ts`, the README):** −12 options, 1 refusal made stronger, 4
   certificate extensions removed, 1 duplicated passage replaced by a pointer.
+- **A second pass, over the final diff** (the four questions):
+  - **Kept:** the three endpoint switches refuse; the crash handler is needed (the EPIPE run); A15's typecheck is new
+    coverage.
+  - **Removed:** the CI job's build step, now in the npm script.
+  - **Found and kept:** `tsc --noUnusedLocals --noUnusedParameters` is clean.
+  - **Finding, reported and not removed:** the walkthrough repeats the banner, the two client ids, the redirect URI
+    and the two lifetimes that `server.ts` defines. These copies are its test oracle: it checks the server against
+    them. `server.ts` cannot be imported, because it starts at load. The copies are not labelled
+    `belt-and-suspenders:`, so the owner rules: label them, or keep them as they are.
 
 ## 9. What did not work, and why
+
+- **The WO's clean-clone sequence (§3.1) has no build step**, so the first version stopped with a clear exit 2.
+  The npm script now builds first (§6 item 1).
 
 - **The age floor and the audit disagreed** (§2 D1). Ruled.
 - **The probe rewrote a scope-less authorization request inside the AS.** The library refuses a grant with no scope,
