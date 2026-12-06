@@ -4,7 +4,8 @@ Branch `wo/CSR-WO-2006`, cut from `main` at `42df470` (the WO's docs merge). Mea
 build host, 2026-12-06. Every commit's author and committer is the project bot's noreply address.
 
 **Stopped at §7, fourth bullet** ("the dependency's `npm audit` shows a High or Critical"), at §0 Q1, before
-any harness code was written. The decision is in §2. Q2 to Q4 were **not run**, because the WO answers §0
+any harness code was written. The decision is in §2, and the architect **ruled it on 2026-12-06**: accept,
+with conditions. The build continued under that ruling. Q2 to Q4 were **not run**, because the WO answers §0
 in order and this stop comes first. Nothing under `packages/` changed. `git diff 42df470 -- packages/core`
 is empty, and so is `git diff 42df470 -- packages package.json package-lock.json`.
 
@@ -97,6 +98,20 @@ Options, none taken:
 4. **Drop the official client.** Not recommended. §0 Q4 and §1.3 prefer the client, and the scripted
    flow is the fallback only if Q4 fails. Dropping it to clear an audit would make the walkthrough prove
    less.
+
+**Ruled by the architect, 2026-12-06: option 3 as listed above (the ruling numbers it 4), with
+conditions.**
+- **No override.** The two-week floor stands. The harness lockfile keeps `cross-spawn` 7.0.6, the version
+  `main` already carries through the SDK.
+- **The WO's audit condition, amended:** no High or Critical on a path that the harness or the
+  walkthrough loads.
+- **Condition (a):** evidence that no `cross-spawn` module is loaded during a full walkthrough run (a
+  module-load trace or an equivalent), plus the static import path of the client's HTTP transport.
+- **Condition (b):** this file and the harness README list the three advisories by GHSA id, say why each
+  is unreachable here, and record a re-lock to 7.1.1 on or after 2026-12-13.
+- **Condition (c):** if the trace shows `cross-spawn` loaded, stop again.
+- **The root lockfile.** The architect records the same advisories on `main`'s root lockfile as a separate
+  follow-up. This WO does not touch it.
 
 A separate note for the gate, not this WO's scope: the root and spike lockfiles carry the same Critical.
 The open dependabot branch may already cover the root.
