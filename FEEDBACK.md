@@ -460,15 +460,15 @@ here.
 
 ## 9. CI
 
-**The last code commit is `82eb9aa`, and its CI is green.** Every commit after it changes `FEEDBACK.md`
-only.
-- **`ci` on push (47709521081) and on PR #122 (47709525789):**
+**The last commit with code or rows is `3f0c1ae`, and its CI is green.** It adds the `provenance-unsigned`
+row. Every commit after it changes `FEEDBACK.md` only.
+- **`ci` on push (47711154098) and on PR #122 (47711159189):**
   - `test (ubuntu-latest)` and `test (windows-latest)`, each running `npm run check`;
   - the leak gate, `audit`, `sbom` and `dev-as-walkthrough`;
-  - **the control-deletion job: 570 rows over 22 shards, every stub turning its named tests red by
+  - **the control-deletion job: 571 rows over 22 shards, every stub turning its named tests red by
     assertion.**
-- **`provenance` (47709525847).**
+- **`provenance` (47711159275).**
 
 The Windows runner measured every `REPLACE-MEASURE` line §0 Q1 quotes, ran the post-open and `replace`
-tests, and ran the edition's rewritten hard-link tests. The earlier PR head `499a16a` was also green on
-every run, before the final review's fixes.
+tests, and ran the edition's rewritten hard-link tests. The earlier heads `499a16a` and `82eb9aa` were also
+green on every run.
