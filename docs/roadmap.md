@@ -285,7 +285,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   for provenance, and the fix rounds' leftovers: repeated nonce-memory walks at a bound, the purpose text imitating the proposer field, a next-step sentence for the `capacity` refusal, and narrowing the webhook guard's leak-gate allow entries to dedicated data files. Written once the mediums are merged, so it is
   built against their code.
 - `CSR-WO-2012a` — (built, merged `d76afdc` 2026-12-01) the deletion runner's pipe test, intermittent on docs PR #108: the cause was the test's listener order, not the runner; the test now holds the runner on a full pipe and names the child's exit and stderr on failure. Test only.
-- `CSR-WO-2005` — the teaching edition completes: four tools, the construction-refused exec fixture
+- `CSR-WO-2005` — (written 2026-12-06; tools ruled in architecture §10 that day) the teaching edition completes: four tools, the construction-refused exec fixture
   in the test suite, every module annotated with its ClearSeal clause, and the guided failure tour
   (`npm run tour`) that runs each red-proof live and prints what refused and why.
 - `CSR-WO-2006` — the development authorization-server harness under `dev/`, labelled not-a-product,
