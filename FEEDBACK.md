@@ -5,8 +5,7 @@ build host, 2026-12-06. Every commit's author and committer is the project bot's
 
 **Stopped at §7, fourth bullet** ("the dependency's `npm audit` shows a High or Critical"), at §0 Q1, before
 any harness code was written. The decision is in §2, and the architect **ruled it on 2026-12-06**: accept,
-with conditions. The build continued under that ruling. Q2 to Q4 were **not run**, because the WO answers §0
-in order and this stop comes first. Nothing under `packages/` changed. `git diff 42df470 -- packages/core`
+with conditions. The build continued under that ruling. Nothing under `packages/` changed. `git diff 42df470 -- packages/core`
 is empty, and so is `git diff 42df470 -- packages package.json package-lock.json`.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
@@ -52,10 +51,99 @@ recorded by docs PR #118 (`42df470`).
   `@modelcontextprotocol/client@2.4.0 └── cross-spawn@7.0.6`. The client declares `cross-spawn: ^7.0.5`.
   `oidc-provider` does not bring it in.
 
-### Q2, Q3, Q4: not run
+### Q3. TLS: **yes**
 
-Q2 (every check unchanged), Q3 (TLS through `AUTH_JWKS_CA_FILE`) and Q4 (the official client headless)
-come after Q1's stop. None was run, and no claim is made about them.
+The probe AS serves `node:https` on `127.0.0.1`. Its certificates are made at start with `node:crypto` and
+a small DER encoder: a CA (basicConstraints CA:true) and a leaf with an IP SAN for 127.0.0.1, signed by
+that CA. Only the CA's PEM is written, to a temporary file. The core's verifier, built from the
+environment exactly as the core builds it:
+
+```
+verify, CA file given: {"ok":true,"principal":{"id":"dev-user-1"}}
+verify, NO CA file (system trust only): {"ok":false,"reason":"jwks-unavailable","unavailable":{"retryAfterS":10}}
+verify, a different CA in the file: {"ok":false,"reason":"jwks-unavailable","unavailable":{"retryAfterS":10}}
+NODE_TLS_REJECT_UNAUTHORIZED in env: unset
+```
+
+### Q2. Every check, unchanged: **yes**. No verifier change and no new setting.
+
+The access token from the code flow with PKCE and `resource` (the token itself redacted):
+
+```
+JOSE header: {"alg":"ES256","typ":"at+jwt","kid":"dev-b144327a74c1"}
+claims: {"jti":"…","sub":"dev-user-1","iat":1796577463,"exp":1796577763,"scope":"mcp","client_id":"dev-walkthrough-client","iss":"https://127.0.0.1:43703","aud":"http://127.0.0.1:9/mcp"}
+verify strict at+jwt: {"ok":true,"principal":{"id":"dev-user-1"}}
+AUTH_CLOCK_SKEW_S=0, AUTH_ALGS=ES256, AUTH_MAX_TOKEN_LIFETIME_S=300: {"ok":true,"principal":{"id":"dev-user-1"}}
+wrong audience configured: {"ok":false,"error":"invalid_token","reason":"aud"}
+```
+
+- **What it issues.** An ES256 JWT with `typ` `at+jwt` (RFC 9068), so `AUTH_REQUIRE_AT_JWT=true` can be
+  used. `kid` matches H9's grammar. `aud` is a plain string (C3). `exp` is `iat + 300` (C4, C4a). `sub` is
+  the one development user (C7).
+- **What the node needs.**
+  - Required: `AUTH_ISSUER` (the harness's https origin), `AUTH_JWKS_URL` (`<issuer>/jwks`),
+    `AUTH_AUDIENCE` (the node's resource URL, byte for byte) and `AUTH_JWKS_CA_FILE`.
+  - Optional and tighter: `AUTH_REQUIRE_AT_JWT=true` and `AUTH_ALGS=ES256`.
+- **`resource` (§1.1 item 5).** Each case was measured at the token endpoint and at the node:
+
+  | Request | What happens | Node |
+  |---|---|---|
+  | No `resource` | Refused by the harness (`access_denied`): there is no default resource | — |
+  | An unknown resource | Refused (`invalid_target`) | — |
+  | Two at `/auth`, one at `/token` | A JWT bound to the one named | Accepted, because its `aud` is the node's own |
+  | Two at `/auth` and at `/token` | `200` with an **opaque** 43-character token, `scope` `""` | **Refused**: `invalid_token`, reason `malformed` |
+  | One at `/auth`, two at `/token` | `200`, opaque | **Refused**: `malformed` |
+  | Another allowed resource | A JWT whose `aud` is that resource | **Refused**: reason `aud` |
+
+  So with more than one `resource`, the library answers with a token the node refuses, not with an
+  error. The WO asked which: it is the second.
+- **PKCE.** S256 only. `code_challenge_method=plain` gets `invalid_request` ("not supported value of
+  code_challenge_method"), and no challenge at all gets "Authorization Server policy requires PKCE".
+
+### Q4. The official client: **yes, headless, with one scripted redirect**
+
+`@modelcontextprotocol/client` 2.4.0 is imported from its main entry only, with
+`versionNegotiation: { mode: { pin: "2026-07-28" } }`. Against a teaching node started by the core's own
+`clearseal-node` with the committed `pins/teaching.json` (the `/srv` roots are touched only at call time,
+so it starts without them), the recorded exchanges are:
+
+```
+POST NODE/mcp -> 401 www-authenticate=Bearer resource_metadata="http://127.0.0.1:45197/.well-known/oauth-protected-resource/mcp"
+GET NODE/.well-known/oauth-protected-resource/mcp -> 200
+GET AS/.well-known/oauth-authorization-server -> 200
+POST AS/token -> 200     (grant_type=authorization_code&code=<r>&code_verifier=<r>&redirect_uri=…&resource=http%3A%2F%2F127.0.0.1%3A45197%2Fmcp&client_id=dev-walkthrough-client)
+negotiated: 2026-07-28
+tools/list via official client: ["notes.append","notes.publish","notes.read","notes.replace"]
+other-resource token to node: 401, Bearer resource_metadata="…", error="invalid_token"   (audit: auth-refused {"reason":"aud"})
+```
+
+- **Registration.** The harness pre-registers one public client with one loopback redirect URI, and the
+  library's dynamic-registration feature stays off: that is the smaller configuration. Dynamic
+  registration was **not run**.
+- **Where a browser would be needed.** Only at the client provider's `redirectToAuthorization(url)`. The
+  walkthrough fetches that URL with a cookie jar and follows each `303` until the `Location` leaves the
+  AS: login, then consent, then the redirect URI with `code` and `iss`. It then calls
+  `transport.finishAuth`. The first `connect` throws `UnauthorizedError`, as the client documents.
+- **`resource` is byte-identical end to end.** The URL the client connects to, the PRM `resource`, the
+  `resource` parameter, `AUTH_AUDIENCE` and `aud` are the same string. The client keeps a path byte for
+  byte, and turns a bare origin into `/`, so the node's resource URL ends in `/mcp`.
+- **Scope.** The node's PRM has `scopes_supported: []`, and the library refuses an authorization request
+  that grants no scope. The client chooses its scope as `requestedScope ||
+  resourceMetadata.scopes_supported.join(" ") || clientMetadata.scope` (client `dist/public-*.mjs:664`).
+  So the walkthrough's client declares `scope: "mcp"` in its own metadata, and the harness grants `mcp`
+  for each resource it serves. The probe rewrote a scope-less request inside the AS instead. The harness
+  does not: that would be a shim where the client already has a setting.
+- **The client's `fetch` for the AS** goes over `node:https` with the generated CA, and to loopback hosts
+  only. The process's trust store is never changed.
+- **The client warns** that a provider without `saveDiscoveryState`/`discoveryState` cannot check the
+  authorization server on the callback leg. The walkthrough's provider implements both.
+
+### The expiry negative, measured ahead
+
+The library's `ttl.AccessToken` can be a function of the client, so one pre-registered client can get
+short tokens while the main flow keeps 300 s. A lifetime of 1 s is the lowest it issues: 0 is a `500`.
+With `AUTH_CLOCK_SKEW_S=0`, a short token verified once at issue and returned `invalid_token` reason
+`exp` 2.1 s later, while the 300 s token was still accepted at that moment.
 
 ## 2. Decision-needed
 
