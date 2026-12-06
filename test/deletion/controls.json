@@ -3749,6 +3749,44 @@
       ]
     },
     {
+      "id": "approval-visible-blanks",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §1.3, APR-32: every space separator but U+0020, U+2800 and U+FFFC are shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-blanks.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: every space separator but U+0020, U+2800 and U+FFFC is shown as a visible escape",
+        "APR-32: shown escaped on the listener's pages, by link and to a delegated approver, never raw",
+        "APR-32: the requester is shown escaped in the book's view",
+        "APR-32: the stderr notifier shows the requester and the tool escaped",
+        "APR-32: the webhook body carries the requester and the tool escaped"
+      ]
+    },
+    {
+      "id": "approval-visible-mixed-script",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §1.3, APR-32: in a mixed-script word every code point outside the word's own script is shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-mixed-script.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: a letter from outside its word's script is shown as a visible escape; single-script words are unchanged",
+        "APR-32: shown escaped on the listener's pages, by link and to a delegated approver, never raw",
+        "APR-32: the requester is shown escaped in the book's view",
+        "APR-32: the stderr notifier shows the requester and the tool escaped",
+        "APR-32: the webhook body carries the requester and the tool escaped"
+      ]
+    },
+    {
       "id": "validation-deadline",
       "section8": "Runtime input validation against the pinned schema; output size cap",
       "control": "a validation that overruns validationTimeoutMs is abandoned: its worker is terminated and the call answers 400 -32602 (the stub deletes the timer, so no deadline is armed)",

@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -17,7 +17,7 @@
+  *   a caller supplied to look like one.
+  * Escaping too much only makes a view longer. Escaping too little can hide or reorder what an approver reads.
+  */
+-const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\p{Zs}⠀￼]--[\x20]]/v;
++const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]--[\x20]]/v;
+ 
+ /** A word: letters, marks and digits, with any invisible code point between them, so that an invisible
+  *  character or a combining mark cannot split one word into two single-script ones. Or any one other code

@@ -238,6 +238,8 @@ approval-link-burn-row
 approval-link-burns-under-r2
 approval-ipv6-keyed-by-64
 approval-visible-backslash
+approval-visible-blanks
+approval-visible-mixed-script
 validation-deadline
 request-timeout
 approval-listener-request-timeout
