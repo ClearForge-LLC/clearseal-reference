@@ -3,7 +3,7 @@
 // named service. The core defines the interface and ships one implementation, RecordingCage;
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
-import { constants, lstatSync, realpathSync } from "node:fs";
+import { constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { open as openFile, type FileHandle } from "node:fs/promises";
 import { connect as netConnect, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
@@ -14,6 +14,7 @@ import { within } from "./within.ts";
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
 const lstatOwn = lstatSync;
 const realpathOwn = realpathSync;
+const readlinkOwn = readlinkSync;
 const realpathNativeOwn = realpathSync.native;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
 
@@ -254,8 +255,9 @@ export class RecordingCage implements Cage {
    *   created or truncated through it.
    *   The kernel's refusal (ELOOP, or EMLINK on the BSDs) is recorded as a refused reach, heard by
    *   the audit seam and thrown as a ContainmentRefusal, like any other attempted escape.
-   * - After the open (Linux): the descriptor's real path must lie under a root, or the file is
-   *   closed and the reach refused.
+   * - After the open (Linux): the descriptor's own name must not be an unlinked one, its real path must
+   *   lie under a root, and its dev/ino must be that real path's, or the file is closed and the reach
+   *   refused (#heldInside).
    *
    * Regular files only (CSR-WO-1006 §1.2): a directory, FIFO, socket or device inside a root is a
    * refused reach naming its type, recorded and heard by the audit seam. The lstat refuses it before
@@ -349,19 +351,41 @@ export class RecordingCage implements Cage {
       await handle.close();
       this.#record({ kind: "fs", sink: path, mode, allowed: false, fileType: opened });
     }
-    if (process.platform === "linux" && typeof handle.fd === "number") {
-      let real: string | undefined;
-      try {
-        real = realpathOwn(`/proc/self/fd/${String(handle.fd)}`);
-      } catch {
-        real = undefined;
-      }
-      if (real === undefined || !this.#inside(real)) {
-        await handle.close();
-        this.#record({ kind: "fs", sink: path, mode, allowed: false });
-      }
+    if (process.platform === "linux" && typeof handle.fd === "number" && !(await this.#heldInside(handle))) {
+      await handle.close();
+      this.#record({ kind: "fs", sink: path, mode, allowed: false });
     }
     return handle;
+  }
+
+  /**
+   * Linux, after an open: is the file this descriptor holds inside a root, judged by the descriptor and not
+   * by the name it was opened under (CSR-WO-2013 §1.2)? Three checks, each refusing on its own:
+   * - the kernel's name for the descriptor (`/proc/self/fd/N`) must not end in ` (deleted)`. That is how the
+   *   kernel names a file whose last name is gone, so it is a name the file no longer has. A file of that
+   *   name, planted in a root, would otherwise resolve inside it. Refused whether or not one exists;
+   * - that name's real path must lie under a root's real path;
+   * - the descriptor's dev and ino (fstat) must equal those of that real path (lstat), so the name judged is
+   *   the file held.
+   * Anything that cannot be read is refused. On macOS and Windows there is no `/proc`, and none of the
+   * three runs (containment/RULES.md, CNT-3).
+   */
+  async #heldInside(handle: FileHandle): Promise<boolean> {
+    const link = `/proc/self/fd/${String(handle.fd)}`;
+    let real: string;
+    let held: { dev: bigint; ino: bigint };
+    let named: { dev: bigint; ino: bigint };
+    try {
+      if (readlinkOwn(link).endsWith(" (deleted)")) return false;
+      real = realpathOwn(link);
+      held = await handle.stat({ bigint: true });
+      named = lstatOwn(real, { bigint: true });
+    } catch {
+      return false;
+    }
+    if (!this.#inside(real)) return false;
+    if (held.dev !== named.dev || held.ino !== named.ino) return false;
+    return true;
   }
 
   connect(host: string, port: number): Promise<Socket> {

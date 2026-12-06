@@ -296,6 +296,8 @@ auth-g5-log-escaping
 auth-g5-decimal
 cage-o-nofollow
 cage-descriptor-recheck
+cage-deleted-name
+cage-held-dev-ino
 cage-backslash-drive
 cage-port-bounds
 cage-frozen

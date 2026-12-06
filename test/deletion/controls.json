@@ -4813,7 +4813,7 @@
     {
       "id": "cage-descriptor-recheck",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2008c §5, A3: on Linux the opened descriptor's real path is checked after the open, and a file swapped in from outside is closed and refused (the stub deletes the recheck)",
+      "control": "CSR-WO-2008c §5, A3: on Linux the opened descriptor's real path is checked after the open, and a file swapped in from outside is closed and refused (the stub deletes the inside-a-root comparison of CSR-WO-2013's #heldInside)",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
@@ -4823,6 +4823,36 @@
       ],
       "mustFail": [
         "A3: the opened descriptor is checked after the open: a file swapped in from outside is closed and refused"
+      ]
+    },
+    {
+      "id": "cage-deleted-name",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.2, CNT-1: on Linux a descriptor whose /proc name ends in \" (deleted)\" is closed and refused, whether or not a file of that name exists",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-deleted-name.patch",
+      "tests": [
+        "packages/core/test/containment/post-open.test.ts"
+      ],
+      "mustFail": [
+        "CNT-1: the note hard-linked at '<name> (deleted)' and its own name removed after the open is refused, though dev/ino match"
+      ]
+    },
+    {
+      "id": "cage-held-dev-ino",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.2, CNT-2: on Linux the descriptor's dev/ino must equal its resolved name's, or it is closed and refused",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-held-dev-ino.patch",
+      "tests": [
+        "packages/core/test/containment/post-open.test.ts"
+      ],
+      "mustFail": [
+        "CNT-2: a descriptor whose fstat is another file than its own name resolves to is refused"
       ]
     },
     {
