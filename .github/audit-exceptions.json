@@ -1,0 +1,25 @@
+{
+  "exceptions": [
+    {
+      "advisory": "GHSA-ghv9-86vm-4v8m",
+      "package": "cross-spawn",
+      "severity": "critical",
+      "reason": "Windows-only; never loaded on any path this repository runs (the MCP SDK's stdio client); the fixed 7.1.1 is under the two-week dependency floor until 2026-12-12.",
+      "expires": "2026-12-13"
+    },
+    {
+      "advisory": "GHSA-m6qr-m48x-3xhh",
+      "package": "cross-spawn",
+      "severity": "high",
+      "reason": "Windows-only; never loaded on any path this repository runs (the MCP SDK's stdio client); the fixed 7.1.1 is under the two-week dependency floor until 2026-12-12.",
+      "expires": "2026-12-13"
+    },
+    {
+      "advisory": "GHSA-w3gc-668g-rf8f",
+      "package": "cross-spawn",
+      "severity": "high",
+      "reason": "Windows-only; never loaded on any path this repository runs (the MCP SDK's stdio client); the fixed 7.1.1 is under the two-week dependency floor until 2026-12-12.",
+      "expires": "2026-12-13"
+    }
+  ]
+}
