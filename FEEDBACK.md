@@ -120,8 +120,9 @@ Q2 plant=hard-link-to-same-inode: readlink(/proc/self/fd/N) = <base>/root/note-h
   is unlinked.
   - Only a handle whose file is unlinked between the open and the check is refused. That is the case `-2005`'s
     FEEDBACK named, and §1.5 re-checks it.
-  - A reader that opens just as a `replace` lands is therefore refused at worst, never served a part. It is
-    refused only in the narrow window in which the file it opened is unlinked before the check runs.
+  - A reader that opens just as a `replace` lands can therefore be refused, never served a part. It is
+    refused when the file it opened is unlinked before the check runs. That is not rare under load: 12 to
+    16% of concurrent reads in a tight loop of replaces (section 6, C9).
 
 ### Q3. The approval view: blanks `visible()` does not escape today
 
@@ -232,7 +233,7 @@ therefore makes them answer as containment refusals (CNT-1).
 
 | Item | What | Rules | Rows |
 |---|---|---|---|
-| §1.1 | `Cage.replace`. `#admit` is shared with `open`. `CageEffects.rename` is an optional seam. The dispatch facade forwards `replace` | CNT-4…CNT-9 (`containment/RULES.md`, new) | `replace-admits-as-open`, `replace-temp-through-cage`, `replace-temp-checked`, `replace-lands-where-named`, `replace-removes-temp` |
+| §1.1 | `Cage.replace`. `#admit` is shared with `open`. `CageEffects.rename` is an optional seam. The dispatch facade forwards `replace` | CNT-4…CNT-10 (`containment/RULES.md`, new) | `replace-admits-as-open`, `replace-temp-through-cage`, `replace-temp-checked`, `replace-lands-where-named`, `replace-removes-temp` |
 | §1.2 | `#heldInside`: the ` (deleted)` suffix refused, and dev/ino of the descriptor equal to its resolved name's. Linux only | CNT-1…CNT-3 | `cage-deleted-name`, `cage-held-dev-ino`; `cage-descriptor-recheck` regenerated |
 | §1.3 | The blank look-alikes escaped; mixed-script words marked | APR-32 (`approval/RULES.md`) | `approval-visible-blanks`, `approval-visible-mixed-script`; two regenerated |
 | §1.4 | `unknown-key`: a row asserting the verdict and the audit row, and that nothing is thrown. `unsigned`: exempt as a layer (§2, the operator's ruling) | `provenance/RULES.md`, new section | `provenance-unknown-key`; one `exempt.json` entry |
@@ -369,6 +370,28 @@ stand.
 - **The edition's lock:** 1,000 rounds of 3 replaces and 3 publishes at once gave 0 torn and 0 false
   refusals, and its key map drains to 0.
 - **Every row of this WO is red by assertion,** read against its `control` line.
+
+**Also reported, and recorded here rather than fixed:**
+- **Not escaped, and unmeasured:** U+303F and U+16FE4. Nothing above U+FFFF was measured for blankness
+  (§0 Q3 measured U+0000–U+FFFF only).
+- **`provenance-unknown-key` takes about 62 s.** Under its stub, the tour's SIGINT test runs to its timeout
+  and leaves an empty `clearseal-tour-sigint-*` directory in `TMPDIR`. This is the deletion job's cost,
+  not a control's.
+- **Three stubs had hunk headers about 47 lines off** (`cage-deleted-name`, `cage-held-dev-ino`,
+  `cage-descriptor-recheck`). `git apply` tolerates the offset, and all three are red.
+
+**Found after both passes, by the final review, and fixed:**
+- **CNT-10 set the copied mode only after writing the bytes,** so a crash left a temporary file at the
+  default mode. It also copied setuid, setgid and sticky bits. The mode is now set before any byte is
+  written, and is the read, write and execute bits only.
+- **The word-joining fix (C3) also joined words across a backslash.** The approver's view of a call is
+  JSON, so `данные\nworld` read as one mixed word, and the Cyrillic was escaped. The backslash no longer
+  joins (a test in `view.test.ts`).
+- **Plain ASCII was re-checked on the final helper:** 0 differences from `2f33756`, over every ASCII code
+  point and 200,000 random strings.
+
+**These post-pass fixes were not re-attacked.** They are covered by their rows and suites, but no third
+adversarial pass was run on them.
 
 **Not tested:**
 - bind mounts and overlayfs (unprivileged user namespaces are denied on the build host);

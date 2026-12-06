@@ -71,6 +71,14 @@ void describe("APR-32: blank look-alikes and mixed-script words (CSR-WO-2013 §1
     assert.equal(visible(`${cp(0x430, 0x2800)}dmin`), "\\u{0430}\\u{2800}dmin");
   });
 
+  void it("APR-32: a JSON escape between two single-script words does not join them into one mixed word", () => {
+    const cyrillic = String.fromCodePoint(0x434, 0x430, 0x43d, 0x43d, 0x44b, 0x435);
+    for (const sep of ["\n", "\t", '"']) {
+      const json = JSON.stringify({ note: `${cyrillic}${sep}world` });
+      assert.equal(visible(json), json.replaceAll("\\", "\\u{005C}"), JSON.stringify(sep));
+    }
+  });
+
   void it("APR-29 amended: a backslash look-alike is shown as a visible escape, so it cannot pass for one the helper wrote (-2013 adversarial 8)", () => {
     for (const code of [0xff3c, 0xfe68, 0x2216, 0x29f5, 0x29f9, 0x2572]) {
       assert.equal(visible(`${String.fromCodePoint(code)}u{0430}`), `\\u{${hex(code)}}u{0430}`, `U+${hex(code)}`);

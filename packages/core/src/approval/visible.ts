@@ -23,8 +23,10 @@ const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_P
 
 /** A word: letters, marks and digits, with any code point this helper escapes between them, so that
  *  neither a combining mark nor an invisible, blank or unassigned code point splits one word into two
- *  single-script ones (CSR-WO-2013 adversarial 3). Or any one other code point. */
-const TOKEN = new RegExp(`(?:[\\p{L}\\p{M}\\p{N}]|${INVISIBLE.source})+|[^]`, "gv");
+ *  single-script ones (CSR-WO-2013 adversarial 3). Or any one other code point. The backslash is the one
+ *  escaped code point that never joins: the approver's view of a call is JSON, whose escapes (`\n`, `\t`)
+ *  would otherwise join the words on either side into one mixed-script word. */
+const TOKEN = new RegExp(`(?:[\\p{L}\\p{M}\\p{N}]|[${INVISIBLE.source}--[\\\\]])+|[^]`, "gv");
 
 /** A letter or digit that compatibility normalisation changes: a mathematical, fullwidth, letterlike or
  *  other compatibility form of another character, such as U+1D68A or U+FF50 for `a` and `p`. Its script is

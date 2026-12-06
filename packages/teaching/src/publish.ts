@@ -15,7 +15,7 @@
 //   so the person approves the exact text that is published, and a note changed after the approval is
 //   refused. APR-17: the text is bounded so that every call can be shown whole (APPROVABLE_TEXT).
 // - CSR-WO-2013 §1.6: it writes the copy whole through the core's `cage.replace` (containment/RULES.md
-//   CNT-4…CNT-9), which creates it or renames a new file over an earlier copy, so nothing is truncated or
+//   CNT-4…CNT-10), which creates it or renames a new file over an earlier copy, so nothing is truncated or
 //   written in place, and a hard link planted in the publish root keeps its other name's bytes.
 // - CSR-WO-2005 §1.2: it publishes no source note that has a second link, whose bytes may be another
 //   file's (README, known limits).

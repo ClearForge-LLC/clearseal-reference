@@ -165,10 +165,11 @@ async function names(path: string, handle: FileHandle): Promise<boolean> {
   }
 }
 
-/** The permission bits of the regular file at `path`, or undefined if nothing is there. */
+/** The read, write and execute bits of the file at `path`, or undefined if nothing is there. Never the
+ *  setuid, setgid or sticky bits: the new file holds a caller's bytes (CNT-10). */
 function modeAt(path: string): number | undefined {
   try {
-    return lstatOwn(path).mode & 0o7777;
+    return lstatOwn(path).mode & 0o777;
   } catch {
     return undefined;
   }
@@ -473,8 +474,8 @@ export class RecordingCage implements Cage {
     const handle = await this.open(temp, "wx");
     let renamed = false;
     try {
-      await handle.writeFile(bytes);
       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
+      await handle.writeFile(bytes);
       await handle.sync();
       if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });

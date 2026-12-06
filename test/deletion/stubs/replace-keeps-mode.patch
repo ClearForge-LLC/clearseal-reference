@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -476,7 +476,6 @@ export class RecordingCage implements Cage {
+@@ -474,7 +474,6 @@ export class RecordingCage implements Cage {
+     const handle = await this.open(temp, "wx");
      let renamed = false;
      try {
-       await handle.writeFile(bytes);
 -      if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
+       await handle.writeFile(bytes);
        await handle.sync();
        if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
-         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });

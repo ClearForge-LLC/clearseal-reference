@@ -11,7 +11,7 @@
 // - APR-17: its text is bounded so that every call its pinned schema admits can be shown whole to the
 //   person approving it, and so approved (src/notes.ts, APPROVABLE_TEXT).
 // - CSR-WO-2013 §1.6: it writes the whole note through the core's `cage.replace` (containment/RULES.md
-//   CNT-4…CNT-9): a new file renamed over the note, so nothing is truncated or written in place, and a
+//   CNT-4…CNT-10): a new file renamed over the note, so nothing is truncated or written in place, and a
 //   hard link planted in the root keeps its other name's bytes.
 // - N2 and its pinned description ("It never creates a note"): `cage.replace` creates a file that is not
 //   there, so the handler first opens the note through the cage to read. A missing note is refused here;

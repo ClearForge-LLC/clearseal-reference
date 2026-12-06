@@ -1,4 +1,4 @@
-// CSR-WO-2013 §1.1 (containment/RULES.md CNT-4…CNT-9): the cage's replace writes a whole file atomically,
+// CSR-WO-2013 §1.1 (containment/RULES.md CNT-4…CNT-10): the cage's replace writes a whole file atomically,
 // or not at all. Each race is staged inside CageEffects (open, or the rename seam), so every case is
 // deterministic. The two-process and concurrent-reader cases run real child processes. Measured on Linux
 // and Windows, the platforms this reference claims.

@@ -116,7 +116,7 @@ delivers the notification to a person, by its host name, and nothing else.
 
 **How the two writing tools write over a file** (CSR-WO-2013 §1.6). `notes.replace` and
 `notes.publish` write a whole file through the core's `cage.replace` (`containment/RULES.md`,
-CNT-4…CNT-9): a new file in the same directory, written and synced, renamed over the old one. Nothing is
+CNT-4…CNT-10): a new file in the same directory, written and synced, renamed over the old one. Nothing is
 truncated or written in place, so a reader sees the old file or the new one, or is refused (never a part),
 and a hard link planted in
 either root keeps its other name's bytes: the rename replaces the root's name only. A symbolic link, a

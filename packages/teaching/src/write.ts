@@ -1,6 +1,6 @@
 // How a teaching tool writes a note (CSR-WO-2005 §1.2, CSR-WO-2013 §1.6): notes.append creates a new
 // file with `wx` here; notes.replace and notes.publish write a whole file through the core's
-// `cage.replace` (a new file renamed over the old one, containment/RULES.md CNT-4…CNT-9). Every write
+// `cage.replace` (a new file renamed over the old one, containment/RULES.md CNT-4…CNT-10). Every write
 // runs inside `serialised` for its path, so no two writes to one path in this node interleave.
 //
 // ClearSeal clauses it serves:
