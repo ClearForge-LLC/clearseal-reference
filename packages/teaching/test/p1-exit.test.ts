@@ -23,13 +23,14 @@ import { after, before, describe, it } from "node:test";
 
 import { DEFAULT_LIMITS, loadPinnedRegistry, type PinnableTool, startTransport, ValidationPool } from "@clearseal/core";
 
+import { jwtVerifierFromEnv } from "../../core/src/auth/verifier.ts";
 import { checkEdition } from "../../core/test/boundary/supply-boundary.ts";
 import { caFileFor, COMMITTED_MANIFEST, install, ROUTES, startNodeProcess, uninstall } from "./hostile.ts";
 import { readFileSync } from "node:fs";
 
 import { verifyAudit } from "@clearseal/core";
 
-import { AUDIENCE, cleanup, definitionsFor, ISSUER, kits, mcp, type Node, notesRoot, pin, restoreEnv, startNode, TestIssuer } from "./node.ts";
+import { AUDIENCE, authEnv, cleanup, definitionsFor, ISSUER, kits, mcp, type Node, notesRoot, pin, startNode, TestIssuer } from "./node.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const exit: string[] = [];
@@ -58,7 +59,6 @@ after(async () => {
     await node?.close();
   } finally {
     await issuer.close();
-    restoreEnv();
     cleanup(root);
   }
   console.log(`P1 EXIT GATE, against a real teaching node\n${exit.join("\n")}`);
@@ -103,15 +103,15 @@ void describe("P1 exit gate: against a real teaching node", () => {
     record("N4: a failed signature refuses", `${String(r.status)} invalid_token`);
   });
 
-  void it("a valid token lists notes.read and reads a note", async () => {
+  void it("a valid token lists the four tools and reads a note", async () => {
     const list = await mcp(live().t, "tools/list", {}, { token: token() });
     assert.equal(list.status, 200);
     const names = ((list.json as { result: { tools: { name: string }[] } }).result.tools).map((t) => t.name);
-    assert.deepEqual(names, ["notes.read"]);
+    assert.deepEqual([...names].sort(), ["notes.append", "notes.publish", "notes.read", "notes.replace"]);
     const r = await call("notes.read", { name: "today.md" }, { token: token() });
     assert.equal(r.status, 200);
     assert.match(r.text, /Water the plants\./);
-    record("a valid token lists notes.read and reads a note", `tools/list ${JSON.stringify(names)}; notes.read today.md → ${String(r.status)}`);
+    record("a valid token lists the four tools and reads a note", `tools/list ${JSON.stringify(names)}; notes.read today.md → ${String(r.status)}`);
   });
 
   void it("a hand-edited description leaves that tool absent from tools/list on restart (N2), and stops the node under the strict default (N4: pin drift)", async () => {
@@ -194,7 +194,8 @@ void describe("P1 exit gate: against a real teaching node", () => {
     const [def] = definitionsFor(root) as [PinnableTool];
     const counted: PinnableTool = { ...def, handler: (args, ctx) => ((runs += 1), def.handler(args, ctx)) };
     const pool = new ValidationPool({ workers: 1, timeoutMs: DEFAULT_LIMITS.validationTimeoutMs });
-    const countingNode = await startTransport({ registry: loadPinnedRegistry(manifest, [counted], { compile: pool.compile, limits: DEFAULT_LIMITS }), serverInfo: { name: "counting", version: "0" }, config: { resourceUrl: AUDIENCE }, validationPool: pool });
+    // Its own manifest, pinning notes.read alone: the counting node serves that one tool, with no approval backend.
+    const countingNode = await startTransport({ registry: loadPinnedRegistry(pin([def], root, "pins-notes-read-only"), [counted], { compile: pool.compile, limits: DEFAULT_LIMITS }), serverInfo: { name: "counting", version: "0" }, config: { resourceUrl: AUDIENCE }, validationPool: pool, verifier: jwtVerifierFromEnv(authEnv(issuer)) });
     try {
       const rows: string[] = [];
       for (const [label, t] of [["teaching node", live().t], ["counting node", countingNode]] as const) {

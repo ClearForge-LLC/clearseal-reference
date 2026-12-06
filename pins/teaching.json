@@ -1,17 +1,29 @@
 {
   "manifest_version": 2,
   "canonical_form_version": 2,
-  "generated_at": "2026-12-03T15:26:34.052Z",
+  "generated_at": "2026-12-06T11:31:06.454Z",
   "tools": [
+    {
+      "name": "notes.append",
+      "tool_hash": "63d3668ba2a36738d71d7c1d30620b747c4f877bacbb72cbb78d4f89d401999a"
+    },
+    {
+      "name": "notes.publish",
+      "tool_hash": "eb3c89718dfbf3c32a9c3d6d6402f43fb126ffa4a80174dc40ed99961eab0fe2"
+    },
     {
       "name": "notes.read",
       "tool_hash": "8d8cfa77e141f0dec1c96a23627e89fe8d94daa0ce4273df344418caf7057734"
+    },
+    {
+      "name": "notes.replace",
+      "tool_hash": "a46920fcf2f0478d1979f16305a70c69b790b019dfa0aef9db564e5731cd9567"
     }
   ],
   "resources": [],
   "resource_templates": [],
   "prompts": [],
-  "manifest_hash": "b657a080f1b49af2cf09ed4f48140f35c2dc7eb12f28c2bc6bef4bf417474e5d",
+  "manifest_hash": "d38b4527912bfbcbd1062d0a361c43d4ad6be9aeba7a54a584b6749acd8989c7",
   "build": {
     "commit": null,
     "distribution_digest": null,
