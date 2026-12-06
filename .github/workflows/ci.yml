@@ -123,6 +123,29 @@ jobs:
             exit 1
           fi
 
+  # CSR-WO-2006: the development authorization-server harness (dev/as-harness, NOT A PRODUCT) runs a
+  # real PKCE and resource-indicator flow against a teaching node, and the walkthrough fails on the first
+  # step that does not hold. Optional, not a required check: whether a third-party dependency's flow
+  # gates merges is the gate's decision. The harness is installed only here, from its own lockfile,
+  # and never in the release or provenance workflow.
+  dev-as-walkthrough:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix dev/as-harness
+      # The harness's own types, with its dependencies installed (the root lint checks it without them).
+      - run: npx tsc -p dev/as-harness
+      - run: npm --prefix dev/as-harness run walkthrough
+
   leak-gate:
     runs-on: ubuntu-latest
     permissions:

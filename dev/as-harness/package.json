@@ -1,0 +1,15 @@
+{
+  "name": "@clearseal/dev-as-harness",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NOT A PRODUCT. A development-only authorization server that runs a real OAuth flow on loopback, for the teaching walkthrough. A dependency of nothing; not a workspace; never deployed.",
+  "scripts": {
+    "start": "node server.ts",
+    "walkthrough": "npm --prefix ../.. run build && node walkthrough.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "oidc-provider": "9.15.1"
+  }
+}

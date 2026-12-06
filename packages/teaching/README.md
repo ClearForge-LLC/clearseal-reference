@@ -211,3 +211,7 @@ while it cleans up is ignored. On Windows a kill from another process ends it at
 exported or published, nothing in `src/` reaches it, and a deployed edition cannot. `test/tour.test.ts`
 runs it end to end in CI, and the control-deletion job names its steps, so a control that stops
 refusing turns its step red.
+
+A real authorization-code flow with PKCE and a resource indicator, against this edition's node, is in
+[`dev/as-harness/WALKTHROUGH.md`](../../dev/as-harness/WALKTHROUGH.md): a development harness, labelled not a
+product, that the tour does not use.
