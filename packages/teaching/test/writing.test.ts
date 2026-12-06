@@ -221,7 +221,14 @@ void describe("notes.publish (Rule-of-Two: a person decides, unless the operator
       await optedIn.close();
     }
     const off = `${hash.slice(0, -1)}${hash.endsWith("0") ? "1" : "0"}`;
-    await assert.rejects(startNode(issuer, root, manifest, { APPROVAL_DELEGATE_CONTAINED: `notes.publish@${off}` }), /APPROVAL_DELEGATE_CONTAINED/);
+    let refused = "started";
+    try {
+      // A node that starts after all is closed here, so the assertion below fails rather than the run hanging.
+      await (await startNode(issuer, root, manifest, { APPROVAL_DELEGATE_CONTAINED: `notes.publish@${off}` })).close();
+    } catch (err) {
+      refused = String(err);
+    }
+    assert.match(refused, /APPROVAL_DELEGATE_CONTAINED: "notes\.publish": its pinned tool_hash is [0-9a-f]{64}, not the one listed/);
   });
 });
 
