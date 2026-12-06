@@ -152,8 +152,12 @@ P4 editions do). Each limit names the test that measures it.
 - **A FIFO: gone.** Since CSR-WO-1006 the cage opens with `O_NONBLOCK` and refuses anything that is not
   a regular file, so a FIFO planted in a root is refused at once and holds nothing
   (`test/p1-exit.test.ts`, the containment clause; `test/writing.test.ts`, the FIFO case).
-- **Windows, the writing tools** (§3.6, measured on windows-latest by `test/writing.test.ts`):
-  WINDOWS-RESULT-PENDING
+- **Windows, the writing tools** (§3.6, measured on windows-latest by `test/writing.test.ts`, its
+  WINDOWS-MEASURE lines): a hard link planted in either root is created there and refused by all three
+  writing tools, its target unchanged, so the one-link check holds on Windows; a planted symbolic link
+  is refused by the cage for `notes.replace` and `notes.publish`. The removed-after-open race is
+  measured on POSIX only; on Windows the cage's own stated race (a link swapped in between its check and
+  its open, with no `O_NOFOLLOW`) is the larger one, and only an OS cage closes it.
 
 So the notes root and the publish root must be writable only by the operator who pins them.
 
