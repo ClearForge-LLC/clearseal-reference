@@ -16,6 +16,7 @@ A control counts as built only when its row in [`docs/architecture.md`](docs/arc
 | Why this exists and what must stay true | [`docs/northstar.md`](docs/northstar.md) — invariants `N1`–`N8` |
 | What it is, how it is shaped, and what was measured before it was designed | [`docs/architecture.md`](docs/architecture.md) |
 | What order it gets built in, and what "finished" means for each phase | [`docs/roadmap.md`](docs/roadmap.md) |
+| A real token flow, run locally: PKCE and a resource indicator against a teaching node (**development only, not a product**) | [`dev/as-harness/WALKTHROUGH.md`](dev/as-harness/WALKTHROUGH.md) |
 | The standard being implemented | [`ClearSeal-public`](https://github.com/ClearForge-LLC/ClearSeal-public) (CC BY 4.0) |
 
 ## What this is not
