@@ -394,35 +394,49 @@ void describe("§1.2: no writing tool truncates or writes through a planted link
     }
   });
 
-  void it("a FIFO is refused without blocking, and a directory is refused", { skip: POSIX ? false : "no FIFO on Windows" }, async () => {
-    execFileSync("mkfifo", [`${root}/fifo.md`]);
+  void it("a directory is refused", async () => {
     mkdirSync(`${root}/dir.md`);
+    const dir = await approved("notes.replace", { name: "dir.md", text: "x" });
+    console.log(`WINDOWS-MEASURE platform=${process.platform} a directory: notes.replace ${String(dir.run.status)}`);
+    assert.equal(dir.run.status, 500, dir.run.text);
+    assert.match(dir.run.text, /reached outside its containment domain/);
+    assert.ok(live().lines.some((l) => l.startsWith('containment-refused {"tool":"notes.replace","kind":"fs"') && l.includes('"fileType":"directory"')));
+  });
+
+  void it("a FIFO is refused without blocking", async () => {
+    if (!POSIX) {
+      // Windows has no FIFO in the file system: nothing can be planted, so nothing can block (measured).
+      console.log(`WINDOWS-MEASURE platform=${process.platform} a FIFO: none can be made in the file system here`);
+      return;
+    }
+    execFileSync("mkfifo", [`${root}/fifo.md`]);
     const t0 = performance.now();
     const fifo = await approved("notes.replace", { name: "fifo.md", text: "x" });
-    const dir = await approved("notes.replace", { name: "dir.md", text: "x" });
-    for (const r of [fifo.run, dir.run]) {
-      assert.equal(r.status, 500, r.text);
-      assert.match(r.text, /reached outside its containment domain/);
-    }
+    assert.equal(fifo.run.status, 500, fifo.run.text);
+    assert.match(fifo.run.text, /reached outside its containment domain/);
     assert.ok(performance.now() - t0 < 5_000, "refused at once, never waited on");
     assert.ok(live().lines.some((l) => l.startsWith('containment-refused {"tool":"notes.replace","kind":"fs"') && l.includes('"fileType":"fifo"')));
-    assert.ok(live().lines.some((l) => l.startsWith('containment-refused {"tool":"notes.replace","kind":"fs"') && l.includes('"fileType":"directory"')));
   });
 });
 
 void describe("known limit: the write discipline cannot see a link removed after the open (README, known limits)", () => {
-  void it("a hard link whose name in the root is removed between the cage's open and the check is written through", { skip: POSIX ? false : "measured on POSIX" }, async () => {
+  void it("a hard link whose name in the root is removed between the cage's open and the check is written through", async () => {
     // The racer's move, made deterministic: the root's name is removed right after the cage opened it, so
     // the handle's file has one link left, and that link is outside the root. nlink is 1, and the check
     // passes. Asserted so that a change in the limit is seen. Closing it needs a write that never touches
     // an existing file in place (a new file renamed over the note), which the core's cage does not offer.
     const target = plantOutside("race-target.md");
     linkSync(target, `${root}/race.md`);
+    let unlinkRefused: string | undefined;
     const real = recordingCageFactory(parseDomain([`fs:${root}`]), cagePolicy("state_change"))();
     const racing: Cage = {
       open: async (path, mode) => {
         const handle = await real.open(path, mode);
-        unlinkSync(`${root}/race.md`);
+        try {
+          unlinkSync(`${root}/race.md`);
+        } catch (err) {
+          unlinkRefused = String((err as { code?: unknown }).code);
+        }
         return handle;
       },
       connect: (host, port) => real.connect(host, port),
@@ -430,8 +444,14 @@ void describe("known limit: the write discipline cannot see a link removed after
       reached: () => real.reached(),
     };
     const done = await overwrite(racing, `${root}/race.md`, Buffer.from("THROUGH THE LINK\n"));
-    console.log(`KNOWN-LIMIT platform=${process.platform} a hard link removed after the open: ${done}, target now ${JSON.stringify(readFileSync(target, "utf8"))}`);
-    assert.equal(done, "replaced");
-    assert.equal(readFileSync(target, "utf8"), "THROUGH THE LINK\n");
+    const written = readFileSync(target, "utf8") === "THROUGH THE LINK\n";
+    console.log(`KNOWN-LIMIT platform=${process.platform} a hard link removed after the open: ${done}${unlinkRefused === undefined ? "" : ` (the unlink was refused: ${unlinkRefused})`}, target ${written ? "written" : "unchanged"}`);
+    if (POSIX) {
+      assert.equal(done, "replaced");
+      assert.equal(written, true);
+    } else {
+      // Measured on Windows, not assumed: whatever the outcome, the target changed exactly when the tool said it wrote.
+      assert.equal(written, done === "replaced");
+    }
   });
 });

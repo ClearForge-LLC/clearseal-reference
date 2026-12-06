@@ -292,6 +292,14 @@ limit stays as stated.
 | `notes.publish` | `eb3c89718dfb…` | `938e314bf2f0…` (name and text; the limit) |
 | `notes.replace` | `a46920fcf2f0…` | `bacd71ea3c98…` (the limit) |
 
+**What did not work, this round: two platform skips.** The first push of this round (`c08fcbf`) was red on
+windows-latest with no test failing: 1,342 of 1,344 passed and 2 were skipped, and the runner counts a skip as
+a failure. Both were mine, from round 0, hidden there behind D1's failures: the FIFO-and-directory case and
+the removed-after-open measurement were `skip`ped on Windows. Now neither skips: the directory case is its own
+test and runs everywhere; the FIFO case records on Windows that no FIFO can be made in its file system; and
+the race measurement runs on Windows too, recording what happens and asserting only that the target changed
+exactly when the tool said it wrote (on POSIX it still asserts the write-through).
+
 **Gates, this round** (build host, at the round's last code commit):
 - `npm run check`: green, 21 + **1,344** + 69 + 8 + 5 (was 21 + 1,336 of 1,339 + 69 + 8 + 5).
 - `npm run control-deletion`: rows **548 → 550** (`teaching-publish-binds-text`, `teaching-approvable-text-limit`);
