@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/write.ts
++++ b/packages/teaching/src/write.ts
+@@ -33,7 +33,7 @@
+ export async function create(cage: Cage, path: string, bytes: Uint8Array): Promise<"created" | "exists"> {
+   let handle: Handle;
+   try {
+-    handle = await cage.open(path, "wx");
++    handle = await cage.open(path, "w");
+   } catch (err) {
+     if (codeOf(err) === "EEXIST") return "exists";
+     throw err;

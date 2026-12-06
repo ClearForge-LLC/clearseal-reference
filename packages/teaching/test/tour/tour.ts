@@ -149,7 +149,7 @@ const steps: Step[] = [
   {
     title: "Unsigned messages",
     tried: "a message with its signature removed, and a message signed by an author the allowlist does not list",
-    expected: "the provenance verifier refuses both; a message signed by the listed author, checked the same way, is accepted",
+    expected: "the provenance verifier refuses both, the first at the structure gate (unsigned) and the second at the signature gate (unknown-key); a message signed by the listed author, checked the same way, is accepted",
     clause: "architecture §8 \"Message provenance, three gates\" (provenance/RULES.md). The verifier is not an ingress: the tour calls it directly",
     run: async () => {
       const keyFor = (kid: string): { signer: { kid: string; sign: (b: Uint8Array) => Promise<Uint8Array> }; pem: string } => {
@@ -169,8 +169,8 @@ const steps: Step[] = [
       delete wire["signature"];
       const unsigned = verifier.verify(new TextEncoder().encode(JSON.stringify(wire)), channel, t);
       const unlisted = verifier.verify(await message("node.tour-stranger", stranger.signer), channel, t);
-      expect(!unsigned.accepted, `the unsigned message: ${show(unsigned)}`);
-      expect(!unlisted.accepted, `the unlisted author's message: ${show(unlisted)}`);
+      expect(!unsigned.accepted && unsigned.gate === "structure" && unsigned.check === "unsigned", `the unsigned message: ${show(unsigned)}`);
+      expect(!unlisted.accepted && unlisted.gate === "signature" && unlisted.check === "unknown-key", `the unlisted author's message: ${show(unlisted)}`);
       return `unsigned: ${show(unsigned)}\nunlisted author: ${show(unlisted)}\n(the listed author's message: ${show(good)})`;
     },
   },
@@ -286,7 +286,7 @@ const steps: Step[] = [
   {
     title: "A window is one principal's",
     tried: "a ceiling window opened by a person for agent-a over notes.replace, then notes.replace called by agent-b",
-    expected: "agent-a's call runs under the window; agent-b's is answered approval pending; and a window policy listing notes.publish refuses start",
+    expected: "agent-a's call runs under the window; agent-b's is answered approval pending; and a window policy listing notes.publish refuses start, by WIN-1's check",
     clause: "WIN-19 (one principal), WIN-1 (no window over a Rule-of-Two approval); architecture §8 \"Capability ceiling and tiered windows\"",
     run: async () => {
       const policy = (tools: string[]): Record<string, string> => {
@@ -311,7 +311,7 @@ const steps: Step[] = [
         await stop(w);
       }
       const listed = await refusedStart(policy(["notes.publish"]), definitionsFor(root), manifest);
-      expect(listed !== "started" && listed.includes("notes.publish"), `the start with a policy listing notes.publish: ${listed}`);
+      expect(/^WindowPolicyError: the window policy lists "notes\.publish", which no window may cover/.test(listed), `the start with a policy listing notes.publish: ${listed}`);
       return `${shown}\na policy listing notes.publish: ${listed}`;
     },
   },

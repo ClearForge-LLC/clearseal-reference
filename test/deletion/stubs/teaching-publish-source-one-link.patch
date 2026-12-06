@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/publish.ts
++++ b/packages/teaching/src/publish.ts
+@@ -52,7 +52,7 @@
+       let bytes: Buffer;
+       try {
+         // A second name for the note may lie outside the root: its bytes are then another file's.
+-        if ((await source.stat()).nlink !== 1) return refusal(`The note ${name} has more than one link, so it is not published.`);
++        if ((await source.stat()).nlink < 0) return refusal(`The note ${name} has more than one link, so it is not published.`);
+         bytes = await readUpTo(source, MAX_NOTE);
+       } finally {
+         await source.close();

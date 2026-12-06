@@ -1,0 +1,10 @@
+--- a/packages/teaching/src/write.ts
++++ b/packages/teaching/src/write.ts
+@@ -52,6 +52,7 @@
+     if (codeOf(err) === "ENOENT") return "missing";
+     throw err;
+   }
++  await handle.truncate(0);
+   let st: Awaited<ReturnType<Handle["stat"]>>;
+   try {
+     st = await handle.stat();

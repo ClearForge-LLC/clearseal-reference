@@ -1,0 +1,10 @@
+--- a/packages/teaching/src/config.ts
++++ b/packages/teaching/src/config.ts
+@@ -4,7 +4,6 @@
+ // prefix and which of them carries each transport setting. The authorization settings (AUTH_*), the
+ // approval settings (APPROVAL_*) and PIN_STRICT are the core's own.
+ //
+-// ClearSeal clauses it serves:
+ // - N4, fail closed at start: a value outside the schema, an unknown TEACHING_ variable included,
+ //   refuses start.
+ // - Architecture §3.1: configuration is data with a schema, never code.
