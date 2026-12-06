@@ -490,6 +490,7 @@ void describe("known limit: the write discipline cannot see a link removed after
       },
       connect: (host, port) => real.connect(host, port),
       service: (name) => real.service(name),
+      replace: (path, bytes) => real.replace(path, bytes),
       reached: () => real.reached(),
     };
     const done = await overwrite(racing, `${root}/race.md`, Buffer.from("THROUGH THE LINK\n"));

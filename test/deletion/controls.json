@@ -4856,6 +4856,82 @@
       ]
     },
     {
+      "id": "replace-admits-as-open",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-4: replace judges its path by the same code as a write-mode open (#admit). The stub judges nothing; a path outside every root or a read_only cage is then still refused, by the temporary file's own open (a layer), so the named test is the link at the leaf, which only #admit refuses",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-admits-as-open.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a symbolic link at the path is refused and its target is unchanged"
+      ]
+    },
+    {
+      "id": "replace-temp-through-cage",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-5: the temporary file is created through the cage's own open (checked and recorded), not by the effect directly",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-through-cage.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "an admitted replace records the path as w and its temporary file as wx, and writes the whole bytes"
+      ]
+    },
+    {
+      "id": "replace-temp-checked",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-6: before the rename the temporary file's descriptor is checked again (regular; on Linux #heldInside), so a swapped temporary file is never renamed over the path",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-checked.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a temporary file swapped for a hard link to an outside file after its open: refused before the rename, nothing moved"
+      ]
+    },
+    {
+      "id": "replace-lands-where-named",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-7: after the rename the path must name the file written (dev/ino) and resolve inside a root, or a refusal naming the path is recorded and thrown",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-lands-where-named.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a rename that lands somewhere else: a refusal naming the path is recorded and thrown",
+        "a directory component swapped for a symbolic link to outside between the check and the rename: the write lands outside, and is refused"
+      ]
+    },
+    {
+      "id": "replace-removes-temp",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-8: on any failure before the rename the temporary file is removed",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-removes-temp.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a write that fails part way (ENOSPC, simulated on the handle): the error passes through, the note is unchanged, no temporary file is left"
+      ]
+    },
+    {
       "id": "cage-backslash-drive",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-2008c §5, A13: a path with a backslash or a drive prefix is refused, never normalized (the stub normalizes any absolute path)",

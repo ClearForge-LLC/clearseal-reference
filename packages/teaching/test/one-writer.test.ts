@@ -90,6 +90,7 @@ function gatedCage(m: Moments, target: string, source: string, gates: Record<str
     },
     connect: (host, port) => real.connect(host, port),
     service: (name) => real.service(name),
+    replace: (path, bytes) => real.replace(path, bytes),
     reached: () => real.reached(),
   };
 }

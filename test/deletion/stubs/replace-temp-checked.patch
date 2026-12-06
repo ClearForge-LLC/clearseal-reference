@@ -1,0 +1,12 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -464,9 +464,6 @@ export class RecordingCage implements Cage {
+     try {
+       await handle.writeFile(bytes);
+       await handle.sync();
+-      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
+-        this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+-      }
+       await (this.#effects.rename ?? renameFile)(temp, normalized);
+       renamed = true;
+       if (process.platform !== "win32") await syncDirectory(posix.dirname(normalized));

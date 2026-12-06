@@ -298,6 +298,11 @@ cage-o-nofollow
 cage-descriptor-recheck
 cage-deleted-name
 cage-held-dev-ino
+replace-admits-as-open
+replace-temp-through-cage
+replace-temp-checked
+replace-lands-where-named
+replace-removes-temp
 cage-backslash-drive
 cage-port-bounds
 cage-frozen

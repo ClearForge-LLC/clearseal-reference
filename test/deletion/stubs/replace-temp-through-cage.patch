@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -459,7 +459,7 @@ export class RecordingCage implements Cage {
+     // #admit throws unless the path was normalized, so this never runs; it narrows the type.
+     if (normalized === undefined) throw new TypeError("replace: an admitted path is always normalized");
+     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
+-    const handle = await this.open(temp, "wx");
++    const handle = await this.#effects.open(temp, flagsFor("wx") ?? 0);
+     let renamed = false;
+     try {
+       await handle.writeFile(bytes);

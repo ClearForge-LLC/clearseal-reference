@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -475,7 +475,6 @@ export class RecordingCage implements Cage {
+       }
+     } finally {
+       await handle.close();
+-      if (!renamed) await unlinkFile(temp).catch(() => undefined);
+     }
+   }
+ 

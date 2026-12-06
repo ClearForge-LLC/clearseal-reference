@@ -287,6 +287,9 @@ class PolicyBlindCage implements Cage {
     if (!allowed) throw new ContainmentRefusal(reach);
     return unshimmedOpen(path, mode);
   }
+  replace(): Promise<void> {
+    return Promise.reject(new Error("no replace in this test"));
+  }
   connect(): Promise<Socket> {
     return Promise.reject(new Error("no network in this test"));
   }

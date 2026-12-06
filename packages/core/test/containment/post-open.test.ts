@@ -1,7 +1,7 @@
 // CSR-WO-2013 §1.2 (containment/RULES.md CNT-1…CNT-3): on Linux the post-open check judges the file the
 // descriptor holds, not the name it was opened under. A racer stands inside CageEffects.open, after the
-// real open, so every case is deterministic. On macOS and Windows there is no /proc and today's behaviour
-// is kept: each case asserts that the open succeeds there.
+// real open, so every case is deterministic. On Windows there is no /proc and today's behaviour is kept:
+// each case asserts that the open succeeds there.
 
 import assert from "node:assert/strict";
 import { linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
