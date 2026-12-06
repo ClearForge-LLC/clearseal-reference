@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile, rename as renameFile } from "node:fs/promises";
 import { after, describe, it } from "node:test";
 
@@ -275,7 +275,121 @@ void describe("CNT-6: the temporary file's descriptor is checked again before th
   });
 });
 
+void describe("CNT-6, each check alone (-2013 adversarial 4)", () => {
+  void it("the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged", async (t) => {
+    const { root, outside } = fixture();
+    mkdirSync(`${root}/sub`);
+    const path = `${root}/sub/note.md`;
+    writeFileSync(path, "old bytes");
+    let swapped = "no";
+    const open = async (p: string, flags: number): Promise<FileHandle> => {
+      const handle = await openFile(p, flags);
+      if (!p.includes(REPLACE_PREFIX)) return handle;
+      const sync = handle.sync.bind(handle);
+      // The name still reaches the file through the link; only the descriptor shows it is outside.
+      Object.defineProperty(handle, "sync", {
+        value: async () => {
+          await sync();
+          try {
+            renameSync(`${root}/sub`, `${outside}/sub`);
+            symlinkSync(`${outside}/sub`, `${root}/sub`, "dir");
+            swapped = "yes";
+          } catch (err) {
+            swapped = String((err as { code?: unknown }).code);
+          }
+        },
+      });
+      return handle;
+    };
+    const result = await attempt(cageOver(root, { open }), path, "new bytes");
+    if (!LINUX) {
+      t.diagnostic(`swap ${swapped}; no descriptor check on ${process.platform} (CNT-3): CNT-7 refuses after the fact`);
+      if (swapped === "yes") assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
+      return;
+    }
+    assert.equal(swapped, "yes");
+    assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
+    assert.equal(readFileSync(`${outside}/sub/note.md`, "utf8"), "old bytes", "nothing was renamed over the note, wherever it now lies");
+  });
+
+  void it("the temporary file renamed away inside the root and an outside file's hard link put at its name: refused before the rename, the note unchanged", async (t) => {
+    const { root, outside } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes");
+    writeFileSync(`${outside}/secret.md`, "outside bytes");
+    let planted = "no";
+    const open = async (p: string, flags: number): Promise<FileHandle> => {
+      const handle = await openFile(p, flags);
+      if (!p.includes(REPLACE_PREFIX)) return handle;
+      const sync = handle.sync.bind(handle);
+      // The descriptor's own name stays inside the root, so only the name check can see the swap.
+      Object.defineProperty(handle, "sync", {
+        value: async () => {
+          await sync();
+          try {
+            renameSync(p, `${root}/moved-away`);
+            linkSync(`${outside}/secret.md`, p);
+            planted = "yes";
+          } catch (err) {
+            planted = String((err as { code?: unknown }).code);
+          }
+        },
+      });
+      return handle;
+    };
+    const result = await attempt(cageOver(root, { open }), path, "new bytes");
+    if (planted !== "yes") {
+      t.diagnostic(`the swap could not be staged here (${planted})`);
+      assert.equal(process.platform, "win32");
+      return;
+    }
+    assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
+    assert.equal(readFileSync(path, "utf8"), "old bytes", "the outside file's link was not renamed over the note");
+    assert.notEqual(statSync(path).ino, statSync(`${outside}/secret.md`).ino);
+  });
+});
+
+void describe("CNT-10: an existing file keeps its permission bits, and one the process may not write is refused", () => {
+  void it("a 0600 note is still 0600 after the replace", async (t) => {
+    const { root } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes", { mode: 0o600 });
+    chmodSync(path, 0o600);
+    assert.equal(await attempt(cageOver(root), path, "new bytes"), "replaced");
+    if (process.platform === "win32") {
+      t.diagnostic("Windows keeps no permission bits to copy (CNT-10)");
+      return;
+    }
+    assert.equal(statSync(path).mode & 0o777, 0o600);
+  });
+
+  void it("a note this process may not write is refused as open(w) would be, unchanged, with no temporary file left", async () => {
+    const { root } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes");
+    chmodSync(path, 0o444);
+    try {
+      await assert.rejects(cageOver(root).replace(path, Buffer.from("new bytes")), (err: unknown) => ["EACCES", "EPERM"].includes(String((err as { code?: unknown }).code)));
+      assert.equal(readFileSync(path, "utf8"), "old bytes");
+      assert.deepEqual(temporaries(root), []);
+    } finally {
+      chmodSync(path, 0o644);
+    }
+  });
+});
+
 void describe("CNT-7: after the rename the path must name the file written, inside a root", () => {
+  void it("the file written hard-linked outside the root after the rename: refused (-2013 adversarial 5)", async () => {
+    const { root, outside } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes");
+    const rename = async (from: string, to: string): Promise<void> => {
+      await renameFile(from, to);
+      linkSync(to, `${outside}/second-name.md`);
+    };
+    assert.deepEqual(await attempt(cageOver(root, { rename }), path, "new bytes"), { kind: "fs", sink: path, mode: "w", allowed: false });
+  });
+
   void it("a rename that lands somewhere else: a refusal naming the path is recorded and thrown", async () => {
     const { root, outside } = fixture();
     const path = `${root}/note.md`;
@@ -332,6 +446,29 @@ void describe("CNT-8: a failure before the rename removes the temporary file", (
       return handle;
     };
     await assert.rejects(cageOver(root, { open }).replace(path, Buffer.from("new bytes")), { code: "ENOSPC" });
+    assert.equal(readFileSync(path, "utf8"), "old bytes");
+    assert.deepEqual(temporaries(root), []);
+  });
+
+  void it("the same failure with the close failing too: no temporary file is left (-2013 adversarial 6)", async () => {
+    const { root } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes");
+    const open = async (p: string, flags: number): Promise<FileHandle> => {
+      const handle = await openFile(p, flags);
+      if (p.includes(REPLACE_PREFIX)) {
+        const close = handle.close.bind(handle);
+        Object.defineProperty(handle, "writeFile", { value: () => Promise.reject(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })) });
+        Object.defineProperty(handle, "close", {
+          value: async () => {
+            await close();
+            throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" });
+          },
+        });
+      }
+      return handle;
+    };
+    await assert.rejects(cageOver(root, { open }).replace(path, Buffer.from("new bytes")));
     assert.equal(readFileSync(path, "utf8"), "old bytes");
     assert.deepEqual(temporaries(root), []);
   });

@@ -12,17 +12,24 @@
  * - every other default-ignorable code point (variation selectors, the Hangul fillers);
  * - since CSR-WO-2013 §1.3 (APR-32), the blank look-alikes: every space separator (`Zs`) except U+0020,
  *   U+2800 BRAILLE PATTERN BLANK, and U+FFFC OBJECT REPLACEMENT CHARACTER. U+FFFC is drawn blank by the
- *   common monospace face (DejaVu Sans Mono, measured);
+ *   common monospace face (DejaVu Sans Mono, measured). Also private-use (`Co`) and unassigned (`Cn`) code
+ *   points, which a font draws blank or as a box, never as what they mean;
  * - and the backslash itself (APR-29), so every `\u{` in a view is an escape this helper wrote, never text
- *   a caller supplied to look like one.
+ *   a caller supplied to look like one, with its look-alikes (U+FF3C, U+FE68, U+2216, U+29F5, U+29F9,
+ *   U+2572: CSR-WO-2013 adversarial 8).
  * Escaping too much only makes a view longer. Escaping too little can hide or reorder what an approver reads.
  */
-const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\p{Zs}⠀￼]--[\x20]]/v;
+const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\p{Zs}\u2800\uFFFC\p{Co}\p{Cn}\uFF3C\uFE68\u2216\u29F5\u29F9\u2572]--[\x20]]/v;
 
-/** A word: letters, marks and digits, with any invisible code point between them, so that an invisible
- *  character or a combining mark cannot split one word into two single-script ones. Or any one other code
- *  point. */
-const TOKEN = /[\p{L}\p{M}\p{N}\p{Cf}\p{Default_Ignorable_Code_Point}]+|[^]/gu;
+/** A word: letters, marks and digits, with any code point this helper escapes between them, so that
+ *  neither a combining mark nor an invisible, blank or unassigned code point splits one word into two
+ *  single-script ones (CSR-WO-2013 adversarial 3). Or any one other code point. */
+const TOKEN = new RegExp(`(?:[\\p{L}\\p{M}\\p{N}]|${INVISIBLE.source})+|[^]`, "gv");
+
+/** A letter or digit that compatibility normalisation changes: a mathematical, fullwidth, letterlike or
+ *  other compatibility form of another character, such as U+1D68A or U+FF50 for `a` and `p`. Its script is
+ *  often Common, so the mixed-script test cannot see it (CSR-WO-2013 adversarial 2). */
+const COMPAT = (c: string): boolean => /^[\p{L}\p{N}]$/u.test(c) && c.normalize("NFKC") !== c;
 
 /**
  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited
@@ -75,12 +82,13 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
 
 const escape = (c: string): string => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}}`;
 
-/** `text` with every invisible, blank or control code point, every backslash, and every letter a word
- *  borrows from another script than its own, shown as `\u{XXXX}`. Plain ASCII text is unchanged. */
+/** `text` with every invisible, blank or control code point, every backslash and its look-alikes, every
+ *  compatibility form of a letter or digit, and every letter a word borrows from another script than its
+ *  own, shown as `\u{XXXX}`. Plain ASCII text is unchanged. */
 export function visible(text: string): string {
   return text.replace(TOKEN, (run) => {
     const chars = [...run];
     const marked = outsideItsScript(chars);
-    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true ? escape(c) : c)).join("");
+    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) ? escape(c) : c)).join("");
   });
 }

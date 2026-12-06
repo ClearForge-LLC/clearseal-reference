@@ -45,6 +45,38 @@ void describe("APR-32: blank look-alikes and mixed-script words (CSR-WO-2013 §1
     for (const text of UNCHANGED) assert.equal(visible(text), text, text);
   });
 
+  void it("APR-32: a compatibility form of a letter or digit is shown as a visible escape (-2013 adversarial 2)", () => {
+    const cp = String.fromCodePoint;
+    // Mathematical monospace a, fullwidth p and a, script small l, the Kelvin sign, Roman numeral fifty, superscript two.
+    const cases: readonly (readonly [string, string])[] = [
+      [`p${cp(0x1d68a)}ypal`, "p\\u{1D68A}ypal"],
+      [`${cp(0xff50, 0xff41)}ypal`, "\\u{FF50}\\u{FF41}ypal"],
+      [`pay${cp(0x2113)}al`, "pay\\u{2113}al"],
+      [`${cp(0x212a)}ey`, "\\u{212A}ey"],
+      [`pay${cp(0x216c)}al`, "pay\\u{216C}al"],
+      [`m${cp(0xb2)}`, "m\\u{00B2}"],
+    ];
+    for (const [text, shown] of cases) assert.equal(visible(text), shown, shown);
+  });
+
+  void it("APR-32: private-use and unassigned code points are shown as visible escapes, and do not split a word (-2013 adversarial 3)", () => {
+    const cp = String.fromCodePoint;
+    assert.equal(visible(`${cp(0x430, 0xe000)}dmin`), "\\u{0430}\\u{E000}dmin");
+    assert.equal(visible(`${cp(0x430, 0x378)}dmin`), "\\u{0430}\\u{0378}dmin", "U+0378 is unassigned");
+  });
+
+  void it("APR-32: an escaped blank between letters does not split the word, so a borrowed letter beside it is marked (-2013 adversarial 3)", () => {
+    const cp = String.fromCodePoint;
+    assert.equal(visible(`${cp(0x430, 0xa0)}dmin`), "\\u{0430}\\u{00A0}dmin");
+    assert.equal(visible(`${cp(0x430, 0x2800)}dmin`), "\\u{0430}\\u{2800}dmin");
+  });
+
+  void it("APR-29 amended: a backslash look-alike is shown as a visible escape, so it cannot pass for one the helper wrote (-2013 adversarial 8)", () => {
+    for (const code of [0xff3c, 0xfe68, 0x2216, 0x29f5, 0x29f9, 0x2572]) {
+      assert.equal(visible(`${String.fromCodePoint(code)}u{0430}`), `\\u{${hex(code)}}u{0430}`, `U+${hex(code)}`);
+    }
+  });
+
   void it("APR-32: plain ASCII text is byte for byte unchanged", () => {
     const printable = Array.from({ length: 0x5f }, (_, i) => String.fromCharCode(0x20 + i))
       .filter((c) => c !== "\\")

@@ -4,7 +4,7 @@
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
 import { randomBytes } from "node:crypto";
-import { constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { accessSync, constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { open as openFile, type FileHandle, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
@@ -16,6 +16,7 @@ import { within } from "./within.ts";
 const lstatOwn = lstatSync;
 const realpathOwn = realpathSync;
 const readlinkOwn = readlinkSync;
+const accessOwn = accessSync;
 const realpathNativeOwn = realpathSync.native;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
 
@@ -77,7 +78,7 @@ export class ContainmentRefusal extends Error {
 export interface Cage {
   open(path: string, mode?: string): Promise<FileHandle>;
   /** Writes `bytes` as the whole file at `path`, atomically or not at all: a temporary file in the same
-   *  directory, renamed over the path (CSR-WO-2013 §1.1; containment/RULES.md CNT-4…CNT-9). */
+   *  directory, renamed over the path (CSR-WO-2013 §1.1; containment/RULES.md CNT-4…CNT-10). */
   replace(path: string, bytes: Uint8Array): Promise<void>;
   connect(host: string, port: number): Promise<Socket>;
   service(name: string): Promise<unknown>;
@@ -162,6 +163,15 @@ async function names(path: string, handle: FileHandle): Promise<boolean> {
     return held.dev === named.dev && held.ino === named.ino;
   } catch {
     return false;
+  }
+}
+
+/** The permission bits of the regular file at `path`, or undefined if nothing is there. */
+function modeAt(path: string): number | undefined {
+  try {
+    return lstatOwn(path).mode & 0o7777;
+  } catch {
+    return undefined;
   }
 }
 
@@ -441,41 +451,50 @@ export class RecordingCage implements Cage {
    * keeps its other name's bytes, and two writers each leave one writer's whole bytes.
    * 1. `path` is judged as a write-mode (`w`) open of it is, by the same code (#admit), and recorded as
    *    one: the domain must allow writes there, the leaf must not be a link or a non-regular file, and its
-   *    real path must lie inside a root (CNT-4).
+   *    real path must lie inside a root (CNT-4). An existing file must be writable by this process, as
+   *    `open(path, "w")` would need (EACCES otherwise), and its permission bits are kept (CNT-10).
    * 2. A temporary file is created in the same directory through this cage's own `open` with mode `wx`
    *    (O_CREAT|O_EXCL, and O_NOFOLLOW on POSIX), under REPLACE_PREFIX and 24 random hex digits, so it
    *    is checked like any open and cannot be an existing file (CNT-5). Every byte is written and synced.
    * 3. Before the rename the temporary file's descriptor is checked again as an open's is: a regular file,
-   *    and on Linux #heldInside, so a temporary file unlinked or swapped after its open is refused before
-   *    anything is renamed (CNT-6).
+   *    and on Linux #heldInside; and the temporary file's name must still name it. A temporary file moved,
+   *    unlinked or swapped after its open is refused before anything is renamed (CNT-6).
    * 4. After the rename (and, on POSIX, a sync of the directory), `path` must name the temporary file's
-   *    dev/ino and its real path must lie inside a root. If not, the write landed somewhere the cage did
-   *    not intend: a refusal naming `path` is recorded and thrown. This is detection after the fact; it
-   *    undoes nothing (CNT-7).
-   * 5. On any failure before the rename, the temporary file is removed (CNT-8).
+   *    dev/ino, its real path must lie inside a root, and the file written must have that one name. If
+   *    not, the write landed somewhere the cage did not intend: a refusal naming `path` is recorded and
+   *    thrown. This is detection after the fact; it undoes nothing (CNT-7).
+   * 5. On any failure before the rename, the temporary file is removed, even if closing it fails (CNT-8).
    */
   async replace(path: string, bytes: Uint8Array): Promise<void> {
     const { normalized } = this.#admit(path, "w");
     // #admit throws unless the path was normalized, so this never runs; it narrows the type.
     if (normalized === undefined) throw new TypeError("replace: an admitted path is always normalized");
+    const mode = modeAt(normalized);
+    if (mode !== undefined) accessOwn(normalized, constants.W_OK);
     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
     const handle = await this.open(temp, "wx");
     let renamed = false;
     try {
       await handle.writeFile(bytes);
+      if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
       await handle.sync();
       if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
+      if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       await (this.#effects.rename ?? renameFile)(temp, normalized);
       renamed = true;
       if (process.platform !== "win32") await syncDirectory(posix.dirname(normalized));
       if (!(await names(normalized, handle)) || !this.#inside(resolveReal(normalized))) {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
+      if ((await handle.stat({ bigint: true })).nlink !== 1n) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
     } finally {
-      await handle.close();
-      if (!renamed) await unlinkFile(temp).catch(() => undefined);
+      try {
+        await handle.close();
+      } finally {
+        if (!renamed) await unlinkFile(temp).catch(() => undefined);
+      }
     }
   }
 

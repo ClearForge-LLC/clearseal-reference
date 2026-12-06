@@ -12,14 +12,16 @@ harness catches that in tests, and an edition's OS cage stops it in production.
 
 | Rule | Statement | Red-proof |
 |---|---|---|
-| CNT-1 | On Linux, after every open, a descriptor whose kernel name (`/proc/self/fd/N`) ends in ` (deleted)` is closed and the reach refused, whether or not a file of that name exists. That suffix is how the kernel names a file whose last name is gone. A file of that name planted in a root would otherwise resolve inside it (`-2005` adversarial 6). | the note hard-linked at `<name> (deleted)`, its own name removed after the open: refused, though dev/ino match (`test/containment/post-open.test.ts`) |
+| CNT-1 | On Linux, after every open, a descriptor whose kernel name (`/proc/self/fd/N`) ends in ` (deleted)` is closed and the reach refused, whether or not a file of that name exists. That suffix is how the kernel names a file whose last name is gone. A file of that name planted in a root would otherwise resolve inside it (`-2005` adversarial 6). **Stated limit:** a file whose real name ends in ` (deleted)` is refused too, in every mode. In a write mode its truncate has already happened when the refusal comes, as for every post-open refusal. | the note hard-linked at `<name> (deleted)`, its own name removed after the open: refused, though dev/ino match (`test/containment/post-open.test.ts`) |
 | CNT-2 | On Linux, after every open, `fstat` of the descriptor must equal `lstat` of its name's real path on dev and ino (both read as `bigint`), or the descriptor is closed and the reach refused. The name judged inside a root is then the file held. | a descriptor whose `fstat` is another file than its name: refused. A separate file planted at `<name> (deleted)` is refused by both CNT-1 and CNT-2 |
 | CNT-3 | On Windows none of CNT-1, CNT-2 or the real-path check after the open runs: there is no `/proc`. Today's behaviour is kept and no check is invented that the platform cannot back. The check before the open and the descriptor's regular-file check still apply. Linux and Windows are the platforms this reference measures and claims; others are neither measured nor claimed. | each CNT-1 and CNT-2 case opens there (asserted on the Windows CI runner) |
 
 **What CNT-1 and CNT-2 change for a reader.** `/proc` follows the inode, so a file renamed after the open
 is still the file held, and the open succeeds (asserted). A file unlinked between the open and the check is
-refused. A `replace` that lands just as a reader opens the old file can therefore refuse that reader, in that
-narrow window only. The reader is refused, never served a part.
+refused. A `replace` that lands just as a reader opens the old file can therefore refuse that reader. That is
+not rare under load: in a tight loop of 2,000 replaces, 12 to 16% of concurrent `open("r")` calls were
+refused (8 to 10% with the cage of `2f33756`, whose real-path check failed for the same unlinked files;
+`-2013` adversarial 9). The reader is refused and audited, never served a part, and may try again.
 
 ## `replace`: a whole file, atomically or not at all (CSR-WO-2013 §1.1)
 
@@ -36,18 +38,26 @@ measured nor claimed.
 |---|---|---|
 | CNT-4 | `replace` judges `path` by the same code as a write-mode open of it (`#admit`), and records it as a reach in mode `w`. The domain must allow writes (a `read_only` tool's cage refuses), the leaf must be neither a link nor a non-regular file, and the real path must lie inside a root. A refusal is recorded, heard by the audit seam and thrown, and nothing is created. No new mode string. | a symbolic link at the path: refused, and its target unchanged. Also outside every root, a `read_only` cage and a directory at the path: each refused (`test/containment/replace.test.ts`) |
 | CNT-5 | The temporary file is created through the cage's own `open` with mode `wx` (`O_CREAT\|O_EXCL`, and `O_NOFOLLOW` on POSIX), in the same directory, named `.clearseal-replace-` and 24 random hex digits. So it is checked and recorded like any open, and it can never be an existing file or a link. Every byte is written and synced before the rename. | an admitted replace records the path as `w` and its temporary file as `wx` |
-| CNT-6 | Before the rename, the temporary file's descriptor is checked again as an open's is: a regular file, and on Linux CNT-1 and CNT-2 with the real path inside a root. A temporary file whose name was removed and replaced after its open is refused before anything is renamed. | the temporary file swapped for a hard link to an outside file after its open: refused, the note unchanged, the outside file unchanged (Linux) |
-| CNT-7 | After the rename, `path` must name the temporary file's dev/ino and resolve inside a root, or a refusal naming `path` is recorded and thrown. **This is detection after the fact.** It undoes nothing: the write has already landed where the rename put it. On POSIX the directory is synced after the rename; Windows refuses to open a directory (measured: `EPERM`), so it is not synced there. | a rename that lands somewhere else: refused, heard by the audit seam, the misplaced file left as it is. A directory component swapped for a symbolic link to outside: the write lands outside and is refused |
-| CNT-8 | On any failure before the rename, the temporary file is removed, and the error passes through. | a write that fails part way (`ENOSPC`, simulated on the handle): no temporary file is left, and the note is unchanged |
+| CNT-6 | Before the rename, the temporary file's descriptor is checked again as an open's is: a regular file, and on Linux CNT-1 and CNT-2 with the real path inside a root. Its name must also still name it (dev/ino; `-2013` adversarial 4). A temporary file moved, unlinked or swapped after its open is refused before anything is renamed. | the temporary file's directory moved outside the root and linked back: refused by the descriptor check alone (Linux). The temporary file renamed away inside the root and an outside file's hard link put at its name: refused by the name check alone. In both, the note is unchanged |
+| CNT-7 | After the rename, `path` must name the temporary file's dev/ino and resolve inside a root, and the file written must have exactly one name (`nlink` 1; `-2013` adversarial 5), or a refusal naming `path` is recorded and thrown. **This is detection after the fact.** It undoes nothing: the write has already landed where the rename put it. On POSIX the directory is synced after the rename. Windows refuses to open a directory (measured: `EPERM`), so it is not synced there. | a rename that lands somewhere else: refused, heard by the audit seam, the misplaced file left as it is. A directory component swapped for a symbolic link to outside: the write lands outside and is refused. The file written hard-linked outside the root after the rename: refused |
+| CNT-8 | On any failure before the rename, the temporary file is removed, even if closing it fails, and the error passes through. | a write that fails part way (`ENOSPC`, simulated on the handle): no temporary file is left, and the note is unchanged. The same with the close failing too |
 | CNT-9 | Stated limits, below. | the crash case (one temporary file left, the old file whole) and the measurements in `replace.test.ts` |
+| CNT-10 | An existing file at `path` must be writable by this process (`access W_OK`), as `open(path, "w")` would need, or the replace fails as that open would (`EACCES`), and nothing is written. Its permission bits are copied to the temporary file before the rename, so a private file stays private (`-2013` adversarial 1). On Windows the bits are not copied (only a read-only attribute exists, and a read-only file is refused). Its owner, ACLs and extended attributes are not kept; keeping them needs privilege. | a file the process may not write: refused, unchanged, no temporary file left. A `0600` file: still `0600` after the replace (POSIX) |
 
 **CNT-9, what `replace` does not close.**
 - **A directory component swapped for a symbolic link** between the check and the rename is followed by the
   rename, because Node has no `renameat`. CNT-7 detects it after the fact. It does not prevent it.
   Preventing it needs a rename resolved beneath a directory (`renameat2` on a descriptor, or `openat2` with
   `RESOLVE_BENEATH`). That is the edition OS cage's job (architecture §5), not this in-process cage's.
+- **The landed file can be put back.** A racer who moves the landed file back to `path` (rather than
+  linking it) after a directory swap leaves nothing for CNT-7 to see. The racer needs write access on both
+  sides of the root, and could plant the same file directly.
 - **A crash** between the temporary file's creation and the rename leaves the temporary file behind, under
   its fixed prefix. The old file is whole. Nothing removes the leftover file automatically.
+- **A temporary file created outside a root.** If a directory component is swapped just before the
+  temporary file's own `wx` open, the open creates the file outside the root before its post-open check
+  refuses it, and the empty file stays there. This is `open`'s own stated limit in a write mode. Removing
+  the file by a name that now resolves outside the root is not attempted.
 - **Two processes replacing one path.** Each result is one writer's whole bytes. But when one process's
   rename supersedes the other's before the other's CNT-7 check, that check finds the path naming a file it
   did not write. It records a refusal and throws, although its bytes were whole and simply replaced.
