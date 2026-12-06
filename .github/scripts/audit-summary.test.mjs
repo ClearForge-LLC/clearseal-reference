@@ -150,7 +150,8 @@ const CASES = [
     run: (gate) => {
       const summary = path.join(TMP, `summary-${String(Math.random()).slice(2)}.md`);
       const reportFiles = { root: path.join(FIXTURES, "root.json"), "dev/as-harness": path.join(FIXTURES, "registry-unreachable.json") };
-      const exceptionsFile = path.join(FIXTURES, "exceptions.json");
+      const exceptionsFile = path.join(TMP, "exceptions.json");
+      fs.writeFileSync(exceptionsFile, JSON.stringify({ exceptions: THREE }));
       assert.equal(gate.main({ reportFiles, exceptionsFile, summaryFile: summary, today: "2026-12-06" }), 1);
       const text = fs.readFileSync(summary, "utf8");
       assert.match(text, /^## Dependency audit: \*\*FAILED\*\*/);
@@ -169,7 +170,6 @@ void describe("the audit gate's rules", () => {
 /** @typedef {{ guard: string, old: string, new: string, cases: string[] }} Stub */
 /** @param {string} rule @param {string[]} cases @returns {Stub} */
 const deleteFail = (rule, cases) => ({ guard: `the ${rule} failure`, old: `fail("${rule}",`, new: `void ("${rule}",`, cases });
-const MALFORMED_CASES = CASES.map((c) => c.name).filter((n) => n.startsWith("malformed: "));
 
 /** @type {Stub[]} */
 const STUBS = [
@@ -178,7 +178,7 @@ const STUBS = [
   deleteFail("advisory-unreadable", ["a package with no advisory list fails", "an advisory without a GHSA url fails", "an advisory without a package name fails", "an advisory with an unknown severity fails"]),
   deleteFail("severity-unattributed", ["a High package that no advisory explains fails", "a Critical package that no advisory explains fails"]),
   deleteFail("exceptions-file", ["the exception file missing or unreadable fails", "the exception file a bare list fails", "the exception file with a second key fails"]),
-  deleteFail("entry-malformed", MALFORMED_CASES),
+  deleteFail("entry-malformed", CASES.map((c) => c.name).filter((n) => n.startsWith("malformed: "))),
   deleteFail("finding-uncovered", ["a High fails", "a Critical fails", "a same-package, different-advisory finding fails", "the same advisory on another package fails", "an empty exception list is valid, and excuses nothing"]),
   deleteFail("entry-expired", ["the same, one day after expiry, fails", "an expired entry fails when its advisory no longer appears"]),
   deleteFail("entry-unused", ["an unused entry fails"]),
@@ -212,9 +212,6 @@ const STUBS = [
   { guard: "the exit code", old: "return result.failures.length === 0 ? 0 : 1;", new: "return 0;", cases: ["main returns 1 on a failure and 0 on a pass, and writes the summary"] },
 ];
 
-/** @param {string} s @param {string} sub */
-const occurrences = (s, sub) => s.split(sub).length - 1;
-
 void describe("each guard, deleted, turns its tests red (N5)", () => {
   void it("every fail() call in the gate is deleted by a stub, and every case is named by one", () => {
     const calls = [...SOURCE.matchAll(/\bfail\("([a-z-]+)",/g)].map((m) => m[1]).sort();
@@ -226,7 +223,7 @@ void describe("each guard, deleted, turns its tests red (N5)", () => {
   });
   for (const s of STUBS) {
     void it(`deleted: ${s.guard}`, async () => {
-      assert.equal(occurrences(SOURCE, s.old), 1, `the stub's text must occur exactly once in audit-summary.mjs (stale stub): ${s.old}`);
+      assert.equal(SOURCE.split(s.old).length - 1, 1, `the stub's text must occur exactly once in audit-summary.mjs (stale stub): ${s.old}`);
       const stubbed = SOURCE.replace(s.old, () => s.new);
       const loaded = /** @type {unknown} */ (await import(`data:text/javascript;base64,${Buffer.from(stubbed).toString("base64")}`));
       const gate = /** @type {Gate} */ (loaded);

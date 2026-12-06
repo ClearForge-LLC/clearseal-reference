@@ -16,9 +16,7 @@
 // The summary is on every run. It says what failed, which entries applied, and plainly when a tree's
 // audit could not run. Only the command-line wrapper at the end reads the clock; `evaluate` takes today.
 //
-// Every guard below is a `fail(...)` call or a condition, and each has a stub in audit-summary.test.mjs
-// that deletes it and a test that must then fail by assertion (northstar N5; the repository's
-// control-deletion harness does not reach this directory, CSR-WO-2014 FEEDBACK §1 Q2).
+// Every guard has a deletion stub in audit-summary.test.mjs (northstar N5).
 //
 // Usage (from the repository root, after writing the two reports):
 //   node .github/scripts/audit-summary.mjs   (appends to $GITHUB_STEP_SUMMARY when it is set)
@@ -102,7 +100,7 @@ function readReport(tree, report, fail) {
     if (seen.has(name)) return -1;
     seen.add(name);
     const via = get(packages[name], "via");
-    return Math.max(-1, ...(Array.isArray(via) ? via : []).map((v) => (typeof v === "string" ? (Object.hasOwn(packages, v) ? reach(v, seen) : -1) : LEVELS.indexOf(String(get(v, "severity"))))));
+    return Math.max(-1, ...(Array.isArray(via) ? via : []).map((v) => (typeof v === "string" ? reach(v, seen) : LEVELS.indexOf(String(get(v, "severity"))))));
   };
   for (const [name, p] of listed) {
     const severity = get(p, "severity");
