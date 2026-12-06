@@ -12,6 +12,8 @@ import { after, before, describe, it } from "node:test";
 
 import { parseDomain, recordingCageFactory, cagePolicy, type Cage } from "@clearseal/core";
 
+import { MAX_APPROVAL_CALL_BYTES } from "../../core/src/transport/dispatch.ts";
+import { APPROVABLE_TEXT, NOTE_NAME } from "../src/notes.ts";
 import { overwrite } from "../src/write.ts";
 import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, textOf, TestIssuer, windowPolicy } from "./node.ts";
 
@@ -243,6 +245,24 @@ void describe("notes.publish (Rule-of-Two: a person decides, unless the operator
       refused = String(err);
     }
     assert.match(refused, /APPROVAL_DELEGATE_CONTAINED: "notes\.publish": its pinned tool_hash is [0-9a-f]{64}, not the one listed/);
+  });
+});
+
+void describe("the elevated tools' text limit is measured, not chosen (D6, the architect's ruling on PR 117)", () => {
+  void it("2,713 is the largest text at which the worst call the schema admits fits APR-17's measure", () => {
+    // APR-17's measure: Buffer.byteLength(JSON.stringify({ arguments })) <= MAX_APPROVAL_CALL_BYTES.
+    // The costliest code point: every one from U+0000 to U+10FFFF, through JSON.stringify, in UTF-8 bytes.
+    let worst = 0;
+    for (let cp = 0; cp <= 0x10ffff; cp++) worst = Math.max(worst, Buffer.byteLength(JSON.stringify(String.fromCodePoint(cp))) - 2);
+    assert.equal(worst, 6, "a control character (and a lone surrogate, which the transport refuses) is written \\uXXXX");
+    // The costliest name: the longest NOTE_NAME admits.
+    assert.match(LONGEST_NAME, new RegExp(NOTE_NAME));
+    assert.doesNotMatch(`a${LONGEST_NAME}`, new RegExp(NOTE_NAME));
+    const callBytes = (n: number): number => Buffer.byteLength(JSON.stringify({ arguments: { name: LONGEST_NAME, text: "\u0000".repeat(n) } }));
+    let largest = 0;
+    while (callBytes(largest + 1) <= MAX_APPROVAL_CALL_BYTES) largest++;
+    console.log(`APR17-MEASURE limit ${String(MAX_APPROVAL_CALL_BYTES)} bytes; worst code point ${String(worst)} bytes; overhead ${String(callBytes(0))} bytes; largest text ${String(largest)} (${String(callBytes(largest))} bytes; one more ${String(callBytes(largest + 1))})`);
+    assert.equal(APPROVABLE_TEXT, largest);
   });
 });
 

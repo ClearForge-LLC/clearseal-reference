@@ -8744,6 +8744,7 @@
         "packages/teaching/test/writing.test.ts"
       ],
       "mustFail": [
+        "2,713 is the largest text at which the worst call the schema admits fits APR-17's measure",
         "notes.replace: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema",
         "notes.publish: every call its schema admits can be approved; the worst 2,713 characters are asked for, one more is refused by the schema"
       ]

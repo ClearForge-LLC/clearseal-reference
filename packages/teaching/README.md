@@ -78,7 +78,8 @@ approval as `too-large` (APR-17). So the two elevated tools take at most **2,713
 the most at which every call their pinned schemas admit can be approved: a control character costs 6
 bytes in the call's JSON (`\u0000`), and the longest note name with the call's keys costs 103, so
 103 + 6 × 2,713 = 16,381 bytes, and one character more would be over. Measured, with the longest name and
-the costliest characters, in `test/writing.test.ts`. `notes.append` needs no approval and takes 64 KiB.
+the costliest characters, in `test/writing.test.ts`, which also derives 2,713 from the core's own limit
+and fails if either moves. `notes.append` needs no approval and takes 64 KiB.
 The webhook URL is the operator's to choose, and the node checks only that it is `https`: it does
 not refuse an IP literal, a private address or a cloud metadata address. Name the service that
 delivers the notification to a person, by its host name, and nothing else.
@@ -143,7 +144,8 @@ P4 editions do). Each limit names the test that measures it.
   cage's open and the check is written through". Doing it needs write access to the root, live,
   during an approved call; on Linux with `fs.protected_hardlinks=1`, the common default, it also needs
   a target the attacker could already write. Closing it needs a write that never touches an existing
-  file in place (a new file renamed over the note), which the core's cage does not offer.
+  file in place (a new file renamed over the note), which the core's cage does not offer. Accepted as a
+  stated limit by the architect (PR 117); the cage change goes to a core work order.
 - **A `notes.publish` approval covered the note's name, not its text: closed.** Found by this WO's
   adversarial pass: a note added or replaced after the approval was what got published. Since the
   architect's ruling on PR 117 the call gives the text, the grant binds it, and the handler publishes
