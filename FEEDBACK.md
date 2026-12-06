@@ -64,3 +64,136 @@ Package-level counts: root `critical 1, low 1` (2 packages); harness `critical 1
 - **A guard without a stub fails the run.** The gate exports its list of rule ids, and every rule must have a stub.
 - **Every case must pass on the real module** in the same run.
 - It runs in the `audit` job, ahead of the audit itself, on Linux, with no network.
+
+## 2. Decision-needed
+
+- **D1. The §10 wording "three Critical".** npm reports one Critical (GHSA-ghv9-86vm-4v8m) and two High. The exception
+  entries carry npm's per-advisory severities, because the gate fails an entry whose severity differs from its advisory.
+  · architecture §10, the `-2006` row · record · correct the wording at the next docs pass · no decision needed for part A.
+- **D2. The part B date.** The WO says the re-lock is fireable on or after **2026-12-12**: 7.1.1 was published 2026-11-28,
+  and two weeks later is 2026-12-12. `dev/as-harness/README.md` says "on or after **2026-12-13**". Part A left that line
+  alone. · harness README · inconsistency · part B corrects whichever date the gate confirms · decision-needed (small).
+- **D3. No ceiling on an exception's lifetime.** `expires` may be any calendar day, `9999-12-31` included, and the gate
+  accepts it. The WO does not ask for a ceiling, and only the gate extends an expiry, which is a review rule, not a code
+  rule. · `.github/scripts/audit-summary.mjs` · policy gap (adversarial pass) · backlog: a maximum lifetime, if the gate
+  wants one · decision-needed.
+
+## 3. What was built (part A)
+
+- **The gate:** `.github/scripts/audit-summary.mjs`, same name, header rewritten. `evaluate` takes the two parsed reports,
+  the exception document and `today`, and returns every failure with its rule id. Only the command-line wrapper reads the
+  clock, as a UTC day.
+- **It fails when:**
+  - a High or Critical advisory, in either tree, is not covered by an unexpired entry for that advisory *on that package*;
+  - a report is missing or incomplete, or contradicts itself: counts that disagree with its packages, an advisory it
+    cannot read, or a High or Critical package that no advisory explains;
+  - the exception file is missing, unreadable, or not exactly `{"exceptions": [...]}`;
+  - an entry is malformed, expired, unused, or names a package or severity other than its advisory's.
+- **Each failure** prints as a `::error` annotation and lands in the job summary. The summary also names which entries
+  applied, and says plainly when a tree's audit did not complete.
+- **The exception file:** `.github/audit-exceptions.json`, the WO's name, holding the three entries and nothing else. The
+  fields are `advisory`, `package`, `severity`, `reason` and `expires`. The severities are npm's: critical, high, high
+  (D1). Each reason is the WO's text, and each entry expires 2026-12-13. An empty list is valid, so part B keeps the file.
+- **The job** (`.github/workflows/ci.yml`, `audit`): it runs the gate's tests first, then `npm audit --json` for each tree
+  into its own file, then the gate. `|| true` hides only npm's exit code, which is 1 both for "findings" and for "failed",
+  so the gate judges the report instead. Both audit lines force `--offline=false --include=dev --include=optional
+  --include=peer` (§5, finding 1).
+- **Tests:** `.github/scripts/audit-summary.test.mjs`, 83 tests.
+  - 40 rule cases, §A.3's eight among them, each its own test. Each asserts the *exact set* of rules that failed, so
+    one rule cannot stand in for another's deletion.
+  - 40 deletion stubs (§1 Q2) and one completeness check: every `fail("…",` call must be deleted by some stub, and every
+    failing case must be named by one.
+  - Three command-line tests that run the script as CI does: exit 0; exit 1 with an annotation on an injected unexcepted
+    finding; exit 1 when nothing was written.
+  - The fixtures are real npm output: both trees at `14b8ffe`, and npm's report when the registry cannot be reached.
+- **Records:** in architecture §10, the gate's 2026-12-06 row now names the gate and the file, one sentence changed. The
+  harness README's advisory section points at the exception file.
+- **Scope fence:**
+  - `git diff 14b8ffe -- packages`: empty.
+  - No dependency was added.
+  - No change to branch protection or required checks.
+  - Dependabot's PR was not touched.
+  - Part B was not started.
+
+**Guards not proven by a stub, and why.** Each of these is type narrowing. Its deletion makes the gate throw, and a throw
+exits non-zero, which fails closed. The deletion runner rejects a non-assertion failure, so a stub for it would be
+counted as a miss: `!Array.isArray(list)` in the exception reader, the cycle guard `seen.has` in `reach`, `isDay`'s NaN
+check, and the `typeof` checks before each validator.
+
+## 4. Gates (on the build host, at the last code commit)
+
+| Check | Result |
+|---|---|
+| `node scripts/test.mjs ".github/scripts/audit-summary.test.mjs"` | 83 of 83 pass |
+| `npm run check` (typecheck, lint, build, every suite) | exit 0, run at `be4ed38`; the later commits change only `.github/` and the gate's tests, which were re-run with `tsc` and `eslint` |
+| `node scripts/leak-gate.mjs --tree` and `--history` | exit 0 |
+| Planted bad stubs: one that deletes nothing, one stale, one that crashes | each fails its deletion test, for its own reason |
+
+**The job's commands, run locally in a copy with no `node_modules`:**
+
+| Run | Result |
+|---|---|
+| As committed | exit 0, `passed` |
+| One entry removed, so GHSA-ghv9 is unexcepted | exit 1, an `::error` annotation for each tree |
+| Registry unreachable | exit 1, "the audit did not complete" for both trees |
+| The harness's `.npmrc` set to `offline=true`, with the job's flags | npm still asks the registry; exit 0 on the real report |
+
+## 5. Adversarial pass (a fresh subagent that wrote none of it; no network)
+
+1. **Fail-open, fixed.** npm configuration can blind a tree. With `offline=true` in a tree's `.npmrc`, `npm audit --json`
+   exits 0 and writes a complete, all-zero report without asking the registry. Reproduced here for the harness tree.
+   - The subagent also reported `omit=dev` and `NODE_ENV=production`. In this repository's copy both still asked the
+     registry, so they were not reproduced.
+   - The gate cannot tell a blinded report from a clean one. The fix is in the job: `--offline=false
+     --include=dev --include=optional --include=peer` on both lines. It was re-run with the hostile `.npmrc` in place.
+2. **Fail-closed-wrongly, fixed.** An advisory reported on two packages could never be excepted: `entry-package` fired
+   on both entries. Coverage is now per advisory *and* package, and a severity is judged on the entry's own package.
+   New cases: "the same advisory on another package fails"; "an advisory on two packages, with an entry for each,
+   passes".
+3. **Unproven guards, fixed.** Four weakening mutants survived all 70 tests of the time. Each now has a case and a
+   stub:
+   - packages given as a list;
+   - a High (not only Critical) package that no advisory explains;
+   - an advisory reported at two severities;
+   - the same advisory on another package.
+4. **Workflow-command injection, fixed.** An entry's `package` could carry `\n::stop-commands::…` into the log. It must now
+   be an npm package name, and `reason` may hold no control character. Each rule has a case and a stub.
+5. **Cosmetic, left as backlog:**
+   - A `via` chain about 3,000 deep overflows the stack. The run exits 1, with no summary.
+   - A byte-order mark in the exception file fails it.
+   - An exact duplicate entry passes silently.
+   - With duplicate JSON keys in an entry, the last one wins.
+   - No ceiling on `expires` (D3).
+
+**What held:**
+- Time zones: the command line under UTC+14 and UTC−11 gives the right verdict on the expiry day and on the day after.
+- Prototype-named packages (`__proto__`, `constructor`, `hasOwnProperty`) are gated.
+- Cycles, string `via` naming a missing package, a version-1 report, ENOLOCK, truncated or zero-byte reports, a report
+  that is an array, a string or `null`, and counts given as strings all fail.
+- An uppercase GHSA id, an `http:` url and a `High` severity are each refused.
+- The exception file as `{}`, `[]`, with extra or `__proto__` keys, all fail, and `{"exceptions": []}` excuses nothing.
+- The deletion machinery is not vacuous.
+
+## 6. Reduction pass (a fresh subagent; diff-sized; each removal tested alone, then together)
+
+Accepted, 33 lines:
+- the fixture `exceptions.json`, a byte copy of the real file, which part B would have stranded;
+- two single-use test helpers;
+- a dead branch in `reach`: `get` already returns undefined for a name the report does not own;
+- a header paragraph that repeated the test file's.
+
+Rejected, each with its reason:
+- trimming the fixtures (they would stop being real npm output);
+- the advisory de-duplication (it is observable in the summary);
+- the "two packages" passing case (it is the only positive check of per-package coverage);
+- shortening the summary's first line (it is what a reader of a failed build sees).
+
+After the survivors: 83 of 83 pass, and `tsc` and `eslint` are clean.
+
+## 7. Deliberately not built
+
+- No change to the control-deletion runner, its manifest or `rows.lock` (§1 Q2). Those would need a test under
+  `packages/` and would collide with PR 122.
+- No duplicate-entry rule, no byte-order-mark tolerance, and no lifetime ceiling (§5 item 5, D3).
+- The gate's tests run in the `audit` job only, not in `npm run check`. The job runs on Linux, and the tests use no
+  platform path.
