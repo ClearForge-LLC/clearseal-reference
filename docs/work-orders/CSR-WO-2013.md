@@ -3,6 +3,10 @@
 > **Status: fireable.** P2's remaining order, ruled 2026-12-06 under the gate's standing delegation:
 > `-2006` (merged `3712fbf`) → this WO → the full-system red team. One builder runs at a time.
 >
+> **Corrected 2026-12-06 (architect):** this WO first named macOS and "all three" CI platforms. CI runs
+> ubuntu and Windows only, and macOS is a platform this reference neither measures nor claims. Read every
+> platform statement as Linux and Windows; other platforms are neither measured nor claimed.
+>
 > This PR **is classed security-critical**. It changes the cage (`containment/cage.ts`) and the
 > approver's view (`approval/visible.ts`). It parks for the external red team and the gate's ruling
 > before merge, whatever the architect's review finds.
@@ -48,7 +52,7 @@ otherwise start from.
 ## 0. Answer first, in FEEDBACK, before building
 
 1. **`replace` on this Node.** Node has no `openat`, `renameat` or `openat2`. Measure what the
-   temp-file-and-rename design in §1.1 guarantees on Linux, macOS and Windows (CI has all three), with
+   temp-file-and-rename design in §1.1 guarantees on Linux and Windows (the two platforms CI runs), with
    evidence for each claim. Report whether any guarantee in §1.1 cannot hold on one of them. A native
    addon for `openat2` with `RESOLVE_BENEATH` is out of scope (N1, supply boundary): do not propose one.
 2. **The post-open check today.** Show, with a running probe, what the check in `RecordingCage.open`
@@ -106,7 +110,7 @@ The red-proofs:
 - a name that resolves inside the root to a different file than the descriptor (simulate it through
   `CageEffects.open`) → refused.
 
-On macOS and Windows, keep today's behaviour and say so in RULES. Do not invent a check the platform
+On Windows, keep today's behaviour and say so in RULES. Do not invent a check the platform
 cannot back up.
 
 ### 1.3 The approver's view: invisible blanks and mixed-script look-alikes (`-2005` red team F6)
@@ -179,7 +183,7 @@ The test then stays green under the stub.
 
 ## 3. Tests / acceptance
 
-- `npm test` green on ubuntu, macOS and Windows CI.
+- `npm test` green on ubuntu and Windows CI.
 - `npm run tour` passes.
 - The control-deletion job is green: every stub red, including the new rows. Report the row count
   before and after.
@@ -209,7 +213,7 @@ Before parking, a fresh subagent attacks the diff, at least:
 - **The post-open check:**
   - plant `<name> (deleted)`;
   - reuse a dev/ino across filesystems (bind mounts, if CI allows);
-  - check what changes on macOS and Windows.
+  - check what changes on Windows.
 - **The view:** use a blank or a look-alike that §1.3 misses, a mixed-script word that splits on a
   combining mark, an escape that a caller's text could forge (APR-29), and a long view.
 - **The rows:** a stub that makes its test red for the wrong reason.

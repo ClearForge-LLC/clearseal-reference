@@ -290,7 +290,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   (`npm run tour`) that runs each red-proof live and prints what refused and why.
 - `CSR-WO-2006` — (built, merged `3712fbf` 2026-12-06; not security-critical: the core diff is empty) the development authorization-server harness under `dev/`, labelled not-a-product,
   with a written walkthrough of the flow completing locally (`npm --prefix dev/as-harness run walkthrough`, ten steps, three negatives).
-- `CSR-WO-2013` — (written 2026-12-06; security-critical: parks for the external red team) five core follow-ups,
+- `CSR-WO-2013` — (built, parked as PR #122 at `d50a948`; red-teamed 2026-12-06; fix round `-2013a` written, then the red team re-tests and the gate rules) five core follow-ups,
   from `-2005`'s FEEDBACK and red team and from PR #118's CI: (1) a cage `replace(path, bytes)`, a temp file
   in the same directory and a rename, closing the hard link removed after the open (D2), the torn copy and
   the second writer, which the teaching edition then writes through; (2) the post-open check refusing a
@@ -466,6 +466,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2004a`, `-2003a` | Red-team fix rounds landing in PRs #99 and #101 before their merge | Not planned; inserted 2026-11-30 from the external red team's mediums, as the gate ruled them |
 | `CSR-WO-2001b` | Red-team fixes to `-2001`'s approval book and policy (M4, M5) | Not planned; `-2001a` is already the deferred in-call tier, so the refinement takes the next letter |
 | `CSR-WO-2013` | Core follow-ups from `-2005`: the cage's atomic replace, the ` (deleted)` post-open check, the approval view's invisible characters, provenance deletion rows, and test fixtures each file owns | Not planned; added 2026-12-06 because an edition cannot change the core, and each was found by building or attacking the teaching edition |
+| `CSR-WO-2013a` | The fix round on PR #122 from its external red team (R1–R9) and the rulings on D1, D2 and D4 | Not planned; a red-team fix round in the same PR, as `-2004a` and `-2003a` were |
 | `CSR-WO-2014` | The audit gate (fails on High and Critical, one expiring exception) and the `cross-spawn` re-lock | Not planned; added 2026-12-06 when `-2006`'s audit surfaced Critical advisories the root lockfile already carried, behind an audit job that reports and never fails |
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
 
@@ -492,6 +493,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-06 | `-2005` built (`37eaa75`); `-2013` added as intent. P2's remaining order, by the architect under the gate's standing delegation: `-2006` → `-2013` → the full-system red team, with `-2008e` and `-2008f` off the critical path and *Release integrity* unplaced. | `-2005`'s FEEDBACK and its red team: four findings only the core can close, three of them in controls the full-system red team will look at, so they land first. |
 | 2026-12-06 | `-2006` built (`3712fbf`); `-2013` written with a fifth item (test fixtures each file owns); `-2014` added as intent, date-gated. P2's remaining order: `-2013` → the full-system red team, with `-2008e`, `-2008f` and `-2014` off the critical path and *Release integrity* unplaced. | `-2006`'s FEEDBACK (its §0 stop on `cross-spawn`, ruled by the architect) and the PR #118 control-deletion miss, root-caused that day. |
 | 2026-12-06 | The gate ruled that the dependency audit fails the build on High and Critical, with one written exception for the three `cross-spawn` advisories that expires 2026-12-13 (architecture §10). `-2014` written: part A (the gate) builds while `-2013` waits on its red team; part B (the re-lock) on or after 2026-12-12. P2's critical path is unchanged: `-2013` → the full-system red team. | The gate's ruling; `-2006`'s FEEDBACK D1. |
+| 2026-12-06 | `-2013` built and parked (PR #122); the external red team found no root escape, and its approval-view findings plus three cage edges go to fix round `-2013a` in the same PR. D1, D2 and D4 are ruled by the architect. `-2014` part A is building meanwhile. Order: `-2014` part A → `-2013a` → the red team's re-test → the gate's ruling on #122 → the full-system red team. | The red team's report; PR #122's FEEDBACK. |
 
 ## Provenance
 
