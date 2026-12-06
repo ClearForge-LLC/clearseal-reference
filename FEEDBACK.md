@@ -415,4 +415,13 @@ here.
 
 ## 9. CI
 
-_Filled at the last push._
+Commit `499a16a`, PR #122, all green:
+- **`ci` on push (47707780932) and on the pull request (47707784397):**
+  - `test (ubuntu-latest)` and `test (windows-latest)`, each running `npm run check`;
+  - the leak gate, `audit`, `sbom` and `dev-as-walkthrough`;
+  - **the control-deletion job: 570 rows over 22 shards, every stub turning its named tests red by
+    assertion.**
+- **`provenance` (47707784392).**
+
+The Windows runner measured every `REPLACE-MEASURE` line §0 Q1 quotes, ran the post-open and `replace`
+tests, and ran the edition's rewritten hard-link tests.
