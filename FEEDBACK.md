@@ -756,3 +756,16 @@ states it.
     item 1 for every bracket it names. It is unlabelled, but it is deliberate `-2012` work and its row now
     deletes both, so it is left for its owner.
   - **The list overlaps** between item 2 and item 1, and item 2 and `confusables.txt`, are as ruled.
+
+### 11.4 CI
+
+**CI is green on `aa36123`, the round's last commit with code, rows or rules.**
+- **`ci` on push (47734197246) and on PR #122 (47734200921):** 31 jobs each, all green: ubuntu and windows
+  `npm run check`, the leak gate, `audit`, `sbom`, `dev-as-walkthrough`, and **the control-deletion job: 587
+  rows over 22 shards, each red by assertion.**
+- **`provenance` (47734200785)** is green.
+- **Item 5 measured on the Windows runner:**
+  - `cage.replace x300 with a reader: {"replaced":196,"refused":104}; reader 13034 reads, 0 torn`;
+  - `two cage writers x200: p {"replaced":61,"refused":139}, q {"replaced":110,"refused":90}; … 0 torn`.
+
+  No raw `EPERM` reached a caller. The test asserts that no temporary file is left.
