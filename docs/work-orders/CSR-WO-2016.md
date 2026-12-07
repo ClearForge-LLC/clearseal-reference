@@ -72,6 +72,10 @@ The approval binding has the same shape. What a person approves must be exactly 
 - `outsideItsScript`'s local `oneScript` shadows the module function of the same name. Rename the local.
 - List U+3035 with the remainder look-alikes, with its source (`-2015` D6), only if `-2015`'s rules leave it
   raw where it forges.
+- **Added at the kickoff (the external red team's spot-check of #127):** a shape key names only its letters'
+  scripts, so a non-ASCII digit or dash inside a non-ASCII Latin key (`café_` with Devanagari digits, `naïve` with
+  U+2212) reads plain `Latn`. The shape says when a key holds non-ASCII digits, punctuation or symbols. Add a
+  deletion row.
 
 ## 2. Invariants
 
