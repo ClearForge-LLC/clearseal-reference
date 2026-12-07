@@ -4985,6 +4985,21 @@
       ]
     },
     {
+      "id": "replace-dir-inside-root",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a R7, CNT-9: replace refuses at the start, naming the caller's path, a path whose directory's real path is outside every root (a root that is a single file)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-dir-inside-root.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "CNT-9 (CSR-WO-2013a R7): a root that is a single file is refused at the start, naming the caller's path, and nothing is created"
+      ]
+    },
+    {
       "id": "replace-temp-through-cage",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-2013 §1.1, CNT-5: the temporary file is created through the cage's own open (checked and recorded), not by the effect directly",

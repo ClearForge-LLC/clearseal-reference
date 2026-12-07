@@ -306,6 +306,7 @@ cage-deleted-name
 cage-deleted-leaf-admit
 cage-held-dev-ino
 replace-admits-as-open
+replace-dir-inside-root
 replace-temp-through-cage
 replace-temp-checked
 replace-temp-named

@@ -134,6 +134,21 @@ void describe("CNT-4: replace judges its path as a write-mode open does", () => 
     assert.deepEqual(await attempt(cageOver(root), `${root}/note.md`, "new"), { kind: "fs", sink: `${root}/note.md`, mode: "w", allowed: false, fileType: "directory" });
   });
 
+  void it("CNT-9 (CSR-WO-2013a R7): a root that is a single file is refused at the start, naming the caller's path, and nothing is created", async () => {
+    const { root } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes");
+    const cage = cageOver(path);
+    assert.deepEqual(await attempt(cage, path, "new bytes"), { kind: "fs", sink: path, mode: "w", allowed: false });
+    assert.deepEqual(
+      cage.reached().map((r) => r.sink),
+      [path, path],
+      "the path admitted as an open(w) would be, then refused; no temporary file was ever opened",
+    );
+    assert.equal(readFileSync(path, "utf8"), "old bytes");
+    assert.deepEqual(readdirSync(root), ["note.md"]);
+  });
+
   void it("an admitted replace records the path as w and its temporary file as wx, and writes the whole bytes", async () => {
     const { root } = fixture();
     writeFileSync(`${root}/note.md`, "old");

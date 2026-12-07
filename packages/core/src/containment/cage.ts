@@ -471,6 +471,9 @@ export class RecordingCage implements Cage {
   async replace(path: string, bytes: Uint8Array): Promise<void> {
     // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
     const normalized = this.#admit(path, "w").normalized ?? path;
+    // CNT-9 (CSR-WO-2013a R7): the temporary file goes in `path`'s directory, so that directory must lie in a
+    // root. A root that is a single file is refused here, naming `path`, before anything is created.
+    if (!this.#inside(resolveReal(posix.dirname(normalized)))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
     const mode = modeAt(normalized);
     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
