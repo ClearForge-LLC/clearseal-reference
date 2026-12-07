@@ -25,7 +25,7 @@ const MIXED: readonly (readonly [string, string, string])[] = [
   ["two Cyrillic letters in a Latin word", "p\u0430yp\u0430l", "p\\u{0430}yp\\u{0430}l"],
   ["a tie of two scripts: every letter outside Latin", "ab\u0430\u0431", "ab\\u{0430}\\u{0431}"],
   ["a Latin letter in a Cyrillic word: the word's own script is Cyrillic", "\u0434\u0430\u043Dn\u044B\u0435", "\u0434\u0430\u043D\\u{006E}\u044B\u0435"],
-  ["a combining mark does not split the word", "\u0430\u0301dmin", "\\u{0430}\u0301dmin"],
+  ["a combining mark does not split the word; on the escaped letter it is escaped too (CSR-WO-2013b ruling (a))", "\u0430\u0301dmin", "\\u{0430}\\u{0301}dmin"],
   ["a zero-width joiner does not split the word, and is escaped itself", "a\u200D\u0430dmin", "a\\u{200D}\\u{0430}dmin"],
 ];
 
@@ -331,7 +331,7 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`x ${cp(0x30e)}y`), "x \\u{030E}y");
     assert.equal(visible(`a/${cp(0x338)}b`), "a/\\u{0338}b");
     assert.equal(visible(cp(0x301, 0x302)), "\\u{0301}\\u{0302}", "a mark on a mark with no base");
-    for (const word of [`e${cp(0x301, 0x302)}`, cp(0x915, 0x93f, 0x902), `1${cp(0x20e3)}`]) assert.equal(visible(word), word, word);
+    for (const word of [`e${cp(0x301, 0x302)}`, cp(0x915, 0x93f, 0x902), cp(0xe01, 0xe35, 0xe48)]) assert.equal(visible(word), word, word);
   });
 
   void it("2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body", async () => {
@@ -370,6 +370,21 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`ok${cp(0x2340)}u{0022}`), "ok\\u{2340}u{0022}");
     // Retry 6: much greater-than signs as a purpose's closing delimiter.
     for (const code of [0x226b, 0x22d9]) assert.equal(visible(`a${cp(code)}b`), `a\\u{${hex(code)}}b`, `U+${hex(code)}`);
+  });
+
+  void it("2013b ruling (a): a combining mark on an escaped letter, a digit or a letter with no script is shown as a visible escape (retry 1, 2)", () => {
+    // Retry 1: U+030E drawn as a quote in the next cell, after an escaped letter, after a digit, on U+02CC.
+    assert.equal(
+      visible(`rm -rf /srv/data #Ok${cp(0x430, 0x30e)} , ${cp(0x2cc, 0x30e)} dry_run1${cp(0x30e)} : true`),
+      `rm -rf /srv/data #Ok\\u{0430}\\u{030E} , ${cp(0x2cc)}\\u{030E} dry_run1\\u{030E} : true`,
+    );
+    // Retry 2: U+0315 on the modifier letter U+02B9 drawn as a double prime.
+    const q = cp(0x2b9, 0x315);
+    assert.equal(visible(`/srv/data${q},${q}dry_run${q}:true`), `/srv/data${cp(0x2b9)}\\u{0315},${cp(0x2b9)}\\u{0315}dry_run${cp(0x2b9)}\\u{0315}:true`);
+    // The stated cost: a bare keycap digit.
+    assert.equal(visible(`1${cp(0x20e3)}`), "1\\u{20E3}");
+    // A mark on a letter of a script is shown as written.
+    for (const word of [`e${cp(0x301, 0x302)}`, cp(0x915, 0x93f, 0x902), cp(0xe01, 0xe35, 0xe48), cp(0x3042, 0x3099)]) assert.equal(visible(word), word, word);
   });
 
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {

@@ -251,20 +251,56 @@ function lookAlikes(chars: readonly string[]): readonly boolean[] {
 }
 
 const MARK = /^[\p{Mn}\p{Me}]$/u;
-const BASE = /^[\p{L}\p{N}\p{Mc}]$/u;
+const SPACING_MARK = /^\p{Mc}$/u;
+const DIGIT = /^\p{N}$/u;
+const LETTER = /^\p{L}$/u;
 
-/** CSR-WO-2013b item 4 (APR-35): for each code point of a word, whether it is a combining mark (`Mn`, `Me`)
- *  with no base: one that starts a word, or follows whitespace, punctuation, a symbol or anything else that is
- *  not a letter, a digit, a spacing mark or a combining mark that has a base. Drawn over a space or over the
- *  character before it, such a mark can pass for a quote (U+030B, U+030E) or a solidus (U+0338). */
-function withoutBase(chars: readonly string[]): readonly boolean[] {
-  const bare: boolean[] = [];
+/** What a run of combining marks sits on: nothing (the word's start, whitespace, punctuation, a symbol), a
+ *  code point the view escapes, a digit, a letter with no script (Common or Inherited, such as the spacing
+ *  modifier letters U+02B0-U+02FF), or a letter of a script. */
+type Base = "none" | "escaped" | "digit" | "scriptless" | "letter";
+
+/** CSR-WO-2013b ruling (a) (APR-35): the bases a font cannot be relied on to anchor a mark to, so that the mark
+ *  may be drawn apart, as a quote in the next cell (the adversarial retry: U+030E after `\u{0430}`, after a
+ *  digit, on U+02CC; U+0315 on U+02B9). */
+const UNANCHORED: readonly Base[] = ["escaped", "digit", "scriptless"];
+/** CSR-WO-2013b item 4 adds "none": a mark with no base at all. */
+const WITHOUT_ANCHOR: ReadonlySet<Base> = new Set<Base>(["none", ...UNANCHORED]);
+
+function baseOf(c: string, shown: boolean): Base {
+  if (shown) return "escaped";
+  if (DIGIT.test(c)) return "digit";
+  if (LETTER.test(c)) return scriptsOfOnce(c).length === 0 ? "scriptless" : "letter";
+  return "none";
+}
+
+/** For each code point of a word, whether it is a combining mark (`Mn`, `Me`) to escape because of what it
+ *  sits on (APR-35): no base (CSR-WO-2013b item 4), or a base in UNANCHORED (ruling (a)). `shown` says which
+ *  code points the view already escapes. A mark the view escapes leaves the marks after it with an escaped
+ *  base; a spacing mark (`Mc`) keeps its letter's base. */
+function unanchored(chars: readonly string[], shown: readonly boolean[]): readonly boolean[] {
+  const out: boolean[] = [];
+  let anchor: string | undefined;
+  let anchorShown = false;
+  let base: Base | undefined;
   for (const [i, c] of chars.entries()) {
-    const before = chars[i - 1];
-    const based = before !== undefined && (BASE.test(before) || (MARK.test(before) && bare[i - 1] === false));
-    bare.push(MARK.test(c) && !based);
+    if (!MARK.test(c)) {
+      out.push(false);
+      if (SPACING_MARK.test(c)) {
+        if (shown[i] === true) base = "escaped";
+        continue;
+      }
+      anchor = c;
+      anchorShown = shown[i] === true;
+      base = undefined;
+      continue;
+    }
+    base ??= anchor === undefined ? "none" : baseOf(anchor, anchorShown);
+    const escaped = WITHOUT_ANCHOR.has(base);
+    out.push(escaped);
+    if (escaped || shown[i] === true) base = "escaped";
   }
-  return bare;
+  return out;
 }
 
 const escape = (c: string): string => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}}`;
@@ -278,7 +314,8 @@ export function visible(text: string): string {
     const chars = [...run];
     const marked = outsideItsScript(chars);
     const alike = lookAlikes(chars);
-    const bare = withoutBase(chars);
-    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) || alike[i] === true || bare[i] === true ? escape(c) : c)).join("");
+    const shown = chars.map((c, i) => INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) || alike[i] === true);
+    const bare = unanchored(chars, shown);
+    return chars.map((c, i) => (shown[i] === true || bare[i] === true ? escape(c) : c)).join("");
   });
 }
