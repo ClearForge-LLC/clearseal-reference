@@ -82,24 +82,42 @@ void describe("the tour interrupted (fix round 2, F3)", () => {
     // cleanup that waits a second before removing anything, so that the second signal lands inside it.
     const temp = mkdtempSync(join(tmpdir(), "clearseal-tour-sigint-"));
     let base: string | undefined;
+    let child: ReturnType<typeof spawn> | undefined;
+    // CSR-WO-2013a R9: every wait ends before the test's own timeout, when the tour exits without the line or
+    // at a deadline, so the `finally` below always runs and removes this test's directory.
+    let deadline: NodeJS.Timeout | undefined;
+    const expired = new Promise<never>((_resolve, reject) => {
+      deadline = setTimeout(() => {
+        reject(new Error("the tour did not print the awaited line within 45 s"));
+      }, 45_000);
+    });
+    expired.catch(() => undefined);
     try {
-      const child = spawn(process.execPath, [TOUR], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, TOUR_CLEANUP_PAUSE_MS: "1000" } });
+      child = spawn(process.execPath, [TOUR], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, TOUR_CLEANUP_PAUSE_MS: "1000" } });
       let out = "";
       const waiters: { text: string; resolve: () => void }[] = [];
       const take = (c: Buffer): void => {
         out += c.toString("utf8");
         for (const w of waiters.splice(0)) (out.includes(w.text) ? w.resolve : () => waiters.push(w))();
       };
-      child.stdout.on("data", take);
-      child.stderr.on("data", take);
-      const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
-      const printed = (text: string): Promise<void> => new Promise((resolve) => (out.includes(text) ? resolve() : waiters.push({ text, resolve })));
+      const running = child;
+      running.stdout?.on("data", take);
+      running.stderr?.on("data", take);
+      const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => running.on("close", (code, signal) => resolve({ code, signal })));
+      const printed = (text: string): Promise<void> =>
+        Promise.race([
+          new Promise<void>((resolve) => (out.includes(text) ? resolve() : waiters.push({ text, resolve }))),
+          closed.then((end) => {
+            if (!out.includes(text)) throw new Error(`the tour ended (${String(end.code)}, ${String(end.signal)}) before printing "${text}": ${out.split("\n").slice(-5).join(" | ")}`);
+          }),
+          expired,
+        ]);
       // By step 4's end the shared node is up: its audit keys and the issuer's CA are on disk.
       await printed("PASS step 4: ");
       base = /^It works in (\S+) and/m.exec(out)?.[1];
       const made = readdirSync(temp);
       assert.ok(made.some((d) => d.startsWith("clearseal-audit-")) && made.some((d) => d.startsWith("clearseal-teaching-ca-")), `keys and the CA exist before the signal: ${made.join(", ")}`);
-      child.kill("SIGINT");
+      running.kill("SIGINT");
       if (process.platform === "win32") {
         // Measured, not assumed: on Windows, kill() ends the process at once whatever the signal (Node's
         // documentation), so no handler runs. The README says the cleanup is for a console's Ctrl-C.
@@ -109,14 +127,20 @@ void describe("the tour interrupted (fix round 2, F3)", () => {
         return;
       }
       await printed("TOUR INTERRUPTED (SIGINT): cleaning up");
-      child.kill("SIGINT");
-      const end = await closed;
+      running.kill("SIGINT");
+      const end = await Promise.race([closed, expired]);
       assert.deepEqual([end.code, end.signal], [130, null], `the tour's end: ${out.split("\n").slice(-5).join(" | ")}`);
       assert.match(out, /^TOUR SIGINT ignored: the cleanup is running$/m);
       assert.match(out, /^LEFTOVERS: none$/m);
       assert.deepEqual(readdirSync(temp), [], "no keys or CA left");
       assert.ok(base !== undefined && !existsSync(base), `the roots are gone: ${String(base)}`);
     } finally {
+      clearTimeout(deadline);
+      if (child !== undefined && child.exitCode === null && child.signalCode === null) {
+        const gone = new Promise((resolve) => child?.once("close", resolve));
+        child.kill("SIGKILL");
+        await gone;
+      }
       rmSync(temp, { recursive: true, force: true });
       if (base !== undefined) rmSync(base, { recursive: true, force: true });
     }
