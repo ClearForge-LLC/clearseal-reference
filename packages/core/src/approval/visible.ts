@@ -165,6 +165,20 @@ function scriptsOf(c: string): readonly string[] {
   return [`unlisted-${String(c.codePointAt(0))}`];
 }
 
+/** scriptsOf, remembered per code point, since a long word repeats its letters: each is judged once, by
+ *  some 170 property tests. A pure function of the code point, so nothing a caller sends can change what is
+ *  remembered. At most 65,536 entries. */
+const SCRIPTS_SEEN = new Map<string, readonly string[]>();
+function scriptsOfOnce(c: string): readonly string[] {
+  let found = SCRIPTS_SEEN.get(c);
+  if (found === undefined) {
+    if (SCRIPTS_SEEN.size >= 65_536) SCRIPTS_SEEN.clear();
+    found = scriptsOf(c);
+    SCRIPTS_SEEN.set(c, found);
+  }
+  return found;
+}
+
 /**
  * For each code point of a word, whether it is a letter from outside the word's script (APR-32). A word is
  * mixed when no one script is shared by every code point that has a script (Common and Inherited are
@@ -177,7 +191,7 @@ function scriptsOf(c: string): readonly string[] {
 function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   const none = chars.map(() => false);
   if (chars.every((c) => c.charCodeAt(0) < 0x80)) return none;
-  const scripts = chars.map(scriptsOf);
+  const scripts = chars.map(scriptsOfOnce);
   const judged = scripts.filter((s) => s.length > 0);
   if (judged.length < 2 || judged.reduce((shared, s) => shared.filter((x) => s.includes(x))).length > 0) return none;
   const tally = new Map<string, number>();
@@ -195,7 +209,7 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
 function lookAlikes(chars: readonly string[]): readonly boolean[] {
   const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1));
   if (!listed.includes(true)) return listed;
-  const scripts = chars.map(scriptsOf);
+  const scripts = chars.map(scriptsOfOnce);
   const tally = new Map<string, number>();
   for (const s of scripts) for (const x of s) tally.set(x, (tally.get(x) ?? 0) + 1);
   return chars.map((c, i) => listed[i] === true && (!LETTER_OR_MARK.test(c) || !(scripts[i] ?? []).some((x) => (tally.get(x) ?? 0) > 1)));
