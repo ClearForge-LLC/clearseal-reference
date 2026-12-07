@@ -243,16 +243,14 @@ const GROUPS: ReadonlySet<string> = new Set([...AUGMENTED.values()].flat());
 const plainScripts = (c: string): readonly string[] => scriptsOfOnce(c).filter((x) => !GROUPS.has(x));
 
 /** The scripts of a key's letters (`L`) only, for the shape of a call (CSR-WO-2015 adversarial pass, 1; CSR-WO-2015a
- *  item 1): digits, marks, punctuation and symbols add none. If the letters share a script (by D2's augmented sets,
- *  so a Japanese key of Han and kana is Jpan, and `ノー` is Kana), that script is named, a plain one before a group;
- *  if they share none, `mixed:` and every letter's plain scripts. `no script` when no letter has one. */
+ *  item 1): digits, marks, punctuation and symbols add none. By plain Script_Extensions: if every letter belongs to
+ *  one script (`ノー` is Kana, since U+30FC is Hiragana and Katakana), that script is named; if the letters span more
+ *  than one, `mixed:` and every letter's scripts (`丸ノ内` is `mixed: Hani, Kana`). `no script` when no letter has one. */
 export function letterScripts(text: string): string {
-  const sets = [...text].filter((c) => LETTER.test(c)).map(scriptsOfOnce).filter((s) => s.length > 0);
+  const sets = [...text].filter((c) => LETTER.test(c)).map(plainScripts).filter((s) => s.length > 0);
   if (sets.length === 0) return "no script";
   const shared = sets.reduce((a, s) => a.filter((x) => s.includes(x)));
-  if (shared.length === 0) return `mixed: ${[...new Set(sets.flatMap((s) => s.filter((x) => !GROUPS.has(x))))].sort().join(", ")}`;
-  const plain = shared.filter((x) => !GROUPS.has(x));
-  return [...(plain.length > 0 ? plain : shared)].sort().join(", ");
+  return shared.length > 0 ? [...shared].sort().join(", ") : `mixed: ${[...new Set(sets.flat())].sort().join(", ")}`;
 }
 
 /** CSR-WO-2015 §1.3 item 2 (APR-34): whether a letter may vouch. Its scripts (D2's groups aside) must be one, or all in

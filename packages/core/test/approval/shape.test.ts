@@ -317,9 +317,10 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       [cp(0x435, 0x445, 0x435, 0x301, 0x441), "Cyrl"],
       [`${cp(0x435, 0x445, 0x435, 0x441)}1`, "Cyrl"],
       [`keep_${cp(0x441, 0x43e, 0x440, 0x443)}`, "mixed: Cyrl, Latn"],
-      // Letters that share a script by D2's augmented sets are one: Katakana with U+30FC, Han with Katakana.
+      // Letters that all belong to one script, by plain Script_Extensions: Katakana with U+30FC (Hiragana and
+      // Katakana). Han with Katakana spans two: mixed.
       [cp(0x30ce, 0x30fc), "Kana"],
-      [cp(0x4e38, 0x30ce, 0x5185), "Jpan"],
+      [cp(0x4e38, 0x30ce, 0x5185), "mixed: Hani, Kana"],
       // No letter with a script.
       [cp(0x2192, 0x301), "no script"],
     ];

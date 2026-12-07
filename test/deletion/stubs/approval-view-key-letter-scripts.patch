@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/visible.ts
 +++ b/packages/core/src/approval/visible.ts
 @@ -247,7 +247,7 @@ const plainScripts = (c: string): readonly string[] => scriptsOfOnce(c).filter((
-  *  so a Japanese key of Han and kana is Jpan, and `ノー` is Kana), that script is named, a plain one before a group;
-  *  if they share none, `mixed:` and every letter's plain scripts. `no script` when no letter has one. */
+  *  one script (`ノー` is Kana, since U+30FC is Hiragana and Katakana), that script is named; if the letters span more
+  *  than one, `mixed:` and every letter's scripts (`丸ノ内` is `mixed: Hani, Kana`). `no script` when no letter has one. */
  export function letterScripts(text: string): string {
--  const sets = [...text].filter((c) => LETTER.test(c)).map(scriptsOfOnce).filter((s) => s.length > 0);
-+  const sets = [...text].map(scriptsOfOnce).filter((s) => s.length > 0);
+-  const sets = [...text].filter((c) => LETTER.test(c)).map(plainScripts).filter((s) => s.length > 0);
++  const sets = [...text].map(plainScripts).filter((s) => s.length > 0);
    if (sets.length === 0) return "no script";
    const shared = sets.reduce((a, s) => a.filter((x) => s.includes(x)));
-   if (shared.length === 0) return `mixed: ${[...new Set(sets.flatMap((s) => s.filter((x) => !GROUPS.has(x))))].sort().join(", ")}`;
+   return shared.length > 0 ? [...shared].sort().join(", ") : `mixed: ${[...new Set(sets.flat())].sort().join(", ")}`;
