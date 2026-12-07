@@ -236,6 +236,13 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   return scripts.map((s, i) => s.length > 0 && !s.includes(own) && !ASCII_DIGIT.test(chars[i] ?? ""));
 }
 
+/** The scripts of a text's code points, by plain Script_Extensions (D2's groups aside), sorted: for the shape of a
+ *  call, which names a key's scripts when the key is not ASCII (CSR-WO-2015 adversarial pass, 1). An ASCII letter
+ *  or digit is Latn; Common and Inherited name none. */
+export function scriptsIn(text: string): readonly string[] {
+  return [...new Set([...text].flatMap((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x))))].sort();
+}
+
 /** D2's grouped sets, which a look-alike's word never vouches through. */
 const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
 

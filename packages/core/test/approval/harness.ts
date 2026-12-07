@@ -7,7 +7,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { ApprovalService } from "../../src/approval/service.ts";
 import { MemoryNotifier } from "../../src/approval/notifier.ts";
 import { type ApprovalSettings, DEFAULT_APPROVAL } from "../../src/approval/settings.ts";
-import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
+import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
 import { APPROVAL_META } from "../../src/transport/dispatch.ts";
 import type { Tool } from "../../src/transport/registry.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
@@ -70,7 +70,7 @@ export interface Rig {
   close: () => Promise<void>;
 }
 
-export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[]; more?: readonly Tool[] } = {}): Promise<Rig> {
+export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[]; more?: readonly Tool[]; limits?: Partial<Limits> } = {}): Promise<Rig> {
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: Rig["rows"] = [];
@@ -91,6 +91,7 @@ export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?
     monotonic: clock.now,
     approval: service,
     audit,
+    ...(opts.limits === undefined ? {} : { config: { limits: opts.limits } }),
   });
   const call = async (principal: string, tool: string, target: string, requestId?: unknown, extra: Record<string, unknown> = {}): Promise<Reply> => {
     const meta = requestId === undefined ? {} : { [APPROVAL_META]: typeof requestId === "string" ? { requestId } : requestId };

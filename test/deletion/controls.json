@@ -9458,6 +9458,52 @@
         "APR-36: computed from the call the grant binds: the text the shape is read from is the call whose canonical digest the grant binds",
         "tour step 13: A key forged inside a string"
       ]
+    },
+    {
+      "id": "approval-refuses-too-deep",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015 adversarial pass 2, APR-17, APR-36: a call nested deeper than its shape describes is refused approval (too-large), whatever the transport's maxJsonDepth (the stub drops the depth clause)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/approval-refuses-too-deep.patch",
+      "tests": [
+        "packages/core/test/approval/shape.test.ts"
+      ],
+      "mustFail": [
+        "APR-17, APR-36: a call nested deeper than its shape can describe is refused approval (too-large), whatever the transport's depth limit (adversarial pass, 2)"
+      ]
+    },
+    {
+      "id": "approval-view-key-scripts",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015 adversarial pass 1, APR-36: a key that is not ASCII is named so in its shape line, with its scripts (the stub never marks one)",
+      "touches": [
+        "packages/core/src/approval/shape.ts"
+      ],
+      "stub": "stubs/approval-view-key-scripts.patch",
+      "tests": [
+        "packages/core/test/approval/shape.test.ts"
+      ],
+      "mustFail": [
+        "APR-36: a real key spelled in another script's letters is named not ASCII, with its scripts, on both paths (adversarial pass, 1)",
+        "APR-36: the shape's keys equal the parsed call's keys at every depth, in canonical order"
+      ]
+    },
+    {
+      "id": "approval-view-shape-first",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015 adversarial pass 3, APR-36: the shape is first in the request, before the requester and the caller's arguments (the stub puts the request's header first)",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-view-shape-first.patch",
+      "tests": [
+        "packages/core/test/approval/shape.test.ts"
+      ],
+      "mustFail": [
+        "APR-36: the shape comes first, before the requester and the caller's arguments, and the link's GET shows neither (APR-8)"
+      ]
     }
   ]
 }

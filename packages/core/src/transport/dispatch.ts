@@ -4,7 +4,7 @@
 import type { Limits, TransportConfig } from "./config.ts";
 import { LEGACY_VERSION, MODERN_VERSION, SUPPORTED_VERSIONS } from "./config.ts";
 import { checkParamHeaders, decodeHeaderValue, mismatch, singleHeader } from "./headers.ts";
-import type { JsonValue } from "./json.ts";
+import { type JsonValue, jsonDepth } from "./json.ts";
 import {
   AUDITED_REFUSALS,
   audited,
@@ -27,6 +27,7 @@ import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type Reach, RecordingCage } from "../containment/cage.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
+import { MAX_SHAPE_DEPTH } from "../approval/shape.ts";
 
 /** Where a re-invocation carries its approval request id, and where every approval answer says what
  *  happened: `_meta`, never the arguments, whose schema is pinned (CSR-WO-2001 §1.2). */
@@ -670,7 +671,9 @@ async function gateApproval(era: Era, name: string, args: Record<string, unknown
     const callJson = JSON.stringify(call);
     // APR-17 (review M2): an approver sees the whole call or decides nothing; one too large to show
     // whole is refused approval, never shown cut.
-    if (Buffer.byteLength(callJson) > MAX_APPROVAL_CALL_BYTES) {
+    // CSR-WO-2015 (adversarial pass, 2): nor one nested past what its shape describes (APR-36), whatever this
+    // transport's own depth limit, so no call is approved that no approver could be shown.
+    if (Buffer.byteLength(callJson) > MAX_APPROVAL_CALL_BYTES || jsonDepth(call) > MAX_SHAPE_DEPTH) {
       ctx.audit("approval-refused", { tool: name, kind: "too-large" });
       outcome = { kind: "refused", reason: "too-large" };
     } else {

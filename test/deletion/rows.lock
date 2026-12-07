@@ -597,3 +597,6 @@ teaching-write-serialised
 teaching-read-holds-note
 teaching-publish-holds-note
 approval-view-shape
+approval-refuses-too-deep
+approval-view-key-scripts
+approval-view-shape-first

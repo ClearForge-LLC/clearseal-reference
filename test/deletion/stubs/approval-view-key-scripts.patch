@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/shape.ts
++++ b/packages/core/src/approval/shape.ts
+@@ -46,7 +46,7 @@ const keysOf = (o: object): string[] => Object.keys(o).sort();
+ function describeKey(key: string): string {
+   const ascii = /^\p{ASCII}*$/u.test(key);
+   const scripts = scriptsIn(key);
+-  const marked = ascii ? "" : `, not ASCII (${scripts.length === 0 ? "no script" : scripts.join(", ")})`;
++  const marked = ascii || true ? "" : `, not ASCII (${scripts.length === 0 ? "no script" : scripts.join(", ")})`;
+   return `; key of ${plural(codePoints(key), "code point", "code points")}${marked}: ${visible(key)}`;
+ }
+ 

@@ -369,10 +369,11 @@ export class ApprovalBook {
     return { requestId: e.id, tool: visible(e.call.tool), requester: visible(e.call.principal), humanOnly: e.call.humanOnly, expiresInSeconds: Math.max(0, Math.ceil((e.deadline - this.#o.clock()) / 1000)) };
   }
 
-  /** The whole request. CSR-WO-2015 (APR-36): the node's shape of the call comes before the caller's text, and
-   *  is parsed from the same `argumentsJson`; one that is not a call throws, so no view goes out without it. */
+  /** The whole request. CSR-WO-2015 (APR-36): the node's shape of the call comes first, before any caller's text (the
+   *  requester's too: adversarial pass, 3), and is parsed from the same `argumentsJson`; one that is not a call
+   *  throws, so no view goes out without it. */
   #describe(e: Entry): Described {
-    return Object.freeze({ ...this.#header(e), shape: shapeOf(e.call.argumentsJson), arguments: visible(e.call.argumentsJson) });
+    return Object.freeze({ shape: shapeOf(e.call.argumentsJson), ...this.#header(e), arguments: visible(e.call.argumentsJson) });
   }
 
   #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: DecisionRefusal } {

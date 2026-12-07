@@ -5,13 +5,15 @@
 // every depth, with its type and length, every object's key count, and each key's own length before its name.
 // A key forged inside a string value is then a string of some length, whatever any font draws.
 
-import { visible } from "./visible.ts";
+import { scriptsIn, visible } from "./visible.ts";
 
 /** What the approver reads beside the caller's arguments. The node writes all of it except the key names,
  *  which are shown through `visible()`, each last on its line. */
 export interface Shape {
   /** The number of keys in the call's `arguments`: the first thing to check. */
   readonly topLevelArguments: number;
+  /** The call's own members, by the names the transport writes: a line naming another is not the node's. */
+  readonly members: readonly string[];
   readonly note: string;
   /** One line per value in the call, depth first, keys in canonical order. */
   readonly lines: readonly string[];
@@ -27,8 +29,9 @@ export class ShapeError extends Error {
   override name = "ShapeError";
 }
 
-/** Deeper than any call the transport admits (its `maxJsonDepth` is 64), so only a direct `ApprovalBook` caller
- *  reaches it. Each line names its whole path, so the view grows with depth times values: bounded here. */
+/** The deepest call the shape describes. Each line names its whole path, so the view grows with depth times values:
+ *  bounded here. The gate refuses a deeper call as `too-large` (APR-17), whatever the transport's `maxJsonDepth`,
+ *  so an approver is never asked about a call that cannot be shown (CSR-WO-2015 adversarial pass, 2). */
 export const MAX_SHAPE_DEPTH = 128;
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
@@ -36,6 +39,16 @@ const codePoints = (s: string): number => [...s].length;
 
 /** Object keys in canonical order: sorted by UTF-16 code units, as `canonicalJson` sorts them for the digest. */
 const keysOf = (o: object): string[] => Object.keys(o).sort();
+
+/** A key as the line ends: its length, and, if it is not ASCII, the scripts of its code points, node-written, so a
+ *  real key spelled in look-alike letters of another script (Cyrillic `ехес` for `exec`) is told from the
+ *  honest one by more than its sort position (CSR-WO-2015 adversarial pass, 1). Then the key itself, last. */
+function describeKey(key: string): string {
+  const ascii = /^\p{ASCII}*$/u.test(key);
+  const scripts = scriptsIn(key);
+  const marked = ascii ? "" : `, not ASCII (${scripts.length === 0 ? "no script" : scripts.join(", ")})`;
+  return `; key of ${plural(codePoints(key), "code point", "code points")}${marked}: ${visible(key)}`;
+}
 
 function describeValue(v: unknown): string {
   if (typeof v === "string") return `string, ${plural(codePoints(v), "code point", "code points")}`;
@@ -73,7 +86,7 @@ export function shapeOf(argumentsJson: string): Shape {
   for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
     const { path, depth, value, key } = item;
     if (depth > MAX_SHAPE_DEPTH) throw new ShapeError(`the call is nested deeper than ${String(MAX_SHAPE_DEPTH)}`);
-    lines.push(`${path}: ${describeValue(value)}${key === undefined ? "" : `; key of ${plural(codePoints(key), "code point", "code points")}: ${visible(key)}`}`);
+    lines.push(`${path}: ${describeValue(value)}${key === undefined ? "" : describeKey(key)}`);
     if (Array.isArray(value)) {
       const n = value.length;
       for (let i = n - 1; i >= 0; i--) stack.push({ path: `${path}[${String(i + 1)}/${String(n)}]`, depth: depth + 1, value: value[i] as unknown });
@@ -87,5 +100,5 @@ export function shapeOf(argumentsJson: string): Shape {
     }
   }
   const topLevelArguments = typeof args === "object" && args !== null && !Array.isArray(args) ? keysOf(args).length : 0;
-  return Object.freeze({ topLevelArguments, note: SHAPE_NOTE, lines: Object.freeze(lines) });
+  return Object.freeze({ topLevelArguments, members: Object.freeze(MEMBERS.filter((m) => members.includes(m))), note: SHAPE_NOTE, lines: Object.freeze(lines) });
 }

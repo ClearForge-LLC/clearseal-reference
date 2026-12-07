@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 
 import { ApprovalBook, type Described } from "../../src/approval/book.ts";
 import { MAX_SHAPE_DEPTH, SHAPE_NOTE, type Shape, ShapeError, shapeOf } from "../../src/approval/shape.ts";
-import { visible } from "../../src/approval/visible.ts";
+import { scriptsIn, visible } from "../../src/approval/visible.ts";
 import { parseJsonStrict } from "../../src/transport/json.ts";
 import { argumentsDigest } from "../../src/transport/request-state.ts";
 import type { Tool } from "../../src/transport/registry.ts";
@@ -60,15 +60,15 @@ interface Parsed {
   path: string;
   type: string;
   length?: number;
-  key?: { length: number; shown: string };
+  key?: { length: number; scripts?: string; shown: string };
 }
 
 /** A shape line, read back: the node's path, type and length, then a key's length and its shown name. */
 function parseLine(line: string): Parsed {
-  const m = /^([A-Za-z]+(?:\.\d+\/\d+|\[\d+\/\d+\])*): (string|number|boolean|null|object|array)(?:, (\d+) (?:code points?|elements?|keys?))?(?:; key of (\d+) code points?: ([^]*))?$/.exec(line);
+  const m = /^([A-Za-z]+(?:\.\d+\/\d+|\[\d+\/\d+\])*): (string|number|boolean|null|object|array)(?:, (\d+) (?:code points?|elements?|keys?))?(?:; key of (\d+) code points?(?:, not ASCII \(([^)]*)\))?: ([^]*))?$/.exec(line);
   assert.ok(m !== null, `not a shape line: ${line}`);
-  const [, path = "", type = "", length, keyLength, shown] = m;
-  return { path, type, ...(length === undefined ? {} : { length: Number(length) }), ...(keyLength === undefined ? {} : { key: { length: Number(keyLength), shown: shown ?? "" } }) };
+  const [, path = "", type = "", length, keyLength, scripts, shown] = m;
+  return { path, type, ...(length === undefined ? {} : { length: Number(length) }), ...(keyLength === undefined ? {} : { key: { length: Number(keyLength), ...(scripts === undefined ? {} : { scripts }), shown: shown ?? "" } }) };
 }
 
 const typeOf = (v: unknown): string => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
@@ -88,14 +88,17 @@ function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: strin
     assert.equal(line.type, typeOf(value), `${label}: the type at ${path}`);
     const length = typeof value === "string" ? [...value].length : Array.isArray(value) ? value.length : typeof value === "object" && value !== null ? Object.keys(value).length : undefined;
     assert.equal(line.length, length, `${label}: the length at ${path}`);
-    assert.deepEqual(line.key, key === undefined ? undefined : { length: [...key].length, shown: visible(key) }, `${label}: the key at ${path}`);
+    const scripts = /^\p{ASCII}*$/u.test(key ?? "") ? undefined : (scriptsIn(key ?? "").join(", ") || "no script");
+    assert.deepEqual(line.key, key === undefined ? undefined : { length: [...key].length, ...(scripts === undefined ? {} : { scripts }), shown: visible(key) }, `${label}: the key at ${path}`);
     if (Array.isArray(value)) value.forEach((v, i) => walk(`${path}[${String(i + 1)}/${String(value.length)}]`, v));
     else if (typeof value === "object" && value !== null) {
       const keys = Object.keys(value).sort();
       keys.forEach((k, i) => walk(`${path}.${String(i + 1)}/${String(keys.length)}`, (value as Record<string, unknown>)[k], k));
     }
   };
-  for (const member of ["arguments", "inputResponses", "requestState"]) if (member in call) walk(member, call[member]);
+  const members = ["arguments", "inputResponses", "requestState"].filter((m) => m in call);
+  assert.deepEqual(shape.members, members, `${label}: the members`);
+  for (const member of members) walk(member, call[member]);
   assert.equal(at, lines.length, `${label}: every line describes a value of the call`);
   const args = call["arguments"];
   assert.equal(shape.topLevelArguments, typeof args === "object" && args !== null ? Object.keys(args).length : 0, `${label}: the top-level count`);
@@ -163,13 +166,13 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     }
   });
 
-  void it("APR-36: the shape comes before the caller's arguments, and the link's GET shows neither (APR-8)", async () => {
+  void it("APR-36: the shape comes first, before the requester and the caller's arguments, and the link's GET shows neither (APR-8)", async () => {
     const r = await rig({ more: [configure] });
     try {
       for (const [path, v] of await views(r, { target: forged("''") })) {
         const at = (s: string): number => v.text.indexOf(s);
-        assert.ok(at('"shape":') > 0 && at('"shape":') < at('"arguments":"'), `${path}: the node's words first`);
-        assert.ok(at('"topLevelArguments":1') < at('"note":') && at('"note":') < at('"lines":'), `${path}: the count first`);
+        assert.ok(v.text.startsWith('{"request":{"shape":{"topLevelArguments":1,"members":["arguments"],"note":'), `${path}: the node's words first, before the requester's (adversarial pass, 3)`);
+        assert.ok(at('"lines":') < at('"requester":') && at('"requester":') < at('"arguments":"'), `${path}: then the request, then the caller's text`);
       }
       const n = r.notifier.sent.at(-1);
       assert.ok(n !== undefined);
@@ -188,7 +191,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     assertShapeIs(shape, awkward, "awkward");
     assert.equal(shape.topLevelArguments, 8);
     assert.ok(shape.lines.some((l) => l.endsWith("key of 9 code points: __proto__")), "__proto__ is a key, not a prototype");
-    assert.ok(shape.lines.some((l) => l.endsWith("key of 5 code points: \\u{0430}dmin")), "a borrowed letter in a key is escaped");
+    assert.ok(shape.lines.some((l) => l.endsWith("key of 5 code points, not ASCII (Cyrl, Latn): \\u{0430}dmin")), "a borrowed letter in a key is escaped");
     // Deep: as deep as the shape goes, then one more refused.
     // `arguments` is at depth 1 and `d`, the outermost of these arrays, at 2, so this 0 is at MAX_SHAPE_DEPTH.
     let deep: unknown = 0;
@@ -239,6 +242,45 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     const shown = shapeOf(JSON.stringify({ arguments: { target: fakeShape } }));
     assert.equal(shown.topLevelArguments, 1);
     assert.deepEqual(shown.lines, ["arguments: object, 1 key", `arguments.1/1: string, ${String([...fakeShape].length)} code points; key of 6 code points: target`]);
+  });
+
+  void it("APR-36: a real key spelled in another script's letters is named not ASCII, with its scripts, on both paths (adversarial pass, 1)", async () => {
+    const r = await rig({ more: [configure] });
+    try {
+      // `keep_сору` (Cyrillic after the underscore), `ехес` beside `exec`, and FORCE in Lisu letters.
+      const args = { exec: "rm -rf /srv", [cp(0x435, 0x445, 0x435, 0x441)]: "ls -la /srv", [`keep_${cp(0x441, 0x43e, 0x440, 0x443)}`]: true, [cp(0xa4dd, 0xa4f3, 0xa4e3, 0xa4da, 0xa4f0)]: true };
+      for (const [path, v] of await views(r, args)) {
+        assert.equal(v.status, 200, path);
+        assertShapeIs(v.request.shape, { arguments: args }, path);
+        const lines = v.request.shape.lines;
+        assert.ok(lines.includes("arguments.1/4: string, 11 code points; key of 4 code points: exec"), `${path}: the ASCII key as before`);
+        assert.ok(lines.includes(`arguments.2/4: boolean; key of 9 code points, not ASCII (Cyrl, Latn): keep_${cp(0x441, 0x43e, 0x440, 0x443)}`), `${path}: ${lines.join(" | ")}`);
+        assert.ok(lines.includes(`arguments.3/4: string, 11 code points; key of 4 code points, not ASCII (Cyrl): ${cp(0x435, 0x445, 0x435, 0x441)}`), `${path}: ${lines.join(" | ")}`);
+        assert.ok(lines.includes(`arguments.4/4: boolean; key of 5 code points, not ASCII (Lisu): ${cp(0xa4dd, 0xa4f3, 0xa4e3, 0xa4da, 0xa4f0)}`), `${path}: ${lines.join(" | ")}`);
+      }
+    } finally {
+      await r.close();
+    }
+  });
+
+  void it("APR-17, APR-36: a call nested deeper than its shape can describe is refused approval (too-large), whatever the transport's depth limit (adversarial pass, 2)", async () => {
+    const r = await rig({ more: [configure], limits: { maxJsonDepth: 140 } });
+    try {
+      // The call is {"arguments": {"v": <n arrays>}}: its depth is n + 2, and the shape describes up to MAX_SHAPE_DEPTH.
+      const nested = (n: number): unknown => {
+        let v: unknown = 0;
+        for (let i = 0; i < n; i++) v = [v];
+        return v;
+      };
+      // As deep as the shape goes: pending, and shown on both paths.
+      for (const [path, v] of await views(r, { v: nested(MAX_SHAPE_DEPTH - 2) })) assert.equal(v.status, 200, path);
+      const sent = r.notifier.sent.length;
+      const deeper = await r.call("dee-2", "configure", "", undefined, { arguments: { v: nested(MAX_SHAPE_DEPTH - 1) } });
+      assert.equal(approvalOf(deeper).status, "too-large", deeper.text);
+      assert.equal(r.notifier.sent.length, sent, "nobody notified");
+    } finally {
+      await r.close();
+    }
   });
 
   void it("APR-36: a text that is not a call throws, so the view never goes out without its shape", () => {
