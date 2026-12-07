@@ -13,6 +13,9 @@
 - **D5:** on a vfat or exFAT root, `open("x (deleted).", "w")` truncates `x (deleted)` before any check;
 - **§8:** a grant for `{"x":0}` redeems `{"x":-0}`, and `_meta.clientCapabilities` reach the handler outside
   the approved call.
+- **The external red team on #127, F4 (2026-12-07):** confirmed both live (the handler received `-0`, and
+  capabilities the attacker chose, on a grant shown as `0`). It also found that the protocol era is not bound:
+  a request opened on `2025-11-25` was approved, then redeemed on `2026-07-28`.
 
 ## 0. Why
 
@@ -37,7 +40,8 @@ The approval binding has the same shape. What a person approves must be exactly 
 - `wx` and `wx+` (`O_EXCL`) create a new file, so nothing is lost, but keep their path the same as the others
   if that is simpler. Say which.
 - `replace` already writes a temporary file and renames it; it should not change. Check that it still holds.
-- The ` (deleted)` name rules stay: they refuse before any open, which is cheaper. D5's trailing dot is then
+- The ` (deleted)` name rules stay: they refuse before any open, which is cheaper. D5's trailing dot, and any
+  other alias a file system resolves (the red team infers vfat 8.3 short names such as `X(DELE~1`), is then
   covered by the class, and the CNT-1 stated limit goes.
 - **Red-proof:** a test where a post-open check refuses a `w` open of a file with content shows the content
   intact. A deletion row puts `O_TRUNC` back on the open and goes red.
@@ -53,11 +57,13 @@ The approval binding has the same shape. What a person approves must be exactly 
    - A test: a grant for `{"x":0}` redeems `{"x":-0}`, and the handler receives `0`, with `Object.is`
      distinguishing the two.
    - If you find a reason to bind `-0` instead (refuse the redemption), flag it with the cost.
-2. **`_meta`.** Find everything outside `arguments` that reaches a handler (`_meta.clientCapabilities` and any
-   other field), on both eras.
+2. **`_meta` and the era.** Find everything outside `arguments` that reaches a handler (`_meta.clientCapabilities`,
+   the protocol era, and any other field), on both eras.
    - For each one, say whether it can change what a handler does.
    - Anything that can is either included in what the digest binds and the approver is shown (the shape
      gains a member line for it), or withheld from the handler.
+   - The era a request was opened on binds its grant: a redemption on another era is refused by name, or the
+     era is shown to the approver and bound. Say which, and why.
    - Recommend one rule for all such fields, and build it. If the choice changes a wire behaviour a client
      relies on, stop and flag it.
 
@@ -92,7 +98,7 @@ Stop when:
 ## 5. Kickoff prompt
 
 `/goal`:
-> The cage never truncates before its post-open checks pass: w opens without O_TRUNC, checks the descriptor, then ftruncates, so a refused open leaves the file intact on every root. The approved call is the executed call: -0 is normalised before the digest and dispatch without touching canonicalJson, and every field outside arguments that can change a handler is either bound and shown in the shape or withheld. Each rule has a red deletion row, pins unchanged, plain ASCII byte-identical, CI green on ubuntu and Windows, parked as one unmerged PR from wo/CSR-WO-2016 for the external red team, or stopped at a flag-and-stop with the question in FEEDBACK.
+> The cage never truncates before its post-open checks pass: w opens without O_TRUNC, checks the descriptor, then ftruncates, so a refused open leaves the file intact on every root. The approved call is the executed call: -0 is normalised before the digest and dispatch without touching canonicalJson, the protocol era binds the grant, and every field outside arguments that can change a handler is either bound and shown in the shape or withheld. Each rule has a red deletion row, pins unchanged, plain ASCII byte-identical, CI green on ubuntu and Windows, parked as one unmerged PR from wo/CSR-WO-2016 for the external red team, or stopped at a flag-and-stop with the question in FEEDBACK.
 
 Kickoff:
 - Sync from live `main`.
