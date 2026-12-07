@@ -35,7 +35,7 @@ export class ShapeError extends Error {
 export const MAX_SHAPE_DEPTH = 128;
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
-const codePoints = (s: string): number => [...s].length;
+const codePoints = (s: string): string => plural([...s].length, "code point", "code points");
 
 /** Object keys in canonical order: sorted by UTF-16 code units, as `canonicalJson` sorts them for the digest. */
 const keysOf = (o: object): string[] => Object.keys(o).sort();
@@ -47,11 +47,11 @@ function describeKey(key: string): string {
   const ascii = /^\p{ASCII}*$/u.test(key);
   const scripts = scriptsIn(key);
   const marked = ascii ? "" : `, not ASCII (${scripts.length === 0 ? "no script" : scripts.join(", ")})`;
-  return `; key of ${plural(codePoints(key), "code point", "code points")}${marked}: ${visible(key)}`;
+  return `; key of ${codePoints(key)}${marked}: ${visible(key)}`;
 }
 
 function describeValue(v: unknown): string {
-  if (typeof v === "string") return `string, ${plural(codePoints(v), "code point", "code points")}`;
+  if (typeof v === "string") return `string, ${codePoints(v)}`;
   if (typeof v === "number") return "number";
   if (typeof v === "boolean") return "boolean";
   if (v === null) return "null";
@@ -79,8 +79,9 @@ export function shapeOf(argumentsJson: string): Shape {
   const record = call as Record<string, unknown>;
   const args = record["arguments"];
   const lines: string[] = [];
+  const present = MEMBERS.filter((m) => members.includes(m));
   // Depth first, with an explicit stack: no nesting depth can overflow the call stack.
-  const stack: { path: string; depth: number; value: unknown; key?: string }[] = MEMBERS.filter((m) => members.includes(m))
+  const stack: { path: string; depth: number; value: unknown; key?: string }[] = present
     .map((m) => ({ path: m, depth: 1, value: record[m] }))
     .reverse();
   for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
@@ -100,5 +101,5 @@ export function shapeOf(argumentsJson: string): Shape {
     }
   }
   const topLevelArguments = typeof args === "object" && args !== null && !Array.isArray(args) ? keysOf(args).length : 0;
-  return Object.freeze({ topLevelArguments, members: Object.freeze(MEMBERS.filter((m) => members.includes(m))), note: SHAPE_NOTE, lines: Object.freeze(lines) });
+  return Object.freeze({ topLevelArguments, members: Object.freeze(present), note: SHAPE_NOTE, lines: Object.freeze(lines) });
 }

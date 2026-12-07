@@ -236,15 +236,18 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   return scripts.map((s, i) => s.length > 0 && !s.includes(own) && !ASCII_DIGIT.test(chars[i] ?? ""));
 }
 
-/** The scripts of a text's code points, by plain Script_Extensions (D2's groups aside), sorted: for the shape of a
- *  call, which names a key's scripts when the key is not ASCII (CSR-WO-2015 adversarial pass, 1). An ASCII letter
- *  or digit is Latn; Common and Inherited name none. */
-export function scriptsIn(text: string): readonly string[] {
-  return [...new Set([...text].flatMap((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x))))].sort();
-}
-
 /** D2's grouped sets, which a look-alike's word never vouches through. */
-const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
+const GROUPS: ReadonlySet<string> = new Set([...AUGMENTED.values()].flat());
+
+/** A code point's plain Script_Extensions: D2's groups aside. */
+const plainScripts = (c: string): readonly string[] => scriptsOfOnce(c).filter((x) => !GROUPS.has(x));
+
+/** The scripts of a text's code points, plainly, sorted: for the shape of a call, which names a key's scripts when
+ *  the key is not ASCII (CSR-WO-2015 adversarial pass, 1). An ASCII letter or digit is Latn; Common and Inherited
+ *  name none. */
+export function scriptsIn(text: string): readonly string[] {
+  return [...new Set([...text].flatMap(plainScripts))].sort();
+}
 
 /** CSR-WO-2015 §1.3 item 2 (APR-34): whether a letter may vouch. Its scripts (D2's groups aside) must be one, or all in
  *  one of D2's augmented sets: U+30FC (Hiragana and Katakana, both Jpan) vouches inside `ノー`, while U+02BC (seven
@@ -264,7 +267,7 @@ function oneScript(scripts: readonly string[]): boolean {
 function lookAlikes(chars: readonly string[], shown: readonly boolean[]): readonly boolean[] {
   const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
   if (!listed.includes(true)) return listed;
-  const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
+  const scripts = chars.map(plainScripts);
   // CSR-WO-2013c item 3 (N4): only a letter that the view leaves raw vouches; never a mark, never an escaped code point.
   // CSR-WO-2015 §1.3 item 2: and only a letter that resolves to one script or augmented set.
   const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true || shown[i] === true || !LETTER.test(chars[i] ?? "") || !oneScript(s) ? [] : s)));

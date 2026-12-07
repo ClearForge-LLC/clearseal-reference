@@ -326,7 +326,6 @@ export class RecordingCage implements Cage {
     }
     // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here, before
     // any open, so `open(w)` never truncates it and `replace` refuses what `open` refuses.
-    // CSR-WO-2013c item 2: ASCII case ignored, since a case-folding directory resolves `x (DELETED)` to `x (deleted)`.
     // CSR-WO-2015 §1.3 item 1: judged as deletedSuffix says, so no ignorable code point, case or compatibility form slips one past.
     if (process.platform === "linux" && normalized !== undefined && deletedSuffix(normalized)) this.#record({ kind: "fs", sink: path, mode, allowed: false });
     // On Windows a reserved device name anywhere in the path is a device, never a regular file,
