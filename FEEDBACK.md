@@ -113,9 +113,19 @@ scripts. The text below is the format as built. For a call
    writes a call object.
 9. **The walk is iterative**, with no recursion, so no nesting depth can overflow the stack. Size is bounded
    by APR-17: a call over 16 KiB is never shown, so neither is its shape. Each line names its whole path, so
-   a deep call's shape grows with depth times values. The transport admits depth 64 (`maxJsonDepth`), and
-   the shape refuses past 128 (a direct `ApprovalBook` caller only), so the cost stays bounded. Measured
-   worst case, under 16 KiB: 7,900 values at depth 64. Its shape is 2.8 MB, built in about 3 ms.
+   a deep call's view grows with depth times values, and **the bound scales with the operator's
+   `maxJsonDepth`**. The transport admits depth 64 by default, and the gate refuses a call nested past the
+   shape's 128 (`too-large`). *Corrected by CSR-WO-2015a item 4:* this item said "built in about 3 ms",
+   which is the shape alone, while D7 gave 34–48 ms for the whole view over HTTP. Both were right about
+   different things. The worst call under 16 KiB, measured on the build host, three runs each in a fresh
+   process:
+
+   | Depth | Call | Lines | Shape alone | The book's whole view | One delegated `GET` over HTTP | View size |
+   |---|---|---|---|---|---|---|
+   | 64 (default) | 16,383 B | 8,183 | 3.3–3.5 ms | 12–17 ms | 15–34 ms | 2.79 MB |
+   | 128 (the most an operator can allow) | 16,371 B | 8,177 | 3.0–3.2 ms | 13–15 ms | 31–51 ms | 5.37 MB |
+
+   The external red team measured 5.1 MB in 113 ms at depth 128 on its own host.
 10. **No link or code can reach it** (APR-10): it is derived from the call alone.
 
 ## 1. What was built
@@ -203,7 +213,14 @@ The rules agent swept every letter against the 28 listed look-alikes in both ord
 
 ### D7 · The shape of a deep call is large · `approval/shape.ts` · cost · decision-needed: no
 Each line names its whole path. So the worst call under 16 KiB at the default depth (61 nesting arrays,
-8,121 zeros) has a 2.75 MB view, 168 times the call, with 8,183 lines. It is built in 34–48 ms over HTTP.
+8,121 zeros) has a 2.79 MB view, about 170 times the call, with 8,183 lines. *Corrected by CSR-WO-2015a
+item 4,* with the measured numbers of §0.9:
+- the shape alone is built in 3.3–3.5 ms, and the book's whole view in 12–17 ms;
+- one delegated `GET` takes 15–34 ms over HTTP on the build host. The adversarial pass measured 34–48 ms;
+- at depth 128, which an operator can allow, the view is 5.37 MB in 31–51 ms. The external red team
+  measured 5.1 MB in 113 ms.
+
+The bound scales with `maxJsonDepth`. The gate ruled the size accepted.
 Only a link-and-code holder or a delegated bearer can read it, and both are rate limited. No person reads
 8,000 lines, but the count on line 1 and each line's `i/n` are what an approver checks. Paths relative to
 the parent would cut the size about five times, but each line would then lean on the lines before it for
