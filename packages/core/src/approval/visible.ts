@@ -243,10 +243,10 @@ const GROUPS: ReadonlySet<string> = new Set([...AUGMENTED.values()].flat());
 const plainScripts = (c: string): readonly string[] => scriptsOfOnce(c).filter((x) => !GROUPS.has(x));
 
 /** The scripts of a text's code points, plainly, sorted: for the shape of a call, which names a key's scripts when
- *  the key is not ASCII (CSR-WO-2015 adversarial pass, 1). An ASCII letter or digit is Latn; Common and Inherited
- *  name none. */
+ *  the key is not ASCII (CSR-WO-2015 adversarial pass, 1). An ASCII letter or digit is Latn; Common, Inherited and an
+ *  unassigned or private-use code point (which `visible()` escapes) name none. */
 export function scriptsIn(text: string): readonly string[] {
-  return [...new Set([...text].flatMap(plainScripts))].sort();
+  return [...new Set([...text].flatMap(plainScripts).filter((x) => !x.startsWith("unlisted-")))].sort();
 }
 
 /** CSR-WO-2015 §1.3 item 2 (APR-34): whether a letter may vouch. Its scripts (D2's groups aside) must be one, or all in

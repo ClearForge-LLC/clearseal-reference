@@ -50,6 +50,8 @@ async function views(r: Rig, args: Record<string, unknown>): Promise<readonly (r
   assert.ok(n !== undefined);
   const byLink = await r.listener("POST", `/approval/link/${tokenOf(n.link)}`, { body: { code: n.code, decision: "show" } });
   const byId = await r.listener("GET", `/approval/requests/${pending.requestId ?? ""}`, { bearer: "approver:bob" });
+  // APR-10: neither view, shape included, carries the link or the code.
+  for (const text of [byLink.text, byId.text]) assert.ok(!text.includes(tokenOf(n.link)) && !text.includes(n.code), "no link or code in a view");
   return [
     ["link", { status: byLink.status, request: (byLink.json as { request: Described }).request, text: byLink.text }],
     ["delegated", { status: byId.status, request: (byId.json as { request: Described }).request, text: byId.text }],
@@ -117,7 +119,9 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     let n = 0;
     const book = new ApprovalBook({ requestTtlMs: 60_000, grantTtlMs: 60_000, maxPending: 10, maxPendingPerPrincipal: 10, clock: () => 1_000, onEvent: () => undefined, secrets: { id: () => `req-${String(++n)}`, linkToken: () => `link-${String(n)}`, code: () => "CODE0000" } });
     let worst = 0;
-    for (const args of [keys, { v: values }, { v: deep }]) {
+    // And one key of 5,400 distinct code points (three bytes each), unseen, each named by its scripts.
+    const bigKey = { [Array.from({ length: 5_400 }, (_, i) => cp(0xa000 + i)).join("")]: 0 };
+    for (const args of [keys, { v: values }, { v: deep }, bigKey]) {
       const argumentsJson = JSON.stringify({ arguments: args });
       assert.ok(Buffer.byteLength(argumentsJson) <= 16_384, `${String(Buffer.byteLength(argumentsJson))} bytes`);
       const o = book.open({ principal: "alice", tool: "configure", digest: argumentsDigest({ arguments: args }), auditDigest: "hmac-sha256:k:x", humanOnly: false, argumentsJson });
@@ -125,9 +129,9 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       const started = performance.now();
       const d = book.describe(o.kind === "pending" ? o.id : "");
       worst = Math.max(worst, performance.now() - started);
-      assert.ok(d !== undefined && d.shape.lines.length > 1_000, "the shape is there");
+      assert.ok(d !== undefined && d.shape.lines.length > 1, "the shape is there");
     }
-    console.log(`SHAPE-TIMING worst of 3 cold 16 KiB calls, view and shape: ${worst.toFixed(1)} ms`);
+    console.log(`SHAPE-TIMING worst of 4 cold 16 KiB calls, view and shape: ${worst.toFixed(1)} ms`);
     assert.ok(worst < 200, `${worst.toFixed(1)} ms`);
   });
 
@@ -281,6 +285,26 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     } finally {
       await r.close();
     }
+  });
+
+  void it("APR-36: the shape lists the call's members, so a key imitating a member line is told apart (adversarial pass, 5)", () => {
+    // Drawn with '' as ", this key reads as the end of its line and a line of its own: `requestState: string, 3 code points`.
+    const key = "copy'', ''requestState: string, 3 code points";
+    const shape = shapeOf(JSON.stringify({ arguments: { [key]: true } }));
+    assert.deepEqual(shape.members, ["arguments"], "no requestState member");
+    assert.deepEqual(shape.lines, ["arguments: object, 1 key", `arguments.1/1: boolean; key of ${String([...key].length)} code points: ${key}`]);
+    const modern = shapeOf(JSON.stringify({ arguments: {}, inputResponses: { q: 1 }, requestState: "s" }));
+    assert.deepEqual(modern.members, ["arguments", "inputResponses", "requestState"]);
+  });
+
+  void it("APR-36: a key holding only code points of no script, unassigned or private-use, is named not ASCII (no script)", () => {
+    const shape = shapeOf(JSON.stringify({ arguments: { [`a${cp(0xe000)}`]: 1, [cp(0x378)]: 2, [cp(0x2192)]: 3 } }));
+    assert.deepEqual(shape.lines, [
+      "arguments: object, 3 keys",
+      "arguments.1/3: number; key of 2 code points, not ASCII (Latn): a\\u{E000}",
+      "arguments.2/3: number; key of 1 code point, not ASCII (no script): \\u{0378}",
+      `arguments.3/3: number; key of 1 code point, not ASCII (no script): ${cp(0x2192)}`,
+    ]);
   });
 
   void it("APR-36: a text that is not a call throws, so the view never goes out without its shape", () => {

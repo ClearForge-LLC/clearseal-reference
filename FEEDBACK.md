@@ -14,10 +14,10 @@ call the digest binds, no pin changes, plain ASCII is unchanged, and U+30FC stil
   - the ` (deleted)` check folds as APR-21 does: ignorables, NFKC and case (CNT-1);
   - a voucher resolves to one script or augmented set (APR-34), at a measured cost of 18 letters.
 - **§1.4:** the delimiter's dead bracket list is removed (D1).
-- **Adversarial pass:** six findings fixed, each with a row (§5). One Low from before this WO is flagged for
+- **Adversarial pass:** five findings fixed in code, each with a row (§5); a sixth is a sentence in APR-36. One Low from before this WO is flagged for
   the gate, D5: trailing-dot aliases on vfat.
-- **Rows:** 592 → 598, every one red by assertion. Pins are unchanged.
-- **Decision for the gate:** D5. D1 states a reading of §1.4 that the gate may reverse.
+- **Rows:** 592 → 599, every one red by assertion. Pins are unchanged.
+- **Decisions for the gate:** D5, and D1 (a reading of §1.4 to confirm).
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
@@ -99,9 +99,12 @@ scripts. The text below is the format as built. For a call
 7. **Computed from the bytes the grant binds.** The book parses `argumentsJson`, the exact text it holds for
    the approver, and never `visible()`'s output. The grant binds `argumentsDigest(call)`, the SHA-256 of
    `canonicalJson(call)`, and `argumentsJson` is `JSON.stringify(call)`. So the shape and the digest are
-   two readings of one value, not of one byte string. A test (§3) shows that
-   `argumentsDigest(JSON.parse(argumentsJson))` equals the bound digest, through the real gate. It covers
-   every N1 case, `__proto__`, integer-like keys, the empty key and `-0`. Probed before building (the
+   two readings of one value, not of one byte string. A test (§4) shows that
+   `argumentsDigest(JSON.parse(argumentsJson))` equals `argumentsDigest(call)` for the transport's own
+   construction (strict parse, then `JSON.stringify`). It covers every N1 case, `__proto__`, integer-like
+   keys, the empty key and `-0`. It is a unit check: the book is frozen, so the bound digest cannot be read
+   from outside. Through the real gate, two cases show that the delegated view's text is exactly
+   `JSON.stringify(call)`, and that its approval redeems. Probed before building (the
    WO §4's first flag-and-stop): it holds, so no stop. The strict parser refuses out-of-range numbers
    and lone surrogates before a call reaches the gate, so neither can make the two readings differ.
 8. **It fails loudly.** `argumentsJson` that does not parse, or that is not a call object, throws in
@@ -143,7 +146,7 @@ One commit per WO section, after this file's §0 (`9986f36`):
 
 ## 2. Decisions and flags
 
-### D1 · §1.4 removed the list rather than keeping it · `approval/notifier.ts` · reduction · decision-needed: no (the other reading restores one line)
+### D1 · §1.4 removed the list rather than keeping it · `approval/notifier.ts` · reduction · decision-needed: yes (confirm the reading; the other restores one line)
 The WO says to remove the duplicate "if the L-4 row stays red by its own control". Measured: with **only**
 the notifier's list deleted, all 9 tests of `test/ceiling/lows.test.ts` still pass. `visible()`'s quote and
 bracket net (`-2013b` item 1) escapes every one of those brackets before the list runs, so the list was
@@ -208,7 +211,7 @@ its context. Left as is.
 
 ## 3. Rows, stubs and pins
 
-- **Rows: 592 → 598**, each red by assertion:
+- **Rows: 592 → 599**, each red by assertion:
   - **`approval-view-shape` (§1.1):** the stub gives every view the shape of an empty call. Four tests go red:
     the N1 cases on both paths, the nested and array forgeries, the gate-bound text, and tour step 13.
   - **`cage-deleted-leaf-folded` (§1.3 item 1 and adversarial rules 2):** the stub judges the raw name in
@@ -218,6 +221,8 @@ its context. Left as is.
   - **`approval-refuses-too-deep` (adversarial shape 2):** the stub drops the gate's depth clause.
   - **`approval-view-key-scripts` (adversarial shape 1):** the stub never marks a key that is not ASCII.
   - **`approval-view-shape-first` (adversarial shape 3):** the stub puts the request's header first.
+  - **`approval-view-shape-members` (adversarial shape 5):** the stub lists every member the transport can
+    write, present or not.
 - **Ten existing stubs were regenerated** (D4), each with the same deletion. In addition to D4's list:
   - `approval-refuses-too-large` keeps the new depth clause, so it still deletes the size check alone;
   - `cage-deleted-leaf-admit` was regenerated again after the NFKC change.
@@ -249,14 +254,17 @@ show and the delegated approver's view, each answered `200` with:
   every case above. It also covers `__proto__`, integer-like and empty keys, emoji and Cyrillic keys,
   `inputResponses` and `requestState`, and depth 128.
 - **Bound to the grant.** For every case, `argumentsDigest(JSON.parse(argumentsJson))` equals the transport's
-  `argumentsDigest(call)`. Through the gate, the delegated view's text is exactly `JSON.stringify(call)`,
+  `argumentsDigest(call)`. That is a unit check of the transport's construction; the frozen book does not
+  expose the bound digest. Through the gate, the delegated view's text is exactly `JSON.stringify(call)`,
   and its approval redeems: the handler runs.
 - **Timing:** the worst 16 KiB call's view, shape included, takes 35.7 to 37.8 ms cold (under 200). The cases are
-  1,600 distinct CJK keys, 8,000 values, and 7,900 values at depth 64. `visible()`'s own worst stays 17.9 ms.
+  1,600 distinct CJK keys, 8,000 values, 7,900 values at depth 64, and one key of 5,400 distinct code points. `visible()`'s own worst stays 17.9 ms.
 - **The tour:** `npm run tour` passes 13 of 13. Step 13 shows a U+2032 pair forging a `name` key inside
   `notes.replace`'s text, beside `topLevelArguments: 2`.
 - **`npm run check`:** green on the build host (typecheck, lint, build, 1,446 tests in 93 files, and the
   subsets).
+- **APR-10:** neither view's response text, shape included, carries the link token or the code. This is
+  asserted on both paths for every case.
 - **Invariants:**
   - pins unchanged;
   - `visible()` is still one function, and plain ASCII is byte for byte unchanged (§3; the rules agent
@@ -269,8 +277,9 @@ show and the delegated approver's view, each answered `200` with:
 ## 5. Adversarial pass (two fresh subagents that wrote none of it; loopback only; the tree not touched)
 
 **The shape** (`approval/shape.ts`, `book.ts`, `listener.ts`). The forgery the WO targets, a key faked inside a
-string value, is closed. Line-imitating keys were caught by the node's counts. Fixed in `766aa99`, each
-with a row:
+string value, is closed. Line-imitating keys were caught by the node's counts. Findings 1, 2, 3 and 5
+are fixed in `766aa99`, each with a row (5's was added after the pass). Rules finding 2 is fixed in
+`675f6d9`, extending `cage-deleted-leaf-folded`. That is five fixed in code; shape 6 is a sentence:
 1. **Medium, fixed.** A *real* key in look-alike letters of another script matched the honest key's every
    number. Run: `{"exec": "rm -rf /srv", "ехес": "ls -la /srv"}` gave two lines alike but for the drawn
    key. `keep_сору` drew as `keep_copy`, and the handler's `keep_copy` was undefined. A key that is not

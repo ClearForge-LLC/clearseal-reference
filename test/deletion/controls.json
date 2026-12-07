@@ -9504,6 +9504,21 @@
       "mustFail": [
         "APR-36: the shape comes first, before the requester and the caller's arguments, and the link's GET shows neither (APR-8)"
       ]
+    },
+    {
+      "id": "approval-view-shape-members",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015 adversarial pass 5, APR-36: the shape lists the call's members, only those present, so a key imitating a member line is told apart (the stub lists every member the transport can write)",
+      "touches": [
+        "packages/core/src/approval/shape.ts"
+      ],
+      "stub": "stubs/approval-view-shape-members.patch",
+      "tests": [
+        "packages/core/test/approval/shape.test.ts"
+      ],
+      "mustFail": [
+        "APR-36: the shape lists the call's members, so a key imitating a member line is told apart (adversarial pass, 5)"
+      ]
     }
   ]
 }
