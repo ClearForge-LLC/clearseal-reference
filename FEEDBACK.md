@@ -16,7 +16,7 @@ call the digest binds, no pin changes, plain ASCII is unchanged, and U+30FC stil
 - **§1.4:** the delimiter's dead bracket list is removed (D1).
 - **Adversarial pass:** five findings fixed in code, each with a row (§5); a sixth is a sentence in APR-36. One Low from before this WO is flagged for
   the gate, D5: trailing-dot aliases on vfat.
-- **Rows:** 592 → 599, every one red by assertion. Pins are unchanged.
+- **Rows:** 592 → 599, every one red by assertion. Pins are unchanged. **CSR-WO-2015a** (§9): 599 → 601.
 - **Decisions for the gate:** D5, and D1 (a reading of §1.4 to confirm).
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
@@ -64,9 +64,11 @@ scripts. The text below is the format as built. For a call
   - **the value's type**: `string`, `number`, `boolean`, `null`, `object` or `array`;
   - **its length**: code points for a string, elements for an array, keys for an object. A number, a boolean
     and `null` have none;
-  - **for an object member, the key's length in code points**. If the key is not ASCII, `not ASCII` and its
-    scripts follow, as in `key of 4 code points, not ASCII (Cyrl): ехес`. **Then the key itself, through
-    `visible()`, last.**
+  - **for an object member, the key's length in code points**. If the key is not ASCII, `not ASCII` and the
+    scripts of its letters follow: one shared script, as in `key of 4 code points, not ASCII (Cyrl): ехес`,
+    or `mixed:` with the list (CSR-WO-2015a item 1). **Then the key itself, through `visible()`, last.**
+    Its padding spaces (leading, trailing, and runs of two or more) are shown as `\u{0020}`
+    (CSR-WO-2015a item 2).
 
   The call's own members (`arguments`, and on the modern era `inputResponses` and `requestState`) are named
   by label. The transport writes those names (`dispatch.ts`), not the caller.
@@ -396,3 +398,49 @@ file.
   `canonicalJson` should tell `-0` from `0`, or the transport should normalise it.
 - **`_meta.clientCapabilities`** reach the handler and are not in the approved call. From code reading only.
   **Recommendation:** confirm they cannot change what a handler does.
+
+
+## 9. CSR-WO-2015a: the architect's review and the external red team's F1–F6
+
+The architect ruled on PR #127 (comment `issuecomment-7474589151`):
+- D1: accepted. D7: the size is accepted.
+- D5, D6 (U+3035) and §8: to CSR-WO-2016.
+- The two fold helpers stay separate.
+
+The external red team (a fresh session, Linux, loopback only) found that the shape holds for its headline
+goal, and that the cage, the vouching rule, the list removal and all seven new rows hold. Its six
+findings became five items, one commit each, on `wo/CSR-WO-2015`. There was no new adversarial round.
+
+| Item | Finding | Commit | What changed |
+|---|---|---|---|
+| 1 | F1 (Low; Medium where a tool's real keys are not ASCII) | `4e83e5b` | A shape key is marked by the scripts of its **letters** only: digits, marks, punctuation and symbols add none. Letters sharing a script are named by it; letters sharing none are `mixed:` with the list. Red-proofs: `exe`U+0301`c` is `(Latn)`; `ехе́с` and `ехес1` are `(Cyrl)`; `keep_сору` is `(mixed: Cyrl, Latn)`. Row `approval-view-key-letter-scripts`. |
+| 2 | F2 (Low) | `60939ab` | A shape key's leading and trailing spaces, and every space in a run of two or more, are `\u{0020}`; a single space between words stays. Red-proofs: the 120-space key that drew a fake line, and `"path "` against `"path"`. Row `approval-view-key-spaces`. Only the shape's rendering of keys changed: `visible()` and the `arguments` text did not. |
+| 3 | F3 (Low/Info) | `53ba57f` | APR-36 states that an all-ASCII look-alike key (`Id`/`ld`, `O0`/`00`) is not marked. The guard is the tool's pinned schema, and `additionalProperties: true` weakens it. |
+| 4 | F5 (Info) | `0f48583` | §0.9 and D7 now give the measured numbers. The two figures that seemed to conflict measured different things: "about 3 ms" is the shape alone, and 34–48 ms is the whole view over HTTP. APR-36 says the bound scales with `maxJsonDepth`. |
+| 5 | F6 (Info) | `84c3628` | APR-34 no longer says U+30CE is shown as written in every Japanese word: Han never vouches for Katakana, so `丸ノ内` escapes it. A test holds that, beside `ノー` and `アノ` shown as written. |
+
+F4 (the protocol era is not bound to the grant; `-0`; `clientCapabilities`) went to CSR-WO-2016 by ruling.
+It is not built here.
+
+**A refinement in item 1, for the architect.** "A key whose letters are all one script" is read as letters
+that **share** a script, judged by D2's augmented sets as APR-32 judges words. A literal union of each
+letter's `Script_Extensions` would mark ordinary keys `mixed`:
+- `ノー`, because U+30FC is both Hiragana and Katakana;
+- `丸ノ内`, because it holds Han and Katakana.
+
+With the shared reading, `ノー` is `(Kana)` and `丸ノ内` is `(Jpan)`, while a Latin–Cyrillic key is still
+`mixed`. Where letters share no script, the list is each letter's plain scripts. The shared reading is what is built and tested.
+If the gate wants the literal union, it is a one-line change in `letterScripts`.
+
+**Rows: 599 → 601**, both red by assertion:
+- `approval-view-key-letter-scripts`: the stub counts every code point's scripts;
+- `approval-view-key-spaces`: the stub shows the spaces raw.
+
+`approval-view-key-scripts` was regenerated twice, each time making the same deletion (it never marks a
+key).
+
+**Gates:**
+- pins unchanged;
+- plain ASCII byte for byte unchanged (`visible()` is not touched by item 2; 56,100 cases against `8f9c359`, 0 differ);
+- the worst cold 16 KiB view under 200 ms at the default depth;
+- CI: below.
