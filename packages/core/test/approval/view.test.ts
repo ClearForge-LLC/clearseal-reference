@@ -325,6 +325,15 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(cp(0x30ab, 0x30fd)), cp(0x30ab, 0x30fd), "Katakana with its iteration mark");
   });
 
+  void it("2013b item 4: a combining mark with no base is shown as a visible escape, and one on a base is shown as written", () => {
+    // U+030B and U+030E on a space pass for a quote; U+0338 after punctuation, for a solidus.
+    assert.equal(visible(`"a": ${cp(0x30b)}b${cp(0x30b)}`), `"a": \\u{030B}b${cp(0x30b)}`);
+    assert.equal(visible(`x ${cp(0x30e)}y`), "x \\u{030E}y");
+    assert.equal(visible(`a/${cp(0x338)}b`), "a/\\u{0338}b");
+    assert.equal(visible(cp(0x301, 0x302)), "\\u{0301}\\u{0302}", "a mark on a mark with no base");
+    for (const word of [`e${cp(0x301, 0x302)}`, cp(0x915, 0x93f, 0x902), `1${cp(0x20e3)}`]) assert.equal(visible(word), word, word);
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.

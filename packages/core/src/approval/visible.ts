@@ -245,6 +245,23 @@ function lookAlikes(chars: readonly string[]): readonly boolean[] {
   return chars.map((c, i) => listed[i] === true && (!LETTER_OR_MARK.test(c) || !(scripts[i] ?? []).some((x) => vouching.has(x))));
 }
 
+const MARK = /^[\p{Mn}\p{Me}]$/u;
+const BASE = /^[\p{L}\p{N}\p{Mc}]$/u;
+
+/** CSR-WO-2013b item 4 (APR-35): for each code point of a word, whether it is a combining mark (`Mn`, `Me`)
+ *  with no base: one that starts a word, or follows whitespace, punctuation, a symbol or anything else that is
+ *  not a letter, a digit, a spacing mark or a combining mark that has a base. Drawn over a space or over the
+ *  character before it, such a mark can pass for a quote (U+030B, U+030E) or a solidus (U+0338). */
+function withoutBase(chars: readonly string[]): readonly boolean[] {
+  const bare: boolean[] = [];
+  for (const [i, c] of chars.entries()) {
+    const before = chars[i - 1];
+    const based = before !== undefined && (BASE.test(before) || (MARK.test(before) && bare[i - 1] === false));
+    bare.push(MARK.test(c) && !based);
+  }
+  return bare;
+}
+
 const escape = (c: string): string => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}}`;
 
 /** `text` with every invisible, blank or control code point, every backslash and its look-alikes, every
@@ -256,6 +273,7 @@ export function visible(text: string): string {
     const chars = [...run];
     const marked = outsideItsScript(chars);
     const alike = lookAlikes(chars);
-    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) || alike[i] === true ? escape(c) : c)).join("");
+    const bare = withoutBase(chars);
+    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) || alike[i] === true || bare[i] === true ? escape(c) : c)).join("");
   });
 }
