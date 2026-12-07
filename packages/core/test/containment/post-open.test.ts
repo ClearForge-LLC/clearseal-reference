@@ -145,7 +145,9 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
   void it("CNT-1 before the open (CSR-WO-2015 §1.3 item 1): a suffix that is ' (deleted)' once default-ignorable code points are removed and case is folded is refused before any open, and open(w) truncates nothing", async () => {
     // U+200D ZERO WIDTH JOINER, U+00AD SOFT HYPHEN, U+034F COMBINING GRAPHEME JOINER and U+FE0F VARIATION
     // SELECTOR-16 are default-ignorable; a case-folding directory may resolve each name to `kept (deleted)`.
-    const refused = ["kept (del\u200Deted)", "kept (DEL\u00ADETED)", "kept \u034F(Deleted)", "kept (deleted)\uFE0F", "kept\u200B (deleted\u2060)"];
+    // And compatibility forms a normalising file system may resolve (adversarial pass, 2): fullwidth and small
+    // parentheses, fullwidth letters, a no-break space and an ideographic space.
+    const refused = ["kept (del\u200Deted)", "kept (DEL\u00ADETED)", "kept \u034F(Deleted)", "kept (deleted)\uFE0F", "kept\u200B (deleted\u2060)", "kept \uFF08deleted\uFF09", "kept \uFE59deleted\uFE5A", "kept (\uFF44\uFF45leted)", "kept\u00A0(deleted)", "kept\u3000(DELETED)"];
     // Ordinary names, still admitted: no space before the parenthesis once the ignorable is gone, another word.
     const admitted = ["kept\u200B(deleted)", "kept (deletedx)", "kept (undeleted)x"];
     for (const name of [...refused, ...admitted]) writeFileSync(`${ROOT}/${name}`, "kept bytes");

@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -27,7 +27,7 @@ const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
-  *  directory may resolve `x (del`U+200D`eted)` or `x (DELETED)` to `x (deleted)`, and `open(w)` would truncate it
-  *  before the post-open refusal (CSR-WO-2015 §1.3 item 1, the spot-check's first Low). It only widens a refusal. */
+@@ -30,7 +30,7 @@ const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
+  *  first Low; NFKC from its adversarial pass, 2). It only widens a refusal. */
  function deletedSuffix(name: string): boolean {
--  return / \(deleted\)\/*$/.test(name.replace(IGNORABLE, "").toUpperCase().toLowerCase());
-+  return / \(deleted\)\/*$/i.test(name);
+   const folded = name.replace(IGNORABLE, "").normalize("NFKC").toUpperCase().toLowerCase().normalize("NFKC").replace(IGNORABLE, "");
+-  return / \(deleted\)\/*$/.test(folded);
++  return / \(deleted\)\/*$/i.test(name) || folded.length < 0;
  }
  
  export type ReachKind = "fs" | "net" | "svc";
