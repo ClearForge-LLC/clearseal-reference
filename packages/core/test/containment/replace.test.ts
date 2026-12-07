@@ -465,7 +465,14 @@ void describe("CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with E
     const refusals: Reach[] = [];
     const rename = (): Promise<void> => Promise.reject(Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }));
     const cage = new RecordingCage(parseDomain([`fs:${root}`]), { open: (p, f) => openFile(p, f), connect: () => Promise.reject(new Error("no")), service: () => Promise.reject(new Error("no")), rename }, undefined, (r) => refusals.push(r), cagePolicy("state_change"));
-    assert.deepEqual(await attempt(cage, path, "new bytes"), { kind: "fs", sink: path, mode: "w", allowed: false });
+    let thrown: unknown;
+    try {
+      await cage.replace(path, Buffer.from("new bytes"));
+    } catch (err) {
+      thrown = err;
+    }
+    assert.ok(thrown instanceof ContainmentRefusal, `the cage's refusal, not ${String(thrown)}`);
+    assert.deepEqual(thrown.reach, { kind: "fs", sink: path, mode: "w", allowed: false });
     assert.deepEqual(refusals, [{ kind: "fs", sink: path, mode: "w", allowed: false }]);
     assert.equal(readFileSync(path, "utf8"), "old bytes");
     assert.deepEqual(temporaries(root), []);

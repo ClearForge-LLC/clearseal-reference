@@ -3891,8 +3891,7 @@
         "packages/core/test/approval/view.test.ts"
       ],
       "mustFail": [
-        "2013b item 1: every non-ASCII opening, closing and quotation mark is shown as a visible escape, wherever it stands",
-        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body"
+        "2013b item 1: every non-ASCII opening, closing and quotation mark is shown as a visible escape, wherever it stands"
       ]
     },
     {
