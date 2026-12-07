@@ -295,4 +295,27 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     const file1 = `${cp(0x444, 0x430, 0x439, 0x43b)}1`;
     assert.equal(visible(file1), file1, "a Cyrillic word with a digit: nothing marked");
   });
+
+  void it("D2: Japanese and Korean words that mix Han with kana or Hangul, and Han with Bopomofo, are shown as written", () => {
+    for (const word of [cp(0x6771, 0x4eac, 0x30bf, 0x30ef, 0x30fc), cp(0xd55c, 0xad6d, 0x8a9e), cp(0x4e2d, 0x3105), `${cp(0x7b2c)}1${cp(0x56de)}`]) assert.equal(visible(word), word, word);
+  });
+
+  void it("D2: a Latin letter inside a Japanese or Korean word is still marked", () => {
+    assert.equal(visible(`${cp(0x6771, 0x4eac, 0x30bf, 0x30ef, 0x30fc)}x`), `${cp(0x6771, 0x4eac, 0x30bf, 0x30ef, 0x30fc)}\\u{0078}`);
+    assert.equal(visible(`${cp(0xd55c, 0xad6d, 0x8a9e)}a`), `${cp(0xd55c, 0xad6d, 0x8a9e)}\\u{0061}`);
+    assert.equal(visible(`${cp(0x6771)}a${cp(0x30bf)}`), `${cp(0x6771)}\\u{0061}${cp(0x30bf)}`);
+  });
+
+  void it("the worst 16 KB input is shown in under 200 ms", () => {
+    const fill = (unit: string): string => unit.repeat(Math.ceil(16_384 / Buffer.byteLength(unit))).slice(0, 16_384 / 2);
+    const inputs = [fill(`a${cp(0x430)}${cp(0x6771)}${cp(0x30bf)}1`), fill(`${cp(0x30ce)}a${cp(0x903)}`), fill(cp(0x5d0, 0x661)), fill(`${cp(0xa0)}${cp(0x2ba)}`)];
+    let worst = 0;
+    for (const text of inputs) {
+      const started = performance.now();
+      visible(text);
+      worst = Math.max(worst, performance.now() - started);
+    }
+    console.log(`VIEW-TIMING worst of ${String(inputs.length)} adversarial inputs: ${worst.toFixed(1)} ms`);
+    assert.ok(worst < 200, `${worst.toFixed(1)} ms`);
+  });
 });

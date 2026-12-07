@@ -2,6 +2,11 @@
 // point that renders as nothing, renders blank, reorders the text around it, or controls a terminal is shown
 // as a visible `\u{XXXX}` escape. So is every letter that a word borrows from another script than its own.
 // The call an approver reads is then the call that runs.
+//
+// Since CSR-WO-2013a: every right-to-left code point (R1, RIGHT_TO_LEFT), the compatibility forms of
+// punctuation and symbols (R2, COMPAT), and the look-alikes of JSON's structure and of the backslash (R2, R3,
+// LOOK_ALIKES). Digits count as Latin in a word's script tally (R4), and Han counts with kana, Hangul and
+// Bopomofo as UTS #39's augmented script sets do (D2).
 
 /**
  * The classes escaped wherever they stand:
@@ -137,13 +142,26 @@ const NO_SCRIPT = /^[\p{scx=Zyyy}\p{scx=Zinh}]$/u;
 const ASCII_LETTER = /^[A-Za-z]$/;
 const ASCII_DIGIT = /^[0-9]$/;
 
-/** The scripts a code point belongs to, by Script_Extensions. Empty for Common and Inherited. A code point
- *  in a script this list does not name is its own script, so it is never judged to match another. An ASCII
- *  digit counts as Latin (CSR-WO-2013a R4). */
+/** CSR-WO-2013a D2 (ruled): UTS #39 §5.1's augmented script sets. Han is also Japanese (Jpan), Korean (Kore)
+ *  and Han with Bopomofo (Hanb); Hiragana and Katakana are also Jpan; Hangul is also Kore; Bopomofo is also
+ *  Hanb. So a word of Han and kana, of Han and Hangul, or of Han and Bopomofo shares a script and is not
+ *  mixed, while a Latin letter inside one still is. Only this table: confusable skeletons are not adopted. */
+const AUGMENTED: ReadonlyMap<string, readonly string[]> = new Map([
+  ["Hani", ["Hanb", "Jpan", "Kore"]],
+  ["Hira", ["Jpan"]],
+  ["Kana", ["Jpan"]],
+  ["Hang", ["Kore"]],
+  ["Bopo", ["Hanb"]],
+]);
+
+/** The scripts a code point belongs to, by Script_Extensions, with D2's augmented sets added. Empty for
+ *  Common and Inherited. A code point in a script this list does not name is its own script, so it is
+ *  never judged to match another. An ASCII digit counts as Latin (CSR-WO-2013a R4). */
 function scriptsOf(c: string): readonly string[] {
   if (ASCII_LETTER.test(c) || ASCII_DIGIT.test(c)) return ["Latn"];
   const found = SCRIPT_TESTS.filter(([, re]) => re.test(c)).map(([s]) => s);
-  if (found.length > 0 || NO_SCRIPT.test(c)) return found;
+  if (found.length > 0) return [...new Set([...found, ...found.flatMap((s) => AUGMENTED.get(s) ?? [])])];
+  if (NO_SCRIPT.test(c)) return found;
   return [`unlisted-${String(c.codePointAt(0))}`];
 }
 
@@ -151,9 +169,10 @@ function scriptsOf(c: string): readonly string[] {
  * For each code point of a word, whether it is a letter from outside the word's script (APR-32). A word is
  * mixed when no one script is shared by every code point that has a script (Common and Inherited are
  * ignored). In a mixed word, the script most of its code points belong to is the word's own. If two or more
- * tie, the word's own script is Latin. Every code point with a script and not in that one is marked, except
- * an ASCII digit, which counts as Latin in the tally and is never marked itself (CSR-WO-2013a R4: so `1`,
- * U+041E, `0` marks the Cyrillic letter). A word that is not mixed marks nothing.
+ * tie, the word's own script is Latin, unless the tied scripts are held by exactly the same code points (Han
+ * and its augmented sets, D2): they are then one. Every code point with a script and not in that one is
+ * marked, except an ASCII digit, which counts as Latin in the tally and is never marked itself
+ * (CSR-WO-2013a R4: so `1`, U+041E, `0` marks the Cyrillic letter). A word that is not mixed marks nothing.
  */
 function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   const none = chars.map(() => false);
@@ -165,7 +184,8 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   for (const s of judged) for (const x of s) tally.set(x, (tally.get(x) ?? 0) + 1);
   const most = Math.max(...tally.values());
   const leaders = [...tally].filter(([, n]) => n === most).map(([x]) => x);
-  const own = leaders.length === 1 ? (leaders[0] ?? "Latn") : "Latn";
+  const oneScript = judged.every((s) => leaders.every((x) => s.includes(x)) || leaders.every((x) => !s.includes(x)));
+  const own = leaders.length === 1 || oneScript ? (leaders[0] ?? "Latn") : "Latn";
   return scripts.map((s, i) => s.length > 0 && !s.includes(own) && !ASCII_DIGIT.test(chars[i] ?? ""));
 }
 
