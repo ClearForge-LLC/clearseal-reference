@@ -210,7 +210,11 @@ void describe("what a temporary file renamed over the path closes (§1.1)", () =
     assert.equal(seen.torn, 0);
     assert.ok(seen.reads > 0);
     assert.ok((ended["replaced"] ?? 0) > 0);
-    assert.equal(ended["refused"] ?? 0, 0, "a reader never makes a replace record a refusal");
+    if (process.platform === "win32") {
+      // CNT-7 (CSR-WO-2013b item 5): a rename over the file the reader holds open fails with EPERM, and the
+      // caller sees the cage's refusal, never a raw error.
+      assert.deepEqual(Object.keys(ended).filter((k) => k !== "replaced" && k !== "refused"), [], JSON.stringify(ended));
+    } else assert.equal(ended["refused"] ?? 0, 0, "a reader never makes a replace record a refusal");
     assert.deepEqual(temporaries(root), []);
   });
 
@@ -450,6 +454,21 @@ void describe("CNT-7: after the rename the path must name the file written, insi
     }
     assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
     assert.equal(readFileSync(`${outside}/sub/note.md`, "utf8"), "new bytes", "the stated limit: the write landed outside, detected after the fact");
+  });
+});
+
+void describe("CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM is the cage's refusal", () => {
+  void it("a rename that fails with EPERM, as Windows fails one over a file another handle holds open: a refusal naming the path, heard by the audit seam; the note whole and no temporary file left", async () => {
+    const { root } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes");
+    const refusals: Reach[] = [];
+    const rename = (): Promise<void> => Promise.reject(Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }));
+    const cage = new RecordingCage(parseDomain([`fs:${root}`]), { open: (p, f) => openFile(p, f), connect: () => Promise.reject(new Error("no")), service: () => Promise.reject(new Error("no")), rename }, undefined, (r) => refusals.push(r), cagePolicy("state_change"));
+    assert.deepEqual(await attempt(cage, path, "new bytes"), { kind: "fs", sink: path, mode: "w", allowed: false });
+    assert.deepEqual(refusals, [{ kind: "fs", sink: path, mode: "w", allowed: false }]);
+    assert.equal(readFileSync(path, "utf8"), "old bytes");
+    assert.deepEqual(temporaries(root), []);
   });
 });
 

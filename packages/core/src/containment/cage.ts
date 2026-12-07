@@ -488,7 +488,13 @@ export class RecordingCage implements Cage {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
       if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
-      await (this.#effects.rename ?? renameFile)(temp, normalized);
+      await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
+        // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
+        // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,
+        // not a raw error. Nothing was renamed: the old file is whole, and the temporary file is removed (CNT-8).
+        if ((err as { code?: unknown } | null)?.code === "EPERM") this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+        throw err;
+      });
       renamed = true;
       if (process.platform !== "win32") await syncDirectory(posix.dirname(normalized));
       if (!(await names(normalized, handle)) || !this.#inside(resolveReal(normalized))) {
