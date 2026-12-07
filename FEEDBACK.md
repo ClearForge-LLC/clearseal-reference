@@ -639,3 +639,16 @@ findings:
 - every new row, and every older row the round touched, is red;
 - the lock held: 1,500 concurrent rounds and 2,000 rounds with crossed roots, with no refusal and no hang.
 
+
+### 10.7 CI
+
+**The round's last commit with code or rows is `187154f`, and CI is green on `5d61436`,** which adds only
+FEEDBACK. Every commit after it changes `FEEDBACK.md` only.
+- **`ci` on push (47729267138) and on PR #122 (47729272116):** 31 jobs each, all green:
+  - `test (ubuntu-latest)` and `test (windows-latest)`, each running `npm run check`;
+  - the leak gate, `audit`, `sbom` and `dev-as-walkthrough`;
+  - **the control-deletion job: 582 rows over 22 shards, every stub turning its named tests red by
+    assertion.**
+- **`provenance` (47729272124)** is green.
+- **The intermediate head `722287f` failed on one shard's baseline only.** Its timing test took 204.6 ms on a
+  loaded runner. Every other job of both runs was green there, Windows included. Section 10.5 gives the fix.
