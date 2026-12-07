@@ -1,8 +1,8 @@
 --- a/packages/core/src/approval/visible.ts
 +++ b/packages/core/src/approval/visible.ts
-@@ -146,7 +146,7 @@ const REMAINDER_ALIKES: readonly number[] = [
-   0x30fd, // KATAKANA ITERATION MARK, a letter, for the backslash (adversarial pass, 2026-12-07)
-   0x2982, // Z NOTATION TYPE COLON, for `:`, in the forged key (adversarial pass, 2026-12-07)
+@@ -151,7 +151,7 @@ const REMAINDER_ALIKES: readonly number[] = [
+   0x226b, // MUCH GREATER-THAN, for a window purpose's closing delimiter (adversarial retry, 2026-12-07; ruled (b))
+   0x22d9, // VERY MUCH GREATER-THAN, for the same (adversarial retry, 2026-12-07; ruled (b))
  ];
 -const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS, ...REMAINDER_ALIKES]);
 +const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS]);

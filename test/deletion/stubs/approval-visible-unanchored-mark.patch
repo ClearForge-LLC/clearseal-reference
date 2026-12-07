@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -265,7 +265,7 @@ type Base = "none" | "escaped" | "digit" | "scriptless" | "letter";
+  *  digit, on U+02CC; U+0315 on U+02B9). */
+ const UNANCHORED: readonly Base[] = ["escaped", "digit", "scriptless"];
+ /** CSR-WO-2013b item 4 adds "none": a mark with no base at all. */
+-const WITHOUT_ANCHOR: ReadonlySet<Base> = new Set<Base>(["none", ...UNANCHORED]);
++const WITHOUT_ANCHOR: ReadonlySet<Base> = new Set<Base>(["none"]);
+ 
+ /** CSR-WO-2013b ruling (c) (APR-35): the marks one base may carry raw. Past them, a stack can be drawn over the
+  *  rows around it (the adversarial retry: 60 x U+0332 on one letter). */

@@ -3943,6 +3943,52 @@
       ]
     },
     {
+      "id": "approval-visible-unanchored-mark",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b ruling (a), APR-35: a combining mark whose base is escaped, is a digit or is a letter with no script is escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-unanchored-mark.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b ruling (a): a combining mark on an escaped letter, a digit or a letter with no script is shown as a visible escape (retry 1, 2)",
+        "2013b ruling (d): the mark rules hold for every combining mark this Node knows, swept with no font (after a space, a digit, an escaped letter and a letter with no script)"
+      ]
+    },
+    {
+      "id": "approval-visible-retry-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b ruling (b), APR-34: U+1425, U+1426, U+2340, U+226B and U+22D9 are in the remainder list (the stub removes those five entries)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-retry-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b ruling (b): the adversarial retry's look-alikes U+1425, U+1426, U+2340, U+226B and U+22D9 are shown as visible escapes (retry 3, 4, 6)"
+      ]
+    },
+    {
+      "id": "approval-visible-mark-stack",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b ruling (c), APR-35: the combining marks past four on one base are escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-mark-stack.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b ruling (c): the combining marks past four on one base are shown as visible escapes (retry 5)"
+      ]
+    },
+    {
       "id": "approval-visible-compat",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2013 §5 (adversarial 2), APR-32: a compatibility form of a letter or digit is shown escaped (since -2013a the test covers punctuation and symbols too, and this stub deletes all of it; approval-visible-compat-punct removes the widening alone)",

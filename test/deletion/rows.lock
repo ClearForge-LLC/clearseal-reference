@@ -250,6 +250,9 @@ approval-visible-quote-bracket
 approval-visible-quotation-names
 approval-visible-remainder-alikes
 approval-visible-baseless-mark
+approval-visible-unanchored-mark
+approval-visible-retry-alikes
+approval-visible-mark-stack
 approval-visible-compat
 approval-visible-unassigned
 approval-visible-word-joins
