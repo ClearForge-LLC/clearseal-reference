@@ -190,6 +190,11 @@ jobs:
           path: sbom.cdx.json
           if-no-files-found: error
 
+  # CSR-WO-2014 (the gate's ruling of 2026-12-06): the dependency audit FAILS the build on a High or
+  # Critical advisory in either lockfile, the root or dev/as-harness, that .github/audit-exceptions.json
+  # does not cover with an unexpired entry, and on an exception that is expired, unused or malformed. It
+  # fails closed: an audit that did not complete fails the job, and a re-run is the answer to a registry
+  # outage. Whether it is a required check is a branch-protection setting, and the gate's.
   audit:
     runs-on: ubuntu-latest
     permissions:
@@ -201,7 +206,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      # Reporting only: an advisory in a transitive dependency must not block an unrelated pull
-      # request. The summary is on every run, and says so when the audit could not complete.
-      - run: npm audit --audit-level=high --json > audit.json || true
-      - run: node .github/scripts/audit-summary.mjs audit.json
+      # The gate's own rules first, each with the deletion of its guard (no network).
+      - run: node scripts/test.mjs ".github/scripts/audit-summary.test.mjs"
+      # `npm audit` exits 1 both for findings and for an audit that failed, so its exit code is not
+      # read here. The gate reads each report, and fails when one is missing or incomplete. The flags
+      # stop npm configuration (an `.npmrc` or the environment setting `offline`, `omit` or `workspace`)
+      # from skipping the registry or part of a tree, where npm would write a complete-looking report of
+      # less than the tree; with `--workspaces=false`, a `workspace` setting makes npm error instead.
+      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer --workspaces=false > audit-root.json || true
+      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer --workspaces=false --prefix dev/as-harness > audit-dev-as-harness.json || true
+      - run: node .github/scripts/audit-summary.mjs
