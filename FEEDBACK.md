@@ -444,3 +444,12 @@ key).
   jobs each). The tests run on ubuntu-latest and windows-latest: 1,451 tests in 93 files each.
   The leak gate and all 22 control-deletion shards pass: **601 rows, each RED by assertion**. Provenance
   passed; its `release` job is skipped on a pull request. This line's own commit changes only this file.
+- **CI on `cbfcb6d`** (item 1 as written, `757ac83`, and its FEEDBACK):
+  - **`push` run `47772980495`: green**, 31 jobs. Tests passed on ubuntu and windows (1,451 each), and all
+    22 shards passed: **601 rows, each RED by assertion**.
+  - **`pull_request` run `47772990371`: an infrastructure failure, not a test failure.** Its
+    `control-deletion shard 10/22` ran 46 minutes (07:35–08:21 UTC) and ended with the annotation "The
+    hosted runner lost communication with the server". It produced no test output.
+  - The same shard on the same commit passed in 2.5 minutes in the `push` run. Every other job of the
+    `pull_request` run passed.
+  - By the architect's ruling it was not re-run. The merge of `main` that follows gets a fresh CI.
