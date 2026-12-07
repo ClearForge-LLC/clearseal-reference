@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -477,9 +477,6 @@ export class RecordingCage implements Cage {
+@@ -484,9 +484,6 @@ export class RecordingCage implements Cage {
        if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
        await handle.writeFile(bytes);
        await handle.sync();
@@ -8,5 +8,5 @@
 -        this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
 -      }
        if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
-       await (this.#effects.rename ?? renameFile)(temp, normalized);
-       renamed = true;
+       await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
+         // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file

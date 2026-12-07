@@ -8,4 +8,4 @@
 +const LOOK_ALIKES: ReadonlySet<number> = new Set([...STRUCTURE_ALIKES]);
  const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
  
- /**
+ /** CSR-WO-2013b item 1 (APR-34): every non-ASCII opening, closing and quotation mark (`Ps`, `Pe`, `Pi`, `Pf`),

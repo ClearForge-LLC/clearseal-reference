@@ -246,6 +246,10 @@ approval-visible-structure-alikes
 approval-visible-backslash-confusables
 approval-visible-digit-latin
 approval-visible-augmented-sets
+approval-visible-quote-bracket
+approval-visible-quotation-names
+approval-visible-remainder-alikes
+approval-visible-baseless-mark
 approval-visible-compat
 approval-visible-unassigned
 approval-visible-word-joins
@@ -320,6 +324,7 @@ replace-lands-where-named
 replace-landed-one-name
 replace-removes-temp
 replace-cleanup-inside-root
+replace-eperm-refused
 replace-keeps-mode
 replace-refuses-unwritable
 cage-backslash-drive

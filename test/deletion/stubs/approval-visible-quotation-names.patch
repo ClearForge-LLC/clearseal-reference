@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -146,7 +146,7 @@ const REMAINDER_ALIKES: readonly number[] = [
+   0x30fd, // KATAKANA ITERATION MARK, a letter, for the backslash (adversarial pass, 2026-12-07)
+   0x2982, // Z NOTATION TYPE COLON, for `:`, in the forged key (adversarial pass, 2026-12-07)
+ ];
+-const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS, ...REMAINDER_ALIKES]);
++const NAMED_ALIKES: ReadonlySet<number> = new Set([...REMAINDER_ALIKES]);
+ 
+ /**
+  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited

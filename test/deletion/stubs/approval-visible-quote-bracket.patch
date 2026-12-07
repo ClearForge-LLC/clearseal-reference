@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -238,7 +238,7 @@ const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
+  *  vouches for a Han look-alike, nor Han for a Katakana one; and two look-alikes never vouch for each other
+  *  (the `-2013a` adversarial pass, 1 and 3). */
+ function lookAlikes(chars: readonly string[]): readonly boolean[] {
+-  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
++  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1));
+   if (!listed.includes(true)) return listed;
+   const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
+   const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true ? [] : s)));

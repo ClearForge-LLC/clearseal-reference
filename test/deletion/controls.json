@@ -3880,6 +3880,68 @@
       ]
     },
     {
+      "id": "approval-visible-quote-bracket",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 1, APR-34: every non-ASCII opening, closing and quotation mark (Ps, Pe, Pi, Pf) is escaped wherever it stands",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-quote-bracket.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 1: every non-ASCII opening, closing and quotation mark is shown as a visible escape, wherever it stands",
+        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body"
+      ]
+    },
+    {
+      "id": "approval-visible-quotation-names",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 2, APR-34: every non-ASCII code point whose UCD 17.0.0 name contains QUOTATION MARK is escaped (the stub empties that list and keeps the remainder list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-quotation-names.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 2: every quotation-mark ornament named in the UCD is shown as a visible escape, wherever it stands"
+      ]
+    },
+    {
+      "id": "approval-visible-remainder-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 3, APR-34: the adversarial pass's remaining look-alikes (U+0375, U+2E41, U+2982, U+30FD) are escaped (the stub empties that list and keeps the quotation-mark list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-remainder-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 3: the adversarial pass's remaining look-alikes are shown as visible escapes, and a letter among them as written in a word of its own script",
+        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body"
+      ]
+    },
+    {
+      "id": "approval-visible-baseless-mark",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 4, APR-35: a combining mark with no base is escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-baseless-mark.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 4: a combining mark with no base is shown as a visible escape, and one on a base is shown as written"
+      ]
+    },
+    {
       "id": "approval-visible-compat",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2013 §5 (adversarial 2), APR-32: a compatibility form of a letter or digit is shown escaped (since -2013a the test covers punctuation and symbols too, and this stub deletes all of it; approval-visible-compat-punct removes the widening alone)",
@@ -5197,6 +5259,21 @@
       ],
       "mustFail": [
         "the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged, and the temporary file not unlinked through the name that now leads outside (CNT-8, CSR-WO-2013a R8)"
+      ]
+    },
+    {
+      "id": "replace-eperm-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013b item 5, CNT-7: a rename the platform refuses with EPERM (on Windows, a file another handle holds open) is the cage's refusal naming the path, not a raw error",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-eperm-refused.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a rename that fails with EPERM, as Windows fails one over a file another handle holds open: a refusal naming the path, heard by the audit seam; the note whole and no temporary file left"
       ]
     },
     {
@@ -8117,9 +8194,10 @@
     {
       "id": "window-purpose-lookalikes-escaped",
       "section8": "Capability ceiling and tiered windows",
-      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped",
+      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped. Since CSR-WO-2013b item 1 the view's quote and bracket net decides the same brackets first, so the stub deletes both: the delimiter's bracket list and item 1",
       "touches": [
-        "packages/core/src/approval/notifier.ts"
+        "packages/core/src/approval/notifier.ts",
+        "packages/core/src/approval/visible.ts"
       ],
       "stub": "stubs/window-purpose-lookalikes-escaped.patch",
       "tests": [

@@ -1,7 +1,7 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -485,9 +485,6 @@ export class RecordingCage implements Cage {
-       await (this.#effects.rename ?? renameFile)(temp, normalized);
+@@ -497,9 +497,6 @@ export class RecordingCage implements Cage {
+       });
        renamed = true;
        if (process.platform !== "win32") await syncDirectory(posix.dirname(normalized));
 -      if (!(await names(normalized, handle)) || !this.#inside(resolveReal(normalized))) {
