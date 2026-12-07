@@ -113,9 +113,9 @@ const STRUCTURE_ALIKES: readonly number[] = [
   0x2024,
 ];
 const BACKSLASH_ALIKES: readonly number[] = [
-  // U+005C REVERSE SOLIDUS: 14
-  0x2216, 0x244a, 0x2572, 0x27cd, 0x29f5, 0x29f9, 0x2cf9, 0x2f02, 0x31d4, 0x4e36, 0xfe68, 0xff3c, 0x1d20f,
-  0x1d23b,
+  // U+005C REVERSE SOLIDUS: 14 in the file. Six of them (U+2216, U+2572, U+29F5, U+29F9, U+FE68, U+FF3C) are
+  // escaped already, in INVISIBLE (APR-29, -2013 adversarial 8), and are not repeated here: these are the 8 more.
+  0x244a, 0x27cd, 0x2cf9, 0x2f02, 0x31d4, 0x4e36, 0x1d20f, 0x1d23b,
   // Named by the work order, not given by confusables.txt for U+005C: U+20E5, U+1F67C, U+1F67D.
   0x20e5, 0x1f67c, 0x1f67d,
 ];
