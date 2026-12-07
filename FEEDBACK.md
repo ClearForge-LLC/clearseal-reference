@@ -847,3 +847,7 @@ on the build host (Node v24.21.0, Linux), 2026-12-07, and on CI where named.
   the self-test plants. Rerun without them, the run is green.
 - **Reduction pass (diff): nothing to remove · 0 duplicates · 0 dead paths · 0 protected · 0 findings.**
   `delimited`'s duplicate bracket list stays, as ruled.
+- **CI is green on `be62604`, the round's last commit with code, rows or rules.**
+  - `ci` on push (47751494042) and on PR #122 (47751498678): 31 jobs each, all green on ubuntu and windows,
+    with the control-deletion job's 592 rows red over 22 shards.
+  - `provenance` (47751498733) is green.
