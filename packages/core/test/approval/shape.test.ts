@@ -242,7 +242,8 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
         const id = pending.requestId ?? "";
         const d = await r.listener("GET", `/approval/requests/${id}`, { bearer: "approver:bob" });
         const request = (d.json as { request: Described }).request;
-        assert.equal(request.arguments, JSON.stringify({ arguments: args, ...BOUND }));
+        // The node parses a request body with its keys in canonical order (CSR-WO-2016 adversarial pass, F1).
+        assert.equal(request.arguments, JSON.stringify(parseJsonStrict(JSON.stringify({ arguments: args, ...BOUND }), 64, { sortedKeys: true })));
         assertShapeIs(request.shape, JSON.parse(request.arguments) as Record<string, unknown>, `gate ${String(i)}`);
         assert.equal((await r.listener("POST", `/approval/requests/${id}`, { bearer: "approver:bob", body: { decision: "approve" } })).status, 200);
         const ran = await r.call(principal, "configure", "", id, { arguments: args });

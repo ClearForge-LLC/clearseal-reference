@@ -125,6 +125,42 @@ const settle: Tool & { capability: ReturnType<typeof tag> } = {
 /** Every capability the 2026-07-28 client schema names, each with every member it defines, and one extension. */
 const EVERY_CAPABILITY = `{"elicitation":{"form":{},"url":{}},"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}},"roots":{"listChanged":true},"sampling":{"context":{},"tools":{}},"tasks":{"cancel":{},"list":{},"requests":{"elicitation":{"create":{}},"sampling":{"createMessage":{}}}}}`;
 
+void describe("CSR-WO-2016 adversarial pass, F1: key order", () => {
+  void it("APR-2 (adversarial pass, F1): a call redeemed with its members in another order reaches the handler in the order the approver read, in its arguments, input responses and capabilities", async () => {
+    const received: Received[] = [];
+    const ordered: Tool & { capability: ReturnType<typeof tag> } = {
+      name: "steps",
+      description: "Runs its steps in the order it iterates them.",
+      inputSchema: { type: "object", additionalProperties: true },
+      capability: tag("steps", { capability_class: "state_change", elevated: true }),
+      handler: (args, ctx) => {
+        received.push({ args, ctx });
+        return Promise.resolve({ content: [{ type: "text", text: "ran" }] });
+      },
+    };
+    const r = await rig({ more: [ordered] });
+    try {
+      const text = (steps: string, responses: string, caps: string, requestId?: string): string =>
+        `{"jsonrpc":"2.0","id":${String(nextId++)},"method":"tools/call","params":{"name":"steps","arguments":{"steps":${steps}},"inputResponses":${responses},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":${caps}${requestId === undefined ? "" : `,"${APPROVAL_META}":{"requestId":"${requestId}"}`}}}}`;
+      const asked = await sendText(r, "steps", text(`{"backup":"cp db db.bak","wipe":"rm db"}`, `{"a":{"x":1},"b":{"y":2}}`, `{"elicitation":{},"sampling":{}}`));
+      const id = approvalOf(asked).requestId ?? "";
+      const d = await r.listener("GET", `/approval/requests/${id}`, { bearer: "approver:bob" });
+      const shown = (d.json as { request: Described }).request.arguments;
+      assert.ok(shown.indexOf("backup") < shown.indexOf("wipe"), "the approver reads backup, then wipe");
+      await approveByDelegate(r, id);
+      await sendText(r, "steps", text(`{"wipe":"rm db","backup":"cp db db.bak"}`, `{"b":{"y":2},"a":{"x":1}}`, `{"sampling":{},"elicitation":{}}`, id));
+      const got = received[0];
+      assert.ok(got !== undefined, "the grant redeemed: one digest covers both orders");
+      assert.deepEqual(Object.keys(got.args["steps"] as object), ["backup", "wipe"], "the handler iterates the order the approver read");
+      assert.deepEqual(Object.keys(got.ctx.inputResponses ?? {}), ["a", "b"]);
+      assert.deepEqual(Object.keys(got.ctx.clientCapabilities), ["elicitation", "sampling"]);
+      pastes.push(`BINDING key order: approved backup, wipe; redeemed wipe, backup → the handler iterates ${JSON.stringify(Object.keys(got.args["steps"] as object))}`);
+    } finally {
+      await r.close();
+    }
+  });
+});
+
 void describe("CSR-WO-2016 §1.2 item 2: everything outside the arguments that reaches a handler is bound and shown, or withheld", () => {
   void it("APR-17, APR-37: the capabilities are measured apart from the call's text: a call at the text's limit with every named capability is asked; capabilities over 4 KiB are refused approval, nobody notified", async () => {
     const r = await rig({ more: [settle] });
