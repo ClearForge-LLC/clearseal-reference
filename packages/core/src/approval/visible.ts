@@ -145,6 +145,11 @@ const REMAINDER_ALIKES: readonly number[] = [
   0x2e41, // REVERSED COMMA, for `,` (adversarial pass, 2026-12-07)
   0x30fd, // KATAKANA ITERATION MARK, a letter, for the backslash (adversarial pass, 2026-12-07)
   0x2982, // Z NOTATION TYPE COLON, for `:`, in the forged key (adversarial pass, 2026-12-07)
+  0x1425, // CANADIAN SYLLABICS FINAL GRAVE, a letter, for `"` (adversarial retry, 2026-12-07; ruled (b))
+  0x1426, // CANADIAN SYLLABICS FINAL DOUBLE ACUTE, a letter, for `"` (adversarial retry, 2026-12-07; ruled (b))
+  0x2340, // APL FUNCTIONAL SYMBOL BACKSLASH BAR, for the backslash (adversarial retry, 2026-12-07; ruled (b))
+  0x226b, // MUCH GREATER-THAN, for a window purpose's closing delimiter (adversarial retry, 2026-12-07; ruled (b))
+  0x22d9, // VERY MUCH GREATER-THAN, for the same (adversarial retry, 2026-12-07; ruled (b))
 ];
 const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS, ...REMAINDER_ALIKES]);
 

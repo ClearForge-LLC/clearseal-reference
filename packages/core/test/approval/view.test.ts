@@ -362,6 +362,16 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(raw.test(body), false, "webhook: no forged mark raw");
   });
 
+  void it("2013b ruling (b): the adversarial retry's look-alikes U+1425, U+1426, U+2340, U+226B and U+22D9 are shown as visible escapes (retry 3, 4, 6)", () => {
+    // Retry 3: a Canadian syllabic beside a slash, a comma or a space passed for `"`.
+    assert.equal(visible(`/srv/data/${cp(0x1426)}, ${cp(0x1426)}/srv/tmp/`), "/srv/data/\\u{1426}, \\u{1426}/srv/tmp/");
+    assert.equal(visible(`${cp(0x1425)}1${cp(0x1425)}:`), "\\u{1425}1\\u{1425}:");
+    // Retry 4: the APL backslash bar as the backslash of a forged escape.
+    assert.equal(visible(`ok${cp(0x2340)}u{0022}`), "ok\\u{2340}u{0022}");
+    // Retry 6: much greater-than signs as a purpose's closing delimiter.
+    for (const code of [0x226b, 0x22d9]) assert.equal(visible(`a${cp(code)}b`), `a\\u{${hex(code)}}b`, `U+${hex(code)}`);
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
