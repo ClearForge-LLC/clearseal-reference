@@ -428,6 +428,11 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     for (const word of [cp(0x30ce, 0x30fc), cp(0x3042, 0x30fc, 0x30ce), cp(0x926, 0x903), cp(0x2bc, 0x926, 0x903)]) assert.equal(visible(`"${word}"`), `"${word}"`, word);
   });
 
+  void it("2015a item 5: Han never vouches for a Katakana look-alike, so U+30CE is escaped in 丸ノ内 and shown as written beside Katakana (F6)", () => {
+    assert.equal(visible(cp(0x4e38, 0x30ce, 0x5185)), `${cp(0x4e38)}\\u{30CE}${cp(0x5185)}`);
+    for (const word of [cp(0x30ce, 0x30fc), cp(0x30a2, 0x30ce)]) assert.equal(visible(word), word, word);
+  });
+
   void it("2015 §1.3 item 2, the measured cost: the 18 letters that no longer vouch, each of several scripts no augmented set unites", () => {
     const tests = SCRIPTS.map((s) => [s, new RegExp(`^\\p{scx=${s}}$`, "u")] as const);
     const sets: Readonly<Record<string, readonly string[]>> = { Hani: ["Hanb", "Jpan", "Kore"], Hira: ["Jpan"], Kana: ["Jpan"], Hang: ["Kore"], Bopo: ["Hanb"] };
