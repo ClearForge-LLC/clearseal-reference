@@ -123,7 +123,11 @@ is itself caller text inside the shape: what the shape vouches for is its positi
 scripts and the count of its siblings, not how it is drawn. A real key wholly in one non-Latin script
 that looks Latin is shown as written (APR-32's whole-script limit), with `not ASCII` and its script beside
 it, so the approver is told, but must read that. Keys are in canonical order, which is not always the
-order of the `arguments` text (integer-like keys come first there).
+order of the `arguments` text (integer-like keys come first there). **An all-ASCII look-alike key is not marked** (CSR-WO-2015a
+item 3, the external red team's F3): `Id` beside `ld`, or `O0` beside `00`, is an ASCII key, shown as
+written with no mark. The guard against a real key that only looks like another is the tool's pinned
+schema, which names the keys a call may carry. A schema with `additionalProperties: true`, or a
+map-typed property, admits any key and weakens that guard.
 
 ## Choices, and why
 
