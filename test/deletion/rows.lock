@@ -506,6 +506,7 @@ window-proposal-generic-refusal
 window-proposal-reason-audited
 window-requests-verified-only
 window-notification-purpose-delimited
+window-notification-escaped-once
 window-notification-node-first
 approval-capacity-next-step
 approval-listener-one-authorization

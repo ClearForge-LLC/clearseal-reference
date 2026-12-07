@@ -8057,6 +8057,21 @@
       ]
     },
     {
+      "id": "window-notification-escaped-once",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2013c item 1 (N5), APR-19: a window notification is built from the proposal as made, so each field is escaped exactly once (the stub builds it from the window's escaped view, as before)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-notification-escaped-once.patch",
+      "tests": [
+        "packages/core/test/ceiling/escaped-once.test.ts"
+      ],
+      "mustFail": [
+        "N5: a U+202E in the principal and in the purpose reaches stderr and the webhook as \\u{202E}, never as \\u{005C}u{202E}"
+      ]
+    },
+    {
       "id": "window-notification-node-first",
       "section8": "Capability ceiling and tiered windows",
       "control": "CSR-WO-2012 L7: a window notification writes the request, the proposer and how to decide before the proposer's words",
