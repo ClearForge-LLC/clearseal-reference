@@ -3787,6 +3787,99 @@
       ]
     },
     {
+      "id": "approval-visible-rtl",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R1, APR-33: every right-to-left code point (bidi R, AL or AN, or in a block whose default is R or AL) is shown escaped wherever it stands, so no path is reordered",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-rtl.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R1: every right-to-left code point is shown as a visible escape, wherever it stands, so nothing in the line is reordered",
+        "R1: shown escaped on the listener's pages, by link and to a delegated approver, with no right-to-left code point raw in the response",
+        "R1: the requester and the tool are shown escaped in the stderr line and the webhook body, with no right-to-left code point raw"
+      ]
+    },
+    {
+      "id": "approval-visible-compat-punct",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R2, APR-34: the compatibility test covers punctuation and symbols (P, S), not only letters and digits",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-compat-punct.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R2: a compatibility form of punctuation or a symbol is shown as a visible escape"
+      ]
+    },
+    {
+      "id": "approval-visible-structure-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R2, APR-34: the look-alikes of JSON's structure from UTS #39 confusables.txt are escaped (the stub empties that list and keeps the backslash list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-structure-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R2: every look-alike of JSON's structure the work order names is shown as a visible escape where it could pass for structure",
+        "R2, R3: a look-alike that is a letter is escaped alone or among another script's letters, and shown as written inside a word of its own script"
+      ]
+    },
+    {
+      "id": "approval-visible-backslash-confusables",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R3, APR-34: every backslash look-alike in confusables.txt, and U+20E5, U+1F67C and U+1F67D, is escaped (the stub empties that list and keeps the structure list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-backslash-confusables.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R3: every backslash look-alike the work order names is shown as a visible escape, so none can pass for one the helper wrote"
+      ]
+    },
+    {
+      "id": "approval-visible-digit-latin",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R4, APR-32: an ASCII digit counts as Latin in a word's tally, so a lone foreign letter beside digits is marked",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-digit-latin.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R4: a digit counts as Latin, so a lone foreign letter beside digits is marked, and a digit is never marked itself"
+      ]
+    },
+    {
+      "id": "approval-visible-augmented-sets",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a D2 (ruled), APR-32: UTS #39's augmented script sets: Han counts with kana, Hangul and Bopomofo, so those words are shown as written",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-augmented-sets.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "D2: Japanese and Korean words that mix Han with kana or Hangul, and Han with Bopomofo, are shown as written"
+      ]
+    },
+    {
       "id": "approval-visible-compat",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2013 §5 (adversarial 2), APR-32: a compatibility form of a letter or digit is shown escaped",

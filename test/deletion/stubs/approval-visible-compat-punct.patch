@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -38,7 +38,7 @@ const TOKEN = new RegExp(`(?:[\\p{L}\\p{M}\\p{N}]|[${INVISIBLE.source}--[\\\\]])
+  *  often Common, so the mixed-script test cannot see it (CSR-WO-2013 adversarial 2). Since CSR-WO-2013a R2,
+  *  punctuation and symbols too (`P`, `S`): a fullwidth `"`, `:` or `{` could forge a key in the JSON an
+  *  approver reads, as could a one-dot leader (U+2024) for `.`. */
+-const COMPAT = (c: string): boolean => /^[\p{L}\p{N}\p{P}\p{S}]$/u.test(c) && c.normalize("NFKC") !== c;
++const COMPAT = (c: string): boolean => /^[\p{L}\p{N}]$/u.test(c) && c.normalize("NFKC") !== c;
+ 
+ /**
+  * CSR-WO-2013a R1 (APR-18): every right-to-left code point, escaped wherever it stands. One Hebrew or Arabic

@@ -240,6 +240,12 @@ approval-ipv6-keyed-by-64
 approval-visible-backslash
 approval-visible-blanks
 approval-visible-mixed-script
+approval-visible-rtl
+approval-visible-compat-punct
+approval-visible-structure-alikes
+approval-visible-backslash-confusables
+approval-visible-digit-latin
+approval-visible-augmented-sets
 approval-visible-compat
 approval-visible-unassigned
 approval-visible-word-joins

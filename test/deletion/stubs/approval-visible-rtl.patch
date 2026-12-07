@@ -1,0 +1,10 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -212,6 +212,6 @@ export function visible(text: string): string {
+     const chars = [...run];
+     const marked = outsideItsScript(chars);
+     const alike = lookAlikes(chars);
+-    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) || alike[i] === true ? escape(c) : c)).join("");
++    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || alike[i] === true ? escape(c) : c)).join("");
+   });
+ }
