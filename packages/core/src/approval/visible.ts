@@ -238,15 +238,17 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
 const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
 
 /** For each code point of a word, whether it is one of LOOK_ALIKES to escape (CSR-WO-2013a R2, R3):
- *  punctuation or a symbol always; a letter or mark unless a code point of the word that is not itself a
- *  look-alike shares one of its scripts. Plain Script_Extensions, not D2's groups: Hangul or Bopomofo never
- *  vouches for a Han look-alike, nor Han for a Katakana one; and two look-alikes never vouch for each other
- *  (the `-2013a` adversarial pass, 1 and 3). */
-function lookAlikes(chars: readonly string[]): readonly boolean[] {
+ *  punctuation or a symbol always; a letter or mark unless a raw letter of the word (one the view does not
+ *  escape, `shown`) that is not itself a look-alike shares one of its scripts. Plain Script_Extensions, not
+ *  D2's groups: Hangul or Bopomofo never vouches for a Han look-alike, nor Han for a Katakana one; two
+ *  look-alikes never vouch for each other (the `-2013a` adversarial pass, 1 and 3); and a mark or an escaped
+ *  code point never vouches (CSR-WO-2013c item 3, the external red team's N4). */
+function lookAlikes(chars: readonly string[], shown: readonly boolean[]): readonly boolean[] {
   const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
   if (!listed.includes(true)) return listed;
   const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
-  const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true ? [] : s)));
+  // CSR-WO-2013c item 3 (N4): only a letter that the view leaves raw vouches; never a mark, never an escaped code point.
+  const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true || shown[i] === true || !LETTER.test(chars[i] ?? "") ? [] : s)));
   return chars.map((c, i) => listed[i] === true && (!LETTER_OR_MARK.test(c) || !(scripts[i] ?? []).some((x) => vouching.has(x))));
 }
 
@@ -321,8 +323,9 @@ export function visible(text: string): string {
   return text.replace(TOKEN, (run) => {
     const chars = [...run];
     const marked = outsideItsScript(chars);
-    const alike = lookAlikes(chars);
-    const shown = chars.map((c, i) => INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) || alike[i] === true);
+    const plain = chars.map((c, i) => INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c));
+    const alike = lookAlikes(chars, plain);
+    const shown = chars.map((_, i) => plain[i] === true || alike[i] === true);
     const bare = unanchored(chars, shown);
     return chars.map((c, i) => (shown[i] === true || bare[i] === true ? escape(c) : c)).join("");
   });

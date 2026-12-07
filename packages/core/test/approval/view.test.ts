@@ -408,6 +408,15 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.deepEqual(missed.slice(0, 20), []);
   });
 
+  void it("2013c item 3: a letter look-alike is vouched for only by a raw letter of its word, never by a mark or an escaped code point (N4)", () => {
+    // U+30CE with U+3099 (a mark), U+FF70 (escaped as a compatibility form) before U+30CE, and the visarga with U+0951 (a mark).
+    assert.equal(visible(`"${cp(0x30ce, 0x3099)}"`), `"\\u{30CE}\\u{3099}"`, "and the mark on it, by ruling (a)");
+    assert.equal(visible(`"${cp(0xff70, 0x30ce)}"`), `"\\u{FF70}\\u{30CE}"`);
+    assert.equal(visible(cp(0x903, 0x951)), `\\u{0903}\\u{0951}`, "and the mark on it, by ruling (a)");
+    // Japanese and Devanagari words with the look-alike are still shown as written.
+    for (const word of [cp(0x30ce, 0x30fc, 0x30c8), cp(0x926, 0x941, 0x903, 0x916)]) assert.equal(visible(word), word, word);
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.

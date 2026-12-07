@@ -3835,6 +3835,21 @@
       ]
     },
     {
+      "id": "approval-visible-raw-voucher",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013c item 3 (N4), APR-34: a letter look-alike is vouched for only by a letter of its word that the view leaves raw, never by a mark or an escaped code point",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-raw-voucher.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013c item 3: a letter look-alike is vouched for only by a raw letter of its word, never by a mark or an escaped code point (N4)"
+      ]
+    },
+    {
       "id": "approval-visible-backslash-confusables",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2013a R3, APR-34: every backslash look-alike in confusables.txt, and U+20E5, U+1F67C and U+1F67D, is escaped (the stub empties that list and keeps the structure list)",

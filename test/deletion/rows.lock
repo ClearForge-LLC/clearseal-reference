@@ -243,6 +243,7 @@ approval-visible-mixed-script
 approval-visible-rtl
 approval-visible-compat-punct
 approval-visible-structure-alikes
+approval-visible-raw-voucher
 approval-visible-backslash-confusables
 approval-visible-digit-latin
 approval-visible-augmented-sets
