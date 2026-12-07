@@ -475,6 +475,42 @@ void describe("CNT-8: a failure before the rename removes the temporary file", (
     assert.deepEqual(temporaries(root), []);
   });
 
+  void it("CNT-8: a link planted at the temporary file's name, to a file outside, is removed as a link and its target is unchanged (the -2013a adversarial pass, 5)", async (t) => {
+    const { root, outside } = fixture();
+    const path = `${root}/note.md`;
+    writeFileSync(path, "old bytes");
+    writeFileSync(`${outside}/secret.md`, "outside bytes");
+    let planted = "no";
+    const open = async (p: string, flags: number): Promise<FileHandle> => {
+      const handle = await openFile(p, flags);
+      if (!p.includes(REPLACE_PREFIX)) return handle;
+      const sync = handle.sync.bind(handle);
+      Object.defineProperty(handle, "sync", {
+        value: async () => {
+          await sync();
+          try {
+            renameSync(p, `${root}/moved-away`);
+            symlinkSync(`${outside}/secret.md`, p);
+            planted = "yes";
+          } catch (err) {
+            planted = String((err as { code?: unknown }).code);
+          }
+        },
+      });
+      return handle;
+    };
+    const result = await attempt(cageOver(root, { open }), path, "new bytes");
+    if (planted !== "yes") {
+      t.diagnostic(`the link could not be planted here (${planted})`);
+      assert.equal(process.platform, "win32");
+      return;
+    }
+    assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
+    assert.deepEqual(temporaries(root), [], "the planted link is gone");
+    assert.equal(readFileSync(`${outside}/secret.md`, "utf8"), "outside bytes");
+    assert.equal(readFileSync(path, "utf8"), "old bytes");
+  });
+
   void it("the same failure with the close failing too: no temporary file is left (-2013 adversarial 6)", async () => {
     const { root } = fixture();
     const path = `${root}/note.md`;

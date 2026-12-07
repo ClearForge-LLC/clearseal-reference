@@ -106,7 +106,7 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
     refusedAfterOpen(result, path);
   });
 
-  void it("CNT-1 before the open (CSR-WO-2013a R5): a leaf named '<x> (deleted)' is refused before any open, in every mode, and open(w) truncates nothing", async () => {
+  void it("CNT-1 before the open (CSR-WO-2013a R5): a leaf named '<x> (deleted)' is refused before any open, in every mode and with a trailing slash, and open(w) truncates nothing", async () => {
     const path = `${ROOT}/kept (deleted)`;
     writeFileSync(path, "kept bytes");
     let opens = 0;
@@ -114,9 +114,9 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
       opens += 1;
     });
     const results: ("opened" | Reach)[] = [];
-    for (const mode of ["r", "w"]) {
+    for (const [spelling, mode] of [[path, "r"], [path, "w"], [`${path}/`, "w"]] as const) {
       try {
-        await (await cage.open(path, mode)).close();
+        await (await cage.open(spelling, mode)).close();
         results.push("opened");
       } catch (err) {
         if (!(err instanceof ContainmentRefusal)) throw err;
@@ -124,13 +124,14 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
       }
     }
     if (!LINUX) {
-      assert.deepEqual(results, ["opened", "opened"], "CNT-3: the suffix is an ordinary name on this platform");
+      assert.deepEqual(results.slice(0, 2), ["opened", "opened"], "CNT-3: the suffix is an ordinary name on this platform");
       return;
     }
     assert.deepEqual(results, [
       { kind: "fs", sink: path, mode: "r", allowed: false },
       { kind: "fs", sink: path, mode: "w", allowed: false },
-    ]);
+      { kind: "fs", sink: `${path}/`, mode: "w", allowed: false },
+    ], "a trailing slash does not skip the check (the -2013a adversarial pass, 6)");
     assert.equal(opens, 0, "refused before any open");
     assert.equal(readFileSync(path, "utf8"), "kept bytes", "nothing was truncated");
   });

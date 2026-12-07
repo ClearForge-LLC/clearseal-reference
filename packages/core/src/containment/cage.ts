@@ -313,7 +313,7 @@ export class RecordingCage implements Cage {
     }
     // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here, before
     // any open, so `open(w)` never truncates it and `replace` refuses what `open` refuses.
-    if (process.platform === "linux" && normalized?.endsWith(" (deleted)") === true) this.#record({ kind: "fs", sink: path, mode, allowed: false });
+    if (process.platform === "linux" && normalized?.replace(/\/+$/, "").endsWith(" (deleted)") === true) this.#record({ kind: "fs", sink: path, mode, allowed: false });
     // On Windows a reserved device name anywhere in the path is a device, never a regular file,
     // whether or not it exists as an entry: refused by name, before any open.
     if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
@@ -499,9 +499,10 @@ export class RecordingCage implements Cage {
       try {
         await handle.close();
       } finally {
-        // CNT-8 (CSR-WO-2013a R8): where the name resolves is checked first. A temporary file reached only
-        // through a name that now resolves outside every root is never removed by it; it is left where it lies.
-        if (!renamed && this.#inside(resolveReal(temp))) await unlinkFile(temp).catch(() => undefined);
+        // CNT-8 (CSR-WO-2013a R8): where the name's directory resolves is checked first. A temporary file reached
+        // only through a directory that now resolves outside every root is never removed by that name; it is
+        // left where it lies. The leaf itself is not followed: unlink removes a link, never its target.
+        if (!renamed && this.#inside(resolveReal(posix.dirname(temp)))) await unlinkFile(temp).catch(() => undefined);
       }
     }
   }
