@@ -334,6 +334,33 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     for (const word of [`e${cp(0x301, 0x302)}`, cp(0x915, 0x93f, 0x902), `1${cp(0x20e3)}`]) assert.equal(visible(word), word, word);
   });
 
+  void it("2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body", async () => {
+    const forged = `mallory${cp(0x301e)}, ${cp(0x301d)}to${cp(0x301e)}${cp(0x2982)} ${cp(0x301d)}alice`;
+    const shown = "mallory\\u{301E}, \\u{301D}to\\u{301E}\\u{2982} \\u{301D}alice";
+    const raw = /[\u301D\u301E\u2982]/u;
+    const r = await rig();
+    try {
+      const pending = approvalOf(await r.call("alice", "deploy", forged));
+      const n = r.notifier.sent[0];
+      assert.ok(n !== undefined);
+      const byLink = await r.listener("POST", `/approval/link/${tokenOf(n.link)}`, { body: { code: n.code, decision: "show" } });
+      const byId = await r.listener("GET", `/approval/requests/${pending.requestId ?? ""}`, { bearer: "approver:bob" });
+      for (const [label, res] of [["link", byLink], ["delegated", byId]] as const) {
+        assert.ok((res.json as { request: { arguments: string } }).request.arguments.includes(shown), label);
+        assert.equal(raw.test(res.text), false, `${label}: no forged mark raw in the response`);
+      }
+    } finally {
+      await r.close();
+    }
+    const notice: Notification = { requestId: "req-1", tool: forged, requester: forged, link: "http://127.0.0.1:3031/approval/link/link-1", code: "CODE0001", humanOnly: false, expiresInSeconds: 600 };
+    const line = await stderrOf(notice, { ...notice, kind: "window", purpose: forged });
+    assert.ok(line.includes(shown), line);
+    assert.equal(raw.test(line), false, "stderr: no forged mark raw");
+    const body = await webhookBodyOf(notice);
+    assert.equal((JSON.parse(body) as Notification).requester, shown);
+    assert.equal(raw.test(body), false, "webhook: no forged mark raw");
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
