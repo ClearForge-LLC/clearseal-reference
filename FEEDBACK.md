@@ -652,3 +652,107 @@ FEEDBACK. Every commit after it changes `FEEDBACK.md` only.
 - **`provenance` (47729272124)** is green.
 - **The intermediate head `722287f` failed on one shard's baseline only.** Its timing test took 204.6 ms on a
   loaded runner. Every other job of both runs was green there, Windows included. Section 10.5 gives the fix.
+
+## 11. CSR-WO-2013b: the quote and bracket net, named quotes, the remainder, marks with no base, and EPERM
+
+Built on `bc3d58e`, from the architect's comment on PR #122 (the review of `-2013a` and the five items),
+after `bc3d58e`'s CI had finished green. One commit per item. Measured on the build host (Node v24.21.0,
+Linux), 2026-12-07, and on CI where named.
+
+**Decision-needed, at the top: the forged-key class is not shown closed. The ruling's stop condition is hit,
+so nothing past the five items is built.**
+- **What is closed.** The five items are built and red-proofed. `-2013a`'s forged key (U+301D, U+301E,
+  U+2982), with U+2983 and U+275E added, is shown with every forged mark escaped on the listener (by link and
+  delegated), on the stderr line (a call and a window) and in the webhook body.
+- **What the fresh adversarial retry still forged** (at `0f2596a`; each reproduced here, and each passes
+  `visible()` unchanged). It rendered with Pillow and HarfBuzz in DejaVu Sans and DejaVu Sans Mono. Nothing
+  was measured in a real terminal or browser.
+  1. **A mark on a base the font cannot anchor it to.** U+030E (`Mn`) after an escaped letter, after a digit,
+     or on the modifier letter U+02CC. DejaVu Sans Mono draws it in the next cell as a single-cell `"`:
+     `…#Ok\u{0430}`U+030E` , `U+02CC U+030E` dry_run1`U+030E` : true` reads as `…\u{0430}", ˌ"dry_run1": true`.
+     It reached the real listener as raw bytes. In the raw response it forges top-level fields beside
+     `humanOnly`. APR-35 as built kept a mark on an escaped letter raw on purpose (a `-2013` test expects
+     it); it now states this as not closed.
+  2. **U+02B9 U+0315** (and similar modifier letter + mark pairs). They draw a `″` in proportional DejaVu
+     Sans; in monospace they gain nothing over ASCII `''`.
+  3. **Canadian Syllabics U+1426 and U+1425.** They are near-identical to `"` in DejaVu Sans, and raw when no
+     Latin letter shares their word: `/srv/data/`U+1426`, `U+1426`/srv/tmp/` shows one string as two. This
+     is APR-32's stated limit (a lone foreign letter alone in its word), now forging a boundary.
+  4. **U+2340 APL backslash bar** as the backslash of a forged `\u{0022}` (weak to moderate in monospace).
+  5. **Unbounded mark stacks** (60 × U+0332 on one letter). They could draw over neighbouring rows (not
+     rendered).
+  6. **U+226B and U+22D9** as the purpose's closing `»` on the stderr line (low; the real `»` still ends it).
+- **Why another round of lists would not converge.** Findings 1 and 2 depend on the font. A rule can say
+  which code points are raw, but which raw sequences draw a `"` changes with the face, the shaper and the
+  renderer. **The question for the architect is what "closed" means.** A gate can sweep a property over every
+  code point without a font, as item 1's test does. Rendering can only support it, never be the gate.
+- **Options, with their costs.** None is built.
+  - **(a) Marks:** escape a combining mark whose base is escaped, is a digit, or is a letter with no script
+    (Common or Inherited, such as U+02B0–U+02FF and U+A700–U+A71F). This closes findings 1 and 2 as
+    reproduced. Cost: rare IPA with diacritics on modifier letters, a bare keycap digit (`1`, U+20E3), and
+    one `-2013` test expectation (`\u{0430}` then a raw U+0301). It is not complete: a font with no anchor for
+    some other script's letters drifts the same way.
+  - **(b) Lists:** add U+1425, U+1426, U+2340, U+226B and U+22D9 to the remainder list. The two syllabics go
+    through the look-alike rule, so Cree words stay as written. Cost about nil.
+  - **(c) Mark stacks:** escape the marks past about four on one base. Cost: rare deep stacks, such as Tibetan.
+  - **(d) Residual:** whatever the architect does not order is a stated limit in APR-32 and APR-35, named
+    for the red team.
+  - **Recommendation:** (a), (b) and (c), then (d) for the font-dependent rest, with "closed" defined as the
+    font-free property plus these reproductions.
+- **Three readings of my own, for review.**
+  - **U+2982 is in the remainder list,** although the comment names only U+0375, U+2E41 and U+30FD. It is
+    in FEEDBACK §10, items 1 and 2 do not catch it, and it is the colon of the red-proof's forged key.
+  - **Item 5 applies on every platform, not only Windows.** A rename refused with `EPERM` is the cage's
+    refusal on Linux too (a sticky directory, an immutable file).
+  - **`-2012`'s L-4 row now deletes both deciders.** Item 1 escapes the delimiter's look-alike brackets
+    before `delimited` does. So that row's stub, as the deletion README requires, now also removes item 1:
+    two hunks, `touches` widened. `-2012`'s delimiter test expects the view's escape spelling (`\u{00BB}`,
+    not `\u{BB}`), equally strict.
+
+### 11.1 The five items
+
+| Item | Built | Red-proof (`view.test.ts`, `replace.test.ts`) | Row |
+|---|---|---|---|
+| 1 | Every non-ASCII `Ps`, `Pe`, `Pi` and `Pf` code point escaped wherever it stands (APR-34) | 16 brackets and quotes on no list, escaped between quotes; every such code point this Node knows escaped; the path test (U+2983) | `approval-visible-quote-bracket` |
+| 2 | Every non-ASCII code point whose UCD 17.0.0 name contains `QUOTATION MARK`: 29, a fixed list (`UnicodeData.txt`, published 2025-08-16, SHA-256 prefix named) | the `So` ornaments U+275B–U+2760 and U+1F676–U+1F678, alone and between quotes; the path test (U+275E) | `approval-visible-quotation-names` |
+| 3 | The remainder: U+0375, U+2E41, U+2982 and U+30FD, each with its source; U+30FD through the look-alike rule | each escaped between quotes; U+30FD before `∪{0022}` escaped, after Katakana shown as written; the path test (U+2982) | `approval-visible-remainder-alikes` |
+| 4 | A combining mark (`Mn`, `Me`) that starts a word or follows anything but a letter, a digit, a spacing mark or a based mark, escaped (APR-35) | U+030B and U+030E after a space, U+0338 after `/`, two bare marks escaped; Latin, Devanagari and keycap-digit sequences as written | `approval-visible-baseless-mark` |
+| 5 | A rename refused with `EPERM` is the cage's refusal naming `path` (CNT-7) | the rename seam failing with `EPERM`: a `ContainmentRefusal` naming the path, heard by the audit seam, the note whole, no temporary file left | `replace-eperm-refused` |
+
+**The forged key on each path** (the test "2013b: the forged key …", against U+301D, U+301E, U+2982, U+2983 and
+U+275E): the listener's view by link and to a delegated approver carries every mark as `\u{XXXX}`, with none raw
+in the response bytes. So do the stderr line for a call and for a window purpose, and the webhook body.
+
+**The Windows `EPERM` answer.** Before `-2013b`, a caller of `replace` saw a raw `EPERM` error. CI's Windows
+runner at `d50a948`: 300 replaces under a concurrent reader gave 151 replaced and 149 `EPERM`. No temporary
+file was left (CNT-8), and the note was never torn (the reader saw 0 torn reads in 6,504). Since `-2013b` the
+caller sees the cage's refusal naming `path`, and the old file is whole with no temporary file left. The
+Windows test now asserts that every non-replaced outcome is `refused`; section 11.4 quotes its CI line. CNT-7
+states it.
+
+### 11.2 Rows, stubs and pins
+
+- **Rows: 582 → 587,** the five above. `rows.lock` matches, and `exempt.json` is unchanged at 35.
+- **Every new row is red by assertion** in a local `--row` run. So is every row whose stub or tests this round
+  touched: all 18 `approval-visible-*` rows, the four `window-*` purpose rows and the `replace-*` rows.
+- **Eight stubs were regenerated with the same edits,** because a new line sits in their context:
+  `approval-visible-compat`, `-mixed-script`, `-rtl`, `-structure-alikes` and `-backslash-confusables` (the
+  `visible()` line and the named lists), and `replace-lands-where-named`, `replace-temp-checked` and
+  `replace-temp-named` (item 5's lines). `window-purpose-lookalikes-escaped` was extended (above).
+- **587 of 587 stubs apply.** Pinned hashes are unchanged (`git diff 2f33756 -- pins` is empty). `visible()`
+  is one function, and there is no new dependency.
+
+### 11.3 Gates
+
+- **Locally:** typecheck, lint and build pass. `npm test` passes 21, 1,424, 69 and 8 tests, 0 failed.
+  `npm run tour` passes 12 of 12. `deletion-coverage` passes, and so does the leak gate (tree and history).
+- **Plain ASCII is byte for byte unchanged** (the existing test).
+- **The worst cold 16 KB view takes 19.0 ms here.**
+- **R1 still holds under FriBidi.** Every one of the 150,024 code points `visible()` leaves raw is drawn in
+  logical order beside digits, as are 100,000 random strings and every path's real output.
+- **Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths removed · 1 protected
+  kept · 1 finding below.**
+  - **Kept and reported:** `delimited`'s bracket list in `notifier.ts` (`-2012` L-4). It is now a duplicate of
+    item 1 for every bracket it names. It is unlabelled, but it is deliberate `-2012` work and its row now
+    deletes both, so it is left for its owner.
+  - **The list overlaps** between item 2 and item 1, and item 2 and `confusables.txt`, are as ruled.
