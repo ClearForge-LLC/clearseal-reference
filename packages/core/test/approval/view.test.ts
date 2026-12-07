@@ -335,9 +335,10 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
   });
 
   void it("2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body", async () => {
-    const forged = `mallory${cp(0x301e)}, ${cp(0x301d)}to${cp(0x301e)}${cp(0x2982)} ${cp(0x301d)}alice`;
-    const shown = "mallory\\u{301E}, \\u{301D}to\\u{301E}\\u{2982} \\u{301D}alice";
-    const raw = /[\u301D\u301E\u2982]/u;
+    // U+301D, U+301E and U+2982 as found; U+2983 (item 1 alone) and U+275E (item 2 alone) so each rule is red on every path.
+    const forged = `mallory${cp(0x301e)}, ${cp(0x301d)}to${cp(0x301e)}${cp(0x2982)} ${cp(0x2983)}${cp(0x275e)}alice`;
+    const shown = "mallory\\u{301E}, \\u{301D}to\\u{301E}\\u{2982} \\u{2983}\\u{275E}alice";
+    const raw = /[\u301D\u301E\u2982\u2983\u275E]/u;
     const r = await rig();
     try {
       const pending = approvalOf(await r.call("alice", "deploy", forged));
