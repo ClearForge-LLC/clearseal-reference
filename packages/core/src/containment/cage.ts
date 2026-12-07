@@ -317,7 +317,10 @@ export class RecordingCage implements Cage {
     const flags = flagsFor(mode);
     // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
     const modeAllowed = !this.#readOnly || mode === "r";
-    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
+    // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here too, so
+    // `open(w)` never truncates it and `replace` refuses what `open` refuses.
+    const deletedName = process.platform === "linux" && normalized !== undefined && normalized.endsWith(" (deleted)");
+    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && !deletedName && this.#inside(resolveReal(normalized));
     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
     // it, and the record names what it is.
     this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });

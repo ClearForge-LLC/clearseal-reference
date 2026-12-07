@@ -4,7 +4,7 @@
 // each case asserts that the open succeeds there.
 
 import assert from "node:assert/strict";
-import { linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile, stat as statFile } from "node:fs/promises";
 import { after, describe, it } from "node:test";
 
@@ -104,6 +104,57 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
       return;
     }
     refusedAfterOpen(result, path);
+  });
+
+  void it("CNT-1 before the open (CSR-WO-2013a R5): a leaf named '<x> (deleted)' is refused before any open, in every mode, and open(w) truncates nothing", async () => {
+    const path = `${ROOT}/kept (deleted)`;
+    writeFileSync(path, "kept bytes");
+    let opens = 0;
+    const cage = racedCage(() => {
+      opens += 1;
+    });
+    const results: ("opened" | Reach)[] = [];
+    for (const mode of ["r", "w"]) {
+      try {
+        await (await cage.open(path, mode)).close();
+        results.push("opened");
+      } catch (err) {
+        if (!(err instanceof ContainmentRefusal)) throw err;
+        results.push(err.reach);
+      }
+    }
+    if (!LINUX) {
+      assert.deepEqual(results, ["opened", "opened"], "CNT-3: the suffix is an ordinary name on this platform");
+      return;
+    }
+    assert.deepEqual(results, [
+      { kind: "fs", sink: path, mode: "r", allowed: false },
+      { kind: "fs", sink: path, mode: "w", allowed: false },
+    ]);
+    assert.equal(opens, 0, "refused before any open");
+    assert.equal(readFileSync(path, "utf8"), "kept bytes", "nothing was truncated");
+  });
+
+  void it("CNT-1 before the open (CSR-WO-2013a R5): replace refuses a leaf named '<x> (deleted)', leaves it unchanged and creates no temporary file", async () => {
+    const dir = `${BASE}/replace-deleted`;
+    mkdirSync(dir);
+    const path = `${dir}/kept (deleted)`;
+    writeFileSync(path, "kept bytes");
+    const cage = new RecordingCage(parseDomain([`fs:${dir}`]));
+    let result: "replaced" | Reach = "replaced";
+    try {
+      await cage.replace(path, Buffer.from("new bytes"));
+    } catch (err) {
+      if (!(err instanceof ContainmentRefusal)) throw err;
+      result = err.reach;
+    }
+    if (!LINUX) {
+      assert.equal(result, "replaced", "CNT-3: the suffix is an ordinary name on this platform");
+      return;
+    }
+    assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
+    assert.equal(readFileSync(path, "utf8"), "kept bytes");
+    assert.deepEqual(readdirSync(dir), ["kept (deleted)"], "no temporary file was created");
   });
 
   void it("a note renamed inside the root after the open is still the file held: opened, on every platform", async () => {

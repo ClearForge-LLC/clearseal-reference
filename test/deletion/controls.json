@@ -4939,6 +4939,22 @@
       ]
     },
     {
+      "id": "cage-deleted-leaf-admit",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a R5, CNT-1: on Linux #admit refuses a leaf whose name ends in \" (deleted)\" before any open, so open(w) truncates nothing and replace refuses it too",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-deleted-leaf-admit.patch",
+      "tests": [
+        "packages/core/test/containment/post-open.test.ts"
+      ],
+      "mustFail": [
+        "CNT-1 before the open (CSR-WO-2013a R5): a leaf named '<x> (deleted)' is refused before any open, in every mode, and open(w) truncates nothing",
+        "CNT-1 before the open (CSR-WO-2013a R5): replace refuses a leaf named '<x> (deleted)', leaves it unchanged and creates no temporary file"
+      ]
+    },
+    {
       "id": "cage-held-dev-ino",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-2013 §1.2, CNT-2: on Linux the descriptor's dev/ino must equal its resolved name's, or it is closed and refused",
