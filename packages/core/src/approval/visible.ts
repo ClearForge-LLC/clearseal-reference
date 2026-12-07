@@ -30,8 +30,10 @@ const TOKEN = new RegExp(`(?:[\\p{L}\\p{M}\\p{N}]|[${INVISIBLE.source}--[\\\\]])
 
 /** A letter or digit that compatibility normalisation changes: a mathematical, fullwidth, letterlike or
  *  other compatibility form of another character, such as U+1D68A or U+FF50 for `a` and `p`. Its script is
- *  often Common, so the mixed-script test cannot see it (CSR-WO-2013 adversarial 2). */
-const COMPAT = (c: string): boolean => /^[\p{L}\p{N}]$/u.test(c) && c.normalize("NFKC") !== c;
+ *  often Common, so the mixed-script test cannot see it (CSR-WO-2013 adversarial 2). Since CSR-WO-2013a R2,
+ *  punctuation and symbols too (`P`, `S`): a fullwidth `"`, `:` or `{` could forge a key in the JSON an
+ *  approver reads, as could a one-dot leader (U+2024) for `.`. */
+const COMPAT = (c: string): boolean => /^[\p{L}\p{N}\p{P}\p{S}]$/u.test(c) && c.normalize("NFKC") !== c;
 
 /**
  * CSR-WO-2013a R1 (APR-18): every right-to-left code point, escaped wherever it stands. One Hebrew or Arabic
@@ -63,6 +65,50 @@ const RTL_RANGES: readonly (readonly [number, number])[] = [
   [0x1e800, 0x1efff],
 ];
 const RIGHT_TO_LEFT = new RegExp(`^[${RTL_RANGES.map(([from, to]) => `\\u{${from.toString(16)}}-\\u{${to.toString(16)}}`).join("")}]$`, "u");
+
+/**
+ * CSR-WO-2013a R2 and R3: the look-alikes of JSON's structure (`"` `:` `,` `{` `}` `[` `]` `/`) and of the
+ * backslash, so that a caller's text cannot pass for a second key, or for an escape this helper wrote.
+ * Copied from UTS #39 `confusables.txt`, version 18.0.0 (dated 2026-08-06, whose SHA-256 begins
+ * 6ed3ee967c9dfdf6): every single code point whose skeleton
+ * is that character's skeleton (`"` is two apostrophes), or two or more of it (U+244A is two backslashes;
+ * U+2034, three apostrophes, is counted with `"`). Then four that the work order names and the file does not
+ * give for these: U+2024 ONE DOT LEADER, U+20E5 COMBINING REVERSE SOLIDUS OVERLAY, and U+1F67C and U+1F67D
+ * (very heavy solidus and reverse solidus). Data, never fetched. Those that NFKC changes are also escaped as
+ * compatibility forms.
+ *
+ * Punctuation and symbols in the lists are escaped wherever they stand. A letter or mark in them (Katakana
+ * U+30CE for `/`, the Devanagari visarga U+0903 for `:`, the CJK U+4E36 for the backslash) is escaped unless
+ * another code point of its own word shares one of its scripts. So a Japanese word with U+30CE (U+30CE U+30FC
+ * U+30C8) and a Hindi word with a visarga are shown as written, while one standing alone, or among letters of
+ * another script, is escaped.
+ */
+const STRUCTURE_ALIKES: readonly number[] = [
+  // U+0022 QUOTATION MARK (skeleton two apostrophes; with those of three and four): 17
+  0x2ba, 0x2dd, 0x2ee, 0x2f6, 0x5f2, 0x5f4, 0x1cd3, 0x201c, 0x201d, 0x201f, 0x2033, 0x2034, 0x2036, 0x2037,
+  0x2057, 0x3003, 0xff02,
+  // U+003A COLON: 35
+  0x2d0, 0x2f8, 0x589, 0x5c3, 0x703, 0x704, 0x831, 0x903, 0xa83, 0x1361, 0x1393, 0x16ec, 0x1803, 0x1809,
+  0x205a, 0x2236, 0x2237, 0x2e2c, 0xa4fd, 0xa789, 0xfe13, 0xfe30, 0xfe55, 0xff1a, 0x1015b, 0x10af5, 0x11002,
+  0x11082, 0x11182, 0x1123a, 0x115be, 0x116ac, 0x11838, 0x11dd9, 0x1d108,
+  // U+002C COMMA: 9
+  0xb8, 0x60d, 0x66b, 0x201a, 0x2e12, 0xa4f9, 0xfe50, 0xff0c, 0x16f53,
+  // U+007B LEFT CURLY BRACKET: 4
+  0x2774, 0xfe5b, 0xff5b, 0x1d114,
+  // U+007D RIGHT CURLY BRACKET: 3
+  0x2775, 0xfe5c, 0xff5d,
+  // U+005B LEFT SQUARE BRACKET: 1
+  0xff3b,
+  // U+005D RIGHT SQUARE BRACKET: 1
+  0xff3d,
+  // U+002F SOLIDUS: 20
+  0x1735, 0x2041, 0x2044, 0x2215, 0x2571, 0x27cb, 0x29f8, 0x2afb, 0x2afd, 0x2cc6, 0x2cc7, 0x2f03, 0x3033,
+  0x30ce, 0x31d2, 0x31d3, 0x4e3f, 0xff0f, 0xff89, 0x1d23a,
+  // Named by the work order, not given by confusables.txt for these: U+2024 ONE DOT LEADER.
+  0x2024,
+];
+const LOOK_ALIKES: ReadonlySet<number> = new Set(STRUCTURE_ALIKES);
+const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
 
 /**
  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited
@@ -113,15 +159,29 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   return scripts.map((s) => s.length > 0 && !s.includes(own));
 }
 
+/** For each code point of a word, whether it is one of LOOK_ALIKES to escape (CSR-WO-2013a R2, R3):
+ *  punctuation or a symbol always; a letter or mark unless another code point of the word shares one of its
+ *  scripts. */
+function lookAlikes(chars: readonly string[]): readonly boolean[] {
+  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1));
+  if (!listed.includes(true)) return listed;
+  const scripts = chars.map(scriptsOf);
+  const tally = new Map<string, number>();
+  for (const s of scripts) for (const x of s) tally.set(x, (tally.get(x) ?? 0) + 1);
+  return chars.map((c, i) => listed[i] === true && (!LETTER_OR_MARK.test(c) || !(scripts[i] ?? []).some((x) => (tally.get(x) ?? 0) > 1)));
+}
+
 const escape = (c: string): string => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}}`;
 
 /** `text` with every invisible, blank or control code point, every backslash and its look-alikes, every
- *  compatibility form of a letter or digit, every right-to-left code point, and every letter a word borrows
- *  from another script than its own, shown as `\u{XXXX}`. Plain ASCII text is unchanged. */
+ *  compatibility form of a letter, digit, punctuation mark or symbol, every right-to-left code point, every
+ *  look-alike of JSON's structure, and every letter a word borrows from another script than its own, shown
+ *  as `\u{XXXX}`. Plain ASCII text is unchanged. */
 export function visible(text: string): string {
   return text.replace(TOKEN, (run) => {
     const chars = [...run];
     const marked = outsideItsScript(chars);
-    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) ? escape(c) : c)).join("");
+    const alike = lookAlikes(chars);
+    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) || alike[i] === true ? escape(c) : c)).join("");
   });
 }

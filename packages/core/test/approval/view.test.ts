@@ -258,4 +258,19 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal((JSON.parse(body) as Notification).requester, R1_SHOWN);
     assert.deepEqual(rawRtl(body), [], "webhook: none raw");
   });
+
+  void it("R2: a compatibility form of punctuation or a symbol is shown as a visible escape", () => {
+    // Fullwidth !, +, $ and @, the two-dot leader, the small full stop and the trade mark sign: none of them a
+    // look-alike of JSON's structure, so only the compatibility test escapes them.
+    for (const code of [0xff01, 0xff0b, 0xff04, 0xff20, 0x2025, 0xfe52, 0x2122]) assert.equal(visible(`a${cp(code)}b`), `a\\u{${hex(code)}}b`, `U+${hex(code)}`);
+  });
+
+  void it("R2: every look-alike of JSON's structure the work order names is shown as a visible escape where it could pass for structure", () => {
+    // U+02BA, U+A789 and U+2215 are not compatibility forms: only the confusables list escapes them.
+    for (const code of [0x2ba, 0xa789, 0xff02, 0xff1a, 0x2024, 0x2215, 0xff0f, 0x201c, 0x201d, 0x2774, 0x2775, 0xff3b, 0xff3d, 0x2236, 0x201a]) {
+      assert.equal(visible(`"a"${cp(code)}"b"`), `"a"\\u{${hex(code)}}"b"`, `U+${hex(code)}`);
+    }
+    // A forged second key, shown with every forged mark escaped.
+    assert.equal(visible(`{"note":"x${cp(0x2ba)},${cp(0x2ba)}admin${cp(0x2ba)}${cp(0xa789)}${cp(0x2ba)}true"}`), '{"note":"x\\u{02BA},\\u{02BA}admin\\u{02BA}\\u{A789}\\u{02BA}true"}');
+  });
 });
