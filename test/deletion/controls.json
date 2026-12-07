@@ -9491,6 +9491,21 @@
       ]
     },
     {
+      "id": "approval-view-key-letter-scripts",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015a item 1 (the external red team's F1), APR-36: a shape key is marked by the scripts of its letters only, one shared script named or mixed with the list (the stub counts every code point's scripts)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-view-key-letter-scripts.patch",
+      "tests": [
+        "packages/core/test/approval/shape.test.ts"
+      ],
+      "mustFail": [
+        "2015a item 1: a key is marked by the scripts of its letters only: one script named, or mixed with the list"
+      ]
+    },
+    {
       "id": "approval-view-shape-first",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2015 adversarial pass 3, APR-36: the shape is first in the request, before the requester and the caller's arguments (the stub puts the request's header first)",

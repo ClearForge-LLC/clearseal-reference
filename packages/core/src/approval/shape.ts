@@ -5,7 +5,7 @@
 // every depth, with its type and length, every object's key count, and each key's own length before its name.
 // A key forged inside a string value is then a string of some length, whatever any font draws.
 
-import { scriptsIn, visible } from "./visible.ts";
+import { letterScripts, visible } from "./visible.ts";
 
 /** What the approver reads beside the caller's arguments. The node writes all of it except the key names,
  *  which are shown through `visible()`, each last on its line. */
@@ -40,13 +40,12 @@ const codePoints = (s: string): string => plural([...s].length, "code point", "c
 /** Object keys in canonical order: sorted by UTF-16 code units, as `canonicalJson` sorts them for the digest. */
 const keysOf = (o: object): string[] => Object.keys(o).sort();
 
-/** A key as the line ends: its length, and, if it is not ASCII, the scripts of its code points, node-written, so a
- *  real key spelled in look-alike letters of another script (Cyrillic `ехес` for `exec`) is told from the
- *  honest one by more than its sort position (CSR-WO-2015 adversarial pass, 1). Then the key itself, last. */
+/** A key as the line ends: its length, and, if it is not ASCII, the scripts of its letters, node-written, so a real
+ *  key spelled in look-alike letters of another script (Cyrillic `ехес` for `exec`) is told from the honest one by
+ *  more than its sort position (CSR-WO-2015 adversarial pass, 1; CSR-WO-2015a item 1). Then the key itself, last. */
 function describeKey(key: string): string {
   const ascii = /^\p{ASCII}*$/u.test(key);
-  const scripts = scriptsIn(key);
-  const marked = ascii ? "" : `, not ASCII (${scripts.length === 0 ? "no script" : scripts.join(", ")})`;
+  const marked = ascii ? "" : `, not ASCII (${letterScripts(key)})`;
   return `; key of ${codePoints(key)}${marked}: ${visible(key)}`;
 }
 

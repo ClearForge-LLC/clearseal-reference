@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 
 import { ApprovalBook, type Described } from "../../src/approval/book.ts";
 import { MAX_SHAPE_DEPTH, SHAPE_NOTE, type Shape, ShapeError, shapeOf } from "../../src/approval/shape.ts";
-import { scriptsIn, visible } from "../../src/approval/visible.ts";
+import { letterScripts, visible } from "../../src/approval/visible.ts";
 import { parseJsonStrict } from "../../src/transport/json.ts";
 import { argumentsDigest } from "../../src/transport/request-state.ts";
 import type { Tool } from "../../src/transport/registry.ts";
@@ -90,7 +90,7 @@ function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: strin
     assert.equal(line.type, typeOf(value), `${label}: the type at ${path}`);
     const length = typeof value === "string" ? [...value].length : Array.isArray(value) ? value.length : typeof value === "object" && value !== null ? Object.keys(value).length : undefined;
     assert.equal(line.length, length, `${label}: the length at ${path}`);
-    const scripts = /^\p{ASCII}*$/u.test(key ?? "") ? undefined : (scriptsIn(key ?? "").join(", ") || "no script");
+    const scripts = /^\p{ASCII}*$/u.test(key ?? "") ? undefined : letterScripts(key ?? "");
     assert.deepEqual(line.key, key === undefined ? undefined : { length: [...key].length, ...(scripts === undefined ? {} : { scripts }), shown: visible(key) }, `${label}: the key at ${path}`);
     if (Array.isArray(value)) value.forEach((v, i) => walk(`${path}[${String(i + 1)}/${String(value.length)}]`, v));
     else if (typeof value === "object" && value !== null) {
@@ -195,7 +195,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     assertShapeIs(shape, awkward, "awkward");
     assert.equal(shape.topLevelArguments, 8);
     assert.ok(shape.lines.some((l) => l.endsWith("key of 9 code points: __proto__")), "__proto__ is a key, not a prototype");
-    assert.ok(shape.lines.some((l) => l.endsWith("key of 5 code points, not ASCII (Cyrl, Latn): \\u{0430}dmin")), "a borrowed letter in a key is escaped");
+    assert.ok(shape.lines.some((l) => l.endsWith("key of 5 code points, not ASCII (mixed: Cyrl, Latn): \\u{0430}dmin")), "a borrowed letter in a key is escaped");
     // Deep: as deep as the shape goes, then one more refused.
     // `arguments` is at depth 1 and `d`, the outermost of these arrays, at 2, so this 0 is at MAX_SHAPE_DEPTH.
     let deep: unknown = 0;
@@ -258,7 +258,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
         assertShapeIs(v.request.shape, { arguments: args }, path);
         const lines = v.request.shape.lines;
         assert.ok(lines.includes("arguments.1/4: string, 11 code points; key of 4 code points: exec"), `${path}: the ASCII key as before`);
-        assert.ok(lines.includes(`arguments.2/4: boolean; key of 9 code points, not ASCII (Cyrl, Latn): keep_${cp(0x441, 0x43e, 0x440, 0x443)}`), `${path}: ${lines.join(" | ")}`);
+        assert.ok(lines.includes(`arguments.2/4: boolean; key of 9 code points, not ASCII (mixed: Cyrl, Latn): keep_${cp(0x441, 0x43e, 0x440, 0x443)}`), `${path}: ${lines.join(" | ")}`);
         assert.ok(lines.includes(`arguments.3/4: string, 11 code points; key of 4 code points, not ASCII (Cyrl): ${cp(0x435, 0x445, 0x435, 0x441)}`), `${path}: ${lines.join(" | ")}`);
         assert.ok(lines.includes(`arguments.4/4: boolean; key of 5 code points, not ASCII (Lisu): ${cp(0xa4dd, 0xa4f3, 0xa4e3, 0xa4da, 0xa4f0)}`), `${path}: ${lines.join(" | ")}`);
       }
@@ -305,6 +305,23 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       "arguments.2/3: number; key of 1 code point, not ASCII (no script): \\u{0378}",
       `arguments.3/3: number; key of 1 code point, not ASCII (no script): ${cp(0x2192)}`,
     ]);
+  });
+
+  void it("2015a item 1: a key is marked by the scripts of its letters only: one script named, or mixed with the list", () => {
+    const key = (k: string): string => shapeOf(JSON.stringify({ arguments: { [k]: 0 } })).lines[1] ?? "";
+    const cases: readonly (readonly [string, string])[] = [
+      // The red team's F1: a Latin key with a combining acute, and a Cyrillic one, no longer share a label.
+      [`exe${cp(0x301)}c`, "Latn"],
+      [cp(0x435, 0x445, 0x435, 0x301, 0x441), "Cyrl"],
+      [`${cp(0x435, 0x445, 0x435, 0x441)}1`, "Cyrl"],
+      [`keep_${cp(0x441, 0x43e, 0x440, 0x443)}`, "mixed: Cyrl, Latn"],
+      // Letters that share a script by D2's augmented sets are one: Katakana with U+30FC, Han with Katakana.
+      [cp(0x30ce, 0x30fc), "Kana"],
+      [cp(0x4e38, 0x30ce, 0x5185), "Jpan"],
+      // No letter with a script.
+      [cp(0x2192, 0x301), "no script"],
+    ];
+    for (const [k, scripts] of cases) assert.ok(key(k).includes(`, not ASCII (${scripts}): `), `${k}: ${key(k)}`);
   });
 
   void it("APR-36: a text that is not a call throws, so the view never goes out without its shape", () => {

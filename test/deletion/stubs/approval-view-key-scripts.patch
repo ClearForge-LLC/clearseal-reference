@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/shape.ts
 +++ b/packages/core/src/approval/shape.ts
-@@ -46,7 +46,7 @@ const keysOf = (o: object): string[] => Object.keys(o).sort();
+@@ -45,7 +45,7 @@ const keysOf = (o: object): string[] => Object.keys(o).sort();
+  *  more than its sort position (CSR-WO-2015 adversarial pass, 1; CSR-WO-2015a item 1). Then the key itself, last. */
  function describeKey(key: string): string {
    const ascii = /^\p{ASCII}*$/u.test(key);
-   const scripts = scriptsIn(key);
--  const marked = ascii ? "" : `, not ASCII (${scripts.length === 0 ? "no script" : scripts.join(", ")})`;
-+  const marked = ascii || true ? "" : `, not ASCII (${scripts.length === 0 ? "no script" : scripts.join(", ")})`;
+-  const marked = ascii ? "" : `, not ASCII (${letterScripts(key)})`;
++  const marked = ascii || true ? "" : `, not ASCII (${letterScripts(key)})`;
    return `; key of ${codePoints(key)}${marked}: ${visible(key)}`;
  }
  

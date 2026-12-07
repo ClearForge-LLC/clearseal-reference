@@ -242,11 +242,17 @@ const GROUPS: ReadonlySet<string> = new Set([...AUGMENTED.values()].flat());
 /** A code point's plain Script_Extensions: D2's groups aside. */
 const plainScripts = (c: string): readonly string[] => scriptsOfOnce(c).filter((x) => !GROUPS.has(x));
 
-/** The scripts of a text's code points, plainly, sorted: for the shape of a call, which names a key's scripts when
- *  the key is not ASCII (CSR-WO-2015 adversarial pass, 1). An ASCII letter or digit is Latn; Common, Inherited and an
- *  unassigned or private-use code point (which `visible()` escapes) name none. */
-export function scriptsIn(text: string): readonly string[] {
-  return [...new Set([...text].flatMap(plainScripts).filter((x) => !x.startsWith("unlisted-")))].sort();
+/** The scripts of a key's letters (`L`) only, for the shape of a call (CSR-WO-2015 adversarial pass, 1; CSR-WO-2015a
+ *  item 1): digits, marks, punctuation and symbols add none. If the letters share a script (by D2's augmented sets,
+ *  so a Japanese key of Han and kana is Jpan, and `ノー` is Kana), that script is named, a plain one before a group;
+ *  if they share none, `mixed:` and every letter's plain scripts. `no script` when no letter has one. */
+export function letterScripts(text: string): string {
+  const sets = [...text].filter((c) => LETTER.test(c)).map(scriptsOfOnce).filter((s) => s.length > 0);
+  if (sets.length === 0) return "no script";
+  const shared = sets.reduce((a, s) => a.filter((x) => s.includes(x)));
+  if (shared.length === 0) return `mixed: ${[...new Set(sets.flatMap((s) => s.filter((x) => !GROUPS.has(x))))].sort().join(", ")}`;
+  const plain = shared.filter((x) => !GROUPS.has(x));
+  return [...(plain.length > 0 ? plain : shared)].sort().join(", ");
 }
 
 /** CSR-WO-2015 §1.3 item 2 (APR-34): whether a letter may vouch. Its scripts (D2's groups aside) must be one, or all in
