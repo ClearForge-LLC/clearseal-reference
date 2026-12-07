@@ -140,11 +140,7 @@ void describe("CNT-4: replace judges its path as a write-mode open does", () => 
     writeFileSync(path, "old bytes");
     const cage = cageOver(path);
     assert.deepEqual(await attempt(cage, path, "new bytes"), { kind: "fs", sink: path, mode: "w", allowed: false });
-    assert.deepEqual(
-      cage.reached().map((r) => r.sink),
-      [path, path],
-      "the path admitted as an open(w) would be, then refused; no temporary file was ever opened",
-    );
+    assert.deepEqual(cage.reached(), [{ kind: "fs", sink: path, mode: "w", allowed: false }], "only the refusal is recorded, never an allowed reach first (CSR-WO-2013c item 5, N7); no temporary file was opened");
     assert.equal(readFileSync(path, "utf8"), "old bytes");
     assert.deepEqual(readdirSync(root), ["note.md"]);
   });
