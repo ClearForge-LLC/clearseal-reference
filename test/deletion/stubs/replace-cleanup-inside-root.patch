@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -501,7 +501,7 @@ export class RecordingCage implements Cage {
-       } finally {
-         // CNT-8 (CSR-WO-2013a R8): where the name resolves is checked first. A temporary file reached only
-         // through a name that now resolves outside every root is never removed by it; it is left where it lies.
--        if (!renamed && this.#inside(resolveReal(temp))) await unlinkFile(temp).catch(() => undefined);
+@@ -502,7 +502,7 @@ export class RecordingCage implements Cage {
+         // CNT-8 (CSR-WO-2013a R8): where the name's directory resolves is checked first. A temporary file reached
+         // only through a directory that now resolves outside every root is never removed by that name; it is
+         // left where it lies. The leaf itself is not followed: unlink removes a link, never its target.
+-        if (!renamed && this.#inside(resolveReal(posix.dirname(temp)))) await unlinkFile(temp).catch(() => undefined);
 +        if (!renamed) await unlinkFile(temp).catch(() => undefined);
        }
      }
