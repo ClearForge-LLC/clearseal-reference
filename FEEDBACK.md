@@ -443,4 +443,7 @@ key).
 - pins unchanged;
 - plain ASCII byte for byte unchanged (`visible()` is not touched by item 2; 56,100 cases against `8f9c359`, 0 differ);
 - the worst cold 16 KiB view under 200 ms at the default depth;
-- CI: below.
+- **CI: green on `d0a2028`** (items 1–5 and this section's first text), on both `push` and `pull_request` (31
+  jobs each). The tests run on ubuntu-latest and windows-latest: 1,451 tests in 93 files each.
+  The leak gate and all 22 control-deletion shards pass: **601 rows, each RED by assertion**. Provenance
+  passed; its `release` job is skipped on a pull request. This line's own commit changes only this file.
