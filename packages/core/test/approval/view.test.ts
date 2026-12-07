@@ -288,4 +288,11 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     }
     assert.equal(visible(`a${cp(0x20e5)}u{0430}`), "a\\u{20E5}u{0430}", "U+20E5, the combining reverse solidus overlay, on a letter");
   });
+
+  void it("R4: a digit counts as Latin, so a lone foreign letter beside digits is marked, and a digit is never marked itself", () => {
+    assert.equal(visible(`1${cp(0x41e)}0`), "1\\u{041E}0");
+    assert.equal(visible(`${cp(0x430)}1`), "\\u{0430}1");
+    const file1 = `${cp(0x444, 0x430, 0x439, 0x43b)}1`;
+    assert.equal(visible(file1), file1, "a Cyrillic word with a digit: nothing marked");
+  });
 });
