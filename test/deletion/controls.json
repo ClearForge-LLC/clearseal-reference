@@ -9549,6 +9549,24 @@
       "mustFail": [
         "APR-36: the shape lists the call's members, so a key imitating a member line is told apart (adversarial pass, 5)"
       ]
+    },
+    {
+      "id": "cage-truncate-after-checks",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2016 §1.1, CNT-11: a mode that truncates is opened without O_TRUNC and truncated only after every post-open check passed (the stub puts O_TRUNC back on the open)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-truncate-after-checks.patch",
+      "tests": [
+        "packages/core/test/containment/truncate.test.ts"
+      ],
+      "mustFail": [
+        "CNT-11: a w or w+ open that the post-open check refuses leaves the file's contents intact, on every platform",
+        "CNT-11: the flags reaching CageEffects.open never carry O_TRUNC, in any mode",
+        "CNT-11 with CNT-1 (Linux, the kernel's own refusal): the note hard-linked at '<name> (deleted)', its name removed after the open, is refused and its contents are intact",
+        "CNT-11 with the real-path check (Linux): a file outside the root, swapped in under the name before the open, is refused and its contents are intact"
+      ]
     }
   ]
 }
