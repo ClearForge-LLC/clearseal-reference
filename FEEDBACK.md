@@ -17,6 +17,8 @@ security-critical).
 - **Pinned hashes are unchanged.**
 - **Rows:** 551 → 571, every one red by assertion.
 - **`main` moved by one docs commit during the build** (`14b8ffe`, #121). It merges cleanly with this branch.
+- **The fix round CSR-WO-2013a is section 10**: the external red team's R1–R9, and D1, D2 and D4 as ruled.
+  Rows 571 → 582. Still parked for the red team's re-test.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
@@ -472,3 +474,168 @@ row. Every commit after it changes `FEEDBACK.md` only.
 The Windows runner measured every `REPLACE-MEASURE` line §0 Q1 quotes, ran the post-open and `replace`
 tests, and ran the edition's rewritten hard-link tests. The earlier heads `499a16a` and `82eb9aa` were also
 green on every run.
+
+## 10. CSR-WO-2013a: the fix round (the external red team's R1–R9; D1, D2 and D4 ruled)
+
+On top of `d50a948`, after a merge commit of live `main` (`ea0895a`, PR #124 and docs PR #123; no rebase).
+`docs/architecture.md` merged cleanly, with `main` as the base. `FEEDBACK.md` conflicted: this PR's own
+FEEDBACK was kept, and this section added; `-2014` part A's FEEDBACK stays in PR #124 and on `main`'s
+history. **The architect may read "keep main as the base" otherwise for this file; say so and it moves.**
+Each item is its own commit. Measured on Node v24.21.0 on the build host (Linux, x86_64), 2026-12-07, and on
+CI (ubuntu and windows) where named.
+
+**Decision-needed, at the top:**
+- **R1's shape is not the WO's (decision-needed: yes).** There is no listener page. The approval listener
+  answers `application/json`, so the WO's style sheet route does not exist. The WO's condition ("escape R and
+  AL when the text also holds a digit or a left-to-right letter") was measured and does not close R1:
+  - a field is not a line. In the listener's JSON, `["`U+05D0`","12"]` (a window's tools: two fields,
+    neither holding both) is drawn as `["12","`U+05D0`"]` by GNU FriBidi 1.0.16;
+  - AN digits reorder with no letter at all: `pay` U+0661 U+0662 U+0663 `-` U+0664 U+0665 U+0666 swaps the
+    two numbers;
+  - a renderer on an older Unicode draws a newly assigned code point with its block's default class. U+FBC3,
+    class ON in Unicode 17, is AL to FriBidi's Unicode 16 tables, and reorders.
+  - **Built instead (APR-33):** every code point of class R, AL or AN, and every code point in a block whose
+    default class is R or AL, is escaped wherever it stands. That is 7 ranges from the UCD 17.0.0. With none
+    raw, every code point of a line has one level, so every path is drawn in logical order (the evidence is
+    below).
+  - **The cost:** Hebrew, Arabic and the other right-to-left scripts are shown entirely as escapes, even a
+    field of Hebrew alone. Recommendation: keep it; the WO's flag-and-stop names "R1 cannot be shown closed
+    on a path", and the conditional shape cannot be.
+- **R2 and R3's letter look-alikes (decision-needed: yes).** `confusables.txt` gives ordinary letters and
+  marks as look-alikes of `/`, `:` and the backslash: Katakana U+30CE, the Devanagari visarga U+0903, CJK
+  U+4E36 and U+4E3F, Coptic U+2CC6 and U+2CC7. Escaping them everywhere would mark common Japanese and Hindi,
+  against D2's purpose. **Built:** a look-alike that is punctuation or a symbol is escaped wherever it
+  stands. One that is a letter or mark is escaped unless another code point of its word shares one of its
+  scripts: `"a"`U+30CE`"b"` is escaped, and U+30CE U+30FC U+30C8 is shown as written. Recommendation: keep it.
+- **R4's cost, stated (decision-needed: no).** Digits count as Latin, as the WO says, so Han beside more
+  digits is marked: `2025`U+5E74`12`U+6708 marks both Han letters. It is in APR-32 as a stated cost. The same
+  rule decides `東京x1`: the word is still flagged, but its Han letters are escaped and the `x` is not (the
+  adversarial pass, 4). Nothing is hidden: the escapes show that the word mixes scripts.
+- **Structure look-alikes that `confusables.txt` does not list (decision-needed: yes).** The adversarial pass
+  forged a second key with quotes and a colon the file does not give: `{"to":"mallory`U+301E`, `U+301D`to`
+  U+301E U+2982` `U+301D`alice"}` passes `visible()` unchanged. Others: U+275D, U+275E, U+1F676–U+1F678;
+  brackets U+2983, U+2984, U+2045, U+2046, U+27E6, U+27E7, U+298B, U+298C; U+0375 and U+2E41 for `,`; U+30FD
+  for the backslash; and the combining marks U+030B, U+030E and U+0338 standing on a space. The WO's list is
+  `confusables.txt`, so they are **not built**. A rule that would close them without a list is to escape every
+  non-ASCII opening, closing and quotation mark (`Ps`, `Pe`, `Pi`, `Pf`) and every combining mark that starts
+  a word. Its cost is ordinary CJK brackets such as U+300C and U+300D. Recommendation: a follow-up item.
+
+### 10.1 The findings
+
+| Finding | What | Built | Red-proof (test) | Row |
+|---|---|---|---|---|
+| R1 (Medium) | One right-to-left letter reorders what follows | **fixed**, in a different shape (above): APR-33 | the red team's case, AN digits and a Hebrew word alone escaped; every code point in the 7 ranges escaped; on the listener (by link, delegated), in the stderr line (a call and a window) and the webhook body, no right-to-left code point raw (`view.test.ts`) | `approval-visible-rtl` |
+| R2 | JSON-structure look-alikes forge a second key | **fixed:** NFKC test widened to `P` and `S`; the look-alikes of `"` `:` `,` `{` `}` `[` `]` `/` from `confusables.txt` 18.0.0 (91 code points, with U+2024) as data in `visible.ts` (APR-34) | fullwidth `!` `+` `$` `@`, U+2025, U+FE52, U+2122 escaped; each look-alike the WO names escaped between quotes; a forged second key shown with each forged mark escaped; letter look-alikes alone and inside a word | `approval-visible-compat-punct`, `approval-visible-structure-alikes` |
+| R3 | Backslash look-alikes | **fixed:** all 14 in `confusables.txt`, with U+20E5, U+1F67C, U+1F67D (APR-34). Six were already in `INVISIBLE` (`-2013` adversarial 8) and stay there only, so `-2013`'s row is still red by its own control | each one the WO names escaped before `u{0430}`; U+20E5 on a letter | `approval-visible-backslash-confusables` |
+| R4 | A lone foreign letter beside digits | **fixed:** an ASCII digit counts as Latin in the tally and is never marked (APR-32). `rm -`U+0441 (a letter alone in its word) is a stated limit | `1`U+041E`0` and U+0430`1` mark the Cyrillic letter; a Cyrillic word ending in `1` marks nothing | `approval-visible-digit-latin` |
+| D2 (ruled) | Japanese and Korean marked | **built:** UTS #39 §5.1's augmented sets (Jpan, Kore, Hanb), this table only; tied scripts held by the same code points count as one | `東京タワー`, Korean Hangul with Han, Han with Bopomofo, `第1回` shown as written; a Latin letter inside each still marked (the WO's flag-and-stop: not hit) | `approval-visible-augmented-sets` |
+| R5 | `open(w)` truncates a ` (deleted)` leaf before the post-open refusal | **fixed:** on Linux `#admit` refuses it before any open, with or without a trailing slash (CNT-1) | `open` in `r` and `w`, and `w` with a trailing slash, refused with no open made, nothing truncated; `replace` refused, nothing created (`post-open.test.ts`) | `cage-deleted-leaf-admit` |
+| R6 | `replace.test.ts` fails as root | **fixed:** as uid 0 it asserts root's behaviour (replaced, bits kept); never skips | the old test fails and the new one passes 22 of 22, both run as uid 0 in a capped rootless container | test-only; no control |
+| R7 | A single-file root refused late, naming the temporary file | **fixed:** `replace` refuses at the start, naming `path`, when `path`'s directory is outside every root (CNT-9) | a root that is the note itself: refused naming the note, no temporary file opened (`replace.test.ts`) | `replace-dir-inside-root` |
+| R8 | The cleanup unlinks by a name that may resolve outside | **fixed:** where the name's directory resolves is checked first. Outside every root, the temporary file is left where it lies. A link planted at the name is removed as a link (CNT-8; CNT-9 states the race left) | the directory moved outside and linked back: refused, and the temporary file is still there (the CNT-6 test, one assertion added by the reduction pass) | `replace-cleanup-inside-root` |
+| R9 (Info) | The SIGINT test leaves its directory under the provenance stubs | **fixed:** every wait ends when the tour exits without the line, or at a 45 s deadline, so its `finally` runs | under `provenance-unsigned` and `provenance-unknown-key`: no directory left (it was left before), and the row runs in 3.9 s, not 62.6 s | test-only |
+| D1 (ruled) | CNT-7 strict | **kept strict;** the measured rate is CNT-7's stated cost | Linux, two processes on one path: 244 refusals in 1,200 replaces (87, 83 and 74 in 400). Windows shows the race as a failed rename (`EPERM`, 243 of 400 at `d50a948`), never a CNT-7 refusal | none (a cost) |
+| D4 (ruled) | read and publish during a replace | **built:** `notes.read` and `notes.publish` hold the note's path; publish takes its two paths in sorted order. The README states the cross-process limit | `note-lock.test.ts`: the gates force a rename into the read's and the publish's open; with the lock neither is refused | `teaching-read-holds-note`, `teaching-publish-holds-note` |
+
+### 10.2 R1: the rendering evidence
+
+GNU FriBidi 1.0.16 (UAX #9, its Unicode tables at 16.0), called through `fribidi_log2vis`, with the paragraph
+direction set to LTR and to automatic. "Logical" means the displayed string equals the logical one.
+
+**Each path's real output** (the listener's response by link and to a delegated approver, a window's
+array of escaped fields, the stderr line for a call and for a window, and the webhook body). The inputs were
+the red team's case, an Arabic letter beside digits, Arabic-Indic digits alone, a Hebrew word alone, a
+Hebrew word then digits, and a JSON object of Hebrew keys and values:
+
+| Path | Before (`a02fe37`), LTR / auto | After, LTR / auto |
+|---|---|---|
+| listener, by link | 0 of 6 logical | 6 of 6 |
+| listener, delegated | 3 of 6 | 6 of 6 |
+| listener, an array of escaped fields | 0 of 6 | 6 of 6 |
+| stderr line (call and window) | 2 of 12 | 12 of 12 |
+| webhook body | 1 of 6 | 6 of 6 |
+
+**Exhaustively:** every code point that `visible()` leaves raw (151,667 of them), each placed in
+`[approval] a 1 X 2 - 3 asks to run … 12 - 34`, is drawn in logical order; so are 100,000 random strings of
+up to 16 code points (weighted toward the right-to-left blocks, digits and marks), each in a JSON object
+beside digits. A first run of the table with only the explicit R, AL and AN entries left 80 of 20,000
+random strings reordered: they held U+FBC3–U+FBD2 or U+FD90–U+FD91, which is why the blocks are included.
+The tests assert the property (no right-to-left code point raw on any path), not FriBidi, which neither CI
+platform need carry.
+
+### 10.3 D4: the re-run
+
+- **The teaching measurement, one process,** `notes.replace` running continuously against one note while
+  20,000 reads and 20,000 publishes of it run, each call through its own core cage:
+  - **with the lock: 0 reads and 0 publishes refused,** over 20,001 replaces, none torn;
+  - without it (the two source files at the commit before): 2,940 reads (14.7%) and 2,923 publishes (14.6%)
+    refused.
+- **The F1 test, 3,000 rounds** (`one-writer.test.ts` with `ROUNDS` raised from 400, not committed), on a
+  real node over HTTP: **0 hybrids.** Every note was exactly one text, and every copy was exactly an
+  approved text that was published. Both publishes ran in 1,540 rounds, and all 6,000 concurrent replaces
+  were reported replaced: 0 refusals.
+
+### 10.4 Rows, stubs and pins
+
+- **Rows: 571 → 582.** Eleven added: `cage-deleted-leaf-admit`, `replace-dir-inside-root`,
+  `replace-cleanup-inside-root`, `teaching-read-holds-note`, `teaching-publish-holds-note`,
+  `approval-visible-rtl`, `-compat-punct`, `-structure-alikes`, `-backslash-confusables`, `-digit-latin` and
+  `-augmented-sets`. None removed. `exempt.json` is unchanged at 35, and `rows.lock` matches.
+- **Every new row is red by assertion** in a local `--row` run. So is every row whose stub or tests this round
+  touched: every `approval-visible-*`, `replace-*` and `cage-*` row, `read-only-mode`,
+  `teaching-write-serialised`, the four `teaching-publish-*` rows and both provenance rows.
+- **Five existing stubs regenerated with the same edits,** because a new line sits in their context:
+  `replace-admits-as-open`, `replace-refuses-unwritable` and `replace-removes-temp` (R7's and R8's lines),
+  and `approval-visible-compat` and `approval-visible-mixed-script` (the one `visible()` line that now has
+  R1's and R2's tests). All five are `-2013`'s own. The checks of R5 and R8, and publish's body, were placed
+  so that every older stub applies unchanged. `replace-admits-as-open`'s `control` text now names R7's
+  check as a second layer.
+- **Every stub applies:** 582 of 582 pass `git apply --check` on the final tree.
+- **Pinned hashes are unchanged.** `git diff 2f33756 -- pins` is empty, and the drift test passes.
+  `visible()` is still one function. There is no new runtime dependency.
+- **Data in the source, never fetched:** the UCD 17.0.0 `DerivedBidiClass.txt` (dated 2025-07-24) and UTS #39
+  `confusables.txt` 18.0.0 (dated 2026-08-06), each named in `visible.ts` by version, date and a 16-digit
+  SHA-256 prefix. The full digest is refused by the leak gate's long-hex rule, and the branch's history was
+  rewritten before its first push so that no commit carries it.
+
+### 10.5 Gates
+
+- **Locally, on the final tree:** `npm run typecheck`, `npm run lint` and `npm run build` pass. `npm test`
+  passes: 21, 1,418, 69 and 8 tests, 0 failed. `npm run tour` passes: 12 of 12, nothing left behind.
+  `deletion-coverage` passes, and so does the leak gate (`--self-test`, `--tree`, `--history`).
+- **Plain ASCII is byte for byte unchanged** (the existing test, unchanged).
+- **The worst 16 KB view takes 17.9 ms here, measured cold.** CI's loaded runner took 204.6 ms at `722287f`,
+  which failed the 200 ms test on one shard's baseline (36 ms here then). So `scriptsOf` is now remembered per
+  code point: a pure function of it, at most 65,536 entries. The test measures each input on its first run,
+  built of code points no earlier view has seen, since a caller can keep that memory cold (the adversarial
+  pass, 8).
+- **Reduction pass (diff): −53 lines net · 2 duplicates removed · 0 dead paths removed · 1 protected kept ·
+  0 findings below.** R8's test copied the setup of the CNT-6 test it now shares. Three notifier tests each
+  inlined the same stderr and webhook capture. Kept: `view.test.ts`'s own copy of the right-to-left table,
+  the oracle the helper's table is tested against.
+
+### 10.6 Adversarial pass (a fresh subagent that wrote none of it; loopback only; the tree not touched)
+
+It found no reordering on any path, no ASCII change, no deadlock and no unlink outside a root. Its
+findings:
+
+| # | Severity | Finding | Done |
+|---|---|---|---|
+| 1 | Medium, a regression of this round | D2's groups let Bopomofo or Hangul vouch for a Han look-alike, and Han for a Katakana one: U+4E36 U+3129 `{0041}`, U+30CE U+6771 and U+4E3F U+D55C were raw | **fixed:** look-alikes are judged by plain `Script_Extensions`. Each case is in the look-alike test, named by `approval-visible-structure-alikes` |
+| 2 | Medium, outside the WO's list | Structure look-alikes that `confusables.txt` does not give | **not built; decision-needed** (top of this section) |
+| 3 | Low, not a regression | Two look-alikes vouched for each other: U+30CE U+30CE, U+4E36 U+4E36, U+0903 U+0903 | **fixed:** only a code point that is not itself listed vouches. Tested beside 1 |
+| 4 | Low | `東京x1` escapes the Han, not the `x` | **stated** (R4's rule; top of this section) |
+| 5 | Low | The cleanup left a link that an attacker planted at the temporary file's name, because `resolveReal` followed it | **fixed:** the cleanup resolves the name's directory; unlink never follows a link. Test added (it fails on the code before) |
+| 6 | Info | A trailing slash skipped R5's check, and `replace` then threw a raw `ENOTDIR` | **fixed:** trailing slashes are ignored by the check. Added to R5's test (which fails on the code before) |
+| 7 | Info | Since R2, U+FF3C and U+FE68 are also escaped as compatibility forms, so `approval-visible-backslash-alikes` goes red at its third case. The regenerated `approval-visible-compat` stub deletes the widened test too | **stated;** the compat row's `control` text now says so. Both rows are red |
+| 8 | Low | The timing test measured a warm cache | **fixed:** cold inputs, first run (above) |
+
+**What held:**
+- every R, AL and AN code point, and every block default, is in the table;
+- 1,611 code points that FriBidi knows as R, AL, AN, an embedding or an isolate are all escaped;
+- listener lines built from right-to-left controls, U+FBC3, U+10EC2, U+0890 and flags do not reorder;
+- only fields the node itself writes skip `visible()`;
+- ASCII is unchanged over 300,000 random strings;
+- every new row, and every older row the round touched, is red;
+- the lock held: 1,500 concurrent rounds and 2,000 rounds with crossed roots, with no refusal and no hang.
+
