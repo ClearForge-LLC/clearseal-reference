@@ -9567,6 +9567,22 @@
         "CNT-11 with CNT-1 (Linux, the kernel's own refusal): the note hard-linked at '<name> (deleted)', its name removed after the open, is refused and its contents are intact",
         "CNT-11 with the real-path check (Linux): a file outside the root, swapped in under the name before the open, is refused and its contents are intact"
       ]
+    },
+    {
+      "id": "approval-negative-zero",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2016 §1.2 item 1, APR-2: a request body parses -0 as 0, before the digest and the handler (the stub parses the body without unsignedZero)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/approval-negative-zero.patch",
+      "tests": [
+        "packages/core/test/approval/binding.test.ts"
+      ],
+      "mustFail": [
+        "APR-2 (CSR-WO-2016 §1.2 item 1): a grant for {x:0} redeems {x:-0}, and the handler receives 0, as Object.is tells them apart",
+        "every spelling of a negative zero reaches a handler as 0: -0, -0.0, -0e5, -0E-0 and -1e-400"
+      ]
     }
   ]
 }

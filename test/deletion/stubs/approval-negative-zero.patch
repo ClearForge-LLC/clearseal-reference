@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -210,7 +210,7 @@ function parseBody(bytes: Buffer, limits: Limits): unknown {
+   try {
+     // CSR-WO-2016 §1.2 item 1 (APR-2): `-0` is `0` from here on, once, before validation, the approval digest and
+     // every handler, so the call a handler receives is the call the grant binds.
+-    return parseJsonStrict(text, limits.maxJsonDepth, { unsignedZero: true });
++    return parseJsonStrict(text, limits.maxJsonDepth);
+   } catch (err) {
+     if (err instanceof JsonParseError) {
+       if (err.kind === "depth") throw refusal(400, INVALID_REQUEST, `The body is nested deeper than ${String(limits.maxJsonDepth)}`, "body-depth");
