@@ -576,3 +576,5 @@ teaching-module-headers
 teaching-publish-binds-text
 teaching-approvable-text-limit
 teaching-write-serialised
+teaching-read-holds-note
+teaching-publish-holds-note

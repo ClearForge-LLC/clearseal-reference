@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/publish.ts
++++ b/packages/teaching/src/publish.ts
+@@ -55,7 +55,7 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
+       const name = nameOf(args);
+       const approved = Buffer.from(textOf(args), "utf8");
+       const target = `${publishRoot}/${name}`;
+-      const [first, second] = [`${root}/${name}`, target].sort();
++      const [first, second] = [target, target];
+       const holdingBoth = <T>(work: () => Promise<T>): Promise<T> => serialised(first ?? target, () => (second === undefined || second === first ? work() : serialised(second, work)));
+       return holdingBoth(async () => {
+         const source = await openNote(ctx.cage, root, name);

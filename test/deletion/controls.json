@@ -9130,6 +9130,36 @@
         "notes.publish: two approved publishes that make a new copy never interleave; both are reported published, and the copy is the later text, whole",
         "notes.publish: a publish held between its compare and its write is never overtaken by a later publish: the copy is the later approval's text"
       ]
+    },
+    {
+      "id": "teaching-read-holds-note",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a D4 (ruled): notes.read holds the note's path (serialised), the lock notes.replace holds, so in one node a read never races a replace of the same note (the stub runs the read unheld)",
+      "touches": [
+        "packages/teaching/src/notes.ts"
+      ],
+      "stub": "stubs/teaching-read-holds-note.patch",
+      "tests": [
+        "packages/teaching/test/note-lock.test.ts"
+      ],
+      "mustFail": [
+        "notes.read during a replace of the same note waits for it: never refused, and it reads the replaced note whole"
+      ]
+    },
+    {
+      "id": "teaching-publish-holds-note",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a D4 (ruled): notes.publish holds the note's path as well as the copy's, so in one node a publish never races a replace of the note (the stub holds the copy's path only)",
+      "touches": [
+        "packages/teaching/src/publish.ts"
+      ],
+      "stub": "stubs/teaching-publish-holds-note.patch",
+      "tests": [
+        "packages/teaching/test/note-lock.test.ts"
+      ],
+      "mustFail": [
+        "notes.publish during a replace of the same note waits for it: never refused, and it publishes the replaced note's approved text"
+      ]
     }
   ]
 }

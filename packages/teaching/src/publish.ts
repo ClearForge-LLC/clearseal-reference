@@ -21,8 +21,10 @@
 //   file's (README, known limits).
 // - Fix round 2 (F1): it holds the copy's path (src/write.ts `serialised`) over the read and compare too,
 //   not the write alone, so two publishes of one copy never interleave: a publish that compared earlier
-//   never overwrites a later one's copy (test/one-writer.test.ts). It does not hold the note against
-//   notes.replace, which locks the note's own path (README, known limits).
+//   never overwrites a later one's copy (test/one-writer.test.ts).
+// - The architect's ruling D4 (CSR-WO-2013a): it holds the note's path too, as notes.replace does, so in
+//   this node a publish never races a replace of the note (test/note-lock.test.ts). The two paths are taken
+//   in one order, sorted, so two calls that each hold both never wait on each other.
 
 import type { PinnableTool } from "@clearseal/core";
 
@@ -53,7 +55,9 @@ export function notesPublish(root: string, publishRoot: string): PinnableTool {
       const name = nameOf(args);
       const approved = Buffer.from(textOf(args), "utf8");
       const target = `${publishRoot}/${name}`;
-      return serialised(target, async () => {
+      const [first, second] = [`${root}/${name}`, target].sort();
+      const holdingBoth = <T>(work: () => Promise<T>): Promise<T> => serialised(first ?? target, () => (second === undefined || second === first ? work() : serialised(second, work)));
+      return holdingBoth(async () => {
         const source = await openNote(ctx.cage, root, name);
         if (source === undefined) return refusal(`There is no note named ${name}.`);
         let bytes: Buffer;

@@ -8,8 +8,12 @@
 // - `containment_domain`: the notes root, and nothing else. The root is part of the pinned, hashed
 //   contract, so moving the store is a re-approval (CSR-WO-1004 §1.3).
 // - It reaches outside the process only through `ctx.cage` (architecture §3.1: editions are thin).
+// - The architect's ruling D4 (CSR-WO-2013a): it holds the note's path (src/write.ts `serialised`), as
+//   notes.replace does, so in this node a read never races a replace of the same note (README, known limits).
 
 import type { Cage, PinnableTool } from "@clearseal/core";
+
+import { serialised } from "./write.ts";
 
 /** Where the store lives unless the operator moves it (and re-pins). A POSIX path: the `fs:` grammar
  *  is POSIX-only (upstream entry 13). */
@@ -103,23 +107,25 @@ export function notesRead(root: string): PinnableTool {
       elevated: false,
       containment_domain: [`fs:${root}`],
     },
-    handler: async (args, ctx) => {
+    handler: (args, ctx) => {
       const name = nameOf(args);
-      const handle = await openNote(ctx.cage, root, name);
-      if (handle === undefined) return refusal(`There is no note named ${name}.`);
-      try {
-        const bytes = await readUpTo(handle, MAX_NOTE);
-        if (bytes.length > MAX_NOTE) return refusal(`The note ${name} is larger than a result may be.`);
-        let text: string;
+      return serialised(`${root}/${name}`, async () => {
+        const handle = await openNote(ctx.cage, root, name);
+        if (handle === undefined) return refusal(`There is no note named ${name}.`);
         try {
-          text = UTF8.decode(bytes);
-        } catch {
-          return refusal(`The note ${name} is not UTF-8 text.`);
+          const bytes = await readUpTo(handle, MAX_NOTE);
+          if (bytes.length > MAX_NOTE) return refusal(`The note ${name} is larger than a result may be.`);
+          let text: string;
+          try {
+            text = UTF8.decode(bytes);
+          } catch {
+            return refusal(`The note ${name} is not UTF-8 text.`);
+          }
+          return { content: [{ type: "text", text }] };
+        } finally {
+          await handle.close();
         }
-        return { content: [{ type: "text", text }] };
-      } finally {
-        await handle.close();
-      }
+      });
     },
   };
 }

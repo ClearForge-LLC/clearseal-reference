@@ -131,8 +131,9 @@ built when the tools wrote in place, where two approved writes to one file could
 both write, leaving the shorter text followed by the tail of the longer: a copy neither approval covered
 (the red team's F1, 3 in 1,000 publishes over HTTP). Under `cage.replace` that tear cannot happen, but the
 lock still does two things. `notes.publish` holds the copy's path over the read, the compare and the
-write, so a publish that compared earlier never overwrites a later publish's copy. (It does not hold the
-note itself against `notes.replace`, which locks the note's own path: see the known limits.) And two
+write, so a publish that compared earlier never overwrites a later publish's copy. Since the architect's
+ruling D4 (CSR-WO-2013a), `notes.read` and `notes.publish` also hold the note's own path, the lock
+`notes.replace` holds, so in this node neither races a replace of the same note. And two
 writes to one path never overlap in
 the cage, whose after-the-fact check (CNT-7) would otherwise report a write whose bytes were whole as a
 refusal when the other write's rename superseded it. Proven in `test/one-writer.test.ts`:
@@ -194,15 +195,17 @@ P4 editions do). Each limit names the test that measures it.
   its bytes were whole, because the other process's rename superseded it before the cage's
   after-the-fact check. Two roots that name one directory through a link would also be two keys for one
   file. Measured: the core's CNT-9, in `packages/core/test/containment/replace.test.ts`.
-- **A read or a publish during a replace of the same note: refused, not torn.** `notes.read` takes no
-  lock, and `notes.publish` locks the copy's path, not the note's. So a `notes.replace` that renames a new
-  note over the one they have just opened makes the core's cage refuse them: the descriptor's file has no
-  name left (CNT-1). The call answers as a containment refusal (a 500, with a `containment-refused` audit
-  row), and a `notes.publish` grant redeemed for it is spent. Before CSR-WO-2013 such a read could see an
-  empty or partial note. Measured by the adversarial pass at the handler, with `notes.replace` running
-  continuously: 9.5% of reads and 14.7% of publishes refused (20,000 each); with one replace per round, at
-  most 0.2%. Holding the note's path in `notes.read` and `notes.publish` too would serialise them; that is
-  the architect's call, since `notes.read` is `read_only`.
+- **A read or a publish during a replace of the same note: held, in this node; refused, not torn, across
+  processes.** Since the architect's ruling D4 (CSR-WO-2013a), `notes.read` and `notes.publish` hold the
+  note's path, the lock `notes.replace` holds, so in this node a read or a publish waits for a replace of
+  the same note and then reads the whole new note (`test/note-lock.test.ts`). `notes.read` is `read_only`
+  but now waits behind a write to its note. The lock is this process's only. A replace by another process
+  (a second node, or anything else with write access to the root) that renames a new note over one a read
+  has just opened still makes the core's cage refuse the read (CNT-1): a containment refusal (a 500, with a
+  `containment-refused` audit row), and a `notes.publish` grant redeemed for it is spent. Before
+  CSR-WO-2013 such a read could see an empty or partial note. Measured by `-2013`'s adversarial pass at the
+  handler without the note lock, with `notes.replace` running continuously: 9.5% of reads and 14.7% of
+  publishes refused (20,000 each). With the lock, in one process: 0 (FEEDBACK, `-2013a`).
 - **A write keeps the file's permission bits, not its owner.** The core's `cage.replace` refuses a file this
   process may not write, and copies an existing file's permission bits to the new one (CNT-10). The owner,
   ACLs and extended attributes of the old file are not kept; the new file belongs to the node's user.
