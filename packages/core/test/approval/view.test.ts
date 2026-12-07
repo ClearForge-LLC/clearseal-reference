@@ -387,6 +387,13 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     for (const word of [`e${cp(0x301, 0x302)}`, cp(0x915, 0x93f, 0x902), cp(0xe01, 0xe35, 0xe48), cp(0x3042, 0x3099)]) assert.equal(visible(word), word, word);
   });
 
+  void it("2013b ruling (c): the combining marks past four on one base are shown as visible escapes (retry 5)", () => {
+    // Retry 5: 60 x U+0332 on one letter could draw over the rows around it.
+    assert.equal(visible(`a${cp(0x332).repeat(60)}`), `a${cp(0x332).repeat(4)}${"\\u{0332}".repeat(56)}`);
+    assert.equal(visible(`a${cp(0x301, 0x302, 0x303, 0x304)}`), `a${cp(0x301, 0x302, 0x303, 0x304)}`, "four are shown as written");
+    assert.equal(visible(`a${cp(0x301, 0x302, 0x303, 0x304, 0x305)}b${cp(0x301)}`), `a${cp(0x301, 0x302, 0x303, 0x304)}\\u{0305}b${cp(0x301)}`, "the count starts again on the next letter");
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.

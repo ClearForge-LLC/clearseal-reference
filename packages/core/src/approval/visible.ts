@@ -267,6 +267,10 @@ const UNANCHORED: readonly Base[] = ["escaped", "digit", "scriptless"];
 /** CSR-WO-2013b item 4 adds "none": a mark with no base at all. */
 const WITHOUT_ANCHOR: ReadonlySet<Base> = new Set<Base>(["none", ...UNANCHORED]);
 
+/** CSR-WO-2013b ruling (c) (APR-35): the marks one base may carry raw. Past them, a stack can be drawn over the
+ *  rows around it (the adversarial retry: 60 x U+0332 on one letter). */
+const MARKS_ON_ONE_BASE = 4;
+
 function baseOf(c: string, shown: boolean): Base {
   if (shown) return "escaped";
   if (DIGIT.test(c)) return "digit";
@@ -275,7 +279,8 @@ function baseOf(c: string, shown: boolean): Base {
 }
 
 /** For each code point of a word, whether it is a combining mark (`Mn`, `Me`) to escape because of what it
- *  sits on (APR-35): no base (CSR-WO-2013b item 4), or a base in UNANCHORED (ruling (a)). `shown` says which
+ *  sits on (APR-35): no base (CSR-WO-2013b item 4), or a base in UNANCHORED (ruling (a)), or past the
+ *  MARKS_ON_ONE_BASE marks one base may carry (ruling (c)). `shown` says which
  *  code points the view already escapes. A mark the view escapes leaves the marks after it with an escaped
  *  base; a spacing mark (`Mc`) keeps its letter's base. */
 function unanchored(chars: readonly string[], shown: readonly boolean[]): readonly boolean[] {
@@ -283,6 +288,7 @@ function unanchored(chars: readonly string[], shown: readonly boolean[]): readon
   let anchor: string | undefined;
   let anchorShown = false;
   let base: Base | undefined;
+  let marks = 0;
   for (const [i, c] of chars.entries()) {
     if (!MARK.test(c)) {
       out.push(false);
@@ -293,10 +299,12 @@ function unanchored(chars: readonly string[], shown: readonly boolean[]): readon
       anchor = c;
       anchorShown = shown[i] === true;
       base = undefined;
+      marks = 0;
       continue;
     }
     base ??= anchor === undefined ? "none" : baseOf(anchor, anchorShown);
-    const escaped = WITHOUT_ANCHOR.has(base);
+    marks += 1;
+    const escaped = WITHOUT_ANCHOR.has(base) || marks > MARKS_ON_ONE_BASE;
     out.push(escaped);
     if (escaped || shown[i] === true) base = "escaped";
   }
