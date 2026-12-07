@@ -3850,6 +3850,21 @@
       ]
     },
     {
+      "id": "approval-visible-one-script-voucher",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015 §1.3 item 2, APR-34: a letter vouches for a look-alike only if its scripts are one, or lie in one augmented set (the stub lets a letter of any number of scripts vouch)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-one-script-voucher.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2015 §1.3 item 2: a letter vouches for a look-alike only if it resolves to one script or one augmented set"
+      ]
+    },
+    {
       "id": "approval-visible-backslash-confusables",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2013a R3, APR-34: every backslash look-alike in confusables.txt, and U+20E5, U+1F67C and U+1F67D, is escaped (the stub empties that list and keeps the structure list)",

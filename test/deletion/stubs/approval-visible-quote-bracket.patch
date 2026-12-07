@@ -1,8 +1,8 @@
 --- a/packages/core/src/approval/visible.ts
 +++ b/packages/core/src/approval/visible.ts
-@@ -244,7 +244,7 @@ const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
-  *  look-alikes never vouch for each other (the `-2013a` adversarial pass, 1 and 3); and a mark or an escaped
-  *  code point never vouches (CSR-WO-2013c item 3, the external red team's N4). */
+@@ -255,7 +255,7 @@ function oneScript(scripts: readonly string[]): boolean {
+  *  code point never vouches (CSR-WO-2013c item 3, the external red team's N4); nor does a letter of several
+  *  scripts that no augmented set unites (CSR-WO-2015 §1.3 item 2, oneScript). */
  function lookAlikes(chars: readonly string[], shown: readonly boolean[]): readonly boolean[] {
 -  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
 +  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1));

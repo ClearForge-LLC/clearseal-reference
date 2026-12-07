@@ -156,7 +156,8 @@ const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS, ...REMAIN
 
 /**
  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited
- * (`Zinh`) and Unknown (`Zzzz`), which mark no script, and the aliases `Qaac` and `Qaai`. Found by compiling
+ * (`Zinh`) and Unknown (`Zzzz`), which mark no script, and the aliases `Qaac`, `Qaai` and `Miao` (the long name of
+ * `Plrd`, which CSR-WO-2015 §1.3 item 2 found listed twice: a Pollard letter then counted as two scripts). Found by compiling
  * `\p{scx=Xxxx}` for every four-letter code. `test/approval/view.test.ts` holds the list complete, so a
  * Node with more scripts fails a test rather than leaving a script unjudged.
  */
@@ -164,7 +165,7 @@ export const SCRIPTS: readonly string[] = Object.freeze(
   ("Adlm Aghb Ahom Arab Armi Armn Avst Bali Bamu Bass Batk Beng Berf Bhks Bopo Brah Brai Bugi Buhd Cakm Cans Cari Cham Cher Chrs Copt Cpmn Cprt Cyrl Deva " +
     "Diak Dogr Dsrt Dupl Egyp Elba Elym Ethi Gara Geor Glag Gong Gonm Goth Gran Grek Gujr Gukh Guru Hang Hani Hano Hatr Hebr Hira Hluw Hmng Hmnp Hung Ital " +
     "Java Kali Kana Kawi Khar Khmr Khoj Kits Knda Krai Kthi Lana Laoo Latn Lepc Limb Lina Linb Lisu Lyci Lydi Mahj Maka Mand Mani Marc Medf Mend Merc Mero " +
-    "Miao Mlym Modi Mong Mroo Mtei Mult Mymr Nagm Nand Narb Nbat Newa Nkoo Nshu Ogam Olck Onao Orkh Orya Osge Osma Ougr Palm Pauc Perm Phag Phli Phlp Phnx " +
+    "Mlym Modi Mong Mroo Mtei Mult Mymr Nagm Nand Narb Nbat Newa Nkoo Nshu Ogam Olck Onao Orkh Orya Osge Osma Ougr Palm Pauc Perm Phag Phli Phlp Phnx " +
     "Plrd Prti Rjng Rohg Runr Samr Sarb Saur Sgnw Shaw Shrd Sidd Sidt Sind Sinh Sogd Sogo Sora Soyo Sund Sunu Sylo Syrc Tagb Takr Tale Talu Taml Tang Tavt " +
     "Tayo Telu Tfng Tglg Thaa Thai Tibt Tirh Tnsa Todr Tols Toto Tutg Ugar Vaii Vith Wara Wcho Xpeo Xsux Yezi Yiii Zanb").split(" "),
 );
@@ -238,18 +239,28 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
 /** D2's grouped sets, which a look-alike's word never vouches through. */
 const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
 
+/** CSR-WO-2015 §1.3 item 2 (APR-34): whether a letter may vouch. Its scripts (D2's groups aside) must be one, or all in
+ *  one of D2's augmented sets: U+30FC (Hiragana and Katakana, both Jpan) vouches inside `ノー`, while U+02BC (seven
+ *  scripts) vouches for none, so `"`U+02BC U+0903`"` escapes the visarga. What it vouches for is still matched by
+ *  plain Script_Extensions, never through a group. */
+function oneScript(scripts: readonly string[]): boolean {
+  return scripts.length === 1 || [...GROUPS].some((g) => scripts.every((x) => (AUGMENTED.get(x) ?? []).includes(g)));
+}
+
 /** For each code point of a word, whether it is one of LOOK_ALIKES to escape (CSR-WO-2013a R2, R3):
  *  punctuation or a symbol always; a letter or mark unless a raw letter of the word (one the view does not
  *  escape, `shown`) that is not itself a look-alike shares one of its scripts. Plain Script_Extensions, not
  *  D2's groups: Hangul or Bopomofo never vouches for a Han look-alike, nor Han for a Katakana one; two
- *  look-alikes never vouch for each other (the `-2013a` adversarial pass, 1 and 3); and a mark or an escaped
- *  code point never vouches (CSR-WO-2013c item 3, the external red team's N4). */
+ *  look-alikes never vouch for each other (the `-2013a` adversarial pass, 1 and 3); a mark or an escaped
+ *  code point never vouches (CSR-WO-2013c item 3, the external red team's N4); nor does a letter of several
+ *  scripts that no augmented set unites (CSR-WO-2015 §1.3 item 2, oneScript). */
 function lookAlikes(chars: readonly string[], shown: readonly boolean[]): readonly boolean[] {
   const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
   if (!listed.includes(true)) return listed;
   const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
   // CSR-WO-2013c item 3 (N4): only a letter that the view leaves raw vouches; never a mark, never an escaped code point.
-  const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true || shown[i] === true || !LETTER.test(chars[i] ?? "") ? [] : s)));
+  // CSR-WO-2015 §1.3 item 2: and only a letter that resolves to one script or augmented set.
+  const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true || shown[i] === true || !LETTER.test(chars[i] ?? "") || !oneScript(s) ? [] : s)));
   return chars.map((c, i) => listed[i] === true && (!LETTER_OR_MARK.test(c) || !(scripts[i] ?? []).some((x) => vouching.has(x))));
 }
 
