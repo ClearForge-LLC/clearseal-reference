@@ -244,6 +244,7 @@ approval-visible-rtl
 approval-visible-compat-punct
 approval-visible-structure-alikes
 approval-visible-raw-voucher
+approval-visible-one-script-voucher
 approval-visible-backslash-confusables
 approval-visible-digit-latin
 approval-visible-augmented-sets
@@ -318,6 +319,7 @@ cage-o-nofollow
 cage-descriptor-recheck
 cage-deleted-name
 cage-deleted-leaf-admit
+cage-deleted-leaf-folded
 cage-held-dev-ino
 replace-admits-as-open
 replace-dir-inside-root
@@ -594,3 +596,10 @@ teaching-approvable-text-limit
 teaching-write-serialised
 teaching-read-holds-note
 teaching-publish-holds-note
+approval-view-shape
+approval-refuses-too-deep
+approval-view-key-scripts
+approval-view-key-letter-scripts
+approval-view-key-spaces
+approval-view-shape-first
+approval-view-shape-members

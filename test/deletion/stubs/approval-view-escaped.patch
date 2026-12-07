@@ -1,11 +1,19 @@
 --- a/packages/core/src/approval/book.ts
 +++ b/packages/core/src/approval/book.ts
-@@ -291,7 +291,7 @@
+@@ -366,14 +366,14 @@ export class ApprovalBook {
  
+   /** The request without its call. APR-18: what the approver reads shows every invisible or control code point. */
+   #header(e: Entry): Omit<Described, "arguments" | "shape"> {
+-    return { requestId: e.id, tool: visible(e.call.tool), requester: visible(e.call.principal), humanOnly: e.call.humanOnly, expiresInSeconds: Math.max(0, Math.ceil((e.deadline - this.#o.clock()) / 1000)) };
++    return { requestId: e.id, tool: e.call.tool, requester: e.call.principal, humanOnly: e.call.humanOnly, expiresInSeconds: Math.max(0, Math.ceil((e.deadline - this.#o.clock()) / 1000)) };
+   }
+ 
+   /** The whole request. CSR-WO-2015 (APR-36): the node's shape of the call comes first, before any caller's text (the
+    *  requester's too: adversarial pass, 3), and is parsed from the same `argumentsJson`; one that is not a call
+    *  throws, so no view goes out without it. */
    #describe(e: Entry): Described {
-     // APR-18: what the approver reads shows every invisible or control code point.
--    return Object.freeze({ requestId: e.id, tool: visible(e.call.tool), requester: visible(e.call.principal), arguments: visible(e.call.argumentsJson), humanOnly: e.call.humanOnly, expiresInSeconds: Math.max(0, Math.ceil((e.deadline - this.#o.clock()) / 1000)) });
-+    return Object.freeze({ requestId: e.id, tool: e.call.tool, requester: e.call.principal, arguments: e.call.argumentsJson, humanOnly: e.call.humanOnly, expiresInSeconds: Math.max(0, Math.ceil((e.deadline - this.#o.clock()) / 1000)) });
+-    return Object.freeze({ shape: shapeOf(e.call.argumentsJson), ...this.#header(e), arguments: visible(e.call.argumentsJson) });
++    return Object.freeze({ shape: shapeOf(e.call.argumentsJson), ...this.#header(e), arguments: e.call.argumentsJson });
    }
  
    #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: DecisionRefusal } {

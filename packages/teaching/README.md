@@ -240,11 +240,11 @@ operator who pins them.
 
 **The failure tour: `npm run tour`** (CSR-WO-2005 §1.5). Run from the repository root after `npm ci`
 (it builds the core first, so a fresh clone needs nothing else), it starts real teaching nodes on loopback, with throwaway keys, roots and manifests made at run time in
-temporary directories, and walks through twelve controls refusing: northstar §3's five steps (an edited
+temporary directories, and walks through thirteen controls refusing: northstar §3's five steps (an edited
 description, an undeclared sink, unsigned messages, a state-changing call without approval, a token for
 another server), then Rule-of-Two as a person's, dropping `elevated`, `owned_state` without a basis,
-the exec fixture, a window as one principal's, the rate limit and the tripwire, and a truncated audit
-log. Each step prints what was tried, the expected refusal, the core's own words, and the clause with
+the exec fixture, a window as one principal's, the rate limit and the tripwire, a truncated audit
+log, and a key forged inside a string, which the node's shape of the call shows for what it is. Each step prints what was tried, the expected refusal, the core's own words, and the clause with
 its rule id. The tour exits non-zero at the first control that does not refuse, naming the step and
 what it saw instead, and removes everything it made, also on failure or on Ctrl-C; a second Ctrl-C
 while it cleans up is ignored. On Windows a kill from another process ends it at once, with no cleanup

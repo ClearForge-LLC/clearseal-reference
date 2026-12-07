@@ -8,7 +8,7 @@
 //
 // It starts real teaching nodes through the core's startNode, on loopback, against the core's
 // in-process test issuer, and walks a reader through each control refusing. Steps 1–5 are northstar
-// §3's walkthrough, step for step; steps 6–12 are the P2 controls the walkthrough cannot show. Each step
+// §3's walkthrough, step for step; steps 6–13 are the P2 controls the walkthrough cannot show. Each step
 // prints what was tried, what should refuse it, what the core said (its own words, quoted), and the
 // ClearSeal clause with its RULES.md or CHECKS.md id. Each refusal is observed on the reply to the call
 // the step made, or on audit rows written after the step marked the log.
@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { formatVerdicts, type PinnableTool, provenance, runReachHarness } from "@clearseal/core";
 
 import { notesExec } from "../exec-fixture.ts";
-import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, temporaries, TestIssuer, textOf, windowPolicy } from "../node.ts";
+import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, notification, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, temporaries, TestIssuer, textOf, windowPolicy } from "../node.ts";
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const AUDIT_CLI = `${REPO}packages/core/src/audit/cli.ts`;
@@ -370,6 +370,30 @@ const steps: Step[] = [
       const cut = verify();
       expect(cut.status !== 0 && /^audit verify: (FAILED|TORN)/.test(cut.out), `audit verify on the truncated log: exit ${String(cut.status)} ${cut.out}`);
       return `as written (${String(rows.length)} rows): exit ${String(intact.status)} ${intact.out}\nthe last row cut off: exit ${String(cut.status)} ${cut.out}`;
+    },
+  },
+  {
+    title: "A key forged inside a string",
+    tried: "notes.replace asked with two arguments, its text forging a third: U+2032 twice, drawn as one \", around a key",
+    expected: "the person who reads the call is shown the node's shape of it beside the caller's text: 2 top-level arguments, the text a string of its length, and no third key",
+    clause: "APR-36 (CSR-WO-2015): the node states the call's structure; APR-32's pair class (N1) is closed by it for argument structure",
+    run: async () => {
+      const n = await start();
+      const q = "\u2032\u2032";
+      const args = { name: "today.md", text: `Water the plants.${q}, ${q}name${q}: ${q}../outside/secret.md` };
+      const asked = await call(n, "notes.replace", args, "tour-writer");
+      const id = approvalOf(asked)?.requestId ?? "";
+      expect(approvalOf(asked)?.status === "pending", `the call answered: ${asked.text}`);
+      const { link, code } = await notification(id);
+      const res = await fetch(link, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, decision: "show" }) });
+      const text = await res.text();
+      const shape = (JSON.parse(text) as { request?: { shape?: { topLevelArguments?: number; lines?: string[] } } }).request?.shape;
+      const lines = shape?.lines ?? [];
+      const expected = ["arguments: object, 2 keys", "arguments.1/2: string, 8 code points; key of 4 code points: name", `arguments.2/2: string, ${String([...args.text].length)} code points; key of 4 code points: text`];
+      expect(res.status === 200 && shape?.topLevelArguments === 2 && JSON.stringify(lines) === JSON.stringify(expected), `the person's view: ${String(res.status)} ${text}`);
+      const declined = await decideByLink(id, "decline");
+      expect(declined.status === 200, `the person's decline: ${String(declined.status)} ${declined.text}`);
+      return `the caller's arguments, as the person reads them: ${String((JSON.parse(text) as { request: { arguments: string } }).request.arguments)}\nthe node's shape: ${String(shape?.topLevelArguments)} top-level arguments\n${lines.join("\n")}\nthen declined: ${declined.text}`;
     },
   },
 ];

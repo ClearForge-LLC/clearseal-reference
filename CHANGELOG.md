@@ -250,6 +250,16 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
   - Property tests cross-check both implementations.
   - `test:subset` holds every gate-read field inside the hash.
 
+- **CSR-WO-2015:** the structural approval view: the node states the shape of what is asked
+  (security-critical; parked for the external red team).
+  - The confirm-URL's `show` and the delegated approver's view carry a node-written `shape` of the
+    call, first: the top-level argument count, the call's members, and one line per value at every
+    depth with its type and length, and each key's length and scripts before its name (APR-36). A
+    call nested deeper than the shape describes is refused approval (`too-large`).
+  - The ` (deleted)` leaf check folds as APR-21 does: ignorables, NFKC and case (CNT-1).
+  - A look-alike's voucher must resolve to one script or augmented set (APR-34).
+  - The teaching tour gains step 13: a key forged inside a string.
+
 ### Changed
 
 - **CSR-WO-2008a:** the control-deletion job runs sharded.

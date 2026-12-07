@@ -1,9 +1,9 @@
 --- a/packages/core/src/approval/notifier.ts
 +++ b/packages/core/src/approval/notifier.ts
 @@ -41,7 +41,7 @@ export function shown(n: Notification): Notification {
+  *  fake line onto a wrapped terminal's next row (CSR-WO-2012 adversarial L-4). */
  function delimited(text: string): string {
    return `«${visible(text)
-     .replace(/[«»‹›《》〈〉⟨⟩❮❯]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`)
 -    .replace(/ {2,}/gu, " ")}»`;
 +    .replace(/ {2,}/gu, (run) => run)}»`;
  }

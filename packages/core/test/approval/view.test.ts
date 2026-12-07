@@ -50,6 +50,8 @@ const isRtl = (cp: number): boolean => RTL.some(([a, b]) => cp >= a && cp <= b);
 /** The code points of `text` that are right-to-left and raw. */
 const rawRtl = (text: string): string[] => [...text].filter((c) => isRtl(c.codePointAt(0) ?? 0)).map((c) => `U+${hex(c.codePointAt(0) ?? 0)}`);
 const cp = (...codes: number[]): string => String.fromCodePoint(...codes);
+/** Every code point but the surrogates, in order, as one string. */
+const ALL = Array.from({ length: 0x110000 }, (_, c) => (c >= 0xd800 && c <= 0xdfff ? "" : String.fromCodePoint(c))).join("");
 /** R1's case, the red team's: one Hebrew letter before two numbers. */
 const R1_TEXT = `pay ${cp(0x5d0)} 100 - 200, then ${cp(0x661, 0x662)} - ${cp(0x664)} and ${cp(0x5d3, 0x5d5, 0x5d3)}`;
 const R1_SHOWN = "pay \\u{05D0} 100 - 200, then \\u{0661}\\u{0662} - \\u{0664} and \\u{05D3}\\u{05D5}\\u{05D3}";
@@ -415,6 +417,49 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(cp(0x903, 0x951)), `\\u{0903}\\u{0951}`, "and the mark on it, by ruling (a)");
     // Japanese and Devanagari words with the look-alike are still shown as written.
     for (const word of [cp(0x30ce, 0x30fc, 0x30c8), cp(0x926, 0x941, 0x903, 0x916)]) assert.equal(visible(word), word, word);
+  });
+
+  void it("2015 §1.3 item 2: a letter vouches for a look-alike only if it resolves to one script or one augmented set", () => {
+    // U+02BC MODIFIER LETTER APOSTROPHE has seven scripts: it no longer vouches for the visarga, alone or with
+    // another of its kind (the spot-check's second Low).
+    assert.equal(visible(`"${cp(0x2bc, 0x903)}"`), `"${cp(0x2bc)}\\u{0903}"`);
+    assert.equal(visible(`"${cp(0x2bc, 0x2bc, 0x903)}"`), `"${cp(0x2bc, 0x2bc)}\\u{0903}"`);
+    // U+30FC (Hiragana and Katakana: one set, Jpan) still vouches inside ノー, and a Devanagari letter for the visarga.
+    for (const word of [cp(0x30ce, 0x30fc), cp(0x3042, 0x30fc, 0x30ce), cp(0x926, 0x903), cp(0x2bc, 0x926, 0x903)]) assert.equal(visible(`"${word}"`), `"${word}"`, word);
+  });
+
+  void it("2015a item 5: Han never vouches for a Katakana look-alike, so U+30CE is escaped in 丸ノ内 and shown as written beside Katakana (F6)", () => {
+    assert.equal(visible(cp(0x4e38, 0x30ce, 0x5185)), `${cp(0x4e38)}\\u{30CE}${cp(0x5185)}`);
+    for (const word of [cp(0x30ce, 0x30fc), cp(0x30a2, 0x30ce)]) assert.equal(visible(word), word, word);
+  });
+
+  void it("2015 §1.3 item 2, the measured cost: the 18 letters that no longer vouch, each of several scripts no augmented set unites", () => {
+    const tests = SCRIPTS.map((s) => [s, new RegExp(`^\\p{scx=${s}}$`, "u")] as const);
+    const sets: Readonly<Record<string, readonly string[]>> = { Hani: ["Hanb", "Jpan", "Kore"], Hira: ["Jpan"], Kana: ["Jpan"], Hang: ["Kore"], Bopo: ["Hanb"] };
+    const stopped: string[] = [];
+    for (let c = 0x80; c < 0x110000; c++) {
+      if (!/^\p{L}$/u.test(cp(c))) continue;
+      const scripts = tests.filter(([, re]) => re.test(cp(c))).map(([x]) => x);
+      if (scripts.length > 1 && !["Hanb", "Jpan", "Kore"].some((g) => scripts.every((x) => sets[x]?.includes(g) === true))) stopped.push(`U+${hex(c)}`);
+    }
+    assert.deepEqual(stopped, ["U+02BC", "U+02C7", "U+02C9", "U+02CA", "U+02CB", "U+02CD", "U+0374", "U+0640", "U+1CE9", "U+1CEA", "U+1CEB", "U+1CF2", "U+1CF3", "U+1CF5", "U+1CF6", "U+A8F3", "U+A9CF", "U+FDF2"]);
+  });
+
+  void it("no two listed scripts are one script under two names (Miao is Plrd's long name)", () => {
+    // Each script's code points, as a count and a hash of all of them: two names for one script hold the same.
+    const seen = new Map<string, string>();
+    for (const s of SCRIPTS) {
+      const re = new RegExp(`\\p{scx=${s}}`, "gu");
+      let count = 0;
+      let hash = 0;
+      for (const m of ALL.matchAll(re)) {
+        count += 1;
+        hash = (Math.imul(hash, 31) + (m[0].codePointAt(0) ?? 0)) | 0;
+      }
+      const held = `${String(count)}:${String(hash)}`;
+      assert.equal(seen.get(held), undefined, `${s} and ${seen.get(held) ?? ""}`);
+      seen.set(held, s);
+    }
   });
 
   void it("2013c item 4: U+1420 CANADIAN SYLLABICS FINAL GRAVE is shown as a visible escape where it could pass for structure (N6)", () => {

@@ -8,4 +8,4 @@
 +  return { ...n, requester: visible(n.requester), tool: visible(n.tool), ...(n.purpose === undefined ? {} : { purpose: visible(n.purpose) }) };
  }
  
- /** The proposer's text inside « », escaped: its own « and », and every bracket that looks like them, so it
+ /** The proposer's text inside « », through `visible()`, whose quote and bracket net (APR-34) escapes its own « and

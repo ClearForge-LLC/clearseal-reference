@@ -1,22 +1,11 @@
---- a/packages/core/src/approval/notifier.ts
-+++ b/packages/core/src/approval/notifier.ts
-@@ -40,7 +40,7 @@ export function shown(n: Notification): Notification {
-  *  fake line onto a wrapped terminal's next row (CSR-WO-2012 adversarial L-4). */
- function delimited(text: string): string {
-   return `«${visible(text)
--    .replace(/[«»‹›《》〈〉⟨⟩❮❯]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`)
-+    .replace(/[«»]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`)
-     .replace(/ {2,}/gu, " ")}»`;
- }
- 
 --- a/packages/core/src/approval/visible.ts
 +++ b/packages/core/src/approval/visible.ts
-@@ -244,7 +244,7 @@ const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
-  *  look-alikes never vouch for each other (the `-2013a` adversarial pass, 1 and 3); and a mark or an escaped
-  *  code point never vouches (CSR-WO-2013c item 3, the external red team's N4). */
+@@ -265,7 +265,7 @@ function oneScript(scripts: readonly string[]): boolean {
+  *  code point never vouches (CSR-WO-2013c item 3, the external red team's N4); nor does a letter of several
+  *  scripts that no augmented set unites (CSR-WO-2015 §1.3 item 2, oneScript). */
  function lookAlikes(chars: readonly string[], shown: readonly boolean[]): readonly boolean[] {
 -  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
 +  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1));
    if (!listed.includes(true)) return listed;
-   const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
+   const scripts = chars.map(plainScripts);
    // CSR-WO-2013c item 3 (N4): only a letter that the view leaves raw vouches; never a mark, never an escaped code point.

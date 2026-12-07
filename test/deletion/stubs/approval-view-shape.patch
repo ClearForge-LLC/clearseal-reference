@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -373,7 +373,7 @@ export class ApprovalBook {
+    *  requester's too: adversarial pass, 3), and is parsed from the same `argumentsJson`; one that is not a call
+    *  throws, so no view goes out without it. */
+   #describe(e: Entry): Described {
+-    return Object.freeze({ shape: shapeOf(e.call.argumentsJson), ...this.#header(e), arguments: visible(e.call.argumentsJson) });
++    return Object.freeze({ shape: shapeOf("{}"), ...this.#header(e), arguments: visible(e.call.argumentsJson) });
+   }
+ 
+   #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: DecisionRefusal } {

@@ -1,0 +1,9 @@
+--- a/packages/core/src/approval/shape.ts
++++ b/packages/core/src/approval/shape.ts
+@@ -101,5 +101,5 @@ export function shapeOf(argumentsJson: string): Shape {
+     }
+   }
+   const topLevelArguments = typeof args === "object" && args !== null && !Array.isArray(args) ? keysOf(args).length : 0;
+-  return Object.freeze({ topLevelArguments, members: Object.freeze(present), note: SHAPE_NOTE, lines: Object.freeze(lines) });
++  return Object.freeze({ topLevelArguments, members: Object.freeze([...MEMBERS]), note: SHAPE_NOTE, lines: Object.freeze(lines) });
+ }

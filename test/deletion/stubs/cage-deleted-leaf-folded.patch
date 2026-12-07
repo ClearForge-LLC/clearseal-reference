@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -30,7 +30,7 @@ const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
+  *  first Low; NFKC from its adversarial pass, 2). It only widens a refusal. */
+ function deletedSuffix(name: string): boolean {
+   const folded = name.replace(IGNORABLE, "").normalize("NFKC").toUpperCase().toLowerCase().normalize("NFKC").replace(IGNORABLE, "");
+-  return / \(deleted\)\/*$/.test(folded);
++  return / \(deleted\)\/*$/i.test(name) || folded.length < 0;
+ }
+ 
+ export type ReachKind = "fs" | "net" | "svc";
