@@ -38,3 +38,7 @@ Why none is reachable here:
 The two-week age floor excludes the fixed release (`cross-spawn` 7.1.1, 2026-11-28), so the lockfile keeps 7.0.6, the version the
 root lockfile already holds. **Re-lock to `cross-spawn` 7.1.1 on or after 2026-12-13**, with a lock made from an age floor two
 weeks before that day and no override.
+
+**CI's `audit` job fails on a High or Critical in this tree or the root** (`CSR-WO-2014`). These three advisories are its only
+written exceptions, in [`.github/audit-exceptions.json`](../../.github/audit-exceptions.json): one entry each, with its reason,
+expiring 2026-12-13 (UTC). After that day the exception itself fails the build. Only the gate extends it.
