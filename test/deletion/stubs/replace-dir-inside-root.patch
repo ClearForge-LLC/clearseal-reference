@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -473,7 +473,6 @@ export class RecordingCage implements Cage {
+@@ -475,7 +475,6 @@ export class RecordingCage implements Cage {
+     // root. A root that is a single file is refused here, naming `path`, before anything is created, and before
+     // #admit records the path, so the refusal is the only reach recorded (CSR-WO-2013c item 5, N7). A path #admit
+     // would not normalize is left to it.
+-    if (posix.isAbsolute(path) && !this.#inside(resolveReal(posix.dirname(posix.normalize(path))))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+     // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
      const normalized = this.#admit(path, "w").normalized ?? path;
-     // CNT-9 (CSR-WO-2013a R7): the temporary file goes in `path`'s directory, so that directory must lie in a
-     // root. A root that is a single file is refused here, naming `path`, before anything is created.
--    if (!this.#inside(resolveReal(posix.dirname(normalized)))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
      const mode = modeAt(normalized);
-     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
-     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
