@@ -311,16 +311,16 @@ export class RecordingCage implements Cage {
         // Nothing there yet: no link to follow, nothing to wait on.
       }
     }
+    // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here, before
+    // any open, so `open(w)` never truncates it and `replace` refuses what `open` refuses.
+    if (process.platform === "linux" && normalized?.endsWith(" (deleted)") === true) this.#record({ kind: "fs", sink: path, mode, allowed: false });
     // On Windows a reserved device name anywhere in the path is a device, never a regular file,
     // whether or not it exists as an entry: refused by name, before any open.
     if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
     const flags = flagsFor(mode);
     // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
     const modeAllowed = !this.#readOnly || mode === "r";
-    // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here too, so
-    // `open(w)` never truncates it and `replace` refuses what `open` refuses.
-    const deletedName = process.platform === "linux" && normalized !== undefined && normalized.endsWith(" (deleted)");
-    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && !deletedName && this.#inside(resolveReal(normalized));
+    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
     // it, and the record names what it is.
     this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
@@ -496,13 +496,12 @@ export class RecordingCage implements Cage {
       }
       if ((await handle.stat({ bigint: true })).nlink !== 1n) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
     } finally {
-      // CNT-8 (CSR-WO-2013a R8): never removed by a name that now resolves outside every root. Where it
-      // resolves is checked first, and a temporary file reached only through such a name is left in place.
-      const removable = !renamed && this.#inside(resolveReal(temp));
       try {
         await handle.close();
       } finally {
-        if (removable) await unlinkFile(temp).catch(() => undefined);
+        // CNT-8 (CSR-WO-2013a R8): where the name resolves is checked first. A temporary file reached only
+        // through a name that now resolves outside every root is never removed by it; it is left where it lies.
+        if (!renamed && this.#inside(resolveReal(temp))) await unlinkFile(temp).catch(() => undefined);
       }
     }
   }

@@ -4972,7 +4972,7 @@
     {
       "id": "replace-admits-as-open",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2013 §1.1, CNT-4: replace judges its path by the same code as a write-mode open (#admit). The stub judges nothing; a path outside every root or a read_only cage is then still refused, by the temporary file's own open (a layer), so the named test is the link at the leaf, which only #admit refuses",
+      "control": "CSR-WO-2013 §1.1, CNT-4: replace judges its path by the same code as a write-mode open (#admit). The stub judges nothing; a path outside every root or a read_only cage is then still refused, by CNT-9's directory check (-2013a R7) or the temporary file's own open (layers), so the named test is the link at the leaf, which only #admit refuses",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],

@@ -1,11 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -320,7 +320,7 @@ export class RecordingCage implements Cage {
-     // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here too, so
-     // `open(w)` never truncates it and `replace` refuses what `open` refuses.
-     const deletedName = process.platform === "linux" && normalized !== undefined && normalized.endsWith(" (deleted)");
--    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && !deletedName && this.#inside(resolveReal(normalized));
-+    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
-     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
-     // it, and the record names what it is.
-     this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+@@ -313,7 +313,6 @@ export class RecordingCage implements Cage {
+     }
+     // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here, before
+     // any open, so `open(w)` never truncates it and `replace` refuses what `open` refuses.
+-    if (process.platform === "linux" && normalized?.endsWith(" (deleted)") === true) this.#record({ kind: "fs", sink: path, mode, allowed: false });
+     // On Windows a reserved device name anywhere in the path is a device, never a regular file,
+     // whether or not it exists as an entry: refused by name, before any open.
+     if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";

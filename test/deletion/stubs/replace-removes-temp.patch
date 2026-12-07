@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -493,7 +493,6 @@ export class RecordingCage implements Cage {
-       try {
-         await handle.close();
+@@ -501,7 +501,6 @@ export class RecordingCage implements Cage {
        } finally {
--        if (!renamed) await unlinkFile(temp).catch(() => undefined);
+         // CNT-8 (CSR-WO-2013a R8): where the name resolves is checked first. A temporary file reached only
+         // through a name that now resolves outside every root is never removed by it; it is left where it lies.
+-        if (!renamed && this.#inside(resolveReal(temp))) await unlinkFile(temp).catch(() => undefined);
        }
      }
    }
