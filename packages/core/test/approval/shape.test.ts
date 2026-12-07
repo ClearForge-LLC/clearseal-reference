@@ -91,7 +91,9 @@ function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: strin
     const length = typeof value === "string" ? [...value].length : Array.isArray(value) ? value.length : typeof value === "object" && value !== null ? Object.keys(value).length : undefined;
     assert.equal(line.length, length, `${label}: the length at ${path}`);
     const scripts = /^\p{ASCII}*$/u.test(key ?? "") ? undefined : letterScripts(key ?? "");
-    assert.deepEqual(line.key, key === undefined ? undefined : { length: [...key].length, ...(scripts === undefined ? {} : { scripts }), shown: visible(key) }, `${label}: the key at ${path}`);
+    // 2015a item 2: padding spaces in a key are escapes in the shape.
+    const shown = visible(key ?? "").replace(/^ +| +$| {2,}/g, (run) => "\\u{0020}".repeat(run.length));
+    assert.deepEqual(line.key, key === undefined ? undefined : { length: [...key].length, ...(scripts === undefined ? {} : { scripts }), shown }, `${label}: the key at ${path}`);
     if (Array.isArray(value)) value.forEach((v, i) => walk(`${path}[${String(i + 1)}/${String(value.length)}]`, v));
     else if (typeof value === "object" && value !== null) {
       const keys = Object.keys(value).sort();
@@ -322,6 +324,20 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       [cp(0x2192, 0x301), "no script"],
     ];
     for (const [k, scripts] of cases) assert.ok(key(k).includes(`, not ASCII (${scripts}): `), `${k}: ${key(k)}`);
+  });
+
+  void it("2015a item 2: a key's leading, trailing and repeated spaces are shown as escapes in the shape; a single space between words stays", () => {
+    // The red team's F2: 120 spaces push the rest of the key onto a wrapping display's next row, as a line of its own.
+    const padded = `path${" ".repeat(120)}arguments.2/2: boolean; key of 5 code points: force`;
+    const shape = shapeOf(JSON.stringify({ arguments: { [padded]: "/srv", path: "/srv", "path ": "/tmp", "a b": 1 } }));
+    assert.deepEqual(shape.lines, [
+      "arguments: object, 4 keys",
+      "arguments.1/4: number; key of 3 code points: a b",
+      "arguments.2/4: string, 4 code points; key of 4 code points: path",
+      "arguments.3/4: string, 4 code points; key of 5 code points: path\\u{0020}",
+      `arguments.4/4: string, 4 code points; key of ${String([...padded].length)} code points: path${"\\u{0020}".repeat(120)}arguments.2/2: boolean; key of 5 code points: force`,
+    ]);
+    assert.ok(!shape.lines.some((l) => l.includes("  ")), "no run of spaces in any line");
   });
 
   void it("APR-36: a text that is not a call throws, so the view never goes out without its shape", () => {

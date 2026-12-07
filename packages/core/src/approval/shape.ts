@@ -46,8 +46,14 @@ const keysOf = (o: object): string[] => Object.keys(o).sort();
 function describeKey(key: string): string {
   const ascii = /^\p{ASCII}*$/u.test(key);
   const marked = ascii ? "" : `, not ASCII (${letterScripts(key)})`;
-  return `; key of ${codePoints(key)}${marked}: ${visible(key)}`;
+  return `; key of ${codePoints(key)}${marked}: ${spaced(visible(key))}`;
 }
+
+/** CSR-WO-2015a item 2 (the external red team's F2): a key's leading and trailing spaces, and every space in a run of
+ *  two or more, shown as `\u{0020}`, so padding cannot push a fake line onto a wrapping display's next row, and
+ *  `"path "` is told from `"path"` by more than a count. A single space between words stays. The shape's own
+ *  rendering only: `visible()` and the `arguments` text are unchanged. */
+const spaced = (shown: string): string => shown.replace(/^ +| +$| {2,}/g, (run) => "\\u{0020}".repeat(run.length));
 
 function describeValue(v: unknown): string {
   if (typeof v === "string") return `string, ${codePoints(v)}`;

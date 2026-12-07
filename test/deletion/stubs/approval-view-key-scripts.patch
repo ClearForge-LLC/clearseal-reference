@@ -6,6 +6,6 @@
    const ascii = /^\p{ASCII}*$/u.test(key);
 -  const marked = ascii ? "" : `, not ASCII (${letterScripts(key)})`;
 +  const marked = ascii || true ? "" : `, not ASCII (${letterScripts(key)})`;
-   return `; key of ${codePoints(key)}${marked}: ${visible(key)}`;
+   return `; key of ${codePoints(key)}${marked}: ${spaced(visible(key))}`;
  }
  

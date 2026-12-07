@@ -9506,6 +9506,21 @@
       ]
     },
     {
+      "id": "approval-view-key-spaces",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015a item 2 (the external red team's F2), APR-36: a shape key's leading, trailing and repeated spaces are shown as \\u{0020} (the stub shows them raw)",
+      "touches": [
+        "packages/core/src/approval/shape.ts"
+      ],
+      "stub": "stubs/approval-view-key-spaces.patch",
+      "tests": [
+        "packages/core/test/approval/shape.test.ts"
+      ],
+      "mustFail": [
+        "2015a item 2: a key's leading, trailing and repeated spaces are shown as escapes in the shape; a single space between words stays"
+      ]
+    },
+    {
       "id": "approval-view-shape-first",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-2015 adversarial pass 3, APR-36: the shape is first in the request, before the requester and the caller's arguments (the stub puts the request's header first)",
