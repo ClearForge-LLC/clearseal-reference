@@ -384,6 +384,15 @@ void describe("CNT-10: an existing file keeps its permission bits, and one the p
     writeFileSync(path, "old bytes");
     chmodSync(path, 0o444);
     try {
+      // Root may write a 0444 file, so open(w) would succeed, and replace must too (CSR-WO-2013a R6). The test
+      // asserts root's own behaviour rather than failing or skipping.
+      if (process.getuid?.() === 0) {
+        assert.equal(await attempt(cageOver(root), path, "new bytes"), "replaced", "as root, open(w) of a 0444 file succeeds, and so does replace");
+        assert.equal(readFileSync(path, "utf8"), "new bytes");
+        assert.equal(statSync(path).mode & 0o777, 0o444, "its permission bits are kept (CNT-10)");
+        assert.deepEqual(temporaries(root), []);
+        return;
+      }
       await assert.rejects(cageOver(root).replace(path, Buffer.from("new bytes")), (err: unknown) => ["EACCES", "EPERM"].includes(String((err as { code?: unknown }).code)));
       assert.equal(readFileSync(path, "utf8"), "old bytes");
       assert.deepEqual(temporaries(root), []);
