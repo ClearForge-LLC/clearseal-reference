@@ -258,7 +258,8 @@ pass alone (67 and 15 tests). `test:subset` passed (5); `npm run tour` passed, 1
 self-test, tree and history passed; the control-deletion self-test passed. **Control deletion:** the 192 rows
 whose stubs or tests this WO touches were run together (190 red; the two misses are D7, fixed, and a stub
 regenerated mid-run, red alone), and every row this WO added or regenerated was run alone after its last change,
-each red by assertion. The full 609-row run is CI's, which waits on the push.
+each red by assertion. **The full run, every row, on the build host at `e1e2aff` (the reduction pass's commit, the last code change):
+609 of 609 red by assertion, 0 MISS, in 1,846 s.** CI's sharded run waits on the push.
 
 ## 5. Adversarial pass (two fresh subagents that wrote none of it; loopback only; the tree not touched)
 
