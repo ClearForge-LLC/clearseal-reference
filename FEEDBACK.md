@@ -361,7 +361,15 @@ Findings outside the diff:
 
 ## 7. CI
 
-(pending: filled in after the push)
+**Green on `b46bcc1`, the last code commit, on both `push` and `pull_request` (31 jobs each).** The jobs:
+- `test` on ubuntu-latest and windows-latest: 1,448 tests in 93 files each, and the subsets;
+- `leak-gate`, `audit`, `sbom`, `dev-as-walkthrough` and the control-deletion self-test;
+- all 22 control-deletion shards: **599 rows, each RED by assertion** (summed over the shards' logs, 0
+  MISS outside the self-test's red-proofs).
+
+`provenance` passed; its `release` job is skipped on a pull request. The commit before it, `90bc3eb` (598
+rows), was also green on both platforms and every shard. This section's own commit changes only this
+file.
 
 ## 8. Found here, belonging elsewhere
 
