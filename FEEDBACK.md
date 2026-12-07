@@ -800,3 +800,7 @@ residual stated in (d), which no code-point rule can name.
 - **Reduction pass (diff): nothing to remove · 0 duplicates · 0 dead paths · 0 protected · 0 findings.**
   `visible.ts` grew by 50 lines net (63 added, 13 removed) for (a) to (c). Item 4's `withoutBase` and ruling
   (a) were built as one pass with one set of bases from the start, rather than two passes.
+- **CI is green on `477ebf7`, the ruling's last commit with code, rows or rules.**
+  - `ci` on push (47739919296) and on PR #122 (47739924240): 31 jobs each, all green on ubuntu and windows,
+    with the control-deletion job's 590 rows red over 22 shards.
+  - `provenance` (47739924181) is green.
