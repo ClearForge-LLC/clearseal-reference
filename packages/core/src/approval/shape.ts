@@ -46,8 +46,23 @@ const keysOf = (o: object): string[] => Object.keys(o).sort();
  *  more than its sort position (CSR-WO-2015 adversarial pass, 1; CSR-WO-2015a item 1). Then the key itself, last. */
 function describeKey(key: string): string {
   const ascii = /^\p{ASCII}*$/u.test(key);
-  const marked = ascii ? "" : `, not ASCII (${letterScripts(key)})`;
+  const marked = ascii ? "" : `, not ASCII (${letterScripts(key)}${nonAsciiKinds(key)})`;
   return `; key of ${codePoints(key)}${marked}: ${spaced(visible(key))}`;
+}
+
+/** The kinds of code point beside letters that a key's scripts do not name, each said when the key holds one outside
+ *  ASCII: a number (`N`, as Devanagari U+0967), punctuation (`P`, as U+2010) or a symbol (`S`, as U+2212). A key's
+ *  scripts are those of its letters only (CSR-WO-2015a item 1), so `café` with Devanagari digits, or `naive` with a
+ *  minus sign, read plain `Latn` without this (CSR-WO-2016 §1.3 item 3, the external red team's spot-check of #127). */
+const KINDS: readonly (readonly [string, RegExp])[] = [
+  ["digits", /\p{N}/u],
+  ["punctuation", /\p{P}/u],
+  ["symbols", /\p{S}/u],
+];
+function nonAsciiKinds(key: string): string {
+  const outside = [...key].filter((c) => (c.codePointAt(0) ?? 0) > 0x7f);
+  const found = KINDS.filter(([, kind]) => outside.some((c) => kind.test(c))).map(([word]) => word);
+  return found.length === 0 ? "" : `; non-ASCII ${found.join(", ")}`;
 }
 
 /** CSR-WO-2015a item 2 (the external red team's F2): a key's leading and trailing spaces, and every space in a run of
