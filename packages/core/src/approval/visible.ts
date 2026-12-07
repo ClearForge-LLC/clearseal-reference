@@ -122,6 +122,11 @@ const BACKSLASH_ALIKES: readonly number[] = [
 const LOOK_ALIKES: ReadonlySet<number> = new Set([...STRUCTURE_ALIKES, ...BACKSLASH_ALIKES]);
 const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
 
+/** CSR-WO-2013b item 1 (APR-34): every non-ASCII opening, closing and quotation mark (`Ps`, `Pe`, `Pi`, `Pf`),
+ *  escaped wherever it stands, listed or not: any of them can pass for a bracket or a quote of the JSON an
+ *  approver reads (U+301D and U+301E forged a key in the `-2013a` adversarial pass). */
+const QUOTE_OR_BRACKET = /^[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]$/u;
+
 /**
  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited
  * (`Zinh`) and Unknown (`Zzzz`), which mark no script, and the aliases `Qaac` and `Qaai`. Found by compiling
@@ -212,7 +217,7 @@ const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
  *  vouches for a Han look-alike, nor Han for a Katakana one; and two look-alikes never vouch for each other
  *  (the `-2013a` adversarial pass, 1 and 3). */
 function lookAlikes(chars: readonly string[]): readonly boolean[] {
-  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1));
+  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
   if (!listed.includes(true)) return listed;
   const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
   const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true ? [] : s)));

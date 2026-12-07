@@ -300,6 +300,17 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`${cp(0x6771)}a${cp(0x30bf)}`), `${cp(0x6771)}\\u{0061}${cp(0x30bf)}`);
   });
 
+  void it("2013b item 1: every non-ASCII opening, closing and quotation mark is shown as a visible escape, wherever it stands", () => {
+    // None of these is in confusables.txt's lists for JSON's structure: only the category rule escapes them.
+    for (const code of [0x2983, 0x2984, 0x2045, 0x2046, 0x27e6, 0x27e7, 0x298b, 0x298c, 0x300c, 0x300d, 0x301d, 0x301e, 0x301f, 0x2018, 0x2019, 0x2e42]) {
+      assert.equal(visible(`"a"${cp(code)}"b"`), `"a"\\u{${hex(code)}}"b"`, `U+${hex(code)}`);
+    }
+    // Every one that this Node knows, in each category.
+    const missed: string[] = [];
+    for (let c = 0x80; c <= 0x10ffff; c++) if (/^[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]$/u.test(cp(c)) && visible(cp(c)) === cp(c)) missed.push(`U+${hex(c)}`);
+    assert.deepEqual(missed, []);
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
