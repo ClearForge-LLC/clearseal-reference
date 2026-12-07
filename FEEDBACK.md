@@ -804,3 +804,46 @@ residual stated in (d), which no code-point rule can name.
   - `ci` on push (47739919296) and on PR #122 (47739924240): 31 jobs each, all green on ubuntu and windows,
     with the control-deletion job's 590 rows red over 22 shards.
   - `provenance` (47739924181) is green.
+
+## 12. CSR-WO-2013c: the external red team's re-test at `2321e97`
+
+The external red team re-tested `2321e97`. It found R1 and R5–R9 closed, R2–R4 closed as worded for single
+code points, and a set of new findings (N1–N7 and R5's casefold). The architect disposed of them in a comment
+on PR #122. Items 1–6 are built here, one commit each. As ruled, there was no new adversarial round. Measured
+on the build host (Node v24.21.0, Linux), 2026-12-07, and on CI where named.
+
+| Item | Finding | Built | Red-proof | Row |
+|---|---|---|---|---|
+| 1 | N5: window notifications escaped twice | The window book returns the proposal as made alongside its view. The service builds the notification from that raw proposal, so the notifier escapes each field exactly once (APR-19) | a U+202E in the principal and in the purpose reaches stderr and the webhook tool and purpose as `\u{202E}`, never `\u{005C}u{202E}`, never raw (`test/ceiling/escaped-once.test.ts`). On the code before, stderr showed `agent-\u{005C}u{202E}x` | `window-notification-escaped-once` (new) |
+| 2 | R5, casefold | The ` (deleted)` check ignores ASCII case (CNT-1) | `x (DELETED)` and `x (Deleted)` refused before any open on `open(w)`, and by `replace`, nothing truncated or created (`post-open.test.ts`, the existing tests extended). They fail on the code before | `cage-deleted-leaf-admit` (its tests extended, its stub regenerated) |
+| 3 | N4: the voucher could be a mark or an escaped code point | A letter look-alike is vouched for only by a letter of its word that the view leaves raw. The other rules are computed first (`plain`), and `lookAlikes` reads them (APR-34) | U+30CE with U+3099, U+FF70 before U+30CE, and U+0903 with U+0951 each escaped (with the mark on it, by ruling (a)). U+30CE U+30FC U+30C8 and a Devanagari word with a visarga shown as written | `approval-visible-raw-voucher` (new) |
+| 4 | N6: names | U+1425 is FINAL DOUBLE ACUTE and U+1426 is FINAL DOUBLE SHORT VERTICAL STROKES (UCD 17.0.0). U+1420 FINAL GRAVE joins the remainder list, with its source | U+1420 escaped between quotes and beside `/` | named by `approval-visible-remainder-alikes` |
+| 5 | N7: an allowed reach recorded before the refusal | `replace`'s directory check runs before `#admit` records the path (CNT-9) | a single-file root: `reached()` is exactly one refusal naming the path. It fails on the code before | `replace-dir-inside-root` (its test tightened, its stub regenerated) |
+| 6 | N1, N2, N3: stated | APR-32 states N1 (the pair class: U+2032, U+02BC and U+02C8 doubled, ASCII `''` included; the Lisu whole-key case) and N2 (`1`, U+041E, U+041E unmarked). APR-34 states N3: the remainder list is reproduced cases, not a closed set. Each names CSR-WO-2015 as the structural closure | (stated limits) | (none) |
+
+- **Rows: 590 → 592** (`window-notification-escaped-once`, `approval-visible-raw-voucher`), each red by
+  assertion. So is every row whose stub or tests this round touched: all 78 `window-*` rows and all 22
+  `approval-visible-*` rows, run one by one on the final tree, and the 15 `replace-*` and `cage-*` rows.
+- **Stubs regenerated with the same edits:**
+  - four of `-2012`'s window stubs (`window-no-peer-refused`, `window-notification-lifetime`,
+    `window-notification-proposer`, `window-rows-proposer`), because item 1's lines sit in their context;
+  - `approval-visible-compat`, `-mixed-script`, `-rtl`, `-quote-bracket`, `-quotation-names`,
+    `-remainder-alikes` and `-retry-alikes`, and the L-4 stub's `visible.ts` hunk;
+  - `replace-admits-as-open`, `replace-dir-inside-root` and `replace-refuses-unwritable`;
+  - and `cage-deleted-leaf-admit`.
+
+  592 of 592 stubs apply.
+- **Gates, locally:**
+  - typecheck, lint and build pass;
+  - `npm test` passes 21, 1,431, 69 and 8 tests, 0 failed;
+  - the tour passes 12 of 12;
+  - `deletion-coverage` and the leak gate (tree and history) pass;
+  - pins are unchanged, and plain ASCII is byte for byte unchanged;
+  - **the worst cold 16 KB view takes 19.6 ms**;
+  - FriBidi still draws all 150,018 raw code points, 100,000 random strings and every path's output in
+    logical order.
+- **A local slip, recorded:** one full run went red at the leak gate's self-test. That was my shell, not the
+  code: it had exported the commit identity (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`), which overrides the identities
+  the self-test plants. Rerun without them, the run is green.
+- **Reduction pass (diff): nothing to remove · 0 duplicates · 0 dead paths · 0 protected · 0 findings.**
+  `delimited`'s duplicate bracket list stays, as ruled.
