@@ -290,7 +290,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   (`npm run tour`) that runs each red-proof live and prints what refused and why.
 - `CSR-WO-2006` — (built, merged `3712fbf` 2026-12-06; not security-critical: the core diff is empty) the development authorization-server harness under `dev/`, labelled not-a-product,
   with a written walkthrough of the flow completing locally (`npm --prefix dev/as-harness run walkthrough`, ten steps, three negatives).
-- `CSR-WO-2013` — (built, parked as PR #122 at `d50a948`; red-teamed 2026-12-06; fix round `-2013a` written, then the red team re-tests and the gate rules) five core follow-ups,
+- `CSR-WO-2013` — (built, parked as PR #122; red-teamed 2026-12-06 at `d50a948`; fix rounds `-2013a` and `-2013b` built 2026-12-07 at `2321e97`; the external red team re-tests, then the gate rules) five core follow-ups,
   from `-2005`'s FEEDBACK and red team and from PR #118's CI: (1) a cage `replace(path, bytes)`, a temp file
   in the same directory and a rename, closing the hard link removed after the open (D2), the torn copy and
   the second writer, which the teaching edition then writes through; (2) the post-open check refusing a
@@ -299,12 +299,16 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   the provenance verifier's `unsigned` and `unknown-key` checks; (5) every test file owning its `/tmp`
   fixtures, after a shared one let the `cage-undeclared-reach` row stay green under its stub once.
   After `-2006`, before the full-system red team.
-- `CSR-WO-2014` — (written 2026-12-06; the gate's ruling of that day) part A: the dependency audit fails the build on
+- `CSR-WO-2015` — (intent, recorded 2026-12-07) the structural approval view: the node states, in fields only it
+  writes, each top-level argument's name and each value's type and length, so a key forged inside a string cannot
+  pass for a field whatever a font draws. After #122 merges, before the full-system red team.
+- `CSR-WO-2014` — (part A built, merged `ea0895a` 2026-12-07; the gate's ruling of 2026-12-06) part A: the dependency audit fails the build on
   High and Critical in the root and `dev/as-harness` lockfiles, fails closed when it cannot complete, and allows one
-  written exception: the three Critical, Windows-only `cross-spawn` advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  written exception: the three Windows-only `cross-spawn` advisories, one Critical and two High (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
   GHSA-w3gc-668g-rf8f), each with its reason, expiring 2026-12-13, after which the entry fails the build. Fireable once
   `-2013` parks for its red team. Part B, on or after 2026-12-12: re-lock `cross-spawn` to 7.1.1 or later in both
-  lockfiles and remove the entries. Off the critical path.
+  lockfiles and remove the entries, and add a test that `ci.yml` keeps the audit flags (D4). It must land by the end of
+  2026-12-13 UTC; only the gate extends the expiry. Off the critical path.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
 red-proof named; the control-deletion job is green, meaning every stub made the suite fail; the northstar §3 walkthrough reproduces step for step on a fresh clone; an
 unapproved `elevated` call is proven not to execute; a window opened for one principal is proven not
@@ -467,6 +471,8 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2001b` | Red-team fixes to `-2001`'s approval book and policy (M4, M5) | Not planned; `-2001a` is already the deferred in-call tier, so the refinement takes the next letter |
 | `CSR-WO-2013` | Core follow-ups from `-2005`: the cage's atomic replace, the ` (deleted)` post-open check, the approval view's invisible characters, provenance deletion rows, and test fixtures each file owns | Not planned; added 2026-12-06 because an edition cannot change the core, and each was found by building or attacking the teaching edition |
 | `CSR-WO-2013a` | The fix round on PR #122 from its external red team (R1–R9) and the rulings on D1, D2 and D4 | Not planned; a red-team fix round in the same PR, as `-2004a` and `-2003a` were |
+| `CSR-WO-2013b` | The quote and bracket net, named quotes, marks with no base and `EPERM` as a refusal, then the ruling on its stop (what "closed" means for the view) | Not planned; a second fix round in PR #122, from `-2013a`'s adversarial pass |
+| `CSR-WO-2015` | The structural approval view: the node states each argument's name, type and length | Not planned; added 2026-12-07 because code-point lists cannot close forgeries that depend on a font |
 | `CSR-WO-2014` | The audit gate (fails on High and Critical, one expiring exception) and the `cross-spawn` re-lock | Not planned; added 2026-12-06 when `-2006`'s audit surfaced Critical advisories the root lockfile already carried, behind an audit job that reports and never fails |
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
 
@@ -494,6 +500,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-06 | `-2006` built (`3712fbf`); `-2013` written with a fifth item (test fixtures each file owns); `-2014` added as intent, date-gated. P2's remaining order: `-2013` → the full-system red team, with `-2008e`, `-2008f` and `-2014` off the critical path and *Release integrity* unplaced. | `-2006`'s FEEDBACK (its §0 stop on `cross-spawn`, ruled by the architect) and the PR #118 control-deletion miss, root-caused that day. |
 | 2026-12-06 | The gate ruled that the dependency audit fails the build on High and Critical, with one written exception for the three `cross-spawn` advisories that expires 2026-12-13 (architecture §10). `-2014` written: part A (the gate) builds while `-2013` waits on its red team; part B (the re-lock) on or after 2026-12-12. P2's critical path is unchanged: `-2013` → the full-system red team. | The gate's ruling; `-2006`'s FEEDBACK D1. |
 | 2026-12-06 | `-2013` built and parked (PR #122); the external red team found no root escape, and its approval-view findings plus three cage edges go to fix round `-2013a` in the same PR. D1, D2 and D4 are ruled by the architect. `-2014` part A is building meanwhile. Order: `-2014` part A → `-2013a` → the red team's re-test → the gate's ruling on #122 → the full-system red team. | The red team's report; PR #122's FEEDBACK. |
+| 2026-12-07 | `-2014` part A built (`ea0895a`). `-2013a` and `-2013b` built in PR #122, and ruled by the architect (architecture §10); `-2015` (the structural approval view) added as intent. Order, by the architect under the gate's standing delegation: the external red team's re-test of #122 → the gate's ruling on #122 → `-2015` → the full-system red team. `-2014` part B goes on or after 2026-12-12, landing by the end of 2026-12-13 UTC; `-2008e`, `-2008f` and *Release integrity* stay as they were. | `-2013b`'s stop showed that code-point lists cannot converge on glyphs, and the full-system red team would re-find the font-dependent residual that `-2015` closes by structure. |
 
 ## Provenance
 
