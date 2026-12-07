@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
 @@ -289,7 +289,7 @@ export class RecordingCage implements Cage {
-    * in between the check and the open is followed. That race is the edition OS cage's job.
+    * refused, and throws on a refusal. Returns the normalized path and the open flags of an admitted reach.
     */
-   async open(path: string, mode = "r"): Promise<FileHandle> {
+   #admit(path: string, mode: string): { normalized: string | undefined; flags: number | undefined } {
 -    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
 +    const normalized = posix.isAbsolute(path) ? posix.normalize(path) : undefined;
      let leafIsLink = false;

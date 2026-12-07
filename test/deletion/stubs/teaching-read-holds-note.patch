@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/notes.ts
++++ b/packages/teaching/src/notes.ts
+@@ -109,7 +109,7 @@ export function notesRead(root: string): PinnableTool {
+     },
+     handler: (args, ctx) => {
+       const name = nameOf(args);
+-      return serialised(`${root}/${name}`, async () => {
++      return Promise.resolve().then(async () => {
+         const handle = await openNote(ctx.cage, root, name);
+         if (handle === undefined) return refusal(`There is no note named ${name}.`);
+         try {

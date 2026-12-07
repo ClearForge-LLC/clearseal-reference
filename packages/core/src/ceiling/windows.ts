@@ -29,6 +29,17 @@ export const MAX_PURPOSE = 500;
 const LEGIBLE = /[\p{L}\p{N}]/u;
 const PROPOSAL_KEYS: readonly string[] = ["principal", "tools", "purpose", "seconds"];
 
+/** A proposal as it was made, not yet escaped: for the notifier, which escapes each field once (APR-19,
+ *  CSR-WO-2013c item 1). The view is escaped already, and escaping it again shows `\u{202E}` as
+ *  `\u{005C}u{202E}`, which APR-29 tells the approver to read as a backslash the proposer typed. */
+export interface Proposal {
+  readonly principal: string;
+  readonly tools: readonly string[];
+  readonly purpose: string;
+  /** The proposer's network address, as the listener saw it. */
+  readonly proposer: string;
+}
+
 type State = "pending" | "open" | "declined" | "closed" | "expired";
 
 interface Entry {
@@ -164,7 +175,7 @@ export class WindowBook {
    * nothing: a new one comes back with its secret, for the notifier, and its view. `proposer` is the network
    * peer the approval listener accepted it from, never anything the request says; without one it is refused.
    */
-  propose(body: Buffer | undefined, proposer: string | undefined): { kind: "proposed"; id: string; secret: Secret; view: WindowView } | { kind: "refused"; reason: ProposalRefusal } {
+  propose(body: Buffer | undefined, proposer: string | undefined): { kind: "proposed"; id: string; secret: Secret; view: WindowView; proposal: Proposal } | { kind: "refused"; reason: ProposalRefusal } {
     const now = this.#o.clock();
     this.#sweep(now);
     if (proposer === undefined || proposer === "") return this.#refuse("no-peer");
@@ -204,7 +215,7 @@ export class WindowBook {
     this.#entries.set(e.id, e);
     this.#byLink.set(e.secret.linkToken, e.id);
     this.#event("window-requested", e, { seconds, proposer });
-    return { kind: "proposed", id: e.id, secret: e.secret, view: this.#view(e, now) };
+    return { kind: "proposed", id: e.id, secret: e.secret, view: this.#view(e, now), proposal: Object.freeze({ principal: e.principal, tools: e.tools, purpose: e.purpose, proposer: e.proposer }) };
   }
 
   #view(e: Entry, now: number): WindowView {

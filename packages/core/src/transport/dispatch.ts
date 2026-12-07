@@ -778,11 +778,12 @@ function toolComplete(era: Era, given: Record<string, unknown>, ctx: DispatchCon
 
 export type { JsonValue };
 
-/** What a handler holds as its cage: a frozen plain object whose four methods call dispatch's own
+/** What a handler holds as its cage: a frozen plain object whose five methods call dispatch's own
  *  cage. It has no constructor of its own and no path back to the cage object. */
 function cageFacade(cage: Cage): Cage {
   return Object.freeze({
     open: (path: string, mode?: string) => cage.open(path, mode),
+    replace: (path: string, bytes: Uint8Array) => cage.replace(path, bytes),
     connect: (host: string, port: number) => cage.connect(host, port),
     service: (name: string) => cage.service(name),
     reached: () => cage.reached(),

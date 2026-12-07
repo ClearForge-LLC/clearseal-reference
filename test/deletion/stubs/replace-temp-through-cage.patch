@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -471,7 +471,7 @@ export class RecordingCage implements Cage {
+     const mode = modeAt(normalized);
+     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
+     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
+-    const handle = await this.open(temp, "wx");
++    const handle = await this.#effects.open(temp, flagsFor("wx") ?? 0);
+     let renamed = false;
+     try {
+       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);

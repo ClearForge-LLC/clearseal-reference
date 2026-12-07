@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -384,7 +384,6 @@ export class RecordingCage implements Cage {
+       return false;
+     }
+     if (!this.#inside(real)) return false;
+-    if (held.dev !== named.dev || held.ino !== named.ino) return false;
+     return true;
+   }
+ 

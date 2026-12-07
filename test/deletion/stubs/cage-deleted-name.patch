@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -376,7 +376,6 @@ export class RecordingCage implements Cage {
+     let held: { dev: bigint; ino: bigint };
+     let named: { dev: bigint; ino: bigint };
+     try {
+-      if (readlinkOwn(link).endsWith(" (deleted)")) return false;
+       real = realpathOwn(link);
+       held = await handle.stat({ bigint: true });
+       named = lstatOwn(real, { bigint: true });

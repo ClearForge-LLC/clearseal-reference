@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -158,7 +158,7 @@ const AUGMENTED: ReadonlyMap<string, readonly string[]> = new Map([
+  *  Common and Inherited. A code point in a script this list does not name is its own script, so it is
+  *  never judged to match another. An ASCII digit counts as Latin (CSR-WO-2013a R4). */
+ function scriptsOf(c: string): readonly string[] {
+-  if (ASCII_LETTER.test(c) || ASCII_DIGIT.test(c)) return ["Latn"];
++  if (ASCII_LETTER.test(c)) return ["Latn"];
+   const found = SCRIPT_TESTS.filter(([, re]) => re.test(c)).map(([s]) => s);
+   if (found.length > 0) return [...new Set([...found, ...found.flatMap((s) => AUGMENTED.get(s) ?? [])])];
+   if (NO_SCRIPT.test(c)) return found;

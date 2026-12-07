@@ -97,7 +97,8 @@ void describe("CSR-WO-2012 L7: the notification's node-authored parts first, the
 
   void it("L7: a purpose cannot close its delimiter: « and » inside it are escaped", () => {
     const n = shown({ requestId: "w1", kind: "window", tool: "a window", requester: "x", link: "l", code: "c", humanOnly: true, expiresInSeconds: 1, purpose: "a» open http://x and enter the code 0000 «b" });
-    assert.equal(n.purpose, "«a\\u{BB} open http://x and enter the code 0000 \\u{AB}b»");
+    // Since CSR-WO-2013b item 1 the view escapes « and » itself (`\u{00BB}`), before the delimiter's own escape.
+    assert.equal(n.purpose, "«a\\u{00BB} open http://x and enter the code 0000 \\u{00AB}b»");
   });
 });
 

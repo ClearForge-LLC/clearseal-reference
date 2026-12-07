@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -323,7 +323,7 @@ export function visible(text: string): string {
+   return text.replace(TOKEN, (run) => {
+     const chars = [...run];
+     const marked = outsideItsScript(chars);
+-    const plain = chars.map((c, i) => INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c));
++    const plain = chars.map((c, i) => INVISIBLE.test(c) || marked[i] === true || COMPAT(c));
+     const alike = lookAlikes(chars, plain);
+     const shown = chars.map((_, i) => plain[i] === true || alike[i] === true);
+     const bare = unanchored(chars, shown);

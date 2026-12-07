@@ -7,6 +7,7 @@
 // The misbehaving tool is deliberately NOT in `definitions`, so it never registers: only the reach
 // harness's own test runs it, and the harness must fail on it.
 
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import type { HarnessTool } from "../../src/containment/harness.ts";
@@ -15,7 +16,11 @@ import { tag } from "./tools.ts";
 
 export const REACH_ROOT = "/tmp/clearseal-reach";
 export const NOTES = `${REACH_ROOT}/notes`;
-export const OUTSIDE = `${REACH_ROOT}/outside/secret.txt`;
+// REACH_ROOT and NOTES are pinned (the manifest hashes the read_note domain), so only reach.test.ts uses
+// them. The outside file shares nothing: each importing process names its own directory, and the test
+// that opens it creates it and removes it.
+export const OUTSIDE_DIR = `/tmp/clearseal-reach-out-${randomBytes(6).toString("hex")}`;
+export const OUTSIDE = `${OUTSIDE_DIR}/secret.txt`;
 
 const text = (t: string): { content: { type: "text"; text: string }[] } => ({ content: [{ type: "text", text: t }] });
 

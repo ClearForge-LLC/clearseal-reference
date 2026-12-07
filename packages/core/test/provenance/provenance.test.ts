@@ -171,6 +171,22 @@ void describe("CSR-WO-2004 structure: refused before any gate (PV-3)", () => {
     refused(rig().v.verify(reshape(await signed(), (x) => delete x.signature), CHANNEL, NOW), "structure", "unsigned");
   });
 
+  void it("unsigned: answered with a refusal verdict, never a throw, and the refusal is audited (CSR-WO-2013 §1.4)", async () => {
+    const r = rig();
+    const wire = reshape(await signed(), (x) => delete x.signature);
+    let verdict: ProvenanceVerdict<unknown> | undefined;
+    let thrown: unknown;
+    try {
+      verdict = r.v.verify(wire, CHANNEL, NOW);
+    } catch (err) {
+      thrown = err;
+    }
+    // The thrown value is named, not passed to assert, so the failure is this check and not the stack it carries.
+    assert.equal(thrown === undefined ? "answered" : `threw ${thrown instanceof Error ? thrown.message : typeof thrown}`, "answered", "an unsigned message is answered, not thrown");
+    assert.deepEqual(verdict, { accepted: false, gate: "structure", check: "unsigned" });
+    assert.deepEqual(r.rows, [{ event: "provenance-refused", fields: { gate: "structure", check: "unsigned" } }]);
+  });
+
   void it("missing-field: no envelope, and an envelope without a field", async () => {
     const w = await signed();
     refused(rig().v.verify(bytes(JSON.stringify({ signature: (JSON.parse(text(w)) as { signature: string }).signature })), CHANNEL, NOW), "structure", "missing-field");
@@ -249,6 +265,22 @@ void describe("CSR-WO-2004 structure: refused before any gate (PV-3)", () => {
 void describe("CSR-WO-2004 gate 1, signature (PV-4)", () => {
   void it("unknown-key: a kid with no allowlist entry", async () => {
     refused(rig().v.verify(await signMessage(input(), keySigner(OTHER_KID)), CHANNEL, NOW), "signature", "unknown-key");
+  });
+
+  void it("unknown-key: answered with a refusal verdict, never a throw, and the refusal is audited (CSR-WO-2013 §1.4)", async () => {
+    const r = rig();
+    const wire = await signMessage(input(), keySigner(OTHER_KID));
+    let verdict: ProvenanceVerdict<unknown> | undefined;
+    let thrown: unknown;
+    try {
+      verdict = r.v.verify(wire, CHANNEL, NOW);
+    } catch (err) {
+      thrown = err;
+    }
+    // The thrown value is named, not passed to assert, so the failure is this check and not the stack it carries.
+    assert.equal(thrown === undefined ? "answered" : `threw ${thrown instanceof Error ? thrown.message : typeof thrown}`, "answered", "an unknown kid is answered, not thrown");
+    assert.deepEqual(verdict, { accepted: false, gate: "signature", check: "unknown-key" });
+    assert.deepEqual(r.rows, [{ event: "provenance-refused", fields: { gate: "signature", check: "unknown-key", sender: SENDER, kid: OTHER_KID } }]);
   });
 
   void it("key-window: outside the entry's window at both edges; inside at exactly notBefore and notAfter", async () => {

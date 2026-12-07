@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -492,7 +492,6 @@ export class RecordingCage implements Cage {
+         // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
+         // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,
+         // not a raw error. Nothing was renamed: the old file is whole, and the temporary file is removed (CNT-8).
+-        if ((err as { code?: unknown } | null)?.code === "EPERM") this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+         throw err;
+       });
+       renamed = true;

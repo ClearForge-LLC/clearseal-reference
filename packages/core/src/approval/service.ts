@@ -201,11 +201,14 @@ export class ApprovalService {
     }
     const v = r.view;
     const fields = { principal: v.principal, window: r.id, policy: v.policy };
+    // CSR-WO-2013c item 1: the notification is built from the proposal as made, never from the escaped view,
+    // so the notifier escapes each field exactly once (APR-19).
+    const p = r.proposal;
     // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
     // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
     // notification never presents the principal as the one asking. Its address, node-authored, comes before
     // the purpose, the proposer's own words (WIN-17); the link lives as long as the proposal (WIN-16).
-    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${v.principal} over ${v.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), proposer: ${v.proposer}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: v.expiresInSeconds, purpose: v.purpose };
+    const n: Notification = { requestId: r.id, kind: "window", tool: `a window for ${p.principal} over ${p.tools.join(", ")} for ${String(v.seconds)} s (idle ${String(v.idleSeconds)} s), proposer: unauthenticated, from ${p.proposer}`, requester: "an unauthenticated window proposal", link: this.linkFor(r.secret), code: r.secret.code, humanOnly: true, expiresInSeconds: v.expiresInSeconds, purpose: p.purpose };
     this.#deliver(
       n,
       () => {

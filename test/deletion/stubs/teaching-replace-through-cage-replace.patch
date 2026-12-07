@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/replace.ts
++++ b/packages/teaching/src/replace.ts
+@@ -56,7 +56,7 @@
+         if (note === undefined) return refusal(`There is no note named ${name}; notes.replace never creates one.`);
+         // Closed before the rename: on Windows a rename over a file that a handle holds open fails.
+         await note.close();
+-        await ctx.cage.replace(path, bytes);
++        await ctx.cage.open(path, "w").then((h) => h.writeFile(bytes).finally(() => h.close()));
+         return { content: [{ type: "text", text: `Replaced the text of ${name}.` }] };
+       });
+     },
