@@ -4,6 +4,36 @@ Branch `wo/CSR-WO-2016`, cut from `main` at `2ddd379` (#127 merged; the WO is on
 on Node v24.21.0 on the build host (Linux, x86_64), 2026-12-07, and on the CI matrix (ubuntu and windows)
 where named. Every commit's author and committer is the project bot's noreply address.
 
+**STOPPED at the WO's §4 flag-and-stop, second bullet: truncating after the checks changes the result for an
+honest caller.** Everything else is built, red-proofed and committed; the question is D8 (§2), for the gate.
+The cage's adversarial pass measured it on overlayfs, the file system a container image's root is: a write open
+**without** `O_TRUNC` makes overlay copy the whole file up into the writable layer before the open returns, and
+one **with** `O_TRUNC` copies up nothing. So CNT-11's open, which the goal prescribes, turns an honest `w` open of a
+large file baked into an image from a success into `ENOSPC` when the writable layer has less room than the file,
+and from 2 ms into 163 ms for a 512 MiB file when it has room (reproduced by the builder at HEAD, D8). No shape in reach keeps both the
+goal and §4: an overlay-only `O_TRUNC` re-open by name truncates before the checks, which is the race CNT-11
+closes. CNT-11 stays on the branch as built, so the gate can rule on it as it is. A second instance of the same
+bullet, the opposite way and inferred only, is a hidden or system file on Windows (D9).
+
+What is built (each with its rows, all red by assertion):
+- **§1.1:** the cage opens a truncating mode without `O_TRUNC`, checks the descriptor, then truncates it
+  (CNT-11). A refused open destroys nothing, on any root and whatever alias brought it there. A vfat alias is not
+  necessarily refused, though: stated in CNT-1 (the adversarial pass, 3).
+- **§1.2 item 1:** `-0` is `0` from the body parse on, before validation, the digest and any handler.
+  `canonicalJson` is untouched. **From the adversarial pass, F1:** so is key order: a request body's objects are
+  built in canonical key order (D10, decision-needed).
+- **§1.2 item 2:** one rule, APR-37 (§0). The era and the client's capabilities are members of the call the
+  grant binds, shown in the shape. The principal reaches a handler as a frozen `{ id }`.
+- **§1.3:** the backlog rename; U+3035 measured and not listed (D3); and the kickoff's item 3: a shape key
+  says when it holds non-ASCII digits, punctuation or symbols.
+- **Rows:** 601 → 609, each red by assertion; eight existing stubs regenerated with the same edits (D4), and one
+  row's tests strengthened (D7). Pins are unchanged. Plain ASCII is unchanged in `visible()`, and an ASCII key's
+  shape line is unchanged (D2).
+- **Not done because of the stop:** the reduction pass (a ruling that changes the open path would void it), and
+  the push, the CI run and the PR, which wait on the operator.
+- **Decisions for the gate:** D8 (the stop), D1 (APR-17's measure split, the capabilities' 4 KiB bound), D5 (the
+  principal withheld beyond its id), D10 (canonical key order for every handler).
+
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
 ## 0. What reaches a handler outside `arguments`
@@ -38,3 +68,251 @@ by-name refusal (`wrong-era`) for three reasons:
 
 Withholding the capabilities instead was rejected: a handler that needs elicitation reads them, so an honest
 call would change.
+
+**Does an honest client redeem on another era, or with other capabilities?** Not in either served revision's
+flow. A client re-invokes a pending call to redeem it (APR-1), on the same connection's era: the legacy era is
+negotiated once by `initialize`, and on the modern era the era is per request, but a client's SDK sends one
+version for a session. Capabilities are what the client implements, sent on every modern request and the same
+on each. A client that upgrades between asking and redeeming gets `wrong-arguments` and asks again, as for any
+other changed call: no wire behaviour changes for a client that repeats its call, which is what APR-1 tells it
+to do. So the rule does not change a wire behaviour (§4's third flag), and none was stopped on.
+
+## 1. What was built
+
+| Commit | Item | Rule | Rows |
+|---|---|---|---|
+| `17f01d4` | FEEDBACK §0, first | — | — |
+| `dd6c8e9` | §1.1: no truncation before the checks | CNT-11, CNT-1 amended | `cage-truncate-after-checks` |
+| `db84032` | §1.2 item 1: `-0` is `0` | APR-2 amended | `approval-negative-zero` |
+| `50b3e1e` | §1.2 item 2: the era and the capabilities bound and shown, the principal withheld | APR-37; APR-2, APR-17, APR-36 amended | `approval-era-bound`, `approval-capabilities-bound`, `approval-capabilities-size`, `approval-principal-withheld` |
+| `9557d73` | §1.3: the shape key's non-ASCII kinds; the rename; U+3035 | APR-36 amended | `approval-shape-key-kinds` |
+| `aa286dd` | §1.1 follow-up: the `O_NOFOLLOW` row's tests (D7) | — | `cage-o-nofollow`, strengthened |
+| `e34f597` | adversarial pass F1: canonical key order (D10) | APR-2 amended | `approval-canonical-key-order` |
+| `c3dc65c` | adversarial pass 2 and 3: `wx` not truncated; CNT-1's vfat limit | CNT-1, CNT-11 amended | — |
+
+**§1.1, how.** `cage.open` computes whether the mode's flags carry `O_TRUNC`, opens with them cleared, and after
+the regular-file check and (Linux) `#heldInside` calls `FileHandle.truncate(0)` on the same descriptor. A truncate
+that fails closes the descriptor and passes its error through. `wx` and `wx+` are opened without `O_TRUNC` too, and
+not truncated: the file is new and empty (first built with the no-op truncate, which could leave `replace`'s
+temporary file behind if it failed: the adversarial pass, 2). `replace` is unchanged; it never opens its target. `CageEffects.open` is documented
+never to receive `O_TRUNC`; every effects in the tree returns a real `FileHandle`, so each supports `truncate`.
+**What a refusal leaves:** an existing file whole; a file the open created, empty where it was created. Without
+`O_EXCL` the cage cannot know it created the file, so it unlinks nothing, by CNT-8's rule (asserted).
+
+**§1.2 item 1, how.** `parseJsonStrict` gains an option, off by default, under which a number that parses to `-0`
+is returned as `0`. Only `server.ts`'s `parseBody` sets it, and `dispatch` has no other caller, so every request
+body is normalised once, before anything reads it: arguments, input responses, capabilities and every other
+member. The canonical form and the other parsers (manifest, key sets, provenance) still see `-0`, so the canonical
+form still refuses it (A2) and no pinned hash moves. Normalised by value, not by text: `-0.0`, `-0e5`, `-0E-0` and
+`-1e-400` all reach a handler as `0` (tested). `-0` is the only number two spellings of which a handler can tell
+apart after parsing (`Object.is`); every other pair of spellings parses to one double, which `JSON.stringify`
+writes one way. Binding `-0` instead (refusing the redemption) was not chosen: the approver is shown `0` either way,
+so a refusal would only make an honest client that writes `-0` fail.
+
+**§1.2 item 2, how.** `gateApproval` takes the handler's own context object and builds the bound call from it, so
+what is bound is what the handler gets: `{arguments, clientCapabilities, inputResponses?, protocolVersion,
+requestState?}`, in canonical order. `shape.ts`'s member list gains the two names, so the shape has a line for each.
+The principal in that context is `Object.freeze({ id })`. A test lists every key of a handler's context and fails on
+one that is neither a shown member nor the node's own, so a field added later is red until classified.
+
+## 2. Decisions and flags
+
+### D1 · The WO's mechanism, built as written, broke the teaching edition's pinned guarantee · `transport/dispatch.ts` · design · decision-needed: yes
+Built literally, the era and the capabilities joined the call APR-17 measures against 16 KiB. The teaching
+edition's two elevated tools cap `text` at 2,713 code points (`APPROVABLE_TEXT`, in their pinned schema), measured
+so that the costliest schema-valid call is 16,381 bytes of `{arguments}`, 3 under the limit. With
+`"clientCapabilities":{}` and `"protocolVersion":"2026-07-28"` added it is about 16,436 bytes, and such a call
+answered `too-large` instead of `pending`. That run failed `writing.test.ts`'s D6 cases (measured, after a rebuild of
+`dist`). Keeping the guarantee by lowering 2,713 would move a pinned hash (§4, first flag); keeping 2,713 changes an
+honest call's answer (§4, second flag in spirit). **Built instead:** APR-17's 16 KiB stays the caller's text
+(`arguments`, input responses, request state), measured exactly as before; the capabilities are measured apart
+against a new 4 KiB bound (`MAX_APPROVAL_CAPABILITIES_BYTES`), over which the call is `too-large` with nobody
+notified; the era, one of two ten-character versions the node checked, is not measured. `writing.test.ts` passes
+unmodified, and a 16,384-byte text with every capability the client schema names (295 bytes) is `pending`.
+**The 4 KiB is chosen, not derived:** the client schema's capabilities are an open set (`experimental` and
+`extensions` are records of any objects), so no largest object exists. 4 KiB is about 14 times every named
+capability with every member, plus one extension. **Cost:** a client whose capabilities exceed 4 KiB cannot have
+an elevated call approved; before this WO it could (its capabilities were not shown). The approver's view grows by
+at most 4 KiB and 31 bytes. **Alternative for the gate:** one budget, a lower teaching limit, and the teaching pin
+moves.
+
+### D2 · "Plain ASCII byte-identical": how it was read · `approval/` · interpretation · decision-needed: no
+`visible()` is unchanged except a local's name, so every ASCII text is shown byte for byte as before, and an ASCII
+key's shape line is unchanged (§1.3 item 3 adds only to non-ASCII keys). The view of a call is not unchanged: it
+gains the two member lines and their values in the call's text, which §1.2 item 2 asks for ("the shape gains a
+member line for it"), and its text is serialised in canonical key order (D10). Tests that pinned a view's exact text
+follow both: the shape tests' oracle and their gate case, tour step 13.
+
+### D3 · U+3035 is not listed · `approval/visible.ts` · measurement · decision-needed: no
+The WO lists it only if `-2015`'s rules leave it raw where it forges. Measured over 2,080 contexts (U+3035 after
+0 to 12 of seven kana or Han letters or none, after a space, `"`, `/` or nothing, before `u{0022}`, `u{22}`,
+`u{0041}x`, `u` and `u{`): raw in 1,680, and **never directly before a raw `u{`**. In a word with `u` the Latin
+letters outnumber or the `u` is escaped as the minority, so a look-alike `\u{…}` never forms. Not listed.
+
+### D4 · Eight existing stubs regenerated, with the same edits · `test/deletion/stubs/` · process · decision-needed: no
+Their context moved: `approval-binds-whole-call`, `approval-gate-before-handler`, `approval-refuses-too-deep`,
+`approval-refuses-too-large` (each the same one-line disabling edit on the new line), `approval-gate-last` (the gate
+moved before the input responses and request state are checked, as before; it now follows the context's creation,
+since the gate reads it), and `approval-view-key-scripts`; and two of this WO's own after later commits moved their context,
+`approval-negative-zero` and `cage-truncate-after-checks`. Each is red on its own named tests.
+
+### D5 · The principal is withheld beyond its id · `transport/dispatch.ts` · design · decision-needed: yes
+The core's verifier returns `{ id }` only, and `Principal` declares only `id`. A custom verifier could return
+more (a token's claims), and the transport passed that object through, so two tokens with one id could reach a
+handler differently under one grant. Built: a handler gets `Object.freeze({ id })`. **Cost:** an edition whose
+verifier puts claims on the principal for its handlers loses them. None in this tree does. **Alternative:** bind
+the whole principal object into the call and show it.
+
+### D6 · `wrong-arguments` now also names another era or other capabilities · `transport/dispatch.ts` · wording · decision-needed: no
+The status is unchanged, so no client sees a new value. Its text still says "It was requested for other
+arguments". Left as it is: changing it is a wire text change for no new safety. A candidate for a later wording pass.
+
+### D7 · CNT-11 made the `O_NOFOLLOW` row's tests stop discriminating; strengthened · `test/containment/` · finding, fixed · decision-needed: no
+The affected-row run (192 rows) found `cage-o-nofollow` MISS: with `O_NOFOLLOW` deleted, a `w` or `a` open of a leaf
+swapped for a link to an existing outside file followed it, and before CNT-11 truncated it; now nothing is
+truncated and the post-open check refuses the descriptor (Linux), so the victim stayed whole and two named tests
+stayed green. Not a weaker control: CNT-11 now also covers what those tests saw. What `O_NOFOLLOW` still does alone
+on Linux is refuse a leaf link to a name outside that does **not** exist, which `O_CREAT` would otherwise create
+before any check. Both tests gain that case, asserting nothing is created outside; the row is 3/3 red again. On
+other POSIX systems (neither measured nor claimed) it is still the only layer for the leaf race.
+
+### D8 · THE STOP: on overlayfs, CNT-11's open copies the whole file up · `containment/cage.ts` · §4 flag-and-stop · decision-needed: yes
+Found by the cage's adversarial pass and **reproduced by the builder against this branch's HEAD**, in a rootless
+container with a memory cap and no network, overlay mounted inside it. The lower layer is a tmpfs with two 64 MiB
+files, the upper (writable) layer a 16 MiB tmpfs:
+
+| Probe | Before CNT-11 (`O_TRUNC` in the open) | CNT-11 (open, checks, `ftruncate`) |
+|---|---|---|
+| the cage's flags at the kernel (`sysopen`, no Node), 64 MiB file, 16 MiB upper | ok, size 0 | `ENOSPC` |
+| the same, 512 MiB file, 1,200 MiB upper | 2 ms | 163 ms |
+| end to end, `RecordingCage` over `fs:/m`, `open(file, "w")`, write, close | ok, 1.5 ms | `ENOSPC` |
+
+**Why.** Overlay copies a lower-layer file up into the writable layer when it is first opened for writing. With
+`O_TRUNC` in the open it copies the metadata only, since the data is about to be discarded; without it, every
+byte, before the open returns. CNT-11 needs the open without `O_TRUNC`, so on overlay the cost is unavoidable in
+this mechanism: the copy-up happens inside the open, before any check and before the truncate.
+
+**Who it reaches.** An honest tool writing `w` to a file that came with a container image (the image's layer is
+the lower layer). A file the container created itself, or any file on a volume, is already in the upper layer or
+not on overlay: no copy-up.
+
+**The gate's options:**
+1. **Accept and state it in CNT-11.** A refused open never destroys; an honest `w` open of an image-baked file on
+   overlay costs a full copy-up first, and fails `ENOSPC` when the writable layer is smaller than the file. An
+   operator avoids it by keeping a writable root on a volume (not the image's layer), which is the usual
+   deployment of a writable root anyway.
+2. **On overlay only, keep `O_TRUNC` in the open.** Overlay is detected by `statfs` (Node has `fs.statfs`; magic
+   `0x794c7630`) on the path's directory before the open. It reopens D5's class there: an open the checks refuse
+   has already truncated. Not recommended.
+3. **A different mechanism, in its own WO.** For example, open read-only to run the checks, then reopen the
+   checked descriptor through `/proc/self/fd/N` with `O_TRUNC` (no name lookup, so no swap between the checks and
+   the truncate; Linux only). It changes the first open's permission needs (a write-only file cannot be opened
+   for reading), so it has an honest-caller cost of its own, and is not built here.
+
+**Recommendation:** 1, with the cost stated in CNT-11, because the destructive-before-check class is the
+security property and the cost falls only on a deployment shape the operator controls. But the WO named this
+exact case as a stop, so it is the gate's ruling, not the builder's.
+
+### D9 · Windows: a hidden or system file may now open for `w` where it failed (inferred) · `containment/cage.ts` · §4 · decision-needed: with D8
+libuv maps `O_CREAT|O_TRUNC` to `CREATE_ALWAYS`, which the Win32 documentation says fails with access denied on
+an existing hidden or system file; without `O_TRUNC` it is `OPEN_ALWAYS`, which succeeds, and the truncate then
+empties the file and keeps its attributes. So a `w` open that answered `EPERM` would now succeed. Inferred: the
+test that measures it (`truncate.test.ts`, "Windows: a w open of a hidden file") runs only on the Windows runner,
+which has not run this branch (the push waits on the operator). It prints a `TRUNCATE-MEASURE` line and asserts
+nothing yet; the first CI run gives the number, and the test then asserts it. A success where there was an error,
+on a file the domain admits, is the opposite direction from D8.
+
+### D10 · Canonical key order for every request body, not only approved calls · `transport/server.ts`, `json.ts` · design · decision-needed: yes
+The approval adversary's F1 (Medium, from before this WO, the same class as `-0`): the digest sorts keys, so a
+grant for `{"steps":{"backup":…,"wipe":…}}` redeemed `{"steps":{"wipe":…,"backup":…}}` and the handler iterated
+wipe first (measured: output `rm db -> cp db db.bak`). Fixed at the one parse of a request body, so every
+handler, gated or not, now receives objects in canonical key order (integer-like keys first, as JavaScript
+iterates any object), and the approver's text is serialised in that order. Not a wire stop: JSON gives an object's
+member order no meaning, so no client may rely on it, and nothing a client sends is echoed back in order. **Cost:**
+a handler that read meaning into a client's key order loses it; none in this tree does. **Alternative:** apply the
+order only to a call that needs approval, or revert `e34f597` to the backlog.
+
+## 3. Rows, stubs and pins
+
+601 → 609 rows, `rows.lock` in step. Each new row was run alone and is red by assertion:
+
+| Row | Stub | Red |
+|---|---|---|
+| `cage-truncate-after-checks` | puts `O_TRUNC` back on the open | 4/4 |
+| `approval-negative-zero` | parses the body without `unsignedZero` | 2/2 |
+| `approval-era-bound` | leaves the era out of the call | 2/2 |
+| `approval-capabilities-bound` | leaves the capabilities out of the call | 2/2 |
+| `approval-capabilities-size` | drops the capabilities' bound | 1/1 |
+| `approval-principal-withheld` | passes the verifier's object | 1/1 |
+| `approval-shape-key-kinds` | names the scripts alone | 2/2 |
+| `approval-canonical-key-order` | parses the body without `sortedKeys` | 1/1 |
+
+Pins: no file under `pins/` and nothing under `pinning/` changed; `canonicalJson` is untouched.
+
+## 4. Gates
+
+On the build host, at `c3dc65c` with this FEEDBACK's RULES text: `npm run check` (typecheck, lint, build, every
+suite): 1,469 of 1,470 tests passed. The one failure, the supply-boundary test inside the P1 exit gate ("the
+export check did not complete"), was the builder's own `npm run tour` rebuilding `dist` under it; both files
+pass alone (67 and 15 tests). `test:subset` passed (5); `npm run tour` passed, 13 of 13 steps; the leak gate's
+self-test, tree and history passed; the control-deletion self-test passed. **Control deletion:** the 192 rows
+whose stubs or tests this WO touches were run together (190 red; the two misses are D7, fixed, and a stub
+regenerated mid-run, red alone), and every row this WO added or regenerated was run alone after its last change,
+each red by assertion. The full 609-row run is CI's, which waits on the push.
+
+## 5. Adversarial pass (two fresh subagents that wrote none of it; loopback only; the tree not touched)
+
+**The cage (CNT-11).** It could not make a refused open destroy contents: every error path (`EEXIST`, `ELOOP`,
+`ENXIO`, `EISDIR`), a refusal after the open and `#heldInside` throwing each return or throw before any truncate,
+and no refusal is thrown after it. Extra mutants (truncate before the checks, no `close()` on a failed truncate,
+no truncate) each went red. Timestamps: on an existing file, empty or not, `open(O_TRUNC)` and open-then-ftruncate
+both update mtime and ctime (tmpfs, ext4); a refused open now leaves them, and setuid and setgid bits, untouched.
+A 1 GiB sparse file truncates to 0 size and 0 blocks either way. Findings:
+
+| # | Finding | Severity | Disposition |
+|---|---|---|---|
+| 1 | overlayfs: the open without `O_TRUNC` copies the file up (`ENOSPC`, 3 → 173 ms) | Medium, §4 | **the stop**, D8 |
+| 2 | a failing truncate inside `replace`'s `wx` open left its temporary file (CNT-8) | Low | fixed, `c3dc65c`: `O_EXCL` opens are not truncated |
+| 3 | CNT-1's amended text claimed a vfat alias is refused; vfat keeps the looked-up name, so it may open (inferred from the vfat source) | Medium as a claim | fixed, `c3dc65c`: a stated limit again |
+| 4 | the Windows hidden-file test asserts nothing | Low | D9: waits on the first CI run |
+| 5 | CNT-11 stopped `cage-o-nofollow` discriminating | Medium | found independently by the affected-row run; fixed, `aa286dd` (D7) |
+
+Not measured there: append-only and immutable files (root needed; `may_open` refuses both before any truncate, from
+the kernel source), vfat and exFAT (no mount privilege), Windows, FUSE and NFS.
+
+**The approval binding.** No break in the `-0`, era or capability binding. Held, measured: `-0` in arguments, an
+array under key `"-0"`, capabilities, input responses and other `_meta` keys reached the handler as `+0`;
+`1e400` is a parse error; duplicate keys anywhere are refused; `__proto__` is an own key the shape shows; a legacy
+call's `_meta` capabilities, input responses and request state reach the handler as `{}`, absent and absent;
+capabilities nested 130 deep are `too-large` with nobody notified; argument keys named `clientCapabilities` or
+`protocolVersion` leave `members` unchanged. The handler's context held exactly the fields §0 lists. All six
+rows red. Findings:
+
+| # | Finding | Severity | Disposition |
+|---|---|---|---|
+| F1 | the handler saw the redeemer's key order, not the approved one | Medium, from before this WO | fixed, `e34f597`, row `approval-canonical-key-order` (D10) |
+| F2 | the kinds marker misses look-alike modifier letters and marks (`rmǃ` U+01C3, `donʼt` U+02BC, `path̸` U+0338): `visible()` leaves 430 such code points raw in a Latin word, and the key reads plain `Latn` | Low | stated here; backlog (§8). The kickoff named digits, punctuation and symbols. A key that is only letters and marks of one script is honest `café` too, so a mark kind would mark every accented key |
+| F3 | a handler that mutates its arguments or capabilities changes the audit row's digest (taken after the handler) and the BI-9 capability check | Low, from before this WO | §8: the node's own handler code; a frozen copy is the fix |
+| F4 | APR-36's worst-view figures predate the capabilities | Info | re-measured: 3.44 MB at depth 64 and 6.65 MB at 128, each under 15 ms; APR-36 amended |
+| F5 | `wrong-arguments`' text for an era or capability mismatch; the classification test sends no request state | Info | D6; the request-state member is covered by `flow.test.ts`'s M1 case |
+
+## 6. Reduction pass
+
+**Not run, because of the stop.** A ruling on D8 that changes the open path would void a pass over it. It runs
+after the ruling, over the whole diff.
+
+## 7. CI
+
+Not run: the push waits on the operator's approval of the per-use token.
+
+## 8. Found here, belonging elsewhere
+
+- **F3, handlers holding live objects.** The tool-call audit row's digest of the arguments is taken after the
+  handler returns, so a handler that mutates its arguments is recorded with what it left; and `shapeResult`'s
+  BI-9 check reads the capabilities object the handler was handed, so a handler that adds `sampling` to it has an
+  input request sent that the client never declared (measured by the approval adversary). **Recommendation:** hand
+  a handler frozen copies, and take the row's digest before the handler runs.
+- **F2, the shape's kinds.** A kind for modifier letters (`Lm`, and `Lo` clicks such as U+01C0–U+01C3), judged
+  for a later WO against the cost of marking honest keys.
+- **`docs/architecture.md` §5, Containment matching,** still describes the write-mode open as the place a swapped
+  file "truncated a file outside the root" (R-1, history); CNT-11 is the current answer. The architect's text.
