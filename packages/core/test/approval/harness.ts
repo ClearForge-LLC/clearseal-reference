@@ -70,7 +70,7 @@ export interface Rig {
   close: () => Promise<void>;
 }
 
-export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[] } = {}): Promise<Rig> {
+export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[]; more?: readonly Tool[] } = {}): Promise<Rig> {
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: Rig["rows"] = [];
@@ -85,7 +85,7 @@ export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?
   const service = new ApprovalService({ settings, notifier: recording, clock: clock.now, audit, listens: opts.listens ?? true, ...(delegated === undefined ? {} : { delegatedVerifier: delegated }) });
   const entered: Entries = [];
   const t = await startTransport({
-    registry: pinForTest(tools(entered), compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", ...(opts.delegateContained === undefined ? {} : { delegateContained: opts.delegateContained }) }),
+    registry: pinForTest([...tools(entered), ...(opts.more ?? [])], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", ...(opts.delegateContained === undefined ? {} : { delegateContained: opts.delegateContained }) }),
     serverInfo: { name: "@clearseal/core", version: "0.0.0" },
     verifier: new PrincipalVerifier(),
     monotonic: clock.now,

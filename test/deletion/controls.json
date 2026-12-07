@@ -9409,6 +9409,25 @@
       "mustFail": [
         "notes.publish during a replace of the same note waits for it: never refused, and it publishes the replaced note's approved text"
       ]
+    },
+    {
+      "id": "approval-view-shape",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2015 item 1, APR-36: the approver's view carries the node's shape of the call, parsed from the argumentsJson the grant binds (the stub gives every view the shape of an empty call)",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-view-shape.patch",
+      "tests": [
+        "packages/core/test/approval/shape.test.ts",
+        "packages/teaching/test/tour.test.ts"
+      ],
+      "mustFail": [
+        "APR-36: each N1 case (U+2032, U+02BC and U+02C8 doubled, ASCII '', the Lisu whole key) is shown on both listener paths with its true key count and keys",
+        "APR-36: a key forged inside a nested object value, and inside an array element, is a string in the shape on both paths",
+        "APR-36: computed from the call the grant binds: the text the shape is read from is the call whose canonical digest the grant binds",
+        "tour step 13: A key forged inside a string"
+      ]
     }
   ]
 }

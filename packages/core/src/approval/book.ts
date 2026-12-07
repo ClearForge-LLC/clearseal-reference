@@ -5,6 +5,7 @@
 
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
+import { type Shape, shapeOf } from "./shape.ts";
 import { visible } from "./visible.ts";
 
 /** Why a call's approval did not grant (APR-2…APR-4, APR-11, APR-12). */
@@ -44,11 +45,13 @@ export interface Described {
   readonly arguments: string;
   readonly humanOnly: boolean;
   readonly expiresInSeconds: number;
+  /** CSR-WO-2015 (APR-36): the call's structure, node-written, before the caller's text. */
+  readonly shape: Shape;
 }
 
 /** What a link's GET shows (L9, CSR-WO-2012): the request without its arguments, only their digest and
  *  size; the arguments themselves come only with the link's code (`showByLink`). */
-export type Briefed = Omit<Described, "arguments"> & { readonly argumentsDigest: string; readonly argumentsBytes: number };
+export type Briefed = Omit<Described, "arguments" | "shape"> & { readonly argumentsDigest: string; readonly argumentsBytes: number };
 
 type State = "pending" | "approved" | "declined" | "redeemed" | "expired";
 
@@ -338,8 +341,7 @@ export class ApprovalBook {
   describeLink(linkToken: string): Briefed | { kind: "refused"; reason: DecisionRefusal } {
     const e = this.#linkEntry(linkToken);
     if ("kind" in e) return e;
-    const d = this.#describe(e);
-    return Object.freeze({ requestId: d.requestId, tool: d.tool, requester: d.requester, humanOnly: d.humanOnly, expiresInSeconds: d.expiresInSeconds, argumentsDigest: e.call.auditDigest, argumentsBytes: Buffer.byteLength(e.call.argumentsJson) });
+    return Object.freeze({ ...this.#header(e), argumentsDigest: e.call.auditDigest, argumentsBytes: Buffer.byteLength(e.call.argumentsJson) });
   }
 
   /** The request behind a link with its full arguments, for the holder of the link and its code (L9). Reading
@@ -362,9 +364,15 @@ export class ApprovalBook {
     return e === undefined ? undefined : this.#describe(e);
   }
 
+  /** The request without its call. APR-18: what the approver reads shows every invisible or control code point. */
+  #header(e: Entry): Omit<Described, "arguments" | "shape"> {
+    return { requestId: e.id, tool: visible(e.call.tool), requester: visible(e.call.principal), humanOnly: e.call.humanOnly, expiresInSeconds: Math.max(0, Math.ceil((e.deadline - this.#o.clock()) / 1000)) };
+  }
+
+  /** The whole request. CSR-WO-2015 (APR-36): the node's shape of the call comes before the caller's text, and
+   *  is parsed from the same `argumentsJson`; one that is not a call throws, so no view goes out without it. */
   #describe(e: Entry): Described {
-    // APR-18: what the approver reads shows every invisible or control code point.
-    return Object.freeze({ requestId: e.id, tool: visible(e.call.tool), requester: visible(e.call.principal), arguments: visible(e.call.argumentsJson), humanOnly: e.call.humanOnly, expiresInSeconds: Math.max(0, Math.ceil((e.deadline - this.#o.clock()) / 1000)) });
+    return Object.freeze({ ...this.#header(e), shape: shapeOf(e.call.argumentsJson), arguments: visible(e.call.argumentsJson) });
   }
 
   #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: DecisionRefusal } {

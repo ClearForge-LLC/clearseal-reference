@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -372,7 +372,7 @@ export class ApprovalBook {
+   /** The whole request. CSR-WO-2015 (APR-36): the node's shape of the call comes before the caller's text, and
+    *  is parsed from the same `argumentsJson`; one that is not a call throws, so no view goes out without it. */
+   #describe(e: Entry): Described {
+-    return Object.freeze({ ...this.#header(e), shape: shapeOf(e.call.argumentsJson), arguments: visible(e.call.argumentsJson) });
++    return Object.freeze({ ...this.#header(e), shape: shapeOf("{}"), arguments: visible(e.call.argumentsJson) });
+   }
+ 
+   #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: DecisionRefusal } {

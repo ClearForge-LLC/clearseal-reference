@@ -27,6 +27,7 @@ const STEPS = [
   "A window is one principal's",
   "Rate limit and tripwire",
   "The audit chain",
+  "A key forged inside a string",
 ];
 
 /** Step 9's two halves (fix round 2, F2): each leaves one exec rule alone to refuse the fixture, so the
