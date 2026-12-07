@@ -127,8 +127,8 @@ function flagsFor(mode: string): number | undefined {
     "r+": O_RDWR,
     w: O_WRONLY | O_CREAT | O_TRUNC,
     "w+": O_RDWR | O_CREAT | O_TRUNC,
-    wx: O_WRONLY | O_CREAT | O_TRUNC | O_EXCL,
-    "wx+": O_RDWR | O_CREAT | O_TRUNC | O_EXCL,
+    wx: O_WRONLY | O_CREAT | O_EXCL,
+    "wx+": O_RDWR | O_CREAT | O_EXCL,
     a: O_WRONLY | O_CREAT | O_APPEND,
     "a+": O_RDWR | O_CREAT | O_APPEND,
     ax: O_WRONLY | O_CREAT | O_APPEND | O_EXCL,
@@ -356,7 +356,7 @@ export class RecordingCage implements Cage {
    *   refused (#heldInside).
    * - Last (CNT-11): a mode that truncates (`w`, `w+`) is opened without O_TRUNC and its descriptor
    *   truncated only once every check above has passed, so a refusal destroys nothing. `wx` and `wx+`
-   *   (O_EXCL) are opened without it too, and not truncated: the file is new. A file
+   *   (O_EXCL) carry no O_TRUNC at all: the file is new. A file
    *   the open created (O_CREAT on a name that was absent) is left, empty, where a refusal finds it: it is
    *   never unlinked by a name that may resolve elsewhere (CNT-8's rule).
    *
@@ -396,9 +396,7 @@ export class RecordingCage implements Cage {
     const { normalized, flags } = this.#admit(path, mode);
     // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
     // any check below, so a file the checks refuse would already have lost its contents. Truncated at the end instead.
-    // `wx` and `wx+` (O_EXCL) made a new, empty file: nothing to truncate, and no step left to fail after `replace` has
-    // created its temporary file (the adversarial pass, 2).
-    const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0 && ((flags ?? 0) & constants.O_EXCL) === 0;
+    const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
     let handle: FileHandle;
     try {
       handle = await this.#effects.open(normalized ?? path, (flags ?? constants.O_RDONLY) & ~constants.O_TRUNC);

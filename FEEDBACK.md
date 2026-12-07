@@ -29,8 +29,8 @@ What is built (each with its rows, all red by assertion):
 - **Rows:** 601 → 609, each red by assertion; eight existing stubs regenerated with the same edits (D4), and one
   row's tests strengthened (D7). Pins are unchanged. Plain ASCII is unchanged in `visible()`, and an ASCII key's
   shape line is unchanged (D2).
-- **Not done because of the stop:** the reduction pass (a ruling that changes the open path would void it), and
-  the push, the CI run and the PR, which wait on the operator.
+- **Not done because of the stop:** the push, the CI run and the PR, which wait on the operator. The reduction
+  pass ran (§6); a ruling that changes the open path would need it again over that change.
 - **Decisions for the gate:** D8 (the stop), D1 (APR-17's measure split, the capabilities' 4 KiB bound), D5 (the
   principal withheld beyond its id), D10 (canonical key order for every handler).
 
@@ -296,10 +296,21 @@ rows red. Findings:
 | F4 | APR-36's worst-view figures predate the capabilities | Info | re-measured: 3.44 MB at depth 64 and 6.65 MB at 128, each under 15 ms; APR-36 amended |
 | F5 | `wrong-arguments`' text for an era or capability mismatch; the classification test sends no request state | Info | D6; the request-state member is covered by `flow.test.ts`'s M1 case |
 
-## 6. Reduction pass
+## 6. Reduction pass (a fresh subagent; diff-sized; four questions over the diff)
 
-**Not run, because of the stop.** A ruling on D8 that changes the open path would void a pass over it. It runs
-after the ruling, over the whole diff.
+**Reduction pass (diff): −4 net · 1 dead path removed · 2 duplicates removed · 2 protected kept · 2 not taken.**
+- Dead: `O_TRUNC` on the `wx` and `wx+` rows of the mode table (an `O_EXCL` open truncates nothing), so the
+  `O_EXCL` clause that kept them from the truncate goes with it: one test of the flags, not two.
+- Duplicates: the `wx` reasoning's inline comment (CNT-11 and `open`'s comment state it), and CNT-1's restatement
+  of CNT-11.
+- Protected: the shape tests' oracles written apart from `shape.ts` (`assertShapeIs`, `kindsOf`), and the two
+  parser options, `unsignedZero` and `sortedKeys`: two rules with a row each, and both off by default so the
+  canonical form still refuses `-0`.
+- Not taken: two comments that restate a rule (`server.ts`'s on the parse options, `gateApproval`'s on the size
+  bounds), 2 lines each, since each lies in a stub's context and trimming them means regenerating two stubs.
+Proof: the containment and teaching suites green after a rebuild; every one of the 27 rows touching `cage.ts`
+red by assertion, `cage-truncate-after-checks` regenerated with the same edit. **If the ruling on D8 changes the
+open path, this pass runs again over that change.**
 
 ## 7. CI
 
