@@ -72,6 +72,24 @@ void describe("the cage (A2, A3, A13, A15)", () => {
       await assert.rejects(cage([`fs:${IN}`], swapping).open(leaf, mode), (e: unknown) => e instanceof Error, mode);
       assert.equal(fs.readFileSync(victim, "utf8"), "VICTIM-CONTENT", `mode ${mode}: the victim is byte-identical`);
     }
+    // CSR-WO-2016: since CNT-11 the open truncates nothing, so a link to an existing file no longer tells O_NOFOLLOW
+    // apart (the post-open check refuses it on Linux either way). A link to a name outside that does not exist does:
+    // without O_NOFOLLOW, O_CREAT follows it and creates the file outside the root before any check.
+    for (const mode of ["w", "a"]) {
+      const absent = `${ROOT}/out/created-${mode}.txt`;
+      const leaf = `${IN}/dangle-${mode}.txt`;
+      writeFileSync(leaf, "inside");
+      const dangling: CageEffects = {
+        ...effects,
+        open: (p, flags) => {
+          rmSync(p);
+          symlinkSync(absent, p);
+          return openFile(p, flags);
+        },
+      };
+      await assert.rejects(cage([`fs:${IN}`], dangling).open(leaf, mode), (e: unknown) => e instanceof Error, mode);
+      assert.equal(fs.existsSync(absent), false, `mode ${mode}: nothing was created outside the root`);
+    }
   });
 
   void it("A13: a path with a backslash or a drive prefix is refused", async () => {

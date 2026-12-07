@@ -122,6 +122,14 @@ void describe("§1.1 a kernel link refusal is a containment refusal (WO §3.2, �
     assert.deepEqual(c.reached().map((r) => r.allowed), [true, false], "the check passed; the kernel's refusal is recorded");
     assert.equal(heard.length, 1);
     assert.equal(readFileSync(VICTIM, "utf8"), "VICTIM-CONTENT");
+    // CSR-WO-2016 (CNT-11): the kernel's own refusal, told apart from the post-open check's, by what it leaves: a
+    // link to an absent name outside is refused by the open itself, so nothing is created there.
+    const absent = `${ROOT}/out/never-created.txt`;
+    const dangle = fresh("dangle-direct.txt");
+    const dangling: CageEffects = { ...effects, open: (p, flags) => (rmSync(p), symlinkSync(absent, p), openFile(p, flags)) };
+    const d = new RecordingCage(parseDomain([`fs:${IN}`]), dangling, undefined, undefined, STATE_CHANGE);
+    await assert.rejects(d.open(dangle, "w"), (e: unknown) => e instanceof ContainmentRefusal && e.reach.sink === dangle);
+    assert.equal(existsSync(absent), false, "the kernel refused the open: nothing was created outside the root");
   });
 
   void it("any other open error passes through unchanged and records nothing more", async () => {
