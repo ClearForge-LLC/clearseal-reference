@@ -311,6 +311,14 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.deepEqual(missed, []);
   });
 
+  void it("2013b item 2: every quotation-mark ornament named in the UCD is shown as a visible escape, wherever it stands", () => {
+    // The So ornaments, which no category rule catches.
+    for (const code of [0x275b, 0x275c, 0x275d, 0x275e, 0x275f, 0x2760, 0x1f676, 0x1f677, 0x1f678]) {
+      assert.equal(visible(`"a"${cp(code)}"b"`), `"a"\\u{${hex(code)}}"b"`, `U+${hex(code)}`);
+      assert.equal(visible(cp(code)), `\\u{${hex(code)}}`, `U+${hex(code)} alone`);
+    }
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.

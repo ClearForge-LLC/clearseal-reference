@@ -127,6 +127,18 @@ const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
  *  approver reads (U+301D and U+301E forged a key in the `-2013a` adversarial pass). */
 const QUOTE_OR_BRACKET = /^[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]$/u;
 
+/** CSR-WO-2013b item 2 (APR-34): every non-ASCII code point whose name contains `QUOTATION MARK`, from the
+ *  Unicode Character Database 17.0.0 (`UnicodeData.txt`, published 2025-08-16, whose SHA-256 begins
+ *  2e1efc1dcb59c575), the version this Node carries: 29 code points. Most are `Pi`, `Pf`, `Ps` or `Pe`
+ *  already; the list adds the `So` ornaments (U+275B–U+2760, U+1F676–U+1F678), U+FF02 and the tag U+E0022.
+ *  Data, copied here, never fetched. Escaped wherever they stand. */
+const QUOTATION_MARKS: readonly number[] = [
+  0xab, 0xbb, 0x2018, 0x2019, 0x201a, 0x201b, 0x201c, 0x201d, 0x201e, 0x201f, 0x2039, 0x203a, 0x275b, 0x275c,
+  0x275d, 0x275e, 0x275f, 0x2760, 0x276e, 0x276f, 0x2e42, 0x301d, 0x301e, 0x301f, 0xff02, 0x1f676, 0x1f677,
+  0x1f678, 0xe0022,
+];
+const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS]);
+
 /**
  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited
  * (`Zinh`) and Unknown (`Zzzz`), which mark no script, and the aliases `Qaac` and `Qaai`. Found by compiling
@@ -217,7 +229,7 @@ const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
  *  vouches for a Han look-alike, nor Han for a Katakana one; and two look-alikes never vouch for each other
  *  (the `-2013a` adversarial pass, 1 and 3). */
 function lookAlikes(chars: readonly string[]): readonly boolean[] {
-  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
+  const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1) || NAMED_ALIKES.has(c.codePointAt(0) ?? -1) || ((c.codePointAt(0) ?? 0) > 0x7f && QUOTE_OR_BRACKET.test(c)));
   if (!listed.includes(true)) return listed;
   const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
   const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true ? [] : s)));
