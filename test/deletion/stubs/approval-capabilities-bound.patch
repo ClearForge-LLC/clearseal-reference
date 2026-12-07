@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -677,7 +677,7 @@ async function gateApproval(name: string, args: Record<string, unknown>, callCtx
+     // handler will be handed: the arguments, the client's capabilities, the protocol era, and on the modern era any
+     // input responses and request state (review M1; the state as the token the caller sent, which seals it). A grant
+     // for one is not a grant for another, and the approver's shape has a member line for each.
+-    const call: Record<string, unknown> = { arguments: args, clientCapabilities: callCtx.clientCapabilities };
++    const call: Record<string, unknown> = { arguments: args };
+     if (callCtx.inputResponses !== undefined) call["inputResponses"] = callCtx.inputResponses;
+     call["protocolVersion"] = callCtx.protocolVersion;
+     if (callCtx.state !== undefined) call["requestState"] = params["requestState"];

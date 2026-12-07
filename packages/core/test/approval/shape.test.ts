@@ -73,6 +73,10 @@ function parseLine(line: string): Parsed {
   return { path, type, ...(length === undefined ? {} : { length: Number(length) }), ...(keyLength === undefined ? {} : { key: { length: Number(keyLength), ...(scripts === undefined ? {} : { scripts }), shown: shown ?? "" } }) };
 }
 
+/** The members the transport adds to every call it binds besides its arguments, as the rig's client sends them
+ *  (CSR-WO-2016 §1.2 item 2, APR-37). */
+const BOUND = { clientCapabilities: {}, protocolVersion: "2026-07-28" } as const;
+
 const typeOf = (v: unknown): string => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
 
 /**
@@ -100,7 +104,7 @@ function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: strin
       keys.forEach((k, i) => walk(`${path}.${String(i + 1)}/${String(keys.length)}`, (value as Record<string, unknown>)[k], k));
     }
   };
-  const members = ["arguments", "inputResponses", "requestState"].filter((m) => m in call);
+  const members = ["arguments", "clientCapabilities", "inputResponses", "protocolVersion", "requestState"].filter((m) => m in call);
   assert.deepEqual(shape.members, members, `${label}: the members`);
   for (const member of members) walk(member, call[member]);
   assert.equal(at, lines.length, `${label}: every line describes a value of the call`);
@@ -145,8 +149,8 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
           const label = `${name}, ${path}`;
           assert.equal(v.status, 200, label);
           assert.equal(v.request.shape.topLevelArguments, 1, `${label}: one top-level argument, not three`);
-          assert.deepEqual(v.request.shape.lines, ["arguments: object, 1 key", `arguments.1/1: string, ${String([...value].length)} code points; key of 6 code points: target`], label);
-          assertShapeIs(v.request.shape, { arguments: { target: value } }, label);
+          assert.deepEqual(v.request.shape.lines, ["arguments: object, 1 key", `arguments.1/1: string, ${String([...value].length)} code points; key of 6 code points: target`, "clientCapabilities: object, 0 keys", "protocolVersion: string, 10 code points"], label);
+          assertShapeIs(v.request.shape, { arguments: { target: value }, ...BOUND }, label);
         }
       }
     } finally {
@@ -161,7 +165,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       for (const [path, v] of await views(r, args)) {
         assert.equal(v.status, 200, path);
         assert.equal(v.request.shape.topLevelArguments, 3, path);
-        assertShapeIs(v.request.shape, { arguments: args }, path);
+        assertShapeIs(v.request.shape, { arguments: args, ...BOUND }, path);
         const keys = v.request.shape.lines.map(parseLine).flatMap((l) => (l.key === undefined ? [] : [l.key.shown]));
         assert.deepEqual(keys, ["opts", "mode", "steps", "note", "target"], `${path}: no forged key is a key`);
         assert.ok(v.request.shape.lines.includes(`arguments.1/3.1/1: string, ${String([...forged(cp(0x2bc, 0x2bc))].length)} code points; key of 4 code points: mode`), path);
@@ -177,7 +181,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     try {
       for (const [path, v] of await views(r, { target: forged("''") })) {
         const at = (s: string): number => v.text.indexOf(s);
-        assert.ok(v.text.startsWith('{"request":{"shape":{"topLevelArguments":1,"members":["arguments"],"note":'), `${path}: the node's words first, before the requester's (adversarial pass, 3)`);
+        assert.ok(v.text.startsWith('{"request":{"shape":{"topLevelArguments":1,"members":["arguments","clientCapabilities","protocolVersion"],"note":'), `${path}: the node's words first, before the requester's (adversarial pass, 3)`);
         assert.ok(at('"lines":') < at('"requester":') && at('"requester":') < at('"arguments":"'), `${path}: then the request, then the caller's text`);
       }
       const n = r.notifier.sent.at(-1);
@@ -224,7 +228,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
         const id = pending.requestId ?? "";
         const d = await r.listener("GET", `/approval/requests/${id}`, { bearer: "approver:bob" });
         const request = (d.json as { request: Described }).request;
-        assert.equal(request.arguments, JSON.stringify({ arguments: args }));
+        assert.equal(request.arguments, JSON.stringify({ arguments: args, ...BOUND }));
         assertShapeIs(request.shape, JSON.parse(request.arguments) as Record<string, unknown>, `gate ${String(i)}`);
         assert.equal((await r.listener("POST", `/approval/requests/${id}`, { bearer: "approver:bob", body: { decision: "approve" } })).status, 200);
         const ran = await r.call(principal, "configure", "", id, { arguments: args });
@@ -257,7 +261,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       const args = { exec: "rm -rf /srv", [cp(0x435, 0x445, 0x435, 0x441)]: "ls -la /srv", [`keep_${cp(0x441, 0x43e, 0x440, 0x443)}`]: true, [cp(0xa4dd, 0xa4f3, 0xa4e3, 0xa4da, 0xa4f0)]: true };
       for (const [path, v] of await views(r, args)) {
         assert.equal(v.status, 200, path);
-        assertShapeIs(v.request.shape, { arguments: args }, path);
+        assertShapeIs(v.request.shape, { arguments: args, ...BOUND }, path);
         const lines = v.request.shape.lines;
         assert.ok(lines.includes("arguments.1/4: string, 11 code points; key of 4 code points: exec"), `${path}: the ASCII key as before`);
         assert.ok(lines.includes(`arguments.2/4: boolean; key of 9 code points, not ASCII (mixed: Cyrl, Latn): keep_${cp(0x441, 0x43e, 0x440, 0x443)}`), `${path}: ${lines.join(" | ")}`);

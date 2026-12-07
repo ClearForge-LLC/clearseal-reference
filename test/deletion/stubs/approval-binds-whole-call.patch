@@ -1,11 +1,14 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -413,7 +413,7 @@
-     // arguments and any input responses and request state (review M1): a grant for one set is not a
-     // grant for another, and the approver sees them all.
-     const call: Record<string, unknown> = { arguments: args };
--    if (era === MODERN_VERSION) {
-+    if (era === MODERN_VERSION && name.length < 0) {
-       if (params["inputResponses"] !== undefined) call["inputResponses"] = params["inputResponses"];
-       if (params["requestState"] !== undefined) call["requestState"] = params["requestState"];
-     }
+@@ -678,9 +678,9 @@ async function gateApproval(name: string, args: Record<string, unknown>, callCtx
+     // input responses and request state (review M1; the state as the token the caller sent, which seals it). A grant
+     // for one is not a grant for another, and the approver's shape has a member line for each.
+     const call: Record<string, unknown> = { arguments: args, clientCapabilities: callCtx.clientCapabilities };
+-    if (callCtx.inputResponses !== undefined) call["inputResponses"] = callCtx.inputResponses;
++    if (callCtx.inputResponses !== undefined && name.length < 0) call["inputResponses"] = callCtx.inputResponses;
+     call["protocolVersion"] = callCtx.protocolVersion;
+-    if (callCtx.state !== undefined) call["requestState"] = params["requestState"];
++    if (callCtx.state !== undefined && name.length < 0) call["requestState"] = params["requestState"];
+     const callJson = JSON.stringify(call);
+     // APR-17 (review M2): an approver sees the whole call or decides nothing; one too large to show
+     // whole is refused approval, never shown cut. The caller's text is measured as before APR-37; the capabilities

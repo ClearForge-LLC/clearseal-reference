@@ -1,11 +1,11 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -673,7 +673,7 @@ async function gateApproval(era: Era, name: string, args: Record<string, unknown
-     // whole is refused approval, never shown cut.
+@@ -688,7 +688,7 @@ async function gateApproval(name: string, args: Record<string, unknown>, callCtx
      // CSR-WO-2015 (adversarial pass, 2): nor one nested past what its shape describes (APR-36), whatever this
      // transport's own depth limit, so no call is approved that no approver could be shown.
--    if (Buffer.byteLength(callJson) > MAX_APPROVAL_CALL_BYTES || jsonDepth(call) > MAX_SHAPE_DEPTH) {
-+    if ((Buffer.byteLength(callJson) > MAX_APPROVAL_CALL_BYTES && name.length < 0) || jsonDepth(call) > MAX_SHAPE_DEPTH) {
+     const text = Object.fromEntries(Object.entries(call).filter(([k]) => k !== "clientCapabilities" && k !== "protocolVersion"));
+-    if (Buffer.byteLength(JSON.stringify(text)) > MAX_APPROVAL_CALL_BYTES || Buffer.byteLength(JSON.stringify(callCtx.clientCapabilities)) > MAX_APPROVAL_CAPABILITIES_BYTES || jsonDepth(call) > MAX_SHAPE_DEPTH) {
++    if ((Buffer.byteLength(JSON.stringify(text)) > MAX_APPROVAL_CALL_BYTES && name.length < 0) || Buffer.byteLength(JSON.stringify(callCtx.clientCapabilities)) > MAX_APPROVAL_CAPABILITIES_BYTES || jsonDepth(call) > MAX_SHAPE_DEPTH) {
        ctx.audit("approval-refused", { tool: name, kind: "too-large" });
        outcome = { kind: "refused", reason: "too-large" };
      } else {

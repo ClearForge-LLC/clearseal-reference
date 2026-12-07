@@ -21,8 +21,9 @@ export interface Shape {
 
 export const SHAPE_NOTE = "The shape is the call's structure, read by the node from the call the grant binds. The arguments text below it is the caller's, shown escaped. Where the two seem to differ, the shape is right.";
 
-/** The call's own members. The transport writes these names (`transport/dispatch.ts`), never the caller. */
-const MEMBERS: readonly string[] = ["arguments", "inputResponses", "requestState"];
+/** The call's own members, in canonical order. The transport writes these names (`transport/dispatch.ts`), never
+ *  the caller: everything a handler receives that the caller chose (APR-37). */
+const MEMBERS: readonly string[] = ["arguments", "clientCapabilities", "inputResponses", "protocolVersion", "requestState"];
 
 /** Not a call the transport writes: only a direct `ApprovalBook` caller can hand one over. */
 export class ShapeError extends Error {

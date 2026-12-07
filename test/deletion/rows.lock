@@ -605,3 +605,7 @@ approval-view-shape-first
 approval-view-shape-members
 cage-truncate-after-checks
 approval-negative-zero
+approval-era-bound
+approval-capabilities-bound
+approval-capabilities-size
+approval-principal-withheld

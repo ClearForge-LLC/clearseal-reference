@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -535,7 +535,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
+   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
+   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
+-  const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: caps, cage };
++  const callCtx: HandlerContext = { principal: ctx.principal, protocolVersion: era, clientCapabilities: caps, cage };
+   if (modern) {
+     const inputResponses = params["inputResponses"];
+     if (inputResponses !== undefined) {

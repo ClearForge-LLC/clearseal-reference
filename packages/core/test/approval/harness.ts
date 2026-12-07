@@ -70,7 +70,7 @@ export interface Rig {
   close: () => Promise<void>;
 }
 
-export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[]; more?: readonly Tool[]; limits?: Partial<Limits> } = {}): Promise<Rig> {
+export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[]; more?: readonly Tool[]; limits?: Partial<Limits>; verifier?: Verifier } = {}): Promise<Rig> {
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: Rig["rows"] = [];
@@ -87,7 +87,7 @@ export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?
   const t = await startTransport({
     registry: pinForTest([...tools(entered), ...(opts.more ?? [])], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", ...(opts.delegateContained === undefined ? {} : { delegateContained: opts.delegateContained }) }),
     serverInfo: { name: "@clearseal/core", version: "0.0.0" },
-    verifier: new PrincipalVerifier(),
+    verifier: opts.verifier ?? new PrincipalVerifier(),
     monotonic: clock.now,
     approval: service,
     audit,

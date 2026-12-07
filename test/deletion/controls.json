@@ -9583,6 +9583,68 @@
         "APR-2 (CSR-WO-2016 §1.2 item 1): a grant for {x:0} redeems {x:-0}, and the handler receives 0, as Object.is tells them apart",
         "every spelling of a negative zero reaches a handler as 0: -0, -0.0, -0e5, -0E-0 and -1e-400"
       ]
+    },
+    {
+      "id": "approval-era-bound",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2016 §1.2 item 2, APR-37: the protocol era is a member of the call the grant binds, and shown (the stub leaves it out of the call)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/approval-era-bound.patch",
+      "tests": [
+        "packages/core/test/approval/binding.test.ts"
+      ],
+      "mustFail": [
+        "APR-37: the protocol era binds the grant: a request opened and approved on 2025-11-25 is refused on 2026-07-28 (wrong-arguments), and still redeems on its own era",
+        "APR-37: the approver is shown the era and the capabilities: a member line each in the shape, and their values in the call's text"
+      ]
+    },
+    {
+      "id": "approval-capabilities-bound",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2016 §1.2 item 2, APR-37: the client's capabilities are a member of the call the grant binds, and shown (the stub leaves them out of the call)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/approval-capabilities-bound.patch",
+      "tests": [
+        "packages/core/test/approval/binding.test.ts"
+      ],
+      "mustFail": [
+        "APR-37: the client's capabilities bind the grant: approved with none, redeemed with sampling → wrong-arguments; with the approved ones → ran",
+        "APR-37: the approver is shown the era and the capabilities: a member line each in the shape, and their values in the call's text"
+      ]
+    },
+    {
+      "id": "approval-capabilities-size",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2016 §1.2 item 2, APR-17, APR-37: capabilities over 4 KiB are refused approval as too-large (the stub drops their bound)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/approval-capabilities-size.patch",
+      "tests": [
+        "packages/core/test/approval/binding.test.ts"
+      ],
+      "mustFail": [
+        "APR-17, APR-37: the capabilities are measured apart from the call's text: a call at the text's limit with every named capability is asked; capabilities over 4 KiB are refused approval, nobody notified"
+      ]
+    },
+    {
+      "id": "approval-principal-withheld",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2016 §1.2 item 2, APR-37: a handler is handed the principal as a frozen { id }, withholding whatever else the verifier returned (the stub passes the verifier's object)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/approval-principal-withheld.patch",
+      "tests": [
+        "packages/core/test/approval/binding.test.ts"
+      ],
+      "mustFail": [
+        "APR-37: the principal reaches a handler by its id alone: a verifier's other fields are withheld"
+      ]
     }
   ]
 }
