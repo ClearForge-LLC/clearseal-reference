@@ -35,12 +35,12 @@ export function shown(n: Notification): Notification {
   return { ...n, requester: visible(n.requester), tool: visible(n.tool), ...(n.purpose === undefined ? {} : { purpose: delimited(n.purpose) }) };
 }
 
-/** The proposer's text inside « », escaped: its own « and », and every bracket that looks like them, so it
- *  cannot seem to close the delimiter, and every run of white space as one space, so padding cannot push a
+/** The proposer's text inside « », through `visible()`, whose quote and bracket net (APR-34) escapes its own « and
+ *  » and every bracket that looks like them, so it cannot seem to close the delimiter (CSR-WO-2015 §1.4 removed a
+ *  second list here that net made dead), and every run of white space as one space, so padding cannot push a
  *  fake line onto a wrapped terminal's next row (CSR-WO-2012 adversarial L-4). */
 function delimited(text: string): string {
   return `«${visible(text)
-    .replace(/[«»‹›《》〈〉⟨⟩❮❯]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`)
     .replace(/ {2,}/gu, " ")}»`;
 }
 

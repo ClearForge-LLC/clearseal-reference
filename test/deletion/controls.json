@@ -8303,9 +8303,8 @@
     {
       "id": "window-purpose-lookalikes-escaped",
       "section8": "Capability ceiling and tiered windows",
-      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped. Since CSR-WO-2013b item 1 the view's quote and bracket net decides the same brackets first, so the stub deletes both: the delimiter's bracket list and item 1",
+      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped. Since CSR-WO-2015 §1.4 the view's quote and bracket net (CSR-WO-2013b item 1) is the one place that decides it: the delimiter's own list, which that net made dead, is removed, so the stub deletes the net, as approval-visible-quote-bracket's does, and this row proves it on the window purpose's path",
       "touches": [
-        "packages/core/src/approval/notifier.ts",
         "packages/core/src/approval/visible.ts"
       ],
       "stub": "stubs/window-purpose-lookalikes-escaped.patch",
