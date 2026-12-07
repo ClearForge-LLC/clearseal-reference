@@ -299,9 +299,11 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   the provenance verifier's `unsigned` and `unknown-key` checks; (5) every test file owning its `/tmp`
   fixtures, after a shared one let the `cage-undeclared-reach` row stay green under its stub once.
   After `-2006`, before the full-system red team.
-- `CSR-WO-2015` — (intent, recorded 2026-12-07) the structural approval view: the node states, in fields only it
+- `CSR-WO-2015` — (written 2026-12-07; fireable once #122 merges; security-critical) the structural approval view: the node states, in fields only it
   writes, each top-level argument's name and each value's type and length, so a key forged inside a string cannot
-  pass for a field whatever a font draws. After #122 merges, before the full-system red team.
+  pass for a field whatever a font draws; with two Lows from the external red team's spot-check at `f9f3d65` (the
+  ` (deleted)` check and default-ignorables; a voucher spanning several scripts). After #122 merges, before the
+  full-system red team.
 - `CSR-WO-2014` — (part A built, merged `ea0895a` 2026-12-07; the gate's ruling of 2026-12-06) part A: the dependency audit fails the build on
   High and Critical in the root and `dev/as-harness` lockfiles, fails closed when it cannot complete, and allows one
   written exception: the three Windows-only `cross-spawn` advisories, one Critical and two High (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
