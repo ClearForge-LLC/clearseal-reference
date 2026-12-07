@@ -137,7 +137,16 @@ const QUOTATION_MARKS: readonly number[] = [
   0x275d, 0x275e, 0x275f, 0x2760, 0x276e, 0x276f, 0x2e42, 0x301d, 0x301e, 0x301f, 0xff02, 0x1f676, 0x1f677,
   0x1f678, 0xe0022,
 ];
-const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS]);
+/** CSR-WO-2013b item 3 (APR-34): look-alikes of JSON's structure and of the backslash that neither
+ *  confusables.txt nor the rules above catch, each with its source. A letter or mark among them goes through
+ *  the look-alike rule (lookAlikes); anything else is escaped wherever it stands. */
+const REMAINDER_ALIKES: readonly number[] = [
+  0x375, // GREEK LOWER NUMERAL SIGN, for `,` (adversarial pass, 2026-12-07)
+  0x2e41, // REVERSED COMMA, for `,` (adversarial pass, 2026-12-07)
+  0x30fd, // KATAKANA ITERATION MARK, a letter, for the backslash (adversarial pass, 2026-12-07)
+  0x2982, // Z NOTATION TYPE COLON, for `:`, in the forged key (adversarial pass, 2026-12-07)
+];
+const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS, ...REMAINDER_ALIKES]);
 
 /**
  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited

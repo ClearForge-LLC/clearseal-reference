@@ -319,6 +319,12 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     }
   });
 
+  void it("2013b item 3: the adversarial pass's remaining look-alikes are shown as visible escapes, and a letter among them as written in a word of its own script", () => {
+    for (const code of [0x375, 0x2e41, 0x2982, 0x30fd]) assert.equal(visible(`"a"${cp(code)}"b"`), `"a"\\u{${hex(code)}}"b"`, `U+${hex(code)}`);
+    assert.equal(visible(`${cp(0x30fd, 0x222a)}{0022}`), `\\u{30FD}${cp(0x222a)}{0022}`, "U+30FD cannot start a forged escape");
+    assert.equal(visible(cp(0x30ab, 0x30fd)), cp(0x30ab, 0x30fd), "Katakana with its iteration mark");
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
