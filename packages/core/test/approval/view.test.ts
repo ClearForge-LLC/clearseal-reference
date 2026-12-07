@@ -273,4 +273,19 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     // A forged second key, shown with every forged mark escaped.
     assert.equal(visible(`{"note":"x${cp(0x2ba)},${cp(0x2ba)}admin${cp(0x2ba)}${cp(0xa789)}${cp(0x2ba)}true"}`), '{"note":"x\\u{02BA},\\u{02BA}admin\\u{02BA}\\u{A789}\\u{02BA}true"}');
   });
+
+  void it("R2, R3: a look-alike that is a letter is escaped alone or among another script's letters, and shown as written inside a word of its own script", () => {
+    // Katakana NO for `/`, the Devanagari visarga for `:`, the CJK U+4E36 for the backslash.
+    assert.equal(visible(`"a"${cp(0x30ce)}"b"`), `"a"\\u{30CE}"b"`);
+    assert.equal(visible(`x${cp(0x903)}y`), "x\\u{0903}y");
+    assert.equal(visible(`${cp(0x4e36)}u{0430}`), "\\u{4E36}u{0430}");
+    for (const word of [cp(0x30ce, 0x30fc, 0x30c8), cp(0x926, 0x941, 0x903, 0x916), cp(0x4e36, 0x5927)]) assert.equal(visible(word), word, word);
+  });
+
+  void it("R3: every backslash look-alike the work order names is shown as a visible escape, so none can pass for one the helper wrote", () => {
+    for (const code of [0x27cd, 0x1d20f, 0x1d23b, 0x31d4, 0x2f02, 0x244a, 0x1f67c, 0x1f67d, 0x2cf9]) {
+      assert.equal(visible(`${cp(code)}u{0430}`), `\\u{${hex(code)}}u{0430}`, `U+${hex(code)}`);
+    }
+    assert.equal(visible(`a${cp(0x20e5)}u{0430}`), "a\\u{20E5}u{0430}", "U+20E5, the combining reverse solidus overlay, on a letter");
+  });
 });
