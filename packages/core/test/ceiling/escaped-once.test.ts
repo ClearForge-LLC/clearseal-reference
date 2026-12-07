@@ -52,7 +52,7 @@ async function webhookBodyOf(n: Notification): Promise<string> {
 }
 
 void describe("CSR-WO-2013c item 1: a window notification is escaped exactly once on every path", () => {
-  void it("N5: a U+202E in the principal and in the purpose reaches stderr and the webhook as \\u{202E}, never as \\u{005C}u{202E}", async () => {
+  void it("N5: a U+202E in the principal and in the purpose reaches stderr and the webhook escaped once, never escaped twice", async () => {
     const principal = `agent-${RLO}x`;
     const r = await windowRig({ policy: Object.freeze({ ...POLICY, principals: Object.freeze([...POLICY.principals, principal]) }) });
     try {

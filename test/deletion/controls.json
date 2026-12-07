@@ -8084,7 +8084,7 @@
         "packages/core/test/ceiling/escaped-once.test.ts"
       ],
       "mustFail": [
-        "N5: a U+202E in the principal and in the purpose reaches stderr and the webhook as \\u{202E}, never as \\u{005C}u{202E}"
+        "N5: a U+202E in the principal and in the purpose reaches stderr and the webhook escaped once, never escaped twice"
       ]
     },
     {
