@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -487,7 +487,6 @@ export class RecordingCage implements Cage {
+       if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
+         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+       }
+-      if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+       await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
+         // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
+         // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,

@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -477,7 +477,7 @@ export class RecordingCage implements Cage {
+     // would not normalize is left to it.
+     if (posix.isAbsolute(path) && !this.#inside(resolveReal(posix.dirname(posix.normalize(path))))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+     // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
+-    const normalized = this.#admit(path, "w").normalized ?? path;
++    const normalized = posix.normalize(path);
+     const mode = modeAt(normalized);
+     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
+     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;

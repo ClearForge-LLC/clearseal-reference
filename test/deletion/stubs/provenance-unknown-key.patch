@@ -1,0 +1,12 @@
+--- a/packages/core/src/provenance/verify.ts
++++ b/packages/core/src/provenance/verify.ts
+@@ -250,8 +250,7 @@ export class ProvenanceVerifier<P = Alert> {
+     const fields: EnvelopeFields<P> = { v: 1, sender_id, origin_class, key_id, issued_at, nonce, payload: p.payload };
+ 
+     // ---- gate 1: signature ----
+-    const entry = this.#keys.get(key_id);
+-    if (entry === undefined) return refuse("signature", "unknown-key");
++    const entry = this.#keys.get(key_id)!;
+     // L1 (CSR-WO-2012): a key that has expired by the held clock stays expired after a step back; one not
+     // yet valid is judged by the raw now, so the held clock never makes a future key valid early.
+     if (now < entry.notBefore || this.#nonces.clock(now) > entry.notAfter) return refuse("signature", "key-window");

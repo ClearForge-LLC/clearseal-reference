@@ -1,0 +1,11 @@
+--- a/packages/teaching/src/publish.ts
++++ b/packages/teaching/src/publish.ts
+@@ -64,7 +64,7 @@
+         }
+         // What is published is what was approved: the note's bytes, only when they are the call's text.
+         if (!bytes.equals(approved)) return refusal(`The note ${name} does not hold exactly the text this call gives, so nothing is published.`);
+-        await ctx.cage.replace(target, bytes);
++        await ctx.cage.open(target, "w").then((h) => h.writeFile(bytes).finally(() => h.close()));
+         return { content: [{ type: "text", text: `Published ${name} (${String(bytes.length)} bytes).` }] };
+       });
+     },

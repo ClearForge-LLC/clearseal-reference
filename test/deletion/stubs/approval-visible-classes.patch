@@ -1,11 +1,11 @@
 --- a/packages/core/src/approval/visible.ts
 +++ b/packages/core/src/approval/visible.ts
-@@ -10,7 +10,7 @@
-  * hide or reorder what an approver reads. And the backslash itself (APR-29), so every `\u{` in a view is
-  * an escape this helper wrote, never text a caller supplied to look like one.
+@@ -19,7 +19,7 @@
+  *   U+2572: CSR-WO-2013 adversarial 8).
+  * Escaping too much only makes a view longer. Escaping too little can hide or reorder what an approver reads.
   */
--const INVISIBLE = /[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]/gu;
-+const INVISIBLE = /[\\\p{Zl}\p{Zp}]/gu;
+-const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\p{Zs}\u2800\uFFFC\p{Co}\p{Cn}\uFF3C\uFE68\u2216\u29F5\u29F9\u2572]--[\x20]]/v;
++const INVISIBLE = /[[\\\p{Zl}\p{Zp}\p{Zs}\u2800\uFFFC\p{Co}\p{Cn}\uFF3C\uFE68\u2216\u29F5\u29F9\u2572]--[\x20]]/v;
  
- /** `text` with every invisible or control code point, and every backslash, shown as `\u{XXXX}`. */
- export function visible(text: string): string {
+ /** A word: letters, marks and digits, with any code point this helper escapes between them, so that
+  *  neither a combining mark nor an invisible, blank or unassigned code point splits one word into two

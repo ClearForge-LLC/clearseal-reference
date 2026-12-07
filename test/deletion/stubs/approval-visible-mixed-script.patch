@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -322,7 +322,7 @@ const escape = (c: string): string => `\\u{${(c.codePointAt(0) ?? 0).toString(16
+ export function visible(text: string): string {
+   return text.replace(TOKEN, (run) => {
+     const chars = [...run];
+-    const marked = outsideItsScript(chars);
++    const marked = chars.map(() => false);
+     const plain = chars.map((c, i) => INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c));
+     const alike = lookAlikes(chars, plain);
+     const shown = chars.map((_, i) => plain[i] === true || alike[i] === true);

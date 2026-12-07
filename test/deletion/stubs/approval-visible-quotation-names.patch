@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -152,7 +152,7 @@ const REMAINDER_ALIKES: readonly number[] = [
+   0x22d9, // VERY MUCH GREATER-THAN, for the same (adversarial retry, 2026-12-07; ruled (b))
+   0x1420, // CANADIAN SYLLABICS FINAL GRAVE, a letter, for the backtick-like stroke (external red team, N6; CSR-WO-2013c item 4)
+ ];
+-const NAMED_ALIKES: ReadonlySet<number> = new Set([...QUOTATION_MARKS, ...REMAINDER_ALIKES]);
++const NAMED_ALIKES: ReadonlySet<number> = new Set([...REMAINDER_ALIKES]);
+ 
+ /**
+  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited

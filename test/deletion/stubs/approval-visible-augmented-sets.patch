@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -160,7 +160,7 @@ const AUGMENTED: ReadonlyMap<string, readonly string[]> = new Map([
+ function scriptsOf(c: string): readonly string[] {
+   if (ASCII_LETTER.test(c) || ASCII_DIGIT.test(c)) return ["Latn"];
+   const found = SCRIPT_TESTS.filter(([, re]) => re.test(c)).map(([s]) => s);
+-  if (found.length > 0) return [...new Set([...found, ...found.flatMap((s) => AUGMENTED.get(s) ?? [])])];
++  if (found.length > 0) return [...new Set([...found, ...found.flatMap(() => [])])];
+   if (NO_SCRIPT.test(c)) return found;
+   return [`unlisted-${String(c.codePointAt(0))}`];
+ }

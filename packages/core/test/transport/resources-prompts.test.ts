@@ -4,7 +4,8 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { describe, it } from "node:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { after, before, describe, it } from "node:test";
 
 import type { CapabilityTag, PinnablePrompt, PinnableResource, PinnableResourceTemplate, PinnableTool } from "../../src/pinning/manifest.ts";
 import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
@@ -19,7 +20,18 @@ import { gate, tag } from "../fixtures/tools.ts";
 import { legacyHeaders, modernBody, modernHeaders, raw, type Reply } from "./helpers.ts";
 import { PrincipalVerifier } from "./principals.ts";
 
-const OUTSIDE = "/tmp/clearseal-reach/outside/secret.txt";
+// The outside file is this file's own: created here, in a directory only this process names, and removed here.
+mkdirSync("/tmp", { recursive: true });
+const BASE = mkdtempSync("/tmp/clearseal-resources-");
+const OUT = `${BASE}/outside`;
+const OUTSIDE = `${OUT}/secret.txt`;
+before(() => {
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(OUTSIDE, "not yours");
+});
+after(() => {
+  rmSync(BASE, { recursive: true, force: true });
+});
 
 /** A tool and a prompt that each ask for input with request state: the cross-method replay pair. */
 const askTool: PinnableTool = {
@@ -618,6 +630,8 @@ void describe("CSR-WO-2009 §1.11: every control of tools/call applies to the ne
       assert.equal(refused.length, 1);
       assert.equal(refused[0]?.["template"], "reach");
       assert.equal(refused[0]?.["method"], "resources/read");
+      assert.equal(refused[0]?.["kind"], "fs", "the refusal is the reach's: its kind");
+      assert.equal(refused[0]?.["sinkLength"], [...OUTSIDE].length, "and its sink (a length, never the path), not another failure");
       assert.deepEqual(r.of("resource-read").map((f) => f["outcome"]), ["containment-refused"]);
     } finally {
       await r.close();
@@ -668,7 +682,6 @@ void describe("CSR-WO-2009 §1.11: every control of tools/call applies to the ne
 });
 
 void describe("CSR-WO-2009 fix round 1 (A4, the owner's ruling of 2026-12-04): a containment-refused row on a template read or a prompt get never carries the sink in the clear", () => {
-  const OUT = "/tmp/clearseal-reach/outside";
   const sinkTemplate: PinnableResourceTemplate = {
     uriTemplate: "test://sinky/{v}/{w}",
     name: "sink-template",
@@ -884,14 +897,14 @@ void describe("CSR-WO-2009 fix round 1 (A4, the owner's ruling of 2026-12-04): a
     };
     const twice: PinnablePrompt = { name: "twice", description: "", arguments: [], capability: READ, handler: async (_a, ctx) => {
       plant(ctx.inputResponses, "prompt");
-      await ctx.cage.open("/tmp/clearseal-reach/outside/a", "r").catch(() => undefined);
-      await ctx.cage.open("/tmp/clearseal-reach/outside/b", "r").catch(() => undefined);
+      await ctx.cage.open(`${OUT}/a`, "r").catch(() => undefined);
+      await ctx.cage.open(`${OUT}/b`, "r").catch(() => undefined);
       return { messages: [{ role: "user", content: { type: "text", text: "x" } }] };
     } };
     const twiceTool: PinnableTool = { name: "twice_tool", description: "", inputSchema: { type: "object", properties: {}, additionalProperties: false }, capability: tag("t"), handler: async (_a, ctx) => {
       plant(ctx.inputResponses, "tool");
-      await ctx.cage.open("/tmp/clearseal-reach/outside/a", "r").catch(() => undefined);
-      await ctx.cage.open("/tmp/clearseal-reach/outside/b", "r").catch(() => undefined);
+      await ctx.cage.open(`${OUT}/a`, "r").catch(() => undefined);
+      await ctx.cage.open(`${OUT}/b`, "r").catch(() => undefined);
       return { content: [{ type: "text", text: "x" }] };
     } };
     const t = await startTransport({ registry: pinForTest([twiceTool], compileSchema, DEFAULT_LIMITS, true, {}, { prompts: [twice] }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), requestStateKey: randomBytes(32) });

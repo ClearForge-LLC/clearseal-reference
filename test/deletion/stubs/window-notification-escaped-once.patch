@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -203,7 +203,7 @@ export class ApprovalService {
+     const fields = { principal: v.principal, window: r.id, policy: v.policy };
+     // CSR-WO-2013c item 1: the notification is built from the proposal as made, never from the escaped view,
+     // so the notifier escapes each field exactly once (APR-19).
+-    const p = r.proposal;
++    const p = { principal: v.principal, tools: v.tools, purpose: v.purpose, proposer: v.proposer.replace(/^unauthenticated, from /, "") };
+     // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
+     // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
+     // notification never presents the principal as the one asking. Its address, node-authored, comes before

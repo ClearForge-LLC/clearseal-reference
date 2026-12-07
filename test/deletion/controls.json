@@ -3749,6 +3749,322 @@
       ]
     },
     {
+      "id": "approval-visible-blanks",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §1.3, APR-32: every space separator but U+0020, U+2800 and U+FFFC are shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-blanks.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: every space separator but U+0020, U+2800 and U+FFFC is shown as a visible escape",
+        "APR-32: shown escaped on the listener's pages, by link and to a delegated approver, never raw",
+        "APR-32: the requester is shown escaped in the book's view",
+        "APR-32: the stderr notifier shows the requester and the tool escaped",
+        "APR-32: the webhook body carries the requester and the tool escaped"
+      ]
+    },
+    {
+      "id": "approval-visible-mixed-script",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §1.3, APR-32: in a mixed-script word every code point outside the word's own script is shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-mixed-script.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: a letter from outside its word's script is shown as a visible escape; single-script words are unchanged",
+        "APR-32: shown escaped on the listener's pages, by link and to a delegated approver, never raw",
+        "APR-32: the requester is shown escaped in the book's view",
+        "APR-32: the stderr notifier shows the requester and the tool escaped",
+        "APR-32: the webhook body carries the requester and the tool escaped"
+      ]
+    },
+    {
+      "id": "approval-visible-rtl",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R1, APR-33: every right-to-left code point (bidi R, AL or AN, or in a block whose default is R or AL) is shown escaped wherever it stands, so no path is reordered",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-rtl.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R1: every right-to-left code point is shown as a visible escape, wherever it stands, so nothing in the line is reordered",
+        "R1: shown escaped on the listener's pages, by link and to a delegated approver, with no right-to-left code point raw in the response",
+        "R1: the requester and the tool are shown escaped in the stderr line and the webhook body, with no right-to-left code point raw"
+      ]
+    },
+    {
+      "id": "approval-visible-compat-punct",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R2, APR-34: the compatibility test covers punctuation and symbols (P, S), not only letters and digits",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-compat-punct.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R2: a compatibility form of punctuation or a symbol is shown as a visible escape"
+      ]
+    },
+    {
+      "id": "approval-visible-structure-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R2, APR-34: the look-alikes of JSON's structure from UTS #39 confusables.txt are escaped (the stub empties that list and keeps the backslash list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-structure-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R2: every look-alike of JSON's structure the work order names is shown as a visible escape where it could pass for structure",
+        "R2, R3: a look-alike that is a letter is escaped alone or among another script's letters, and shown as written inside a word of its own script"
+      ]
+    },
+    {
+      "id": "approval-visible-raw-voucher",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013c item 3 (N4), APR-34: a letter look-alike is vouched for only by a letter of its word that the view leaves raw, never by a mark or an escaped code point",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-raw-voucher.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013c item 3: a letter look-alike is vouched for only by a raw letter of its word, never by a mark or an escaped code point (N4)"
+      ]
+    },
+    {
+      "id": "approval-visible-backslash-confusables",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R3, APR-34: every backslash look-alike in confusables.txt, and U+20E5, U+1F67C and U+1F67D, is escaped (the stub empties that list and keeps the structure list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-backslash-confusables.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R3: every backslash look-alike the work order names is shown as a visible escape, so none can pass for one the helper wrote"
+      ]
+    },
+    {
+      "id": "approval-visible-digit-latin",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a R4, APR-32: an ASCII digit counts as Latin in a word's tally, so a lone foreign letter beside digits is marked",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-digit-latin.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "R4: a digit counts as Latin, so a lone foreign letter beside digits is marked, and a digit is never marked itself"
+      ]
+    },
+    {
+      "id": "approval-visible-augmented-sets",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013a D2 (ruled), APR-32: UTS #39's augmented script sets: Han counts with kana, Hangul and Bopomofo, so those words are shown as written",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-augmented-sets.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "D2: Japanese and Korean words that mix Han with kana or Hangul, and Han with Bopomofo, are shown as written"
+      ]
+    },
+    {
+      "id": "approval-visible-quote-bracket",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 1, APR-34: every non-ASCII opening, closing and quotation mark (Ps, Pe, Pi, Pf) is escaped wherever it stands",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-quote-bracket.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 1: every non-ASCII opening, closing and quotation mark is shown as a visible escape, wherever it stands",
+        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body"
+      ]
+    },
+    {
+      "id": "approval-visible-quotation-names",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 2, APR-34: every non-ASCII code point whose UCD 17.0.0 name contains QUOTATION MARK is escaped (the stub empties that list and keeps the remainder list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-quotation-names.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 2: every quotation-mark ornament named in the UCD is shown as a visible escape, wherever it stands",
+        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body"
+      ]
+    },
+    {
+      "id": "approval-visible-remainder-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 3, APR-34: the adversarial pass's remaining look-alikes (U+0375, U+2E41, U+2982, U+30FD) are escaped (the stub empties that list and keeps the quotation-mark list)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-remainder-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 3: the adversarial pass's remaining look-alikes are shown as visible escapes, and a letter among them as written in a word of its own script",
+        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body",
+        "2013c item 4: U+1420 CANADIAN SYLLABICS FINAL GRAVE is shown as a visible escape where it could pass for structure (N6)"
+      ]
+    },
+    {
+      "id": "approval-visible-baseless-mark",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b item 4, APR-35: a combining mark with no base is escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-baseless-mark.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b item 4: a combining mark with no base is shown as a visible escape, and one on a base is shown as written"
+      ]
+    },
+    {
+      "id": "approval-visible-unanchored-mark",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b ruling (a), APR-35: a combining mark whose base is escaped, is a digit or is a letter with no script is escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-unanchored-mark.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b ruling (a): a combining mark on an escaped letter, a digit or a letter with no script is shown as a visible escape (retry 1, 2)",
+        "2013b ruling (d): the mark rules hold for every combining mark this Node knows, swept with no font (after a space, a digit, an escaped letter and a letter with no script)"
+      ]
+    },
+    {
+      "id": "approval-visible-retry-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b ruling (b), APR-34: U+1425, U+1426, U+2340, U+226B and U+22D9 are in the remainder list (the stub removes those five entries)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-retry-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b ruling (b): the adversarial retry's look-alikes U+1425, U+1426, U+2340, U+226B and U+22D9 are shown as visible escapes (retry 3, 4, 6)"
+      ]
+    },
+    {
+      "id": "approval-visible-mark-stack",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013b ruling (c), APR-35: the combining marks past four on one base are escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-mark-stack.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "2013b ruling (c): the combining marks past four on one base are shown as visible escapes (retry 5)"
+      ]
+    },
+    {
+      "id": "approval-visible-compat",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 2), APR-32: a compatibility form of a letter or digit is shown escaped (since -2013a the test covers punctuation and symbols too, and this stub deletes all of it; approval-visible-compat-punct removes the widening alone)",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-compat.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: a compatibility form of a letter or digit is shown as a visible escape (-2013 adversarial 2)"
+      ]
+    },
+    {
+      "id": "approval-visible-unassigned",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 3), APR-32: private-use and unassigned code points are shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-unassigned.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: private-use and unassigned code points are shown as visible escapes, and do not split a word (-2013 adversarial 3)"
+      ]
+    },
+    {
+      "id": "approval-visible-word-joins",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 3), APR-32: a code point the helper escapes does not split a word",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-word-joins.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-32: an escaped blank between letters does not split the word, so a borrowed letter beside it is marked (-2013 adversarial 3)"
+      ]
+    },
+    {
+      "id": "approval-visible-backslash-alikes",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2013 §5 (adversarial 8), APR-29: the backslash's look-alikes are shown escaped",
+      "touches": [
+        "packages/core/src/approval/visible.ts"
+      ],
+      "stub": "stubs/approval-visible-backslash-alikes.patch",
+      "tests": [
+        "packages/core/test/approval/view.test.ts"
+      ],
+      "mustFail": [
+        "APR-29 amended: a backslash look-alike is shown as a visible escape, so it cannot pass for one the helper wrote (-2013 adversarial 8)"
+      ]
+    },
+    {
       "id": "validation-deadline",
       "section8": "Runtime input validation against the pinned schema; output size cap",
       "control": "a validation that overruns validationTimeoutMs is abandoned: its worker is terminated and the call answers 400 -32602 (the stub deletes the timer, so no deadline is armed)",
@@ -4813,7 +5129,7 @@
     {
       "id": "cage-descriptor-recheck",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2008c §5, A3: on Linux the opened descriptor's real path is checked after the open, and a file swapped in from outside is closed and refused (the stub deletes the recheck)",
+      "control": "CSR-WO-2008c §5, A3: on Linux the opened descriptor's real path is checked after the open, and a file swapped in from outside is closed and refused (the stub deletes the inside-a-root comparison of CSR-WO-2013's #heldInside)",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
@@ -4823,6 +5139,234 @@
       ],
       "mustFail": [
         "A3: the opened descriptor is checked after the open: a file swapped in from outside is closed and refused"
+      ]
+    },
+    {
+      "id": "cage-deleted-name",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.2, CNT-1: on Linux a descriptor whose /proc name ends in \" (deleted)\" is closed and refused, whether or not a file of that name exists",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-deleted-name.patch",
+      "tests": [
+        "packages/core/test/containment/post-open.test.ts"
+      ],
+      "mustFail": [
+        "CNT-1: the note hard-linked at '<name> (deleted)' and its own name removed after the open is refused, though dev/ino match"
+      ]
+    },
+    {
+      "id": "cage-deleted-leaf-admit",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a R5, CSR-WO-2013c item 2, CNT-1: on Linux #admit refuses a leaf whose name ends in \" (deleted)\", in any ASCII case and with a trailing slash, before any open, so open(w) truncates nothing and replace refuses it too",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-deleted-leaf-admit.patch",
+      "tests": [
+        "packages/core/test/containment/post-open.test.ts"
+      ],
+      "mustFail": [
+        "CNT-1 before the open (CSR-WO-2013a R5): a leaf named '<x> (deleted)' is refused before any open, in every mode and with a trailing slash, and open(w) truncates nothing",
+        "CNT-1 before the open (CSR-WO-2013a R5): replace refuses a leaf named '<x> (deleted)', leaves it unchanged and creates no temporary file"
+      ]
+    },
+    {
+      "id": "cage-held-dev-ino",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.2, CNT-2: on Linux the descriptor's dev/ino must equal its resolved name's, or it is closed and refused",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-held-dev-ino.patch",
+      "tests": [
+        "packages/core/test/containment/post-open.test.ts"
+      ],
+      "mustFail": [
+        "CNT-2: a descriptor whose fstat is another file than its own name resolves to is refused"
+      ]
+    },
+    {
+      "id": "replace-admits-as-open",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-4: replace judges its path by the same code as a write-mode open (#admit). The stub judges nothing; a path outside every root or a read_only cage is then still refused, by CNT-9's directory check (-2013a R7) or the temporary file's own open (layers), so the named test is the link at the leaf, which only #admit refuses",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-admits-as-open.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a symbolic link at the path is refused and its target is unchanged"
+      ]
+    },
+    {
+      "id": "replace-dir-inside-root",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a R7, CNT-9: replace refuses at the start, naming the caller's path, a path whose directory's real path is outside every root (a root that is a single file)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-dir-inside-root.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "CNT-9 (CSR-WO-2013a R7): a root that is a single file is refused at the start, naming the caller's path, and nothing is created"
+      ]
+    },
+    {
+      "id": "replace-temp-through-cage",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-5: the temporary file is created through the cage's own open (checked and recorded), not by the effect directly",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-through-cage.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "an admitted replace records the path as w and its temporary file as wx, and writes the whole bytes"
+      ]
+    },
+    {
+      "id": "replace-temp-checked",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-6: before the rename the temporary file's descriptor is checked again (regular; on Linux #heldInside), so a temporary file whose directory was moved out of the root is never renamed",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-checked.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged, and the temporary file not unlinked through the name that now leads outside (CNT-8, CSR-WO-2013a R8)"
+      ]
+    },
+    {
+      "id": "replace-temp-named",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 4), CNT-6: before the rename the temporary file's name must still name its descriptor",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-named.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "the temporary file renamed away inside the root and an outside file's hard link put at its name: refused before the rename, the note unchanged"
+      ]
+    },
+    {
+      "id": "replace-lands-where-named",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-7: after the rename the path must name the file written (dev/ino) and resolve inside a root, or a refusal naming the path is recorded and thrown",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-lands-where-named.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a rename that lands somewhere else: a refusal naming the path is recorded and thrown",
+        "a directory component swapped for a symbolic link to outside between the check and the rename: the write lands outside, and is refused"
+      ]
+    },
+    {
+      "id": "replace-landed-one-name",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 5), CNT-7: after the rename the file written must have exactly one name",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-landed-one-name.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "the file written hard-linked outside the root after the rename: refused (-2013 adversarial 5)"
+      ]
+    },
+    {
+      "id": "replace-removes-temp",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.1, CNT-8: on any failure before the rename the temporary file is removed",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-removes-temp.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a write that fails part way (ENOSPC, simulated on the handle): the error passes through, the note is unchanged, no temporary file is left",
+        "the same failure with the close failing too: no temporary file is left (-2013 adversarial 6)"
+      ]
+    },
+    {
+      "id": "replace-cleanup-inside-root",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a R8, CNT-8: the cleanup checks where the temporary file's name resolves first, and never unlinks it by a name that now resolves outside every root",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-cleanup-inside-root.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged, and the temporary file not unlinked through the name that now leads outside (CNT-8, CSR-WO-2013a R8)"
+      ]
+    },
+    {
+      "id": "replace-eperm-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013b item 5, CNT-7: a rename the platform refuses with EPERM (on Windows, a file another handle holds open) is the cage's refusal naming the path, not a raw error",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-eperm-refused.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a rename that fails with EPERM, as Windows fails one over a file another handle holds open: a refusal naming the path, heard by the audit seam; the note whole and no temporary file left"
+      ]
+    },
+    {
+      "id": "replace-keeps-mode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 1), CNT-10: an existing file's permission bits are kept by replace",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-keeps-mode.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a 0600 note is still 0600 after the replace"
+      ]
+    },
+    {
+      "id": "replace-refuses-unwritable",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §5 (adversarial 1), CNT-10: replace refuses an existing file this process may not write, as open(w) would",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-refuses-unwritable.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "a note this process may not write is refused as open(w) would be, unchanged, with no temporary file left"
       ]
     },
     {
@@ -6523,6 +7067,40 @@
       ]
     },
     {
+      "id": "provenance-unsigned",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2013 §1.4, PV-3: a wire with no signature is answered with the named refusal and audited. The refusal is decided in two places, the structure gate's required signature key and the absent-signature path of the signature-encoding check, so the stub deletes both and keeps the malformed-signature refusal; the verifier then throws and audits nothing",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-unsigned.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts",
+        "packages/teaching/test/tour.test.ts"
+      ],
+      "mustFail": [
+        "unsigned: answered with a refusal verdict, never a throw, and the refusal is audited (CSR-WO-2013 §1.4)",
+        "tour step 3: Unsigned messages"
+      ]
+    },
+    {
+      "id": "provenance-unknown-key",
+      "section8": "Message provenance, three gates",
+      "control": "CSR-WO-2013 §1.4, PV-4: a kid with no allowlist entry is answered with the named refusal and audited (the stub deletes the check; the verifier then throws and audits nothing)",
+      "touches": [
+        "packages/core/src/provenance/verify.ts"
+      ],
+      "stub": "stubs/provenance-unknown-key.patch",
+      "tests": [
+        "packages/core/test/provenance/provenance.test.ts",
+        "packages/teaching/test/tour.test.ts"
+      ],
+      "mustFail": [
+        "unknown-key: answered with a refusal verdict, never a throw, and the refusal is audited (CSR-WO-2013 §1.4)",
+        "tour step 3: Unsigned messages"
+      ]
+    },
+    {
       "id": "provenance-key-window",
       "section8": "Message provenance, three gates",
       "control": "CSR-WO-2004 PV-4: the kid's entry is used only inside its validity window",
@@ -7495,6 +8073,21 @@
       ]
     },
     {
+      "id": "window-notification-escaped-once",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2013c item 1 (N5), APR-19: a window notification is built from the proposal as made, so each field is escaped exactly once (the stub builds it from the window's escaped view, as before)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-notification-escaped-once.patch",
+      "tests": [
+        "packages/core/test/ceiling/escaped-once.test.ts"
+      ],
+      "mustFail": [
+        "N5: a U+202E in the principal and in the purpose reaches stderr and the webhook escaped once, never escaped twice"
+      ]
+    },
+    {
       "id": "window-notification-node-first",
       "section8": "Capability ceiling and tiered windows",
       "control": "CSR-WO-2012 L7: a window notification writes the request, the proposer and how to decide before the proposer's words",
@@ -7679,9 +8272,10 @@
     {
       "id": "window-purpose-lookalikes-escaped",
       "section8": "Capability ceiling and tiered windows",
-      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped",
+      "control": "CSR-WO-2012 adversarial L-4: a purpose's brackets that look like the delimiter are escaped. Since CSR-WO-2013b item 1 the view's quote and bracket net decides the same brackets first, so the stub deletes both: the delimiter's bracket list and item 1",
       "touches": [
-        "packages/core/src/approval/notifier.ts"
+        "packages/core/src/approval/notifier.ts",
+        "packages/core/src/approval/visible.ts"
       ],
       "stub": "stubs/window-purpose-lookalikes-escaped.patch",
       "tests": [
@@ -8645,35 +9239,48 @@
       ]
     },
     {
-      "id": "teaching-write-one-link",
+      "id": "teaching-replace-through-cage-replace",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2005 §1.2: a teaching tool writes over an existing file only through a handle that shows one link, so a hard link planted in either root is refused and its target is unchanged (the stub drops the link count from the check)",
+      "control": "CSR-WO-2013 §1.6: notes.replace writes the note through the cage's replace (a new file renamed over the root's name), so a hard link planted in the notes root keeps its other name's bytes (the stub puts an in-place write back: a mode w open and a write)",
       "touches": [
-        "packages/teaching/src/write.ts"
+        "packages/teaching/src/replace.ts"
       ],
-      "stub": "stubs/teaching-write-one-link.patch",
+      "stub": "stubs/teaching-replace-through-cage-replace.patch",
       "tests": [
         "packages/teaching/test/writing.test.ts"
       ],
       "mustFail": [
-        "a hard link planted in the notes root: notes.replace refuses, and the link's target is byte for byte unchanged",
-        "a hard link planted in the publish root: notes.publish refuses, and the link's target is byte for byte unchanged"
+        "a hard link planted in the notes root: notes.replace replaces the note, and the link's other name is byte for byte unchanged"
       ]
     },
     {
-      "id": "teaching-write-checks-before-truncate",
+      "id": "teaching-publish-through-cage-replace",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2005 §1.2: nothing is truncated before the checks on the open handle pass (the stub truncates straight after the open, as mode w would)",
+      "control": "CSR-WO-2013 §1.6: notes.publish writes the copy through the cage's replace (a new file renamed over the copy's name), so a hard link planted in the publish root keeps its other name's bytes (the stub puts an in-place write back: a mode w open and a write)",
       "touches": [
-        "packages/teaching/src/write.ts"
+        "packages/teaching/src/publish.ts"
       ],
-      "stub": "stubs/teaching-write-checks-before-truncate.patch",
+      "stub": "stubs/teaching-publish-through-cage-replace.patch",
       "tests": [
         "packages/teaching/test/writing.test.ts"
       ],
       "mustFail": [
-        "a hard link planted in the notes root: notes.replace refuses, and the link's target is byte for byte unchanged",
-        "a hard link planted in the publish root: notes.publish refuses, and the link's target is byte for byte unchanged"
+        "a hard link planted in the publish root: notes.publish replaces the copy, and the link's other name is byte for byte unchanged"
+      ]
+    },
+    {
+      "id": "teaching-replace-never-creates",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013 §1.6: notes.replace's pinned description says it never creates a note, and the cage's replace creates a file that is not there, so the handler refuses a note its cage open does not find (the stub drops that refusal)",
+      "touches": [
+        "packages/teaching/src/replace.ts"
+      ],
+      "stub": "stubs/teaching-replace-never-creates.patch",
+      "tests": [
+        "packages/teaching/test/writing.test.ts"
+      ],
+      "mustFail": [
+        "a missing note is refused, and nothing is created"
       ]
     },
     {
@@ -8758,7 +9365,7 @@
     {
       "id": "teaching-write-serialised",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2005 fix round 2 (F1): every teaching write runs inside serialised(path), so two approved writes to one path never interleave into a hybrid, and notes.publish never writes a copy its note no longer holds (the stub makes every write wait for nothing)",
+      "control": "CSR-WO-2005 fix round 2 (F1), CSR-WO-2013 §1.6: every teaching write runs inside serialised(path), so two approved writes to one path in this node never overlap in the cage (whose CNT-7 check would report a whole write as a refusal when the other's rename superseded it), and a notes.publish that compared earlier never overwrites a later publish's copy (the stub makes every write wait for nothing)",
       "touches": [
         "packages/teaching/src/write.ts"
       ],
@@ -8767,10 +9374,40 @@
         "packages/teaching/test/one-writer.test.ts"
       ],
       "mustFail": [
-        "notes.replace: two approved replaces of one note never interleave; the note is the later text, whole",
-        "notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; the copy is the later text, whole",
-        "notes.publish: a create racing an overwrite of the same copy never interleaves; the copy is the later text, whole",
-        "notes.publish: a publish held between its compare and its write never writes a copy the note no longer holds"
+        "notes.replace: two approved replaces of one note never interleave; both are reported replaced, and the note is the later text, whole",
+        "notes.publish: the note swapped between two approved publishes' compares, both writing over a copy, never interleave; both are reported published, and the copy is the later text, whole",
+        "notes.publish: two approved publishes that make a new copy never interleave; both are reported published, and the copy is the later text, whole",
+        "notes.publish: a publish held between its compare and its write is never overtaken by a later publish: the copy is the later approval's text"
+      ]
+    },
+    {
+      "id": "teaching-read-holds-note",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a D4 (ruled): notes.read holds the note's path (serialised), the lock notes.replace holds, so in one node a read never races a replace of the same note (the stub runs the read unheld)",
+      "touches": [
+        "packages/teaching/src/notes.ts"
+      ],
+      "stub": "stubs/teaching-read-holds-note.patch",
+      "tests": [
+        "packages/teaching/test/note-lock.test.ts"
+      ],
+      "mustFail": [
+        "notes.read during a replace of the same note waits for it: never refused, and it reads the replaced note whole"
+      ]
+    },
+    {
+      "id": "teaching-publish-holds-note",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a D4 (ruled): notes.publish holds the note's path as well as the copy's, so in one node a publish never races a replace of the note (the stub holds the copy's path only)",
+      "touches": [
+        "packages/teaching/src/publish.ts"
+      ],
+      "stub": "stubs/teaching-publish-holds-note.patch",
+      "tests": [
+        "packages/teaching/test/note-lock.test.ts"
+      ],
+      "mustFail": [
+        "notes.publish during a replace of the same note waits for it: never refused, and it publishes the replaced note's approved text"
       ]
     }
   ]

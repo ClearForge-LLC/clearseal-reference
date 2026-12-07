@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -304,7 +304,7 @@ function unanchored(chars: readonly string[], shown: readonly boolean[]): readon
+     }
+     base ??= anchor === undefined ? "none" : baseOf(anchor, anchorShown);
+     marks += 1;
+-    const escaped = WITHOUT_ANCHOR.has(base) || marks > MARKS_ON_ONE_BASE;
++    const escaped = WITHOUT_ANCHOR.has(base);
+     out.push(escaped);
+     if (escaped || shown[i] === true) base = "escaped";
+   }

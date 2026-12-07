@@ -92,3 +92,21 @@ list or the framing bumps CONTEXT's `v1`.
   the operator's audit sees them. An ingress that answers senders must say less.
 - **The refusal line's `sender`** on a gate-1 refusal is the message's claim, unauthenticated; it has
   matched the pattern and nothing more.
+
+## The deletion proofs of `unsigned` and `unknown-key` (CSR-WO-2013 §1.4)
+
+Each was measured with its check deleted. The operator ruled on both, 2026-12-06.
+
+- **`unknown-key` has a row** (`provenance-unknown-key`). With the check deleted, nothing is accepted. But
+  the verifier throws a `TypeError` on an unknown kid instead of answering with a verdict, and the refusal
+  is never audited. The row's test asserts the named refusal, its audit row, and that nothing is thrown.
+  Tour step 3 goes red under the same stub.
+- **`unsigned` has a row** (`provenance-unsigned`), decided again by the operator the same day.
+  - **It is decided in two places:** the structure gate's required `signature` key, and the
+    absent-signature path of the `signature-encoding` check. Deleting either one alone leaves the message
+    refused under another name, which is a layer.
+  - **The row's stub deletes the absent-signature decision in both places**, as the deletion job's README
+    asks when a control is decided twice. The refusal of a malformed signature is kept.
+  - **With it applied,** the verifier throws on an unsigned message, and audits nothing.
+  - **The row's test** asserts the named refusal, its audit row, and that nothing is thrown. Tour step 3
+    goes red too.

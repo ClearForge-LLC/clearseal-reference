@@ -3,8 +3,9 @@
 // named service. The core defines the interface and ships one implementation, RecordingCage;
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
-import { constants, lstatSync, realpathSync } from "node:fs";
-import { open as openFile, type FileHandle } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { accessSync, constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { open as openFile, type FileHandle, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
 
@@ -14,6 +15,8 @@ import { within } from "./within.ts";
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
 const lstatOwn = lstatSync;
 const realpathOwn = realpathSync;
+const readlinkOwn = readlinkSync;
+const accessOwn = accessSync;
 const realpathNativeOwn = realpathSync.native;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
 
@@ -74,6 +77,9 @@ export class ContainmentRefusal extends Error {
 
 export interface Cage {
   open(path: string, mode?: string): Promise<FileHandle>;
+  /** Writes `bytes` as the whole file at `path`, atomically or not at all: a temporary file in the same
+   *  directory, renamed over the path (CSR-WO-2013 §1.1; containment/RULES.md CNT-4…CNT-10). */
+  replace(path: string, bytes: Uint8Array): Promise<void>;
   connect(host: string, port: number): Promise<Socket>;
   service(name: string): Promise<unknown>;
   /** Every reach this cage saw, allowed or refused, in order. */
@@ -86,7 +92,13 @@ export interface CageEffects {
   open(path: string, flags: number): Promise<FileHandle>;
   connect(host: string, port: number): Promise<Socket>;
   service(name: string): Promise<unknown>;
+  /** Renames `from` over `to`, for `replace`. Optional: Node's own rename when absent. */
+  rename?(from: string, to: string): Promise<void>;
 }
+
+/** The fixed prefix of `replace`'s temporary files, followed by 24 random hex digits (CNT-5). A crash
+ *  between the temporary file's creation and the rename leaves one behind (CNT-9). */
+export const REPLACE_PREFIX = ".clearseal-replace-";
 
 /** The numeric open(2) flags for a mode string; undefined for a mode this cage does not know,
  *  including anything that is not a primitive string or names only an inherited key. On
@@ -126,6 +138,42 @@ const DEFAULT_EFFECTS: CageEffects = {
     }),
   service: (name) => Promise.reject(new Error(`no binding for service ${name}: the edition binds services at deploy`)),
 };
+
+/** Syncs a directory after a rename into it, so the rename survives a crash. Durability only: a
+ *  directory that cannot be opened or synced is left as it is (CNT-7). Not on Windows, which refuses
+ *  to open a directory (measured: EPERM). */
+async function syncDirectory(dir: string): Promise<void> {
+  try {
+    const d = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY);
+    try {
+      await d.sync();
+    } finally {
+      await d.close();
+    }
+  } catch {
+    // Durability only; nothing to refuse.
+  }
+}
+
+/** Does `path` name the file `handle` holds (dev and ino, as bigint)? False if either cannot be read. */
+async function names(path: string, handle: FileHandle): Promise<boolean> {
+  try {
+    const [held, named] = [await handle.stat({ bigint: true }), lstatOwn(path, { bigint: true })];
+    return held.dev === named.dev && held.ino === named.ino;
+  } catch {
+    return false;
+  }
+}
+
+/** The read, write and execute bits of the file at `path`, or undefined if nothing is there. Never the
+ *  setuid, setgid or sticky bits: the new file holds a caller's bytes (CNT-10). */
+function modeAt(path: string): number | undefined {
+  try {
+    return lstatOwn(path).mode & 0o777;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Is there a symlink at this path now? */
 function linkAt(path: string): boolean {
@@ -246,6 +294,41 @@ export class RecordingCage implements Cage {
   }
 
   /**
+   * The check before an open, shared by `open` and `replace` so a replace is never judged more weakly
+   * than a write-mode open of the same path (CSR-WO-2013 §1.1, CNT-4). It records the reach, allowed or
+   * refused, and throws on a refusal. Returns the normalized path and the open flags of an admitted reach.
+   */
+  #admit(path: string, mode: string): { normalized: string | undefined; flags: number | undefined } {
+    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
+    let leafIsLink = false;
+    let leafType: FileType | undefined;
+    if (normalized !== undefined) {
+      try {
+        const st = lstatOwn(normalized);
+        leafIsLink = st.isSymbolicLink();
+        leafType = leafIsLink ? undefined : nonRegular(st);
+      } catch {
+        // Nothing there yet: no link to follow, nothing to wait on.
+      }
+    }
+    // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here, before
+    // any open, so `open(w)` never truncates it and `replace` refuses what `open` refuses.
+    // CSR-WO-2013c item 2: ASCII case ignored, since a case-folding directory resolves `x (DELETED)` to `x (deleted)`.
+    if (process.platform === "linux" && normalized !== undefined && / \(deleted\)\/*$/i.test(normalized)) this.#record({ kind: "fs", sink: path, mode, allowed: false });
+    // On Windows a reserved device name anywhere in the path is a device, never a regular file,
+    // whether or not it exists as an entry: refused by name, before any open.
+    if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
+    const flags = flagsFor(mode);
+    // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
+    const modeAllowed = !this.#readOnly || mode === "r";
+    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
+    // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
+    // it, and the record names what it is.
+    this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+    return { normalized, flags };
+  }
+
+  /**
    * Three layers, and one limit.
    * - Before the open: a symlink leaf is refused (lstat), and the path's real path must lie under a
    *   root's real path.
@@ -254,8 +337,9 @@ export class RecordingCage implements Cage {
    *   created or truncated through it.
    *   The kernel's refusal (ELOOP, or EMLINK on the BSDs) is recorded as a refused reach, heard by
    *   the audit seam and thrown as a ContainmentRefusal, like any other attempted escape.
-   * - After the open (Linux): the descriptor's real path must lie under a root, or the file is
-   *   closed and the reach refused.
+   * - After the open (Linux): the descriptor's own name must not be an unlinked one, its real path must
+   *   lie under a root, and its dev/ino must be that real path's, or the file is closed and the reach
+   *   refused (#heldInside).
    *
    * Regular files only (CSR-WO-1006 §1.2): a directory, FIFO, socket or device inside a root is a
    * refused reach naming its type, recorded and heard by the audit seam. The lstat refuses it before
@@ -289,28 +373,7 @@ export class RecordingCage implements Cage {
    * in between the check and the open is followed. That race is the edition OS cage's job.
    */
   async open(path: string, mode = "r"): Promise<FileHandle> {
-    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
-    let leafIsLink = false;
-    let leafType: FileType | undefined;
-    if (normalized !== undefined) {
-      try {
-        const st = lstatOwn(normalized);
-        leafIsLink = st.isSymbolicLink();
-        leafType = leafIsLink ? undefined : nonRegular(st);
-      } catch {
-        // Nothing there yet: no link to follow, nothing to wait on.
-      }
-    }
-    // On Windows a reserved device name anywhere in the path is a device, never a regular file,
-    // whether or not it exists as an entry: refused by name, before any open.
-    if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
-    const flags = flagsFor(mode);
-    // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
-    const modeAllowed = !this.#readOnly || mode === "r";
-    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
-    // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
-    // it, and the record names what it is.
-    this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+    const { normalized, flags } = this.#admit(path, mode);
     let handle: FileHandle;
     try {
       handle = await this.#effects.open(normalized ?? path, flags ?? constants.O_RDONLY);
@@ -349,19 +412,108 @@ export class RecordingCage implements Cage {
       await handle.close();
       this.#record({ kind: "fs", sink: path, mode, allowed: false, fileType: opened });
     }
-    if (process.platform === "linux" && typeof handle.fd === "number") {
-      let real: string | undefined;
-      try {
-        real = realpathOwn(`/proc/self/fd/${String(handle.fd)}`);
-      } catch {
-        real = undefined;
-      }
-      if (real === undefined || !this.#inside(real)) {
-        await handle.close();
-        this.#record({ kind: "fs", sink: path, mode, allowed: false });
-      }
+    if (process.platform === "linux" && typeof handle.fd === "number" && !(await this.#heldInside(handle))) {
+      await handle.close();
+      this.#record({ kind: "fs", sink: path, mode, allowed: false });
     }
     return handle;
+  }
+
+  /**
+   * Linux, after an open: is the file this descriptor holds inside a root, judged by the descriptor and not
+   * by the name it was opened under (CSR-WO-2013 §1.2)? Three checks, each refusing on its own:
+   * - the kernel's name for the descriptor (`/proc/self/fd/N`) must not end in ` (deleted)`. That is how the
+   *   kernel names a file whose last name is gone, so it is a name the file no longer has. A file of that
+   *   name, planted in a root, would otherwise resolve inside it. Refused whether or not one exists;
+   * - that name's real path must lie under a root's real path;
+   * - the descriptor's dev and ino (fstat) must equal those of that real path (lstat), so the name judged is
+   *   the file held.
+   * Anything that cannot be read is refused. On Windows there is no `/proc`, and none of the three runs
+   * (containment/RULES.md, CNT-3).
+   */
+  async #heldInside(handle: FileHandle): Promise<boolean> {
+    const link = `/proc/self/fd/${String(handle.fd)}`;
+    let real: string;
+    let held: { dev: bigint; ino: bigint };
+    let named: { dev: bigint; ino: bigint };
+    try {
+      if (readlinkOwn(link).endsWith(" (deleted)")) return false;
+      real = realpathOwn(link);
+      held = await handle.stat({ bigint: true });
+      named = lstatOwn(real, { bigint: true });
+    } catch {
+      return false;
+    }
+    if (!this.#inside(real)) return false;
+    if (held.dev !== named.dev || held.ino !== named.ino) return false;
+    return true;
+  }
+
+  /**
+   * Writes `bytes` as the whole file at `path`, atomically or not at all (CSR-WO-2013 §1.1). Nothing is
+   * ever truncated or written in place: a reader sees the old file or the new one, a hard link at `path`
+   * keeps its other name's bytes, and two writers each leave one writer's whole bytes.
+   * 1. `path` is judged as a write-mode (`w`) open of it is, by the same code (#admit), and recorded as
+   *    one: the domain must allow writes there, the leaf must not be a link or a non-regular file, and its
+   *    real path must lie inside a root (CNT-4). An existing file must be writable by this process, as
+   *    `open(path, "w")` would need (EACCES otherwise), and its permission bits are kept (CNT-10).
+   * 2. A temporary file is created in the same directory through this cage's own `open` with mode `wx`
+   *    (O_CREAT|O_EXCL, and O_NOFOLLOW on POSIX), under REPLACE_PREFIX and 24 random hex digits, so it
+   *    is checked like any open and cannot be an existing file (CNT-5). Every byte is written and synced.
+   * 3. Before the rename the temporary file's descriptor is checked again as an open's is: a regular file,
+   *    and on Linux #heldInside; and the temporary file's name must still name it. A temporary file moved,
+   *    unlinked or swapped after its open is refused before anything is renamed (CNT-6).
+   * 4. After the rename (and, on POSIX, a sync of the directory), `path` must name the temporary file's
+   *    dev/ino, its real path must lie inside a root, and the file written must have that one name. If
+   *    not, the write landed somewhere the cage did not intend: a refusal naming `path` is recorded and
+   *    thrown. This is detection after the fact; it undoes nothing (CNT-7).
+   * 5. On any failure before the rename, the temporary file is removed, even if closing it fails, unless its
+   *    name now resolves outside every root: then it is left where it is (CNT-8).
+   */
+  async replace(path: string, bytes: Uint8Array): Promise<void> {
+    // CNT-9 (CSR-WO-2013a R7): the temporary file goes in `path`'s directory, so that directory must lie in a
+    // root. A root that is a single file is refused here, naming `path`, before anything is created, and before
+    // #admit records the path, so the refusal is the only reach recorded (CSR-WO-2013c item 5, N7). A path #admit
+    // would not normalize is left to it.
+    if (posix.isAbsolute(path) && !this.#inside(resolveReal(posix.dirname(posix.normalize(path))))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+    // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
+    const normalized = this.#admit(path, "w").normalized ?? path;
+    const mode = modeAt(normalized);
+    if (mode !== undefined) accessOwn(normalized, constants.W_OK);
+    const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
+    const handle = await this.open(temp, "wx");
+    let renamed = false;
+    try {
+      if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
+      await handle.writeFile(bytes);
+      await handle.sync();
+      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
+        this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+      }
+      if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+      await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
+        // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
+        // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,
+        // not a raw error. Nothing was renamed: the old file is whole, and the temporary file is removed (CNT-8).
+        if ((err as { code?: unknown } | null)?.code === "EPERM") this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+        throw err;
+      });
+      renamed = true;
+      if (process.platform !== "win32") await syncDirectory(posix.dirname(normalized));
+      if (!(await names(normalized, handle)) || !this.#inside(resolveReal(normalized))) {
+        this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+      }
+      if ((await handle.stat({ bigint: true })).nlink !== 1n) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+    } finally {
+      try {
+        await handle.close();
+      } finally {
+        // CNT-8 (CSR-WO-2013a R8): where the name's directory resolves is checked first. A temporary file reached
+        // only through a directory that now resolves outside every root is never removed by that name; it is
+        // left where it lies. The leaf itself is not followed: unlink removes a link, never its target.
+        if (!renamed && this.#inside(resolveReal(posix.dirname(temp)))) await unlinkFile(temp).catch(() => undefined);
+      }
+    }
   }
 
   connect(host: string, port: number): Promise<Socket> {

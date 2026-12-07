@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/visible.ts
++++ b/packages/core/src/approval/visible.ts
+@@ -119,7 +119,7 @@ const BACKSLASH_ALIKES: readonly number[] = [
+   // Named by the work order, not given by confusables.txt for U+005C: U+20E5, U+1F67C, U+1F67D.
+   0x20e5, 0x1f67c, 0x1f67d,
+ ];
+-const LOOK_ALIKES: ReadonlySet<number> = new Set([...STRUCTURE_ALIKES, ...BACKSLASH_ALIKES]);
++const LOOK_ALIKES: ReadonlySet<number> = new Set([...BACKSLASH_ALIKES]);
+ const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
+ 
+ /** CSR-WO-2013b item 1 (APR-34): every non-ASCII opening, closing and quotation mark (`Ps`, `Pe`, `Pi`, `Pf`),

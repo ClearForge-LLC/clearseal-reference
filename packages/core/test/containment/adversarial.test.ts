@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import fs, { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import type { Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
@@ -20,7 +20,8 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 
-const ROOT = "/tmp/clearseal-reach-a";
+mkdirSync("/tmp", { recursive: true });
+const ROOT = mkdtempSync("/tmp/clearseal-reach-a-");
 const IN = `${ROOT}/in`;
 const OUT = `${ROOT}/out/secret.txt`;
 const POSIX = process.platform !== "win32";

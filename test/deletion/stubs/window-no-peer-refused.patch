@@ -1,7 +1,7 @@
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -164,7 +164,7 @@ export class WindowBook {
-   propose(body: Buffer | undefined, proposer: string | undefined): { kind: "proposed"; id: string; secret: Secret; view: WindowView } | { kind: "refused"; reason: ProposalRefusal } {
+@@ -178,7 +178,7 @@ export class WindowBook {
+   propose(body: Buffer | undefined, proposer: string | undefined): { kind: "proposed"; id: string; secret: Secret; view: WindowView; proposal: Proposal } | { kind: "refused"; reason: ProposalRefusal } {
      const now = this.#o.clock();
      this.#sweep(now);
 -    if (proposer === undefined || proposer === "") return this.#refuse("no-peer");
