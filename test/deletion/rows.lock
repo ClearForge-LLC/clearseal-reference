@@ -318,6 +318,7 @@ cage-o-nofollow
 cage-descriptor-recheck
 cage-deleted-name
 cage-deleted-leaf-admit
+cage-deleted-leaf-folded
 cage-held-dev-ino
 replace-admits-as-open
 replace-dir-inside-root

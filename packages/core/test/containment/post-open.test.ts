@@ -142,6 +142,36 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
     for (const p of [path, upper, mixed]) assert.equal(readFileSync(p, "utf8"), "kept bytes", `nothing was truncated: ${p}`);
   });
 
+  void it("CNT-1 before the open (CSR-WO-2015 §1.3 item 1): a suffix that is ' (deleted)' once default-ignorable code points are removed and case is folded is refused before any open, and open(w) truncates nothing", async () => {
+    // U+200D ZERO WIDTH JOINER, U+00AD SOFT HYPHEN, U+034F COMBINING GRAPHEME JOINER and U+FE0F VARIATION
+    // SELECTOR-16 are default-ignorable; a case-folding directory may resolve each name to `kept (deleted)`.
+    const refused = ["kept (del\u200Deted)", "kept (DEL\u00ADETED)", "kept \u034F(Deleted)", "kept (deleted)\uFE0F", "kept\u200B (deleted\u2060)"];
+    // Ordinary names, still admitted: no space before the parenthesis once the ignorable is gone, another word.
+    const admitted = ["kept\u200B(deleted)", "kept (deletedx)", "kept (undeleted)x"];
+    for (const name of [...refused, ...admitted]) writeFileSync(`${ROOT}/${name}`, "kept bytes");
+    let opens = 0;
+    const cage = racedCage(() => {
+      opens += 1;
+    });
+    const results: ("opened" | Reach)[] = [];
+    for (const name of [...refused, ...admitted]) {
+      try {
+        await (await cage.open(`${ROOT}/${name}`, "w")).close();
+        results.push("opened");
+      } catch (err) {
+        if (!(err instanceof ContainmentRefusal)) throw err;
+        results.push(err.reach);
+      }
+    }
+    if (!LINUX) {
+      assert.deepEqual(results, [...refused, ...admitted].map(() => "opened"), "CNT-3: the suffix is an ordinary name on this platform");
+      return;
+    }
+    assert.deepEqual(results, [...refused.map((name) => ({ kind: "fs", sink: `${ROOT}/${name}`, mode: "w", allowed: false })), ...admitted.map(() => "opened")]);
+    assert.equal(opens, admitted.length, "each refused before any open");
+    for (const name of refused) assert.equal(readFileSync(`${ROOT}/${name}`, "utf8"), "kept bytes", `nothing was truncated: ${name}`);
+  });
+
   void it("CNT-1 before the open (CSR-WO-2013a R5): replace refuses a leaf named '<x> (deleted)', leaves it unchanged and creates no temporary file", async () => {
     const dir = `${BASE}/replace-deleted`;
     mkdirSync(dir);

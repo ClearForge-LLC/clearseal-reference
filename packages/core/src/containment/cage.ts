@@ -20,6 +20,16 @@ const accessOwn = accessSync;
 const realpathNativeOwn = realpathSync.native;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
 
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
+
+/** CNT-1 before the open: whether a name ends in ` (deleted)`, judged after removing default-ignorable code
+ *  points and applying a Unicode case fold (upper then lower case), as APR-21 judges identities. A case-folding
+ *  directory may resolve `x (del`U+200D`eted)` or `x (DELETED)` to `x (deleted)`, and `open(w)` would truncate it
+ *  before the post-open refusal (CSR-WO-2015 §1.3 item 1, the spot-check's first Low). It only widens a refusal. */
+function deletedSuffix(name: string): boolean {
+  return / \(deleted\)\/*$/.test(name.replace(IGNORABLE, "").toUpperCase().toLowerCase());
+}
+
 export type ReachKind = "fs" | "net" | "svc";
 
 export interface Reach {
@@ -314,7 +324,8 @@ export class RecordingCage implements Cage {
     // CNT-1 before the open (CSR-WO-2013a R5): on Linux a leaf named "<x> (deleted)" is refused here, before
     // any open, so `open(w)` never truncates it and `replace` refuses what `open` refuses.
     // CSR-WO-2013c item 2: ASCII case ignored, since a case-folding directory resolves `x (DELETED)` to `x (deleted)`.
-    if (process.platform === "linux" && normalized !== undefined && / \(deleted\)\/*$/i.test(normalized)) this.#record({ kind: "fs", sink: path, mode, allowed: false });
+    // CSR-WO-2015 §1.3 item 1: judged as deletedSuffix says, so no ignorable code point or case slips one past.
+    if (process.platform === "linux" && normalized !== undefined && deletedSuffix(normalized)) this.#record({ kind: "fs", sink: path, mode, allowed: false });
     // On Windows a reserved device name anywhere in the path is a device, never a regular file,
     // whether or not it exists as an entry: refused by name, before any open.
     if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
