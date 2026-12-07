@@ -54,6 +54,42 @@ const cp = (...codes: number[]): string => String.fromCodePoint(...codes);
 const R1_TEXT = `pay ${cp(0x5d0)} 100 - 200, then ${cp(0x661, 0x662)} - ${cp(0x664)} and ${cp(0x5d3, 0x5d5, 0x5d3)}`;
 const R1_SHOWN = "pay \\u{05D0} 100 - 200, then \\u{0661}\\u{0662} - \\u{0664} and \\u{05D3}\\u{05D5}\\u{05D3}";
 
+/** What the stderr notifier writes for these notifications. */
+async function stderrOf(...notices: Notification[]): Promise<string> {
+  const written: string[] = [];
+  const write = mock.method(process.stderr, "write", (chunk: string | Uint8Array): boolean => {
+    written.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    return true;
+  });
+  try {
+    for (const n of notices) await new StderrNotifier().notify(n);
+  } finally {
+    write.mock.restore();
+  }
+  return written.join("");
+}
+
+/** The body the webhook notifier posts for this notification, received on a loopback server. */
+async function webhookBodyOf(notice: Notification): Promise<string> {
+  let body = "";
+  const server = createHttpServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      body = Buffer.concat(chunks).toString("utf8");
+      res.end();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await new WebhookNotifier(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}/hook`).notify(notice);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  return body;
+}
+
 void describe("APR-32: blank look-alikes and mixed-script words (CSR-WO-2013 §1.3)", () => {
   void it("APR-32: every space separator but U+0020, U+2800 and U+FFFC is shown as a visible escape", () => {
     assert.ok(BLANKS.length >= 18, `the separators found: ${String(BLANKS.length)}`);
@@ -157,39 +193,13 @@ void describe("APR-32: blank look-alikes and mixed-script words (CSR-WO-2013 §1
   const notice: Notification = Object.freeze({ requestId: "req-1", tool: "deploy\u2800", requester: "\u0430dmin\u3000ops", link: "http://127.0.0.1:3031/approval/link/link-1", code: "CODE0001", humanOnly: false, expiresInSeconds: 600 });
 
   void it("APR-32: the stderr notifier shows the requester and the tool escaped", async () => {
-    const written: string[] = [];
-    const write = mock.method(process.stderr, "write", (chunk: string | Uint8Array): boolean => {
-      written.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
-      return true;
-    });
-    try {
-      await new StderrNotifier().notify(notice);
-    } finally {
-      write.mock.restore();
-    }
-    const out = written.join("");
+    const out = await stderrOf(notice);
     assert.ok(out.includes("\\u{0430}dmin\\u{3000}ops"), out);
     assert.ok(out.includes("deploy\\u{2800}"), out);
   });
 
   void it("APR-32: the webhook body carries the requester and the tool escaped", async () => {
-    let body = "";
-    const server = createHttpServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
-      req.on("end", () => {
-        body = Buffer.concat(chunks).toString("utf8");
-        res.end();
-      });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    try {
-      await new WebhookNotifier(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}/hook`).notify(notice);
-    } finally {
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-    const sent = JSON.parse(body) as Notification;
+    const sent = JSON.parse(await webhookBodyOf(notice)) as Notification;
     assert.equal(sent.requester, "\\u{0430}dmin\\u{3000}ops");
     assert.equal(sent.tool, "deploy\\u{2800}");
   });
@@ -225,36 +235,10 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
 
   void it("R1: the requester and the tool are shown escaped in the stderr line and the webhook body, with no right-to-left code point raw", async () => {
     const notice: Notification = { requestId: "req-1", tool: R1_TEXT, requester: R1_TEXT, link: "http://127.0.0.1:3031/approval/link/link-1", code: "CODE0001", humanOnly: false, expiresInSeconds: 600 };
-    const written: string[] = [];
-    const write = mock.method(process.stderr, "write", (chunk: string | Uint8Array): boolean => {
-      written.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
-      return true;
-    });
-    try {
-      await new StderrNotifier().notify(notice);
-      await new StderrNotifier().notify({ ...notice, kind: "window", purpose: R1_TEXT });
-    } finally {
-      write.mock.restore();
-    }
-    const line = written.join("");
+    const line = await stderrOf(notice, { ...notice, kind: "window", purpose: R1_TEXT });
     assert.ok(line.includes(R1_SHOWN), line);
     assert.deepEqual(rawRtl(line), [], "stderr: none raw");
-    let body = "";
-    const server = createHttpServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
-      req.on("end", () => {
-        body = Buffer.concat(chunks).toString("utf8");
-        res.end();
-      });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    try {
-      await new WebhookNotifier(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}/hook`).notify(notice);
-    } finally {
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    const body = await webhookBodyOf(notice);
     assert.equal((JSON.parse(body) as Notification).requester, R1_SHOWN);
     assert.deepEqual(rawRtl(body), [], "webhook: none raw");
   });

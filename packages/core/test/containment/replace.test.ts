@@ -291,7 +291,7 @@ void describe("CNT-6: the temporary file's descriptor is checked again before th
 });
 
 void describe("CNT-6, each check alone (-2013 adversarial 4)", () => {
-  void it("the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged", async (t) => {
+  void it("the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged, and the temporary file not unlinked through the name that now leads outside (CNT-8, CSR-WO-2013a R8)", async (t) => {
     const { root, outside } = fixture();
     mkdirSync(`${root}/sub`);
     const path = `${root}/sub/note.md`;
@@ -325,6 +325,7 @@ void describe("CNT-6, each check alone (-2013 adversarial 4)", () => {
     assert.equal(swapped, "yes");
     assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
     assert.equal(readFileSync(`${outside}/sub/note.md`, "utf8"), "old bytes", "nothing was renamed over the note, wherever it now lies");
+    assert.equal(temporaries(`${outside}/sub`).length, 1, "the temporary file is left where it lies");
   });
 
   void it("the temporary file renamed away inside the root and an outside file's hard link put at its name: refused before the rename, the note unchanged", async (t) => {
@@ -472,44 +473,6 @@ void describe("CNT-8: a failure before the rename removes the temporary file", (
     await assert.rejects(cageOver(root, { open }).replace(path, Buffer.from("new bytes")), { code: "ENOSPC" });
     assert.equal(readFileSync(path, "utf8"), "old bytes");
     assert.deepEqual(temporaries(root), []);
-  });
-
-  void it("CNT-8 (CSR-WO-2013a R8): a temporary file whose name now resolves outside every root is not removed by that name; it is left where it lies", async (t) => {
-    const { root, outside } = fixture();
-    mkdirSync(`${root}/sub`);
-    const path = `${root}/sub/note.md`;
-    writeFileSync(path, "old bytes");
-    let swapped = "no";
-    const open = async (p: string, flags: number): Promise<FileHandle> => {
-      const handle = await openFile(p, flags);
-      if (!p.includes(REPLACE_PREFIX)) return handle;
-      const sync = handle.sync.bind(handle);
-      // After the write, the directory is moved outside the root and linked back: the temporary file's name
-      // in the root now resolves outside it.
-      Object.defineProperty(handle, "sync", {
-        value: async () => {
-          await sync();
-          try {
-            renameSync(`${root}/sub`, `${outside}/sub`);
-            symlinkSync(`${outside}/sub`, `${root}/sub`, "dir");
-            swapped = "yes";
-          } catch (err) {
-            swapped = String((err as { code?: unknown }).code);
-          }
-        },
-      });
-      return handle;
-    };
-    const result = await attempt(cageOver(root, { open }), path, "new bytes");
-    if (!LINUX) {
-      t.diagnostic(`swap ${swapped}; no descriptor check on ${process.platform} (CNT-3), so the rename runs and nothing is removed`);
-      if (swapped === "yes") assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
-      return;
-    }
-    assert.equal(swapped, "yes");
-    assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
-    assert.equal(temporaries(`${outside}/sub`).length, 1, "the temporary file was not unlinked through the name that leads outside");
-    assert.equal(readFileSync(`${outside}/sub/note.md`, "utf8"), "old bytes");
   });
 
   void it("the same failure with the close failing too: no temporary file is left (-2013 adversarial 6)", async () => {

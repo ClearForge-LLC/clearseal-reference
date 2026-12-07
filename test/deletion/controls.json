@@ -5119,7 +5119,7 @@
         "packages/core/test/containment/replace.test.ts"
       ],
       "mustFail": [
-        "the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged"
+        "the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged, and the temporary file not unlinked through the name that now leads outside (CNT-8, CSR-WO-2013a R8)"
       ]
     },
     {
@@ -5196,7 +5196,7 @@
         "packages/core/test/containment/replace.test.ts"
       ],
       "mustFail": [
-        "CNT-8 (CSR-WO-2013a R8): a temporary file whose name now resolves outside every root is not removed by that name; it is left where it lies"
+        "the temporary file's directory moved outside the root and linked back after its open: refused before the rename, the note unchanged, and the temporary file not unlinked through the name that now leads outside (CNT-8, CSR-WO-2013a R8)"
       ]
     },
     {
