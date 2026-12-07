@@ -417,6 +417,11 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     for (const word of [cp(0x30ce, 0x30fc, 0x30c8), cp(0x926, 0x941, 0x903, 0x916)]) assert.equal(visible(word), word, word);
   });
 
+  void it("2013c item 4: U+1420 CANADIAN SYLLABICS FINAL GRAVE is shown as a visible escape where it could pass for structure (N6)", () => {
+    assert.equal(visible(`"a"${cp(0x1420)}"b"`), `"a"\\u{1420}"b"`);
+    assert.equal(visible(`/srv/data/${cp(0x1420)}, x`), "/srv/data/\\u{1420}, x");
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.

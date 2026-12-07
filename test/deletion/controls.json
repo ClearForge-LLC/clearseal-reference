@@ -3939,7 +3939,8 @@
       ],
       "mustFail": [
         "2013b item 3: the adversarial pass's remaining look-alikes are shown as visible escapes, and a letter among them as written in a word of its own script",
-        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body"
+        "2013b: the forged key from the -2013a adversarial pass is shown with every forged mark escaped on the listener, the stderr line and the webhook body",
+        "2013c item 4: U+1420 CANADIAN SYLLABICS FINAL GRAVE is shown as a visible escape where it could pass for structure (N6)"
       ]
     },
     {
