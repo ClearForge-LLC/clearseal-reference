@@ -34,6 +34,37 @@ const TOKEN = new RegExp(`(?:[\\p{L}\\p{M}\\p{N}]|[${INVISIBLE.source}--[\\\\]])
 const COMPAT = (c: string): boolean => /^[\p{L}\p{N}]$/u.test(c) && c.normalize("NFKC") !== c;
 
 /**
+ * CSR-WO-2013a R1 (APR-18): every right-to-left code point, escaped wherever it stands. One Hebrew or Arabic
+ * letter, or one Arabic-Indic digit, makes a terminal, a browser or a JSON viewer reorder the digits and
+ * punctuation around it: `pay`, U+05D0, `100 - 200` is drawn as `pay 200 - 100` and then the letter. The
+ * listener's view is JSON, which no style sheet can hold in logical order. With none of them left raw, the
+ * Unicode Bidirectional Algorithm (UAX #9) gives every code point of a line the same level, so the line is
+ * drawn in logical order on every path, whatever is around the field (measured with GNU FriBidi 1.0.16;
+ * FEEDBACK). A field of right-to-left text alone is escaped too: in the same line, digits in another field
+ * would move (an array of U+05D0 and `"12"` is drawn with `"12"` first).
+ *
+ * Which code points: every one whose bidi class is R, AL or AN, and every one in a block whose default class
+ * is R or AL. The blocks matter because a renderer on an older Unicode draws a code point assigned since then
+ * with its block's default: U+FBC3, an Arabic ligature symbol of class ON in Unicode 17, is drawn as AL, and
+ * reorders, by a renderer on Unicode 16 (measured). So all of Hebrew, Arabic, Syriac, Thaana, NKo and the
+ * other right-to-left scripts is escaped, marks and punctuation included. Escaping too much only makes a view
+ * longer. Merged from the explicit entries and the `@missing` lines of the Unicode Character Database 17.0.0,
+ * the version this Node carries (`extracted/DerivedBidiClass.txt`, dated 2025-07-24, whose SHA-256 begins
+ * 4867b4b7f0731ed1). JavaScript has no `Bidi_Class` property escape, so the table is data, copied here, never
+ * fetched.
+ */
+const RTL_RANGES: readonly (readonly [number, number])[] = [
+  [0x590, 0x8ff],
+  [0x200f, 0x200f],
+  [0xfb1d, 0xfdcf],
+  [0xfdf0, 0xfdff],
+  [0xfe70, 0xfeff],
+  [0x10800, 0x10fff],
+  [0x1e800, 0x1efff],
+];
+const RIGHT_TO_LEFT = new RegExp(`^[${RTL_RANGES.map(([from, to]) => `\\u{${from.toString(16)}}-\\u{${to.toString(16)}}`).join("")}]$`, "u");
+
+/**
  * Every `Script_Extensions` value of the Unicode this Node carries (17.0), except Common (`Zyyy`), Inherited
  * (`Zinh`) and Unknown (`Zzzz`), which mark no script, and the aliases `Qaac` and `Qaai`. Found by compiling
  * `\p{scx=Xxxx}` for every four-letter code. `test/approval/view.test.ts` holds the list complete, so a
@@ -85,12 +116,12 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
 const escape = (c: string): string => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}}`;
 
 /** `text` with every invisible, blank or control code point, every backslash and its look-alikes, every
- *  compatibility form of a letter or digit, and every letter a word borrows from another script than its
- *  own, shown as `\u{XXXX}`. Plain ASCII text is unchanged. */
+ *  compatibility form of a letter or digit, every right-to-left code point, and every letter a word borrows
+ *  from another script than its own, shown as `\u{XXXX}`. Plain ASCII text is unchanged. */
 export function visible(text: string): string {
   return text.replace(TOKEN, (run) => {
     const chars = [...run];
     const marked = outsideItsScript(chars);
-    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) ? escape(c) : c)).join("");
+    return chars.map((c, i) => (INVISIBLE.test(c) || marked[i] === true || COMPAT(c) || RIGHT_TO_LEFT.test(c) ? escape(c) : c)).join("");
   });
 }

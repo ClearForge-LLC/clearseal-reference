@@ -34,6 +34,26 @@ const UNCHANGED: readonly string[] = ["café", "данные", "Ελλάδα", "
 
 const TEXT_WITH_EACH = `pay${String.fromCodePoint(...BLANKS)} to \u0430dmin and p\u0430yp\u0430l`;
 
+/** CSR-WO-2013a R1: the right-to-left ranges (bidi class R, AL or AN, and every block whose default class is
+ *  R or AL), from the Unicode Character Database 17.0.0. Copied here, so a change in the helper's table is a
+ *  failing test, not a silent one. */
+const RTL: readonly (readonly [number, number])[] = [
+  [0x590, 0x8ff],
+  [0x200f, 0x200f],
+  [0xfb1d, 0xfdcf],
+  [0xfdf0, 0xfdff],
+  [0xfe70, 0xfeff],
+  [0x10800, 0x10fff],
+  [0x1e800, 0x1efff],
+];
+const isRtl = (cp: number): boolean => RTL.some(([a, b]) => cp >= a && cp <= b);
+/** The code points of `text` that are right-to-left and raw. */
+const rawRtl = (text: string): string[] => [...text].filter((c) => isRtl(c.codePointAt(0) ?? 0)).map((c) => `U+${hex(c.codePointAt(0) ?? 0)}`);
+const cp = (...codes: number[]): string => String.fromCodePoint(...codes);
+/** R1's case, the red team's: one Hebrew letter before two numbers. */
+const R1_TEXT = `pay ${cp(0x5d0)} 100 - 200, then ${cp(0x661, 0x662)} - ${cp(0x664)} and ${cp(0x5d3, 0x5d5, 0x5d3)}`;
+const R1_SHOWN = "pay \\u{05D0} 100 - 200, then \\u{0661}\\u{0662} - \\u{0664} and \\u{05D3}\\u{05D5}\\u{05D3}";
+
 void describe("APR-32: blank look-alikes and mixed-script words (CSR-WO-2013 §1.3)", () => {
   void it("APR-32: every space separator but U+0020, U+2800 and U+FFFC is shown as a visible escape", () => {
     assert.ok(BLANKS.length >= 18, `the separators found: ${String(BLANKS.length)}`);
@@ -172,5 +192,70 @@ void describe("APR-32: blank look-alikes and mixed-script words (CSR-WO-2013 §1
     const sent = JSON.parse(body) as Notification;
     assert.equal(sent.requester, "\\u{0430}dmin\\u{3000}ops");
     assert.equal(sent.tool, "deploy\\u{2800}");
+  });
+});
+
+void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes and lone letters", () => {
+  void it("R1: every right-to-left code point is shown as a visible escape, wherever it stands, so nothing in the line is reordered", () => {
+    assert.equal(visible(R1_TEXT), R1_SHOWN);
+    const missed: string[] = [];
+    for (const [from, to] of RTL) for (let c = from; c <= to; c++) if (rawRtl(visible(`a 1 ${cp(c)} 2`)).length > 0) missed.push(`U+${hex(c)}`);
+    assert.deepEqual(missed.slice(0, 20), [], "every code point in the right-to-left ranges is escaped");
+    // U+FBC3 is class ON in Unicode 17, but its block's default is AL: a renderer on an older Unicode reorders around it.
+    assert.equal(visible(`1 ${cp(0xfbc3)} 2`), "1 \\u{FBC3} 2");
+  });
+
+  void it("R1: shown escaped on the listener's pages, by link and to a delegated approver, with no right-to-left code point raw in the response", async () => {
+    const r = await rig();
+    try {
+      const pending = approvalOf(await r.call("alice", "deploy", R1_TEXT));
+      const n = r.notifier.sent[0];
+      assert.ok(n !== undefined);
+      const byLink = await r.listener("POST", `/approval/link/${tokenOf(n.link)}`, { body: { code: n.code, decision: "show" } });
+      const byId = await r.listener("GET", `/approval/requests/${pending.requestId ?? ""}`, { bearer: "approver:bob" });
+      for (const [label, res] of [["link", byLink], ["delegated", byId]] as const) {
+        assert.equal(res.status, 200, label);
+        assert.ok((res.json as { request: { arguments: string } }).request.arguments.includes(R1_SHOWN), label);
+        assert.deepEqual(rawRtl(res.text), [], `${label}: none raw in the response`);
+      }
+    } finally {
+      await r.close();
+    }
+  });
+
+  void it("R1: the requester and the tool are shown escaped in the stderr line and the webhook body, with no right-to-left code point raw", async () => {
+    const notice: Notification = { requestId: "req-1", tool: R1_TEXT, requester: R1_TEXT, link: "http://127.0.0.1:3031/approval/link/link-1", code: "CODE0001", humanOnly: false, expiresInSeconds: 600 };
+    const written: string[] = [];
+    const write = mock.method(process.stderr, "write", (chunk: string | Uint8Array): boolean => {
+      written.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      return true;
+    });
+    try {
+      await new StderrNotifier().notify(notice);
+      await new StderrNotifier().notify({ ...notice, kind: "window", purpose: R1_TEXT });
+    } finally {
+      write.mock.restore();
+    }
+    const line = written.join("");
+    assert.ok(line.includes(R1_SHOWN), line);
+    assert.deepEqual(rawRtl(line), [], "stderr: none raw");
+    let body = "";
+    const server = createHttpServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        body = Buffer.concat(chunks).toString("utf8");
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      await new WebhookNotifier(`http://127.0.0.1:${String((server.address() as AddressInfo).port)}/hook`).notify(notice);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    assert.equal((JSON.parse(body) as Notification).requester, R1_SHOWN);
+    assert.deepEqual(rawRtl(body), [], "webhook: none raw");
   });
 });
