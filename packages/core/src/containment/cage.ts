@@ -466,7 +466,8 @@ export class RecordingCage implements Cage {
    *    dev/ino, its real path must lie inside a root, and the file written must have that one name. If
    *    not, the write landed somewhere the cage did not intend: a refusal naming `path` is recorded and
    *    thrown. This is detection after the fact; it undoes nothing (CNT-7).
-   * 5. On any failure before the rename, the temporary file is removed, even if closing it fails (CNT-8).
+   * 5. On any failure before the rename, the temporary file is removed, even if closing it fails, unless its
+   *    name now resolves outside every root: then it is left where it is (CNT-8).
    */
   async replace(path: string, bytes: Uint8Array): Promise<void> {
     // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
@@ -495,10 +496,13 @@ export class RecordingCage implements Cage {
       }
       if ((await handle.stat({ bigint: true })).nlink !== 1n) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
     } finally {
+      // CNT-8 (CSR-WO-2013a R8): never removed by a name that now resolves outside every root. Where it
+      // resolves is checked first, and a temporary file reached only through such a name is left in place.
+      const removable = !renamed && this.#inside(resolveReal(temp));
       try {
         await handle.close();
       } finally {
-        if (!renamed) await unlinkFile(temp).catch(() => undefined);
+        if (removable) await unlinkFile(temp).catch(() => undefined);
       }
     }
   }

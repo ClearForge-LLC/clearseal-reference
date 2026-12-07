@@ -5092,6 +5092,21 @@
       ]
     },
     {
+      "id": "replace-cleanup-inside-root",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2013a R8, CNT-8: the cleanup checks where the temporary file's name resolves first, and never unlinks it by a name that now resolves outside every root",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-cleanup-inside-root.patch",
+      "tests": [
+        "packages/core/test/containment/replace.test.ts"
+      ],
+      "mustFail": [
+        "CNT-8 (CSR-WO-2013a R8): a temporary file whose name now resolves outside every root is not removed by that name; it is left where it lies"
+      ]
+    },
+    {
       "id": "replace-keeps-mode",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-2013 §5 (adversarial 1), CNT-10: an existing file's permission bits are kept by replace",

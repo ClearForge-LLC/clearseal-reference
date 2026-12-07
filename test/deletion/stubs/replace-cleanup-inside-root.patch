@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -498,7 +498,7 @@ export class RecordingCage implements Cage {
+     } finally {
+       // CNT-8 (CSR-WO-2013a R8): never removed by a name that now resolves outside every root. Where it
+       // resolves is checked first, and a temporary file reached only through such a name is left in place.
+-      const removable = !renamed && this.#inside(resolveReal(temp));
++      const removable = !renamed;
+       try {
+         await handle.close();
+       } finally {

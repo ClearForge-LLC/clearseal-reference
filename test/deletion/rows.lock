@@ -313,6 +313,7 @@ replace-temp-named
 replace-lands-where-named
 replace-landed-one-name
 replace-removes-temp
+replace-cleanup-inside-root
 replace-keeps-mode
 replace-refuses-unwritable
 cage-backslash-drive
