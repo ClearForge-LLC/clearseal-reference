@@ -394,6 +394,20 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`a${cp(0x301, 0x302, 0x303, 0x304, 0x305)}b${cp(0x301)}`), `a${cp(0x301, 0x302, 0x303, 0x304)}\\u{0305}b${cp(0x301)}`, "the count starts again on the next letter");
   });
 
+  void it("2013b ruling (d): the mark rules hold for every combining mark this Node knows, swept with no font (after a space, a digit, an escaped letter and a letter with no script)", () => {
+    const missed: string[] = [];
+    for (let c = 0; c <= 0x10ffff; c++) {
+      const m = cp(c);
+      if (!/^[\p{Mn}\p{Me}]$/u.test(m)) continue;
+      // U+05D0 is escaped wherever it stands (APR-33), so it is an escaped base whatever the mark's script.
+      for (const before of [" ", "1", cp(0x5d0), cp(0x2b9)]) {
+        const shown = visible(`x${before}${m}`);
+        if (shown.includes(m)) missed.push(`U+${hex(c)} after U+${hex(before.codePointAt(0) ?? 0)}`);
+      }
+    }
+    assert.deepEqual(missed.slice(0, 20), []);
+  });
+
   void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
