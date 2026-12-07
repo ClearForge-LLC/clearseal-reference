@@ -413,7 +413,7 @@ findings became five items, one commit each, on `wo/CSR-WO-2015`. There was no n
 
 | Item | Finding | Commit | What changed |
 |---|---|---|---|
-| 1 | F1 (Low; Medium where a tool's real keys are not ASCII) | `4e83e5b` | A shape key is marked by the scripts of its **letters** only: digits, marks, punctuation and symbols add none. Letters sharing a script are named by it; letters sharing none are `mixed:` with the list. Red-proofs: `exe`U+0301`c` is `(Latn)`; `ехе́с` and `ехес1` are `(Cyrl)`; `keep_сору` is `(mixed: Cyrl, Latn)`. Row `approval-view-key-letter-scripts`. |
+| 1 | F1 (Low; Medium where a tool's real keys are not ASCII) | `4e83e5b`, `757ac83` | A shape key is marked by the scripts of its **letters** only: digits, marks, punctuation and symbols add none. Letters all in one script are named by it; letters spanning more than one are `mixed:` with the list. Red-proofs: `exe`U+0301`c` is `(Latn)`; `ехе́с` and `ехес1` are `(Cyrl)`; `keep_сору` is `(mixed: Cyrl, Latn)`. Row `approval-view-key-letter-scripts`. |
 | 2 | F2 (Low) | `60939ab` | A shape key's leading and trailing spaces, and every space in a run of two or more, are `\u{0020}`; a single space between words stays. Red-proofs: the 120-space key that drew a fake line, and `"path "` against `"path"`. Row `approval-view-key-spaces`. Only the shape's rendering of keys changed: `visible()` and the `arguments` text did not. |
 | 3 | F3 (Low/Info) | `53ba57f` | APR-36 states that an all-ASCII look-alike key (`Id`/`ld`, `O0`/`00`) is not marked. The guard is the tool's pinned schema, and `additionalProperties: true` weakens it. |
 | 4 | F5 (Info) | `0f48583` | §0.9 and D7 now give the measured numbers. The two figures that seemed to conflict measured different things: "about 3 ms" is the shape alone, and 34–48 ms is the whole view over HTTP. APR-36 says the bound scales with `maxJsonDepth`. |
@@ -422,15 +422,12 @@ findings became five items, one commit each, on `wo/CSR-WO-2015`. There was no n
 F4 (the protocol era is not bound to the grant; `-0`; `clientCapabilities`) went to CSR-WO-2016 by ruling.
 It is not built here.
 
-**A refinement in item 1, for the architect.** "A key whose letters are all one script" is read as letters
-that **share** a script, judged by D2's augmented sets as APR-32 judges words. A literal union of each
-letter's `Script_Extensions` would mark ordinary keys `mixed`:
-- `ノー`, because U+30FC is both Hiragana and Katakana;
-- `丸ノ内`, because it holds Han and Katakana.
-
-With the shared reading, `ノー` is `(Kana)` and `丸ノ内` is `(Jpan)`, while a Latin–Cyrillic key is still
-`mixed`. Where letters share no script, the list is each letter's plain scripts. The shared reading is what is built and tested.
-If the gate wants the literal union, it is a one-line change in `letterScripts`.
+**Item 1, as written.** A key whose letters all belong to one script (by plain `Script_Extensions`) is
+marked with that script, and a key whose letters span more than one is `mixed:` with the list. `ノー` is
+`(Kana)`, since U+30FC is both Hiragana and Katakana. A Japanese key of Han and kana is mixed: `丸ノ内` is
+`(mixed: Hani, Kana)`. The mark is information for the approver, not a refusal. The first build of this
+item (`4e83e5b`) judged sharing by D2's augmented sets, which made `丸ノ内` `(Jpan)`. That went beyond
+the ruling. `757ac83` builds it as written, and the row's stub was regenerated with it.
 
 **Rows: 599 → 601**, both red by assertion:
 - `approval-view-key-letter-scripts`: the stub counts every code point's scripts;
