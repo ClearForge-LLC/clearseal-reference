@@ -769,3 +769,34 @@ states it.
   - `two cage writers x200: p {"replaced":61,"refused":139}, q {"replaced":110,"refused":90}; … 0 torn`.
 
   No raw `EPERM` reached a caller. The test asserts that no temporary file is left.
+
+### 11.5 The architect's ruling on the stop: (a), (b), (c) and (d), built
+
+Ruled on PR #122 after `7dcc343`. **"Closed" means a font-free property of code points.** It is decided by the
+view's rules, swept by tests over every code point this Node knows, and each reproduced forgery is kept as a
+regression test. Rendering evidence supports the property, but it is not the gate. Whatever depends on a font
+beyond the property is a stated limit. My three readings in section 11 were accepted. As ruled, there was no new
+adversarial round: the external red team is next.
+
+| Ruling | Built | Red-proof (`view.test.ts`) | Row |
+|---|---|---|---|
+| (a) | A combining mark is escaped when its base is escaped, is a digit, or is a letter with no script (Common or Inherited). `withoutBase` became `unanchored`, a second pass that reads which code points the view already escapes. `-2013`'s expectation of `\u{0430}` then a raw U+0301 now expects both escaped, as ruled. APR-35 states the cost: keycaps and IPA on modifier letters | retry 1 (U+030E after `\u{0430}`, after a digit, on U+02CC) and retry 2 (U+0315 on U+02B9), each escaped; a bare keycap digit escaped; Latin, Devanagari, Thai and kana with a mark shown as written | `approval-visible-unanchored-mark` |
+| (b) | U+1425, U+1426, U+2340, U+226B and U+22D9 join the remainder list, each with its source. The syllabics go through the look-alike rule | retry 3 (U+1426 beside `/`, `,` and a space; U+1425 beside a digit), retry 4 (U+2340 before `u{0022}`) and retry 6 (U+226B, U+22D9), each escaped | `approval-visible-retry-alikes` |
+| (c) | The marks past four on one base are escaped; the count starts again at each base. APR-35 states the cost: deep stacks (some Tibetan) | retry 5 (60 × U+0332: four raw, 56 escaped); four marks shown as written; the count restarting on the next letter | `approval-visible-mark-stack` |
+| (d) | APR-32 states what "closed" means and the font-dependent residual: a face that draws a raw letter of a script like `"` or the backslash inside a word of that script, or has no anchor for a mark on a letter of a script. APR-35 states the mark part. CSR-WO-2015, the structural view, is named as the work that closes reading structure from glyphs | a sweep over every `Mn` and `Me` code point this Node knows, after a space, a digit, an always-escaped letter (U+05D0) and a letter with no script (U+02B9): none is left raw | (the sweep is named by `approval-visible-unanchored-mark`) |
+
+**Each of the retry's six reproductions is a test.** All six are closed by (a), (b) or (c). What remains is the
+residual stated in (d), which no code-point rule can name.
+
+- **Rows: 587 → 590,** the three above, each red by assertion in a local `--row` run. So is every
+  `approval-visible-*` row and both `window-*` purpose rows.
+- **Six stubs regenerated with the same edits:** `approval-visible-compat`, `-mixed-script` and `-rtl` (the
+  `visible()` line now computes `shown` first), `-quotation-names` and `-remainder-alikes` (the list grew),
+  and `-baseless-mark` (item 4's "none" now sits in the same set as (a)'s bases). 590 of 590 stubs apply.
+- **Gates, locally:** typecheck, lint and build pass. `npm test` passes 21, 1,428, 69 and 8 tests, 0 failed.
+  The tour passes 12 of 12. The leak gate is clean on tree and history. Pins are unchanged. Plain ASCII is
+  byte for byte unchanged. **The worst cold 16 KB view takes 18.4 ms.** Every one of the 150,019 code points
+  left raw, and 100,000 random strings, are still drawn in logical order by FriBidi.
+- **Reduction pass (diff): nothing to remove · 0 duplicates · 0 dead paths · 0 protected · 0 findings.**
+  `visible.ts` grew by 50 lines net (63 added, 13 removed) for (a) to (c). Item 4's `withoutBase` and ruling
+  (a) were built as one pass with one set of bases from the start, rather than two passes.
