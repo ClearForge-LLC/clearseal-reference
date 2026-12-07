@@ -4,6 +4,21 @@ Branch `wo/CSR-WO-2015`, cut from `main` at `8f9c359` (#126, the WO; it holds #1
 v24.21.0 on the build host (Linux, x86_64), 2026-12-07, and on the CI matrix (ubuntu and windows) where named.
 Every commit's author and committer is the project bot's noreply address.
 
+**Built, and parked unmerged for the external red team and the gate** (the WO classes this PR
+security-critical). No flag-and-stop fired. Each was probed before building: the shape is computed from the
+call the digest binds, no pin changes, plain ASCII is unchanged, and U+30FC still vouches inside `ノー`.
+- **§1.1, §1.2:** both listener paths carry the node's shape of the call, first in the request (APR-36). Every
+  N1 case, and a key forged nested in an object or an array, is shown as one string of its length on both
+  paths. The tour gains step 13.
+- **§1.3:**
+  - the ` (deleted)` check folds as APR-21 does: ignorables, NFKC and case (CNT-1);
+  - a voucher resolves to one script or augmented set (APR-34), at a measured cost of 18 letters.
+- **§1.4:** the delimiter's dead bracket list is removed (D1).
+- **Adversarial pass:** six findings fixed, each with a row (§5). One Low from before this WO is flagged for
+  the gate, D5: trailing-dot aliases on vfat.
+- **Rows:** 592 → 598, every one red by assertion. Pins are unchanged.
+- **Decision for the gate:** D5. D1 states a reading of §1.4 that the gate may reverse.
+
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
 ## 0. The shape's format, and why
@@ -13,13 +28,16 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
 Both paths that show a call's arguments now carry a `shape` beside them: the confirm-URL's `POST` with
 `"decision": "show"` (APR-8), and the delegated approver's `GET`. Both are built by `ApprovalBook`'s one
 `#describe`. The link's `GET` does not carry a shape. It still shows the digest and the size, and nothing more
-(APR-8). The shape comes **before** `arguments` in the response, so the node's words come before the
-caller's, as the `-2012` L7 node-first rule does for a window notification. For a call
+(APR-8). The shape comes **first** in the request, before the requester and `arguments`, so the node's words
+come before any the caller influenced, as the `-2012` L7 node-first rule does for a window notification.
+
+This section was written before building (commit `9986f36`). The adversarial pass (§5) added three things:
+the shape moved ahead of the requester, it gained `members`, and a key that is not ASCII now names its
+scripts. The text below is the format as built. For a call
 `{"cmd":"ls -la","list":[1,"a"],"opts":{"force":true}}` the response reads:
 
 ```json
-{"request":{"requestId":"…","tool":"deploy","requester":"alice","humanOnly":false,"expiresInSeconds":600,
- "shape":{"topLevelArguments":3,
+{"request":{"shape":{"topLevelArguments":3,"members":["arguments"],
   "note":"The shape is the call's structure, read by the node from the call the grant binds. The arguments text below it is the caller's, shown escaped. Where the two seem to differ, the shape is right.",
   "lines":["arguments: object, 3 keys",
    "arguments.1/3: string, 6 code points; key of 3 code points: cmd",
@@ -28,6 +46,7 @@ caller's, as the `-2012` L7 node-first rule does for a window notification. For 
    "arguments.2/3[2/2]: string, 1 code point",
    "arguments.3/3: object, 1 key; key of 4 code points: opts",
    "arguments.3/3.1/1: boolean; key of 5 code points: force"]},
+ "requestId":"…","tool":"deploy","requester":"alice","humanOnly":false,"expiresInSeconds":600,
  "arguments":"{\"arguments\":{\"cmd\":\"ls -la\",…}}"}}
 ```
 
@@ -35,6 +54,8 @@ caller's, as the `-2012` L7 node-first rule does for a window notification. For 
 
 - **`topLevelArguments`** is the number of keys in the call's `arguments`. It is the shape's first field: the
   number the approver should check first, as the WO asks.
+- **`members`** lists the call's own members, by the names the transport writes. A key that imitates a member
+  line (`requestState: string, 3 code points`) is told apart by it.
 - **`note`** is the WO §1.2 sentence. It is a constant string, written by the node.
 - **`lines`** has one line for every value in the call, at every depth, depth first, with object keys in
   canonical order: sorted by UTF-16 code units, as `canonicalJson` sorts them for the digest. Each line is:
@@ -43,7 +64,9 @@ caller's, as the `-2012` L7 node-first rule does for a window notification. For 
   - **the value's type**: `string`, `number`, `boolean`, `null`, `object` or `array`;
   - **its length**: code points for a string, elements for an array, keys for an object. A number, a boolean
     and `null` have none;
-  - **for an object member, the key's length in code points, then the key itself, through `visible()`**.
+  - **for an object member, the key's length in code points**. If the key is not ASCII, `not ASCII` and its
+    scripts follow, as in `key of 4 code points, not ASCII (Cyrl): ехес`. **Then the key itself, through
+    `visible()`, last.**
 
   The call's own members (`arguments`, and on the modern era `inputResponses` and `requestState`) are named
   by label. The transport writes those names (`dispatch.ts`), not the caller.
@@ -86,5 +109,256 @@ caller's, as the `-2012` L7 node-first rule does for a window notification. For 
    shown as if nothing were wrong. Only a direct `ApprovalBook` caller can cause it. The transport always
    writes a call object.
 9. **The walk is iterative**, with no recursion, so no nesting depth can overflow the stack. Size is bounded
-   by APR-17: a call over 16 KiB is never shown, so neither is its shape.
+   by APR-17: a call over 16 KiB is never shown, so neither is its shape. Each line names its whole path, so
+   a deep call's shape grows with depth times values. The transport admits depth 64 (`maxJsonDepth`), and
+   the shape refuses past 128 (a direct `ApprovalBook` caller only), so the cost stays bounded. Measured
+   worst case, under 16 KiB: 7,900 values at depth 64. Its shape is 2.8 MB, built in about 3 ms.
 10. **No link or code can reach it** (APR-10): it is derived from the call alone.
+
+## 1. What was built
+
+One commit per WO section, after this file's §0 (`9986f36`):
+
+- **§1.1, §1.2: the shape (APR-36).** `approval/shape.ts` (new) and `book.ts`'s `#describe`. Both listener paths
+  carry it, before `arguments`. The note is node-written. APR-32, APR-34 and APR-35 now say N1, N3 and the
+  font residual are **closed by the shape for argument structure**, and each stays a **stated limit for free
+  text** (a string's own words, a window's purpose, a tool name, a requester). The teaching tour gains step
+  13: a pair look-alike forges a key inside `notes.replace`'s text. The person is shown
+  `topLevelArguments: 2` and the text as a string of 53 code points.
+- **§1.3 item 1: the ` (deleted)` check (CNT-1).** `cage.ts`'s `deletedSuffix` judges the leaf after removing
+  default-ignorable code points and applying a case fold (upper then lower case), as APR-21 judges
+  identities. `x (del`U+200D`eted)`, `x (DEL`U+00AD`ETED)`, `x `U+034F`(Deleted)`, `x (deleted)`U+FE0F and
+  `x`U+200B` (deleted`U+2060`)` are refused before any open, and nothing is truncated. `x`U+200B`(deleted)`
+  and `x (deletedx)` are admitted. As first built, NFKC was left out, because Linux's casefold (`utf8` with
+  `nfdicf`) applies no compatibility mappings. The adversarial pass (§5, rules 2) named a normalising file
+  system (OpenZFS `normalization=formKC`) that does apply them. APR-21's identity fold includes NFKC, so the
+  check now applies it too: `x （deleted）`, `x `U+FE59`deleted`U+FE5A, fullwidth letters, `x`U+00A0`(deleted)`
+  and `x`U+3000`(DELETED)` are refused. White space is kept, since the suffix has one. It only widens a
+  refusal.
+- **§1.3 item 2: the voucher (APR-34).** A letter vouches only if its scripts (D2's groups aside) are one, or
+  all lie in one augmented set. What it vouches for is still matched by plain `Script_Extensions`. U+30FC
+  still vouches inside `ノー`, so **the WO §4 stop does not fire**. That was probed before building, and is now
+  a test. `"`U+02BC U+0903`"` escapes the visarga.
+- **§1.4: the reduction.** `delimited`'s bracket list is removed (see D1).
+
+## 2. Decisions and flags
+
+### D1 · §1.4 removed the list rather than keeping it · `approval/notifier.ts` · reduction · decision-needed: no (the other reading restores one line)
+The WO says to remove the duplicate "if the L-4 row stays red by its own control". Measured: with **only**
+the notifier's list deleted, all 9 tests of `test/ceiling/lows.test.ts` still pass. `visible()`'s quote and
+bracket net (`-2013b` item 1) escapes every one of those brackets before the list runs, so the list was
+dead code no test could see. It is removed. The L-4 row stays red, now through its one remaining control: its stub
+deletes that net. That stub is the same edit as `approval-visible-quote-bracket`'s, and the row's control
+line says so. The row is kept because it proves the control on the window purpose's path (`lows.test.ts`),
+which the other row does not name. On the stricter reading (the row must have a control of its own in
+`notifier.ts`), the list returns with a one-line comment, and the row's old two-file stub with it.
+
+### D2 · The case-folding measurement could not run here · `containment/cage.ts` · measurement · decision-needed: no
+The WO asks to measure on a case-folding tmpfs or ext4 if the host allows it. It does not. There is no
+root, and unprivileged user namespaces are blocked (`kernel.apparmor_restrict_unprivileged_userns = 1`;
+`unshare -Urm` → `write failed /proc/self/uid_map: Operation not permitted`), so no casefold mount can be
+made. The rule is tested at the string level, on every platform. Whether a given kernel's casefold
+ignores U+200D is therefore not measured. Recent Linux (6.14 and later) no longer special-cases ignorable
+code points in casefold names, as far as is known here. That is unverified on this host, and the rule
+refuses either way.
+
+### D3 · A script listed under two names · `approval/visible.ts` · defect, fixed · decision-needed: no
+Sweeping §1.3 item 2's cost found `SCRIPTS` listing both `Plrd` and `Miao`, its long name. A Pollard letter
+then had two scripts, and under the new rule would not have vouched: 89 of the first sweep's 107 letters.
+`Miao` is removed. A test now holds no two listed names to one set of code points. Nothing else changes:
+the mixed-word tally already treated tied scripts held by the same code points as one.
+
+### D4 · Ten existing stubs regenerated, with the same edits · `test/deletion/stubs/` · process · decision-needed: no
+Item 1's refactor of `#describe` (a `#header` shared with the link's `GET`) moved three `book.ts` stubs:
+`approval-link-get-brief`, `approval-secrets-never-described` and `approval-view-escaped`. Each makes the
+same deletion. `approval-link-get-brief` adds only the arguments to the `GET` (before, it spread the whole
+description). Items §1.3 and §1.4 moved `cage-deleted-leaf-admit`, `approval-visible-quote-bracket`,
+`approval-visible-raw-voucher`, `window-notification-purpose-delimited`, `window-purpose-padding-collapsed`
+and `window-purpose-lookalikes-escaped`, each regenerated with its edit unchanged. Two exceptions:
+- `approval-visible-raw-voucher` keeps the new one-script condition, so it still deletes N4 alone;
+- `window-purpose-lookalikes-escaped` lost its `notifier.ts` hunk (D1).
+`cage-deleted-leaf-admit` also names the new §1.3 item 1 test. Each regenerated row is red (§3).
+
+### D5 · Trailing-dot aliases get past the ` (deleted)` check (from before this WO) · `containment/cage.ts` · security, Low · decision-needed: yes
+The code-point rules' adversarial pass (§5, rules 1) measured this on the host's read-only vfat mount. vfat
+drops trailing dots on lookup: `grub.cfg.`, `grub.cfg...` and `GRUB.CFG` are one inode, and the cage opens
+`…/grub.cfg.`. So on a vfat or exFAT root, `open("x (deleted).", "w")` would truncate `x (deleted)` before
+any check. It is inferred, not measured, since no writable vfat is available here. If the kernel's name
+then keeps the dot, CNT-1 after the open does not fire either. The check at `8f9c359` admits it too. It
+is not a case fold or a normalisation, so it is outside §1.3 item 1, and it is now a stated limit in
+CNT-1. **Recommendation:** close the class rather than add aliases one at a time. Open without `O_TRUNC`,
+run the post-open checks, then `ftruncate` the descriptor. That is a change to `cage.open`'s semantics, so
+it belongs to a work order of its own.
+
+### D6 · Two backlog candidates from the voucher sweep · `approval/visible.ts` · design · decision-needed: no
+The rules agent swept every letter against the 28 listed look-alikes in both orders: 8,154,720 cases, with
+0 violations of the new rule. Raw by the rule, as at `8f9c359`:
+- U+3035 (not listed, drawn much like a backslash) vouches for U+3033 (`/`). No escape could be forged with
+  it, since `\u{` never forms. **Candidate:** list U+3035.
+- A whole key of Canadian Syllabics letters that look Latin, with U+1426 quotes, is the Lisu class in
+  another script. The shape catches it, as a string of its length.
+
+### D7 · The shape of a deep call is large · `approval/shape.ts` · cost · decision-needed: no
+Each line names its whole path. So the worst call under 16 KiB at the default depth (61 nesting arrays,
+8,121 zeros) has a 2.75 MB view, 168 times the call, with 8,183 lines. It is built in 34–48 ms over HTTP.
+Only a link-and-code holder or a delegated bearer can read it, and both are rate limited. No person reads
+8,000 lines, but the count on line 1 and each line's `i/n` are what an approver checks. Paths relative to
+the parent would cut the size about five times, but each line would then lean on the lines before it for
+its context. Left as is.
+
+## 3. Rows, stubs and pins
+
+- **Rows: 592 → 598**, each red by assertion:
+  - **`approval-view-shape` (§1.1):** the stub gives every view the shape of an empty call. Four tests go red:
+    the N1 cases on both paths, the nested and array forgeries, the gate-bound text, and tour step 13.
+  - **`cage-deleted-leaf-folded` (§1.3 item 1 and adversarial rules 2):** the stub judges the raw name in
+    ASCII case only, as before.
+  - **`approval-visible-one-script-voucher` (§1.3 item 2):** the stub lets a letter of any number of scripts
+    vouch.
+  - **`approval-refuses-too-deep` (adversarial shape 2):** the stub drops the gate's depth clause.
+  - **`approval-view-key-scripts` (adversarial shape 1):** the stub never marks a key that is not ASCII.
+  - **`approval-view-shape-first` (adversarial shape 3):** the stub puts the request's header first.
+- **Ten existing stubs were regenerated** (D4), each with the same deletion. In addition to D4's list:
+  - `approval-refuses-too-large` keeps the new depth clause, so it still deletes the size check alone;
+  - `cage-deleted-leaf-admit` was regenerated again after the NFKC change.
+- **Pins: unchanged.** No manifest or pinned definition is in the diff.
+- **Plain ASCII: byte for byte unchanged.** The existing test passes. Measured besides: 56,100 ASCII strings
+  through `visible()` at `8f9c359` and at this branch, every printable pair with a third character and 20,000
+  random 40-character strings, 0 differ.
+- **The link's `GET`: unchanged.** Same keys, same order, tested.
+
+## 4. Gates and acceptance
+
+**The red team's N1 cases, each on both listener paths** (`test/approval/shape.test.ts`). Each call has one
+key, `target`, whose string forges a second and a third key. On both paths, the confirm-URL's
+show and the delegated approver's view, each answered `200` with:
+- `topLevelArguments: 1`;
+- the lines `arguments: object, 1 key` and `arguments.1/1: string, <n> code points; key of 6 code points: target`.
+
+| Case | Forged inside the value | Shape on the confirm-URL's show | Shape to the delegated approver |
+|---|---|---|---|
+| U+2032 doubled | `x′′, ′′force′′: true, ′′dry_run′′: ′′no` | 1 key, `target`, a string | the same |
+| U+02BC doubled | the same, with U+02BC U+02BC | 1 key, `target`, a string | the same |
+| U+02C8 doubled | the same, with U+02C8 U+02C8 | 1 key, `target`, a string | the same |
+| ASCII `''` | the same, with `''` | 1 key, `target`, a string | the same |
+| the Lisu whole key | FORCE in Lisu letters, Lisu `,` and `:`, `''` quotes | 1 key, `target`, a string | the same |
+| a forged nested key | `opts.mode`, with U+02BC pairs; and in an array element, `steps[1]` (`''`) and `steps[2].note` (U+2032) | 3 keys: `opts`, `steps`, `target`; the forgeries are strings | the same |
+| a real key in another script (adversarial) | `ехес` beside `exec`; `keep_` then Cyrillic `сору`; FORCE as a Lisu key | each named `not ASCII (Cyrl)`, `(Cyrl, Latn)` or `(Lisu)` | the same |
+
+- **The shape's keys equal the parsed call's at every depth**, checked by an independent recursive walk over
+  every case above. It also covers `__proto__`, integer-like and empty keys, emoji and Cyrillic keys,
+  `inputResponses` and `requestState`, and depth 128.
+- **Bound to the grant.** For every case, `argumentsDigest(JSON.parse(argumentsJson))` equals the transport's
+  `argumentsDigest(call)`. Through the gate, the delegated view's text is exactly `JSON.stringify(call)`,
+  and its approval redeems: the handler runs.
+- **Timing:** the worst 16 KiB call's view, shape included, takes 35.7 to 37.8 ms cold (under 200). The cases are
+  1,600 distinct CJK keys, 8,000 values, and 7,900 values at depth 64. `visible()`'s own worst stays 17.9 ms.
+- **The tour:** `npm run tour` passes 13 of 13. Step 13 shows a U+2032 pair forging a `name` key inside
+  `notes.replace`'s text, beside `topLevelArguments: 2`.
+- **`npm run check`:** green on the build host (typecheck, lint, build, 1,446 tests in 93 files, and the
+  subsets).
+- **Invariants:**
+  - pins unchanged;
+  - `visible()` is still one function, and plain ASCII is byte for byte unchanged (§3; the rules agent
+    re-checked 1,173,887 cases);
+  - the digest and the grant's binding are unchanged;
+  - the link's `GET` is unchanged;
+  - no link or code reaches the shape;
+  - no new dependency.
+
+## 5. Adversarial pass (two fresh subagents that wrote none of it; loopback only; the tree not touched)
+
+**The shape** (`approval/shape.ts`, `book.ts`, `listener.ts`). The forgery the WO targets, a key faked inside a
+string value, is closed. Line-imitating keys were caught by the node's counts. Fixed in `766aa99`, each
+with a row:
+1. **Medium, fixed.** A *real* key in look-alike letters of another script matched the honest key's every
+   number. Run: `{"exec": "rm -rf /srv", "ехес": "ls -la /srv"}` gave two lines alike but for the drawn
+   key. `keep_сору` drew as `keep_copy`, and the handler's `keep_copy` was undefined. A key that is not
+   ASCII now says so, with its scripts. RULES APR-36 had claimed more than the shape gave. It is narrowed:
+   a whole-script key is still shown as written, marked, and the approver must read the mark.
+2. **Low, fixed.** With the transport's `maxJsonDepth` above 129 (it has no upper bound), a call could be
+   approved that no view could show (`500` on both paths). The gate now refuses a call nested past the
+   shape's 128 as `too-large`.
+3. **Low, fixed.** The requester (a `sub` of up to 256 units) came before the shape and could draw a forged
+   one ahead of it. The shape is now first.
+4. **Low / Info, kept:** size (D7).
+5. **Info, fixed.** Member lines carried no count, so a key could imitate one (`requestState: …`). The shape
+   now lists `members`.
+6. **Info, stated.** Shape order is canonical; the text's is not (integer-like keys first). Now said in APR-36.
+7. **Info, from before this WO:** see §8.
+
+Held, as reported:
+- duplicate raw keys refused (`400`);
+- lone surrogates and non-finite numbers refused at parse;
+- `1e-400` and 2^53+1 bound and delivered unchanged;
+- `__proto__` an own property everywhere;
+- `inputResponses` shaped and bound;
+- no `visible()` collision between keys;
+- the link's `GET` keys exact;
+- no link or code in the shape;
+- the notifier reduction equal on every bracket.
+
+**The code-point rules** (`cage.ts`, `visible.ts`, `notifier.ts`). No way past either rule as written:
+1. **Low, from before this WO:** trailing-dot aliases on vfat and exFAT (D5). Flagged, with a stated limit
+   in CNT-1.
+2. **Low, fixed** in `675f6d9`: compatibility forms a normalising file system resolves (`x （deleted）`,
+   `x`U+00A0`(deleted)`). NFKC is now in the fold, as APR-21.
+3. **Info.** Linux `nfdicf`, computed over every non-ASCII code point (not mounted, D2): nothing but ASCII
+   case and the ignorables can make the suffix, and both are covered.
+4. **Info.** A leaf made only of ignorables, inside a directory named `x (deleted)`, is now refused. It only
+   widens a refusal.
+5. **Info, D6:** U+3035, and the Canadian Syllabics whole key.
+
+Held, as reported:
+- the voucher rule over 8,154,720 cases, with 0 violations;
+- old against new differs only on the 18 letters named;
+- every four-letter script code compiled: none missing, none invalid;
+- `Miao` and `Plrd` equal on every code point;
+- U+30FC raw in `ノー`, `"ノー"` and `ノート`;
+- plain ASCII over 1,173,887 cases;
+- `delimited` before and after the reduction, over 14,456,988 comparisons, with 0 differences.
+
+## 6. Reduction pass (a fresh subagent; diff-sized; four questions over the diff)
+
+Reduction pass (diff): +3 net lines (comments), with −1 code line · 4 duplicates removed · 1 dead path
+removed · 3 protected kept · 2 findings below.
+
+What was cut:
+- **Dead path (§1.4, `3cc3b48`):** `delimited`'s bracket list. Its code line is gone; the comment saying why
+  is longer.
+- **Duplicates (`ea5972d`):**
+  - the plain-scripts filter, now one `plainScripts`;
+  - `GROUPS`, now derived from `AUGMENTED`;
+  - the code-point phrase, now written once;
+  - the call's members, now filtered once.
+- **A stale comment:** the cage's ASCII-case line.
+
+The two shared helpers carry doc comments, so lines are +3 net while the copies fell by four. After the
+cuts, the approval, ceiling and containment suites pass (337 tests). Every stub that moved was regenerated
+and its row is red, along with the two rows nearest `plainScripts`: `-augmented-sets` and `-mixed-script`.
+
+Protected, reported rather than cut:
+- **`deletedSuffix` and `identityOf` run one fold chain.** They differ on purpose over white space. Sharing
+  it would put a helper between `containment/` and `approval/`, which share none today. That is the
+  architect's call.
+- **`shape.ts`'s `MEMBERS` against `dispatch.ts`'s call.** The `stray` check keeps them in step.
+- **The gate's depth refusal and the shape's own depth throw.** Each covers a hole the other leaves.
+
+Findings outside the diff:
+- `outsideItsScript`'s local `oneScript` shadows the new module function of that name. That is a trap for a
+  reader, not a bug.
+- The post-open check states the ` (deleted)` suffix a third time (`endsWith`). That is correct: the kernel
+  writes it literally.
+
+## 7. CI
+
+(pending: filled in after the push)
+
+## 8. Found here, belonging elsewhere
+
+- **`-0`.** The shape adversary measured a grant for `{"x":0}` redeeming `{"x":-0}`: `canonicalJson` goes
+  through `JSON.stringify`, and the handler receives `-0`. This predates this WO and is not a shape
+  mismatch: the view, the shape and the digest all say `0`. **Recommendation:** decide whether
+  `canonicalJson` should tell `-0` from `0`, or the transport should normalise it.
+- **`_meta.clientCapabilities`** reach the handler and are not in the approved call. From code reading only.
+  **Recommendation:** confirm they cannot change what a handler does.
