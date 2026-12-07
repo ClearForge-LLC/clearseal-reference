@@ -114,7 +114,11 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
       opens += 1;
     });
     const results: ("opened" | Reach)[] = [];
-    for (const [spelling, mode] of [[path, "r"], [path, "w"], [`${path}/`, "w"]] as const) {
+    const upper = `${ROOT}/kept (DELETED)`;
+    const mixed = `${ROOT}/kept (Deleted)`;
+    writeFileSync(upper, "kept bytes");
+    writeFileSync(mixed, "kept bytes");
+    for (const [spelling, mode] of [[path, "r"], [path, "w"], [`${path}/`, "w"], [upper, "w"], [mixed, "w"]] as const) {
       try {
         await (await cage.open(spelling, mode)).close();
         results.push("opened");
@@ -131,31 +135,36 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
       { kind: "fs", sink: path, mode: "r", allowed: false },
       { kind: "fs", sink: path, mode: "w", allowed: false },
       { kind: "fs", sink: `${path}/`, mode: "w", allowed: false },
-    ], "a trailing slash does not skip the check (the -2013a adversarial pass, 6)");
+      { kind: "fs", sink: upper, mode: "w", allowed: false },
+      { kind: "fs", sink: mixed, mode: "w", allowed: false },
+    ], "a trailing slash does not skip the check (the -2013a adversarial pass, 6), nor does ASCII case (CSR-WO-2013c item 2)");
     assert.equal(opens, 0, "refused before any open");
-    assert.equal(readFileSync(path, "utf8"), "kept bytes", "nothing was truncated");
+    for (const p of [path, upper, mixed]) assert.equal(readFileSync(p, "utf8"), "kept bytes", `nothing was truncated: ${p}`);
   });
 
   void it("CNT-1 before the open (CSR-WO-2013a R5): replace refuses a leaf named '<x> (deleted)', leaves it unchanged and creates no temporary file", async () => {
     const dir = `${BASE}/replace-deleted`;
     mkdirSync(dir);
-    const path = `${dir}/kept (deleted)`;
-    writeFileSync(path, "kept bytes");
+    const names = ["kept (deleted)", "kept (DELETED)", "kept (Deleted)"];
+    for (const name of names) writeFileSync(`${dir}/${name}`, "kept bytes");
     const cage = new RecordingCage(parseDomain([`fs:${dir}`]));
-    let result: "replaced" | Reach = "replaced";
-    try {
-      await cage.replace(path, Buffer.from("new bytes"));
-    } catch (err) {
-      if (!(err instanceof ContainmentRefusal)) throw err;
-      result = err.reach;
+    const results: ("replaced" | Reach)[] = [];
+    for (const name of names) {
+      try {
+        await cage.replace(`${dir}/${name}`, Buffer.from("new bytes"));
+        results.push("replaced");
+      } catch (err) {
+        if (!(err instanceof ContainmentRefusal)) throw err;
+        results.push(err.reach);
+      }
     }
     if (!LINUX) {
-      assert.equal(result, "replaced", "CNT-3: the suffix is an ordinary name on this platform");
+      assert.deepEqual(results, ["replaced", "replaced", "replaced"], "CNT-3: the suffix is an ordinary name on this platform");
       return;
     }
-    assert.deepEqual(result, { kind: "fs", sink: path, mode: "w", allowed: false });
-    assert.equal(readFileSync(path, "utf8"), "kept bytes");
-    assert.deepEqual(readdirSync(dir), ["kept (deleted)"], "no temporary file was created");
+    assert.deepEqual(results, names.map((name) => ({ kind: "fs", sink: `${dir}/${name}`, mode: "w", allowed: false })), "in every ASCII case (CSR-WO-2013c item 2)");
+    for (const name of names) assert.equal(readFileSync(`${dir}/${name}`, "utf8"), "kept bytes");
+    assert.deepEqual(readdirSync(dir).sort(), [...names].sort(), "no temporary file was created");
   });
 
   void it("a note renamed inside the root after the open is still the file held: opened, on every platform", async () => {

@@ -5143,7 +5143,7 @@
     {
       "id": "cage-deleted-leaf-admit",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-2013a R5, CNT-1: on Linux #admit refuses a leaf whose name ends in \" (deleted)\" before any open, so open(w) truncates nothing and replace refuses it too",
+      "control": "CSR-WO-2013a R5, CSR-WO-2013c item 2, CNT-1: on Linux #admit refuses a leaf whose name ends in \" (deleted)\", in any ASCII case and with a trailing slash, before any open, so open(w) truncates nothing and replace refuses it too",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
