@@ -3882,7 +3882,7 @@
     {
       "id": "approval-visible-compat",
       "section8": "Approval gate; grant ≠ redemption; expiry",
-      "control": "CSR-WO-2013 §5 (adversarial 2), APR-32: a compatibility form of a letter or digit is shown escaped",
+      "control": "CSR-WO-2013 §5 (adversarial 2), APR-32: a compatibility form of a letter or digit is shown escaped (since -2013a the test covers punctuation and symbols too, and this stub deletes all of it; approval-visible-compat-punct removes the widening alone)",
       "touches": [
         "packages/core/src/approval/visible.ts"
       ],
@@ -5043,7 +5043,7 @@
         "packages/core/test/containment/post-open.test.ts"
       ],
       "mustFail": [
-        "CNT-1 before the open (CSR-WO-2013a R5): a leaf named '<x> (deleted)' is refused before any open, in every mode, and open(w) truncates nothing",
+        "CNT-1 before the open (CSR-WO-2013a R5): a leaf named '<x> (deleted)' is refused before any open, in every mode and with a trailing slash, and open(w) truncates nothing",
         "CNT-1 before the open (CSR-WO-2013a R5): replace refuses a leaf named '<x> (deleted)', leaves it unchanged and creates no temporary file"
       ]
     },

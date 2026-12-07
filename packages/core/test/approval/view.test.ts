@@ -264,6 +264,16 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`x${cp(0x903)}y`), "x\\u{0903}y");
     assert.equal(visible(`${cp(0x4e36)}u{0430}`), "\\u{4E36}u{0430}");
     for (const word of [cp(0x30ce, 0x30fc, 0x30c8), cp(0x926, 0x941, 0x903, 0x916), cp(0x4e36, 0x5927)]) assert.equal(visible(word), word, word);
+    // Not vouched for by D2's groups, nor by another look-alike (the -2013a adversarial pass, 1 and 3).
+    const cases: readonly (readonly [string, string])[] = [
+      [cp(0x30ce, 0x6771), `\\u{30CE}${cp(0x6771)}`],
+      [cp(0x4e3f, 0xd55c), `\\u{4E3F}${cp(0xd55c)}`],
+      [`${cp(0x4e36, 0x3129)}{0041}`, `\\u{4E36}${cp(0x3129)}{0041}`],
+      [cp(0x30ce, 0x30ce), "\\u{30CE}\\u{30CE}"],
+      [cp(0x4e36, 0x4e36), "\\u{4E36}\\u{4E36}"],
+      [cp(0x903, 0x903), "\\u{0903}\\u{0903}"],
+    ];
+    for (const [text, shown] of cases) assert.equal(visible(text), shown, shown);
   });
 
   void it("R3: every backslash look-alike the work order names is shown as a visible escape, so none can pass for one the helper wrote", () => {
@@ -290,20 +300,19 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`${cp(0x6771)}a${cp(0x30bf)}`), `${cp(0x6771)}\\u{0061}${cp(0x30bf)}`);
   });
 
-  void it("the worst 16 KB input is shown in under 200 ms (each input's best of three runs)", () => {
-    const fill = (unit: string): string => unit.repeat(Math.ceil(16_384 / Buffer.byteLength(unit))).slice(0, 16_384 / 2);
-    const inputs = [fill(`a${cp(0x430)}${cp(0x6771)}${cp(0x30bf)}1`), fill(`${cp(0x30ce)}a${cp(0x903)}`), fill(cp(0x5d0, 0x661)), fill(`${cp(0xa0)}${cp(0x2ba)}`)];
+  void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
+    // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
+    // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
+    const run = (from: number, every?: string): string =>
+      Array.from({ length: 5_460 }, (_, i) => (every !== undefined && i % 7 === 6 ? every : cp(from + i))).join("");
+    const inputs = [run(0x5000), run(0xb000, "x"), cp(0x30ce) + run(0x6600, cp(0x430)), run(0x3400, "1")];
     let worst = 0;
     for (const text of inputs) {
-      let best = Infinity;
-      for (let run = 0; run < 3; run++) {
-        const started = performance.now();
-        visible(text);
-        best = Math.min(best, performance.now() - started);
-      }
-      worst = Math.max(worst, best);
+      const started = performance.now();
+      visible(text);
+      worst = Math.max(worst, performance.now() - started);
     }
-    console.log(`VIEW-TIMING worst of ${String(inputs.length)} adversarial inputs: ${worst.toFixed(1)} ms`);
+    console.log(`VIEW-TIMING worst of ${String(inputs.length)} cold 16 KB inputs: ${worst.toFixed(1)} ms`);
     assert.ok(worst < 200, `${worst.toFixed(1)} ms`);
   });
 });

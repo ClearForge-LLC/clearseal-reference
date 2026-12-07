@@ -203,16 +203,20 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   return scripts.map((s, i) => s.length > 0 && !s.includes(own) && !ASCII_DIGIT.test(chars[i] ?? ""));
 }
 
+/** D2's grouped sets, which a look-alike's word never vouches through. */
+const GROUPS: ReadonlySet<string> = new Set(["Hanb", "Jpan", "Kore"]);
+
 /** For each code point of a word, whether it is one of LOOK_ALIKES to escape (CSR-WO-2013a R2, R3):
- *  punctuation or a symbol always; a letter or mark unless another code point of the word shares one of its
- *  scripts. */
+ *  punctuation or a symbol always; a letter or mark unless a code point of the word that is not itself a
+ *  look-alike shares one of its scripts. Plain Script_Extensions, not D2's groups: Hangul or Bopomofo never
+ *  vouches for a Han look-alike, nor Han for a Katakana one; and two look-alikes never vouch for each other
+ *  (the `-2013a` adversarial pass, 1 and 3). */
 function lookAlikes(chars: readonly string[]): readonly boolean[] {
   const listed = chars.map((c) => LOOK_ALIKES.has(c.codePointAt(0) ?? -1));
   if (!listed.includes(true)) return listed;
-  const scripts = chars.map(scriptsOfOnce);
-  const tally = new Map<string, number>();
-  for (const s of scripts) for (const x of s) tally.set(x, (tally.get(x) ?? 0) + 1);
-  return chars.map((c, i) => listed[i] === true && (!LETTER_OR_MARK.test(c) || !(scripts[i] ?? []).some((x) => (tally.get(x) ?? 0) > 1)));
+  const scripts = chars.map((c) => scriptsOfOnce(c).filter((x) => !GROUPS.has(x)));
+  const vouching = new Set(scripts.flatMap((s, i) => (listed[i] === true ? [] : s)));
+  return chars.map((c, i) => listed[i] === true && (!LETTER_OR_MARK.test(c) || !(scripts[i] ?? []).some((x) => vouching.has(x))));
 }
 
 const escape = (c: string): string => `\\u{${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}}`;
