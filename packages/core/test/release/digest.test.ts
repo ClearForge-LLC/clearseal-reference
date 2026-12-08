@@ -264,10 +264,7 @@ void describe("nothing under the root is a link (RI-8)", () => {
 
   void it("an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to", () => {
     const root = smallTree();
-    if (process.platform === "win32") {
-      assert.equal(process.platform, "win32", "NTFS names are UTF-16; a byte that is not UTF-8 cannot be planted here");
-      return;
-    }
+    if (process.platform === "win32") return; // NTFS names are UTF-16: a byte that is not UTF-8 cannot be planted here
     writeFileSync(at(root, "\uFFFD"), "a twin\n");
     symlinkSync("/etc", Buffer.concat([Buffer.from(`${root}/`), Buffer.from([0xff])]));
     refusedWith(() => distributionListing(root, "edition"), "RI-8");
@@ -295,10 +292,7 @@ void describe("npm's own entries (RI-3)", () => {
 void describe("the listing's form (RI-5…RI-7)", () => {
   void it("a pipe inside a package is refused", () => {
     const root = smallTree();
-    if (process.platform === "win32") {
-      assert.equal(process.platform, "win32", "Windows has no named pipe in a file system to plant");
-      return;
-    }
+    if (process.platform === "win32") return; // Windows has no named pipe in a file system to plant
     execFileSync("mkfifo", [at(root, "node_modules/dep/lib/pipe")]);
     refusedWith(() => distributionListing(root, "edition"), "RI-7");
   });

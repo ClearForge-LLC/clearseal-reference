@@ -14,8 +14,8 @@
 // by a verifier outside the node (RULES.md, *The limits*).
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, type Stats } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { lstatSync, readdirSync, readFileSync, realpathSync, type Stats } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { byIdentity, canonicalJson, parseCanonicalJson } from "../pinning/canonical.ts";
 
@@ -114,18 +114,18 @@ function installedIn(nodeModules: string, root: string): string[] {
     if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
     packages.push(p);
   };
-  for (const name of readdirSync(nodeModules).sort(byIdentity)) {
-    const p = join(nodeModules, name);
-    if (name.startsWith(".")) throw new ReleaseError(`${listed(root, p)}: an entry of a searched node_modules whose name begins with "." is refused; a release has none (RI-3)`);
-    if (name.startsWith("@")) {
-      if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a scope that is not a directory (RI-3)`);
-      for (const inner of readdirSync(p).sort(byIdentity)) {
-        if (inner.startsWith(".")) throw new ReleaseError(`${listed(root, join(p, inner))}: an entry whose name begins with "." is refused (RI-3)`);
-        slot(join(p, inner));
-      }
-    } else {
-      slot(p);
-    }
+  /** A directory's entries, by path; one whose name begins with `.` is refused, in node_modules or in a scope. */
+  const entries = (dir: string): string[] =>
+    readdirSync(dir)
+      .sort(byIdentity)
+      .map((name) => {
+        if (name.startsWith(".")) throw new ReleaseError(`${listed(root, join(dir, name))}: an entry of a searched node_modules whose name begins with "." is refused; a release has none (RI-3)`);
+        return join(dir, name);
+      });
+  for (const p of entries(nodeModules)) {
+    if (!basename(p).startsWith("@")) slot(p);
+    else if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a scope that is not a directory (RI-3)`);
+    else for (const q of entries(p)) slot(q);
   }
   return packages;
 }
@@ -155,16 +155,17 @@ function searchPath(dir: string, root: string): string[] {
   }
 }
 
+/** A regular file is taken, a directory walked; anything else is refused (RI-7). */
+function take(p: string, root: string, out: string[]): void {
+  const st = lstatSync(p);
+  if (st.isDirectory()) filesUnder(p, root, out);
+  else if (st.isFile()) out.push(p);
+  else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a device, a pipe): a covered package holds only those two (RI-7)`);
+}
+
 /** Every regular file under `dir`, recursively, except the top-level entries `skip` names (RI-7). */
 function filesUnder(dir: string, root: string, out: string[], skip: ReadonlySet<string> = new Set()): void {
-  for (const name of readdirSync(dir).sort(byIdentity)) {
-    if (skip.has(name)) continue;
-    const p = join(dir, name);
-    const st = lstatSync(p);
-    if (st.isDirectory()) filesUnder(p, root, out);
-    else if (st.isFile()) out.push(p);
-    else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a device, a pipe): a covered package holds only those two (RI-7)`);
-  }
+  for (const name of readdirSync(dir).sort(byIdentity)) if (!skip.has(name)) take(join(dir, name), root, out);
 }
 
 /**
@@ -242,12 +243,9 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
     const name = filesEntry(raw, where);
     if (name === "node_modules") throw new ReleaseError(`${where}: files names node_modules (RI-9)`);
     const p = join(dir, name);
-    const st = present(p);
-    if (st === undefined) throw new ReleaseError(`${where}: files names ${name}, which is not there: build the tree before it is listed (RI-9)`);
+    if (present(p) === undefined) throw new ReleaseError(`${where}: files names ${name}, which is not there: build the tree before it is listed (RI-9)`);
     names.add(name);
-    if (st.isDirectory()) filesUnder(p, root, out);
-    else if (st.isFile()) out.push(p);
-    else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (RI-7)`);
+    take(p, root, out);
   }
   entryHeld(dir, pkg, new Set(out), where);
   for (const target of entryPoints(pkg)) {
@@ -262,7 +260,7 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
 function resolvePackage(name: string, fromDir: string, root: string): string | undefined {
   for (const nm of searchPath(fromDir, root)) {
     const p = join(nm, ...name.split("/"));
-    if (existsSync(p)) return p;
+    if (present(p) !== undefined) return p;
   }
   return undefined;
 }

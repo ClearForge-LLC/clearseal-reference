@@ -24,8 +24,6 @@ jobs:
           cache: npm
       - run: node --version
       - run: npm ci
-      # CSR-WO-2019a: the release recipe's test (packages/core/test/node/installed.test.ts) writes its digest and
-      # listing here; the release-recipe job below requires the two legs' digests to be equal.
       - run: npm run check
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}

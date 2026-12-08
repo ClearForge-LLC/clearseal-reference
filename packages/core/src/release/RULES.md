@@ -107,8 +107,6 @@ tree starts.
     `lstat` would examine that other entry. *(Found by the round-two adversarial pass.)*
   - The listing never follows, resolves or lists a link. So the paths it walks are the paths Node and the kernel
     resolve, whoever reads them and wherever the root is.
-  - *(The architect's ruling on PR #139: three rounds of link escapes, each closed against its own round, so the
-    class was removed rather than patched.)*
 
   Red-proofs, all one row, whose stub drops the refusal [release-no-links]:
   - "a file link is refused, inside a package or anywhere under the root";
@@ -229,7 +227,5 @@ tree starts.
   worker is re-read when a worker is replaced), is part B's question.
 - **No freshness.** An older signed release still verifies while its key is valid.
 - **An empty directory is not listed.** One planted on a walk can only make a load fail. It cannot change what loads.
-- **`sign`'s key-inside-root check** treats a key path it cannot resolve as outside. The read that follows then
-  fails, so no key is used.
 - **On a case-insensitive macOS volume,** the key-inside-root and manifest-in-set checks compare paths
   case-sensitively. macOS is not a CI platform, and this is not tested.

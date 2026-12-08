@@ -57,15 +57,6 @@ const FLAGS: Readonly<Record<string, { required: readonly string[]; optional: re
   verify: { required: ["--root", "--edition", "--manifest", "--keys"], optional: ["--at"] },
 };
 
-/** Is `p` inside `root`, both resolved through links? A path that does not exist yet is not inside. */
-function within(root: string, p: string): boolean {
-  try {
-    return inside(realpathSync(root), realpathSync(p));
-  } catch {
-    return false;
-  }
-}
-
 export function runRelease(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error): number {
   const [command, ...rest] = argv;
   const spec = command === undefined || !Object.hasOwn(FLAGS, command) ? undefined : FLAGS[command];
@@ -107,7 +98,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
     const keys = parseAllowlist(readFileSync(get("--keys"), "utf8"));
     if (command === "sign") {
       const keyPath = get("--key");
-      if (within(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+      if (inside(root, realpathSync(keyPath))) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
       // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.
       if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
       const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));

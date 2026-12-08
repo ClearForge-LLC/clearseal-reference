@@ -6,7 +6,7 @@ windows) where named. Every commit's author and committer is the project bot's n
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
-## Flag-and-stop: §4 condition 3, links in the tree (decision-needed)
+## Flag-and-stop: §4 condition 3, links in the tree — **ruled: option 1, no links in a release** (§9)
 
 **The question.** Links in a release tree have now produced three rounds of escapes, in one rule family. Each round
 was demonstrated and each fix held against its own round, but a third independent attack (at `e531602`) found two
@@ -294,3 +294,94 @@ Reduction pass (diff): −10 net (plus −1 line of a check removed earlier as a
 - **Key separation** (§5): release and audit key sets share a shape; nothing stops one key serving both.
 - **`--commit` is asserted, not checked** (RI-11): a deploy loop that wants it checked compares it with the
   checkout it built from.
+
+## 9. Round two: the architect's ruling on PR #139 (issue comment 7531904736)
+
+**Merged first.** Live `main` (`5422dd9`; `-2018` merged as `a5edfbc`) was merged with a merge commit (`d142a3d`), no
+rebase. Both row sets were kept: 650 from main and this branch's release rows.
+
+**Built, item by item:**
+- **RI-8 rewritten: nothing under the root is a link.**
+  - The root is resolved once. Every entry below it is `lstat`-ed, and a link, a Windows junction included, is
+    refused by its path.
+  - The link machinery is removed: link entries, the via-walk, `linkTarget` and its checks. An entry is
+    `{ path, mode: "regular", size, sha256 }` only.
+  - One row, `release-no-links`, names eight red-proofs: a file link, a directory link, a junction, a slot link, a
+    `.bin` link, a root-level link (E1's `e`), E1 and E2 as reproduced, and a dangling link.
+  - The junction test runs on the windows leg (§9 CI).
+- **npm's own entries:** an entry beginning with `.` in a searched `node_modules`, or in a scope there, is refused
+  again (RI-3, `release-dot-entry-refused`). RULES says why Node never reads the hidden lockfile.
+- **The release recipe, run.**
+  - `installed.test.ts` packs the core and the teaching edition and installs the tarballs into an empty directory
+    with `npm ci --offline --omit=dev --no-bin-links`. It removes `node_modules/.package-lock.json`, lists the
+    tree (no link, no `.bin`), and starts the node as `node <root>/node_modules/@clearseal/core/dist/node/cli.js`,
+    which answers `401`.
+  - Each test leg writes its digest and listing. The new `release-recipe` job requires the two digests to be equal,
+    and prints the listings' difference if they are not.
+  - It reuses the artifact actions' existing pins, so no new action.
+- **RI-9's gap fixed.** `exports`, if present, must be a string, a non-empty array or an object. Without it, `main`
+  must be a non-empty string, and its first candidate by Node's legacy probing (`main`, `.js`, `.json`, `.node`, then
+  `main/index.*`) must be a listed file. Three rows: `release-entry-exports-valid`, `release-entry-main-string`,
+  `release-entry-main-listed`. The type half of the `main` check has no stub that still builds (`main` would be
+  `unknown`), so its row deletes the non-empty half: an empty `main` is also a fallback.
+- **`sign`'s manifest write is atomic.**
+  - The signed text goes to a new file beside the manifest, which is renamed over it only if the manifest's bytes
+    are still those `sign` parsed. Otherwise the new file is removed and the refusal names the cause.
+  - Row `release-manifest-compare-before-rename`.
+  - The post-write verify is gone: a rename never writes through a second name, so the case it caught cannot
+    occur, and its row went with it.
+- **Limits stated in RULES:** `within` on an unresolvable path; case-insensitive macOS volumes.
+- **D1** recorded in RULES as a departure; **D2** as built, with no `signed_at`; **D4** confirmed; **D7** settled by the
+  recipe.
+
+**Rows:** 650 + **40** `release-*` = **690**. Every release row was RED by assertion on the build host (39 in one run,
+then `release-names-utf8` and `release-no-links` again after the last fix). The two installed-test rows' baselines
+were green in the same run.
+
+**Budgets** (`[wall-clock]`, the same 250 ms and 2 s):
+- The large tree is now a production-shaped tree with no link: every registry package of this repository's install
+  copied as files, 7,738 files in 216 packages.
+- Build host: teaching 9.1 ms, large 143.0 ms. The CI legs are in the table below.
+
+**CI at `fddea70`: 32 of 32 jobs green**, the new `release-recipe` job included.
+
+| | ubuntu | windows |
+|---|---|---|
+| Recipe digest (612 files, 8 packages) | `920f7f46388f4411…` | the same: `release-recipe: equal on both legs` |
+| Teaching production tree (budget 250 ms) | 30.9 ms | 80.1 ms |
+| Large production-shaped tree, no link, 7,738 files (budget 2 s) | 385.8 ms | 1,132.9 ms |
+| The junction test | passes | passes: Node's `lstat` reports the junction as a link and it is refused |
+| Golden tree | passes | passes |
+
+The recipe digest is given by its first 16 hex characters (the leak gate refuses a full digest in the tree); the
+full value is in the `release-recipe` job's log at `fddea70`.
+
+**Adversarial pass (one fresh subagent, at `fddea70`; read-only; loopback only): no escape found.** It rebuilt the
+recipe tree, and nothing it tried made the recipe's launcher run different code under an unchanged digest, or made
+the digest depend on who computes it. It tried:
+- unlisted files at every probe location, with throwing code;
+- a root `package.json` carrying `type`, `imports` and `exports`;
+- shadows in every searched directory;
+- hard links;
+- unreadable entries;
+- the root given relatively or through a link;
+- an `strace` of startup and one request: every path touched was listed, inside a covered package, or a probe
+  RI-3 refuses.
+
+**One finding, fixed** (`release-names-utf8`). RI-8 was false as written for a name that is not UTF-8.
+`readdirSync` decoded a `0xFF` name as U+FFFD, so `lstat` examined a regular twin of that name, and a live link sat
+unseen. Node could not load through it (a specifier cannot name the byte). Names are now read as bytes, and one that
+does not survive a UTF-8 round trip is refused. The ruling's stop condition ("if it demonstrates an escape") was not
+met, so this was fixed and not flagged.
+
+**Recorded, not fixed:**
+- **A package named `node_modules`.** Node's ES module resolver searches a parent named `node_modules`, so under a
+  package installed as `node_modules/node_modules`, its own `node_modules/node_modules/node_modules` is neither listed
+  nor searched. It cannot be used against a recipe tree: adding the package changes the digest, and npm installs no
+  package of that name. Backlog: refuse a slot named `node_modules`.
+- **Windows junctions to a volume GUID or `GLOBALROOT`** (unproven, reasoned from libuv): `lstat` may report one as a
+  directory, not a link, so outside content would enter the listing, and `\??\` resolves per logon session. The
+  junction test covers drive-letter junctions only. Backlog: a windows-leg test of a volume-GUID junction.
+- **A verifier more privileged than the node** could read files the node cannot. Node treats an unreadable
+  `package.json` as absent and falls back. No such fallback was found in the recipe tree, and this cannot be tested
+  without privilege. Part B: verify as the node's own user.
