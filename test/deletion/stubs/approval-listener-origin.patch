@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/listener.ts b/packages/core/src/approval/listener.ts
+index e67756b..a972df2 100644
+--- a/packages/core/src/approval/listener.ts
++++ b/packages/core/src/approval/listener.ts
+@@ -169,7 +169,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
+     // before any route, the window routes included: an Origin, when present, is this listener's own, and a body is
+     // JSON, which a cross-origin page cannot send without a preflight this listener never answers.
+     const origins = req.headersDistinct.origin;
+-    if (origins !== undefined && (origins.length !== 1 || !allowedOrigins.includes((origins[0] ?? "").toLowerCase()))) {
++    if (origins !== undefined && origins.length < 0 && !allowedOrigins.includes((origins[0] ?? "").toLowerCase())) {
+       fail(403, { error: "origin-not-allowed" });
+       return;
+     }

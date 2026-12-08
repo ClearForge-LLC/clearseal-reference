@@ -126,7 +126,8 @@ void describe("CSR-WO-2003 the window policy on a node", () => {
     const { t, rows } = await start({});
     try {
       assert.deepEqual(rows.filter((r) => r.startsWith("window-")), []);
-      const res = await fetch(`${t.approvalUrl ?? ""}/approval/windows`, { method: "POST", body: "{}" });
+      // A JSON body: since APR-39 a POST of any other type is refused 415 on every path, before routing.
+      const res = await fetch(`${t.approvalUrl ?? ""}/approval/windows`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       assert.deepEqual([res.status, await res.json()], [404, { error: "not-found" }]);
     } finally {
       await t.close();

@@ -28,6 +28,7 @@ import type { AddressInfo } from "node:net";
 
 import { type Limits, resolveConfig, SUPPORTED_VERSIONS, type TransportConfig } from "./config.ts";
 import { dispatch, type DispatchContext } from "./dispatch.ts";
+import { isJsonContentType } from "./headers.ts";
 import { JsonParseError, parseJsonStrict } from "./json.ts";
 import { AUDITED_REFUSALS, audited, classify, INTERNAL_ERROR, INVALID_REQUEST, PARSE_ERROR, Refusal, type RequestId } from "./jsonrpc.ts";
 import { PinnedRegistry, PinRefusedError } from "../pinning/registry.ts";
@@ -162,13 +163,6 @@ function acceptsJson(accept: string | undefined): boolean {
     if (q !== undefined && Number(q.slice(2)) === 0) return false;
     return range === JSON_TYPE || range === "application/*" || range === "*/*";
   });
-}
-
-function isJsonContentType(ct: string | undefined): boolean {
-  if (ct === undefined) return false;
-  const [type = "", ...params] = ct.toLowerCase().split(";").map((s) => s.trim());
-  if (type !== JSON_TYPE) return false;
-  return params.every((p) => p === "" || p === "charset=utf-8" || p === 'charset="utf-8"');
 }
 
 /** Reads the body under the byte cap. A declared Content-Length over the cap is refused before

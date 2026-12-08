@@ -17,6 +17,7 @@ import { addressKey, canonicalAddress, clientAddress, TrustedProxies } from "./a
 import type { Decision, DecisionRefusal } from "./book.ts";
 import type { ApprovalService } from "./service.ts";
 import { RateLimiter } from "../rate-limit/limiter.ts";
+import { isJsonContentType } from "../transport/headers.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 import { serveWindowRoute } from "../ceiling/routes.ts";
 
@@ -129,6 +130,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
   const { host, port, humanApprover } = service.settings;
   if (port !== 0 && port === main.port && (await hostsOverlap(host, main.host))) throw new ApprovalListenerError(`the approval listener cannot share the main listener's address and port (${host}:${String(port)}): the approval channel must be one the caller cannot reach`);
   let allowedHosts: string[] = [];
+  let allowedOrigins: string[] = [];
   const rates = { burst: service.settings.listenerRateBurst, refillPerMinute: service.settings.listenerRateRefillPerMinute, maxPrincipals: service.settings.listenerRateMaxAddresses };
   // APR-22, APR-26: a budget per address, charged only for a request that fails; and a budget per
   // approver, charged for a request whose credential verified. The core's own limiter, both.
@@ -161,6 +163,19 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
     const hosts = req.headersDistinct.host ?? [];
     if (hosts.length !== 1 || !allowedHosts.includes((hosts[0] ?? "").toLowerCase())) {
       fail(403, { error: "host-not-allowed" });
+      return;
+    }
+    // APR-39 (CSR-WO-2017 §1.6): as the main listener does (SH-2…SH-4), a browser's cross-origin request is refused
+    // before any route, the window routes included: an Origin, when present, is this listener's own, and a body is
+    // JSON, which a cross-origin page cannot send without a preflight this listener never answers.
+    const origins = req.headersDistinct.origin;
+    if (origins !== undefined && (origins.length !== 1 || !allowedOrigins.includes((origins[0] ?? "").toLowerCase()))) {
+      fail(403, { error: "origin-not-allowed" });
+      return;
+    }
+    const contentTypes = req.headersDistinct["content-type"] ?? [];
+    if (req.method === "POST" && (contentTypes.length !== 1 || !isJsonContentType(contentTypes[0]))) {
+      fail(415, { error: "content-type" });
       return;
     }
     // L10 (CSR-WO-2012): exactly one Authorization header, as the main listener requires (auth CHECKS H1).
@@ -312,8 +327,13 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
   }
   const authority = `${host.includes(":") ? `[${host}]` : host}:${String(bound)}`;
   allowedHosts = [authority, `localhost:${String(bound)}`];
-  if (service.settings.publicUrl !== "") allowedHosts.push(new URL(service.settings.publicUrl).host);
+  allowedOrigins = allowedHosts.map((h) => `http://${h}`);
+  if (service.settings.publicUrl !== "") {
+    allowedHosts.push(new URL(service.settings.publicUrl).host);
+    allowedOrigins.push(new URL(service.settings.publicUrl).origin);
+  }
   allowedHosts = allowedHosts.map((h) => h.toLowerCase());
+  allowedOrigins = allowedOrigins.map((o) => o.toLowerCase());
   service.setBase(`http://${authority}`);
   return Object.freeze({
     port: bound,

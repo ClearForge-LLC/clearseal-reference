@@ -9909,6 +9909,51 @@
       "mustFail": [
         "APR-38: a decision before the show is refused not-shown, spends nothing and is no wrong code; after the show it decides, and its row says so"
       ]
+    },
+    {
+      "id": "approval-listener-origin",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-39: the approval listener refuses a request whose Origin is present and not its own, before any route",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-origin.patch",
+      "tests": [
+        "packages/core/test/approval/cross-origin.test.ts"
+      ],
+      "mustFail": [
+        "APR-39: an Origin that is not the listener's own is refused 403 on every route, before any work; its own is served"
+      ]
+    },
+    {
+      "id": "approval-listener-content-type",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-39: the approval listener refuses a POST whose Content-Type is not application/json, before any route",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-content-type.patch",
+      "tests": [
+        "packages/core/test/approval/cross-origin.test.ts"
+      ],
+      "mustFail": [
+        "APR-39: a POST body that is not application/json is refused 415, before any work"
+      ]
+    },
+    {
+      "id": "approval-listener-cross-origin",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-39: with both checks deleted, a text/plain window proposal from a foreign Origin proposes a window (each check alone refuses it)",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-cross-origin.patch",
+      "tests": [
+        "packages/core/test/approval/cross-origin.test.ts"
+      ],
+      "mustFail": [
+        "APR-39: a text/plain window proposal with a foreign Origin, as a page on another origin sends one, proposes nothing"
+      ]
     }
   ]
 }
