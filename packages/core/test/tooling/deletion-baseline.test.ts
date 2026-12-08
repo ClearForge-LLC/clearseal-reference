@@ -50,13 +50,13 @@ void describe("CSR-WO-2017 I2: the deletion baseline does not decide on a speed 
     }
   });
 
-  void it("the real manifest names no wall-clock-tagged test, and the tree tags its four speed budgets", () => {
+  void it("the real manifest names no wall-clock-tagged test, and the tree tags its six speed budgets", () => {
     assert.deepEqual(ask(`console.log(JSON.stringify(m.loadManifest(${JSON.stringify(MANIFEST)}).problems));`), []);
     const tagged: string[] = [];
     for (const f of globSync("packages/*/test/**/*.test.ts", { cwd: ROOT })) {
       for (const match of readFileSync(join(ROOT, f), "utf8").matchAll(/void it\("([^"]*\[wall-clock\])"/g)) tagged.push(`${f.split("\\").join("/")}: ${match[1] ?? ""}`);
     }
-    assert.equal(tagged.length, 4, tagged.join("\n"));
+    assert.equal(tagged.length, 6, tagged.join("\n"));
   });
 
   void it("a bound missed through withinBound, or a test's own time limit, decides nothing on the unpatched tree, and the rows naming that test are not judged in the run", () => {

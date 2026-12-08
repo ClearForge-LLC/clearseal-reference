@@ -13,6 +13,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 import { cleanup, REPO, teachingTree } from "./tree.ts";
 
 after(cleanup);
@@ -56,14 +57,18 @@ void describe("the digest's time, measured (§1.1 budget)", () => {
   void it("the teaching edition's production tree is digested in under 250 ms [wall-clock]", () => {
     const root = teachingTree();
     const ms = Math.min(time(root, "@clearseal/teaching"), time(root, "@clearseal/teaching"));
-    console.log(`release digest: teaching production tree ${ms.toFixed(1)} ms`);
-    assert.ok(ms < 250, `${ms.toFixed(1)} ms`);
+    // The evidence that the production dependencies digest the same on every runner: their listing alone,
+    // which no checkout or build touches, printed on each leg of the CI matrix for comparison (FEEDBACK §7).
+    const listing = distributionListing(root, "@clearseal/teaching");
+    const deps = { ...listing, entries: listing.entries.filter((e) => !e.path.startsWith("node_modules/@clearseal/")) };
+    console.log(`release digest: teaching production tree ${ms.toFixed(1)} ms; whole ${distributionDigest(listing, "ab".repeat(32)).slice(0, 16)}; production dependencies alone (${String(deps.entries.length)} files) ${distributionDigest(deps, "ab".repeat(32)).slice(0, 16)}`);
+    withinBound(ms < 250, `the teaching tree took ${ms.toFixed(1)} ms`);
   });
 
   void it("this repository's full install, every development dependency included, is digested in under 2 s [wall-clock]", () => {
     const ms = time(REPO, "@clearseal/teaching");
     const listing = distributionListing(REPO, "@clearseal/teaching");
     console.log(`release digest: full install ${String(listing.entries.length)} files in ${String(listing.packages.length)} packages, ${ms.toFixed(1)} ms`);
-    assert.ok(ms < 2000, `${ms.toFixed(1)} ms`);
+    withinBound(ms < 2000, `the full install took ${ms.toFixed(1)} ms`);
   });
 });
