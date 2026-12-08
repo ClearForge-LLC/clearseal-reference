@@ -611,3 +611,4 @@ approval-capabilities-size
 approval-principal-withheld
 approval-shape-key-kinds
 approval-canonical-key-order
+approval-shape-handler-order

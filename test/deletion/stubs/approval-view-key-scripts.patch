@@ -1,6 +1,6 @@
 --- a/packages/core/src/approval/shape.ts
 +++ b/packages/core/src/approval/shape.ts
-@@ -46,7 +46,7 @@ const keysOf = (o: object): string[] => Object.keys(o).sort();
+@@ -49,7 +49,7 @@ const keysOf = (o: object): string[] => Object.keys(Object.fromEntries(Object.ke
   *  more than its sort position (CSR-WO-2015 adversarial pass, 1; CSR-WO-2015a item 1). Then the key itself, last. */
  function describeKey(key: string): string {
    const ascii = /^\p{ASCII}*$/u.test(key);

@@ -15,7 +15,7 @@ export interface Shape {
   /** The call's own members, by the names the transport writes: a line naming another is not the node's. */
   readonly members: readonly string[];
   readonly note: string;
-  /** One line per value in the call, depth first, keys in canonical order. */
+  /** One line per value in the call, depth first, each object's keys in the order its handler iterates them. */
   readonly lines: readonly string[];
 }
 
@@ -38,8 +38,11 @@ export const MAX_SHAPE_DEPTH = 128;
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 const codePoints = (s: string): string => plural([...s].length, "code point", "code points");
 
-/** Object keys in canonical order: sorted by UTF-16 code units, as `canonicalJson` sorts them for the digest. */
-const keysOf = (o: object): string[] => Object.keys(o).sort();
+/** An object's keys in the order its handler iterates them (CSR-WO-2016a item 1, the external red team's F1 on #130):
+ *  the transport's parse builds every object in code-unit order (APR-2), and JavaScript iterates an object's
+ *  array-index keys first, numerically, then the rest in the order they were made. So `2` comes before `10`, as in
+ *  the handler and in the approver's text; the digest is `canonicalJson`'s, unchanged. */
+const keysOf = (o: object): string[] => Object.keys(Object.fromEntries(Object.keys(o).sort().map((k) => [k, 0])));
 
 /** A key as the line ends: its length, and, if it is not ASCII, the scripts of its letters, node-written, so a real
  *  key spelled in look-alike letters of another script (Cyrillic `ехес` for `exec`) is told from the honest one by

@@ -9676,6 +9676,23 @@
       "mustFail": [
         "APR-2 (adversarial pass, F1): a call redeemed with its members in another order reaches the handler in the order the approver read, in its arguments, input responses and capabilities"
       ]
+    },
+    {
+      "id": "approval-shape-handler-order",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2016a item 1, APR-36: the shape lists each object's keys in the order the handler iterates them, array-index keys first, numerically (the stub sorts every key by code unit, 10 before 2)",
+      "touches": [
+        "packages/core/src/approval/shape.ts"
+      ],
+      "stub": "stubs/approval-shape-handler-order.patch",
+      "tests": [
+        "packages/core/test/approval/binding.test.ts",
+        "packages/core/test/approval/shape.test.ts"
+      ],
+      "mustFail": [
+        "APR-36 (CSR-WO-2016a item 1): the shape lists each object's keys in the order the handler iterates them: {\"b\",\"10\",\"2\",\"a\"} gives 2, 10, a, b, as the handler's Object.keys and the approver's text do",
+        "APR-36: the shape's keys equal the parsed call's keys at every depth, in canonical order"
+      ]
     }
   ]
 }

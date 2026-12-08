@@ -176,6 +176,46 @@ void describe("CSR-WO-2016 adversarial pass, F1: key order", () => {
       await r.close();
     }
   });
+
+  void it("APR-36 (CSR-WO-2016a item 1): the shape lists each object's keys in the order the handler iterates them: {\"b\",\"10\",\"2\",\"a\"} gives 2, 10, a, b, as the handler's Object.keys and the approver's text do", async () => {
+    const received: Received[] = [];
+    const any: Tool & { capability: ReturnType<typeof tag> } = {
+      name: "keys",
+      description: "Records the arguments it iterates.",
+      inputSchema: { type: "object", additionalProperties: true },
+      capability: tag("keys", { capability_class: "state_change", elevated: true }),
+      handler: (args, ctx) => {
+        received.push({ args, ctx });
+        return Promise.resolve({ content: [{ type: "text", text: "ran" }] });
+      },
+    };
+    const r = await rig({ more: [any] });
+    try {
+      const text = (requestId?: string): string =>
+        `{"jsonrpc":"2.0","id":${String(nextId++)},"method":"tools/call","params":{"name":"keys","arguments":{"b":1,"10":{"b":1,"10":1,"2":1,"a":1},"2":1,"a":1},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}${requestId === undefined ? "" : `,"${APPROVAL_META}":{"requestId":"${requestId}"}`}}}}`;
+      const asked = await sendText(r, "keys", text());
+      const id = approvalOf(asked).requestId ?? "";
+      const d = await r.listener("GET", `/approval/requests/${id}`, { bearer: "approver:bob" });
+      const request = (d.json as { request: Described }).request;
+      /** The keys of the lines directly under `path`, in the shape's order: each line ends with its key. */
+      const keysUnder = (path: string): string[] =>
+        request.shape.lines.filter((l) => new RegExp(`^${path.replace(/[.[\]]/g, "\\$&")}\\.\\d+/\\d+: `).test(l)).map((l) => l.slice(l.lastIndexOf(": ") + 2));
+      const expected = ["2", "10", "a", "b"];
+      assert.deepEqual(keysUnder("arguments"), expected, "the shape, top level");
+      assert.deepEqual(keysUnder("arguments.2/4"), expected, "the shape, nested");
+      const shownAt = (k: string): number => request.arguments.indexOf(`"${k}":`);
+      assert.deepEqual([...expected].sort((a, b) => shownAt(a) - shownAt(b)), expected, "the approver's text, in the same order");
+      await approveByDelegate(r, id);
+      await sendText(r, "keys", text(id));
+      const got = received[0];
+      assert.ok(got !== undefined, "the grant redeemed");
+      assert.deepEqual(Object.keys(got.args), expected, "the handler iterates the shape's order");
+      assert.deepEqual(Object.keys(got.args["10"] as object), expected);
+      pastes.push(`BINDING shape order: {"b","10","2","a"} → the shape ${JSON.stringify(keysUnder("arguments"))}, the handler ${JSON.stringify(Object.keys(got.args))}`);
+    } finally {
+      await r.close();
+    }
+  });
 });
 
 void describe("CSR-WO-2016 §1.2 item 2: everything outside the arguments that reaches a handler is bound and shown, or withheld", () => {

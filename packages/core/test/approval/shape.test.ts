@@ -95,9 +95,15 @@ const typeOf = (v: unknown): string => (v === null ? "null" : Array.isArray(v) ?
 
 /**
  * Written apart from `shape.ts`, recursively: the shape's lines must describe `call` exactly. Every key at every
- * depth, in canonical order (UTF-16 code units), shown through `visible()` with its length in code points; every
+ * depth, in the order a handler iterates it (`handlerOrder`), shown through `visible()` with its length in code points; every
  * value's type and length; every position `i/n` with the true count of its parent.
  */
+/** The order a handler iterates an object the transport parsed (CSR-WO-2016a item 1), from the rule, not the engine:
+ *  array-index keys (`0`, or no leading zero, below 2^32 - 1) first, numerically, then the rest in UTF-16 code-unit
+ *  order, the order the parse made them in (APR-2). */
+const isIndex = (k: string): boolean => /^(?:0|[1-9][0-9]*)$/.test(k) && Number(k) < 2 ** 32 - 1;
+const handlerOrder = (keys: readonly string[]): string[] => [...keys.filter(isIndex).sort((a, b) => Number(a) - Number(b)), ...keys.filter((k) => !isIndex(k)).sort()];
+
 function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: string): void {
   const lines = shape.lines.map(parseLine);
   let at = 0;
@@ -114,7 +120,7 @@ function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: strin
     assert.deepEqual(line.key, key === undefined ? undefined : { length: [...key].length, ...(scripts === undefined ? {} : { scripts }), shown }, `${label}: the key at ${path}`);
     if (Array.isArray(value)) value.forEach((v, i) => walk(`${path}[${String(i + 1)}/${String(value.length)}]`, v));
     else if (typeof value === "object" && value !== null) {
-      const keys = Object.keys(value).sort();
+      const keys = handlerOrder(Object.keys(value));
       keys.forEach((k, i) => walk(`${path}.${String(i + 1)}/${String(keys.length)}`, (value as Record<string, unknown>)[k], k));
     }
   };
