@@ -139,9 +139,10 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   non-JSON `POST` 415, before any route. The JSON check moved to `transport/headers.ts`, shared by both listeners.
 - **I1 (`6800fe2`).** `NAMED` is read with `Object.hasOwn`; `constructor`, `__proto__`, `toString` and
   `hasOwnProperty` answer 404 `-32601`.
-- **I2 (`b419be2`; rows in `465131c`).** The deletion job's baseline does not decide on a speed budget; deadline
-  bounds inside row-named control tests still decide it, and that is the open question in D11. (`b419be2`'s title
-  says "wall-clock time"; this line is the accurate claim.)
+- **I2 (`b419be2`, `465131c`, `22c6eea`).** The deletion job's baseline decides on no wall-clock verdict: a speed
+  budget is tagged by name, every other elapsed-time assertion (31 sites) goes through `withinBound`, whose failure
+  is marked, and a test's own time limit counts the same; a row whose named test missed one is reported `SKIP` for
+  that run. The `test` jobs decide on all of them, unchanged (§2, D11).
 - **Adversarial fixes (`bd034e3`) and the reduction pass (`153b7bd`)**: §5 and §6.
 
 ## 2. Decisions and flags
@@ -203,28 +204,31 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   gate (2026-11-30), not for this; (b) the "Control-deletion job" §8 title now has rows, so its ratified exemption in
   `test/deletion/exempt.json` went stale and was removed, as the coverage detector requires. The job's other
   proofs (`--self-test`, `scripts/control-deletion.test.mjs`) are unchanged.
-  **Decision-needed: what stays.** A deadline that is part of a control's proof is not a budget and is not tagged,
-  so these wall-clock bounds remain in the deletion baseline, inside tests rows name: `/health` answered in under
-  200 ms while a validation stalls (`transport/adversarial.test.ts`, the same size as the budget that flaked), a
-  refused special file in under 500 ms and 1,000 ms (`containment/regular-files.test.ts`), and the key-set
-  deadline windows of 2.9 to 6 s and 2.9 to 4.5 s (`auth/verifier.test.ts`, J6). Each bounds a hang, not a speed;
-  none has flaked in this WO's runs. Tagging one would mean moving its bound out of the named test into a test of
-  its own. The baseline no longer decides on a speed budget; it still decides on these deadlines.
-  **The question for the gate (the goal's "no longer decides on wall-clock time" is met for budgets only):** should
-  each deadline bound above also leave the baseline, by splitting it into a tagged test of its own beside the
-  control test the row names? That moves each control's "it did not hang" half out of the job's baseline, which is
-  why it was not done without a ruling.
+  **Then the deadlines (`22c6eea`).** A deadline that is part of a control's proof (a refusal that never waits, a
+  key-set fetch cut off at 3 s, `/health` answering while a validation stalls) is asserted through the tests'
+  `withinBound` (`packages/core/test/fixtures/wall-clock.ts`): 31 sites in 21 files, bounds unchanged. Its failure is
+  an `AssertionError` from test code whose message starts with the mark. The runner's baseline does not decide on a
+  marked failure, nor on a test's own time limit (`testTimeoutFailure`); a row whose named test missed one on the
+  unpatched tree is reported `SKIP` with the reason and not judged in that run (`undecidedRows`), never counted red
+  or a miss. Under a stub a missed bound is still red by assertion, so a row whose stub makes a refusal hang still
+  goes red. A closure test in `deletion-baseline.test.ts` fails on an elapsed-time assertion that bypasses the
+  helper (a heuristic over each assertion's condition); on its first run it found four sites the conversion had
+  missed. Rows `deletion-baseline-ignores-wall-clock-bound` and `deletion-undecided-rows-skipped`. **What a SKIP
+  costs:** a flaky deadline no longer fails the job, and the row it names goes unjudged in that run only; the SKIP
+  line says so in the shard's log. The job's own process limit (240 s per row) stays: it guards the job against a
+  hang, and is not a test's verdict.
 
 ## 3. Rows, stubs and pins
 
-- **Rows: 610 → 631**, each red by assertion, run locally by `--row` after the commit that made it:
+- **Rows: 610 → 633**, each red by assertion, run locally by `--row` after the commit that made it:
   `audit-table-covers-emitters`, `audit-window-events-named`, `audit-window-kinds`, `audit-delegation-event-named`,
   `audit-provenance-events-named`, `rate-limit-in-flight-per-principal`, `rate-limit-in-flight-setting`,
   `rate-limit-in-flight-half-cap`, `rate-limit-in-flight-waits`, `operator-files-outside-roots`,
   `operator-files-resolved-through-links`, `audit-verify-unanchored`, `approval-decide-after-show`,
   `approval-decision-records-show`, `approval-show-counted-when-built`, `approval-listener-origin`,
   `approval-listener-content-type`, `approval-listener-cross-origin`, `dispatch-named-own-members`,
-  `deletion-baseline-ignores-wall-clock`, `deletion-manifest-refuses-wall-clock`.
+  `deletion-baseline-ignores-wall-clock`, `deletion-manifest-refuses-wall-clock`,
+  `deletion-baseline-ignores-wall-clock-bound`, `deletion-undecided-rows-skipped`.
 - **Existing stubs regenerated with the same edits** (their context moved): `audit-canary`,
   `window-notification-escaped-once`, `audit-variable-name-kind`, `auth-g5-audience-differs`, `concurrency-cap`,
   `rate-limit-before-body`, `transport-wait-cap-below-inflight`, `node-backend-from-snapshot`,
