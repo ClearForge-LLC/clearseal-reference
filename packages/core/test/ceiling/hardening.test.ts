@@ -121,6 +121,7 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
       const id = approvalOf(pending).requestId ?? "";
       assert.equal(approvalOf(pending).status, "pending", pending.text);
       const n = notifier.sent[0];
+      await fetch(`${t.approvalUrl ?? ""}/approval/link/${n?.link.split("/").pop() ?? ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: n?.code, decision: "show" }) });
       const res = await fetch(`${t.approvalUrl ?? ""}/approval/link/${n?.link.split("/").pop() ?? ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: n?.code, decision: "approve" }) });
       assert.equal(res.status, 200);
       const swapped = await send(stateB, id);

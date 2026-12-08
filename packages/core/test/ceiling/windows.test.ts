@@ -203,6 +203,7 @@ void describe("CSR-WO-2003 the window book", () => {
       const approvals = new ApprovalBook({ requestTtlMs: 600_000, grantTtlMs: 60_000, maxPending: 10, maxPendingPerPrincipal: 3, clock: () => clock.now, onEvent: () => undefined, secrets: { id: () => "req-1", linkToken: () => "link-1", code: () => "CODE0001" } });
       const o = approvals.open(call());
       if (o.kind !== "pending" || o.secret === undefined) throw new Error("no request");
+      approvals.showByLink(o.secret.linkToken, o.secret.code, "operator");
       approvals.decideByLink(o.secret.linkToken, o.secret.code, "approve", "operator");
       for (const jump of [-86_400_000, -10 * 365 * 86_400_000, 30_000]) {
         Date.now = (): number => realNow() + jump;

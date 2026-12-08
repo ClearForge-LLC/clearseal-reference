@@ -89,7 +89,7 @@ Kinds of field:
 | `approval-requested` | `approval/book.ts` (CSR-WO-2001, APR-15) | caller | request (code), tool (tool), args (argdigest), human (code) |
 | `approval-notified` | `approval/service.ts` | caller | request (code), tool (tool) |
 | `approval-notify-failed` | `approval/service.ts` | caller | request (code), tool (tool), reason (code) |
-| `approval-approved`, `approval-declined` | `approval/book.ts` | caller | request (code), tool (tool), approver (principal), via (code) |
+| `approval-approved`, `approval-declined` | `approval/book.ts` | caller | request (code), tool (tool), approver (principal), via (code), shown (int: on the link path, how many times the call was shown before this decision, APR-38; absent for a delegated decision) |
 | `approval-redeemed` | `approval/book.ts` | caller | request (code), tool (tool), approver (principal), args (argdigest) |
 | `approval-expired` | `approval/book.ts` | caller | request (code), tool (tool), phase (code) |
 | `approval-refused` | `approval/book.ts`, `approval/service.ts`, `transport/dispatch.ts` | caller | request (code), tool (tool), kind (code) |

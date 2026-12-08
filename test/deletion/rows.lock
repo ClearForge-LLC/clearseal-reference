@@ -624,3 +624,5 @@ rate-limit-in-flight-waits
 operator-files-outside-roots
 operator-files-resolved-through-links
 audit-verify-unanchored
+approval-decide-after-show
+approval-decision-records-show

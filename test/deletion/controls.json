@@ -9879,6 +9879,36 @@
         "rows past the last checkpoint exit 4, unanchored; tampering and a torn line come first",
         "the command: names the first failure, lists every one, and exits 0, 1, 2, 3 or 4"
       ]
+    },
+    {
+      "id": "approval-decide-after-show",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-38: a confirm-URL decision with the right code is refused not-shown until that link's show was served; the refusal spends nothing and is no wrong code",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-decide-after-show.patch",
+      "tests": [
+        "packages/core/test/approval/show-first.test.ts"
+      ],
+      "mustFail": [
+        "APR-38: a decision before the show is refused not-shown, spends nothing and is no wrong code; after the show it decides, and its row says so"
+      ]
+    },
+    {
+      "id": "approval-decision-records-show",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-38: a confirm-URL decision's row records that the show preceded it (shown)",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-decision-records-show.patch",
+      "tests": [
+        "packages/core/test/approval/show-first.test.ts"
+      ],
+      "mustFail": [
+        "APR-38: a decision before the show is refused not-shown, spends nothing and is no wrong code; after the show it decides, and its row says so"
+      ]
     }
   ]
 }

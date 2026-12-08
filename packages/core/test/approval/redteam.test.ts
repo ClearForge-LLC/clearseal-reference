@@ -242,6 +242,7 @@ void describe("CSR-WO-2001 red team L1 (a2-self-approve): the approver is compar
       assert.equal(o.kind, "pending");
       if (o.kind !== "pending" || o.secret === undefined) return;
       assert.deepEqual(b.decideDelegated(o.id, v, "approve"), { kind: "refused", reason: "self-approval" }, `delegated: ${label}`);
+      b.showByLink(o.secret.linkToken, o.secret.code, v);
       assert.deepEqual(b.decideByLink(o.secret.linkToken, o.secret.code, "approve", v), { kind: "refused", reason: "self-approval" }, `confirm-URL: ${label}`);
       assert.equal(b.stateOf(o.id), "pending", "nothing was decided");
     }
@@ -252,6 +253,7 @@ void describe("CSR-WO-2001 red team L1 (a2-self-approve): the approver is compar
     const b = book();
     const o = b.open(bookCall("OPERATOR"));
     if (o.kind !== "pending" || o.secret === undefined) return assert.fail("not pending");
+    b.showByLink(o.secret.linkToken, o.secret.code, DEFAULT_APPROVAL.humanApprover);
     assert.deepEqual(b.decideByLink(o.secret.linkToken, o.secret.code, "approve", DEFAULT_APPROVAL.humanApprover), { kind: "refused", reason: "self-approval" });
   });
 });
@@ -340,7 +342,8 @@ void describe("CSR-WO-2001 red team L2 (a5-resources): the listener is rate limi
     try {
       const o = l.service.book.open(bookCall("alice"));
       if (o.kind !== "pending" || o.secret === undefined) return assert.fail("not pending");
-      const post = (token: string): Promise<Response> => fetch(`${l.url}/approval/link/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: o.secret?.code, decision: "approve" }) });
+      const post = (token: string, decision = "approve"): Promise<Response> => fetch(`${l.url}/approval/link/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: o.secret?.code, decision }) });
+      assert.equal((await post(o.secret.linkToken, "show")).status, 200);
       assert.equal((await post(o.secret.linkToken)).status, 200);
       const replayed = await post(o.secret.linkToken);
       assert.equal(replayed.status, 410);
@@ -435,6 +438,7 @@ void describe("CSR-WO-2001 red team Info (a8-pending-ids): another principal's i
       assert.deepEqual(r.of("approval-refused").filter((f) => f["principal"] === "mallory").map((f) => f["kind"]), ["wrong-principal", "unknown"], "the audit row says why");
       const n = r.notifier.sent[0];
       assert.ok(n !== undefined);
+      assert.equal((await r.listener("POST", `/approval/link/${tokenOf(n.link)}`, { body: { code: n.code, decision: "show" } })).status, 200);
       assert.equal((await r.listener("POST", `/approval/link/${tokenOf(n.link)}`, { body: { code: n.code, decision: "approve" } })).status, 200);
       assert.ok(ran(await r.call("alice", "deploy", "prod", id)), "the requester's grant was not consumed");
       pastes.push(`INFO another principal's id → ${text(theirs)}`);

@@ -20,6 +20,7 @@ const OPAQUE: Readonly<Record<string, readonly string[]>> = Object.freeze({
   who: ["sender", "kid"],
   fields: ["principal", "window", "policy"],
   r: ["fromSeq", "unanchored"],
+  recorded: ["shown"],
   "sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)": ["sinkDigest", "sinkLength", "variables"],
 });
 

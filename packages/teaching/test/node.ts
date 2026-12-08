@@ -220,6 +220,8 @@ export async function openWindow(t: RunningTransport, principal: string, tool: s
 /** A person's decision, through the link and code the notifier delivered (APR-8). */
 export async function decideByLink(requestId: string, decision: "approve" | "decline" = "approve", match?: string): Promise<{ status: number; text: string }> {
   const { link, code } = await notification(requestId, match);
+  // APR-38: on a request's link the person reads the whole call first (a window's link shows it on GET).
+  if (requestId !== "") await fetch(link, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, decision: "show" }) });
   const res = await fetch(link, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, decision }) });
   return { status: res.status, text: await res.text() };
 }

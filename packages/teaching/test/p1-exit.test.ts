@@ -348,7 +348,9 @@ void describe("keyed, never bare (CSR-WO-2002)", () => {
         anchor = "";
       }
       const report = verifyAudit(text, anchor, kit.allowlist);
-      assert.equal(report.exitCode, 0, `${kit.log}: ${JSON.stringify(report.findings)}`);
+      // No finding in any log. A node still serving has rows past its last checkpoint, which AU-27 reports as 4.
+      assert.deepEqual(report.findings, [], kit.log);
+      assert.ok(report.exitCode === 0 || report.exitCode === 4, `${kit.log}: exit ${String(report.exitCode)}`);
     }
     const toolCalls = readFileSync(live().kit.log, "utf8").split("\n").filter((l) => l.includes('"event":"tool-call"'));
     assert.ok(toolCalls.length > 0, "calls that reached the handler wrote tool-call rows");

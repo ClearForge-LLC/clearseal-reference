@@ -49,6 +49,7 @@ const STATUS: Readonly<Record<DecisionRefusal | "unauthenticated", number>> = Ob
   "self-approval": 403,
   "human-required": 403,
   "wrong-code": 403,
+  "not-shown": 409,
   unauthenticated: 401,
 });
 
@@ -209,7 +210,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
         // A live link is a credential for its request: charged to that request's budget, not the address.
         const t = approvers.take(humanKey(d.requestId));
         if (!t.ok) limited(t.retryAfterS);
-        else send(res, 200, { request: d, decide: "POST this URL with {\"code\": \"<the code you were sent>\", \"decision\": \"show\"} to read the arguments, then \"approve\" or \"decline\"" });
+        else send(res, 200, { request: d, decide: "POST this URL with {\"code\": \"<the code you were sent>\", \"decision\": \"show\"} to read the arguments, then \"approve\" or \"decline\": a decision is refused until the call was shown" });
         return;
       }
       const body = parseDecision(await readBody(req));
@@ -245,7 +246,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       if (r.reason === "unknown") service.noteUnauthenticated();
       // A refused decision on a link and its right code (self-approval, a decline already made) is the
       // approver's own; every other refusal is a failure charged to the address.
-      if (own !== undefined && (r.reason === "self-approval" || r.reason === "declined" || r.reason === "decided")) {
+      if (own !== undefined && (r.reason === "self-approval" || r.reason === "declined" || r.reason === "decided" || r.reason === "not-shown")) {
         approvers.take(own);
         send(res, STATUS[r.reason], { error: r.reason });
       } else fail(STATUS[r.reason], { error: r.reason });

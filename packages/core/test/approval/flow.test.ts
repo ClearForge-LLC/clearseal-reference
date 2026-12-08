@@ -17,7 +17,10 @@ after(() => {
 async function approveByLink(r: Awaited<ReturnType<typeof rig>>, index: number, decision: "approve" | "decline" = "approve"): Promise<number> {
   const n = r.notifier.sent[index];
   assert.ok(n !== undefined, `notification ${String(index)} was sent`);
-  const res = await r.listener("POST", `/approval/link/${n.link.split("/").pop() ?? ""}`, { body: { code: n.code, decision } });
+  const token = n.link.split("/").pop() ?? "";
+  // APR-38: the person reads the whole call first; a decision before that is refused.
+  assert.equal((await r.listener("POST", `/approval/link/${token}`, { body: { code: n.code, decision: "show" } })).status, 200);
+  const res = await r.listener("POST", `/approval/link/${token}`, { body: { code: n.code, decision } });
   return res.status;
 }
 

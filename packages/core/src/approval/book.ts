@@ -12,7 +12,7 @@ import { visible } from "./visible.ts";
 export type CallRefusal = "pending" | "declined" | "expired" | "used" | "wrong-principal" | "wrong-tool" | "wrong-arguments" | "unknown" | "too-many" | "capacity" | "too-large";
 
 /** Why a decision was refused (APR-4…APR-6, APR-8). */
-export type DecisionRefusal = "unknown" | "expired" | "declined" | "decided" | "self-approval" | "human-required" | "wrong-code" | "link-used" | "link-expired" | "link-burned";
+export type DecisionRefusal = "unknown" | "expired" | "declined" | "decided" | "self-approval" | "human-required" | "wrong-code" | "link-used" | "link-expired" | "link-burned" | "not-shown";
 
 export type Decision = "approve" | "decline";
 
@@ -66,6 +66,8 @@ interface Entry {
   approver?: string;
   wrongCodes: number;
   linkUsed: boolean;
+  /** How many times the link's `show` was served with its code (APR-38): a link decision needs at least one. */
+  shown: number;
 }
 
 export interface BookOptions {
@@ -222,7 +224,7 @@ export class ApprovalBook {
     }
     if (this.#capacityRefused > 1) this.#o.onEvent("approval-capacity-burst", { refused: this.#capacityRefused });
     this.#capacityRefused = 0;
-    const e: Entry = { id: this.#secrets.id(), call, secret: { linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }, createdAt: now, state: "pending", deadline: now + this.#o.requestTtlMs, wrongCodes: 0, linkUsed: false };
+    const e: Entry = { id: this.#secrets.id(), call, secret: { linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }, createdAt: now, state: "pending", deadline: now + this.#o.requestTtlMs, wrongCodes: 0, linkUsed: false, shown: 0 };
     this.#entries.set(e.id, e);
     this.#byLink.set(e.secret.linkToken, e.id);
     this.#event("approval-requested", e, { args: call.auditDigest, human: call.humanOnly ? "required" : "any" });
@@ -294,7 +296,7 @@ export class ApprovalBook {
   }
 
   /** A decision on `e` by `approver` (APR-4…APR-6). */
-  #decide(e: Entry, approver: string, decision: Decision, via: "human" | "delegated"): { kind: "decided" } | { kind: "refused"; reason: DecisionRefusal } {
+  #decide(e: Entry, approver: string, decision: Decision, via: "human" | "delegated", recorded: Record<string, number> = {}): { kind: "decided" } | { kind: "refused"; reason: DecisionRefusal } {
     const refuse = (reason: DecisionRefusal): { kind: "refused"; reason: DecisionRefusal } => {
       this.#event("approval-decision-refused", e, { kind: reason, approver, via });
       return { kind: "refused", reason };
@@ -311,10 +313,10 @@ export class ApprovalBook {
     if (decision === "approve") {
       e.state = "approved";
       e.deadline = this.#o.clock() + this.#o.grantTtlMs;
-      this.#event("approval-approved", e, { approver, via });
+      this.#event("approval-approved", e, { approver, via, ...recorded });
     } else {
       e.state = "declined";
-      this.#event("approval-declined", e, { approver, via });
+      this.#event("approval-declined", e, { approver, via, ...recorded });
       this.#finish(e);
     }
     this.#wake(e.id);
@@ -354,6 +356,7 @@ export class ApprovalBook {
       const r = this.decideByLink(linkToken, code, "decline", humanApprover);
       return r.kind === "refused" ? r : { kind: "refused", reason: "wrong-code" };
     }
+    e.shown++;
     return this.#describe(e);
   }
 
@@ -409,7 +412,14 @@ export class ApprovalBook {
       if (e.wrongCodes >= MAX_WRONG_CODES) this.#event("approval-decision-refused", e, { kind: "link-burned", approver: humanApprover, via: "human" });
       return { kind: "refused", reason: "wrong-code" };
     }
-    const result = this.#decide(e, humanApprover, decision, "human");
+    // APR-38 (CSR-WO-2017 §1.5): the link decides only after its show was served, so APR-17's "sees the whole call
+    // or decides nothing" is true of what happened. Checked after the code, so a wrong code still counts and
+    // burns; this refusal spends nothing (the link stays live) and is not a wrong code.
+    if (e.shown === 0) {
+      this.#event("approval-decision-refused", e, { kind: "not-shown", approver: humanApprover, via: "human" });
+      return { kind: "refused", reason: "not-shown" };
+    }
+    const result = this.#decide(e, humanApprover, decision, "human", { shown: e.shown });
     // The link is spent by a decision, and by nothing else: a refused decision (self-approval) spends it
     // too, so a link is never tried twice.
     e.linkUsed = true;

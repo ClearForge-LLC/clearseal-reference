@@ -1,6 +1,8 @@
+diff --git a/packages/core/src/approval/listener.ts b/packages/core/src/approval/listener.ts
+index 2aa4f75..8a7470e 100644
 --- a/packages/core/src/approval/listener.ts
 +++ b/packages/core/src/approval/listener.ts
-@@ -221,7 +221,10 @@
+@@ -243,7 +243,10 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
          return;
        }
        // APR-22: a link that names no request: counted, not a row each.
@@ -11,8 +13,8 @@
 +      }
        // A refused decision on a link and its right code (self-approval, a decline already made) is the
        // approver's own; every other refusal is a failure charged to the address.
-       if (own !== undefined && (r.reason === "self-approval" || r.reason === "declined" || r.reason === "decided")) {
-@@ -246,6 +249,7 @@
+       if (own !== undefined && (r.reason === "self-approval" || r.reason === "declined" || r.reason === "decided" || r.reason === "not-shown")) {
+@@ -266,6 +269,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
      if (!verdict.ok || approver === "") {
        // APR-22: counted into one row per window, not a row each.
        service.noteUnauthenticated();

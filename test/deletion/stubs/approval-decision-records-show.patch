@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/book.ts b/packages/core/src/approval/book.ts
+index 394803e..31a246d 100644
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -419,7 +419,7 @@ export class ApprovalBook {
+       this.#event("approval-decision-refused", e, { kind: "not-shown", approver: humanApprover, via: "human" });
+       return { kind: "refused", reason: "not-shown" };
+     }
+-    const result = this.#decide(e, humanApprover, decision, "human", { shown: e.shown });
++    const result = this.#decide(e, humanApprover, decision, "human");
+     // The link is spent by a decision, and by nothing else: a refused decision (self-approval) spends it
+     // too, so a link is never tried twice.
+     e.linkUsed = true;
