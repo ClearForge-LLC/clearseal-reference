@@ -71,7 +71,6 @@ tree starts.
   installed package that no covered package declares is covered" [release-covers-installed]; "a directory in
   node_modules without a package.json is refused" [release-package-json-required]; "a dot entry in node_modules is
   refused: npm's .bin and its hidden lockfile included" [release-dot-entry-refused].
-- **RI-4** Folded into RI-3 after the adversarial pass: it was a statement about the install, not a rule.
 
 ## The listing
 
@@ -80,9 +79,8 @@ tree starts.
   system holds one file for them, and NTFS compares upper case, so `ſ` and `s` are one name there. Red-proofs: "two
   paths that differ only in case are refused, where the file system can hold both" [release-case-collision]; "two
   names that are one name in upper case are refused, where the file system can hold both"
-  [release-case-fold-upper]. The separator has no row: on the ubuntu runner, where the job runs, the separator is
-  already `/` and a stub cannot change the outcome (`test/deletion/exempt.json`). Its red-proof is the golden test on
-  the windows leg of the `test` job.
+  [release-case-fold-upper]; "a listed path joins its segments with / whatever the platform's separator: a Windows
+  path lists as node_modules/a/b.js" (through `path.win32`, so it is red on any runner) [release-path-separator].
 - **RI-6** The listing has one entry per file, `{ path, mode: "regular", size, sha256 }` (the SHA-256 of its bytes),
   sorted by path in UTF-16 code units, the manifest's own order (A9). The digest is SHA-256, in lower-case hex, over
   the label `clearseal-distribution-v1\n` and the core's canonical JSON of `{ version: 1, edition, manifest_hash,
@@ -204,9 +202,9 @@ tree starts.
   replace a manifest whose bytes changed after it read them, and leaves nothing behind"
   [release-manifest-compare-before-rename].
 - **RI-17** Signing writes the `build` block only. It is outside `manifest_hash`, so no pin changes, and the signed
-  manifest still parses. Red-proof: "an honest signed block verifies, and signing leaves manifest_hash and every pin
-  unchanged". No row: an absence. No stub can make the block enter the hash without editing the pinned canonical
-  form; the exemption is in `test/deletion/exempt.json`.
+  manifest still parses. Red-proofs: "an honest signed block verifies, and signing leaves manifest_hash and every pin
+  unchanged", and "signs a teaching tree and verifies it offline; a handler byte changed after signing is refused",
+  which holds the signed manifest equal to the original but for `build` [release-sign-build-only].
 
 ## The limits, stated
 

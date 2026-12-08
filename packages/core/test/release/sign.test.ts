@@ -131,7 +131,7 @@ void describe("npm run release (RI-15; §1.3)", () => {
     const signedRun = run(["sign", ...common, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
     assert.equal(signedRun.code, 0, signedRun.out);
     assert.ok(!signedRun.out.includes("PRIVATE KEY") && !signedRun.out.includes(s.k.pem.split("\n")[1] ?? "-"), "no key material is printed");
-    assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).manifest_hash, parseManifest(PINNED).manifest_hash);
+    assert.deepEqual({ ...parseManifest(readFileSync(s.manifest, "utf8")), build: null }, { ...parseManifest(PINNED), build: null }, "sign changed nothing but the build block");
     assert.equal(run(["verify", ...common, "--keys", s.keys]).code, 0);
     const handler = join(s.root, "node_modules", "@clearseal", "teaching", "dist", "index.js");
     writeFileSync(handler, `${readFileSync(handler, "utf8")}\n`);

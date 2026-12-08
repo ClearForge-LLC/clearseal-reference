@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
-import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, ReleaseError } from "../../src/release/digest.ts";
+import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError } from "../../src/release/digest.ts";
 import { cleanup, link, SMALL, smallTree, type Spec, tempDir, writeSpec } from "./tree.ts";
 
 const HASH = "ab".repeat(32);
@@ -313,6 +313,10 @@ void describe("the listing's form (RI-5…RI-7)", () => {
     writeSpec(root, { "node_modules/dep/lib/s.js": "module.exports = 's';\n", "node_modules/dep/lib/\u017f.js": "module.exports = 'long s';\n" });
     if (readFileSync(at(root, "node_modules/dep/lib/s.js"), "utf8") === "module.exports = 's';\n") refusedWith(() => distributionListing(root, "edition"), "RI-5");
     else assert.equal(paths(root).filter((x) => x.toUpperCase() === "NODE_MODULES/DEP/LIB/S.JS").length, 1);
+  });
+
+  void it("a listed path joins its segments with / whatever the platform's separator: a Windows path lists as node_modules/a/b.js", () => {
+    assert.equal(listed("C:\\r", "C:\\r\\node_modules\\a\\b.js", win32), "node_modules/a/b.js");
   });
 
   void it("every entry is a regular file with its size and SHA-256, and the digest is SHA-256 over the label and the canonical object", () => {

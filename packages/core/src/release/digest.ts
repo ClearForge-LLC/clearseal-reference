@@ -51,9 +51,12 @@ export class ReleaseError extends Error {
 /** A SHA-256 in lower-case hex. */
 export const HEX64 = /^[0-9a-f]{64}$/;
 
-/** `p` as the root-relative path the listing names it by (RI-5): `/` between segments on every platform. */
-export function listed(root: string, p: string): string {
-  return relative(root, p).split(sep).join("/");
+/**
+ * `p` as the root-relative path the listing names it by (RI-5): `/` between segments on every platform. The path
+ * module is the platform's; a test passes `path.win32` to hold the Windows separator to the rule on any runner.
+ */
+export function listed(root: string, p: string, api: { relative(from: string, to: string): string; sep: string } = { relative, sep }): string {
+  return api.relative(root, p).split(api.sep).join("/");
 }
 
 /** Is `p` the root or inside it? Both are real paths. */
