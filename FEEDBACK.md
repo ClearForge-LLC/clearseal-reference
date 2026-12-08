@@ -474,3 +474,56 @@ pass's fixes): Reduction pass (diff): −2 net · 1 duplicate removed · 0 dead 
 findings below. `cli.ts`'s header restated RI-16 and still claimed a `pin approve` in between "is never reverted",
 which the narrow pass disproved and RULES no longer claims. It now cites RI-16 instead, and an inline restatement
 went too. Every release row was re-run after the stubs were regenerated: RED.
+
+## 10. The final passes, on the parked code head `5870f5f` (record-only: no code changed after them)
+
+**A full fresh adversarial pass (one subagent; read-only; loopback only): no escape found within the threat
+model.**
+- It built a real recipe tree and started the node by the recipe's launcher under `strace -f`, the schema
+  worker's thread included. Every file the node opened was listed.
+- At each of the 66 paths the node probed and found absent, it planted a file, and separately a package directory.
+  Every plant changed the digest or was refused.
+- The digest was the same for every spelling of the root, through a link to it, and for a copy elsewhere.
+- `verify` refused every altered block: malleated and respelled signatures, windows, kids, times, duplicate keys,
+  `__proto__`, a BOM, edition aliases.
+- `sign` refused every path to a key inside the root (through a link, `/proc/self/root`, a `..x` directory,
+  `node_modules/..`), and injected `rename`, `fsync`, write and close failures left nothing behind.
+
+**One gap outside the stated limits, recorded, not built: K1, the key set inside the root.** Nothing refuses
+`--keys` inside the distribution root. An operator who keeps the key set in the tree lets a root-writer:
+1. change a handler;
+2. replace the key under the same kid;
+3. re-sign, with the private key outside the root.
+
+The operator's unchanged `verify --keys <root>/keys.json` then passes; the same tree with the key set outside the
+root is refused (`bad-signature`). This needs an operator configuration, the trust anchor placed in the tree, and is
+not an escape from the covered set. **Recommendation (decision-needed):** refuse `--keys` inside the root by
+realpath, for `sign` and `verify`, as RI-15 does for the private key. One check, with a row. Part B needs the same
+rule for the node's own key set.
+
+**Observations:**
+- `sign` re-serialises the manifest: the content is parsed-equal apart from `build`, but the bytes differ. A
+  `--manifest` link is replaced by a regular file, leaving the link's target unsigned.
+- A `SIGKILL` between `fsync` and `rename` leaves the temporary file, with the manifest intact.
+- Unproven and not testable here: ext4 casefold directories, Windows reparse points other than junctions, and FUSE
+  mounts (out of model).
+
+**A fresh reduction pass over all of round two (`d142a3d..5870f5f`):** Reduction pass (diff): −18 net · 7
+duplicates removed · 0 dead paths removed · 5 protected kept · 4 findings below (as proposed, **not applied**).
+- **Proposed:** all of it is prose that restates RULES.md in docstrings and comments (`cli.ts`'s header and key
+  comment; the docstrings of `entryHeld`, `installedIn` and `verifyBuild`; `sign.ts`'s header; one RULES sentence;
+  a CI `ls -l`). One comment is stale: `digest.ts`'s dedupe note says entry points add files, but they are only
+  checked. No check is touched.
+- **Findings:**
+  - `rootPackageFiles`'s `files === undefined` branch repeats the loop's whole-package branch (−3, but it moves
+    `release-root-files`'s stub context);
+  - the E1/E2 test repeats `refusesLink`'s platform branch;
+  - some exports are used only in their own file;
+  - `cli.ts` resolves the root a second time.
+
+These are left for the architect's review rather than changed after the final adversarial pass, so that the
+attacked head is the parked code.
+
+**The parked code head is `5870f5f`:** CI 32 of 32 green; the recipe digest `a2a8ef2635b3b474…` on both legs;
+teaching 18.5 ms (ubuntu) and 53.1 ms (Windows); large 258.6 ms and 777.3 ms. Commits after it change `FEEDBACK.md`
+only.
