@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
-@@ -105,7 +105,6 @@
+@@ -109,7 +109,6 @@
        const keyPath = get("--key");
        if (inside(root, realpathSync(keyPath))) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
        // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.

@@ -10884,6 +10884,36 @@
       "stub": "stubs/release-key-single-link.patch"
     },
     {
+      "id": "release-keys-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15: sign and verify refuse a key set inside the distribution root",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "sign and verify refuse a key set inside the distribution root"
+      ],
+      "stub": "stubs/release-keys-outside-root.patch"
+    },
+    {
+      "id": "release-manifest-not-link",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15: sign refuses a manifest path that is a link",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "sign refuses a manifest named through a link, which its rename would replace and leave the target unsigned"
+      ],
+      "stub": "stubs/release-manifest-not-link.patch"
+    },
+    {
       "id": "release-manifest-outside-set",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-15: sign refuses a manifest that is a listed file",
