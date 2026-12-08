@@ -29,8 +29,14 @@ with the id in brackets.
 - **RI-2** The `node_modules` directories searched are Node's own search path from each covered package's real
   directory: `<dir>/node_modules`, then each ancestor's, skipping an ancestor itself named `node_modules`. One
   inside the root is searched. One that exists above the root is refused: a name the walk does not find inside
-  would load from it. Red-proofs: "a package planted in a dependency's own node_modules is covered"
-  [release-search-nested]; "a node_modules directory above the root is refused" [release-above-root-refused].
+  would load from it. Whether a `node_modules` is there is decided without following a link: anything at that
+  name that is not a real directory, a link included (dangling or not), is refused, never skipped. A link the lister
+  cannot resolve may resolve for the node, from another working directory or at another path. Node's ES module
+  resolver also searches `node_modules/node_modules`, which CommonJS skips; RI-3 covers it as a slot. Red-proofs:
+  - "a package planted in a dependency's own node_modules is covered" [release-search-nested];
+  - "a node_modules directory above the root is refused" [release-above-root-refused];
+  - "a link at a package's node_modules that does not resolve is refused, never skipped"
+    [release-search-path-real-dirs].
 - **RI-3** Every package installed in a searched directory is covered, whatever the lockfile calls it. Node loads
   by name from the first directory its walk meets, so a shadow, an undeclared requirement or a package the
   lockfile calls a development dependency is loadable. Each covered package's own top-level `node_modules` is
@@ -77,6 +83,10 @@ with the id in brackets.
     So a slot pointed at another package, or a launcher pointed elsewhere, changes the digest.
   - A link's target must lie inside the root, and must be a covered package or a listed file. A link to bytes the
     listing does not hold is refused.
+  - A link's own text, resolved from the link's directory without following anything, must stay inside the root.
+    Every link met on that path must itself be listed. So a link resolves the same whoever reads it and wherever the
+    root is. A text through `/proc/self/cwd`, one naming the root's absolute path in a copy, or one through an
+    unlisted link is refused. *(Amended after the re-test, §5.)*
 
   Red-proofs:
   - "dot entries in node_modules are covered: a changed .bin launcher or .package-lock.json changes the digest"
@@ -85,7 +95,9 @@ with the id in brackets.
     the digest" [release-links-listed];
   - "a link in node_modules whose target is outside the root is refused" [release-link-target-inside];
   - "a link in node_modules to something the listing does not cover is refused: a launcher pointed at a shadow
-    copy" [release-link-target-covered].
+    copy" [release-link-target-covered];
+  - "a link whose path passes through a link the listing does not hold is refused, so no link resolves by where it
+    is read from" [release-link-path-inside], [release-link-via-listed].
 - **RI-9** The core and the edition are listed as npm installs them: `package.json` and the paths its `files`
   names. Without `files`, the whole directory but its own `node_modules`, as for any package.
   - A `files` entry is one path segment, a top-level file or directory, with no pattern, negation or backslash. So
@@ -170,7 +182,14 @@ with the id in brackets.
   - `NODE_OPTIONS` (`--preserve-symlinks`, conditions);
   - `NODE_PATH` and Node's global folders, consulted only after the walk fails.
 
+  - `npm start` or `npx`, which read the root's `package.json` and `.npmrc` (its `node-options`); the
+    documented launcher, `.bin/clearseal-node`, reads neither.
+
   Part B owns the node's start and decides which of these it refuses.
+- **Part B must check before any covered module runs.** `node/cli.ts`'s static imports evaluate the core, and
+  z-schema with it, before `runNode`'s body. A changed dependency that runs first can patch `fs` or `crypto` so an
+  in-process check sees the signed digest. Part B's check belongs in an entry that imports only built-ins and this
+  module, and loads the rest after it passes.
 - **The digest is of the tree at the time it is computed.** A file changed after a check, and read later (the
   schema worker is re-read when a worker is replaced), is part B's question.
 - **No freshness.** An older signed release still verifies while its key is valid (FEEDBACK §2 D2).

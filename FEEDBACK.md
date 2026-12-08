@@ -10,6 +10,20 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
 
 The rules are `packages/core/src/release/RULES.md` (RI-n); the code is `packages/core/src/release/digest.ts`.
 
+> **Amended after the adversarial pass (§5), at `63534ee`.** This section was written first and is kept as written;
+> four rules in it changed, because the covered-set pass ran other code under an unchanged digest twice:
+> - **npm's own entries are covered, not excluded** (RI-8). The excluded row for `.bin` and `.package-lock.json`
+>   below no longer holds. `.bin/clearseal-node` is how the node is started, and a launcher repointed at a shadow
+>   copy elsewhere in the root ran it (F1).
+> - **Links in a searched `node_modules` are listed with their targets** (RI-8). A slot pointed at another covered
+>   package added nothing to the listing, and disabled z-schema's ReDoS guard (F2). A link whose target is outside
+>   the root, or is not a covered package or a listed file, is refused.
+> - **A `files` entry is one segment**, and `imports` targets are checked with the rest (RI-9; F3, F4).
+> - **The edition's name is in the digested object** (RI-1), and the case fold is upper as well as lower (RI-5).
+>
+> The digested object is now `{ version: 1, edition, manifest_hash, files }`, and an entry is
+> `{ path, mode: "regular", size, sha256 }` or `{ path, mode: "link", target }`.
+
 **What is covered.** The distribution root is the directory whose `node_modules` holds `@clearseal/core`. The
 edition is the package name the node imports, resolved from the core as `clearseal-node` resolves it.
 - **The core and the edition**: `package.json` and the paths its `files` names, which is what npm installs of
@@ -44,7 +58,7 @@ the root is refused, because a name the walk does not find inside would load fro
 |---|---|
 | The core's and the edition's files outside `files`: `src/`, `test/`, docs, `tsconfig*` | Node loads a package's code through its `package.json` (covered) and the relative paths covered files name. A covered file that named a path outside `files` would fail in every npm install, which ships only `files`. The load-recording test holds this for the core and the teaching edition. |
 | Development dependencies | Not installed in a release. When installed, they are covered (above), not excluded. |
-| `node_modules/.bin` and `node_modules/.package-lock.json` | npm's own bookkeeping. No package name begins with `.`: npm refuses one, and Node's ES module resolver throws on a bare specifier that begins with `.`. Any other dot entry in a searched `node_modules` is refused. |
+| ~~`node_modules/.bin` and `node_modules/.package-lock.json`~~ **(amended: covered, RI-8)** | npm's own bookkeeping. No package name begins with `.`: npm refuses one, and Node's ES module resolver throws on a bare specifier that begins with `.`. Any other dot entry in a searched `node_modules` is refused. |
 | File permissions | Recorded as the one value `regular` (RI-7). Windows has no execute bit, npm sets a bin's mode at install, and Node runs a module's bytes whatever its mode. A link, a device or a pipe inside a package is refused, not listed. |
 | `NODE_PATH` and Node's global folders | Not part of the tree. They are consulted only after the walk fails, and a required package the walk cannot find is a broken install. Named as a limit in RULES.md for part B, which owns the node's start. |
 
@@ -97,5 +111,17 @@ runner is the expected worst case, and its numbers go in §7 when measured.
   refused (§0). · decision-needed: confirm.
 - **D5 · key custody** (§5, not ruled) · the tool only reads a key path the operator names; no key, secret or
   signing step is in the repository or CI. CI produces only the digest's evidence (the log lines in §7).
+- **D7 · a real npm install digests per platform, in npm's bookkeeping only** (§7) · RI-8 · measured on CI at
+  `b7f5055`: in a hermetic `npm ci` of core and teaching, every core, edition and dependency file is byte-identical
+  on ubuntu and Windows, but npm writes `.bin` as links on Linux and as `.cmd`/`.ps1`/sh shims on Windows, and its
+  hidden `.package-lock.json` differs. Both are covered on purpose (F1: the launcher is how the node starts), so the
+  whole digest of an install differs by platform. This is not flag-and-stop 1: the production dependencies' digest
+  is stable across the two runners. Options:
+  1. **A release is signed on the platform it deploys to** (built: nothing to change).
+  2. **A cross-platform release recipe:** `npm ci --omit=dev --no-bin-links`, then remove
+     `node_modules/.package-lock.json` before signing. The node is then started as
+     `node <root>/node_modules/@clearseal/core/dist/node/cli.js`.
+
+  Recommendation: 1 for now, 2 documented in part B's README section. · decision-needed.
 - **D6 · `-2018` not merged** · this branch is cut from `472c09d`; when #136 merges, `controls.json`, `rows.lock` and
   this file conflict textually (both append). Resolution is mechanical: keep both row sets (650 + 25 = 675).

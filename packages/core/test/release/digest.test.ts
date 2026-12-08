@@ -202,6 +202,34 @@ void describe("the listing's form (RI-5…RI-8)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-8");
   });
 
+  void it("a link at a package's node_modules that does not resolve is refused, never skipped", () => {
+    const root = smallTree();
+    const gone = tempDir();
+    symlinkSync(gone, at(root, "node_modules/dep/node_modules"), "junction");
+    rmSync(gone, { recursive: true });
+    refusedWith(() => distributionListing(root, "edition"), "RI-2");
+  });
+
+  void it("a link whose path passes through a link the listing does not hold is refused, so no link resolves by where it is read from", () => {
+    const root = smallTree();
+    writeSpec(root, { "payload/pkg/package.json": '{"name":"pkg","version":"1.0.0"}\n' });
+    symlinkSync(at(root, "payload"), at(root, "via"), "junction");
+    symlinkSync(at(root, "via/pkg"), at(root, "node_modules/pkg"), "junction");
+    refusedWith(() => distributionListing(root, "edition"), "RI-8");
+    if (process.platform === "linux") {
+      // A link through /proc/self/cwd resolves by the reading process's working directory.
+      rmSync(at(root, "node_modules/pkg"), { recursive: true });
+      symlinkSync("/proc/self/cwd/payload/pkg", at(root, "node_modules/pkg"));
+      const cwd = process.cwd();
+      try {
+        process.chdir(root);
+        refusedWith(() => distributionListing(root, "edition"), "RI-8");
+      } finally {
+        process.chdir(cwd);
+      }
+    }
+  });
+
   void it("a link in node_modules whose target is outside the root is refused", () => {
     const root = smallTree();
     const outside = tempDir();

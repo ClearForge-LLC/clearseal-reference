@@ -15,8 +15,8 @@
 // by a verifier outside the node (RULES.md, *The limits*).
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { byIdentity, canonicalJson, parseCanonicalJson } from "../pinning/canonical.ts";
 
@@ -70,6 +70,16 @@ function inside(root: string, p: string): boolean {
   return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r));
 }
 
+/** What is at `p` itself, a link not followed, or undefined when nothing is: a dangling link is something (RI-2). */
+function present(p: string): Stats | undefined {
+  try {
+    return lstatSync(p);
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return undefined;
+    throw err;
+  }
+}
+
 /** A package directory's manifest, parsed strictly. Every covered package has one (RI-3). */
 function packageJson(dir: string, root: string): Record<string, unknown> {
   const file = join(dir, "package.json");
@@ -87,11 +97,25 @@ function packageJson(dir: string, root: string): Record<string, unknown> {
 /** What a walk found: regular files to hash, and links with their real targets. */
 interface Found {
   readonly files: string[];
-  readonly links: { path: string; target: string }[];
+  readonly links: { path: string; target: string; via: string[] }[];
 }
 
-/** A link's real target, which must lie inside the root (RI-8). */
-function linkTarget(p: string, root: string): string {
+/**
+ * A link's real target, and the links its own path passes through (RI-8). The link's text, read from the link's
+ * directory without following anything, must stay inside the root, so it resolves the same whoever reads it and
+ * wherever the root is: an absolute text through `/proc/self/cwd`, or one naming the root's own path, is refused.
+ * Each link met on the way must itself be listed, which the caller checks once the listing is whole.
+ */
+function linkTarget(p: string, root: string): { real: string; via: string[] } {
+  const text = readlinkSync(p).replace(/^\\\\\?\\|^\\\?\?\\/, "");
+  const lexical = resolve(dirname(p), text);
+  if (!inside(root, lexical)) throw new ReleaseError(`${listed(root, p)} is a link whose path leaves the distribution root, so what it names depends on where it is read from (RI-8)`);
+  const via: string[] = [];
+  let at = root;
+  for (const segment of relative(root, lexical).split(sep).filter((x) => x !== "")) {
+    at = join(at, segment);
+    if (present(at)?.isSymbolicLink() === true) via.push(at);
+  }
   let real: string;
   try {
     real = realpathSync(p);
@@ -99,13 +123,16 @@ function linkTarget(p: string, root: string): string {
     throw new ReleaseError(`${listed(root, p)} is a link that resolves nowhere (RI-8)`);
   }
   if (!inside(root, real)) throw new ReleaseError(`${listed(root, p)} is a link whose target is outside the distribution root (RI-8)`);
-  return real;
+  return { real, via };
 }
 
 /** Every regular file and link under one of npm's own entries (`.bin`, the hidden lockfile), recursively (RI-8). */
 function looseUnder(p: string, root: string, found: Found): void {
   const st = lstatSync(p);
-  if (st.isSymbolicLink()) found.links.push({ path: p, target: linkTarget(p, root) });
+  if (st.isSymbolicLink()) {
+    const { real, via } = linkTarget(p, root);
+    found.links.push({ path: p, target: real, via });
+  }
   else if (st.isFile()) found.files.push(p);
   else if (st.isDirectory()) for (const name of readdirSync(p).sort(byIdentity)) looseUnder(join(p, name), root, found);
   else throw new ReleaseError(`${listed(root, p)} is not a regular file, a directory or a link (RI-7)`);
@@ -122,8 +149,9 @@ function installedIn(nodeModules: string, root: string, found: Found): string[] 
     const st = lstatSync(p);
     let real = p;
     if (st.isSymbolicLink()) {
-      real = linkTarget(p, root);
-      found.links.push({ path: p, target: real });
+      const t = linkTarget(p, root);
+      real = t.real;
+      found.links.push({ path: p, target: real, via: t.via });
     } else if (!st.isDirectory()) {
       throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
     }
@@ -155,12 +183,14 @@ function searchPath(dir: string, root: string): string[] {
   for (let a = dir; ; a = dirname(a)) {
     const nm = join(a, "node_modules");
     if (a.split(sep).at(-1) !== "node_modules") {
+      // Decided without following a link: a link here, dangling or not, is refused, never skipped.
+      const st = present(nm);
       if (inside(root, a)) {
-        if (existsSync(nm)) {
-          if (!lstatSync(nm).isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory (RI-2)`);
+        if (st !== undefined) {
+          if (!st.isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory (a link, dangling or not, or a file): a searched node_modules is a real directory (RI-2)`);
           dirs.push(nm);
         }
-      } else if (existsSync(nm)) {
+      } else if (st !== undefined) {
         throw new ReleaseError(`${nm} is above the distribution root, on every covered module's search path: a module not found inside the root would load from it (RI-2)`);
       }
     }
@@ -311,10 +341,12 @@ export function distributionListing(rootGiven: string, edition: string): Listing
     add({ path: listed(root, file), mode: "regular", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
   }
   const packages = new Set([...covered].map((d) => listed(root, d)));
+  const listedLinks = new Set(found.links.map((l) => l.path));
   for (const link of found.links) {
     // A link names a covered package or a listed file, never bytes the listing does not hold (RI-8).
     const target = listed(root, link.target);
     if (!packages.has(target) && entries.get(target)?.mode !== "regular") throw new ReleaseError(`${listed(root, link.path)} is a link to ${target}, which is neither a covered package nor a listed file (RI-8)`);
+    for (const v of link.via) if (!listedLinks.has(v)) throw new ReleaseError(`${listed(root, link.path)} is a link whose path passes through ${listed(root, v)}, a link the listing does not hold (RI-8)`);
     add({ path: listed(root, link.path), mode: "link", target });
   }
   return {
