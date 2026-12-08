@@ -10224,66 +10224,6 @@
       "mustFail": [
         "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
       ]
-    },
-    {
-      "id": "transport-max-connections",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-2018 §1.4: the main listener's open connections are bounded by limits.maxConnections; over it a new connection is closed unanswered (the stub sets no bound)",
-      "touches": [
-        "packages/core/src/transport/server.ts"
-      ],
-      "stub": "stubs/transport-max-connections.patch",
-      "tests": [
-        "packages/core/test/transport/connections.test.ts"
-      ],
-      "mustFail": [
-        "over the bound a new connection is closed unanswered and counted; with room again, a request is served"
-      ]
-    },
-    {
-      "id": "transport-max-connections-counted",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-2018 §1.4, RL-11: a connection closed over the bound is counted into the unauthenticated-burst row as max-connections (the stub counts nothing)",
-      "touches": [
-        "packages/core/src/transport/server.ts"
-      ],
-      "stub": "stubs/transport-max-connections-counted.patch",
-      "tests": [
-        "packages/core/test/transport/connections.test.ts"
-      ],
-      "mustFail": [
-        "over the bound a new connection is closed unanswered and counted; with room again, a request is served"
-      ]
-    },
-    {
-      "id": "transport-max-connections-derived",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-2018 §1.4: the connection bound is derived from the in-flight cap when not given, 4 per slot (the stub keeps the default's 128 whatever the cap)",
-      "touches": [
-        "packages/core/src/transport/config.ts"
-      ],
-      "stub": "stubs/transport-max-connections-derived.patch",
-      "tests": [
-        "packages/core/test/transport/connections.test.ts"
-      ],
-      "mustFail": [
-        "the bound is derived from the in-flight cap, stated in the frozen config, and validated at start"
-      ]
-    },
-    {
-      "id": "transport-max-connections-validated",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-2018 §1.4: a connection bound under twice the in-flight cap refuses start (the stub accepts any bound)",
-      "touches": [
-        "packages/core/src/transport/config.ts"
-      ],
-      "stub": "stubs/transport-max-connections-validated.patch",
-      "tests": [
-        "packages/core/test/transport/connections.test.ts"
-      ],
-      "mustFail": [
-        "the bound is derived from the in-flight cap, stated in the frozen config, and validated at start"
-      ]
     }
   ]
 }

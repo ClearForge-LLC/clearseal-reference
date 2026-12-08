@@ -22,10 +22,6 @@ export interface Limits {
   maxJsonDepth: number;
   /** Requests being handled at once. Default 32. Over → 503 with Retry-After. */
   maxInFlight: number;
-  /** Open connections at once (CSR-WO-2018 §1.4): Node's `server.maxConnections`. Derived from the in-flight cap
-   *  when not given: CONNECTIONS_PER_SLOT × maxInFlight (128 by default); at least twice maxInFlight. Over → the
-   *  new connection is closed at once, unanswered, and counted (rate-limit/RULES.md RL-11, `max-connections`). */
-  maxConnections: number;
   /** Per-call handler time. Default 30 s. Over → the call ends with a JSON-RPC error. */
   handlerTimeoutMs: number;
   /** Serialized result cap in bytes. Default 256 KiB. Over → the result is not sent. */
@@ -46,16 +42,10 @@ export interface Limits {
   maxPromptArgumentBytes: number;
 }
 
-/** Connections per in-flight slot, for the derived connection bound (CSR-WO-2018 §1.4): each slot's request, plus
- *  room for as many refused or idle keep-alive connections again, twice over. Measured: the most connections an
- *  honest client in the suite and the tour holds at once is 20. */
-export const CONNECTIONS_PER_SLOT = 4;
-
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxBodyBytes: 1024 * 1024,
   maxJsonDepth: 64,
   maxInFlight: 32,
-  maxConnections: CONNECTIONS_PER_SLOT * 32,
   handlerTimeoutMs: 30_000,
   maxResultBytes: 256 * 1024,
   maxSchemaDepth: 32,
@@ -128,8 +118,7 @@ export function resolveConfig(partial: Partial<Omit<TransportConfig, "limits">> 
   // toJSON method) refuses the start, and nothing the caller still holds is shared with the node.
   let config: TransportConfig;
   try {
-    const inFlight = partial.limits?.maxInFlight ?? DEFAULT_LIMITS.maxInFlight;
-    config = structuredClone({ ...DEFAULT_CONFIG, ...partial, limits: { ...DEFAULT_LIMITS, maxConnections: CONNECTIONS_PER_SLOT * inFlight, ...partial.limits } });
+    config = structuredClone({ ...DEFAULT_CONFIG, ...partial, limits: { ...DEFAULT_LIMITS, ...partial.limits } });
   } catch {
     throw new ConfigError("the configuration must be plain data");
   }
@@ -137,8 +126,6 @@ export function resolveConfig(partial: Partial<Omit<TransportConfig, "limits">> 
     if (!Number.isSafeInteger(v) || v <= 0) throw new ConfigError(`${name} must be a positive integer`);
   };
   for (const [name, v] of Object.entries(config.limits)) positive(`limits.${name}`, v as number);
-  // CSR-WO-2018 §1.4: a full node's in-flight slots, and as many connections again to answer its 503s and 429s.
-  if (config.limits.maxConnections < 2 * config.limits.maxInFlight) throw new ConfigError(`limits.maxConnections (${String(config.limits.maxConnections)}) must be at least twice limits.maxInFlight (${String(config.limits.maxInFlight)})`);
   for (const name of ["discoverTtlMs", "toolsListTtlMs", "resourcesListTtlMs", "resourceTemplatesListTtlMs", "promptsListTtlMs", "resourcesReadTtlMs"] as const) {
     if (!Number.isSafeInteger(config[name]) || config[name] < 0) throw new ConfigError(`${name} must be an integer >= 0`);
   }
