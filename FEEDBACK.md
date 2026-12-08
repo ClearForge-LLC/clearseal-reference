@@ -231,7 +231,9 @@ instead of a `purposeDigest` function, removing the exported label and one closu
 
 ## 7. CI
 
-At the pushed head: see the PR's checks; filled in by the commit that follows them.
+At `a6cb4c9` (#136): the `ci` workflow on the push and on the pull request, 31 of 31 jobs each, every one green:
+`test` on ubuntu and on windows, `leak-gate`, `audit`, `sbom`, `dev-as-walkthrough`, the control-deletion self-test,
+plan and 22 shards. The shards judged **648 of 648 rows, every one red by assertion, 0 SKIP**. `provenance` green.
 
 ## 8. Found here, belonging elsewhere
 
