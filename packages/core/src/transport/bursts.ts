@@ -85,10 +85,11 @@ export class RefusalBursts {
 
   /**
    * A verified principal's `rate-limited` refusal, by its control (`budget`, `in-flight`). True when it is the first
-   * in its window, and the caller writes its row as before; false when it is counted.
+   * in its window, and the caller writes its row as before; false when it is counted, and after the transport's close,
+   * when nothing more is written (RL-11).
    */
   limited(principal: string, control: string): boolean {
-    if (this.#closed) return true;
+    if (this.#closed) return false;
     const now = this.#clock();
     this.#sweep(now);
     const c = this.#principals.get(principal);

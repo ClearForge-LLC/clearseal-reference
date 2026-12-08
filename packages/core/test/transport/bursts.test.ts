@@ -116,7 +116,7 @@ void describe("the transport's close writes the open windows' rows, and nothing 
     bursts.flush();
     assert.deepEqual(rows.map((r) => r.slice(0, r.indexOf(" {"))), ["unauthenticated-burst by unauthenticated", "rate-limited-burst by alice"]);
     bursts.audit("auth-refused", { reason: "missing" });
-    assert.equal(bursts.limited("bob", "budget"), true, "after close a refusal is its own row, as before");
+    assert.equal(bursts.limited("bob", "budget"), false, "after close a rate-limited refusal writes no row: the store is closing");
     assert.equal(bursts.size, 0, "nothing is tracked after close");
     bursts.flush();
     assert.equal(rows.length, 2, "nothing was counted after close");
@@ -133,9 +133,8 @@ void describe("RL-12: the principals tracked at once are capped; past the cap, r
     assert.equal(bursts.limited("alice", "budget"), false);
     assert.equal(bursts.size, 2, "never more than the cap");
     advance(WINDOW_MS);
-    bursts.flush();
+    assert.equal(bursts.limited("carol", "budget"), true, "the windows ended: with room again, carol's refusal is her own row");
     assert.deepEqual(rows, [`rate-limited-burst by alice {"count":1,"windowS":60,"reasons":"budget:1"}`, `rate-limited-overflow by node {"cap":2,"count":2,"windowS":60,"reasons":"budget:1,in-flight:1"}`]);
-    assert.equal(bursts.size, 0, "ended windows are dropped");
-    assert.equal(bursts.limited("carol", "budget"), true, "with room again, carol's refusal is her own row");
+    assert.equal(bursts.size, 1, "ended windows are dropped: only carol's is open");
   });
 });

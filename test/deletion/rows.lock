@@ -651,3 +651,4 @@ refusal-window-timer
 refusal-flush-at-close
 refusal-tally-names
 transport-close-unverified
+refusal-closed-after-flush

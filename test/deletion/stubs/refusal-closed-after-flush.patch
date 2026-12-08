@@ -1,0 +1,22 @@
+diff --git a/packages/core/src/transport/bursts.ts b/packages/core/src/transport/bursts.ts
+index 8e9056e..b1d870c 100644
+--- a/packages/core/src/transport/bursts.ts
++++ b/packages/core/src/transport/bursts.ts
+@@ -75,7 +75,7 @@ export class RefusalBursts {
+ 
+   /** A refusal no verified principal stands behind, by its reason's name: counted, never a row of its own. */
+   unverified(name: string): void {
+-    if (this.#closed) return;
++    void this.#closed;
+     const now = this.#clock();
+     this.#sweep(now);
+     this.#unverified ??= this.#open(now);
+@@ -89,7 +89,7 @@ export class RefusalBursts {
+    * when nothing more is written (RL-11).
+    */
+   limited(principal: string, control: string): boolean {
+-    if (this.#closed) return false;
++    void this.#closed;
+     const now = this.#clock();
+     this.#sweep(now);
+     const c = this.#principals.get(principal);

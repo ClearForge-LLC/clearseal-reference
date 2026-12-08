@@ -10299,6 +10299,21 @@
       "mustFail": [
         "token-free requests, refused or served, are each answered once with Connection: close, and the connection is closed"
       ]
+    },
+    {
+      "id": "refusal-closed-after-flush",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §9 item 3, RL-11: after the transport's close the burst seam counts and writes nothing, a late rate-limited refusal included (the stub removes both close guards)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-closed-after-flush.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "flush writes every open window, then counts nothing: a late refusal arms no timer and writes no row"
+      ]
     }
   ]
 }
