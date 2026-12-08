@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -191,7 +191,6 @@
+@@ -190,7 +190,6 @@
            dirs.push(nm);
          }
        } else if (st !== undefined) {

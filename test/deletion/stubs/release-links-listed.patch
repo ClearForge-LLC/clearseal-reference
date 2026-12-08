@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -151,7 +151,6 @@
+@@ -150,7 +150,6 @@
      if (st.isSymbolicLink()) {
        const t = linkTarget(p, root);
        real = t.real;

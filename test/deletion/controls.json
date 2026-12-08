@@ -10323,21 +10323,6 @@
       "stub": "stubs/release-search-path-real-dirs.patch"
     },
     {
-      "id": "release-link-path-inside",
-      "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-8: a link's text, resolved from its directory without following anything, stays inside the root",
-      "touches": [
-        "packages/core/src/release/digest.ts"
-      ],
-      "tests": [
-        "packages/core/test/release/digest.test.ts"
-      ],
-      "mustFail": [
-        "a link whose path passes through a link the listing does not hold is refused, so no link resolves by where it is read from"
-      ],
-      "stub": "stubs/release-link-path-inside.patch"
-    },
-    {
       "id": "release-link-via-listed",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-8: every link on a link's path is itself listed",
