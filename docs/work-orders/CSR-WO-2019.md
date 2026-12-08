@@ -1,6 +1,8 @@
 # CSR-WO-2019 — Release integrity: a node refuses to start on a distribution that is not the one released
 
-> **Status: written 2026-12-08; fireable once PR #136 (`-2018`) merges.** One builder runs at a time.
+> **Status: part A fired 2026-12-08 (PR #139; the architect's ruling on its flag-and-stop: no links in a release).
+> Part B fires once part A merges; the gate's three calls of 2026-12-08 are folded in (§2.7, §5, §6).** One builder
+> runs at a time.
 > **A big-chunk WO**, in two parts, A then B, each parked as its own PR.
 > **The gap is already public.** Architecture §6 and §8 and `SECURITY.md` document it as *critical, unenforced*,
 > so this WO is public. It touches the pin gate and the node's start, not the approval gate or the cage. Under the
@@ -90,7 +92,9 @@ or rely on the deploy loop alone?
    - Architecture §6 and §8, and `SECURITY.md`, move release integrity from *unenforced* to *enforced at start*,
      with the self-attestation limit stated.
    - The roadmap's exit-gate clauses are marked built, each with its deletion row.
-   - The README gains a release-and-verify section for an operator.
+   - The README gains a release-and-verify section for an operator: part A's release recipe (packed tarballs into an
+     empty directory, `--omit=dev --no-bin-links`, npm's hidden lockfile removed), the launcher by its absolute
+     `cli.js` path, and the signing flow of §2.7.
 6. **Red-proofs**, each with a deletion row:
    - a handler byte changed after signing → refuse;
    - a production dependency changed → refuse;
@@ -99,6 +103,37 @@ or rely on the deploy loop alone?
    - a file added to the covered set → refuse;
    - `RELEASE_INTEGRITY=off` → start, with its row;
    - an honest signed tree → start, and health reports the digest.
+
+7. **Signing on the operator's hardware key (the gate's call on key custody, §5).** The release key never exists
+   as a file the tool reads:
+   - `release payload` writes the exact domain-separated bytes to be signed, and `release attach --signature <file>`
+     takes a detached signature, verifies it against the operator's key set, and only then writes the `build` block.
+     The existing private-key-path signing stays for tests and development.
+   - **The signature must be pure Ed25519 over those bytes (RFC 8032), 64 raw bytes.** Not every hardware key gives
+     that. A FIDO2 `sk-ssh-ed25519` key signs a structure that wraps the message (application, flags, counter), and
+     an OpenPGP card driven by `gpg` signs OpenPGP's hash, not our payload; neither verifies as pure Ed25519. A PIV
+     token that signs raw Ed25519 (for one vendor, a recent firmware line) or another PKCS#11 token with Ed25519
+     does. Name in the README which signing paths produce a verifying signature, proven by a test against a
+     signature produced the documented way where one can be produced in CI, and state the rest as the operator's
+     to check on their device. If no documented hardware path can produce pure Ed25519, **flag and stop**: the
+     choice of algorithm or of signing path is the gate's.
+   - **The `kid` is derived from the public key** (the first 16 hex characters of the SHA-256 of the raw 32-byte
+     public key), so a key set entry cannot name one key with another's `kid`; the key set refuses an entry whose
+     `kid` does not match its key.
+8. **Carried from part A's FEEDBACK (§5, §8), each with a red-proof or a stated limit:**
+   - **The check runs before any covered module is evaluated**, so the node's entry checks first and imports the
+     rest after; a static import that loads a covered module first defeats it.
+   - **The schema worker**, which re-reads its modules when replaced, is checked or its re-read bound to the
+     verified bytes.
+   - **Rollback:** an older release signed under a still-valid key verifies; say what stops it, or state it as the
+     deploy loop's to catch (the off-box verifier compares the health route's digest with the release it expects).
+   - **`npm start`** reads the root's `package.json` and `.npmrc`: the documented launcher does not use it; say so.
+   - **Release and audit keys are kept apart:** start refuses a release `kid` or key that is also in the audit
+     checkpoint allowlist.
+   - **`--commit` is asserted, not checked:** the deploy loop compares it with its checkout; say so.
+   - **A key's window ending stops the node** (part A's D2: checked against the time of the check). Make it visible
+     ahead of time: when the signing key's window ends within 14 days, start writes a warning row and the health
+     route says so, with the end date and no key material.
 
 ## 3. Invariants
 
@@ -115,20 +150,21 @@ Stop when:
 - a covered-set rule would let a file that changes a pinned tool's behaviour escape the digest;
 - signing in CI would need a secret the repository does not have. Key custody is the gate's call (§5).
 
-## 5. Decisions for the gate (before part B merges)
+## 5. The gate's decisions (ruled 2026-12-08)
 
-- **Key custody:** who holds the release signing key, and where signing runs. The options are the operator's
-  offline key, signing at deploy, or a CI signing key held as a repository secret. The architect recommends the
-  operator's offline key, signing at deploy, with CI producing only the digest.
-- **The architect's recommendation in §0** (self-attestation plus the documented deploy loop): confirm or reverse.
-- **An external red team for part B** (§6).
+- **Key custody: the operator's offline hardware key, signing at deploy.** CI produces only the digest; no release
+  key, secret or signing step is in the repository or CI. Built as §2.7.
+- **§0 confirmed:** self-attestation at start plus the documented deploy loop, with the limit written into the rules
+  (a process cannot prove its own integrity: this catches a tree-writer who changes a handler, not one who also
+  rewrites the verifier).
+- **An external red team on part B before it merges** (§6).
 
 ## 6. Red team
 
 Part B is the control the red team rated critical, and a bypass is the same class it rated: a tree-writer
-changing what a pinned tool does. The architect recommends an external red team on part B before merge, under the
-cadence ruling's exception 2 (this reason, written here). It is the gate's call, given weekly usage. Part A needs
-none.
+changing what a pinned tool does. **The gate ruled an external red team on part B before merge**, under the cadence
+ruling's exception 2 (this reason). Part A has none; its own adversarial passes ran, and its flag-and-stop on links
+was ruled by the architect (no links in a release).
 
 ## 7. Kickoff prompt (part A)
 
