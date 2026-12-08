@@ -206,9 +206,11 @@ void describe("P1 exit gate: against a real teaching node", () => {
         assert.equal(extra.status, 200, label);
         assert.match(extra.text, /"isError":true/, `${label}: a tool execution error (CSR-WO-2011)`);
         if (t === live().t) {
-          // Each refusal also writes its audit line (CSR-WO-1007 §1.4).
+          // Each refusal is also audited (CSR-WO-1007 §1.4). The forged Origin is refused before authentication, so no
+          // verified principal stands behind it: it writes no row of its own and is counted by its reason into the
+          // unauthenticated-burst row (CSR-WO-2018 §1.1, G4), which the canary below reads once the node closes.
           const lines = live().lines;
-          assert.ok(lines.some((l) => l.startsWith('http-refused {"status":403,"reason":"origin-not-allowed"')), `a forged Origin writes http-refused: ${lines.slice(-4).join(" | ")}`);
+          assert.ok(!lines.some((l) => l.startsWith('http-refused {"status":403,"reason":"origin-not-allowed"')), `a forged Origin writes no row of its own: ${lines.slice(-4).join(" | ")}`);
           assert.ok(lines.some((l) => l.startsWith('rpc-refused {"code":-32602,"method":"tools/call"')), `an extra property writes rpc-refused: ${lines.slice(-4).join(" | ")}`);
           // Since CSR-WO-2011 the extra property's line is written by dispatch (its answer is a result),
           // so a refusal still answered as a JSON-RPC error proves the transport's own rpc-refused line.
@@ -223,7 +225,7 @@ void describe("P1 exit gate: against a real teaching node", () => {
       const control = await mcp(countingNode, "tools/call", { name: "notes.read", arguments: { name: "today.md" } }, { name: "notes.read", token: token() });
       assert.equal(control.status, 200);
       assert.equal(runs, 1, "the counter does count: a valid call runs the handler once");
-      record("a forged Origin and an extra request property are each refused before any handler runs, each with its audit line", `${rows.join("; ")}; handler runs during both refusals: 0 (a valid call: 1); teaching node audit: http-refused 403 origin-not-allowed, rpc-refused -32602`);
+      record("a forged Origin and an extra request property are each refused before any handler runs, each with its audit line", `${rows.join("; ")}; handler runs during both refusals: 0 (a valid call: 1); teaching node audit: 403 origin-not-allowed counted (G4), rpc-refused -32602`);
     } finally {
       await countingNode.close();
     }
@@ -328,6 +330,14 @@ void describe("keyed, never bare (CSR-WO-2002)", () => {
     await send("an unknown method", mcp(t, planted.method, {}, { token: token() }));
     console.log(`CANARY requests: ${sent.join("; ")}`);
     assert.match(sent[0] ?? "", /→ 200$/, "the planted argument reached the handler (a tool error: no such note)");
+    // CSR-WO-2018 §1.1: the refusals nothing verified stands behind are counted, and their row is written when the
+    // window ends or the node closes. Closed here (this is the suite's last test), so the scan covers that row too.
+    const closing = live();
+    node = undefined;
+    await closing.close();
+    const burst = closing.lines.filter((l) => l.startsWith("unauthenticated-burst "));
+    assert.equal(burst.length, 1, `one unauthenticated-burst row: ${burst.join(" | ")}`);
+    assert.match(burst[0] ?? "", /origin-not-allowed:\d+/, "the forged Origins are counted by their reason");
     let rows = 0;
     const logs: string[] = [];
     for (const kit of kits) {
@@ -353,7 +363,7 @@ void describe("keyed, never bare (CSR-WO-2002)", () => {
       assert.deepEqual(report.findings, [], kit.log);
       assert.ok(report.exitCode === 0 || report.exitCode === 4, `${kit.log}: exit ${String(report.exitCode)}`);
     }
-    const toolCalls = readFileSync(live().kit.log, "utf8").split("\n").filter((l) => l.includes('"event":"tool-call"'));
+    const toolCalls = readFileSync(closing.kit.log, "utf8").split("\n").filter((l) => l.includes('"event":"tool-call"'));
     assert.ok(toolCalls.length > 0, "calls that reached the handler wrote tool-call rows");
     record("keyed, never bare: no audit row carries a planted argument, id, header, token, tool name or method (CSR-WO-2002)", `${String(Object.keys(planted).length)} planted values; ${String(logs.length)} logs, ${String(rows)} rows scanned: none carries one; every row has a principal; every log verifies`);
   });
@@ -379,7 +389,7 @@ void describe("the CSR-WO-2007 defaults trip nothing (CSR-WO-2007 §3.2)", () =>
       for (const line of text.split("\n").filter((l) => l !== "")) {
         rows++;
         const event = (JSON.parse(line) as { event?: unknown }).event;
-        assert.ok(event !== "rate-limited" && event !== "tripwire-read-burst" && event !== "principal-state-full", `${kit.log}: a ${String(event)} row on the defaults`);
+        assert.ok(!["rate-limited", "rate-limited-burst", "rate-limited-overflow", "tripwire-read-burst", "principal-state-full"].includes(String(event)), `${kit.log}: a ${String(event)} row on the defaults`);
       }
     }
     assert.ok(logs > 0 && rows > 0, "the suite's nodes wrote logs to read");

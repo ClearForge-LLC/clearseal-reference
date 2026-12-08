@@ -50,6 +50,8 @@ void describe("F1 F3 F5 the in-flight cap: taken after auth, held until the hand
   void it("F1 pipelined unauthenticated requests on one socket that never reads take no slots", async () => {
     const s = await start({ limits: { maxInFlight: 2 } });
     const sock = connect(s.t.port, "127.0.0.1");
+    // Since RL-13 the node closes this connection after its first refusal, so the rest of the write fails (EPIPE).
+    sock.on("error", () => undefined);
     try {
       const one = `POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${String(s.t.port)}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}`;
       sock.write(one.repeat(60_000));

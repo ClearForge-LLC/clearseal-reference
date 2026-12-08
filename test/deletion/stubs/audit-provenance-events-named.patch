@@ -1,14 +1,15 @@
 diff --git a/packages/core/src/audit/policy.ts b/packages/core/src/audit/policy.ts
-index f7de42d..479007f 100644
+index a36979f..72cd7f1 100644
 --- a/packages/core/src/audit/policy.ts
 +++ b/packages/core/src/audit/policy.ts
-@@ -89,9 +89,6 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
-   "window-refused": { principal: "caller", fields: { kind: "code", window: "code", policy: "hex64", approver: "principal" } },
+@@ -95,9 +95,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
+   "window-refused": { principal: "caller", fields: { kind: "code", window: "code", policy: "hex64", for: "principal" } },
    "window-policy-loaded": { principal: "node", fields: { path: "config", sha256: "hex64" } },
    "window-policy-refused": { principal: "node", fields: { path: "config", sha256: "hex64", expected: "hex64", reason: "code" } },
 -  // The verdict is the node's own: a refused message's sender is unverified, so it is a field, never the principal.
 -  "provenance-accepted": { principal: "node", fields: { sender: "code", kid: "code", effect: "code" } },
 -  "provenance-refused": { principal: "node", fields: { gate: "code", check: "code", sender: "code", kid: "code" } },
++
  });
  
  /** transport-error's reason is an error's name, and a tool's code can name an error after its

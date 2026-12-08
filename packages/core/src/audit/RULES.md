@@ -18,7 +18,7 @@ Tests are in `packages/core/test/audit/` unless another file is named. Each rule
 
 - **AU-4** Every row carries `principal`. It is:
   - the caller's id, for a call-scoped row;
-  - `unauthenticated`, for a request refused before a principal exists;
+  - `unauthenticated`, for a row nobody verified caused. A request refused before a principal exists writes no row of its own: it is counted into one burst row per window by `unauthenticated` (rate-limit/RULES.md RL-11 on the main listener, approval/RULES.md APR-22 on the approval listener);
   - `node`, for a row the node writes about itself;
   - `unattributed`, for an event the table below does not know.
 
@@ -52,7 +52,7 @@ Kinds of field:
 - `principal`: a principal's id as the principal column allows one (at most 512 characters, no control character): an approver (CSR-WO-2001). Anything else is digested.
 - `tools`: tool names as A5 allows each, comma-joined, at most the window policy's list cap (CSR-WO-2017): a window's tools, every one windowable from the pinned snapshot.
 - `peer`: a socket's peer as the approval listener saw it, an IPv4 address or a bracketed IPv6 address, then `:` and the port (WIN-17). Never a forwarding header.
-- `tally`: `name:count` pairs, comma-joined, each name of the form `[a-z0-9-]{1,64}`: APR-22's burst row counts the refusals by their own names.
+- `tally`: `name:count` pairs, comma-joined, each name of the form `[a-z0-9-]{1,64}`, at most 64 pairs: the burst rows (APR-22, rate-limit/RULES.md RL-11, RL-12) count the refusals by their own names.
 
 | Event | Written by | principal | Fields (kind) |
 |---|---|---|---|
@@ -83,7 +83,10 @@ Kinds of field:
 | `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (varname: `[A-Za-z0-9_]{1,64}`), check (code) |
 | `template-uri-refused` | `transport/dispatch.ts` (R2: a `.` or `..` path segment, refused before matching) | caller | check (code) |
 | `template-ambiguous` | `transport/dispatch.ts` (TR-3) | caller | templates (int) |
-| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1, RL-10) | caller | retryAfterS (int), control (code: `in-flight` for RL-10's refusal; absent for the budget's) |
+| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1, RL-10): a principal's first in a window (RL-11) | caller | retryAfterS (int), control (code: `in-flight` for RL-10's refusal; absent for the budget's) |
+| `rate-limited-burst` | `transport/bursts.ts` (CSR-WO-2018, RL-11) | caller | count (int), windowS (int), reasons (tally: by control, `budget` or `in-flight`) |
+| `rate-limited-overflow` | `transport/bursts.ts` (CSR-WO-2018, RL-12) | node | count (int), windowS (int), reasons (tally), cap (int) |
+| `unauthenticated-burst` | `transport/bursts.ts` (CSR-WO-2018, RL-11; auth/CHECKS.md G4) | unauthenticated | count (int), windowS (int), reasons (tally: by the refusal's reason word) |
 | `tripwire-read-burst` | `transport/server.ts` (CSR-WO-2007, tripwire/RULES.md TW-2) | caller | count (int), windowS (int) |
 | `principal-state-full` | `transport/server.ts` (CSR-WO-2007, RL-8, TW-9) | caller | control (code), cap (int) |
 | `approval-requested` | `approval/book.ts` (CSR-WO-2001, APR-15) | caller | request (code), tool (tool), args (argdigest), human (code) |
@@ -99,15 +102,15 @@ Kinds of field:
 | `approval-approver-default` | `node/start.ts` (CSR-WO-2012 L8) | node | approver (principal) |
 | `approval-capacity-burst` | `approval/book.ts` (APR-12) | node | refused (int) |
 | `approval-delegation-contained` | `node/start.ts` (APR-6, CSR-WO-2001b) | node | tool (tool), hash (hex64: the pinned `tool_hash`), domain (config: the pinned containment domain, comma-joined) |
-| `approval-window-ran` | `ceiling/windows.ts` (WIN-20) | caller | tool (tool), args (argdigest), window (code), opener (principal), purpose (hex64), policy (hex64) |
-| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | unauthenticated | for (principal: the window's principal), window (code), tools (tools), purpose (hex64), policy (hex64), seconds (int), proposer (peer) |
+| `approval-window-ran` | `ceiling/windows.ts` (WIN-20) | caller | tool (tool), args (argdigest), window (code), opener (principal), purpose (argdigest: the purpose's keyed digest, WIN-20), policy (hex64) |
+| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | unauthenticated | for (principal: the window's principal), window (code), tools (tools), purpose (argdigest), policy (hex64), seconds (int), proposer (peer) |
 | `window-opened` | `ceiling/windows.ts` (WIN-11) | the window's principal | window, tools, purpose, policy, opener (principal), proposer (peer), seconds (int), idleSeconds (int) |
 | `window-closed` | `ceiling/windows.ts` (WIN-21…WIN-24) | the window's principal | window, tools, purpose, policy, reason (code), opener (principal) |
 | `window-declined` | `ceiling/windows.ts` | the window's principal | window, tools, purpose, policy, approver (principal) |
 | `window-expired` | `ceiling/windows.ts` (WIN-16) | unauthenticated | for (principal), window, tools, purpose, policy, phase (code) |
 | `window-decision-refused` | `ceiling/windows.ts` (WIN-11, WIN-23) | unauthenticated | for (principal), window, tools, purpose, policy, kind (code), approver (principal) |
 | `window-notified`, `window-notify-failed` | `approval/service.ts` | unauthenticated | for (principal), window (code), policy (hex64); reason (code) |
-| `window-refused` | `approval/service.ts` (WIN-13) | the window's principal | kind (code), window (code), policy (hex64), approver (principal: the verified delegated approver who tried to decide it) |
+| `window-refused` | `approval/service.ts` (WIN-13, WIN-20) | the verified delegated approver who tried to decide it | kind (code), window (code), policy (hex64), for (principal: the window's principal) |
 | `window-policy-loaded` | `node/start.ts` (WIN-6) | node | path (config), sha256 (hex64) |
 | `window-policy-refused` | `node/start.ts` (WIN-6…WIN-8) | node | path (config), sha256 (hex64), expected (hex64), reason (code: `digest-mismatch`, or the refusing error's name) |
 | `provenance-accepted` | `provenance/verify.ts` (PV-8) | node | sender (code), kid (code), effect (code) |
@@ -119,8 +122,9 @@ do. So a window row that nobody authenticated caused (`window-requested`, `windo
 a proposal's `window-expired`, and `window-decision-refused`) is by `unauthenticated`, and the principal the window
 would bind is the field `for`; the proposer is recorded only as `proposer`, the socket's peer (WIN-17). Once a
 person decides, a window row (`window-opened`, `window-declined`, `window-closed`, `approval-window-ran`) is by the
-window's principal, and who opened, declined or closed it is `opener` or `approver`; `window-refused`, a verified
-delegated approver's attempt, is by the window's principal with that `approver`. A provenance row's principal is `node`: the verdict is the node's own, and a
+window's principal, and who opened, declined or closed it is `opener` or `approver`. `window-refused`, a verified
+delegated approver's attempt to decide a window, is by that approver, the actor that caused it, and the window's
+principal is `for` (CSR-WO-2018 §1.2): the window's principal did nothing, and a refused attempt is no decision. A provenance row's principal is `node`: the verdict is the node's own, and a
 refused message's sender is unverified, so it is the `sender` field and never the principal.
 
 - **AU-26** **The table is the contract for every core event** (CSR-WO-2017 §1.1). Every event name the core

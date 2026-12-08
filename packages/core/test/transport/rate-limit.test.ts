@@ -34,6 +34,28 @@ void describe("CSR-WO-2007 rate limit: over budget is 429, and nobody else is to
     }
   });
 
+  void it("RL-11: A's refusals in a window are its first row and one rate-limited-burst row for A, written before A's next row and when the window ends; B's are B's own", async () => {
+    const r = await rig({ rateLimit: { burst: 1, refillPerMinute: 1, maxPrincipals: 100 } });
+    const mine = (who: string): string[] => r.rows.filter((row) => row.fields["principal"] === who).map((row) => `${row.event}${row.event === "rate-limited-burst" ? ` ${String(row.fields["count"])} ${String(row.fields["reasons"])}` : ""}`);
+    try {
+      assert.equal((await call(r.t, "alice", "read", "a0")).status, 200);
+      for (let i = 1; i <= 4; i++) assert.equal((await call(r.t, "alice", "read", `a${String(i)}`)).status, 429);
+      assert.equal((await call(r.t, "bob", "read", "b0")).status, 200);
+      for (let i = 1; i <= 2; i++) assert.equal((await call(r.t, "bob", "read", `b${String(i)}`)).status, 429);
+      assert.deepEqual(r.of("rate-limited").map((f) => f["principal"]), ["alice", "bob"], "each principal's first refusal in the window is its own row");
+      assert.deepEqual(r.of("rate-limited-burst"), [], "the rest are counted while the window is open");
+      r.clock.advance(60_000);
+      assert.equal((await call(r.t, "alice", "read", "a5")).status, 200, "a minute refilled one token");
+      assert.deepEqual(mine("alice"), ["tool-call", "rate-limited", "rate-limited-burst 3 budget:3", "tool-call"], "A's counted refusals are written before A's next row");
+      assert.equal((await call(r.t, "alice", "read", "a6")).status, 429);
+      assert.deepEqual(mine("bob"), ["tool-call", "rate-limited", "rate-limited-burst 1 budget:1"], "B's window ended: its row is written, by B");
+      assert.deepEqual(mine("alice").slice(4), ["rate-limited"], "A's next window opens with a row of its own");
+      pastes.push(`RATE RL-11 rows by alice: ${mine("alice").join(" | ")}; by bob: ${mine("bob").join(" | ")}`);
+    } finally {
+      await r.close();
+    }
+  });
+
   void it("RL-3: A's budget refills with the clock, and after its Retry-After A is served again", async () => {
     const r = await rig({ rateLimit: { burst: 1, refillPerMinute: 20, maxPrincipals: 100 } });
     try {

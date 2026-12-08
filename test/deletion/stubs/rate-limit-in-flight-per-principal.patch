@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index 12b875f..9a233b6 100644
+index 9a91991..6993f92 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
 @@ -491,7 +491,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
@@ -8,6 +8,6 @@ index 12b875f..9a233b6 100644
        const mine = heldBy.get(principal.id) ?? 0;
 -      if (mine >= rateSettings.maxInFlightPerPrincipal) {
 +      if (mine >= Infinity) {
-         audit("rate-limited", { principal: principal.id, retryAfterS: 1, control: "in-flight" });
+         if (bursts.limited(principal.id, "in-flight")) bursts.audit("rate-limited", { principal: principal.id, retryAfterS: 1, control: "in-flight" });
          throw audited(new Refusal(429, INVALID_REQUEST, `Too Many Requests: this principal has ${String(mine)} requests in flight; retry after 1 s`, { retryAfterS: 1 }, { "Retry-After": "1" }));
        }

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 8e5d1f4..fa08459 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -501,7 +501,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+       if (responseClosed) release();
+       // RL-11: admitted. The principal's counted refusals are written now, before any row this request causes, the
+       // approval and window rows it causes outside this seam included.
+-      bursts.before(principal.id);
++      void principal;
+ 
+       // 6. Accept, Content-Type, codings (F10, F11)
+       if (!acceptsJson(req.headers.accept)) throw refusal(406, INVALID_REQUEST, "Not Acceptable: this server responds with application/json", "not-acceptable");

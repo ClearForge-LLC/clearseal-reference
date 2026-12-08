@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 8e5d1f4..7716264 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -639,7 +639,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+         server.closeAllConnections();
+       });
+       // The open windows' rows, before the node closes its store (RL-11).
+-      bursts.flush();
++      void bursts;
+       await options.validationPool?.close();
+     },
+   });

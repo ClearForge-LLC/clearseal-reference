@@ -933,7 +933,7 @@
         "packages/core/test/auth/corrections.test.ts"
       ],
       "mustFail": [
-        "cache expired and the issuer down: 503, Retry-After from the cooldown, no challenge, one auth-unavailable line; issuer up: 200",
+        "cache expired and the issuer down: 503, Retry-After from the cooldown, no challenge, counted by its reason (G4); issuer up: 200",
         "a cold cache with the issuer down, and a key set answering 200 with garbage: 503 each"
       ],
       "stub": "stubs/outage-503.patch",
@@ -4722,7 +4722,7 @@
         "J2 cache hit: two verifications, one fetch; past the TTL, a second fetch",
         "a token minted before the step is refused once it is outside skew; the cache is not stretched",
         "J4 issuer down with a warm cache: verified; with a cold cache: 401; with an expired cache: 401",
-        "cache expired and the issuer down: 503, Retry-After from the cooldown, no challenge, one auth-unavailable line; issuer up: 200"
+        "cache expired and the issuer down: 503, Retry-After from the cooldown, no challenge, counted by its reason (G4); issuer up: 200"
       ],
       "checks": [
         "J2"
@@ -4825,7 +4825,7 @@
         "WO §5.5 a token in the header and the query: 400 invalid_request, and the query token is never read",
         "WO §5.5 a token in the header and a form body: 400 invalid_request",
         "a token in the query alone is refused the same way, never used",
-        "400 a token in the query too (auth-refused only)"
+        "400 a token in the query too"
       ],
       "checks": [
         "H3a"
@@ -4855,7 +4855,7 @@
     {
       "id": "auth-g4-http-refused",
       "section8": "401 + protected-resource metadata; audience-bound verify",
-      "control": "CSR-WO-2008c §1.3, G4: every HTTP-level refusal writes exactly one http-refused audit line (the stub disables both places that write it)",
+      "control": "CSR-WO-2008c §1.3, G4: every HTTP-level refusal is audited once: with a principal, one http-refused row by it; with none, counted by its reason into the window's unauthenticated-burst row (CSR-WO-2018); the stub disables both places that write it",
       "touches": [
         "packages/core/src/transport/server.ts"
       ],
@@ -4864,15 +4864,6 @@
         "packages/core/test/transport/refusal-audit.test.ts"
       ],
       "mustFail": [
-        "400 a target that is not origin-form",
-        "404 an unknown route",
-        "400 Host sent twice",
-        "405 GET /mcp",
-        "405 POST /health",
-        "403 /health with a Host not allowed",
-        "403 /mcp with a Host not allowed",
-        "403 /mcp with an Origin not allowed",
-        "400 H1 Authorization sent twice",
         "406 Accept without JSON",
         "415 Content-Type not JSON",
         "415 a content coding",
@@ -4884,7 +4875,8 @@
         "400 a lone surrogate",
         "400 nesting over the depth cap",
         "400 a batch (framing)",
-        "503 at capacity: the second call is refused with one line naming the caller"
+        "503 at capacity: the second call is refused with one line naming the caller",
+        "G4: the counted refusals are one unauthenticated-burst row, tallied by reason"
       ],
       "checks": [
         "G4"
@@ -9782,7 +9774,7 @@
         "packages/core/test/transport/in-flight.test.ts"
       ],
       "mustFail": [
-        "RL-10: a principal's stalled bodies hold only its own share; over it 429 and one row each, and another principal is served",
+        "RL-10, RL-11: a principal's stalled bodies hold only its own share; over it 429, counted into its own rows, and another principal is served",
         "RL-10: a slot is the principal's again once its request ends"
       ]
     },
@@ -10076,6 +10068,251 @@
       ],
       "mustFail": [
         "ST input request named after an Object.prototype member (CSR-WO-2017a)"
+      ]
+    },
+    {
+      "id": "refusal-unverified-counted",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.1, RL-11, G4: a refusal no verified principal stands behind writes no row of its own; it is counted by its reason into one unauthenticated-burst row per window (the stub writes it as a row each)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-unverified-counted.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts",
+        "packages/core/test/transport/refusal-burst.test.ts",
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "one unauthenticated-burst row per window, with the count and a tally by reason",
+        "300 without a token, 300 to an unknown path, 1,000 from one principal over its budget",
+        "G4: the counted refusals are one unauthenticated-burst row, tallied by reason"
+      ]
+    },
+    {
+      "id": "refusal-rate-limited-counted",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a verified principal's first rate-limited refusal in a window is its own row, and the rest are counted into one rate-limited-burst row for it (the stub writes a row each)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-rate-limited-counted.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts",
+        "packages/core/test/transport/rate-limit.test.ts",
+        "packages/core/test/transport/in-flight.test.ts",
+        "packages/core/test/transport/refusal-burst.test.ts"
+      ],
+      "mustFail": [
+        "the first is its own row; the rest are one rate-limited-burst row for that principal",
+        "RL-11: A's refusals in a window are its first row and one rate-limited-burst row for A, written before A's next row and when the window ends; B's are B's own",
+        "RL-10, RL-11: a principal's stalled bodies hold only its own share; over it 429, counted into its own rows, and another principal is served",
+        "300 without a token, 300 to an unknown path, 1,000 from one principal over its budget"
+      ]
+    },
+    {
+      "id": "refusal-burst-before-next-row",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a principal's counted refusals are written before any other row the transport writes for it, so a row of a request admitted earlier cannot overtake a refusal counted meanwhile (the stub skips that write)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-burst-before-next-row.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "before the next row for the principal, its counted refusals are written first; the window stays open"
+      ]
+    },
+    {
+      "id": "refusal-window-ends",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a window ends 60 s after it opened, and its row is written then (the stub ends a window only at close)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-window-ends.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts",
+        "packages/core/test/transport/rate-limit.test.ts"
+      ],
+      "mustFail": [
+        "one unauthenticated-burst row per window, with the count and a tally by reason",
+        "the first is its own row; the rest are one rate-limited-burst row for that principal",
+        "RL-11: A's refusals in a window are its first row and one rate-limited-burst row for A, written before A's next row and when the window ends; B's are B's own"
+      ]
+    },
+    {
+      "id": "refusal-tracked-capped",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2018 §1.1, RL-12: at most maxPrincipals principals are tracked at once; past the cap a principal's refusals are counted into one rate-limited-overflow row by the node (the stub lifts the cap)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-tracked-capped.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "at the cap a newcomer is counted into rate-limited-overflow by the node; the tracked keep their attribution"
+      ]
+    },
+    {
+      "id": "refusal-tally-capped",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2018 §1.1, RL-11: a burst row's tally holds at most 32 names; the rest are counted as other, so the row stays bare and bounded (the stub lifts the cap)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-tally-capped.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "a reason outside the tally's names, and names past the cap, are counted as other"
+      ]
+    },
+    {
+      "id": "window-refused-by-approver",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2018 §1.2, WIN-20: a verified delegated approver's refused attempt to decide a window is a row by that approver, for the window's principal (the stub writes it by the window's principal)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-refused-by-approver.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts",
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-20: a delegated approver's attempt on a pending proposal is a row by that approver, for the window's principal",
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited"
+      ]
+    },
+    {
+      "id": "window-purpose-keyed",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2018 §1.3, WIN-20: a window row's purpose is the audit's keyed digest (HMAC-SHA256 under the digest key), never the bare SHA-256 (the stub writes the bare SHA-256)",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-purpose-keyed.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts",
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "WIN-20 (CSR-WO-2018 §1.3): the purpose is the audit's keyed digest: equal under one key, different under another, never the bare SHA-256",
+        "WIN-20: an honoured call is audited before it runs: principal, tool, keyed digest, window, opener, purpose and policy",
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
+    },
+    {
+      "id": "window-purpose-store-key",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2018 §1.3, WIN-20: a node digests a window's purpose under its audit store's own digest key (the stub leaves the book on a process key)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-purpose-store-key.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
+    },
+    {
+      "id": "refusal-burst-before-admitted",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a principal's counted refusals are written when its next request is admitted, before the approval rows that request causes (the stub skips that write)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/refusal-burst-before-admitted.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-burst.test.ts"
+      ],
+      "mustFail": [
+        "RL-11: a principal's counted refusals are written before the rows its next admitted call causes, approval rows included"
+      ]
+    },
+    {
+      "id": "refusal-window-timer",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a window's row is written by its timer when the window ends, with no further request (the stub's timer writes nothing)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-window-timer.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "a window's row is written by its timer when the window ends, and nothing else has to happen"
+      ]
+    },
+    {
+      "id": "refusal-flush-at-close",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.1, RL-11: the transport's close writes the open windows' rows before the node closes its store (the stub writes none)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/refusal-flush-at-close.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-burst.test.ts",
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "300 without a token, 300 to an unknown path, 1,000 from one principal over its budget",
+        "G4: the counted refusals are one unauthenticated-burst row, tallied by reason"
+      ]
+    },
+    {
+      "id": "refusal-tally-names",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2018 §1.1, RL-11: a tally name outside [a-z0-9-]{1,64} is counted as other, so the tally stays bare (the stub keeps any name)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-tally-names.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "a reason outside the tally's names, and names past the cap, are counted as other"
+      ]
+    },
+    {
+      "id": "transport-close-unverified",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.4 ruling, RL-13: a response no verified principal stands behind carries Connection: close and its connection is closed after it (the stub keeps every connection alive)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/transport-close-unverified.patch",
+      "tests": [
+        "packages/core/test/transport/keep-alive.test.ts"
+      ],
+      "mustFail": [
+        "token-free requests, refused or served, are each answered once with Connection: close, and the connection is closed"
+      ]
+    },
+    {
+      "id": "refusal-closed-after-flush",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §9 item 3, RL-11: after the transport's close the burst seam counts and writes nothing, a late rate-limited refusal included (the stub removes both close guards)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-closed-after-flush.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "flush writes every open window, then counts nothing: a late refusal arms no timer and writes no row"
       ]
     },
     {

@@ -1,8 +1,10 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 9a91991..636d6e0 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -453,7 +453,7 @@
+@@ -485,7 +485,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
            full.rate = true;
-           audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
+           bursts.audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
          }
 -      } else if (limiter.size < rateSettings.maxPrincipals) full.rate = false;
 +      }
