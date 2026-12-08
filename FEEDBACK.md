@@ -297,6 +297,9 @@ principal's own limits (RL-10, RL-1, Node's keep-alive timeout). Option 1 and D4
   in the window's `unauthenticated-burst` row, up to 60 s after it, with the error's name dropped, and nothing else
   reports it at once; with a principal it is still its own row at once.
 
-**Main merged** into the branch with a merge commit before the push (the PR was behind it).
+**Main merged** into the branch with a merge commit before the push (the PR was behind it): `554c671` (#135, docs
+only), merged as `771af37`; the suite, the subset and the tour green on the merge before the push.
 
-**CI:** at the pushed head, recorded in the commit that follows it.
+**CI** at `771af37` (#136): the `ci` workflow on the push and on the pull request, 31 of 31 jobs each, every one green
+(`test` on ubuntu and on windows among them); the 22 shards judged **650 of 650 rows, every one red by assertion,
+0 SKIP**; `provenance` green.
