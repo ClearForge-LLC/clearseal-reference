@@ -271,7 +271,11 @@ files), `realFile` beside the cage's `resolveReal` (they differ on a dangling le
 
 ## 7. CI
 
-PR #134, at `13dcf01`: **31 of 31 jobs green** (run 48029963526, and the push run 48029952377), among them `test`
+**Latest, PR #134 at `fd14b4b`** (the I2 rows): **31 of 31 jobs green** (run 48033353258, push run 48033343686),
+`test` on ubuntu-latest and windows-latest among them, and the 22 shards: **631 of 631 rows red by assertion,
+0 MISS**.
+
+Before it, PR #134 at `13dcf01`: **31 of 31 jobs green** (run 48029963526, and the push run 48029952377), among them `test`
 on **ubuntu-latest and windows-latest**, `leak-gate`, `audit`, `control-deletion-self-test`, and the 22
 control-deletion shards: **629 of 629 rows red by assertion, 0 MISS**.
 
