@@ -412,7 +412,8 @@ by a digest, so that write access to the deployed tree cannot change what a pinn
 **Why it is here:** the external red team rated its absence critical (RT-01, 2026-11-30); the gate kept
 it unenforced by design for now and put it on the roadmap. It is labelled critical and unenforced in
 `architecture.md` §8 and in `SECURITY.md` until it lands.
-**Placement:** the gate's open call: ahead of P6, or after it. Numbered when placed.
+**Placement:** placed by the gate on 2026-12-08 ("initiate release integrity now"): after P2's exit, ahead of
+P6, as `CSR-WO-2019` (part A: the digest and its signature; part B: refuse start), fireable once `-2018` merges.
 **Depends on:** P2. **Shape:** intent only; the open question in `architecture.md` §9 (self-attestation
 at start versus the deploy loop alone) is the spike that shapes it.
 **Exit gate:** a manifest whose `build` signature does not verify, and a distribution whose digest
@@ -530,6 +531,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-08 | The red-team cadence, ruled by the gate: the external red team runs at phase gates, and between them only on a work order that changes the approval gate or the cage around it, or one the gate or the architect names with a written reason. The builder's adversarial and reduction passes still run on every work order. `-2016` (PR #130) keeps its red team under the first exception, because it changes how the approval path parses and binds a call. | The gate, 2026-12-08: a gate people pay for on every slice gets skipped; one that runs where the risk is stays affordable. |
 | 2026-12-08 | `-2016` merged (`5ab4a22`) on the gate's ruling. Next on P2's critical path: the full-system red team, with F4 (an admitted write through a hard link) among its named targets. It is parked until the gate confirms who runs it. Backlog: F2, F4, handler-input hardening, and `-2016` D8 option 3. `-2014` part B (with B.1) goes on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's ruling of 2026-12-08. |
 | 2026-12-08 | The full-system red team's clause of P2's exit gate holds: its re-test at `11f9173` found no High open, and `-2017` merged (`de8e2c2`) on the gate's ruling. One further finding from the re-test, present before `-2017`, goes to a follow-up work order, published after its fix. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's rulings of 2026-12-08 (merge; fix first, then publish). |
+| 2026-12-08 | *Release integrity* placed by the gate: after P2's exit, ahead of P6, as `CSR-WO-2019` in two parts (the signed distribution digest, then refuse start). The architect recommends self-attestation at start plus the documented deploy loop, with the limit stated, and an external red team on part B under the cadence ruling's exception 2; both are the gate's to confirm. | The gate's word of 2026-12-08; RT-01 rated it critical. |
 
 ## Provenance
 
