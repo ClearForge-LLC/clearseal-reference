@@ -436,14 +436,24 @@ deciding exec case by case (N7's reason).
 - One work order per branch; one pull request per work order; **the builder never self-merges.**
   Merges are performed by the architect only on a passing review and only under the gate's standing
   delegation, which the gate can withdraw at any time.
-- Every work order ends with an adversarial pass by a fresh session, then a `FEEDBACK.md`, then a
-  parked pull request.
+- Every work order ends with an adversarial pass by a fresh session and a reduction pass, then a
+  `FEEDBACK.md`, then a parked pull request. These two passes are the builder's own, and they run on every
+  work order, whether or not an external red team follows.
 - Security-critical work orders — the canonical form, the pin gate, auth, provenance — get
   line-by-line review and are never batched.
-- **External review points.** An outside red-team (the Adversary) runs before merge on the
-  security-critical work orders — auth (`-1003`), the approval gate (`-2001`), provenance
-  (`-2004`) and any successor — and at every phase exit; a second-model code review (the free
-  Copilot tier) is used on large control diffs. Findings are triaged by the architect, reproduced
+- **External review points: the red-team cadence (the gate's ruling, 2026-12-08).** The outside
+  red team (the Adversary) runs **at phase gates, not on every work order.** Between gates it runs
+  before merge only on:
+  1. **a work order that changes the approval gate itself or the cage around it.** That covers how a
+     call is gated, bound, shown to the approver or redeemed, and what the cage admits, opens or
+     destroys. It also covers auth (`-1003`), the approval gate (`-2001`), provenance (`-2004`) and
+     any successor to those;
+  2. **a work order where the gate or the architect judges that a specific change warrants one.**
+     The reason is written in the work order or its FEEDBACK before the red team runs.
+
+  Usage stays conservative: no red team is stacked onto an ordinary slice. A fix round inside a
+  red-teamed pull request gets a spot-check of its own items, not a second full red team. A
+  second-model code review (the free Copilot tier) is used on large control diffs. Findings are triaged by the architect, reproduced
   before they are ruled, fixed in the same pull request or deferred to a named work order, and
   recorded in FEEDBACK and `architecture.md` §10 under the app identity — never posted from the
   reviewer's own account.
@@ -512,6 +522,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-07 | `-2014` part A built (`ea0895a`). `-2013a` and `-2013b` built in PR #122, and ruled by the architect (architecture §10); `-2015` (the structural approval view) added as intent. Order, by the architect under the gate's standing delegation: the external red team's re-test of #122 → the gate's ruling on #122 → `-2015` → the full-system red team. `-2014` part B goes on or after 2026-12-12, landing by the end of 2026-12-13 UTC; `-2008e`, `-2008f` and *Release integrity* stay as they were. | `-2013b`'s stop showed that code-point lists cannot converge on glyphs, and the full-system red team would re-find the font-dependent residual that `-2015` closes by structure. |
 | 2026-12-07 | `-2013` merged (`a4f4164`) on the gate's ruling; `-2015` built and parked (PR #127); `-2016` written. Order, by the architect under the gate's standing delegation: the external red team on #127 → the gate's ruling → `-2016` → the full-system red team. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate ruled `-2015` right after `-2013`; `-2016` closes a class `-2015` found, and the full-system red team should meet the cage and the binding as they will stand. |
 | 2026-12-07 | `-2015` merged (`2ddd379`) on the gate's ruling; `-2016` fired. Order: `-2016` → its external red team → the gate → the full-system red team. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's ruling of 2026-12-07. |
+| 2026-12-08 | The red-team cadence, ruled by the gate: the external red team runs at phase gates, and between them only on a work order that changes the approval gate or the cage around it, or one the gate or the architect names with a written reason. The builder's adversarial and reduction passes still run on every work order. `-2016` (PR #130) keeps its red team under the first exception, because it changes how the approval path parses and binds a call. | The gate, 2026-12-08: a gate people pay for on every slice gets skipped; one that runs where the risk is stays affordable. |
 
 ## Provenance
 
