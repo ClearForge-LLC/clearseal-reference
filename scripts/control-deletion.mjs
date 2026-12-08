@@ -128,9 +128,25 @@ const SELF = import.meta.filename;
 const TSC = path.join(REPO, "node_modules", "typescript", "bin", "tsc");
 const BUILT_PACKAGES = ["packages/core", "packages/teaching"];
 const ROW_TIMEOUT_MS = 240_000;
-/** Controls that live outside a package's source: the supply-boundary checker, and the leak gate, whose
- *  history-until entry is proven by deletion (CSR-WO-2012 §1.16, the owner's ruling of 2026-11-30). */
-const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs"];
+/**
+ * CSR-WO-2017 I2: a test whose verdict is a wall-clock budget (a speed claim, not a control) carries this tag in
+ * its name. The baseline does not decide on one: it runs, and its outcome is ignored, because a loaded shared
+ * runner can miss a budget on a tree that passes everywhere else. The `test` jobs still hold every budget. No row
+ * may name a tagged test, so no row's red rests on a speed budget.
+ */
+export const WALL_CLOCK_TAG = "[wall-clock]";
+
+/**
+ * CSR-WO-2017 I2: whether a failure on the unpatched tree is a wall-clock verdict, which the baseline does not decide
+ * on: a test tagged as a speed budget, a bound asserted through the tests' `withinBound` (an AssertionError whose
+ * message starts with the tag), or a test's own time limit. The `test` jobs still decide on every one.
+ * @param {TestLine} e
+ */
+const wallClock = (e) => e.name.includes(WALL_CLOCK_TAG) || e.failureType === "testTimeoutFailure" || (e.cause ?? "").startsWith(`AssertionError: ${WALL_CLOCK_TAG}`);
+/** Controls that live outside a package's source: the supply-boundary checker, the leak gate, whose
+ *  history-until entry is proven by deletion (CSR-WO-2012 §1.16, the owner's ruling of 2026-11-30), and this
+ *  runner's own `[wall-clock]` rule (CSR-WO-2017 I2): a stub edits the copy's runner, which the copy's tests ask. */
+const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs", "scripts/control-deletion.mjs"];
 
 // The runner's own red-proofs: each manifest holds one row built to be wrong, and the runner must
 // fail on it, for that reason. Run first in CI, so a runner that stopped telling red from green
@@ -299,6 +315,10 @@ export function loadManifest(file) {
       if (typeof v !== "string" || v === "") problems.push(`${where}: ${field} is required`);
     }
     for (const field of ["touches", "tests", "mustFail"]) if (!strings(get(row, field))) problems.push(`${where}: ${field} must be a non-empty list of strings`);
+    const mustFail = get(row, "mustFail");
+    for (const name of Array.isArray(mustFail) ? /** @type {unknown[]} */ (mustFail) : []) {
+      if (typeof name === "string" && name.includes(WALL_CLOCK_TAG)) problems.push(`${where}: names "${name}", a ${WALL_CLOCK_TAG} test: a row's red never rests on a speed budget`);
+    }
     const tests = get(row, "tests");
     for (const t of Array.isArray(tests) ? /** @type {unknown[]} */ (tests) : []) {
       if (typeof t !== "string") continue;
@@ -314,6 +334,53 @@ export function loadManifest(file) {
     }
   }
   return { rows: /** @type {Row[]} */ (list), problems };
+}
+
+/**
+ * What keeps the unpatched tree from being a baseline: a file that ran no tests, a test that failed, was skipped or
+ * is todo, a row's named test that is missing or did not pass. A `WALL_CLOCK_TAG` test's outcome is not one, and
+ * nor is a suite's failure that is only its subtests' (each failing subtest is reported on its own).
+ * @param {TestLine[]} events
+ * @param {Row[]} rows
+ * @param {string[]} allTests
+ * @returns {string[]}
+ */
+export function baselineProblems(events, rows, allTests) {
+  /** @type {string[]} */
+  const problems = [];
+  for (const t of allTests) if (!events.some((e) => e.file === t)) problems.push(`${t} ran no tests`);
+  for (const e of events) {
+    if (e.outcome !== "pass" && wallClock(e)) continue;
+    if (e.outcome !== "pass") {
+      if (e.failureType !== "subtestsFailed") problems.push(`${e.file}: "${e.name}" fails on the unpatched tree (${String(e.failureType)}${e.cause === undefined ? "" : `, ${e.cause}`})`);
+    } else if (e.skip || e.todo) problems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
+  }
+  for (const row of rows) {
+    for (const name of row.mustFail) {
+      const hit = find(events, row.tests, name);
+      if (typeof hit === "string") problems.push(`row ${row.id}: named test "${name}" is ${hit} on the unpatched tree`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * The rows this run cannot judge, and why: a row whose named test missed a wall-clock bound on the unpatched tree.
+ * Its red under the stub would prove nothing, so it is reported and skipped, never counted red or a miss (I2).
+ * @param {TestLine[]} events
+ * @param {Row[]} rows
+ * @returns {Map<string, string>}
+ */
+export function undecidedRows(events, rows) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  for (const row of rows) {
+    for (const name of row.mustFail) {
+      const hit = find(events, row.tests, name);
+      if (typeof hit !== "string" && hit.outcome !== "pass" && wallClock(hit)) out.set(row.id, `named test "${name}" missed a wall-clock bound on the unpatched tree (${hit.cause ?? String(hit.failureType)}): not judged in this run`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -608,22 +675,7 @@ async function main(args) {
   // The unpatched tree must pass every row's tests, with every named test present and run.
   const allTests = [...new Set(rows.flatMap((r) => r.tests))].sort();
   const baseline = await runTests(base, allTests);
-  /** @type {string[]} */
-  const baseProblems = [];
-  if (baseline.error !== undefined) baseProblems.push(baseline.error);
-  else {
-    for (const t of allTests) if (!baseline.events.some((e) => e.file === t)) baseProblems.push(`${t} ran no tests`);
-    for (const e of baseline.events) {
-      if (e.outcome !== "pass") baseProblems.push(`${e.file}: "${e.name}" fails on the unpatched tree (${String(e.failureType)}${e.cause === undefined ? "" : `, ${e.cause}`})`);
-      else if (e.skip || e.todo) baseProblems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
-    }
-    for (const row of rows) {
-      for (const name of row.mustFail) {
-        const hit = find(baseline.events, row.tests, name);
-        if (typeof hit === "string") baseProblems.push(`row ${row.id}: named test "${name}" is ${hit} on the unpatched tree`);
-      }
-    }
-  }
+  const baseProblems = baseline.error !== undefined ? [baseline.error] : baselineProblems(baseline.events, rows, allTests);
   if (baseProblems.length > 0) {
     for (const p of baseProblems) console.error(`control-deletion: BASELINE ${p}`);
     console.error("control-deletion: the unpatched tree does not pass the rows' tests; no stub was run");
@@ -632,7 +684,13 @@ async function main(args) {
   console.log(`control-deletion: baseline green: ${String(allTests.length)} test file(s), ${String(baseline.events.length)} test(s) passed on the unpatched tree`);
 
   let misses = 0;
+  const undecided = undecidedRows(baseline.events, rows);
   for (const row of rows) {
+    const skip = undecided.get(row.id);
+    if (skip !== undefined) {
+      console.log(`SKIP ${row.id} | ${row.section8} | ${skip}`);
+      continue;
+    }
     const t0 = Date.now();
     const miss = await runRow(row, base, manifestDir, show);
     if (miss !== undefined) misses++;
@@ -644,7 +702,8 @@ async function main(args) {
     console.error(`control-deletion: ${label}FAILED — ${String(misses)} of ${String(rows.length)} row(s) did not go red as named (${secs} s)`);
     return 1;
   }
-  console.log(`control-deletion: ${label}every stub made its named tests fail by assertion — ${String(rows.length)} row(s), ${secs} s`);
+  const skipped = undecided.size === 0 ? "" : `; ${String(undecided.size)} not judged in this run (a named test missed a wall-clock bound on the unpatched tree: SKIP above)`;
+  console.log(`control-deletion: ${label}every judged stub made its named tests fail by assertion — ${String(rows.length - undecided.size)} of ${String(rows.length)} row(s)${skipped}, ${secs} s`);
   return 0;
 }
 

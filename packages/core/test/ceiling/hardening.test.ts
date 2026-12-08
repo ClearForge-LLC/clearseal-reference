@@ -26,6 +26,7 @@ import { approvalOf, ran } from "../approval/harness.ts";
 import { modernBody, modernHeaders, raw } from "../transport/helpers.ts";
 import { RawPrincipalVerifier, windowTools } from "./harness.ts";
 import { DOCUMENTATION_V6, METADATA_URL, METADATA_V4, PRIVATE_V4, REFUSED_ADDRESSES, UNIQUE_LOCAL_URL } from "./reserved-addresses.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const pastes: string[] = [];
 after(() => {
@@ -98,7 +99,7 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
       await service.gate(call(), undefined);
       await new Promise((resolve) => setTimeout(resolve, 120));
       assert.deepEqual({ attempts: notifier.attempts, notified: rows.filter((r) => r === "approval-notified").length, failed: rows.filter((r) => r === "approval-notify-failed").length }, expected, `${String(failures)} failures`);
-      if (failures > 0) assert.ok(Date.now() - started >= 20, "the retry waited its backoff");
+      if (failures > 0) withinBound(Date.now() - started >= 20, "the retry waited its backoff");
     }
     pastes.push("NOTIFY one failure → retried, notified; two → one notify-failed row after two attempts; none → one attempt");
   });
@@ -121,6 +122,7 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
       const id = approvalOf(pending).requestId ?? "";
       assert.equal(approvalOf(pending).status, "pending", pending.text);
       const n = notifier.sent[0];
+      await fetch(`${t.approvalUrl ?? ""}/approval/link/${n?.link.split("/").pop() ?? ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: n?.code, decision: "show" }) });
       const res = await fetch(`${t.approvalUrl ?? ""}/approval/link/${n?.link.split("/").pop() ?? ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: n?.code, decision: "approve" }) });
       assert.equal(res.status, 200);
       const swapped = await send(stateB, id);

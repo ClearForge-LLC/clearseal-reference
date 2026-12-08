@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/book.ts b/packages/core/src/approval/book.ts
+index 394803e..8a27c25 100644
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -415,7 +415,7 @@ export class ApprovalBook {
+     // APR-38 (CSR-WO-2017 §1.5): the link decides only after its show was served, so APR-17's "sees the whole call
+     // or decides nothing" is true of what happened. Checked after the code, so a wrong code still counts and
+     // burns; this refusal spends nothing (the link stays live) and is not a wrong code.
+-    if (e.shown === 0) {
++    if (e.shown < 0) {
+       this.#event("approval-decision-refused", e, { kind: "not-shown", approver: humanApprover, via: "human" });
+       return { kind: "refused", reason: "not-shown" };
+     }

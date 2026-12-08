@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/audit/verify.ts b/packages/core/src/audit/verify.ts
+index e62fbd3..18cadac 100644
+--- a/packages/core/src/audit/verify.ts
++++ b/packages/core/src/audit/verify.ts
+@@ -220,6 +220,6 @@ export function verifyAudit(logInput: string | Uint8Array, anchorInput: string |
+     rows: log.complete.length,
+     checkpoints: anchor.complete.length,
+     unanchored,
+-    exitCode: tamper ? 1 : findings.length > 0 ? 3 : unsigned ? 4 : 0,
++    exitCode: tamper ? 1 : findings.length > 0 ? 3 : 0,
+   };
+ }

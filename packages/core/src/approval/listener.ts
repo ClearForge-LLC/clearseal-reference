@@ -17,6 +17,7 @@ import { addressKey, canonicalAddress, clientAddress, TrustedProxies } from "./a
 import type { Decision, DecisionRefusal } from "./book.ts";
 import type { ApprovalService } from "./service.ts";
 import { RateLimiter } from "../rate-limit/limiter.ts";
+import { isJsonContentType } from "../transport/headers.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 import { serveWindowRoute } from "../ceiling/routes.ts";
 
@@ -49,6 +50,7 @@ const STATUS: Readonly<Record<DecisionRefusal | "unauthenticated", number>> = Ob
   "self-approval": 403,
   "human-required": 403,
   "wrong-code": 403,
+  "not-shown": 409,
   unauthenticated: 401,
 });
 
@@ -128,6 +130,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
   const { host, port, humanApprover } = service.settings;
   if (port !== 0 && port === main.port && (await hostsOverlap(host, main.host))) throw new ApprovalListenerError(`the approval listener cannot share the main listener's address and port (${host}:${String(port)}): the approval channel must be one the caller cannot reach`);
   let allowedHosts: string[] = [];
+  let allowedOrigins: string[] = [];
   const rates = { burst: service.settings.listenerRateBurst, refillPerMinute: service.settings.listenerRateRefillPerMinute, maxPrincipals: service.settings.listenerRateMaxAddresses };
   // APR-22, APR-26: a budget per address, charged only for a request that fails; and a budget per
   // approver, charged for a request whose credential verified. The core's own limiter, both.
@@ -160,6 +163,19 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
     const hosts = req.headersDistinct.host ?? [];
     if (hosts.length !== 1 || !allowedHosts.includes((hosts[0] ?? "").toLowerCase())) {
       fail(403, { error: "host-not-allowed" });
+      return;
+    }
+    // APR-39 (CSR-WO-2017 §1.6): as the main listener does (SH-2…SH-4), a browser's cross-origin request is refused
+    // before any route, the window routes included: an Origin, when present, is this listener's own, and a body is
+    // JSON, which a cross-origin page cannot send without a preflight this listener never answers.
+    const origins = req.headersDistinct.origin;
+    if (origins !== undefined && (origins.length !== 1 || !allowedOrigins.includes((origins[0] ?? "").toLowerCase()))) {
+      fail(403, { error: "origin-not-allowed" });
+      return;
+    }
+    const contentTypes = req.headersDistinct["content-type"] ?? [];
+    if (req.method === "POST" && (contentTypes.length !== 1 || !isJsonContentType(contentTypes[0]))) {
+      fail(415, { error: "content-type" });
       return;
     }
     // L10 (CSR-WO-2012): exactly one Authorization header, as the main listener requires (auth CHECKS H1).
@@ -209,7 +225,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
         // A live link is a credential for its request: charged to that request's budget, not the address.
         const t = approvers.take(humanKey(d.requestId));
         if (!t.ok) limited(t.retryAfterS);
-        else send(res, 200, { request: d, decide: "POST this URL with {\"code\": \"<the code you were sent>\", \"decision\": \"show\"} to read the arguments, then \"approve\" or \"decline\"" });
+        else send(res, 200, { request: d, decide: "POST this URL, Content-Type: application/json, with {\"code\": \"<the code you were sent>\", \"decision\": \"show\"} to read the arguments, then \"approve\" or \"decline\": a decision is refused until the call was shown" });
         return;
       }
       const body = parseDecision(await readBody(req));
@@ -245,7 +261,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       if (r.reason === "unknown") service.noteUnauthenticated();
       // A refused decision on a link and its right code (self-approval, a decline already made) is the
       // approver's own; every other refusal is a failure charged to the address.
-      if (own !== undefined && (r.reason === "self-approval" || r.reason === "declined" || r.reason === "decided")) {
+      if (own !== undefined && (r.reason === "self-approval" || r.reason === "declined" || r.reason === "decided" || r.reason === "not-shown")) {
         approvers.take(own);
         send(res, STATUS[r.reason], { error: r.reason });
       } else fail(STATUS[r.reason], { error: r.reason });
@@ -310,9 +326,10 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
     throw new ApprovalListenerError("the approval listener cannot share the main listener's address and port");
   }
   const authority = `${host.includes(":") ? `[${host}]` : host}:${String(bound)}`;
-  allowedHosts = [authority, `localhost:${String(bound)}`];
-  if (service.settings.publicUrl !== "") allowedHosts.push(new URL(service.settings.publicUrl).host);
-  allowedHosts = allowedHosts.map((h) => h.toLowerCase());
+  const local = [authority, `localhost:${String(bound)}`].map((h) => h.toLowerCase());
+  const publicUrl = service.settings.publicUrl === "" ? undefined : new URL(service.settings.publicUrl);
+  allowedHosts = publicUrl === undefined ? local : [...local, publicUrl.host.toLowerCase()];
+  allowedOrigins = [...local.map((h) => `http://${h}`), ...(publicUrl === undefined ? [] : [publicUrl.origin])];
   service.setBase(`http://${authority}`);
   return Object.freeze({
     port: bound,

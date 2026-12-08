@@ -1,0 +1,13 @@
+diff --git a/scripts/control-deletion.mjs b/scripts/control-deletion.mjs
+index 528a0f7..806937e 100644
+--- a/scripts/control-deletion.mjs
++++ b/scripts/control-deletion.mjs
+@@ -142,7 +142,7 @@ export const WALL_CLOCK_TAG = "[wall-clock]";
+  * message starts with the tag), or a test's own time limit. The `test` jobs still decide on every one.
+  * @param {TestLine} e
+  */
+-const wallClock = (e) => e.name.includes(WALL_CLOCK_TAG) || e.failureType === "testTimeoutFailure" || (e.cause ?? "").startsWith(`AssertionError: ${WALL_CLOCK_TAG}`);
++const wallClock = (e) => e.failureType === "testTimeoutFailure" || (e.cause ?? "").startsWith(`AssertionError: ${WALL_CLOCK_TAG}`);
+ /** Controls that live outside a package's source: the supply-boundary checker, the leak gate, whose
+  *  history-until entry is proven by deletion (CSR-WO-2012 §1.16, the owner's ruling of 2026-11-30), and this
+  *  runner's own `[wall-clock]` rule (CSR-WO-2017 I2): a stub edits the copy's runner, which the copy's tests ask. */

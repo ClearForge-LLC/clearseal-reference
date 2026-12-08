@@ -78,3 +78,14 @@ measured nor claimed.
   (CNT-8). So a concurrent reader can make a replace fail there.
 - **Durability, not safety.** The temporary file and the directory are synced, but a platform's `fsync` is
   only as durable as its storage stack.
+
+## The node's own files are outside every root (CSR-WO-2017 §1.3)
+
+A tool reaches files through its cage, inside its pinned roots. A file the node itself reads as configuration or
+keeps as its own state must therefore never be inside one: a tool that reads its root could read the audit keys
+(and forge the keyed digests that keep argument values out of the log), and one that writes could rewrite the log,
+its anchor or a policy. This needs an operator's misconfiguration, and is refused at start.
+
+| Rule | Statement | Red-proof |
+|---|---|---|
+| CNT-12 | At start, after admission and before anything binds, the node refuses to start when any of its own files resolves inside a served tool's, resource's, template's or prompt's `fs:` root: `CLEARSEAL_MANIFEST`, `CLEARSEAL_WINDOW_POLICY`, `AUDIT_LOG`, `AUDIT_ANCHOR`, `AUDIT_DIGEST_KEY_FILE`, `AUDIT_SIGNING_KEY_FILE` and `AUTH_JWKS_CA_FILE`. Both sides are resolved through links: the root by the cage's own resolution (`resolveReal`), the file by its real path (a log or an anchor not yet created, by its directory's). The refusal names the setting, the file (and its real path when a link moved it) and the root. **Stated limit:** a tool's roots are known only once the edition's definitions are admitted, after the audit store has opened, so a log or an anchor named inside a root is created there (empty, or holding the run's first rows) before the refusal; no tool has run. **Stated limits:** a hard link to one of these files placed inside a root resolves to its own name there, not to the file's, so it is not caught (the cage's own stated limit for hard links, CNT-11); and the node's own code (the core's install, the edition's package) is not on the list, so a root that holds it lets a writing tool change what runs at the next start. Both need the operator to put them there. | each of the seven files inside a pinned root: refused by name; all outside, and a directory beside the root sharing its name as a prefix: started; a root that is a link to the audit files' directory: refused (POSIX) (`test/node/operator-files.test.ts`). The audit digest key inside the teaching edition's notes root: refused, so `notes.read` never serves it (`packages/teaching/test/operator-files.test.ts`) |

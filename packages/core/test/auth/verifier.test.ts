@@ -11,6 +11,7 @@ import { importKey } from "../../src/auth/jws.ts";
 import { JWKS_FAILURE_COOLDOWN_MS, JWKS_MAX_KEYS, JwksConfigError } from "../../src/auth/jwks.ts";
 import type { Verdict } from "../../src/transport/verifier.ts";
 import { AUDIENCE, b64, ISSUER, key, type SigningKey, TestIssuer } from "./issuer.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 /** The refusal reason, or "ok". */
 const why = (v: Verdict): string | undefined => (v.ok ? "ok" : v.reason);
@@ -426,7 +427,7 @@ void describe("the JWKS client (J1–J6, WO §3.4)", () => {
       console.log(`JWKS | hanging key set | ${verdict.ok ? "ACCEPTED" : `401 ${String(verdict.reason)}`} | ${ms.toFixed(0)} ms`);
       assert.equal(verdict.ok, false);
       assert.equal(verdict.reason, "jwks-unavailable");
-      assert.ok(ms >= 2_900 && ms < 6_000, String(ms));
+      withinBound(ms >= 2_900 && ms < 6_000, String(ms));
     } finally {
       issuer.mode = "ok";
     }
@@ -442,7 +443,7 @@ void describe("the JWKS client (J1–J6, WO §3.4)", () => {
       console.log(`JWKS | key set dripped 1 byte / 400 ms | ${first.ok ? "ACCEPTED" : `401 ${String(first.reason)}`} | ${ms.toFixed(0)} ms`);
       assert.equal(why(first), "jwks-unavailable");
       assert.equal(why(second), "jwks-unavailable");
-      assert.ok(ms >= 2_900 && ms < 4_500, String(ms));
+      withinBound(ms >= 2_900 && ms < 4_500, String(ms));
     } finally {
       issuer.mode = "ok";
     }
@@ -572,7 +573,7 @@ void describe("red-team F3: an RSA key is used only with an odd exponent of at l
     assert.notEqual(importKey({ kty: "RSA", n, e: f4 }, "RS256"), undefined, "2048 bits, e = 65537");
   });
 
-  void it("20 keys of 16384 bits under one kid (as many as fit the 64 KiB cap) cost no signature work: refused fast", async () => {
+  void it("20 keys of 16384 bits under one kid (as many as fit the 64 KiB cap) cost no signature work: refused fast [wall-clock]", async () => {
     const huge = Array.from({ length: 20 }, () => ({ kty: "RSA", kid: "rs-huge", alg: "RS256", use: "sig", n: modulus(16384), e: "AQAB" }));
     issuer.body = JSON.stringify({ keys: huge });
     try {
@@ -584,7 +585,7 @@ void describe("red-team F3: an RSA key is used only with an odd exponent of at l
       const ms = performance.now() - t;
       console.log(`F3 | 20 x 16384-bit keys under one kid | ${String(why(verdict))} | ${ms.toFixed(1)} ms`);
       assert.equal(why(verdict), "key-mismatch");
-      assert.ok(ms < 50, String(ms));
+      withinBound(ms < 50, String(ms));
     } finally {
       issuer.body = undefined;
     }

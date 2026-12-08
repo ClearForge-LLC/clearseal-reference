@@ -8,7 +8,7 @@ import type { ApprovalSettings } from "./settings.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
 import type { Verdict, Verifier } from "../transport/verifier.ts";
-import type { ProposalRefusal, WindowBook, WindowView } from "../ceiling/windows.ts";
+import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
 export type GateOutcome = { kind: "granted"; requestId: string; approver: string } | { kind: "pending"; requestId: string; retryAfterSeconds: number } | { kind: "refused"; reason: CallRefusal; requestId?: string };
@@ -200,10 +200,10 @@ export class ApprovalService {
       return r;
     }
     const v = r.view;
-    const fields = { principal: v.principal, window: r.id, policy: v.policy };
     // CSR-WO-2013c item 1: the notification is built from the proposal as made, never from the escaped view,
-    // so the notifier escapes each field exactly once (APR-19).
+    // so the notifier escapes each field exactly once (APR-19). The rows carry the principal as the window binds it.
     const p = r.proposal;
+    const fields = { ...byProposer(p), window: r.id, policy: v.policy };
     // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
     // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
     // notification never presents the principal as the one asking. Its address, node-authored, comes before
@@ -230,9 +230,10 @@ export class ApprovalService {
     return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
   }
 
-  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */
-  windowRefused(window: string, policy: string): void {
-    this.#audit("window-refused", { principal: "unauthenticated", kind: "human-required", window, policy });
+  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window), naming the verified
+   *  approver who tried; the principal column is the window's, as on every window row. */
+  windowRefused(window: string, policy: string, approver: string): void {
+    this.#audit("window-refused", { principal: this.windows?.principalOf(window) ?? "", kind: "human-required", window, policy, approver });
   }
 
   /**

@@ -4,10 +4,6 @@
     "reason": "workflow-level, not a package control; proven by .github/scripts/check-sbom.mjs and the provenance workflow"
   },
   {
-    "section8": "Control-deletion job",
-    "reason": "this is the job itself; proven by the runner's --self-test over test/deletion/red-proofs and by scripts/control-deletion.test.mjs"
-  },
-  {
     "section8": "Property-based tests on parsers",
     "reason": "they are tests, not a control; there is nothing to delete"
   },

@@ -128,7 +128,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       fail(401, { error: "unauthenticated" });
       return true;
     }
-    service.windowRefused(requests[1] ?? "", windows.policySha256);
+    service.windowRefused(requests[1] ?? "", windows.policySha256, verdict.principal.id);
     fail(403, { error: "human-required" });
     return true;
   }
@@ -168,7 +168,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
   }
   if (req.method === "GET") {
     c.approvers.take(own);
-    send(res, 200, { window: d, decide: 'POST this URL with {"code": "<the code you were sent>", "decision": "approve" | "decline" | "close"}' });
+    send(res, 200, { window: d, decide: 'POST this URL, Content-Type: application/json, with {"code": "<the code you were sent>", "decision": "approve" | "decline" | "close"}' });
     return true;
   }
   const body = parseWindowDecision(await readBody(req));

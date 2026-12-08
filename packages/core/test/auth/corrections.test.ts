@@ -25,6 +25,7 @@ import { tag } from "../fixtures/tools.ts";
 import { legacyHeaders, modern, modernBody, modernHeaders, raw, type Reply, start } from "../transport/helpers.ts";
 import { selfSigned } from "./cert.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "./issuer.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 let issuer: TestIssuer;
 let clock = Math.floor(Date.now() / 1000) * 1000;
@@ -454,6 +455,6 @@ void describe("adversarial A2, A3, A5, A6, A9", () => {
     execFileSync("mkfifo", [fifo]);
     const t = performance.now();
     assert.throws(() => readCaFile(fifo), /not a regular file/);
-    assert.ok(performance.now() - t < 1_000);
+    withinBound(performance.now() - t < 1_000);
   });
 });

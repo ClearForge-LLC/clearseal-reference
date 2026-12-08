@@ -49,6 +49,7 @@ const extraTools: Tool[] = [
   { name: "returns_task", description: "An unknown resultType.", inputSchema: { type: "object" }, handler: badResults({ resultType: "task", taskId: "t" }) },
   { name: "returns_no_content", description: "A complete result without content.", inputSchema: { type: "object" }, handler: badResults({}) },
   { name: "bad_input_kind", description: "An input request of no known kind.", inputSchema: { type: "object" }, handler: badResults({ resultType: "input_required", inputRequests: { x: { method: "no/such-request" } } }) },
+  { name: "proto_input_kind", description: "An input request named after an Object.prototype member.", inputSchema: { type: "object" }, handler: badResults({ resultType: "input_required", inputRequests: { x: { method: "constructor" } } }) },
   { name: "empty_input", description: "input_required with nothing in it.", inputSchema: { type: "object" }, handler: badResults({ resultType: "input_required" }) },
   { name: "returns_bigint", description: "A result JSON cannot serialize.", inputSchema: { type: "object" }, handler: badResults({ content: [], structuredContent: { n: 1n } }) },
 ];
@@ -176,6 +177,7 @@ const CASES: Case[] = [
   { error: "result not serializable (ST-5: no id, so never 200)", ...both([500, -32603]), build: (era) => call(era, "returns_bigint") },
   { error: "input_required on the legacy era (LG-8)", modern: null, legacy: [200, -32601], build: (era) => call(era, "ask") },
   { error: "input request of an unknown kind", modern: [500, -32603], legacy: [200, -32601], build: (era) => call(era, "bad_input_kind") },
+  { error: "input request named after an Object.prototype member (CSR-WO-2017a)", modern: [500, -32603], legacy: [200, -32601], build: (era) => call(era, "proto_input_kind") },
   { error: "input_required with nothing in it", modern: [500, -32603], legacy: [200, -32601], build: (era) => call(era, "empty_input") },
   { error: "input request needs an undeclared capability", modern: [400, -32021], legacy: [200, -32601], build: (era) => call(era, "needs_sampling") },
   { error: "requestState cannot be sealed (no key)", server: "noKey", modern: [500, -32603], legacy: [200, -32601], build: (era) => call(era, "ask_other") },

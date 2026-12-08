@@ -8,6 +8,7 @@ import { runInNewContext } from "node:vm";
 
 import { DEFAULT_LIMITS, resolveConfig, ConfigError } from "../../src/transport/config.ts";
 import { modern, modernBody, modernHeaders, raw, start } from "./helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 /**
  * A full collection, under any launcher (CSR-WO-2008b §1.3). `globalThis.gc` exists only under
@@ -102,7 +103,7 @@ void describe("result cap and handler timeout at their edges", () => {
       const started = Date.now();
       const r = await modern(s.t, "tools/call", { name: "slow", arguments: {} });
       assert.equal(r.status, 500);
-      assert.ok(Date.now() - started < 2000);
+      withinBound(Date.now() - started < 2000);
       // The timeout's line, then the call's one tool-call row (CSR-WO-2002 §1.2).
       assert.deepEqual(s.audits, ["handler-timeout", "tool-call"]);
       assert.equal((await modern(s.t, "server/discover")).status, 200, "the in-flight slot was released");

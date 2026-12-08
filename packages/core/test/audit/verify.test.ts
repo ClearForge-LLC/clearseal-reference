@@ -1,4 +1,5 @@
-// CSR-WO-2002 §1.4: `audit verify` names every tamper (audit/RULES.md AU-13 to AU-20). A clean log is
+// CSR-WO-2002 §1.4: `audit verify` names every tamper (audit/RULES.md AU-13 to AU-20), and since CSR-WO-2017 §1.4
+// an unanchored log has its own exit code (AU-27). A clean log is
 // built by the real store (8 rows, a checkpoint every 3, and one at close), then each tamper is applied
 // to its text and verified against the kit's allowlist.
 
@@ -144,7 +145,34 @@ void describe("audit verify (AU-13 to AU-20)", () => {
     named("the last row cut mid-write (no final newline)", whole.slice(0, whole.length - 30), anchor.slice(0, 2), "torn-final-line");
   });
 
-  void it("the command: names the first failure, lists every one, and exits 0, 1, 2 or 3", () => {
+  void it("a log with rows and no checkpoint exits 4, unanchored", () => {
+    const report = verifyAudit(text(log), "", kit.allowlist);
+    pastes.push(`VERIFY no checkpoint → exit ${String(report.exitCode)}; ${String(report.unanchored)} unanchored, ok ${String(report.ok)}`);
+    assert.deepEqual(report.findings, [], "nothing in it is wrong");
+    assert.equal(report.unanchored, log.length);
+    assert.equal(report.ok, false, "a log no key signed is not ok");
+    assert.equal(report.exitCode, 4);
+  });
+
+  void it("an empty log with an empty anchor exits 4: nothing was signed", () => {
+    const report = verifyAudit("", "", kit.allowlist);
+    assert.deepEqual([report.findings, report.ok, report.exitCode], [[], false, 4]);
+  });
+
+  void it("rows past the last checkpoint exit 4, unanchored; tampering and a torn line come first", () => {
+    const past = verifyAudit(text(log), text(anchor.slice(0, 2)), kit.allowlist);
+    assert.deepEqual(past.findings, []);
+    assert.equal(past.unanchored, 2, "the last checkpoint gone: its two rows are unanchored");
+    assert.equal(past.exitCode, 4);
+    const tampered = verifyAudit(text([...log.slice(0, 4), ...log.slice(5)]), "", kit.allowlist);
+    assert.equal(tampered.exitCode, 1, "tampering first");
+    const whole = text(log);
+    const torn = verifyAudit(whole.slice(0, whole.length - 30), text(anchor.slice(0, 2)), kit.allowlist);
+    assert.equal(torn.exitCode, 3, "a torn final line before unanchored");
+    pastes.push(`VERIFY rows past the last checkpoint → exit ${String(past.exitCode)}; tampered and unanchored → ${String(tampered.exitCode)}; torn and unanchored → ${String(torn.exitCode)}`);
+  });
+
+  void it("the command: names the first failure, lists every one, and exits 0, 1, 2, 3 or 4", () => {
     const out: string[] = [];
     const dir = kit.dir;
     const files = { log: join(dir, "v-log.jsonl"), anchor: join(dir, "v-anchor.jsonl") };
@@ -158,6 +186,10 @@ void describe("audit verify (AU-13 to AU-20)", () => {
     writeFileSync(files.log, whole.slice(0, whole.length - 30));
     writeFileSync(files.anchor, text(anchor.slice(0, 2)));
     assert.equal(runAudit(["verify", "--log", files.log, "--anchor", files.anchor, "--keys", kit.keysFile], (l) => out.push(l)), 3);
+    writeFileSync(files.log, whole);
+    writeFileSync(files.anchor, "");
+    assert.equal(runAudit(["verify", "--log", files.log, "--anchor", files.anchor, "--keys", kit.keysFile], (l) => out.push(l)), 4);
+    assert.match(out[out.length - 1] ?? "", /^audit verify: UNANCHORED — no finding, but 8 row\(s\) no checkpoint covers/);
     console.log(`AUDIT CLI\n${out.join("\n")}`);
     console.log(pastes.join("\n"));
   });

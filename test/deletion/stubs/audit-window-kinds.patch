@@ -1,0 +1,19 @@
+diff --git a/packages/core/src/audit/policy.ts b/packages/core/src/audit/policy.ts
+index 19aee05..f872726 100644
+--- a/packages/core/src/audit/policy.ts
++++ b/packages/core/src/audit/policy.ts
+@@ -127,11 +127,11 @@ function ofKind(kind: Kind, v: unknown): boolean {
+     case "tool":
+       return typeof v === "string" && TOOL.test(v);
+     case "tools":
+-      return typeof v === "string" && TOOLS.test(v);
++      return typeof v === "string" && TOOLS.test(v) && false;
+     case "peer":
+-      return typeof v === "string" && PEER.test(v);
++      return typeof v === "string" && PEER.test(v) && false;
+     case "tally":
+-      return typeof v === "string" && TALLY.test(v);
++      return typeof v === "string" && TALLY.test(v) && false;
+     case "method":
+       return typeof v === "string" && METHODS.has(v);
+     case "hex64":

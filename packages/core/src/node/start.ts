@@ -22,10 +22,12 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PinGate } from "../pinning/gate.ts";
+import { resolveReal } from "../containment/cage.ts";
+import { within } from "../containment/within.ts";
+import { type Admission, PinGate } from "../pinning/gate.ts";
 import { ManifestError, type PinnableTool } from "../pinning/manifest.ts";
 import { PinnedRegistry } from "../pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../transport/config.ts";
@@ -380,6 +382,48 @@ function windowBookFor(prepared: PreparedNode, loaded: LoadedWindowPolicy, defin
   return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, proposalTtlMs: prepared.settings.windowProposalTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit });
 }
 
+/** The real path of an operator's file, through every link: its own when it exists, else its directory's with its
+ *  name (a log or an anchor not yet created lives in an existing directory, AU-21). */
+function realFile(path: string): string {
+  const abs = resolve(path);
+  try {
+    return realpathSync.native(abs);
+  } catch {
+    // Not there yet: its directory decides where it will be.
+  }
+  try {
+    return join(realpathSync.native(dirname(abs)), basename(abs));
+  } catch {
+    return abs;
+  }
+}
+
+/**
+ * CSR-WO-2017 §1.3: no file the node reads as configuration or writes as its own state is inside a served tool's
+ * containment root, or a tool's own reach (through its cage) could read a key, rewrite the log, or swap a policy.
+ * Both sides are resolved through links: a root by the cage's own resolution, a file by its real path. Checked
+ * after admission and before anything binds; a refusal names the setting, the file and the root.
+ */
+function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission): void {
+  const { settings } = prepared;
+  const files: { setting: string; path: string }[] = [{ setting: "CLEARSEAL_MANIFEST", path: prepared.manifest.path }];
+  if (prepared.windowPolicy !== undefined) files.push({ setting: "CLEARSEAL_WINDOW_POLICY", path: prepared.windowPolicy.path });
+  if (settings.audit.mode === "store") files.push({ setting: "AUDIT_LOG", path: settings.audit.log }, { setting: "AUDIT_ANCHOR", path: settings.audit.anchor });
+  for (const setting of ["AUDIT_DIGEST_KEY_FILE", "AUDIT_SIGNING_KEY_FILE", "AUTH_JWKS_CA_FILE"]) {
+    const value = settings.env[setting];
+    if (value !== undefined && value !== "") files.push({ setting, path: value });
+  }
+  const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+  const roots = served.flatMap((entry) => (entry.capability.containment_domain ?? []).filter((d) => d.startsWith("fs:")).map((d) => ({ name: entry.name, root: d.slice(3) })));
+  if (roots.length === 0) return;
+  for (const file of files) {
+    const real = realFile(file.path);
+    for (const { name, root } of roots) {
+      if (within(real, resolveReal(root))) throw new NodeStartError(`${file.setting} (${file.path}${real === resolve(file.path) ? "" : `, really ${real}`}) is inside ${JSON.stringify(name)}'s containment root ${root}: a file the node reads as configuration or keeps as its own state is never where a tool can reach it`);
+    }
+  }
+}
+
 /**
  * Starts a node for an edition, from a prepared node: the edition's two values, the snapshot's
  * settings, the manifest already read and parsed. Refuses to start (throws) on a configuration outside
@@ -418,7 +462,9 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
   }
   let registry: PinnedRegistry;
   try {
-    registry = new PinnedRegistry(prepared.gate.admit(edition.definitions), { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
+    const admission = prepared.gate.admit(edition.definitions);
+    refuseOperatorFilesInRoots(prepared, admission);
+    registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
   } catch (err) {
     await pool.close();
     throw err;

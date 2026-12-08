@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/listener.ts b/packages/core/src/approval/listener.ts
+index e67756b..3987431 100644
+--- a/packages/core/src/approval/listener.ts
++++ b/packages/core/src/approval/listener.ts
+@@ -174,7 +174,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
+       return;
+     }
+     const contentTypes = req.headersDistinct["content-type"] ?? [];
+-    if (req.method === "POST" && (contentTypes.length !== 1 || !isJsonContentType(contentTypes[0]))) {
++    if (req.method === "POST" && contentTypes.length < 0 && !isJsonContentType(contentTypes[0])) {
+       fail(415, { error: "content-type" });
+       return;
+     }

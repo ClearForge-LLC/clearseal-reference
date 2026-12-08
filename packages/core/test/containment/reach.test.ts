@@ -15,10 +15,12 @@ import { loadPinnedRegistry } from "../../src/pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
 import { startTransport } from "../../src/transport/server.ts";
+import { PrincipalVerifier } from "../transport/principals.ts";
 import { definitions, harnessTools, NOTES, OUTSIDE, OUTSIDE_DIR, REACH_ROOT } from "../fixtures/containment-tools.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 /** Allowed network reaches never leave the process in tests. */
 const effects: CageEffects = {
@@ -113,7 +115,7 @@ void describe("the RecordingCage (WO §1.2, §5)", () => {
     await assert.rejects(c.open("/tmp/clearseal-reach/zzz"), ContainmentRefusal);
     const t2 = performance.now();
     console.log(`SCALE parse 10000 entries ${(t1 - t0).toFixed(1)} ms; cage + one refused check ${(t2 - t1).toFixed(1)} ms`);
-    assert.ok(t2 - t0 < 2000);
+    withinBound(t2 - t0 < 2000);
   });
 });
 
@@ -157,12 +159,15 @@ void describe("dispatch runs every handler inside a per-call cage (WO §1.6, §3
 
   void it("the pinned fixtures run through dispatch; cages never leak across concurrent calls", async () => {
     const registry = loadPinnedRegistry(new URL("../fixtures/containment-manifest.json", import.meta.url), definitions, { compile: compileSchema, limits: DEFAULT_LIMITS, cageFor: (d, p) => recordingCageFactory(d, p, effects) });
-    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: () => undefined });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), requestStateKey: randomBytes(32), audit: () => undefined });
     try {
-      const calls = await Promise.all(Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? modern(t, "tools/call", { name: "read_note", arguments: { file: "today.txt" } }) : modern(t, "tools/call", { name: "pure_sum", arguments: { a: i, b: 1 } }))));
+      // Twenty concurrent calls from five principals, four each: within each one's in-flight share (RL-10), so the
+      // cages are exercised as concurrently as before.
+      const as = (i: number): { headers: Record<string, string> } => ({ headers: { authorization: `Bearer as:caller-${String(i % 5)}` } });
+      const calls = await Promise.all(Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? modern(t, "tools/call", { name: "read_note", arguments: { file: "today.txt" } }, as(i)) : modern(t, "tools/call", { name: "pure_sum", arguments: { a: i, b: 1 } }, as(i)))));
       for (const [i, c] of calls.entries()) assert.equal(c.status, 200, `call ${String(i)}: ${c.text}`);
       assert.match(calls[0]?.text ?? "", /a note/);
-      const net = await modern(t, "tools/call", { name: "fetch_status", arguments: {} });
+      const net = await modern(t, "tools/call", { name: "fetch_status", arguments: {} }, as(0));
       assert.equal(net.status, 200, net.text);
     } finally {
       await t.close();

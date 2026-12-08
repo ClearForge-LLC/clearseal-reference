@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 
 import { stalledRequest } from "../fixtures/stall.ts";
 import { modernHeaders, start } from "./helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 /** The setting, one sweep, and slack for a loaded runner: the 408 must land inside this. */
 const SETTING_MS = 1_000;
@@ -25,8 +26,8 @@ void describe("WO §1.10 request receive time", () => {
       const r = await stalledRequest(s.t.port, `POST /mcp HTTP/1.1\r\nhost: 127.0.0.1:${String(s.t.port)}\r\n${headers}\r\n{"jsonrpc"`, WAIT_MS);
       console.log(`REQUEST-TIMEOUT requestTimeoutMs=1000 answered "${r.status}" after ${String(r.ms)} ms`);
       assert.equal(r.status, "HTTP/1.1 408 Request Timeout", `no 408 within ${String(WAIT_MS)} ms`);
-      assert.ok(r.ms >= SETTING_MS, `answered at ${String(r.ms)} ms, before requestTimeoutMs`);
-      assert.ok(r.ms <= SETTING_MS + TOLERANCE_MS, `answered at ${String(r.ms)} ms, more than ${String(TOLERANCE_MS)} ms past requestTimeoutMs`);
+      withinBound(r.ms >= SETTING_MS, `answered at ${String(r.ms)} ms, before requestTimeoutMs`);
+      withinBound(r.ms <= SETTING_MS + TOLERANCE_MS, `answered at ${String(r.ms)} ms, more than ${String(TOLERANCE_MS)} ms past requestTimeoutMs`);
     } finally {
       await s.close();
     }

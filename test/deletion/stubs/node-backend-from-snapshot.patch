@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index c574313..576ddac 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -413,7 +413,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
-   }
-   let registry: PinnedRegistry;
+@@ -464,7 +464,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
    try {
--    registry = new PinnedRegistry(prepared.gate.admit(edition.definitions), { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
-+    registry = new PinnedRegistry(prepared.gate.admit(edition.definitions), { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: "configured", delegateContained: settings.approval.delegateContained });
+     const admission = prepared.gate.admit(edition.definitions);
+     refuseOperatorFilesInRoots(prepared, admission);
+-    registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
++    registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: "configured", delegateContained: settings.approval.delegateContained });
    } catch (err) {
      await pool.close();
      throw err;

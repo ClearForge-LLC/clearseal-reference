@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/approval/listener.ts b/packages/core/src/approval/listener.ts
+index e67756b..e51c064 100644
 --- a/packages/core/src/approval/listener.ts
 +++ b/packages/core/src/approval/listener.ts
-@@ -125,7 +125,7 @@
+@@ -128,7 +128,7 @@ export async function hostsOverlap(a: string, b: string): Promise<boolean> {
   */
  export async function startApprovalListener(service: ApprovalService, main: { host: string; port: number }): Promise<RunningApprovalListener> {
    const { host, port, humanApprover } = service.settings;
 -  if (port !== 0 && port === main.port && (await hostsOverlap(host, main.host))) throw new ApprovalListenerError(`the approval listener cannot share the main listener's address and port (${host}:${String(port)}): the approval channel must be one the caller cannot reach`);
 +  if (port !== 0 && port === main.port && (await hostsOverlap(host, main.host)) && port < 0) throw new ApprovalListenerError(`the approval listener cannot share the main listener's address and port (${host}:${String(port)}): the approval channel must be one the caller cannot reach`);
    let allowedHosts: string[] = [];
+   let allowedOrigins: string[] = [];
    const rates = { burst: service.settings.listenerRateBurst, refillPerMinute: service.settings.listenerRateRefillPerMinute, maxPrincipals: service.settings.listenerRateMaxAddresses };
-   // APR-22, APR-26: a budget per address, charged only for a request that fails; and a budget per

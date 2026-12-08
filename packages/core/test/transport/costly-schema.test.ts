@@ -20,6 +20,7 @@ import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { prepareTool } from "../../src/transport/registry.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
 import { COSTLY_DEADLINE_MS, costlyArguments, fixtureTools } from "../fixtures/tools.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 /** How many deadlines the warm validation must last: the margin for a faster runner. */
 const MARGIN = 3;
@@ -38,6 +39,6 @@ void describe("costly_schema outlasts the validation deadlines that use it", () 
     console.log(`COSTLY-SCHEMA warm=${String(ms)}ms valid=${String(valid)} z-schema=${zschema} platform=${process.platform}`);
     // Valid, so a 400 from the deadline tests can only be the deadline: invalid arguments answer 400 -32602 too.
     assert.ok(valid);
-    assert.ok(ms > MARGIN * COSTLY_DEADLINE_MS, `costly_schema validated in ${String(ms)} ms on a warm z-schema ${zschema}: the deadline tests can no longer drive the deadline; give the fixture a cost this validator cannot shortcut`);
+    withinBound(ms > MARGIN * COSTLY_DEADLINE_MS, `costly_schema validated in ${String(ms)} ms on a warm z-schema ${zschema}: the deadline tests can no longer drive the deadline; give the fixture a cost this validator cannot shortcut`);
   });
 });

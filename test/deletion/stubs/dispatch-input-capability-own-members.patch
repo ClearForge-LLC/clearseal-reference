@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index af4bd20..d688040 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -758,7 +758,7 @@ function shapeResult(era: Era, binding: StateBinding, given: unknown, caps: Reco
+       const required: Record<string, Record<string, never>> = {};
+       for (const request of Object.values(result.inputRequests)) {
+         // Own members only (CSR-WO-2017a): `constructor` would otherwise find Object.prototype's.
+-        const capability = isPlainObject(request) && Object.hasOwn(INPUT_CAPABILITY, String(request.method)) ? INPUT_CAPABILITY[String(request.method)] : undefined;
++        const capability = isPlainObject(request) ? INPUT_CAPABILITY[String(request.method)] : undefined;
+         if (capability === undefined) throw new Refusal(500, INTERNAL_ERROR, "The tool returned an input request of an unknown kind");
+         if (!Object.hasOwn(caps, capability)) required[capability] = {};
+       }

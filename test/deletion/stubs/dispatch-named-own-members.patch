@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 6e95e4b..e887a9d 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -198,7 +198,7 @@ function checkMirroredHeaders(request: JsonRpcRequest, headers: NodeJS.Dict<stri
+     throw mismatch("Mcp-Method");
+   }
+   // Own members only (CSR-WO-2017 I1): `constructor` or `__proto__` would otherwise find Object.prototype's.
+-  const field = Object.hasOwn(NAMED, request.method) ? NAMED[request.method] : undefined;
++  const field = NAMED[request.method];
+   if (field === undefined) return;
+   const name = singleHeader(headers, "mcp-name", "Mcp-Name");
+   if (name === undefined) {

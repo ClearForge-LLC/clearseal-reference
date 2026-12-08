@@ -20,6 +20,7 @@ import { startTransport } from "../../src/transport/server.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const POSIX = process.platform !== "win32";
 const BASE = `/tmp/clearseal-regular-${randomBytes(6).toString("hex")}`;
@@ -109,7 +110,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
       assert.equal(r.error, "ContainmentRefusal", mode);
       assert.equal(r.refused?.fileType, "fifo", mode);
       assert.equal(opens, 0, `mode ${mode}: the FIFO was never opened`);
-      assert.ok(r.ms < 500, `mode ${mode}: refused in ${String(r.ms)} ms`);
+      withinBound(r.ms < 500, `mode ${mode}: refused in ${String(r.ms)} ms`);
       evidence.push(row(`fifo, mode ${mode}`, r));
     }
   });
@@ -126,7 +127,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
       const r = await tryOpen(new RecordingCage(domainFor("/dev")), device, "r");
       assert.equal(r.error, "ContainmentRefusal", device);
       assert.equal(r.refused?.fileType, "character-device", device);
-      assert.ok(r.ms < 500, device);
+      withinBound(r.ms < 500, device);
       evidence.push(row(`${device} under a declared root /dev, mode r`, r));
     }
   });
@@ -172,7 +173,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
       const r = await tryOpen(cage, target, mode);
       assert.equal(r.opened, false, label);
       assert.equal(r.refused?.fileType, type, label);
-      assert.ok(r.ms < 1_000, `${label}: ${String(r.ms)} ms`);
+      withinBound(r.ms < 1_000, `${label}: ${String(r.ms)} ms`);
       evidence.push(row(label, r));
       rmSync(target, { recursive: true, force: true });
     }
@@ -214,7 +215,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
           assert.match(r.text, /outside its containment domain/);
         }
       }
-      assert.ok(Math.max(...timings) < TIMEOUT_MS / 4, `every refusal well inside the ${String(TIMEOUT_MS)} ms handler timeout: ${timings.map((x) => x.toFixed(0)).join(", ")}`);
+      withinBound(Math.max(...timings) < TIMEOUT_MS / 4, `every refusal well inside the ${String(TIMEOUT_MS)} ms handler timeout: ${timings.map((x) => x.toFixed(0)).join(", ")}`);
       assert.equal(t.inFlight(), 0, "no slot left held");
       const lines = audits.filter((a) => a.startsWith("containment-refused"));
       assert.equal(lines.length, n);

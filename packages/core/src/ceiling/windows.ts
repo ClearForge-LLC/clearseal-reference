@@ -22,6 +22,11 @@ export type WindowDecisionRefusal = "unknown" | "wrong-code" | "link-burned" | "
 
 export type WindowDecision = "approve" | "decline" | "close";
 
+/** WIN-20 (CSR-WO-2017a): who a row is by when nobody authenticated caused it: a proposal, its notification, a
+ *  proposal's expiry, a refused decision. It is by `unauthenticated`, for the principal the window would bind, so
+ *  no row names that principal as having done what it did not do. Once a person decides, rows are by the principal. */
+export const byProposer = (e: { readonly principal: string }): { principal: string; for: string } => ({ principal: "unauthenticated", for: e.principal });
+
 /** The longest purpose, in code points (WIN-15): one line a person reads in a notification. */
 export const MAX_PURPOSE = 500;
 
@@ -143,7 +148,7 @@ export class WindowBook {
       if (e.state === "pending" && now - e.createdAt >= this.#o.proposalTtlMs) {
         e.state = "expired";
         e.endedAt = now;
-        this.#event("window-expired", e, { phase: "proposal" });
+        this.#event("window-expired", e, { ...byProposer(e), phase: "proposal" });
       } else if (e.state === "open") {
         const opened = e.openedAt ?? now;
         // Elapsed time against seconds, never seconds * 1000: the core sets no cap, so the product could
@@ -214,7 +219,7 @@ export class WindowBook {
     // WIN-17: frozen when made, so what a person confirms is what was proposed.
     this.#entries.set(e.id, e);
     this.#byLink.set(e.secret.linkToken, e.id);
-    this.#event("window-requested", e, { seconds, proposer });
+    this.#event("window-requested", e, { ...byProposer(e), seconds, proposer });
     return { kind: "proposed", id: e.id, secret: e.secret, view: this.#view(e, now), proposal: Object.freeze({ principal: e.principal, tools: e.tools, purpose: e.purpose, proposer: e.proposer }) };
   }
 
@@ -232,6 +237,11 @@ export class WindowBook {
   /** Whether an id names a proposal or window: a delegated decision on one is refused by name (WIN-13). */
   isWindow(id: string): boolean {
     return this.#entries.has(id);
+  }
+
+  /** The principal a proposal or window is for, for its refused-decision row. */
+  principalOf(id: string): string | undefined {
+    return this.#entries.get(id)?.principal;
   }
 
   #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: WindowDecisionRefusal } {
@@ -261,11 +271,11 @@ export class WindowBook {
     if ("kind" in e) {
       const id = this.#byLink.get(linkToken);
       const known = id === undefined ? undefined : this.#entries.get(id);
-      if (known !== undefined) this.#event("window-decision-refused", known, { kind: e.reason, approver });
+      if (known !== undefined) this.#event("window-decision-refused", known, { ...byProposer(known), kind: e.reason, approver });
       return e;
     }
     const refuse = (reason: WindowDecisionRefusal): { kind: "refused"; reason: WindowDecisionRefusal } => {
-      this.#event("window-decision-refused", e, { kind: reason, approver });
+      this.#event("window-decision-refused", e, { ...byProposer(e), kind: reason, approver });
       return { kind: "refused", reason };
     };
     if (!same(code.toUpperCase(), e.secret.code)) {
@@ -274,7 +284,7 @@ export class WindowBook {
       // APR-27's shape: the last wrong code burns the link, as its own terminal row. A burned link can no
       // longer close its window, so an open window closes with it: it fails closed, never open.
       if (e.wrongCodes >= MAX_WRONG_CODES) {
-        this.#event("window-decision-refused", e, { kind: "link-burned", approver });
+        this.#event("window-decision-refused", e, { ...byProposer(e), kind: "link-burned", approver });
         if (e.state === "open") this.#close(e, this.#o.clock(), "link-burned");
       }
       return { kind: "refused", reason: "wrong-code" };

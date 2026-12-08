@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import { ValidationPool, ValidationTimeout } from "../../src/transport/schema-pool.ts";
 import { costlyArguments } from "../fixtures/tools.ts";
 import { modern, start } from "./helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const SILENT = new URL("../fixtures/silent-worker.ts", import.meta.url);
 const SCHEMA = { type: "object", properties: { t: { type: "string" } }, unevaluatedProperties: false };
@@ -44,7 +45,7 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
       console.log(`NOT-READY replaced after ${String(ms)} ms; valid=${JSON.stringify(valid)}; events=${events.join(",")}`);
       assert.equal(valid, true);
       assert.deepEqual(events, ["validation-worker-not-ready"]);
-      assert.ok(ms < 2 * 300 + 2_000, `answered at ${String(ms)} ms, past twice the readiness bound plus the deadline`);
+      withinBound(ms < 2 * 300 + 2_000, `answered at ${String(ms)} ms, past twice the readiness bound plus the deadline`);
     } finally {
       await pool.close();
     }
@@ -87,7 +88,7 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
       const validate = pool.compile(SCHEMA);
       const t0 = Date.now();
       await assert.rejects(Promise.resolve(validate({ t: "x" })), /validation worker exited/);
-      assert.ok(Date.now() - t0 < 5_000, "the job was answered when the worker exited, not at its deadline");
+      withinBound(Date.now() - t0 < 5_000, "the job was answered when the worker exited, not at its deadline");
       assert.equal(await validate({ t: "y" }), true, "the replacement validates");
     } finally {
       await pool.close();

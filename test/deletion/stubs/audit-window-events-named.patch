@@ -1,0 +1,21 @@
+diff --git a/packages/core/src/audit/policy.ts b/packages/core/src/audit/policy.ts
+index 84fc8fd..afefcfb 100644
+--- a/packages/core/src/audit/policy.ts
++++ b/packages/core/src/audit/policy.ts
+@@ -78,16 +78,6 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
+   "approval-capacity-burst": { principal: "node", fields: { refused: "int" } },
+   "approval-delegation-contained": { principal: "node", fields: { tool: "tool", hash: "hex64", domain: "config" } },
+   "approval-window-ran": { principal: "caller", fields: { tool: "tool", args: "argdigest", window: "code", opener: "principal", purpose: "hex64", policy: "hex64" } },
+-  "window-requested": { principal: "unauthenticated", fields: { ...WINDOW_FIELDS, for: "principal", seconds: "int", proposer: "peer" } },
+-  "window-opened": { principal: "caller", fields: { ...WINDOW_FIELDS, opener: "principal", proposer: "peer", seconds: "int", idleSeconds: "int" } },
+-  "window-closed": { principal: "caller", fields: { ...WINDOW_FIELDS, reason: "code", opener: "principal" } },
+-  "window-declined": { principal: "caller", fields: { ...WINDOW_FIELDS, approver: "principal" } },
+-  "window-expired": { principal: "unauthenticated", fields: { ...WINDOW_FIELDS, for: "principal", phase: "code" } },
+-  "window-decision-refused": { principal: "unauthenticated", fields: { ...WINDOW_FIELDS, for: "principal", kind: "code", approver: "principal" } },
+-  // WIN-20 (CSR-WO-2017a): rows nobody authenticated caused are by unauthenticated, for the window's principal.
+-  "window-notified": { principal: "unauthenticated", fields: { for: "principal", window: "code", policy: "hex64" } },
+-  "window-notify-failed": { principal: "unauthenticated", fields: { for: "principal", window: "code", policy: "hex64", reason: "code" } },
+-  "window-refused": { principal: "caller", fields: { kind: "code", window: "code", policy: "hex64", approver: "principal" } },
+   "window-policy-loaded": { principal: "node", fields: { path: "config", sha256: "hex64" } },
+   "window-policy-refused": { principal: "node", fields: { path: "config", sha256: "hex64", expected: "hex64", reason: "code" } },
+   // The verdict is the node's own: a refused message's sender is unverified, so it is a field, never the principal.

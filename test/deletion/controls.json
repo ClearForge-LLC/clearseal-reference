@@ -9693,6 +9693,390 @@
         "APR-36 (CSR-WO-2016a item 1): the shape lists each object's keys in the order the handler iterates them: {\"b\",\"10\",\"2\",\"a\"} gives 2, 10, a, b, as the handler's Object.keys and the approver's text do",
         "APR-36: the shape's keys equal the parsed call's keys at every depth, in canonical order"
       ]
+    },
+    {
+      "id": "audit-table-covers-emitters",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: every event name the core emits is in the event table (the stub deletes approval-capacity-burst's entry)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-table-covers-emitters.patch",
+      "tests": [
+        "packages/core/test/audit/emitters.test.ts"
+      ],
+      "mustFail": [
+        "AU-26: every event name the core emits is in the table"
+      ]
+    },
+    {
+      "id": "audit-window-events-named",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: a window's events are in the table, so each is written by name with its principal and fields through the store",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-window-events-named.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
+    },
+    {
+      "id": "audit-window-kinds",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-6: a window's tools, the proposer's address and the burst row's counted reasons are written bare by their kinds (tools, peer, tally)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-window-kinds.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row",
+        "every event in the table, each field of its kind, is written by name and bare through the store"
+      ]
+    },
+    {
+      "id": "audit-delegation-event-named",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: approval-delegation-contained is in the table, so a delegated listing at start is a row by name",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-delegation-event-named.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a delegated listing at start is a row by name"
+      ]
+    },
+    {
+      "id": "audit-provenance-events-named",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: provenance-accepted and provenance-refused are in the table, so each verdict is a row by name",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-provenance-events-named.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a provenance accept and a refuse are rows by name"
+      ]
+    },
+    {
+      "id": "rate-limit-in-flight-per-principal",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: a principal holds at most maxInFlightPerPrincipal in-flight slots; over it 429 and a rate-limited row, and others are served",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-per-principal.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: a principal's stalled bodies hold only its own share; over it 429 and one row each, and another principal is served",
+        "RL-10: a slot is the principal's again once its request ends"
+      ]
+    },
+    {
+      "id": "rate-limit-in-flight-setting",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL is validated in the snapshot, at most 16 (half the node's in-flight cap)",
+      "touches": [
+        "packages/core/src/rate-limit/limiter.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-setting.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: the setting is validated in the snapshot, 1 to 16, and checked against the transport's in-flight cap"
+      ]
+    },
+    {
+      "id": "rate-limit-in-flight-half-cap",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: a transport given a per-principal cap refuses start when it is over half its own in-flight cap",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-half-cap.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: the setting is validated in the snapshot, 1 to 16, and checked against the transport's in-flight cap"
+      ]
+    },
+    {
+      "id": "rate-limit-in-flight-waits",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: with approval waits, APPROVAL_MAX_WAITING_PER_PRINCIPAL below the per-principal cap, or start is refused",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-waits.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: with approval waits, a principal's waiting calls never take its last slot"
+      ]
+    },
+    {
+      "id": "operator-files-outside-roots",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2017 CNT-12: start is refused when a file the node reads as configuration or keeps as its own state is inside a served tool's fs: root",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/operator-files-outside-roots.patch",
+      "tests": [
+        "packages/core/test/node/operator-files.test.ts",
+        "packages/teaching/test/operator-files.test.ts"
+      ],
+      "mustFail": [
+        "each operator file inside a pinned tool's root refuses start, naming the setting, the file and the root",
+        "resolved through links: a root that is a link to the directory holding the audit files refuses start",
+        "AUDIT_DIGEST_KEY_FILE inside the notes root: start is refused, and the key is never served through notes.read"
+      ]
+    },
+    {
+      "id": "operator-files-resolved-through-links",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2017 CNT-12: a root is resolved through links (the cage's resolveReal) before an operator file is judged against it",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/operator-files-resolved-through-links.patch",
+      "tests": [
+        "packages/core/test/node/operator-files.test.ts"
+      ],
+      "mustFail": [
+        "resolved through links: a root that is a link to the directory holding the audit files refuses start"
+      ]
+    },
+    {
+      "id": "audit-verify-unanchored",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-27: audit verify exits 4 on a log with rows no checkpoint covers (none at all, or past the last), after tampering (1) and a torn line (3)",
+      "touches": [
+        "packages/core/src/audit/verify.ts"
+      ],
+      "stub": "stubs/audit-verify-unanchored.patch",
+      "tests": [
+        "packages/core/test/audit/verify.test.ts"
+      ],
+      "mustFail": [
+        "a log with rows and no checkpoint exits 4, unanchored",
+        "an empty log with an empty anchor exits 4: nothing was signed",
+        "rows past the last checkpoint exit 4, unanchored; tampering and a torn line come first",
+        "the command: names the first failure, lists every one, and exits 0, 1, 2, 3 or 4"
+      ]
+    },
+    {
+      "id": "approval-decide-after-show",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-38: a confirm-URL decision with the right code is refused not-shown until that link's show was served; the refusal spends nothing and is no wrong code",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-decide-after-show.patch",
+      "tests": [
+        "packages/core/test/approval/show-first.test.ts"
+      ],
+      "mustFail": [
+        "APR-38: a decision before the show is refused not-shown, spends nothing and is no wrong code; after the show it decides, and its row says so"
+      ]
+    },
+    {
+      "id": "approval-decision-records-show",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-38: a confirm-URL decision's row records that the show preceded it (shown)",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-decision-records-show.patch",
+      "tests": [
+        "packages/core/test/approval/show-first.test.ts"
+      ],
+      "mustFail": [
+        "APR-38: a decision before the show is refused not-shown, spends nothing and is no wrong code; after the show it decides, and its row says so"
+      ]
+    },
+    {
+      "id": "approval-listener-origin",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-39: the approval listener refuses a request whose Origin is present and not its own, before any route",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-origin.patch",
+      "tests": [
+        "packages/core/test/approval/cross-origin.test.ts"
+      ],
+      "mustFail": [
+        "APR-39: an Origin that is not the listener's own is refused 403 on every route, before any work; its own is served"
+      ]
+    },
+    {
+      "id": "approval-listener-content-type",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-39: the approval listener refuses a POST whose Content-Type is not application/json, before any route",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-content-type.patch",
+      "tests": [
+        "packages/core/test/approval/cross-origin.test.ts"
+      ],
+      "mustFail": [
+        "APR-39: a POST body that is not application/json is refused 415, before any work"
+      ]
+    },
+    {
+      "id": "approval-listener-cross-origin",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-39: with both checks deleted, a text/plain window proposal from a foreign Origin proposes a window (each check alone refuses it)",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/approval-listener-cross-origin.patch",
+      "tests": [
+        "packages/core/test/approval/cross-origin.test.ts"
+      ],
+      "mustFail": [
+        "APR-39: a text/plain window proposal with a foreign Origin, as a page on another origin sends one, proposes nothing"
+      ]
+    },
+    {
+      "id": "dispatch-named-own-members",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2017 I1: the Mcp-Name table (NAMED) is read by own member only, so a method named after an Object.prototype member answers -32601",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-named-own-members.patch",
+      "tests": [
+        "packages/core/test/transport/refusals.test.ts"
+      ],
+      "mustFail": [
+        "SH-19 (CSR-WO-2017 I1): a method named after an Object.prototype member → 404 -32601, as any unknown method"
+      ]
+    },
+    {
+      "id": "approval-show-counted-when-built",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-38: a show counts only once its view is built, so a view that throws leaves the decision refused not-shown",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-show-counted-when-built.patch",
+      "tests": [
+        "packages/core/test/approval/show-first.test.ts"
+      ],
+      "mustFail": [
+        "APR-38: a show whose view cannot be built is not counted, so the decision after it is still refused"
+      ]
+    },
+    {
+      "id": "deletion-baseline-ignores-wall-clock",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: the deletion baseline runs a [wall-clock] test and does not decide on its outcome, nor on a suite failed only by it",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-baseline-ignores-wall-clock.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a failed wall-clock-tagged test, and its suite failed only by it, are not baseline problems; every other failure still is"
+      ]
+    },
+    {
+      "id": "deletion-manifest-refuses-wall-clock",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: the manifest refuses a row whose mustFail names a [wall-clock] test, so no row's red rests on a speed budget",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-manifest-refuses-wall-clock.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a row that names a wall-clock-tagged test is refused, so no row's red rests on a speed budget"
+      ]
+    },
+    {
+      "id": "deletion-baseline-ignores-wall-clock-bound",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: the deletion baseline does not decide on a bound missed through withinBound, or on a test's own time limit",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-baseline-ignores-wall-clock-bound.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a bound missed through withinBound, or a test's own time limit, decides nothing on the unpatched tree, and the rows naming that test are not judged in the run"
+      ]
+    },
+    {
+      "id": "deletion-undecided-rows-skipped",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: a row whose named test missed a wall-clock bound on the unpatched tree is reported SKIP, never judged on that run",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-undecided-rows-skipped.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a bound missed through withinBound, or a test's own time limit, decides nothing on the unpatched tree, and the rows naming that test are not judged in the run"
+      ]
+    },
+    {
+      "id": "window-proposer-rows-unauthenticated",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017a WIN-20, ruling D1: a window row nobody authenticated caused is by unauthenticated, for the window's principal, never by that principal",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-proposer-rows-unauthenticated.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "WIN-20: rows an unauthenticated proposer causes are by unauthenticated, for the window's principal; after a person decides, by the principal",
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
+    },
+    {
+      "id": "dispatch-input-capability-own-members",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2017a: INPUT_CAPABILITY is read by own member only, so an input request named after an Object.prototype member is an unknown kind (500), never a capability",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-input-capability-own-members.patch",
+      "tests": [
+        "packages/core/test/transport/era-status.test.ts"
+      ],
+      "mustFail": [
+        "ST input request named after an Object.prototype member (CSR-WO-2017a)"
+      ]
     }
   ]
 }

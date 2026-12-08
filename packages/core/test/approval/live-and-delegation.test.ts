@@ -213,6 +213,7 @@ void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per
     const first = opened(b.open(c));
     assert.deepEqual(b.decideDelegated(first.id, "delegate-1", "approve"), { kind: "refused", reason: "human-required" });
     assert.equal(rows.filter((r) => r.event === "approval-decision-refused" && r.fields["kind"] === "human-required").length, 1);
+    assert.ok(!("kind" in b.showByLink(first.link, first.code, "operator")), "shown");
     assert.deepEqual(b.decideByLink(first.link, first.code, "approve", "operator"), { kind: "decided" });
     assert.equal(b.redeem(first.id, c).kind, "granted");
   });

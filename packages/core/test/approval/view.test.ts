@@ -12,6 +12,7 @@ import { ApprovalBook } from "../../src/approval/book.ts";
 import { type Notification, StderrNotifier, WebhookNotifier } from "../../src/approval/notifier.ts";
 import { SCRIPTS, visible } from "../../src/approval/visible.ts";
 import { approvalOf, rig } from "./harness.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const hex = (cp: number): string => cp.toString(16).toUpperCase().padStart(4, "0");
 const tokenOf = (link: string): string => link.split("/").pop() ?? "";
@@ -467,7 +468,7 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`/srv/data/${cp(0x1420)}, x`), "/srv/data/\\u{1420}, x");
   });
 
-  void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
+  void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen [wall-clock]", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
     const run = (from: number, every?: string): string =>
@@ -480,6 +481,6 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
       worst = Math.max(worst, performance.now() - started);
     }
     console.log(`VIEW-TIMING worst of ${String(inputs.length)} cold 16 KB inputs: ${worst.toFixed(1)} ms`);
-    assert.ok(worst < 200, `${worst.toFixed(1)} ms`);
+    withinBound(worst < 200, `${worst.toFixed(1)} ms`);
   });
 });

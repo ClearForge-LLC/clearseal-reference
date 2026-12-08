@@ -50,6 +50,9 @@ Kinds of field:
 - `argdigest`: an `hmac-sha256:<kid>:<base64url>` string.
 - `digest`: always written as a keyed digest.
 - `principal`: a principal's id as the principal column allows one (at most 512 characters, no control character): an approver (CSR-WO-2001). Anything else is digested.
+- `tools`: tool names as A5 allows each, comma-joined, at most the window policy's list cap (CSR-WO-2017): a window's tools, every one windowable from the pinned snapshot.
+- `peer`: a socket's peer as the approval listener saw it, an IPv4 address or a bracketed IPv6 address, then `:` and the port (WIN-17). Never a forwarding header.
+- `tally`: `name:count` pairs, comma-joined, each name of the form `[a-z0-9-]{1,64}`: APR-22's burst row counts the refusals by their own names.
 
 | Event | Written by | principal | Fields (kind) |
 |---|---|---|---|
@@ -80,20 +83,58 @@ Kinds of field:
 | `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (varname: `[A-Za-z0-9_]{1,64}`), check (code) |
 | `template-uri-refused` | `transport/dispatch.ts` (R2: a `.` or `..` path segment, refused before matching) | caller | check (code) |
 | `template-ambiguous` | `transport/dispatch.ts` (TR-3) | caller | templates (int) |
-| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1) | caller | retryAfterS (int) |
+| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1, RL-10) | caller | retryAfterS (int), control (code: `in-flight` for RL-10's refusal; absent for the budget's) |
 | `tripwire-read-burst` | `transport/server.ts` (CSR-WO-2007, tripwire/RULES.md TW-2) | caller | count (int), windowS (int) |
 | `principal-state-full` | `transport/server.ts` (CSR-WO-2007, RL-8, TW-9) | caller | control (code), cap (int) |
 | `approval-requested` | `approval/book.ts` (CSR-WO-2001, APR-15) | caller | request (code), tool (tool), args (argdigest), human (code) |
 | `approval-notified` | `approval/service.ts` | caller | request (code), tool (tool) |
 | `approval-notify-failed` | `approval/service.ts` | caller | request (code), tool (tool), reason (code) |
-| `approval-approved`, `approval-declined` | `approval/book.ts` | caller | request (code), tool (tool), approver (principal), via (code) |
+| `approval-approved`, `approval-declined` | `approval/book.ts` | caller | request (code), tool (tool), approver (principal), via (code), shown (int: on the link path, how many times the call was shown before this decision, APR-38; absent for a delegated decision) |
 | `approval-redeemed` | `approval/book.ts` | caller | request (code), tool (tool), approver (principal), args (argdigest) |
 | `approval-expired` | `approval/book.ts` | caller | request (code), tool (tool), phase (code) |
 | `approval-refused` | `approval/book.ts`, `approval/service.ts`, `transport/dispatch.ts` | caller | request (code), tool (tool), kind (code) |
 | `approval-decision-refused` | `approval/book.ts` | caller, else unauthenticated | request (code), tool (tool), kind (code), approver (principal), via (code) |
-| `approval-unauthenticated-burst` | `approval/service.ts` (red-team amendment, approval/RULES.md APR-22) | unauthenticated | count (int), windowS (int) |
+| `approval-unauthenticated-burst` | `approval/service.ts` (red-team amendment, approval/RULES.md APR-22) | unauthenticated | count (int), windowS (int), reasons (tally) |
 | `audit-resumed` | `audit/store.ts` | node | fromSeq (int), unanchored (int) |
+| `approval-approver-default` | `node/start.ts` (CSR-WO-2012 L8) | node | approver (principal) |
+| `approval-capacity-burst` | `approval/book.ts` (APR-12) | node | refused (int) |
+| `approval-delegation-contained` | `node/start.ts` (APR-6, CSR-WO-2001b) | node | tool (tool), hash (hex64: the pinned `tool_hash`), domain (config: the pinned containment domain, comma-joined) |
+| `approval-window-ran` | `ceiling/windows.ts` (WIN-20) | caller | tool (tool), args (argdigest), window (code), opener (principal), purpose (hex64), policy (hex64) |
+| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | unauthenticated | for (principal: the window's principal), window (code), tools (tools), purpose (hex64), policy (hex64), seconds (int), proposer (peer) |
+| `window-opened` | `ceiling/windows.ts` (WIN-11) | the window's principal | window, tools, purpose, policy, opener (principal), proposer (peer), seconds (int), idleSeconds (int) |
+| `window-closed` | `ceiling/windows.ts` (WIN-21…WIN-24) | the window's principal | window, tools, purpose, policy, reason (code), opener (principal) |
+| `window-declined` | `ceiling/windows.ts` | the window's principal | window, tools, purpose, policy, approver (principal) |
+| `window-expired` | `ceiling/windows.ts` (WIN-16) | unauthenticated | for (principal), window, tools, purpose, policy, phase (code) |
+| `window-decision-refused` | `ceiling/windows.ts` (WIN-11, WIN-23) | unauthenticated | for (principal), window, tools, purpose, policy, kind (code), approver (principal) |
+| `window-notified`, `window-notify-failed` | `approval/service.ts` | unauthenticated | for (principal), window (code), policy (hex64); reason (code) |
+| `window-refused` | `approval/service.ts` (WIN-13) | the window's principal | kind (code), window (code), policy (hex64), approver (principal: the verified delegated approver who tried to decide it) |
+| `window-policy-loaded` | `node/start.ts` (WIN-6) | node | path (config), sha256 (hex64) |
+| `window-policy-refused` | `node/start.ts` (WIN-6…WIN-8) | node | path (config), sha256 (hex64), expected (hex64), reason (code: `digest-mismatch`, or the refusing error's name) |
+| `provenance-accepted` | `provenance/verify.ts` (PV-8) | node | sender (code), kid (code), effect (code) |
+| `provenance-refused` | `provenance/verify.ts` (PV-8) | node | gate (code), check (code), sender (code), kid (code) |
 | any other event | — | unattributed | written as `unlisted`: its name and fields in one keyed digest |
+
+**Whose row** (CSR-WO-2017a, the architect's ruling D1). A row never names someone as having done what they did not
+do. So a window row that nobody authenticated caused (`window-requested`, `window-notified`, `window-notify-failed`,
+a proposal's `window-expired`, and `window-decision-refused`) is by `unauthenticated`, and the principal the window
+would bind is the field `for`; the proposer is recorded only as `proposer`, the socket's peer (WIN-17). Once a
+person decides, a window row (`window-opened`, `window-declined`, `window-closed`, `approval-window-ran`) is by the
+window's principal, and who opened, declined or closed it is `opener` or `approver`; `window-refused`, a verified
+delegated approver's attempt, is by the window's principal with that `approver`. A provenance row's principal is `node`: the verdict is the node's own, and a
+refused message's sender is unverified, so it is the `sender` field and never the principal.
+
+- **AU-26** **The table is the contract for every core event** (CSR-WO-2017 §1.1). Every event name the core
+  emits is in this table with its principal and its fields' kinds, so no core event is written as `unlisted` or by
+  `unattributed`. The `unlisted` path stays for an edition's own events; the core has none. Red-proofs:
+  - in `emitters.test.ts`, "AU-26: every event name the core emits is in the table" [audit-table-covers-emitters]:
+    the TypeScript parser reads every seam call in `packages/*/src`, and the test fails on any name the table lacks.
+    It also fails on a seam under a new name, an event named by a computed value, and a literal field key the
+    table does not list for its event. Planted fixtures prove each of those can fail;
+  - in `end-to-end.test.ts`, through a real JSON-lines store (`shapeRow` and the log on disk) and then `audit verify`:
+    "a window proposed, opened, used and closed: every row by name" [audit-window-events-named,
+    audit-window-kinds], "a delegated listing at start is a row by name" [audit-delegation-event-named], and
+    "a provenance accept and a refuse are rows by name" [audit-provenance-events-named]. Each asserts the event,
+    the principal and every field bare, and no `unlisted` field.
 
 No event carries a token, a header value or a JSON-RPC id. The transport never passes one to the seam, and AU-6 would digest one that it did. `principal` is the caller's id as the verifier returned it. It is the one caller-derived string written bare, because recording who acted is the row's purpose.
 
@@ -118,7 +159,7 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
 ## `audit verify`
 
 `npm run audit -- verify --log <file> --anchor <file> --keys <allowlist.json>`. The allowlist is a JSON array of `{ kid, key, notBefore, notAfter }`: the key is the raw 32-byte Ed25519 public key in base64url, and the times are RFC 3339.
-- It exits 0 on a clean log, 1 on any tamper finding, 2 on a usage error, and 3 when the only finding is a torn final line.
+- It exits 0 on a clean log, 1 on any tamper finding, 2 on a usage error, 3 when the only finding is a torn final line, and 4 when there is no finding but rows no checkpoint covers (AU-27).
 - It names the first failure and lists every one.
 
 - **AU-13** An edited row is named: the next row's `prev` does not match its bytes. An edited last row is caught by the checkpoint that covers it (AU-18). Red-proof: "verify names an edited row" [audit-verify-edit].
@@ -141,6 +182,15 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   - Its signature must be in its one base64url spelling: 86 characters, no padding. A signature with another spelling is `malformed-checkpoint`. Red-proof: "a checkpoint's signature has one spelling, and a checkpoint covers at least one row" [audit-checkpoint-form].
   - The allowlist must be a non-empty array of entries, each with exactly `kid`, `key`, `notBefore` and `notAfter`, no member twice, the key in its one 43-character spelling, and calendar-valid times. Red-proof: "the allowlist is strict …" [audit-allowlist-strict].
   - **Limit:** the window is checked against the time the checkpoint itself signs. A retired key that leaks can backdate checkpoints into its old window. The answer is to remove its allowlist entry, and rotation should keep windows no longer than a key can be kept secret.
+- **AU-27** **An unanchored log has its own exit code** (CSR-WO-2017 §1.4). A log with rows that no checkpoint
+  covers, whether it has no checkpoint at all or rows past the last one, exits 4 and says `UNANCHORED`, with the
+  number of such rows, and its report is not `ok`. So does an empty log with an empty anchor: a store's log always
+  holds rows (a run's first is `manifest-loaded`), so two emptied files never read as clean. Precedence: tampering (1) first, then a torn final line (3),
+  then unanchored rows (4). So a script that reads only the exit code cannot pass a log no key signed. A live
+  log has rows past its last checkpoint between checkpoints (AU-9), so it exits 4 until the next one; a log
+  closed cleanly ends on a checkpoint and exits 0. AU-12's limit stands as worded: the unanchored rows are
+  unprotected, and this code only says so. Red-proofs, in `verify.test.ts`: "a log with rows and no checkpoint
+  exits 4, unanchored" and "rows past the last checkpoint exit 4, unanchored" [audit-verify-unanchored].
 - **AU-20** A torn final line is its own kind (`torn-final-line`), distinct from tampering: the file does not end with a newline. A crash mid-write leaves exactly that shape, and tampering in the middle of the file never does, because every earlier line ends with a newline.
   - A final line that parses as a complete line is checked like any other, and is still reported as torn. So removing a final newline never hides a line from the checks, and never turns tampering into exit 3. Red-proof, in `adversarial.test.ts`: "a final newline removed from a complete line never hides it from the checks" [audit-torn-checked].
   - The store refuses to start on a torn log, so the operator must look at it before it grows. Red-proofs: "verify reports a torn final line as its own kind" [audit-verify-torn] and "the store refuses to start on a torn log" [audit-torn-refused].

@@ -16,7 +16,7 @@ runs as the `control-deletion` CI job on every push and pull request.
   says, or the test no longer tests it. Neither is fixed by removing the name.
 - **A stub touches only the files its row lists under `touches`,** and those must be a package's
   source (`packages/*/src/**`) or one of the runner's named test-code controls (the
-  supply-boundary checker). Never a `*.test.ts` file, a file of its own row's tests, or anything
+  supply-boundary checker, the leak gate, this runner's `[wall-clock]` rule). Never a `*.test.ts` file, a file of its own row's tests, or anything
   under `test/deletion/`. The runner reads what a stub changed from `git status` in the copy after
   applying it, not from the patch's headers, and refuses one that strays.
 - **The copy isolates the source, not the process.** Third-party modules are symlinks into the
@@ -31,6 +31,15 @@ runs as the `control-deletion` CI job on every push and pull request.
   it against the row's `control` line.
 - **Name a test only if it discriminates.** It must pass on the unpatched tree, and fail by
   assertion under the stub, not by a crash, a timeout or a skip. The runner checks both.
+- **A speed budget is tagged `[wall-clock]` in its test's name, and no row names it** (CSR-WO-2017 I2).
+  The baseline runs a tagged test and ignores its outcome, so a loaded shared runner missing a budget
+  cannot stop the job; the `test` jobs still hold every budget. The manifest refuses a row whose
+  `mustFail` names a tagged test, so no row's red rests on a speed budget. A deadline that is part of a
+  control's proof (a timeout that fires, a refusal that does not hang) is asserted through the tests'
+  `withinBound` (`packages/core/test/fixtures/wall-clock.ts`), whose failure carries the same mark: on the
+  unpatched tree it decides nothing, nor does a test's own time limit, and a row whose named test missed one
+  is reported `SKIP` for that run, not judged. Under a stub a missed bound is red by assertion, as before. So
+  the baseline decides on no wall-clock verdict; the `test` jobs decide on all of them.
 
 ## What keeps the job whole (CSR-WO-2008c)
 

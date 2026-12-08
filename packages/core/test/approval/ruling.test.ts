@@ -123,12 +123,13 @@ void describe("CSR-WO-2001 ruling R2: a valid approver is never throttled by an 
         delegatedReads: await r.get(`/approval/requests/${forDelegated.id}`, bearer),
         delegatedDecides: await r.post(`/approval/requests/${forDelegated.id}`, { decision: "approve" }, bearer),
         humanReads: await r.get(`/approval/link/${forHuman.link}`),
+        humanShown: await r.post(`/approval/link/${forHuman.link}`, { code: forHuman.code, decision: "show" }),
         humanDecides: await r.post(`/approval/link/${forHuman.link}`, { code: forHuman.code, decision: "approve" }),
         attackerBearer: await r.get(`/approval/requests/${forDelegated.id}`, { authorization: "Bearer forged" }),
         attackerNoCredential: await r.get("/approval/requests/nothing"),
         attackerLink: await r.post("/approval/link/guessed-link", { code: "AAAAAAAA", decision: "approve" }),
       };
-      assert.deepEqual(statuses, { delegatedReads: 200, delegatedDecides: 200, humanReads: 200, humanDecides: 200, attackerBearer: 429, attackerNoCredential: 429, attackerLink: 429 });
+      assert.deepEqual(statuses, { delegatedReads: 200, delegatedDecides: 200, humanReads: 200, humanShown: 200, humanDecides: 200, attackerBearer: 429, attackerNoCredential: 429, attackerLink: 429 });
       assert.equal(r.service.book.stateOf(forDelegated.id), "approved");
       assert.equal(r.service.book.stateOf(forHuman.id), "approved");
       pastes.push(`R2 with the address budget empty: ${JSON.stringify(statuses)}`);
@@ -163,6 +164,7 @@ void describe("CSR-WO-2001 ruling R2: a valid approver is never throttled by an 
       const reads: number[] = [];
       for (let i = 0; i < 8; i++) reads.push(await r.get(`/approval/link/${leaked.link}`));
       assert.deepEqual(reads, [200, 200, 200, 200, 200, 429, 429, 429], "the leaked link spends its own request's budget");
+      assert.equal(await r.post(`/approval/link/${other.link}`, { code: other.code, decision: "show" }), 200);
       assert.equal(await r.post(`/approval/link/${other.link}`, { code: other.code, decision: "approve" }), 200, "the human decides another request");
       assert.equal(r.service.book.stateOf(other.id), "approved");
     } finally {

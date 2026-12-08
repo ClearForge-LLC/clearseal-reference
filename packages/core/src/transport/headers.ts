@@ -137,3 +137,12 @@ export function checkParamHeaders(annotations: readonly ParamHeader[], args: unk
     if (!ok) throw mismatch(display);
   }
 }
+
+/** A request body's Content-Type is JSON: `application/json`, with no parameter but a UTF-8 charset. The main
+ *  listener (step 6) and the approval listener (APR-39) refuse anything else. */
+export function isJsonContentType(ct: string | undefined): boolean {
+  if (ct === undefined) return false;
+  const [type = "", ...params] = ct.toLowerCase().split(";").map((s) => s.trim());
+  if (type !== "application/json") return false;
+  return params.every((p) => p === "" || p === "charset=utf-8" || p === 'charset="utf-8"');
+}

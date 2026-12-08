@@ -197,7 +197,8 @@ function checkMirroredHeaders(request: JsonRpcRequest, headers: NodeJS.Dict<stri
   } else if (method !== request.method) {
     throw mismatch("Mcp-Method");
   }
-  const field = NAMED[request.method];
+  // Own members only (CSR-WO-2017 I1): `constructor` or `__proto__` would otherwise find Object.prototype's.
+  const field = Object.hasOwn(NAMED, request.method) ? NAMED[request.method] : undefined;
   if (field === undefined) return;
   const name = singleHeader(headers, "mcp-name", "Mcp-Name");
   if (name === undefined) {
@@ -756,7 +757,8 @@ function shapeResult(era: Era, binding: StateBinding, given: unknown, caps: Reco
     if (result.inputRequests !== undefined) {
       const required: Record<string, Record<string, never>> = {};
       for (const request of Object.values(result.inputRequests)) {
-        const capability = isPlainObject(request) ? INPUT_CAPABILITY[String(request.method)] : undefined;
+        // Own members only (CSR-WO-2017a): `constructor` would otherwise find Object.prototype's.
+        const capability = isPlainObject(request) && Object.hasOwn(INPUT_CAPABILITY, String(request.method)) ? INPUT_CAPABILITY[String(request.method)] : undefined;
         if (capability === undefined) throw new Refusal(500, INTERNAL_ERROR, "The tool returned an input request of an unknown kind");
         if (!Object.hasOwn(caps, capability)) required[capability] = {};
       }

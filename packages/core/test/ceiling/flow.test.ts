@@ -162,7 +162,7 @@ void describe("CSR-WO-2003 windows over a running node", () => {
         const d = await r.listener(method, `/approval/requests/${id}`, { bearer: "approver:bob", ...(method === "POST" ? { body: { decision: "approve" } } : {}) });
         assert.deepEqual([d.status, d.json], [403, { error: "human-required" }], method);
       }
-      assert.deepEqual(r.of("window-refused").map((f) => f["kind"]), ["human-required", "human-required"], "a decision on a real window's id: one row each");
+      assert.deepEqual(r.of("window-refused").map((f) => [f["kind"], f["principal"], f["approver"]]), [["human-required", "agent-a", "bob"], ["human-required", "agent-a", "bob"]], "a decision on a real window's id: one row each, by the window's principal, naming the verified approver");
       r.service.flushUnauthenticated();
       assert.equal(r.of("approval-unauthenticated-burst")[0]?.["count"], 1, "the unverified bearer: counted into APR-22's burst row");
       assert.equal(r.windows.openCount, 0);

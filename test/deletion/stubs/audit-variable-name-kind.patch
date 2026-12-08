@@ -1,6 +1,8 @@
+diff --git a/packages/core/src/audit/policy.ts b/packages/core/src/audit/policy.ts
+index 79639be..8e258cd 100644
 --- a/packages/core/src/audit/policy.ts
 +++ b/packages/core/src/audit/policy.ts
-@@ -52,7 +52,7 @@
+@@ -56,7 +56,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
    "tool-call": { principal: "caller", fields: { tool: "tool", outcome: "code", args: "argdigest" } },
    "resource-read": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
    "prompt-get": { principal: "caller", fields: { ...PRIMITIVE_FIELDS, outcome: "code", args: "argdigest" } },
@@ -8,4 +10,4 @@
 +  "template-variable-refused": { principal: "caller", fields: { template: "tool", variable: "code", check: "code" } },
    "template-uri-refused": { principal: "caller", fields: { check: "code" } },
    "template-ambiguous": { principal: "caller", fields: { templates: "int" } },
-   "rate-limited": { principal: "caller", fields: { retryAfterS: "int" } },
+   "rate-limited": { principal: "caller", fields: { retryAfterS: "int", control: "code" } },

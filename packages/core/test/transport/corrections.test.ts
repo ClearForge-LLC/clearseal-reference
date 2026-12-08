@@ -9,6 +9,7 @@ import { costlyArguments } from "../fixtures/tools.ts";
 import { ValidationPool } from "../../src/transport/schema-pool.ts";
 import { startTransport } from "../../src/transport/server.ts";
 import { legacyHeaders, modern, raw, start } from "./helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const resources = (): string[] => process.getActiveResourcesInfo().filter((r) => r !== "Timeout" && r !== "TTYWrap").sort();
 
@@ -35,7 +36,7 @@ void describe("WO §1.1 the validation pool closes with the server", () => {
     console.log(`HANDLES baseline=${JSON.stringify(baseline)} (${String(baseline.length)})  while serving=${JSON.stringify(open)} (${String(open.length)})  after close()=${JSON.stringify(now)} (${String(now.length)}) in ${String(ms)} ms`);
     assert.ok(open.length > baseline.length, "the server and its pool hold handles while running");
     assert.deepEqual(now, baseline, "handles return to the baseline");
-    assert.ok(ms <= 2000);
+    withinBound(ms <= 2000);
   });
 
   void it("a transport refused at configuration closes the pool it was handed (1005a adversarial F2)", async () => {
@@ -58,7 +59,7 @@ void describe("WO §1.1 the validation pool closes with the server", () => {
     const outcome = await call;
     console.log(`CLOSE-IN-FLIGHT close() resolved in ${String(Date.now() - t0)} ms; the in-flight request: ${String(outcome)}`);
     assert.ok(outcome === 500 || outcome === "connection closed", String(outcome));
-    assert.ok(Date.now() - t0 < 2000);
+    withinBound(Date.now() - t0 < 2000);
   });
 });
 

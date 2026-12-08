@@ -131,6 +131,7 @@ void describe("CSR-WO-2001 approval: the confirm-URL (APR-8)", () => {
       const wrong = await post(a.link, "WRONGCOD");
       assert.equal(wrong.status, 403);
       assert.deepEqual(wrong.json, { error: "wrong-code" });
+      assert.equal((await r.listener("POST", `/approval/link/${tokenOf(a.link)}`, { body: { code: a.code, decision: "show" } })).status, 200);
       assert.equal((await post(a.link, a.code)).status, 200, "the right code still decides after one wrong one");
       const second = await post(a.link, a.code);
       assert.equal(second.status, 410);
