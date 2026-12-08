@@ -9829,6 +9829,39 @@
       "mustFail": [
         "RL-10: with approval waits, a principal's waiting calls never take its last slot"
       ]
+    },
+    {
+      "id": "operator-files-outside-roots",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2017 CNT-12: start is refused when a file the node reads as configuration or keeps as its own state is inside a served tool's fs: root",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/operator-files-outside-roots.patch",
+      "tests": [
+        "packages/core/test/node/operator-files.test.ts",
+        "packages/teaching/test/operator-files.test.ts"
+      ],
+      "mustFail": [
+        "each operator file inside a pinned tool's root refuses start, naming the setting, the file and the root",
+        "resolved through links: a root that is a link to the directory holding the audit files refuses start",
+        "AUDIT_DIGEST_KEY_FILE inside the notes root: start is refused, and the key is never served through notes.read"
+      ]
+    },
+    {
+      "id": "operator-files-resolved-through-links",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-2017 CNT-12: a root is resolved through links (the cage's resolveReal) before an operator file is judged against it",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/operator-files-resolved-through-links.patch",
+      "tests": [
+        "packages/core/test/node/operator-files.test.ts"
+      ],
+      "mustFail": [
+        "resolved through links: a root that is a link to the directory holding the audit files refuses start"
+      ]
     }
   ]
 }

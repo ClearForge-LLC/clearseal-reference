@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index c574313..0b94266 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -419,7 +419,7 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
+   for (const file of files) {
+     const real = realFile(file.path);
+     for (const { name, root } of roots) {
+-      if (within(real, resolveReal(root))) throw new NodeStartError(`${file.setting} (${file.path}${real === resolve(file.path) ? "" : `, really ${real}`}) is inside ${JSON.stringify(name)}'s containment root ${root}: a file the node reads as configuration or keeps as its own state is never where a tool can reach it`);
++      if (within(real, root)) throw new NodeStartError(`${file.setting} (${file.path}${real === resolve(file.path) ? "" : `, really ${real}`}) is inside ${JSON.stringify(name)}'s containment root ${root}: a file the node reads as configuration or keeps as its own state is never where a tool can reach it`);
+     }
+   }
+ }

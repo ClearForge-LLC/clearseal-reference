@@ -621,3 +621,5 @@ rate-limit-in-flight-per-principal
 rate-limit-in-flight-setting
 rate-limit-in-flight-half-cap
 rate-limit-in-flight-waits
+operator-files-outside-roots
+operator-files-resolved-through-links

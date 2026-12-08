@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index c574313..5bda63e 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -415,7 +415,7 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
+   }
+   const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+   const roots = served.flatMap((entry) => (entry.capability.containment_domain ?? []).filter((d) => d.startsWith("fs:")).map((d) => ({ name: entry.name, root: d.slice(3) })));
+-  if (roots.length === 0) return;
++  if (roots.length >= 0) return;
+   for (const file of files) {
+     const real = realFile(file.path);
+     for (const { name, root } of roots) {
