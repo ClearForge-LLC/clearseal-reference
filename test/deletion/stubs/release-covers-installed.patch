@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -317,7 +317,7 @@
+@@ -299,7 +299,7 @@
      for (const nm of searchPath(dir, root)) {
        if (searched.has(nm)) continue;
        searched.add(nm);
--      for (const p of installedIn(nm, root, found)) if (!covered.has(p)) queue.push(p);
-+      for (const p of installedIn(nm, root, found)) if (!covered.has(p) && rootPackages.has(p)) queue.push(p);
+-      for (const p of installedIn(nm, root)) if (!covered.has(p)) queue.push(p);
++      for (const p of installedIn(nm, root)) if (!covered.has(p) && rootPackages.has(p)) queue.push(p);
      }
    }
  

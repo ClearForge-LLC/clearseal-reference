@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -182,7 +182,7 @@
-       // Decided without following a link: a link here, dangling or not, is refused, never skipped.
+@@ -140,7 +140,7 @@
+     if (a.split(sep).at(-1) !== "node_modules") {
        const st = present(nm);
        if (inside(root, a)) {
 -        if (st !== undefined) {
 +        if (st !== undefined && a === root) {
-           if (!st.isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory (a link, dangling or not, or a file): a searched node_modules is a real directory (RI-2)`);
+           if (!st.isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory: a searched node_modules is a directory (RI-2)`);
            dirs.push(nm);
          }

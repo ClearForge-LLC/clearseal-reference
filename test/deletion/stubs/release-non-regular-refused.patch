@@ -1,10 +1,10 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -202,7 +202,7 @@
+@@ -160,7 +160,7 @@
      const st = lstatSync(p);
      if (st.isDirectory()) filesUnder(p, root, out);
      else if (st.isFile()) out.push(p);
--    else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a link, a device, a pipe): a covered package holds only those two (RI-7)`);
+-    else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a device, a pipe): a covered package holds only those two (RI-7)`);
 +    else continue;
    }
  }

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -269,7 +269,7 @@
+@@ -250,7 +250,7 @@
    for (const target of entryPoints(pkg)) {
      const segments = target.replace(/^\.\//, "").split("/");
      const first = segments[0] ?? "";

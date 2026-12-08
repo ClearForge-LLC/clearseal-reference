@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -37,7 +37,6 @@
+   const temporary = join(dirname(path), `.${basename(path)}.release-${randomBytes(6).toString("hex")}.tmp`);
+   writeFileSync(temporary, text, { flag: "wx", mode: statSync(path).mode & 0o777 });
+   try {
+-    if (!readFileSync(path).equals(read)) throw new ReleaseError("the manifest changed after sign read it (a pin approve in between, say): nothing was written; sign again (RI-16)");
+     renameSync(temporary, path);
+   } catch (err) {
+     rmSync(temporary, { force: true });
