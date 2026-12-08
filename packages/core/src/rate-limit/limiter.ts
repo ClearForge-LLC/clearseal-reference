@@ -24,7 +24,6 @@ const VARIABLES: Readonly<Record<keyof RateLimitSettings, { name: string; max: n
   burst: { name: "RATE_LIMIT_BURST", max: 1_000_000 },
   refillPerMinute: { name: "RATE_LIMIT_REFILL_PER_MINUTE", max: 6_000_000 },
   maxPrincipals: { name: "RATE_LIMIT_MAX_PRINCIPALS", max: 1_000_000 },
-  // Half the node's in-flight cap (DEFAULT_LIMITS.maxInFlight, 32): one principal never holds more than half.
   maxInFlightPerPrincipal: { name: "RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL", max: 16 },
 });
 

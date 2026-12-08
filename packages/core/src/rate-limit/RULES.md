@@ -57,7 +57,7 @@ concurrency cap still bounds the node, and the `principal-state-full` row makes 
 | `RATE_LIMIT_BURST` | 300 | 1,000,000 | Defaulted safe (architecture §5): an honest MCP host issues a handful of requests per model turn, so 300 at once is far past any honest turn and past every honest client in the suite. A test that drives a stress pattern (the statelessness test's 1,100 sequential calls) passes its own budget; the default is not raised to fit it. |
 | `RATE_LIMIT_REFILL_PER_MINUTE` | 600 | 6,000,000 | Ten requests a second, sustained, is well above a model's pace and well below what a scripted sweep does. |
 | `RATE_LIMIT_MAX_PRINCIPALS` | 10,000 | 1,000,000 | A bucket is two numbers and a key, so the table stays in the low megabytes; only principals still refilling are held. |
-| `RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL` | 4 | 16 (half the in-flight cap) | RL-10. Measured over the whole suite and the tour with the cap off (CSR-WO-2017 FEEDBACK §1.2): an honest client's peak is given there. Eight principals at their share still leave the node's 32 full, so this bounds one principal, not a coalition; the request timeout bounds how long a stalled body holds a slot. |
+| `RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL` | 4 | 16 | RL-10. Measured over the whole suite and the tour with the cap off (CSR-WO-2017 FEEDBACK §1.2): an honest client's peak is given there. Eight principals at their share still leave the node's 32 full, so this bounds one principal, not a coalition; the request timeout bounds how long a stalled body holds a slot. |
 
 ## Inputs to the decision (standard §9 step 6)
 

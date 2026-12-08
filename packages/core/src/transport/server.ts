@@ -275,8 +275,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
     // APR-20: calls waiting for a decision hold in-flight slots, so they may hold at most half of them.
     const waits = options.approval?.settings;
     if (waits !== undefined && waits.waitSeconds > 0 && waits.maxWaiting * 2 > limits.maxInFlight) throw new Error(`APPROVAL_MAX_WAITING (${String(waits.maxWaiting)}) must be at most half the in-flight cap (${String(limits.maxInFlight)}) when APPROVAL_WAIT_SECONDS is set: waiting calls must never hold the slots other calls need (approval/RULES.md APR-20)`);
-    // RL-10 (CSR-WO-2017 §1.2): an operator's per-principal cap is at most half the in-flight cap, and leaves a
-    // principal a slot beyond the calls it may have waiting for a decision.
+    // RL-10 (CSR-WO-2017 §1.2).
     const perPrincipal = rateSettings.maxInFlightPerPrincipal;
     if (options.rateLimit?.maxInFlightPerPrincipal !== undefined && perPrincipal * 2 > limits.maxInFlight) throw new Error(`RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL (${String(perPrincipal)}) must be at most half the in-flight cap (${String(limits.maxInFlight)}): one principal never holds every slot (rate-limit/RULES.md RL-10)`);
     if (waits !== undefined && waits.waitSeconds > 0 && waits.maxWaitingPerPrincipal >= perPrincipal) throw new Error(`APPROVAL_MAX_WAITING_PER_PRINCIPAL (${String(waits.maxWaitingPerPrincipal)}) must be less than RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL (${String(perPrincipal)}) when APPROVAL_WAIT_SECONDS is set: a principal's waiting calls never take its last slot (rate-limit/RULES.md RL-10)`);

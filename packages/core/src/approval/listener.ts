@@ -326,14 +326,10 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
     throw new ApprovalListenerError("the approval listener cannot share the main listener's address and port");
   }
   const authority = `${host.includes(":") ? `[${host}]` : host}:${String(bound)}`;
-  allowedHosts = [authority, `localhost:${String(bound)}`];
-  allowedOrigins = allowedHosts.map((h) => `http://${h}`);
-  if (service.settings.publicUrl !== "") {
-    allowedHosts.push(new URL(service.settings.publicUrl).host);
-    allowedOrigins.push(new URL(service.settings.publicUrl).origin);
-  }
-  allowedHosts = allowedHosts.map((h) => h.toLowerCase());
-  allowedOrigins = allowedOrigins.map((o) => o.toLowerCase());
+  const local = [authority, `localhost:${String(bound)}`].map((h) => h.toLowerCase());
+  const publicUrl = service.settings.publicUrl === "" ? undefined : new URL(service.settings.publicUrl);
+  allowedHosts = publicUrl === undefined ? local : [...local, publicUrl.host.toLowerCase()];
+  allowedOrigins = [...local.map((h) => `http://${h}`), ...(publicUrl === undefined ? [] : [publicUrl.origin])];
   service.setBase(`http://${authority}`);
   return Object.freeze({
     port: bound,
