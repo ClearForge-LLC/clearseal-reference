@@ -10113,18 +10113,16 @@
     {
       "id": "refusal-burst-before-next-row",
       "section8": "Rate limit (per principal, refuses)",
-      "control": "CSR-WO-2018 §1.1, RL-11: a principal's counted refusals are written before the next row the transport writes for it, so the log keeps their order (the stub skips that write)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a principal's counted refusals are written before any other row the transport writes for it, so a row of a request admitted earlier cannot overtake a refusal counted meanwhile (the stub skips that write)",
       "touches": [
         "packages/core/src/transport/bursts.ts"
       ],
       "stub": "stubs/refusal-burst-before-next-row.patch",
       "tests": [
-        "packages/core/test/transport/bursts.test.ts",
-        "packages/core/test/transport/rate-limit.test.ts"
+        "packages/core/test/transport/bursts.test.ts"
       ],
       "mustFail": [
-        "before the next row for the principal, its counted refusals are written first; the window stays open",
-        "RL-11: A's refusals in a window are its first row and one rate-limited-burst row for A, written before A's next row and when the window ends; B's are B's own"
+        "before the next row for the principal, its counted refusals are written first; the window stays open"
       ]
     },
     {

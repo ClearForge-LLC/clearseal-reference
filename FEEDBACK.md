@@ -6,6 +6,34 @@ committer is the project bot's noreply address.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
+## Flag-and-stop: §1.4, the connection bound (decision-needed: yes)
+
+**The question.** A bound on the main listener's open connections, as the WO asks, refuses honest clients in two
+measured ways, which is the WO's stop condition for this item (§4). So §1.4 was built (`64a3920`, with its tests and
+four rows) and then reverted (`aca20c2`); the parked head has no bound. Which shape does the architect want, if any?
+
+**What was measured** (Node v24.21.0, loopback, the bound as built: 4 connections per in-flight slot, 128 by default):
+- **A held bound.** With the bound at 8, eight connections that each send a token-free `GET /health` every 4 s stay
+  open indefinitely, and every honest connection meanwhile is reset unanswered (20 of 20 over 40 s). The only trace
+  is the burst row's count of the refused, never the holder. At the default that is 128 connections and about 32
+  small requests a second. Without the bound, the same connections refuse nobody.
+- **Honest overload.** 200 concurrent `GET /health` at the default bound: 128 answered, 72 reset, with no status and
+  no `Retry-After` (the capacity path answers `503` with `Retry-After`). A node runs on `DEFAULT_LIMITS`, so an operator
+  has no setting to raise the bound.
+- **What the bound was for.** Node already answers a connection that sends nothing, or stalls mid-request, with `408`
+  at `requestTimeoutMs`, and closes one left idle after a response about 6 s later. The test suite's most connections
+  held at once by an honest client is 20.
+
+**Options**, none built:
+1. A share per address (as RL-10 shares slots per principal), so one address cannot hold the bound; behind a proxy
+   every client shares an address, so it needs the operator's trust in a forwarding header or a high share.
+2. An operator setting for the bound (`node/settings.ts`), validated against the in-flight cap, with a high default.
+3. `Connection: close` on responses no principal stands behind, so token-free requests cannot keep a connection: this
+   narrows the hold to connections that stall a request, each closed at the request timeout, and does not end it.
+4. No bound: open connections stay limited by the process's descriptor limit (524,288 on the build host) and memory.
+
+Recommendation: 2 and 3 together, with 1 as a backlog item. The WO's "stated and validated in the snapshot" reads as 2.
+
 ## 0. Every place a refusal writes a row at `de8e2c2` (written first)
 
 Read from the source at `de8e2c2`: every audit call whose event is a refusal, on the main listener and on the
@@ -74,19 +102,16 @@ no `maxConnections`: the number of open sockets is bounded by nothing the node s
 - **§1.3** (`b0625f2`): every window row's `purpose` (and `approval-window-ran`'s) is the audit's keyed digest under
   the store's digest key, labelled `window.purpose`, kind `argdigest`. WIN-20 says what a reader with and without the
   key can do.
-- **§1.4** (`64a3920`): `limits.maxConnections` is Node's `server.maxConnections` on the main listener: 4 per in-flight
-  slot when not given (128), at least twice `maxInFlight` or start is refused. A connection over it is closed
-  unanswered and counted as `max-connections`. SPEC-MAP states the bound, the measurements and its trade.
+- **§1.4**: built in `64a3920` and reverted in `aca20c2`: the flag-and-stop above.
+- **The adversarial pass's fixes** (§5): a principal's counted refusals are written when its next request is admitted;
+  the window timer, the close's flush and the tally names have their own tests and rows; RL-11, RL-12 and WIN-20
+  state what the passes found they left out.
 
 **The flood** (WO §1.1 item 5, `test/transport/refusal-burst.test.ts`, through a real JSON-lines store): 300 requests
 without a token, 300 to an unknown path and 1,000 calls from one principal over a budget of 300 write **three rows**
 (`rate-limited`, `rate-limited-burst` count 699, `unauthenticated-burst` count 600), and `audit verify` exits 0.
 
-**The growth rate** (item 6, rate-limit RULES): the main listener writes at most one row and 2,774 bytes a minute
-under an unauthenticated flood, whatever its rate. Measured on the real clock: 5,112,360 requests in 130 s wrote three
-rows and 835 bytes. The approval listener adds at most one row a minute (APR-22). Window proposals, when a policy is
-loaded, add at most three rows per listed principal per proposal lifetime; their bytes depend on the policy, so that
-term is stated as a formula, not a constant.
+**The growth rate** (item 6): stated, with its measurements, in the rate-limit RULES (*Rows and counts under a flood*): the main listener writes at most one row a minute under an unauthenticated flood, whatever its rate.
 
 ## 2. Decisions and flags
 
@@ -95,9 +120,12 @@ term is stated as a formula, not a constant.
   (the key set unreachable), `verifier-timeout`, `verifier-contract` and a `transport-error` before authentication.
   Otherwise the flood bound would hold only while the issuer and the verifier are healthy. The cost: an issuer outage
   or a broken verifier shows in the window's tally (`jwks-unavailable:N`) within 60 s, not as a row per request.
-- **D2 · a principal's window stays open after its burst row is written early · RL-11 · design · decision-needed:
-  no.** "Before the next row for it" writes the counted refusals first and keeps the window, so a principal alternating
-  served and refused calls writes one burst row per served row that writes a row, never a `rate-limited` row each.
+- **D2 · when a principal's counted refusals are written · RL-11 · design · decision-needed: no.** When the window
+  ends, when the principal's next request is admitted (so before every row that request causes, approval and window
+  rows written outside the transport included), before any other row the transport writes for it, and at close. The
+  window stays open after an early write, so a principal writes per window at most its first `rate-limited` row, one
+  burst row at the end, and one per request admitted meanwhile, which its budget bounds. Rows the approval listener
+  writes about a principal for someone else's act can still land before its counted refusals; RL-11 says so.
 - **D3 · past the cap, refusals are counted by the node · RL-12 · design · decision-needed: no.** A row by one
   principal cannot carry another's count (D1 of `-2017a`), so the overflow row is by `node`, and the overflowing
   principals' refusals are not attributed. Their served calls and every other refusal still are. The cap is
@@ -111,16 +139,7 @@ term is stated as a formula, not a constant.
   still-pending proposal. A delegated approver's attempt on an open window is the same code path and is no more the
   window's principal's act, so the row is by the approver in every state. The `approver` field is gone: it is the
   principal column.
-- **D6 · "stated and validated in the snapshot" · §1.4 · reading · decision-needed: yes.** Transport limits are not
-  operator settings (`node/settings.ts` reads none; the node runs on `DEFAULT_LIMITS`). The bound is derived and
-  validated where every other limit is, `resolveConfig`, at start, and stated in the node's frozen config
-  (`RunningTransport.config.limits.maxConnections`). If the architect meant an operator variable in the settings
-  snapshot, that is a small follow-up.
-- **D7 · the connection bound's trade · SPEC-MAP *Open connections* · residual · decision-needed: yes.** Before, open
-  connections were limited only by the process's descriptor limit (524,288 on the build host). Now a client that
-  opens 128 connections and reopens each as Node closes it (`408` at the 30 s request timeout) refuses every other
-  connection while it does. Recommendation: accept, with a cap per address as a backlog item.
-- **D8 · the walkthrough waits for a window · `dev/as-harness` · cost · decision-needed: no.** Step 11 waits for the
+- **D6 · the walkthrough waits for a window · `dev/as-harness` · cost · decision-needed: no.** Step 11 waits for the
   burst row, about 55 s, so the optional `dev-as-walkthrough` job takes about a minute longer.
 
 ## 3. Rows, stubs and pins
@@ -131,13 +150,15 @@ term is stated as a formula, not a constant.
 - §1.2: `window-refused-by-approver`;
 - §1.3: `window-purpose-keyed` (two hunks: the stub restores the bare SHA-256 and its import),
   `window-purpose-store-key`;
-- §1.4: `transport-max-connections`, `transport-max-connections-counted`, `transport-max-connections-derived`,
-  `transport-max-connections-validated`.
+- the adversarial pass: `refusal-burst-before-admitted`, `refusal-window-timer`, `refusal-flush-at-close`,
+  `refusal-tally-names`.
+
+§1.4's four rows went with its revert (`aca20c2`).
 
 **Changed rows.** `auth-g4-http-refused`: its control line says what G4 now is, and its `mustFail` drops the nine
 cases nothing verified stands behind. Each of those now asserts that no row of its own is written, which the stub
 cannot turn red one by one. Their discriminating test is the new "G4: the counted refusals are one
-unauthenticated-burst row, tallied by reason", which the stub turns red. Three `mustFail` names follow renamed tests
+unauthenticated-burst row, tallied by reason", which the stub turns red. `refusal-burst-before-next-row` names only its unit test: once the admission write (§5) came, the transport-level RL-11 test no longer turned red without the seam's write, which still orders a row of a request admitted earlier after a refusal counted meanwhile. Three `mustFail` names follow renamed tests
 (`outage-503` twice, `auth-h3a-token-elsewhere`, `rate-limit-in-flight-per-principal`).
 
 **Stubs regenerated with the same edits**, because their context moved: in `server.ts` (`audit(` became
@@ -156,7 +177,8 @@ is empty. The purpose digest uses the store's existing key.
 ## 4. Gates
 
 - `npm run typecheck`, `npm run lint`: clean.
-- `npm test`, `npm run test:subset`, `npm run tour`: see §7 for the run at the pushed head.
+- `npm test`, `npm run test:subset`, `npm run tour`: green at the head before the push (106 files, 1,530 tests before
+  the fixes; see §7 for CI).
 - `node scripts/leak-gate.mjs --tree` and `--history`: clean before each push.
 - Two measurements were wrong first and are corrected here. A probe that never read its socket reported a silent
   connection held for ever; a paused socket never emits `close`, and read properly Node answers it `408` at the
@@ -164,11 +186,63 @@ is empty. The purpose digest uses the store's existing key.
   unrelated registry package named `tsc`, which printed a banner and did nothing else; stub builds since use the
   repository's own compiler by path.
 
+## 5. Adversarial pass (two fresh subagents that wrote none of it; read-only; loopback only)
+
+**A, §1.1.** Every pre-authentication path on the wire wrote no row before close and one burst row after it; the tally
+capped at 32 names; the sweep's order held; every new stub went red for its own control.
+- **Medium, fixed:** a principal's counted refusals were written after the approval and window rows its next call
+  caused, which go to the store outside the transport's seam. Now written at admission; red-proof and row
+  `refusal-burst-before-admitted`.
+- **Low, fixed:** the window timer, the close's flush and the tally-name grammar had tests but no rows of their own;
+  the timer had no test that needed it. A mock-timer test and three rows.
+- **Low, fixed:** the 2,774-byte bound was measured at `seq` 0: now 2,789. **Info, fixed:** RL-11 left out the
+  past-cap case and the fields a count drops; RL-12 now states a tracked principal's memory (about 500 bytes,
+  re-measured here).
+- **Info, §8:** Node answers some malformed requests itself (`400`, `431`) through `clientError`, before the
+  transport: neither a row nor a count, as before this WO.
+
+**B, §1.2–§1.4.** The §1.2 race (a window swept while the verifier is awaited) writes the row by the approver with no
+`for`, and names nobody wrongly; no pinned hash changed; all seven rows it ran went red.
+- **Medium, flag-and-stop:** the held bound and the honest overload, above. **Low, moot by the revert:** SPEC-MAP's
+  keep-alive timing, and callers that spread `DEFAULT_LIMITS`.
+- **Low, fixed:** WIN-20 said a reader without the key can do nothing with a digest (equality is visible to anyone),
+  that every window row carries a purpose (three do not), and did not name the seam-only key or say that earlier rows
+  keep their form. **Info, fixed:** an end-to-end assertion that could not fail is removed; the digest equality beside
+  it carries the proof.
+- **Info, §8:** the rows below that still name someone who did not act; the approval listener has no connection bound.
+- **Low, wording:** the §1.3 commit message and WIN-20 named the bare hash's weakness; WIN-20 now cites AU-5 instead.
+  The commit message is unpushed history and stays as written.
+
+## 6. Reduction pass (a fresh subagent; diff-sized; four questions over the diff)
+
+Reduction pass (diff): −3 lines net in the reduction commit · 2 duplicates removed (the 60-second window, held twice
+by the two listeners, now one constant; the growth figures, stated in FEEDBACK and the RULES, now only in the RULES) ·
+0 dead paths removed · 0 protected kept · 3 findings below. Declined, each for its cost:
+- inlining `RefusalBursts.unverified` into its one caller (−4 lines) would move the counting decision that
+  `refusal-unverified-counted`'s stub deletes;
+- one source for the tally-name grammar (`bursts.ts` `NAME` and the audit's `TALLY`, −1 line) adds an import from the
+  transport into the audit policy for one line;
+- one tally formatter for both burst rows (−1 line) changes the approval service's code for no line it needs.
+
+Findings for the backlog: the approval listener's burst counting (`approval/service.ts`) and `transport/bursts.ts` are
+one mechanism twice (a window, a tally by reason, a timer, a flush at close); merging them, about −20 lines, would
+change APR-22's row (it has no name cap) and is its own WO. `WindowBook` could take the audit `Digester` itself
+instead of a `purposeDigest` function, removing the exported label and one closure (about −3 lines).
+
+## 7. CI
+
+At the pushed head: see the PR's checks; filled in by the commit that follows them.
+
 ## 8. Found here, belonging elsewhere
 
-- **`approval-decision-refused` for an unknown request on the delegated path** (`approval/book.ts`, `decideDelegated`)
-  is by `unauthenticated` with the verified approver as a field: the shape §1.2 changed for `window-refused`. Its
-  actor is the verified approver. Backlog: the same rule, its own row.
+- **Rows that still name someone who did not act** (`approval/book.ts`): a delegated approver's refused decision on a
+  request is by the requester (`:301`); on an unknown request by `unauthenticated`, though the approver is verified
+  (`:331`); wrong-code and burned-link rows on the link path carry the configured human approver as `approver`, for a
+  guess anyone holding the link could make (`:406`–`:421`, and `ceiling/windows.ts` `:278`–`:291`). And a verified
+  principal named `node` or `unauthenticated` is not reserved. Backlog: §1.2's rule, applied to these rows.
+- **The approval listener has no connection bound** (`approval/listener.ts`): it would follow the §1.4 ruling.
+- **Requests Node refuses itself** (`clientError`: a malformed request line `400`, oversized headers `431`) reach no
+  audit seam, as before this WO; G4's "every HTTP-level refusal" means the transport's own.
 - **The window-proposal term of the growth rate scales with the policy** (rate-limit RULES): at most three rows per
   listed principal per proposal lifetime, and two of them carry the window's tools. A policy with many principals and
   long tool lists makes this the largest unauthenticated term. Backlog, if the architect wants a constant bound.
