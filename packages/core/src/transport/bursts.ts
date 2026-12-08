@@ -6,7 +6,7 @@
 // next row for it. The principals tracked at once are capped; past the cap, refusals are counted into one
 // `rate-limited-overflow` row per window, by the node. Windows run on the injected monotonic clock.
 
-/** The window refusals are counted over, in seconds: APR-22's. */
+/** The window refusals are counted over, in seconds, on both listeners (APR-22, RL-11). */
 export const BURST_WINDOW_SECONDS = 60;
 
 /** The most distinct names one tally holds; the rest are counted as `other`. Under the audit's tally kind (64). */

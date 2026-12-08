@@ -8,6 +8,7 @@ import type { ApprovalSettings } from "./settings.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
 import type { Verdict, Verifier } from "../transport/verifier.ts";
+import { BURST_WINDOW_SECONDS } from "../transport/bursts.ts";
 import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
@@ -15,9 +16,6 @@ export type GateOutcome = { kind: "granted"; requestId: string; approver: string
 
 /** The retry hint on a pending answer, in seconds. */
 export const RETRY_HINT_SECONDS = 5;
-
-/** The window unauthenticated refusals are counted over, one row each (APR-22). */
-export const UNAUTHENTICATED_WINDOW_SECONDS = 60;
 
 /** A request id as the book issues one: what the gate accepts from a caller's `_meta`. */
 const REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -127,7 +125,7 @@ export class ApprovalService {
     this.#unauthenticated++;
     if (reason !== undefined) this.#unauthenticatedReasons.set(reason, (this.#unauthenticatedReasons.get(reason) ?? 0) + 1);
     if (this.#unauthenticatedTimer !== undefined) return;
-    this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), UNAUTHENTICATED_WINDOW_SECONDS * 1000);
+    this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), BURST_WINDOW_SECONDS * 1000);
     this.#unauthenticatedTimer.unref();
   }
 
@@ -140,7 +138,7 @@ export class ApprovalService {
     this.#unauthenticated = 0;
     const reasons = [...this.#unauthenticatedReasons].sort(([a], [b]) => (a < b ? -1 : 1)).map(([r, n]) => `${r}:${String(n)}`).join(",");
     this.#unauthenticatedReasons.clear();
-    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: UNAUTHENTICATED_WINDOW_SECONDS, ...(reasons === "" ? {} : { reasons }) });
+    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: BURST_WINDOW_SECONDS, ...(reasons === "" ? {} : { reasons }) });
   }
 
   /** Set by the listener once bound, when no public URL is configured. */

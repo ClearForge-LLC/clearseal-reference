@@ -1,10 +1,13 @@
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index b6f00f2..ce42fdb 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
-@@ -123,7 +123,6 @@ export class ApprovalService {
+@@ -123,7 +123,7 @@ export class ApprovalService {
     */
    noteUnauthenticated(reason?: string): void {
      this.#unauthenticated++;
 -    if (reason !== undefined) this.#unauthenticatedReasons.set(reason, (this.#unauthenticatedReasons.get(reason) ?? 0) + 1);
++
      if (this.#unauthenticatedTimer !== undefined) return;
-     this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), UNAUTHENTICATED_WINDOW_SECONDS * 1000);
+     this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), BURST_WINDOW_SECONDS * 1000);
      this.#unauthenticatedTimer.unref();
