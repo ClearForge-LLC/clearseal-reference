@@ -83,10 +83,10 @@ with the id in brackets.
     So a slot pointed at another package, or a launcher pointed elsewhere, changes the digest.
   - A link's target must lie inside the root, and must be a covered package or a listed file. A link to bytes the
     listing does not hold is refused.
-  - A link's own text, resolved from the link's directory without following anything, must stay inside the root.
-    Every link met on that path must itself be listed. So a link resolves the same whoever reads it and wherever the
-    root is. A text through `/proc/self/cwd`, one naming the root's absolute path in a copy, or one through an
-    unlisted link is refused. *(Amended after the re-test, §5.)*
+  - Every link met on a link's own path, read from the link's directory without following anything, must itself
+    be listed. With the target's check above, a link resolves the same whoever reads it. A text through
+    `/proc/self/cwd` meets `/proc/self`, which no listing holds. A text that names the root's absolute path is
+    refused in a copy elsewhere, never followed silently. *(Amended after the re-test, §5.)*
 
   Red-proofs:
   - "dot entries in node_modules are covered: a changed .bin launcher or .package-lock.json changes the digest"
@@ -97,7 +97,7 @@ with the id in brackets.
   - "a link in node_modules to something the listing does not cover is refused: a launcher pointed at a shadow
     copy" [release-link-target-covered];
   - "a link whose path passes through a link the listing does not hold is refused, so no link resolves by where it
-    is read from" [release-link-path-inside], [release-link-via-listed].
+    is read from" [release-link-via-listed].
 - **RI-9** The core and the edition are listed as npm installs them: `package.json` and the paths its `files`
   names. Without `files`, the whole directory but its own `node_modules`, as for any package.
   - A `files` entry is one path segment, a top-level file or directory, with no pattern, negation or backslash. So

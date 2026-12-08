@@ -101,15 +101,14 @@ interface Found {
 }
 
 /**
- * A link's real target, and the links its own path passes through (RI-8). The link's text, read from the link's
- * directory without following anything, must stay inside the root, so it resolves the same whoever reads it and
- * wherever the root is: an absolute text through `/proc/self/cwd`, or one naming the root's own path, is refused.
- * Each link met on the way must itself be listed, which the caller checks once the listing is whole.
+ * A link's real target, and the links its own text passes through, read from the link's directory without
+ * following anything (RI-8). Each link met on the way must itself be listed, which the caller checks once the
+ * listing is whole, and the real target must lie inside the root. Together they make a link resolve the same
+ * whoever reads it: a text through `/proc/self/cwd` meets a link no listing holds.
  */
 function linkTarget(p: string, root: string): { real: string; via: string[] } {
   const text = readlinkSync(p).replace(/^\\\\\?\\|^\\\?\?\\/, "");
   const lexical = resolve(dirname(p), text);
-  if (!inside(root, lexical)) throw new ReleaseError(`${listed(root, p)} is a link whose path leaves the distribution root, so what it names depends on where it is read from (RI-8)`);
   const via: string[] = [];
   let at = root;
   for (const segment of relative(root, lexical).split(sep).filter((x) => x !== "")) {
