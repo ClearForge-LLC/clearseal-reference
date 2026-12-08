@@ -4,8 +4,8 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
@@ -17,10 +17,11 @@ import { tag } from "../fixtures/tools.ts";
 import { auditKit } from "../audit/keys.ts";
 
 const POSIX = process.platform !== "win32";
-const DIR = mkdtempSync(join(tmpdir(), "clearseal-operator-files-"));
-/** The reader's root, as the cage reads one: a POSIX path (on Windows, a directory on the current drive). */
-const ROOT = join(DIR, "root");
-const ROOT_FS = POSIX ? ROOT : ROOT.replace(/^[A-Za-z]:/, "").split("\\").join("/");
+/** Every file of this test under one POSIX path, as the teaching harness makes its roots: the `fs:` grammar is
+ *  POSIX-only, and on Windows such a path names a directory on the current drive, for the files and the root alike. */
+const DIR = `/tmp/clearseal-operator-files-${randomBytes(6).toString("hex")}`;
+const ROOT = `${DIR}/root`;
+const ROOT_FS = ROOT;
 const pastes: string[] = [];
 let issuer: TestIssuer;
 let ca: string;
@@ -38,7 +39,7 @@ const configSchema = {
 before(async () => {
   mkdirSync(ROOT, { recursive: true });
   issuer = await TestIssuer.start();
-  ca = join(DIR, "ca.pem");
+  ca = `${DIR}/ca.pem`;
   writeFileSync(ca, issuer.ca);
 });
 after(async () => {
@@ -52,12 +53,12 @@ let n = 0;
 async function attempt(place: (files: Record<string, string>) => Record<string, string>, root = ROOT_FS): Promise<string | undefined> {
   const kit = auditKit();
   const definitions = [reader(root), deploy];
-  const own = join(DIR, `case-${String(++n)}`);
+  const own = `${DIR}/case-${String(++n)}`;
   mkdirSync(own);
-  const manifest = join(own, "manifest.json");
+  const manifest = `${own}/manifest.json`;
   writeFileSync(manifest, serializeManifest(buildManifest(definitions)));
   const policyText = JSON.stringify({ v: 1, max_seconds: 3600, idle_seconds: 900, principals: ["user-42"], tools: ["deploy"] });
-  const policy = join(own, "policy.json");
+  const policy = `${own}/policy.json`;
   writeFileSync(policy, policyText);
   const files = { ...kit.env, CLEARSEAL_MANIFEST: manifest, CLEARSEAL_WINDOW_POLICY: policy, AUTH_JWKS_CA_FILE: ca };
   const placed = place(files);
@@ -81,7 +82,7 @@ const SETTINGS = ["CLEARSEAL_MANIFEST", "CLEARSEAL_WINDOW_POLICY", "AUDIT_LOG", 
 void describe("CSR-WO-2017 §1.3: operator files are never inside a tool's containment root", () => {
   void it("each operator file inside a pinned tool's root refuses start, naming the setting, the file and the root", async () => {
     for (const setting of SETTINGS) {
-      const inside = join(ROOT, `${setting.toLowerCase()}.txt`);
+      const inside = `${ROOT}/${setting.toLowerCase()}.txt`;
       const refused = await attempt((f) => ({ ...f, [setting]: inside }));
       assert.ok(refused !== undefined, `${setting} inside the root: the node started`);
       assert.ok(refused.startsWith(`NodeStartError: ${setting} (${inside}`), refused);
@@ -94,7 +95,7 @@ void describe("CSR-WO-2017 §1.3: operator files are never inside a tool's conta
     assert.equal(await attempt((f) => f), undefined, "all outside: started");
     const beside = `${ROOT}-sibling`;
     mkdirSync(beside, { recursive: true });
-    assert.equal(await attempt((f) => ({ ...f, AUDIT_DIGEST_KEY_FILE: join(beside, "digest.key") })), undefined, "a prefix of the root is not the root");
+    assert.equal(await attempt((f) => ({ ...f, AUDIT_DIGEST_KEY_FILE: `${beside}/digest.key` })), undefined, "a prefix of the root is not the root");
   });
 
   void it("resolved through links: a root that is a link to the directory holding the audit files refuses start", async () => {

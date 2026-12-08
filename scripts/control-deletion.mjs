@@ -132,7 +132,7 @@ const ROW_TIMEOUT_MS = 240_000;
  * CSR-WO-2017 I2: a test whose verdict is a wall-clock budget (a speed claim, not a control) carries this tag in
  * its name. The baseline does not decide on one: it runs, and its outcome is ignored, because a loaded shared
  * runner can miss a budget on a tree that passes everywhere else. The `test` jobs still hold every budget. No row
- * may name a tagged test, so no control's red rests on wall-clock time.
+ * may name a tagged test, so no row's red rests on a speed budget.
  */
 export const WALL_CLOCK_TAG = "[wall-clock]";
 /** Controls that live outside a package's source: the supply-boundary checker, and the leak gate, whose
@@ -308,7 +308,7 @@ export function loadManifest(file) {
     for (const field of ["touches", "tests", "mustFail"]) if (!strings(get(row, field))) problems.push(`${where}: ${field} must be a non-empty list of strings`);
     const mustFail = get(row, "mustFail");
     for (const name of Array.isArray(mustFail) ? /** @type {unknown[]} */ (mustFail) : []) {
-      if (typeof name === "string" && name.includes(WALL_CLOCK_TAG)) problems.push(`${where}: names "${name}", a ${WALL_CLOCK_TAG} test: a control's red never rests on wall-clock time`);
+      if (typeof name === "string" && name.includes(WALL_CLOCK_TAG)) problems.push(`${where}: names "${name}", a ${WALL_CLOCK_TAG} test: a row's red never rests on a speed budget`);
     }
     const tests = get(row, "tests");
     for (const t of Array.isArray(tests) ? /** @type {unknown[]} */ (tests) : []) {

@@ -219,7 +219,7 @@ void describe("CSR-WO-2017 I2: the deletion job's baseline does not decide on wa
     assert.equal(baselineProblems(hook, [], ["packages/core/test/x.test.ts"]).length, 1, "a suite's own hook failure still is one");
   });
 
-  void it("a row that names a [wall-clock] test is refused, so no control's red rests on wall-clock time", () => {
+  void it("a row that names a [wall-clock] test is refused, so no row's red rests on a speed budget", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "control-deletion-wall-clock-"));
     try {
       const template = loadManifest(MANIFEST).rows[0];
@@ -227,7 +227,7 @@ void describe("CSR-WO-2017 I2: the deletion job's baseline does not decide on wa
       const manifest = path.join(dir, "controls.json");
       fs.writeFileSync(manifest, JSON.stringify({ rows: [{ ...template, mustFail: [`a speed budget ${WALL_CLOCK_TAG}`] }] }));
       const { problems } = loadManifest(manifest);
-      assert.ok(problems.some((p) => p.includes(WALL_CLOCK_TAG) && p.includes("never rests on wall-clock time")), problems.join("\n"));
+      assert.ok(problems.some((p) => p.includes(WALL_CLOCK_TAG) && p.includes("never rests on a speed budget")), problems.join("\n"));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -240,7 +240,7 @@ void describe("CSR-WO-2017 I2: the deletion job's baseline does not decide on wa
     for (const f of fs.globSync("packages/*/test/**/*.test.ts", { cwd: root })) {
       for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/void it\("([^"]*\[wall-clock\])"/g)) tagged.push(`${f.split(path.sep).join("/")}: ${m[1] ?? ""}`);
     }
-    assert.equal(tagged.length, 3, tagged.join("\n"));
+    assert.equal(tagged.length, 4, tagged.join("\n"));
     console.log(`WALL-CLOCK tagged:\n${tagged.join("\n")}`);
   });
 });

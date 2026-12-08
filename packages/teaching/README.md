@@ -60,8 +60,8 @@ never written, only keyed digests.
   keeps the stderr line and writes a loud `audit-unanchored` row at start.
 
 **A rate limit, and a tripwire that refuses nothing** (CSR-WO-2007). Every authenticated request
-counts against its principal's budget; a principal over it is refused with `429` and `Retry-After`,
-and nobody else is. A principal reading `notes.read` unusually fast writes one loud
+counts against its principal's budget, and a principal holds at most four requests in flight at once;
+a principal over either is refused with `429` and `Retry-After`, and nobody else is. A principal reading `notes.read` unusually fast writes one loud
 `tripwire-read-burst` audit row per burst, and every call is answered as it would be anyway. Both
 are on by default, with defaults no honest single client reaches; the `RATE_LIMIT_*` and
 `TRIPWIRE_*` settings in `.env.example` change them.

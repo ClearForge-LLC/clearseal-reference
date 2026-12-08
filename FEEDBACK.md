@@ -10,10 +10,12 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
 
 **How the list was made.** `packages/core/test/audit/emitters.ts` reads every `packages/*/src/**/*.ts` with the
 TypeScript parser (a devDependency already) and collects the first argument of every call to a seam (`audit`,
-`onEvent`, `#audit`, `#event`, and `append` on `this` or `store`). It is closed by two rules, each a finding:
+`onEvent`, `#audit`, `#event`, and `append` on `this` or `store`). It was closed by two rules, each a finding:
 every function whose first parameter is `event: string` must be a listed seam (or a listed non-seam, with its
 reason), and every seam call must name its event by a literal, by a conditional of literals, by `<x>.row` where
 the file declares `row` as a union of literals, or by passing through the `event` parameter of an enclosing seam.
+The adversarial pass (§5) tightened the second rule and added a third (a seam is only called, declared, handed to
+a seam-named slot, compared or `typeof`-checked); the inventory below is unchanged by it.
 At `458a893` it finds **60 names at 85 call sites and no finding**. A regex over the same files found 54: it
 missed `audit-resumed` (`this.append`), `tool-call`, `resource-read` and `prompt-get` (`target.row`), and
 `client-disconnect` and `handler-timeout` (a conditional). Those six are the scan's calibration set.
@@ -28,7 +30,7 @@ principal the window is for), `window` (code), `tools` (tools*), `purpose` (hex6
 
 | Event | Sites | In table | principal | Fields (kind) |
 |---|---|---|---|---|
-| `approval-approved`, `approval-declined` | book.ts:314, :317 | ✓ | caller | request, tool, approver (principal), via |
+| `approval-approved`, `approval-declined` | book.ts:314, :317 | ✓ | caller | request, tool, approver (principal), via; since §1.5 also shown (int) |
 | `approval-approver-default` | start.ts:416 | ✗ | node | approver (principal) |
 | `approval-capacity-burst` | book.ts:223 | ✗ | node | refused (int) |
 | `approval-decision-refused` | book.ts:299, :329, :401, :406, :409 | ✓ | caller, else unauthenticated | request, tool, kind, approver, via |
@@ -54,7 +56,7 @@ principal the window is for), `window` (code), `tools` (tools*), `purpose` (hex6
 | `principal-state-full` | server.ts:475, :529 | ✓ | caller | control, cap |
 | `provenance-accepted` | verify.ts:282 | ✗ | node | sender (code), kid (code), effect (code) |
 | `provenance-refused` | verify.ts:209 | ✗ | node | gate (code), check (code), sender (code), kid (code) |
-| `rate-limited` | server.ts:469 | ✓ | caller | retryAfterS |
+| `rate-limited` | server.ts:469 | ✓ | caller | retryAfterS; since §1.2 also control (code: `in-flight`) |
 | `resource-read`, `prompt-get`, `tool-call` | dispatch.ts:595 (`target.row`) | ✓ | caller | subject, outcome, args |
 | `result-over-cap` | dispatch.ts:116 | ✓ | caller | method, limit |
 | `rpc-refused` | dispatch.ts:576; server.ts:550 | ✓ | caller | code, method |
@@ -73,7 +75,7 @@ principal the window is for), `window` (code), `tools` (tools*), `purpose` (hex6
 | `window-opened` | windows.ts:303 | ✗ | caller (the window's principal) | base, opener (principal), proposer (peer*), seconds (int), idleSeconds (int) |
 | `window-policy-loaded` | start.ts:363 | ✗ | node | path (config), sha256 (hex64) |
 | `window-policy-refused` | start.ts:344, :360, :376 | ✗ | node | path (config), sha256 (hex64), expected (hex64), reason (code) |
-| `window-refused` | service.ts:235 | ✗ | unauthenticated | kind (code), window (code), policy (hex64) |
+| `window-refused` | service.ts:235 | ✗ | unauthenticated at `458a893`; since §5 the window's principal | kind (code), window (code), policy (hex64); since §5 also approver (principal) |
 | `window-requested` | windows.ts:217 | ✗ | caller (the window's principal) | base, seconds (int), proposer (peer*) |
 
 "subject" is dispatch's `target.subject`: method, and one of tool, resource, template (with uri as an argdigest)
@@ -159,6 +161,10 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   body holds its slot for the request timeout plus up to one sweep (2,000 ms at a 1,000 ms timeout; about 31 s at
   the default 30 s). RL-10 bounds one principal whatever the time; a deadline would only shorten how long a
   coalition of eight principals holds the node. Recommended as backlog, not needed for §1.2.
+  **Decision-needed on the default:** the measurement covers this repository's own clients, which send one request
+  at a time. It says nothing about a host that issues a model turn's tool calls in parallel; such a host with more
+  than four calls in flight would meet `429` with `Retry-After: 1` for the fifth. Built at 4, as the WO suggests;
+  the operator sets up to 16.
 - **D4: RL-10's edges.** A transport built without rate-limit settings (the core's own tests, a library caller)
   takes the default unchecked against its own cap; the node always passes the snapshot's settings. When the node
   is full, a capped principal gets the node's 503 before its own 429 (no `rate-limited` row): it takes nothing
@@ -186,9 +192,16 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   the same test, which drifts. A test whose verdict is a speed budget carries `[wall-clock]`: the two 200 ms
   worst-case views and the verifier's 50 ms key-set check. The runner's baseline runs it and ignores its outcome
   (and a suite's failure that is only its subtests'); the manifest refuses a row whose `mustFail` names one. **The
-  rows lose nothing:** no row named any of the three, and the refusal keeps it so. A deadline that is part of a
-  control's proof (a timeout that fires) is not a budget and is not tagged. No deletion row: the control is the
+  rows lose nothing:** no row named any of them, and the refusal keeps it so. Four are tagged since the adversarial
+  pass: the three above and this WO's own stalled-body measurement (§1.2). No deletion row: the control is the
   runner, test code outside `packages/*/src`; `scripts/control-deletion.test.mjs` proves it instead.
+  **Decision-needed: what stays.** A deadline that is part of a control's proof is not a budget and is not tagged,
+  so these wall-clock bounds remain in the deletion baseline, inside tests rows name: `/health` answered in under
+  200 ms while a validation stalls (`transport/adversarial.test.ts`, the same size as the budget that flaked), a
+  refused special file in under 500 ms and 1,000 ms (`containment/regular-files.test.ts`), and the key-set
+  deadline windows of 2.9 to 6 s and 2.9 to 4.5 s (`auth/verifier.test.ts`, J6). Each bounds a hang, not a speed;
+  none has flaked in this WO's runs. Tagging one would mean moving its bound out of the named test into a test of
+  its own. The baseline no longer decides on a speed budget; it still decides on these deadlines.
 
 ## 3. Rows, stubs and pins
 
@@ -212,9 +225,10 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
 
 ## 4. Gates
 
-Local, at the last commit: `npm run lint`, `typecheck`, `build`, `npm test` (1,507 of 1,507 in the main run),
-`test:subset`, `npm run tour` (13 of 13), the leak gate (self-test, tree, history), the control-deletion self-test,
-and every row above by `--row`. CI: §7.
+Local, at the commit that adds this line: `npm run lint`, `typecheck`, `build`, `npm test`, `scripts/control-deletion.test.mjs`
+(CI's control-deletion self-test job runs it), `test:subset`, `npm run tour` (13 of 13), the leak gate (self-test, tree,
+history), the control-deletion self-test, and every row in §3 (the 19 new and the 14 regenerated) by `--row`, in
+one run. Counts in §7 with CI's.
 
 ## 5. Adversarial pass (two fresh subagents that wrote none of it; read-only; loopback only)
 

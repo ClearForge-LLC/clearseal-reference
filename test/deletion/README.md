@@ -34,8 +34,9 @@ runs as the `control-deletion` CI job on every push and pull request.
 - **A speed budget is tagged `[wall-clock]` in its test's name, and no row names it** (CSR-WO-2017 I2).
   The baseline runs a tagged test and ignores its outcome, so a loaded shared runner missing a budget
   cannot stop the job; the `test` jobs still hold every budget. The manifest refuses a row whose
-  `mustFail` names a tagged test, so no control's red rests on wall-clock time. A deadline that is part
-  of a control's proof (a timeout that fires) is not a budget and is not tagged.
+  `mustFail` names a tagged test, so no row's red rests on a speed budget. A deadline that is part of a
+  control's proof (a timeout that fires, a refusal that does not hang) is not a budget and is not tagged:
+  those wall-clock bounds stay in the baseline, with the margins their tests state.
 
 ## What keeps the job whole (CSR-WO-2008c)
 

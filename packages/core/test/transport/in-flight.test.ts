@@ -104,7 +104,7 @@ void describe("CSR-WO-2017 §1.2: one principal cannot hold every in-flight slot
     }
   });
 
-  void it("RL-10: measured, a stalled body holds its slot for the request timeout, then the slot is free", async () => {
+  void it("RL-10: measured, a stalled body holds its slot for the request timeout, then the slot is free [wall-clock]", async () => {
     const registry = pinForTest([readTool], compileSchema, DEFAULT_LIMITS);
     const timeoutMs = 1_000;
     const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), config: { limits: { requestTimeoutMs: timeoutMs } }, audit: () => undefined });

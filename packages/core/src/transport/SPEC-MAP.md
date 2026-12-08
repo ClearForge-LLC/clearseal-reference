@@ -252,7 +252,7 @@ request is `200` (ST-2). The HTTP-level ones (`413`, `503`, `408`, `431`) are th
 |---|---|---|---|
 | Body bytes | `maxBodyBytes` | 1 MiB (1,048,576) | `413`, `-32600`. A `Content-Length` over the cap is refused before any read; a chunked body is cut off at cap+1 |
 | Parse depth | `maxJsonDepth` | 64 | `400`, `-32600` |
-| In-flight requests | `maxInFlight` | 32 | `503`, `Retry-After: 1`, `-32603`. A slot is taken **after** authentication (an unauthenticated client holds none) and is held until the response has closed **and** any handler it started has settled, so a timed-out or abandoned handler still counts |
+| In-flight requests | `maxInFlight` | 32 | `503`, `Retry-After: 1`, `-32603`. A slot is taken **after** authentication (an unauthenticated client holds none) and is held until the response has closed **and** any handler it started has settled, so a timed-out or abandoned handler still counts One principal holds at most `RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL` of them (default 4; over it `429`, rate-limit/RULES.md RL-10) |
 | Handler time | `handlerTimeoutMs` | 30,000 | `500`, `-32603`. The handler's `AbortSignal` fires, and an audit seam line is logged |
 | Result bytes | `maxResultBytes` | 256 KiB (262,144) | `500`, `-32603`; the result is not sent. Error bodies are the transport's own short texts: whatever a handler throws becomes a fixed `-32603` message |
 | Validation time | `validationTimeoutMs` / `validationWorkers` | 2,000 ms / 2 workers | `400`, `-32602`; the worker is terminated and replaced |
