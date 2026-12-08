@@ -18,7 +18,7 @@ Tests are in `packages/core/test/audit/` unless another file is named. Each rule
 
 - **AU-4** Every row carries `principal`. It is:
   - the caller's id, for a call-scoped row;
-  - `unauthenticated`, for a request refused before a principal exists;
+  - `unauthenticated`, for a row nobody verified caused. A request refused before a principal exists writes no row of its own: it is counted into one burst row per window by `unauthenticated` (rate-limit/RULES.md RL-11 on the main listener, approval/RULES.md APR-22 on the approval listener);
   - `node`, for a row the node writes about itself;
   - `unattributed`, for an event the table below does not know.
 
@@ -52,7 +52,7 @@ Kinds of field:
 - `principal`: a principal's id as the principal column allows one (at most 512 characters, no control character): an approver (CSR-WO-2001). Anything else is digested.
 - `tools`: tool names as A5 allows each, comma-joined, at most the window policy's list cap (CSR-WO-2017): a window's tools, every one windowable from the pinned snapshot.
 - `peer`: a socket's peer as the approval listener saw it, an IPv4 address or a bracketed IPv6 address, then `:` and the port (WIN-17). Never a forwarding header.
-- `tally`: `name:count` pairs, comma-joined, each name of the form `[a-z0-9-]{1,64}`: APR-22's burst row counts the refusals by their own names.
+- `tally`: `name:count` pairs, comma-joined, each name of the form `[a-z0-9-]{1,64}`, at most 64 pairs: the burst rows (APR-22, rate-limit/RULES.md RL-11, RL-12) count the refusals by their own names.
 
 | Event | Written by | principal | Fields (kind) |
 |---|---|---|---|
@@ -83,7 +83,10 @@ Kinds of field:
 | `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (varname: `[A-Za-z0-9_]{1,64}`), check (code) |
 | `template-uri-refused` | `transport/dispatch.ts` (R2: a `.` or `..` path segment, refused before matching) | caller | check (code) |
 | `template-ambiguous` | `transport/dispatch.ts` (TR-3) | caller | templates (int) |
-| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1, RL-10) | caller | retryAfterS (int), control (code: `in-flight` for RL-10's refusal; absent for the budget's) |
+| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1, RL-10): a principal's first in a window (RL-11) | caller | retryAfterS (int), control (code: `in-flight` for RL-10's refusal; absent for the budget's) |
+| `rate-limited-burst` | `transport/bursts.ts` (CSR-WO-2018, RL-11) | caller | count (int), windowS (int), reasons (tally: by control, `budget` or `in-flight`) |
+| `rate-limited-overflow` | `transport/bursts.ts` (CSR-WO-2018, RL-12) | node | count (int), windowS (int), reasons (tally), cap (int) |
+| `unauthenticated-burst` | `transport/bursts.ts` (CSR-WO-2018, RL-11; auth/CHECKS.md G4) | unauthenticated | count (int), windowS (int), reasons (tally: by the refusal's reason word) |
 | `tripwire-read-burst` | `transport/server.ts` (CSR-WO-2007, tripwire/RULES.md TW-2) | caller | count (int), windowS (int) |
 | `principal-state-full` | `transport/server.ts` (CSR-WO-2007, RL-8, TW-9) | caller | control (code), cap (int) |
 | `approval-requested` | `approval/book.ts` (CSR-WO-2001, APR-15) | caller | request (code), tool (tool), args (argdigest), human (code) |

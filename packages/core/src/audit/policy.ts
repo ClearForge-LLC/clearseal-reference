@@ -60,6 +60,10 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "template-uri-refused": { principal: "caller", fields: { check: "code" } },
   "template-ambiguous": { principal: "caller", fields: { templates: "int" } },
   "rate-limited": { principal: "caller", fields: { retryAfterS: "int", control: "code" } },
+  // CSR-WO-2018 §1.1 (RL-11, RL-12, G4): refusals counted per window, never a row each.
+  "unauthenticated-burst": { principal: "unauthenticated", fields: { count: "int", windowS: "int", reasons: "tally" } },
+  "rate-limited-burst": { principal: "caller", fields: { count: "int", windowS: "int", reasons: "tally" } },
+  "rate-limited-overflow": { principal: "node", fields: { count: "int", windowS: "int", reasons: "tally", cap: "int" } },
   "tripwire-read-burst": { principal: "caller", fields: { count: "int", windowS: "int" } },
   "principal-state-full": { principal: "caller", fields: { control: "code", cap: "int" } },
   "approval-requested": { principal: "caller", fields: { request: "code", tool: "tool", args: "argdigest", human: "code" } },
@@ -108,7 +112,7 @@ const TOOL = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const TOOLS = /^[a-z0-9][a-z0-9._-]{0,63}(?:,[a-z0-9][a-z0-9._-]{0,63}){0,999}$/;
 /** A socket's peer as the approval listener saw it (WIN-17): IPv4 or a bracketed IPv6, and a port. */
 const PEER = /^(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|\[[0-9a-f:.]{2,45}(?:%[A-Za-z0-9_.-]{1,32})?\]):[0-9]{1,5}$/i;
-/** Counted names: `name:count`, comma-joined (APR-22's burst row: the refusals' own names). */
+/** Counted names: `name:count`, comma-joined (the burst rows, APR-22 and RL-11: the refusals' own names). */
 const TALLY = /^[a-z0-9-]{1,64}:[0-9]{1,15}(?:,[a-z0-9-]{1,64}:[0-9]{1,15}){0,63}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 /** A template variable's name, by A12's grammar (R8). */

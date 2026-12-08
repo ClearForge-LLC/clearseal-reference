@@ -64,8 +64,9 @@ const until = async (cond: () => boolean, ms = 5_000): Promise<void> => {
 };
 
 void describe("CSR-WO-2017 §1.2: one principal cannot hold every in-flight slot (RL-10)", () => {
-  void it("RL-10: a principal's stalled bodies hold only its own share; over it 429 and one row each, and another principal is served", async () => {
+  void it("RL-10, RL-11: a principal's stalled bodies hold only its own share; over it 429, counted into its own rows, and another principal is served", async () => {
     const r = await rig();
+    let closed = false;
     const flood = Array.from({ length: DEFAULT_LIMITS.maxInFlight }, () => stalled(r.t.port, "alice"));
     const statuses: number[] = [];
     for (const f of flood)
@@ -80,13 +81,17 @@ void describe("CSR-WO-2017 §1.2: one principal cannot hold every in-flight slot
       const bob = await call(r.t, "bob", "read", "b0");
       assert.equal(bob.status, 200, "bob, while alice's stalled bodies hold her share, is served");
       const rows = r.of("rate-limited");
-      assert.equal(rows.length, DEFAULT_LIMITS.maxInFlight - 4, "one rate-limited row per refusal");
-      assert.deepEqual(rows[0], { principal: "alice", retryAfterS: 1, control: "in-flight" });
-      assert.deepEqual(r.of("http-refused"), [], "each refusal wrote its own row, not a second one");
-      pastes.push(`IN-FLIGHT alice opens ${String(DEFAULT_LIMITS.maxInFlight)} requests and never sends a body: ${String(r.t.inFlight())} held, ${String(statuses.length)} answered 429 with one rate-limited row each; bob → ${String(bob.status)}`);
+      assert.deepEqual(rows, [{ principal: "alice", retryAfterS: 1, control: "in-flight" }], "the window's first refusal is its own row (RL-11)");
+      assert.deepEqual(r.of("http-refused"), [], "no refusal wrote a second row");
+      for (const f of flood) f.socket.destroy();
+      closed = true;
+      await r.close();
+      const refused = DEFAULT_LIMITS.maxInFlight - 4;
+      assert.deepEqual(r.of("rate-limited-burst"), [{ principal: "alice", count: refused - 1, windowS: 60, reasons: `in-flight:${String(refused - 1)}` }], "the rest are one row for alice");
+      pastes.push(`IN-FLIGHT alice opens ${String(DEFAULT_LIMITS.maxInFlight)} requests and never sends a body: 4 held, ${String(statuses.length)} answered 429: one rate-limited row and one rate-limited-burst row (count ${String(refused - 1)}); bob → ${String(bob.status)}`);
     } finally {
       for (const f of flood) f.socket.destroy();
-      await r.close();
+      if (!closed) await r.close();
     }
   });
 

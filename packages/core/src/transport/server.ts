@@ -39,6 +39,7 @@ import { checkRateLimit, DEFAULT_RATE_LIMIT, RateLimiter, type RateLimitSettings
 import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from "../tripwire/tripwire.ts";
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
+import { RefusalBursts } from "./bursts.ts";
 
 export interface TransportOptions {
   config?: Parameters<typeof resolveConfig>[0];
@@ -117,9 +118,11 @@ function refuse(res: ServerResponse, refusal: Refusal, id?: RequestId): void {
   send(res, refusal.status, refusal.body(id), { ...refusal.headers });
 }
 
-// Every HTTP-level refusal the transport sends writes exactly one audit line (CHECKS.md H1, red-team
-// F1): its one-word reason, and the principal once known. An event that already wrote its own line
-// (auth-refused, verifier-timeout, verifier-contract, transport-error) is marked and not written again.
+// Every HTTP-level refusal the transport sends is audited once (CHECKS.md G4, red-team F1): its one-word reason,
+// and the principal once known. An event that already wrote its own line (auth-refused, verifier-timeout,
+// verifier-contract, transport-error) is marked and not written again. A refusal no verified principal stands
+// behind is counted into the window's unauthenticated-burst row by that reason, never a row of its own
+// (CSR-WO-2018 §1.1, `bursts.ts`).
 // JSON-RPC errors that dispatch returns for a well-formed request are not HTTP-level refusals here:
 // their status is the era's, and their audit events are dispatch's own.
 const REASONS = new WeakMap<Refusal, string>();
@@ -286,11 +289,15 @@ export async function startTransport(options: TransportOptions): Promise<Running
   // Monotonic, never the wall clock (RL-6, TW-7).
   const monotonic = options.monotonic ?? (() => performance.now());
   const limiter = new RateLimiter(rateSettings, monotonic);
+  // CSR-WO-2018 §1.1 (RL-1, RL-11, RL-12, G4): the request path's rows go through `bursts.audit`. A row with no
+  // principal is counted into the window's unauthenticated-burst row by its reason; a row for a principal first
+  // writes the principal's counted rate-limited refusals, so the log keeps their order.
+  const bursts = new RefusalBursts({ onEvent: audit, clock: monotonic, cap: rateSettings.maxPrincipals });
   // At a table's cap, one principal-state-full row per episode: a newcomer is served untracked by the
   // limiter, or not counted by the tripwire, and the operator should know (RL-8, TW-9).
   const full = { rate: false, trip: false };
   const tripwire = new Tripwire(tripSettings, monotonic, (principal, count, windowSeconds) => {
-    audit("tripwire-read-burst", { principal, count, windowS: windowSeconds });
+    bursts.audit("tripwire-read-burst", { principal, count, windowS: windowSeconds });
   });
   const { pinning } = registry;
   // A tool's row is unchanged. A resource, template or prompt is named by a kind token and its pinned
@@ -345,13 +352,13 @@ export async function startTransport(options: TransportOptions): Promise<Running
       clearTimeout(timer);
     }
     if (verdict === "timeout") {
-      audit("verifier-timeout", { limitMs: limits.verifierTimeoutMs });
+      bursts.audit("verifier-timeout", { limitMs: limits.verifierTimeoutMs });
       throw audited(new Refusal(503, INTERNAL_ERROR, "Authentication is unavailable; retry later", undefined, { "Retry-After": "1" }));
     }
     if (verdict.ok === true) {
       const id: unknown = (verdict.principal as Principal | undefined)?.id;
       if (typeof id === "string" && id !== "") return verdict.principal;
-      audit("verifier-contract", { reason: "ok-without-principal" });
+      bursts.audit("verifier-contract", { reason: "ok-without-principal" });
       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
     }
     // The key set is unreachable: no judgement on the token. 503 with Retry-After, no challenge, so
@@ -359,10 +366,10 @@ export async function startTransport(options: TransportOptions): Promise<Running
     if (verdict.unavailable !== undefined) {
       const after = Number(verdict.unavailable.retryAfterS);
       const retryAfter = String(Number.isFinite(after) ? Math.min(3600, Math.max(1, Math.ceil(after))) : 1);
-      audit("auth-unavailable", { reason: verdict.reason ?? "unavailable", retryAfterS: Number(retryAfter) });
+      bursts.audit("auth-unavailable", { reason: verdict.reason ?? "unavailable", retryAfterS: Number(retryAfter) });
       throw audited(new Refusal(503, INTERNAL_ERROR, "Authentication is unavailable; retry later", undefined, { "Retry-After": retryAfter }));
     }
-    audit("auth-refused", { reason: verdict.reason ?? "refused" });
+    bursts.audit("auth-refused", { reason: verdict.reason ?? "refused" });
     const header = challenge();
     if (verdict.error !== undefined) header["WWW-Authenticate"] = `${header["WWW-Authenticate"] ?? ""}, error="${verdict.error}"`;
     // RFC 6750: a malformed request is 400, a missing or failed token 401; both carry the challenge.
@@ -372,7 +379,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
 
   /** A refusal sent before the pipeline's try block: audited here, then sent with no body. */
   const refuseEarly = (res: ServerResponse, status: number, reason: string, headers: Record<string, string> = {}): void => {
-    audit("http-refused", { status, reason });
+    bursts.audit("http-refused", { status, reason });
     send(res, status, undefined, headers);
   };
 
@@ -459,24 +466,24 @@ export async function startTransport(options: TransportOptions): Promise<Running
       // RFC 6750: the token travels in the header only here. One offered in the query or a form
       // body as well is a second method, a malformed request, and it is never read.
       if (tokenElsewhere(target, req.headersDistinct["content-type"])) {
-        audit("auth-refused", { reason: "token-elsewhere" });
+        bursts.audit("auth-refused", { reason: "token-elsewhere" });
         throw audited(new Refusal(400, INVALID_REQUEST, "The access token is accepted in the Authorization header only", undefined, { "WWW-Authenticate": `${challenge()["WWW-Authenticate"] ?? ""}, error="invalid_request"` }));
       }
       const principal = await authenticate(req);
       principalId = principal.id;
 
       // 4a. rate: every authenticated request takes a token, whatever it is, before a capacity slot
-      //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and one
-      //     rate-limited row (RL-1).
+      //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and the window's first
+      //     refusal is a rate-limited row; the rest are counted into its rate-limited-burst row (RL-1, RL-11).
       const taken = limiter.take(principal.id);
       if (!taken.ok) {
-        audit("rate-limited", { principal: principal.id, retryAfterS: taken.retryAfterS });
+        if (bursts.limited(principal.id, "budget")) bursts.audit("rate-limited", { principal: principal.id, retryAfterS: taken.retryAfterS });
         throw audited(new Refusal(429, INVALID_REQUEST, `Too Many Requests: this principal is over its request budget; retry after ${String(taken.retryAfterS)} s`, { retryAfterS: taken.retryAfterS }, { "Retry-After": String(taken.retryAfterS) }));
       }
       if (taken.untracked) {
         if (!full.rate) {
           full.rate = true;
-          audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
+          bursts.audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
         }
       } else if (limiter.size < rateSettings.maxPrincipals) full.rate = false;
 
@@ -485,7 +492,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
       // 5a. the principal's own share (RL-10): over it, answered as the rate limit answers, and nobody else is.
       const mine = heldBy.get(principal.id) ?? 0;
       if (mine >= rateSettings.maxInFlightPerPrincipal) {
-        audit("rate-limited", { principal: principal.id, retryAfterS: 1, control: "in-flight" });
+        if (bursts.limited(principal.id, "in-flight")) bursts.audit("rate-limited", { principal: principal.id, retryAfterS: 1, control: "in-flight" });
         throw audited(new Refusal(429, INVALID_REQUEST, `Too Many Requests: this principal has ${String(mine)} requests in flight; retry after 1 s`, { retryAfterS: 1 }, { "Retry-After": "1" }));
       }
       inFlight++;
@@ -526,7 +533,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
         // Every call-scoped event carries the caller (CSR-WO-1003 §1.7), including a containment
         // refusal that fires after the handler has returned.
         audit: (event, fields) => {
-          audit(event, { ...fields, principal: principal.id });
+          bursts.audit(event, { ...fields, principal: principal.id });
         },
         digestArgs,
         // The tripwire (TW-1, TW-6): counted synchronously, and nothing it does, its audit write
@@ -537,7 +544,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
             if (tripwire.observe(principal.id)) {
               if (!full.trip) {
                 full.trip = true;
-                audit("principal-state-full", { principal: principal.id, control: "tripwire", cap: tripSettings.maxPrincipals });
+                bursts.audit("principal-state-full", { principal: principal.id, control: "tripwire", cap: tripSettings.maxPrincipals });
               }
             } else if (tripwire.size < tripSettings.maxPrincipals) full.trip = false;
           } catch {
@@ -558,16 +565,16 @@ export async function startTransport(options: TransportOptions): Promise<Running
       if (outcome.kind === "accepted") send(res, 202, undefined);
       else if (outcome.kind === "refused") {
         // One line per JSON-RPC error, unless dispatch already wrote a specific one (§1.7).
-        if (!AUDITED_REFUSALS.has(outcome.refusal)) audit("rpc-refused", { code: outcome.refusal.code, method: loggableMethod(classified.message.method), principal: principal.id });
+        if (!AUDITED_REFUSALS.has(outcome.refusal)) bursts.audit("rpc-refused", { code: outcome.refusal.code, method: loggableMethod(classified.message.method), principal: principal.id });
         refuse(res, outcome.refusal, outcome.id);
       }
       else send(res, 200, outcome.body);
     } catch (err) {
       if (err instanceof Refusal) {
-        if (!AUDITED_REFUSALS.has(err)) audit("http-refused", { status: err.status, reason: REASONS.get(err) ?? "refused", ...(principalId === undefined ? {} : { principal: principalId }) });
+        if (!AUDITED_REFUSALS.has(err)) bursts.audit("http-refused", { status: err.status, reason: REASONS.get(err) ?? "refused", ...(principalId === undefined ? {} : { principal: principalId }) });
         refuse(res, err);
       } else {
-        audit("transport-error", { reason: err instanceof Error ? err.name : "unknown", ...(principalId === undefined ? {} : { principal: principalId }) });
+        bursts.audit("transport-error", { reason: err instanceof Error ? err.name : "unknown", ...(principalId === undefined ? {} : { principal: principalId }) });
         refuse(res, new Refusal(500, INTERNAL_ERROR, "Internal error"));
       }
     }
@@ -577,7 +584,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
   // request ended 30-60 s in. Swept every min(setting, 1 s), at least every 100 ms: 0.02 % of a core at 200 connections.
   const server: Server = createServer({ requestTimeout: limits.requestTimeoutMs, connectionsCheckingInterval: Math.max(100, Math.min(limits.requestTimeoutMs, 1_000)) }, (req, res) => {
     handle(req, res).catch(() => {
-      audit("transport-error", { reason: "unhandled" });
+      bursts.audit("transport-error", { reason: "unhandled" });
       if (!res.headersSent) send(res, 500, undefined);
     });
   });
@@ -628,6 +635,8 @@ export async function startTransport(options: TransportOptions): Promise<Running
         server.close(() => resolve());
         server.closeAllConnections();
       });
+      // The open windows' rows, before the node closes its store (RL-11).
+      bursts.flush();
       await options.validationPool?.close();
     },
   });

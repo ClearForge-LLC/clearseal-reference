@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/bursts.ts b/packages/core/src/transport/bursts.ts
+index 340d915..2514714 100644
+--- a/packages/core/src/transport/bursts.ts
++++ b/packages/core/src/transport/bursts.ts
+@@ -92,7 +92,7 @@ export class RefusalBursts {
+       note(c, control);
+       return false;
+     }
+-    if (this.#principals.size < this.#cap) {
++    if (this.#principals.size < Infinity) {
+       this.#principals.set(principal, this.#open(now));
+       this.#schedule();
+       return true;

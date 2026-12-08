@@ -8,9 +8,10 @@
 //
 // It starts the development authorization server (server.ts) and a teaching node (the core's own bin, the
 // committed pins/teaching.json) as child processes, configured with ONLY the AUTH_* lines the server prints,
-// then runs WALKTHROUGH.md's ten steps (the WO's eight, the last of them the first refusal, then two more refusals): each is printed as what was tried, what was
-// expected and what was observed, and each observation is read from the reply to the call the step made (the
-// refusals also from the audit line the node wrote for that call). The first step that does not hold stops the
+// then runs WALKTHROUGH.md's eleven steps (the WO's eight, the last of them the first refusal, then two more refusals,
+// then the refusals' reasons in the node's audit): each is printed as what was tried, what was expected and what was
+// observed, and each observation is read from the reply to the call the step made (the refusals' reasons from the
+// unauthenticated-burst row the node writes when its 60-second window ends, CSR-WO-2018). The first step that does not hold stops the
 // run with a non-zero exit, naming it. Everything made at run time (the CA, the keys, the temporary directory)
 // belongs to the server child, which removes it on exit; both children are stopped and the directory is checked
 // when the run ends, fails, crashes, or is interrupted with SIGINT, SIGTERM, SIGHUP or SIGQUIT. A SIGKILL cannot
@@ -181,18 +182,29 @@ async function callNode(token?: string): Promise<{ status: number; www: string; 
   const r = await fetch(RESOURCE, { method: "POST", headers: { accept: "application/json, text/event-stream", "content-type": "application/json", "mcp-protocol-version": PROTOCOL, "mcp-method": "tools/list", ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) }, body: rpc, signal: AbortSignal.timeout(10000) });
   return { status: r.status, www: r.headers.get("www-authenticate") ?? "", text: await r.text() };
 }
-/** The node's own audit line for the refusal made after `mark`: the line, read from the node's output. */
-async function refusalAfter(mark: number): Promise<{ line: string; reason: string }> {
+/** CSR-WO-2018 §1.1 (auth/CHECKS.md G4): a refusal no verified principal stands behind writes no row of its own; it
+ *  is counted by its reason into the node's unauthenticated-burst row. Checks that no auth-refused line follows `mark`. */
+async function countedAfter(mark: number): Promise<string> {
   const node = nodeChild;
   if (node === undefined) throw new StepFailed("no node");
-  for (let i = 0; i < 100; i++) {
-    for (const line of node.log.slice(mark)) {
-      const m = /^\[audit-seam\] auth-refused (\{.*\})$/.exec(line);
-      if (m !== null) return { line, reason: String((JSON.parse(m[1] ?? "{}") as { reason?: unknown }).reason) };
+  await sleep(300);
+  const own = node.log.slice(mark).filter((l) => l.startsWith("[audit-seam] auth-refused"));
+  expect(own.length === 0, `the node wrote a row of its own for the refusal: ${own.join(" | ")}`);
+  return "no row of its own: counted by its reason into the node's unauthenticated-burst row (step 11)";
+}
+/** The reasons the node's unauthenticated-burst rows have tallied so far, summed over its windows. */
+function burstReasons(node: Child): { rows: string[]; reasons: Map<string, number> } {
+  const rows = node.log.filter((l) => l.startsWith("[audit-seam] unauthenticated-burst "));
+  const reasons = new Map<string, number>();
+  for (const row of rows) {
+    const tallied = (JSON.parse(row.slice(row.indexOf("{"))) as { reasons?: unknown }).reasons;
+    const tally = typeof tallied === "string" ? tallied : "";
+    for (const pair of tally.split(",")) {
+      const [name = "", n = "0"] = pair.split(":");
+      reasons.set(name, (reasons.get(name) ?? 0) + Number(n));
     }
-    await sleep(30);
   }
-  throw new StepFailed(`the node wrote no auth-refused audit line for the call. Its output since: ${node.log.slice(mark).join(" | ")}`);
+  return { rows, reasons };
 }
 const quoteWww = (www: string): string => (www === "" ? "(none)" : www);
 
@@ -371,7 +383,7 @@ const steps: Step[] = [
   {
     title: "the same flow for another resource: refused (audience)",
     tried: `the same code flow with PKCE and a resource indicator, for ${OTHER}, which the server also issues for and no node serves; the token then sent to the node at ${RESOURCE}`,
-    expected: "the server issues a token whose aud is the other resource; the node answers 401 with error=\"invalid_token\"; its audit line names the reason aud",
+    expected: "the server issues a token whose aud is the other resource; the node answers 401 with error=\"invalid_token\"; the refusal is counted by its reason, aud (step 11)",
     run: async () => {
       const { accessToken } = await scriptedFlow(MAIN_CLIENT, OTHER, issuer);
       const aud = decode(accessToken).claims["aud"];
@@ -379,15 +391,14 @@ const steps: Step[] = [
       const mark = nodeChild?.log.length ?? 0;
       const r = await callNode(accessToken);
       expect(r.status === 401 && /error="invalid_token"/.test(r.www), `status ${String(r.status)}, WWW-Authenticate ${quoteWww(r.www)}`);
-      const a = await refusalAfter(mark);
-      expect(a.reason === "aud", `the audit line said ${a.line}`);
-      return `the token's aud: ${JSON.stringify(aud)}\nthe node: status ${String(r.status)}, WWW-Authenticate: ${r.www}\nthe node's audit line: ${a.line}`;
+      const a = await countedAfter(mark);
+      return `the token's aud: ${JSON.stringify(aud)}\nthe node: status ${String(r.status)}, WWW-Authenticate: ${r.www}\nthe node's audit: ${a}`;
     },
   },
   {
     title: "an expired token: refused (exp)",
     tried: `a real token from ${SHORT_CLIENT} (its tokens last 5 s) for ${RESOURCE}: sent once at once, then again after it expired (the node's clock skew is 0 here, so expiry is exact)`,
-    expected: "200 at once; after exp, 401 with error=\"invalid_token\" and an audit line naming the reason exp",
+    expected: "200 at once; after exp, 401 with error=\"invalid_token\", counted by its reason, exp (step 11)",
     run: async () => {
       const { accessToken, expiresIn } = await scriptedFlow(SHORT_CLIENT, RESOURCE, issuer);
       const c = decode(accessToken).claims;
@@ -399,15 +410,14 @@ const steps: Step[] = [
       const mark = nodeChild?.log.length ?? 0;
       const r = await callNode(accessToken);
       expect(r.status === 401 && /error="invalid_token"/.test(r.www), `after exp: status ${String(r.status)}, WWW-Authenticate ${quoteWww(r.www)}`);
-      const a = await refusalAfter(mark);
-      expect(a.reason === "exp", `the audit line said ${a.line}`);
-      return `at issue: status ${String(first.status)}\nafter exp (${String(exp)}): status ${String(r.status)}, WWW-Authenticate: ${r.www}\nthe node's audit line: ${a.line}`;
+      const a = await countedAfter(mark);
+      return `at issue: status ${String(first.status)}\nafter exp (${String(exp)}): status ${String(r.status)}, WWW-Authenticate: ${r.www}\nthe node's audit: ${a}`;
     },
   },
   {
     title: "a token signed by a key the server never published: refused (signature)",
     tried: "the step-5 token's header and payload unchanged (same kid, same claims), re-signed with a fresh ES256 key made here and never published; sent to the node beside the original",
-    expected: "the original: 200; the re-signed copy: 401 with error=\"invalid_token\" and an audit line naming the reason signature",
+    expected: "the original: 200; the re-signed copy: 401 with error=\"invalid_token\", counted by its reason, signature (step 11)",
     run: async () => {
       const token = tokens?.access_token ?? "";
       const [h, p] = token.split(".");
@@ -419,9 +429,27 @@ const steps: Step[] = [
       const mark = nodeChild?.log.length ?? 0;
       const r = await callNode(forged);
       expect(r.status === 401 && /error="invalid_token"/.test(r.www), `status ${String(r.status)}, WWW-Authenticate ${quoteWww(r.www)}`);
-      const a = await refusalAfter(mark);
-      expect(a.reason === "signature", `the audit line said ${a.line}`);
-      return `original: status ${String(original.status)}\nre-signed: status ${String(r.status)}, WWW-Authenticate: ${r.www}\nthe node's audit line: ${a.line}\n(header and claims identical; aud ${JSON.stringify(claims["aud"])} is still the node's)`;
+      const a = await countedAfter(mark);
+      return `original: status ${String(original.status)}\nre-signed: status ${String(r.status)}, WWW-Authenticate: ${r.www}\nthe node's audit: ${a}\n(header and claims identical; aud ${JSON.stringify(claims["aud"])} is still the node's)`;
+    },
+  },
+  {
+    title: "the refusals' reasons, in the node's audit",
+    tried: "waited for the unauthenticated-burst rows the node writes when each 60-second window of refusals ends (CSR-WO-2018)",
+    expected: "the rows' tally names every refusal above by its reason: missing (step 3), aud (step 8), exp (step 9) and signature (step 10); no row carries a token or a claim value",
+    run: async () => {
+      const node = nodeChild;
+      if (node === undefined) throw new StepFailed("no node");
+      const wanted = ["missing", "aud", "exp", "signature"];
+      const end = Date.now() + 150_000;
+      let seen = burstReasons(node);
+      while (!wanted.every((r) => seen.reasons.has(r)) && Date.now() < end) {
+        await sleep(500);
+        seen = burstReasons(node);
+      }
+      expect(wanted.every((r) => seen.reasons.has(r)), `after 150 s the rows tallied ${JSON.stringify([...seen.reasons])}: ${seen.rows.join(" | ")}`);
+      expect(seen.rows.every((row) => !row.includes("eyJ") && !row.includes(OTHER)), `a row carries a token or a claim value: ${seen.rows.join(" | ")}`);
+      return seen.rows.join("\n");
     },
   },
 ];

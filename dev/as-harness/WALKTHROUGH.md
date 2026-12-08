@@ -22,7 +22,7 @@ pre-registered, and the library's registration feature is off). It runs on loopb
 npm ci && npm ci --prefix dev/as-harness && npm --prefix dev/as-harness run walkthrough
 ```
 
-It starts the server and a teaching node, runs the ten steps below, prints each as what was tried, what was expected and what
+It starts the server and a teaching node, runs the eleven steps below, prints each as what was tried, what was expected and what
 was observed, exits non-zero at the first step that does not hold, and removes everything it made, also when it fails, crashes, or is stopped by SIGINT, SIGTERM, SIGHUP or SIGQUIT (a SIGKILL
 cannot be caught, and leaves the two child processes running).
 The output under each step is from a real run, with the repository path replaced by `<repo>`. Ports, `kid`, `jti` and times
@@ -83,7 +83,6 @@ node packages/core/dist/node/cli.js
 [audit-seam] manifest-loaded {"path":"<repo>/pins/teaching.json","sha256":"<64 hex digits>"}
 [audit-seam] approval-approver-default {"approver":"operator"}
 clearseal-node listening on http://127.0.0.1:3100/mcp
-[audit-seam] auth-refused {"reason":"missing"}
 ```
 
 ### Step 3. An unauthenticated request
@@ -106,9 +105,12 @@ Connection: keep-alive
 ```
 
 `401`, and a `WWW-Authenticate` that names the node's protected-resource metadata and carries no `error`: no token was
-presented. Stop both processes (Ctrl-C each); the harness removes its temporary directory when it ends.
+presented. The node writes no audit line for this request on its own: a refusal no verified principal stands behind is
+counted by its reason, and when the 60-second window ends the node writes one line for the window,
+`[audit-seam] unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"missing:1"}`
+(rate-limit/RULES.md RL-11). Stop both processes (Ctrl-C each); the harness removes its temporary directory when it ends.
 
-## The program: steps 4 to 10
+## The program: steps 4 to 11
 
 Steps 4 to 8 need an OAuth client, so they are run by the program with the official client
 (`@modelcontextprotocol/client`, its main entry only, protocol version `2026-07-28` pinned). Where a browser would be needed, the
@@ -119,7 +121,7 @@ clock skew; a reader's node keeps the default.
 ### Step 4. The client's discovery
 
 ```
-== Step 4 of 10: the official client's discovery
+== Step 4 of 11: the official client's discovery
    tried:    @modelcontextprotocol/client 2.4.0 (main entry, protocol 2026-07-28 pinned) connects to http://127.0.0.1:38337/mcp with no token; every request it makes is recorded through its fetch
    expected: it reads the 401 challenge, fetches the protected-resource metadata (200), then the authorization-server metadata (200, S256 the only PKCE method), and asks to be sent to the authorization endpoint (its first connect throws UnauthorizedError, as the client documents)
    observed: POST NODE/mcp -> 401
@@ -137,7 +139,7 @@ The authorization URL carries `code_challenge_method=S256` and `resource`; the t
 same `resource`. The client declares `scope: "mcp"` in its own metadata, because the node's metadata lists no scope.
 
 ```
-== Step 5 of 10: the code flow with PKCE and a resource indicator
+== Step 5 of 11: the code flow with PKCE and a resource indicator
    tried:    the client's authorization URL fetched by the scripted redirect (login and consent are automatic), then the code redeemed through the client's finishAuth
    expected: the authorization URL's query carries code_challenge_method=S256, a code_challenge, and resource equal to the node's resource; the redirect back carries a code; the token request carries the code_verifier and the same resource; the token endpoint answers a bearer access token
    observed: authorization URL query: {"response_type":"code","client_id":"dev-walkthrough-client","code_challenge":"Ld-lG_BZaPHqRN1dyOY3LjbfxuGGkqipjaw36v2C5Xs","code_challenge_method":"S256","redirect_uri":"http://127.0.0.1:8765/callback","scope":"mcp","resource":"http://127.0.0.1:38337/mcp"}
@@ -151,7 +153,7 @@ PASS step 5: the code flow with PKCE and a resource indicator
 ### Step 6. The token's claims, with the audience
 
 ```
-== Step 6 of 10: the token's header and claims, with the audience
+== Step 6 of 11: the token's header and claims, with the audience
    tried:    the access token decoded (not verified here: the node verifies it in the next step)
    expected: an ES256 at+jwt whose aud is the node's resource, byte for byte, as a plain string; iss is the server; a lifetime of 300 s; the one development user as sub
    observed: header: {"alg":"ES256","typ":"at+jwt","kid":"AR8c8lJ_5Ck6jmvaWW2gT8emI86JhQHM81Si4vg7QJc"}
@@ -163,7 +165,7 @@ PASS step 6: the token's header and claims, with the audience
 ### Step 7. `tools/list` through the official client
 
 ```
-== Step 7 of 10: tools/list with the token, through the official client
+== Step 7 of 11: tools/list with the token, through the official client
    tried:    a new client connection to the node, authorized with the saved token, then tools/list
    expected: 200, and exactly the four tools notes.append, notes.publish, notes.read and notes.replace
    observed: negotiated protocol version: 2026-07-28
@@ -177,12 +179,12 @@ PASS step 7: tools/list with the token, through the official client
 The server also issues for the second resource; no node serves it. The node refuses that token by its audience.
 
 ```
-== Step 8 of 10: the same flow for another resource: refused (audience)
+== Step 8 of 11: the same flow for another resource: refused (audience)
    tried:    the same code flow with PKCE and a resource indicator, for http://127.0.0.1:37279/mcp, which the server also issues for and no node serves; the token then sent to the node at http://127.0.0.1:38337/mcp
-   expected: the server issues a token whose aud is the other resource; the node answers 401 with error="invalid_token"; its audit line names the reason aud
+   expected: the server issues a token whose aud is the other resource; the node answers 401 with error="invalid_token"; the refusal is counted by its reason, aud (step 11)
    observed: the token's aud: "http://127.0.0.1:37279/mcp"
              the node: status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:38337/.well-known/oauth-protected-resource/mcp", error="invalid_token"
-             the node's audit line: [audit-seam] auth-refused {"reason":"aud"}
+             the node's audit: no row of its own: counted by its reason into the node's unauthenticated-burst row (step 11)
 PASS step 8: the same flow for another resource: refused (audience)
 ```
 
@@ -192,12 +194,12 @@ A real token from `dev-short-lived-client`, whose tokens last 5 s (it exists for
 then refused after it expires.
 
 ```
-== Step 9 of 10: an expired token: refused (exp)
+== Step 9 of 11: an expired token: refused (exp)
    tried:    a real token from dev-short-lived-client (its tokens last 5 s) for http://127.0.0.1:38337/mcp: sent once at once, then again after it expired (the node's clock skew is 0 here, so expiry is exact)
-   expected: 200 at once; after exp, 401 with error="invalid_token" and an audit line naming the reason exp
+   expected: 200 at once; after exp, 401 with error="invalid_token", counted by its reason, exp (step 11)
    observed: at issue: status 200
              after exp (1796578854): status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:38337/.well-known/oauth-protected-resource/mcp", error="invalid_token"
-             the node's audit line: [audit-seam] auth-refused {"reason":"exp"}
+             the node's audit: no row of its own: counted by its reason into the node's unauthenticated-burst row (step 11)
 PASS step 9: an expired token: refused (exp)
 ```
 
@@ -207,21 +209,35 @@ The step-5 token with its header and payload unchanged (same `kid`), re-signed b
 is accepted beside it, so the copy fails for its signature only.
 
 ```
-== Step 10 of 10: a token signed by a key the server never published: refused (signature)
+== Step 10 of 11: a token signed by a key the server never published: refused (signature)
    tried:    the step-5 token's header and payload unchanged (same kid, same claims), re-signed with a fresh ES256 key made here and never published; sent to the node beside the original
-   expected: the original: 200; the re-signed copy: 401 with error="invalid_token" and an audit line naming the reason signature
+   expected: the original: 200; the re-signed copy: 401 with error="invalid_token", counted by its reason, signature (step 11)
    observed: original: status 200
              re-signed: status 401, WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:38337/.well-known/oauth-protected-resource/mcp", error="invalid_token"
-             the node's audit line: [audit-seam] auth-refused {"reason":"signature"}
+             the node's audit: no row of its own: counted by its reason into the node's unauthenticated-burst row (step 11)
              (header and claims identical; aud "http://127.0.0.1:38337/mcp" is still the node's)
 PASS step 10: a token signed by a key the server never published: refused (signature)
+```
+
+### Step 11. The refusals' reasons, in the node's audit
+
+A refusal no verified principal stands behind writes no row of its own; it is counted by its reason, and the node writes one
+`unauthenticated-burst` row when the 60-second window that holds it ends (rate-limit/RULES.md RL-11). The program waits for
+that row, up to 150 s, and reads the reasons from its tally. Steps 3 to 10 take a few seconds, so the wait is most of the run.
+
+```
+== Step 11 of 11: the refusals' reasons, in the node's audit
+   tried:    waited for the unauthenticated-burst rows the node writes when each 60-second window of refusals ends (CSR-WO-2018)
+   expected: the rows' tally names every refusal above by its reason: missing (step 3), aud (step 8), exp (step 9) and signature (step 10); no row carries a token or a claim value
+   observed: [audit-seam] unauthenticated-burst {"principal":"unauthenticated","count":5,"windowS":60,"reasons":"aud:1,exp:1,missing:2,signature:1"}
+PASS step 11: the refusals' reasons, in the node's audit
 ```
 
 The run ends with:
 
 ```
 LEFTOVERS: none
-WALKTHROUGH PASSED: 10 of 10 steps held, in 5.0 s
+WALKTHROUGH PASSED: 11 of 11 steps held, in 60.8 s
 ```
 
 ## If a step fails

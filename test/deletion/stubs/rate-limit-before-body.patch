@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index 12b875f..727308c 100644
+index 9a91991..e79cd1d 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
 @@ -472,21 +472,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
@@ -7,17 +7,17 @@ index 12b875f..727308c 100644
        principalId = principal.id;
  
 -      // 4a. rate: every authenticated request takes a token, whatever it is, before a capacity slot
--      //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and one
--      //     rate-limited row (RL-1).
+-      //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and the window's first
+-      //     refusal is a rate-limited row; the rest are counted into its rate-limited-burst row (RL-1, RL-11).
 -      const taken = limiter.take(principal.id);
 -      if (!taken.ok) {
--        audit("rate-limited", { principal: principal.id, retryAfterS: taken.retryAfterS });
+-        if (bursts.limited(principal.id, "budget")) bursts.audit("rate-limited", { principal: principal.id, retryAfterS: taken.retryAfterS });
 -        throw audited(new Refusal(429, INVALID_REQUEST, `Too Many Requests: this principal is over its request budget; retry after ${String(taken.retryAfterS)} s`, { retryAfterS: taken.retryAfterS }, { "Retry-After": String(taken.retryAfterS) }));
 -      }
 -      if (taken.untracked) {
 -        if (!full.rate) {
 -          full.rate = true;
--          audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
+-          bursts.audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
 -        }
 -      } else if (limiter.size < rateSettings.maxPrincipals) full.rate = false;
 -
@@ -29,17 +29,17 @@ index 12b875f..727308c 100644
        }
  
 +      // 4a. rate: every authenticated request takes a token, whatever it is, before a capacity slot
-+      //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and one
-+      //     rate-limited row (RL-1).
++      //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and the window's first
++      //     refusal is a rate-limited row; the rest are counted into its rate-limited-burst row (RL-1, RL-11).
 +      const taken = limiter.take(principal.id);
 +      if (!taken.ok) {
-+        audit("rate-limited", { principal: principal.id, retryAfterS: taken.retryAfterS });
++        if (bursts.limited(principal.id, "budget")) bursts.audit("rate-limited", { principal: principal.id, retryAfterS: taken.retryAfterS });
 +        throw audited(new Refusal(429, INVALID_REQUEST, `Too Many Requests: this principal is over its request budget; retry after ${String(taken.retryAfterS)} s`, { retryAfterS: taken.retryAfterS }, { "Retry-After": String(taken.retryAfterS) }));
 +      }
 +      if (taken.untracked) {
 +        if (!full.rate) {
 +          full.rate = true;
-+          audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
++          bursts.audit("principal-state-full", { principal: principal.id, control: "rate-limit", cap: rateSettings.maxPrincipals });
 +        }
 +      } else if (limiter.size < rateSettings.maxPrincipals) full.rate = false;
 +

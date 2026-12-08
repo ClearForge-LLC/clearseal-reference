@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/bursts.ts b/packages/core/src/transport/bursts.ts
+index 340d915..5087c0b 100644
+--- a/packages/core/src/transport/bursts.ts
++++ b/packages/core/src/transport/bursts.ts
+@@ -58,7 +58,7 @@ export class RefusalBursts {
+    *  reason (G4); a row for a principal first writes that principal's counted refusals. */
+   audit(event: string, fields: Record<string, string | number>): void {
+     const principal = fields["principal"];
+-    if (typeof principal !== "string") {
++    if (typeof principal !== "string" && event === "never") {
+       this.unverified(event === "verifier-timeout" || event === "transport-error" ? event : String(fields["reason"]));
+       return;
+     }

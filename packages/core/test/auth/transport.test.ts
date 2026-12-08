@@ -69,8 +69,9 @@ before(async () => {
     audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`),
   });
 });
+let closed = false;
 after(async () => {
-  await t.close();
+  if (!closed) await t.close();
   await issuer.close();
   rmSync(scratch, { recursive: true, force: true });
 });
@@ -98,7 +99,8 @@ void describe("the transcripts (WO §3.2)", () => {
     transcript("unauthenticated", "curl -i -X POST /mcp (no Authorization)", r);
     assert.equal(r.status, 401);
     assert.equal(r.headers["www-authenticate"], `Bearer resource_metadata="${PRM_URL}"`);
-    assert.ok(audits.includes('auth-refused {"reason":"missing"}'));
+    // G4 (CSR-WO-2018 §1.1): no row of its own; counted by its reason (the last describe reads the row).
+    assert.ok(!audits.some((a) => a.startsWith("auth-refused")));
   });
 
   void it("the protected-resource metadata document, at both well-known paths (G2)", async () => {
@@ -137,7 +139,7 @@ void describe("refusals at the transport (G3, H1, H3, WO §5.5)", () => {
     assert.equal(r.status, 401);
     assert.equal(r.headers["www-authenticate"], `Bearer resource_metadata="${PRM_URL}", error="invalid_token"`);
     assert.ok(!/\baud\b|them\.example/.test(`${r.text}${String(r.headers["www-authenticate"])}`), "no check or claim value reaches the client");
-    assert.deepEqual(audits.slice(before), ['auth-refused {"reason":"aud"}']);
+    assert.deepEqual(audits.slice(before), [], "counted by its reason, `aud` (G4)");
   });
 
   void it("H3 a scheme other than Bearer: 401 with the challenge and no error code (RFC 6750)", async () => {
@@ -165,7 +167,7 @@ void describe("refusals at the transport (G3, H1, H3, WO §5.5)", () => {
     transcript("two tokens", "curl -i -X POST '/mcp?access_token=<token>' -H 'Authorization: Bearer <token>'", r);
     assert.equal(r.status, 400);
     assert.match(String(r.headers["www-authenticate"]), /error="invalid_request"$/);
-    assert.deepEqual(audits.slice(before), ['auth-refused {"reason":"token-elsewhere"}']);
+    assert.deepEqual(audits.slice(before), [], "counted by its reason, `token-elsewhere` (G4)");
   });
 
   void it("WO §5.5 a token in the header and a form body: 400 invalid_request", async () => {
@@ -227,5 +229,22 @@ void describe("G1 the resource URL comes from configuration", () => {
       err = e;
     }
     assert.match(String(err), /resource URL is not configured/);
+  });
+});
+
+void describe("G3, G4: the reasons reach the audit, in the unauthenticated-burst row, and no claim value does", () => {
+  void it("closing the transport writes the window's row: every refusal above by its reason", async () => {
+    const before = audits.length;
+    closed = true;
+    await t.close();
+    const written = audits.slice(before);
+    assert.equal(written.length, 1);
+    const [event, json] = [written[0]?.slice(0, written[0].indexOf(" ")), written[0]?.slice(written[0].indexOf(" ") + 1)];
+    assert.equal(event, "unauthenticated-burst");
+    const row = JSON.parse(json ?? "{}") as { principal: string; reasons: string };
+    assert.equal(row.principal, "unauthenticated");
+    const reasons = new Map(row.reasons.split(",").map((p) => p.split(":") as [string, string]));
+    for (const reason of ["missing", "aud", "token-elsewhere", "scheme", "duplicate-authorization"]) assert.ok(reasons.has(reason), `${reason} is tallied: ${row.reasons}`);
+    assert.ok(!/them\.example|mallory|alice|bob/.test(written[0] ?? ""), "no claim value reaches the row");
   });
 });

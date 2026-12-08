@@ -70,10 +70,11 @@ const call = (t: RunningTransport, token: string): Promise<Reply> =>
   raw(t, { headers: { ...modernHeaders("tools/call", "whoami"), authorization: `Bearer ${token}` }, body: JSON.stringify(modernBody("tools/call", { name: "whoami", arguments: {} })) });
 
 void describe("§1.1 an issuer outage answers 503 with Retry-After, never 401 invalid_token", () => {
-  void it("cache expired and the issuer down: 503, Retry-After from the cooldown, no challenge, one auth-unavailable line; issuer up: 200", async () => {
+  void it("cache expired and the issuer down: 503, Retry-After from the cooldown, no challenge, counted by its reason (G4); issuer up: 200", async () => {
     const v = mk();
     const { t, lines } = await node(v);
     const saved = clock;
+    let closed = false;
     try {
       assert.equal((await call(t, issuer.mint(claims()))).status, 200, "warm");
       clock += 301_000; // past the 300 s TTL
@@ -85,7 +86,7 @@ void describe("§1.1 an issuer outage answers 503 with Retry-After, never 401 in
       assert.equal(r.status, 503);
       assert.equal(r.headers["retry-after"], String(JWKS_FAILURE_COOLDOWN_MS / 1000));
       assert.equal(r.headers["www-authenticate"], undefined, "no challenge: nothing to tell the client to change");
-      assert.deepEqual(written, [`auth-unavailable {"reason":"jwks-unavailable","retryAfterS":${String(JWKS_FAILURE_COOLDOWN_MS / 1000)}}`]);
+      assert.deepEqual(written, [], "no row of its own: counted into the unauthenticated-burst row (G4)");
       clock += 4_000;
       const later = await call(t, issuer.mint(claims()));
       console.log(`OUTAGE 4 s into the cooldown: ${String(later.status)} Retry-After=${String(later.headers["retry-after"])}`);
@@ -96,10 +97,14 @@ void describe("§1.1 an issuer outage answers 503 with Retry-After, never 401 in
       const up = await call(t, issuer.mint(claims()));
       console.log(`OUTAGE issuer back: ${String(up.status)}`);
       assert.equal(up.status, 200);
+      const end = lines.length;
+      closed = true;
+      await t.close();
+      assert.deepEqual(lines.slice(end), [`unauthenticated-burst {"principal":"unauthenticated","count":2,"windowS":60,"reasons":"jwks-unavailable:2"}`]);
     } finally {
       issuer.mode = "ok";
       clock = saved;
-      await t.close();
+      if (!closed) await t.close();
     }
   });
 

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/bursts.ts b/packages/core/src/transport/bursts.ts
+index 340d915..f216dcc 100644
+--- a/packages/core/src/transport/bursts.ts
++++ b/packages/core/src/transport/bursts.ts
+@@ -123,7 +123,7 @@ export class RefusalBursts {
+ 
+   /** Writes and closes every window that has ended by `now`. */
+   #sweep(now: number): void {
+-    const ended = (c: Count): boolean => now - c.start >= this.#windowMs;
++    const ended = (c: Count): boolean => now === Number.POSITIVE_INFINITY;
+     if (this.#unverified !== undefined && ended(this.#unverified)) {
+       this.#event("unauthenticated-burst", this.#unverified, { principal: "unauthenticated" });
+       this.#unverified = undefined;

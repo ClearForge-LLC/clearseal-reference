@@ -637,3 +637,9 @@ deletion-baseline-ignores-wall-clock-bound
 deletion-undecided-rows-skipped
 window-proposer-rows-unauthenticated
 dispatch-input-capability-own-members
+refusal-unverified-counted
+refusal-rate-limited-counted
+refusal-burst-before-next-row
+refusal-window-ends
+refusal-tracked-capped
+refusal-tally-capped
