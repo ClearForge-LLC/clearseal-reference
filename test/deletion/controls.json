@@ -10645,7 +10645,7 @@
     {
       "id": "release-entry-main-string",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-9: without exports, main is a non-empty string",
+      "control": "RI-9: without exports, main is a non-empty string (the empty string, which Node also falls back from; the type half cannot be stubbed without breaking the build)",
       "touches": [
         "packages/core/src/release/digest.ts"
       ],
@@ -10653,8 +10653,7 @@
         "packages/core/test/release/digest.test.ts"
       ],
       "mustFail": [
-        "an entry value Node ignores and falls back from is refused: main or exports null, false, an array or a number",
-        "a core or an edition with files but neither exports nor main is refused, since Node would load its unlisted root index.js"
+        "an entry value Node ignores and falls back from is refused: main or exports null, false, an array or a number"
       ],
       "stub": "stubs/release-entry-main-string.patch"
     },

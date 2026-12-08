@@ -1,10 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -212,7 +212,6 @@
+@@ -212,7 +212,7 @@
      return;
    }
    const main = pkg["main"];
 -  if (typeof main !== "string" || main.trim() === "") throw new ReleaseError(`${where}: without exports, main is a non-empty string, or Node falls back to a root index.js the listing does not hold (RI-9); it is ${JSON.stringify(main)}`);
++  if (typeof main !== "string") throw new ReleaseError(`${where}: without exports, main is a non-empty string, or Node falls back to a root index.js the listing does not hold (RI-9); it is ${JSON.stringify(main)}`);
    const base = join(dir, ...main.split("/").filter((s) => s !== "" && s !== "."));
    const candidates = [base, `${base}.js`, `${base}.json`, `${base}.node`, join(base, "index.js"), join(base, "index.json"), join(base, "index.node")];
    const first = candidates.find((c) => present(c)?.isFile() === true);
