@@ -54,16 +54,23 @@ never written, only keyed digests.
 
 - **Deployed:** set `AUDIT_LOG`, `AUDIT_ANCHOR`, `AUDIT_DIGEST_KEY_FILE` and `AUDIT_DIGEST_KEY_ID`,
   and `AUDIT_SIGNING_KEY_FILE` and `AUDIT_SIGNING_KEY_ID`, with keys you made and hold. Check the
-  log with `npm run audit -- verify --log … --anchor … --keys …`.
+  log with `npm run audit -- verify --log … --anchor … --keys …`. It exits 0 on a log its last checkpoint
+  covers, 1 on tampering, 3 on a torn final line, and 4 when rows lie past the last checkpoint: a live log is
+  in that state between checkpoints, so 4 means "not yet signed", not "tampered". The library's
+  `verifyAudit().ok` says the same: since CSR-WO-2017 it is `false` for such a log, so read its `findings`
+  for tampering (AU-27).
 - **Development:** `node scripts/audit-dev-keys.mjs <a directory outside the repository>` prints
   those settings for throwaway keys (not for production). Or set `AUDIT_STORE=seam-only`, which
   keeps the stderr line and writes a loud `audit-unanchored` row at start.
 
 **A rate limit, and a tripwire that refuses nothing** (CSR-WO-2007). Every authenticated request
 counts against its principal's budget, and a principal holds at most four requests in flight at once;
-a principal over either is refused with `429` and `Retry-After`, and nobody else is. A principal reading `notes.read` unusually fast writes one loud
+a principal over either is refused with `429` and `Retry-After`, and nobody else is. **The in-flight
+default's cost:** a host that sends more than four tool calls at once as one principal gets `429` with
+`Retry-After: 1` for the fifth; raise `RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL` (up to 16) for such a host
+(RL-10). A principal reading `notes.read` unusually fast writes one loud
 `tripwire-read-burst` audit row per burst, and every call is answered as it would be anyway. Both
-are on by default, with defaults no honest single client reaches; the `RATE_LIMIT_*` and
+are on by default, with defaults that this repository's own clients do not reach; the `RATE_LIMIT_*` and
 `TRIPWIRE_*` settings in `.env.example` change them.
 
 **Approval** (CSR-WO-2001). This edition pins two `elevated` tools, `notes.publish` and

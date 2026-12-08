@@ -259,9 +259,28 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
   - The ` (deleted)` leaf check folds as APR-21 does: ignorables, NFKC and case (CNT-1).
   - A look-alike's voucher must resolve to one script or augmented set (APR-34).
   - The teaching tour gains step 13: a key forged inside a string.
+- **CSR-WO-2017, with CSR-WO-2017a:** every core event audited by name; one principal cannot hold the node;
+  operator files outside every root.
+  - The audit table lists all 60 event names the core emits, each with its principal and fields' kinds
+    (AU-26); a parser-based scan fails on a name the table lacks, and an end-to-end test writes every
+    event through the store. A window row nobody authenticated caused is by `unauthenticated`, `for` the
+    window's principal (WIN-20).
+  - One principal holds at most `RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL` in-flight requests, default 4,
+    up to 16 (RL-10).
+  - Start is refused when a file the node reads or keeps is inside a tool's containment root (CNT-12).
+  - The confirm-URL decides only after `show` (APR-38); the approval listener refuses a foreign
+    `Origin` and a non-JSON body (APR-39); `NAMED` and `INPUT_CAPABILITY` are read by own member.
+  - The control-deletion baseline decides on no wall-clock verdict.
 
 ### Changed
 
+- **CSR-WO-2017:** `audit verify` exits **4** when nothing is wrong but rows lie past the last checkpoint, or
+  no checkpoint covers any row, and the exported `verifyAudit()` report's **`ok` changed meaning**: it is now
+  `false` for such a log, which every live log is between checkpoints. A caller that read `ok` as
+  "untampered" reads `findings` instead (empty when nothing was tampered with) (AU-27).
+- **CSR-WO-2017:** the default per-principal in-flight cap of 4 refuses the fifth concurrent request from
+  one principal with `429` and `Retry-After: 1`; a host that sends more tool calls at once as one principal
+  needs `RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL` raised (up to 16) (RL-10).
 - **CSR-WO-2008a:** the control-deletion job runs sharded.
   - `scripts/control-deletion.mjs --shard <i>/<n>` runs shard `i` of `n`: the manifest's rows at
     index `k` with `k mod n = i - 1`, each shard with its own unpatched baseline before any of its
