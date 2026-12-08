@@ -286,4 +286,17 @@ states it plainly: no global bound; open connections are bounded by the process'
 request timeout for a stalled request (Node's `408`), by RL-13 for a client without a valid token, and by a verified
 principal's own limits (RL-10, RL-1, Node's keep-alive timeout). Option 1 and D4 are in §8.
 
+**Two more items, from a second review of `9cd2a74`, in this round:**
+- **Item 3** (`ab68785`): after the transport's close, `limited()` returned `true`, so a late rate-limited refusal would have
+  written its own row to a store that is closing, against the method's own comment. It now returns `false`, as the
+  unauthenticated path already wrote nothing then; RL-11 says that after the close the seam counts and writes nothing.
+  Red-proof in `bursts.test.ts`; row `refusal-closed-after-flush`, whose stub removes both close guards (rows 649 →
+  650). The RL-12 test now ends its windows with a refusal after them, as a running node does, not with the close.
+- **Item 4** (`5edcd9b`): RL-11 says that a `transport-error` with no principal (an unexpected error before
+  authentication, or the request handler's `unhandled` throw) is only counted: an operator sees it as `transport-error`
+  in the window's `unauthenticated-burst` row, up to 60 s after it, with the error's name dropped, and nothing else
+  reports it at once; with a principal it is still its own row at once.
+
+**Main merged** into the branch with a merge commit before the push (the PR was behind it).
+
 **CI:** at the pushed head, recorded in the commit that follows it.
