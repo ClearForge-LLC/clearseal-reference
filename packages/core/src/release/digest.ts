@@ -251,6 +251,8 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
     return out;
   }
   if (!Array.isArray(files) || files.length === 0) throw new ReleaseError(`${where}: files is a non-empty array (RI-9)`);
+  // Without either, Node loads the package's root index.js, which files does not list.
+  if (pkg["exports"] === undefined && pkg["main"] === undefined) throw new ReleaseError(`${where}: a core or an edition with files names its entry by exports or main, or Node loads a root index.js the listing does not hold (RI-9)`);
   out.push(join(dir, "package.json"));
   const names = new Set(["package.json"]);
   for (const raw of files) {

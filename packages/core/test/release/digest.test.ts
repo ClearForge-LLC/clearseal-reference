@@ -151,6 +151,16 @@ void describe("the core's and the edition's own files (RI-9)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-9");
   });
 
+  void it("a core or an edition with files but neither exports nor main is refused, since Node would load its unlisted root index.js", () => {
+    const root = smallTree();
+    const p = at(root, "node_modules/edition/package.json");
+    const manifest = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
+    delete manifest["exports"];
+    writeFileSync(p, JSON.stringify(manifest));
+    writeSpec(root, { "node_modules/edition/index.js": "export const definitions = ['unlisted'];\n" });
+    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+  });
+
   void it("a files pattern is refused", () => {
     const root = smallTree();
     const p = at(root, "node_modules/edition/package.json");
