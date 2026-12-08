@@ -304,7 +304,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   pass for a field whatever a font draws; with two Lows from the external red team's spot-check at `f9f3d65` (the
   ` (deleted)` check and default-ignorables; a voucher spanning several scripts). After #122 merges, before the
   full-system red team.
-- `CSR-WO-2016` — (fired 2026-12-07 from `2ddd379`; security-critical; with the `-2015` spot-check's foreign-digit Low as §1.3 item 3) check before destroy: the cage's
+- `CSR-WO-2016` — (built; red-teamed; fix round `-2016a`; merged `5ab4a22` 2026-12-08 on the gate's ruling) check before destroy: the cage's
   `w` truncates only after its post-open checks pass, closing `-2015` D5's trailing-dot alias and every alias like it;
   and the approved call is the executed call (`-0`; fields outside `arguments` that reach a handler). After `-2015`,
   before the full-system red team.
@@ -523,6 +523,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-07 | `-2013` merged (`a4f4164`) on the gate's ruling; `-2015` built and parked (PR #127); `-2016` written. Order, by the architect under the gate's standing delegation: the external red team on #127 → the gate's ruling → `-2016` → the full-system red team. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate ruled `-2015` right after `-2013`; `-2016` closes a class `-2015` found, and the full-system red team should meet the cage and the binding as they will stand. |
 | 2026-12-07 | `-2015` merged (`2ddd379`) on the gate's ruling; `-2016` fired. Order: `-2016` → its external red team → the gate → the full-system red team. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's ruling of 2026-12-07. |
 | 2026-12-08 | The red-team cadence, ruled by the gate: the external red team runs at phase gates, and between them only on a work order that changes the approval gate or the cage around it, or one the gate or the architect names with a written reason. The builder's adversarial and reduction passes still run on every work order. `-2016` (PR #130) keeps its red team under the first exception, because it changes how the approval path parses and binds a call. | The gate, 2026-12-08: a gate people pay for on every slice gets skipped; one that runs where the risk is stays affordable. |
+| 2026-12-08 | `-2016` merged (`5ab4a22`) on the gate's ruling. Next on P2's critical path: the full-system red team, with F4 (an admitted write through a hard link) among its named targets. It is parked until the gate confirms who runs it. Backlog: F2, F4, handler-input hardening, and `-2016` D8 option 3. `-2014` part B (with B.1) goes on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's ruling of 2026-12-08. |
 
 ## Provenance
 
