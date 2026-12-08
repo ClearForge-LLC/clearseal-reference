@@ -635,3 +635,4 @@ deletion-baseline-ignores-wall-clock
 deletion-manifest-refuses-wall-clock
 deletion-baseline-ignores-wall-clock-bound
 deletion-undecided-rows-skipped
+window-proposer-rows-unauthenticated

@@ -15,6 +15,7 @@ import { EVENTS } from "../../src/audit/policy.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { JsonLinesStore, MemoryAnchor } from "../../src/audit/store.ts";
 import { verifyAudit } from "../../src/audit/verify.ts";
+import { WindowBook } from "../../src/ceiling/windows.ts";
 import { captureSettings } from "../../src/node/settings.ts";
 import { PreparedNode, startNode } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
@@ -140,8 +141,9 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     const windowBase = { window, tools: "deploy", purpose: purposeSha, policy: policySha };
     byName(named("window-policy-loaded"), "window-policy-loaded", "node", ["path", "sha256"], { path: policy, sha256: policySha });
     byName(named("approval-approver-default"), "approval-approver-default", "node", ["approver"], { approver });
-    byName(named("window-requested"), "window-requested", "user-42", ["window", "tools", "purpose", "policy", "seconds", "proposer"], { ...windowBase, seconds: 600, proposer: peer });
-    byName(named("window-notified"), "window-notified", "user-42", ["window", "policy"], { window, policy: policySha });
+    // WIN-20 (CSR-WO-2017a): what the unauthenticated proposer caused is by unauthenticated, for user-42.
+    byName(named("window-requested"), "window-requested", "unauthenticated", ["for", "window", "tools", "purpose", "policy", "seconds", "proposer"], { ...windowBase, for: "user-42", seconds: 600, proposer: peer });
+    byName(named("window-notified"), "window-notified", "unauthenticated", ["for", "window", "policy"], { for: "user-42", window, policy: policySha });
     byName(named("window-opened"), "window-opened", "user-42", ["window", "tools", "purpose", "policy", "opener", "proposer", "seconds", "idleSeconds"], { ...windowBase, opener: approver, proposer: peer, seconds: 600, idleSeconds: 900 });
     byName(named("approval-window-ran"), "approval-window-ran", "user-42", ["tool", "args", "window", "opener", "purpose", "policy"], { tool: "deploy", window, opener: approver, purpose: purposeSha, policy: policySha });
     byName(named("tool-call"), "tool-call", "user-42", ["tool", "outcome", "args"], { tool: "deploy", outcome: "ok" });
@@ -154,6 +156,42 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     assert.ok((named("approval-window-ran")?.seq ?? Infinity) < (named("tool-call")?.seq ?? -1));
     verified(kit, readFileSync(kit.anchor));
     pastes.push(`WINDOW end to end: ${rows.map((r) => `${String(r.seq)} ${r.event} by ${r.principal} {${Object.keys(r.fields).join(",")}}`).join(" | ")}; audit verify exit 0`);
+  });
+
+  void it("WIN-20: rows an unauthenticated proposer causes are by unauthenticated, for the window's principal; after a person decides, by the principal", async () => {
+    const kit = auditKit();
+    const anchor = new MemoryAnchor();
+    const store = new JsonLinesStore({ log: kit.log, anchor, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
+    let now = 1_000;
+    let n = 0;
+    const book = new WindowBook({ policy: { v: 1, maxSeconds: 3600, idleSeconds: 900, principals: ["user-42"], tools: ["deploy"] }, policySha256: "b".repeat(64), windowable: new Set(["deploy"]), requestTtlMs: 600_000, proposalTtlMs: 120_000, humanApprover: "operator", clock: () => now, onEvent: (event, fields) => store.append(event, fields), secrets: { id: () => `w${String(++n)}`, linkToken: () => `link-${String(n)}`, code: () => `CODE000${String(n)}` } });
+    const propose = (): { secret: { linkToken: string; code: string } } => {
+      const r = book.propose(Buffer.from(JSON.stringify({ principal: "user-42", tools: ["deploy"], purpose: "Planned maintenance", seconds: 600 })), "127.0.0.1:5000");
+      assert.equal(r.kind, "proposed");
+      return r;
+    };
+    const first = propose();
+    book.decideByLink(first.secret.linkToken, "WRONG000", "approve");
+    now += 120_000;
+    book.decideByLink(first.secret.linkToken, first.secret.code, "approve");
+    const second = propose();
+    assert.equal(book.decideByLink(second.secret.linkToken, second.secret.code, "approve").kind, "decided");
+    assert.equal(book.decideByLink(second.secret.linkToken, second.secret.code, "close").kind, "decided");
+    await store.close();
+    const rows = rowsOf(kit);
+    const by = rows.map((r) => `${r.event}${r.event === "window-decision-refused" ? `:${String(r.fields["kind"])}` : ""} by ${r.principal}${r.fields["for"] === undefined ? "" : ` for ${String(r.fields["for"])}`}`);
+    assert.deepEqual(by, [
+      "window-requested by unauthenticated for user-42",
+      "window-decision-refused:wrong-code by unauthenticated for user-42",
+      "window-expired by unauthenticated for user-42",
+      "window-decision-refused:link-expired by unauthenticated for user-42",
+      "window-requested by unauthenticated for user-42",
+      "window-opened by user-42",
+      "window-closed by user-42",
+    ]);
+    for (const r of rows) assert.ok(!("unlisted" in r.fields), `${r.event}: no unlisted field`);
+    verified(kit, anchor.text());
+    pastes.push(`WIN-20 proposer rows: ${by.join(" | ")}; audit verify exit 0`);
   });
 
   void it("a delegated listing at start is a row by name", async () => {

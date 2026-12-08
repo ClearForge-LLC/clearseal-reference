@@ -100,13 +100,13 @@ Kinds of field:
 | `approval-capacity-burst` | `approval/book.ts` (APR-12) | node | refused (int) |
 | `approval-delegation-contained` | `node/start.ts` (APR-6, CSR-WO-2001b) | node | tool (tool), hash (hex64: the pinned `tool_hash`), domain (config: the pinned containment domain, comma-joined) |
 | `approval-window-ran` | `ceiling/windows.ts` (WIN-20) | caller | tool (tool), args (argdigest), window (code), opener (principal), purpose (hex64), policy (hex64) |
-| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | the window's principal | window (code), tools (tools), purpose (hex64), policy (hex64), seconds (int), proposer (peer) |
+| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | unauthenticated | for (principal: the window's principal), window (code), tools (tools), purpose (hex64), policy (hex64), seconds (int), proposer (peer) |
 | `window-opened` | `ceiling/windows.ts` (WIN-11) | the window's principal | window, tools, purpose, policy, opener (principal), proposer (peer), seconds (int), idleSeconds (int) |
 | `window-closed` | `ceiling/windows.ts` (WIN-21…WIN-24) | the window's principal | window, tools, purpose, policy, reason (code), opener (principal) |
 | `window-declined` | `ceiling/windows.ts` | the window's principal | window, tools, purpose, policy, approver (principal) |
-| `window-expired` | `ceiling/windows.ts` (WIN-16) | the window's principal | window, tools, purpose, policy, phase (code) |
-| `window-decision-refused` | `ceiling/windows.ts` (WIN-11, WIN-23) | the window's principal | window, tools, purpose, policy, kind (code), approver (principal) |
-| `window-notified`, `window-notify-failed` | `approval/service.ts` | the window's principal | window (code), policy (hex64); reason (code) |
+| `window-expired` | `ceiling/windows.ts` (WIN-16) | unauthenticated | for (principal), window, tools, purpose, policy, phase (code) |
+| `window-decision-refused` | `ceiling/windows.ts` (WIN-11, WIN-23) | unauthenticated | for (principal), window, tools, purpose, policy, kind (code), approver (principal) |
+| `window-notified`, `window-notify-failed` | `approval/service.ts` | unauthenticated | for (principal), window (code), policy (hex64); reason (code) |
 | `window-refused` | `approval/service.ts` (WIN-13) | the window's principal | kind (code), window (code), policy (hex64), approver (principal: the verified delegated approver who tried to decide it) |
 | `window-policy-loaded` | `node/start.ts` (WIN-6) | node | path (config), sha256 (hex64) |
 | `window-policy-refused` | `node/start.ts` (WIN-6…WIN-8) | node | path (config), sha256 (hex64), expected (hex64), reason (code: `digest-mismatch`, or the refusing error's name) |
@@ -114,9 +114,13 @@ Kinds of field:
 | `provenance-refused` | `provenance/verify.ts` (PV-8) | node | gate (code), check (code), sender (code), kid (code) |
 | any other event | — | unattributed | written as `unlisted`: its name and fields in one keyed digest |
 
-**Whose row.** A window row's principal is the principal the window is for, never the proposer: the proposer is
-not authenticated (WIN-11), so it is recorded only as `proposer`, the socket's peer. Who opened, declined or closed
-a window is `opener` or `approver`. A provenance row's principal is `node`: the verdict is the node's own, and a
+**Whose row** (CSR-WO-2017a, the architect's ruling D1). A row never names someone as having done what they did not
+do. So a window row that nobody authenticated caused (`window-requested`, `window-notified`, `window-notify-failed`,
+a proposal's `window-expired`, and `window-decision-refused`) is by `unauthenticated`, and the principal the window
+would bind is the field `for`; the proposer is recorded only as `proposer`, the socket's peer (WIN-17). Once a
+person decides, a window row (`window-opened`, `window-declined`, `window-closed`, `approval-window-ran`) is by the
+window's principal, and who opened, declined or closed it is `opener` or `approver`; `window-refused`, a verified
+delegated approver's attempt, is by the window's principal with that `approver`. A provenance row's principal is `node`: the verdict is the node's own, and a
 refused message's sender is unverified, so it is the `sender` field and never the principal.
 
 - **AU-26** **The table is the contract for every core event** (CSR-WO-2017 §1.1). Every event name the core

@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
-index 7f30065..c9bcfd1 100644
+index 059769a..a6584f3 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
 @@ -202,7 +202,7 @@ export class ApprovalService {
@@ -8,6 +8,6 @@ index 7f30065..c9bcfd1 100644
      // so the notifier escapes each field exactly once (APR-19). The rows carry the principal as the window binds it.
 -    const p = r.proposal;
 +    const p = { principal: v.principal, tools: v.tools, purpose: v.purpose, proposer: v.proposer.replace(/^unauthenticated, from /, "") };
-     const fields = { principal: p.principal, window: r.id, policy: v.policy };
+     const fields = { ...byProposer(p), window: r.id, policy: v.policy };
      // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
      // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the

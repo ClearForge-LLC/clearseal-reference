@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/audit/policy.ts b/packages/core/src/audit/policy.ts
-index 19aee05..b199af3 100644
+index 84fc8fd..6eb2559 100644
 --- a/packages/core/src/audit/policy.ts
 +++ b/packages/core/src/audit/policy.ts
 @@ -76,7 +76,6 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
@@ -8,5 +8,5 @@ index 19aee05..b199af3 100644
    "approval-capacity-burst": { principal: "node", fields: { refused: "int" } },
 -  "approval-delegation-contained": { principal: "node", fields: { tool: "tool", hash: "hex64", domain: "config" } },
    "approval-window-ran": { principal: "caller", fields: { tool: "tool", args: "argdigest", window: "code", opener: "principal", purpose: "hex64", policy: "hex64" } },
-   "window-requested": { principal: "caller", fields: { ...WINDOW_FIELDS, seconds: "int", proposer: "peer" } },
+   "window-requested": { principal: "unauthenticated", fields: { ...WINDOW_FIELDS, for: "principal", seconds: "int", proposer: "peer" } },
    "window-opened": { principal: "caller", fields: { ...WINDOW_FIELDS, opener: "principal", proposer: "peer", seconds: "int", idleSeconds: "int" } },

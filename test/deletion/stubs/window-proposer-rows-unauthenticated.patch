@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 162e2a4..2c31a9c 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -25,7 +25,7 @@ export type WindowDecision = "approve" | "decline" | "close";
+ /** WIN-20 (CSR-WO-2017a): who a row is by when nobody authenticated caused it: a proposal, its notification, a
+  *  proposal's expiry, a refused decision. It is by `unauthenticated`, for the principal the window would bind, so
+  *  no row names that principal as having done what it did not do. Once a person decides, rows are by the principal. */
+-export const byProposer = (e: { readonly principal: string }): { principal: string; for: string } => ({ principal: "unauthenticated", for: e.principal });
++export const byProposer = (e: { readonly principal: string }): { principal: string; for: string } => ({ principal: e.principal, for: e.principal });
+ 
+ /** The longest purpose, in code points (WIN-15): one line a person reads in a notification. */
+ export const MAX_PURPOSE = 500;

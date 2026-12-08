@@ -18,7 +18,9 @@ const CALIBRATION = ["audit-resumed", "tool-call", "resource-read", "prompt-get"
 const OPAQUE: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "packages/core/src/transport/dispatch.ts::target.subject": [],
   "packages/core/src/provenance/verify.ts::who": ["sender", "kid"],
-  "packages/core/src/approval/service.ts::fields": ["principal", "window", "policy"],
+  "packages/core/src/approval/service.ts::fields": ["principal", "for", "window", "policy"],
+  "packages/core/src/ceiling/windows.ts::byProposer(e)": ["principal", "for"],
+  "packages/core/src/ceiling/windows.ts::byProposer(known)": ["principal", "for"],
   "packages/core/src/audit/store.ts::r": ["fromSeq", "unanchored"],
   "packages/core/src/approval/book.ts::recorded": ["shown"],
   "packages/core/src/transport/dispatch.ts::sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)": ["sinkDigest", "sinkLength", "variables"],

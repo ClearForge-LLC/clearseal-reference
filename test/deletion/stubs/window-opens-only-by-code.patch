@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
-index 51cc838..de42063 100644
+index 162e2a4..6847de5 100644
 --- a/packages/core/src/ceiling/windows.ts
 +++ b/packages/core/src/ceiling/windows.ts
-@@ -246,7 +246,7 @@ export class WindowBook {
-       this.#event("window-decision-refused", e, { kind: reason, approver });
+@@ -278,7 +278,7 @@ export class WindowBook {
+       this.#event("window-decision-refused", e, { ...byProposer(e), kind: reason, approver });
        return { kind: "refused", reason };
      };
 -    if (!same(code.toUpperCase(), e.secret.code)) {

@@ -10046,6 +10046,22 @@
       "mustFail": [
         "a bound missed through withinBound, or a test's own time limit, decides nothing on the unpatched tree, and the rows naming that test are not judged in the run"
       ]
+    },
+    {
+      "id": "window-proposer-rows-unauthenticated",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017a WIN-20, ruling D1: a window row nobody authenticated caused is by unauthenticated, for the window's principal, never by that principal",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-proposer-rows-unauthenticated.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "WIN-20: rows an unauthenticated proposer causes are by unauthenticated, for the window's principal; after a person decides, by the principal",
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
     }
   ]
 }
