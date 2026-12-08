@@ -385,3 +385,22 @@ met, so this was fixed and not flagged.
 - **A verifier more privileged than the node** could read files the node cannot. Node treats an unreadable
   `package.json` as absent and falls back. No such fallback was found in the recipe tree, and this cannot be tested
   without privilege. Part B: verify as the node's own user.
+
+**Reduction pass (a fresh subagent; diff-sized over round two, `d142a3d..`):** Reduction pass (diff): −23 net · 5 duplicates removed · 3 dead paths removed · 4 protected kept · 5 findings below
+- **Removed:**
+  - the dot-entry refusal stated twice, once for `node_modules` and once for a scope (the stub covered only one: now
+    one refusal, and the row covers both);
+  - the "regular file, directory, else refuse" dispatch stated twice (a pipe named by a `files` entry had no row:
+    now one `take`, and `release-non-regular-refused` covers both);
+  - `existsSync` beside `present`;
+  - `within`, now `inside(root, realpathSync(key))`, and the RULES limit that existed only for its catch;
+  - a CI comment, and a RULES bullet restating the ruling;
+  - two assertions that could not fail.
+- **No check is a layer under the link refusal.** A pipe, a file named `node_modules`, a file in a slot and a scope
+  that is a file are none of them links. Every row was re-run, RED: 40 of 40.
+- **Findings, not removed:**
+  - `BUILD_CONTEXT` and `CORE_PACKAGE` are exported with no importer outside their file (taste);
+  - the seven link tests exercise one branch on Linux, kept for the windows leg and the ruling's named cases;
+  - RI-4's tombstone line, a numbering decision;
+  - the module headers restate RULES (comments);
+  - `cli.ts` resolves the root a second time.
