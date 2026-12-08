@@ -45,6 +45,8 @@ export class RefusalBursts {
   /** By the order their windows opened, which is the order they end: every window is the same length. */
   readonly #principals = new Map<string, Count>();
   #timer: NodeJS.Timeout | undefined;
+  /** Set by flush: the transport has closed, and nothing more is counted or timed. */
+  #closed = false;
 
   /** `onEvent` is the audit seam; `clock` the monotonic clock; `cap` the most principals tracked at once (RL-12):
    *  the rate limit's own `maxPrincipals`. */
@@ -73,6 +75,7 @@ export class RefusalBursts {
 
   /** A refusal no verified principal stands behind, by its reason's name: counted, never a row of its own. */
   unverified(name: string): void {
+    if (this.#closed) return;
     const now = this.#clock();
     this.#sweep(now);
     this.#unverified ??= this.#open(now);
@@ -85,6 +88,7 @@ export class RefusalBursts {
    * in its window, and the caller writes its row as before; false when it is counted.
    */
   limited(principal: string, control: string): boolean {
+    if (this.#closed) return true;
     const now = this.#clock();
     this.#sweep(now);
     const c = this.#principals.get(principal);
@@ -112,9 +116,11 @@ export class RefusalBursts {
     c.tally.clear();
   }
 
-  /** Writes every open window's row now (the transport's close). */
+  /** Writes every open window's row now and stops counting (the transport's close): a refusal noted after it, by a
+   *  verifier that answers late, arms no timer that would write to a closed store. */
   flush(): void {
     this.#sweep(Number.POSITIVE_INFINITY);
+    this.#closed = true;
   }
 
   #open(now: number): Count {

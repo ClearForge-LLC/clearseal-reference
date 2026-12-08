@@ -87,6 +87,22 @@ void describe("RL-11: a verified principal's rate-limited refusals are counted p
   });
 });
 
+void describe("the transport's close writes the open windows' rows, and nothing is counted after it", () => {
+  void it("flush writes every open window, then counts nothing: a late refusal arms no timer and writes no row", () => {
+    const { bursts, rows } = rig();
+    bursts.audit("auth-refused", { reason: "missing" });
+    assert.equal(bursts.limited("alice", "budget"), true);
+    bursts.limited("alice", "budget");
+    bursts.flush();
+    assert.deepEqual(rows.map((r) => r.slice(0, r.indexOf(" {"))), ["unauthenticated-burst by unauthenticated", "rate-limited-burst by alice"]);
+    bursts.audit("auth-refused", { reason: "missing" });
+    assert.equal(bursts.limited("bob", "budget"), true, "after close a refusal is its own row, as before");
+    assert.equal(bursts.size, 0, "nothing is tracked after close");
+    bursts.flush();
+    assert.equal(rows.length, 2, "nothing was counted after close");
+  });
+});
+
 void describe("RL-12: the principals tracked at once are capped; past the cap, refusals are one overflow row", () => {
   void it("at the cap a newcomer is counted into rate-limited-overflow by the node; the tracked keep their attribution", () => {
     const { bursts, rows, advance } = rig(2);
