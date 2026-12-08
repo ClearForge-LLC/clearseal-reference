@@ -409,3 +409,16 @@ met, so this was fixed and not flagged.
 `24102be2a0a691e9…` on both legs (`release-recipe: equal on both legs`; 612 files in 8 packages; it moved from
 `fddea70` because the core's own `dist` changed). Teaching tree: 20.5 ms on ubuntu, 66.6 ms on Windows. Large tree:
 277.5 ms and 948.5 ms. The junction test passes on Windows.
+
+**The adversarial finding's fix, re-checked at `f2a8970`.** The round's one fresh adversarial pass ran at `fddea70`
+(no escape). Its one finding (a link with a non-UTF-8 name behind a U+FFFD twin) was fixed in `f2a8970`'s
+ancestor. All four of the subagent's variants were then re-run against the parked head on the production-shaped
+teaching tree:
+- a file link at the root with a twin;
+- a link and its twin inside a covered package;
+- a directory link and a twin directory at the core's top level outside `files`;
+- the link with no twin.
+
+Each is refused with a named RI-8 error; the no-twin case, which threw a raw `ENOENT` before, is now named. At
+`f2a8970` CI is 32 of 32 green, the UTF-8 test passes on both legs, and the recipe digest is `24102be2a0a691e9…` on
+both. Budgets at `f2a8970`: teaching 19.1 ms on ubuntu and 62.9 ms on Windows; large 252.0 ms and 920.3 ms.
