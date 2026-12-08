@@ -1,9 +1,9 @@
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
-@@ -77,7 +77,7 @@
+@@ -71,7 +71,7 @@
      // RI-15: a manifest inside the covered set would change what its own signature covers.
      const root = realpathSync(get("--root"));
-     const manifestListed = relative(root, realpathSync(manifestPath)).split(/[\\/]/).join("/");
+     const manifestListed = listed(root, realpathSync(manifestPath));
 -    if (listing.entries.some((e) => e.path === manifestListed)) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
 +    if (listing.entries.some((e) => e.path === manifestListed) && false) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
      const digest = distributionDigest(listing, manifest.manifest_hash);

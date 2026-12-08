@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
-@@ -100,10 +100,6 @@
+@@ -94,10 +94,6 @@
        // would not verify (the manifest was a second name for a listed file, say) is taken back.
        const written = parseManifest(readFileSync(manifestPath, "utf8"));
        const check = verifyBuild(written, keys, distributionDigest(distributionListing(get("--root"), get("--edition")), written.manifest_hash));

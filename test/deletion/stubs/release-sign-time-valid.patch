@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -42,7 +42,7 @@
+@@ -41,7 +41,7 @@
    if (entry === undefined) throw new ReleaseError(`kid ${opts.signer.kid} is not in the key set (RI-12)`);
    if (opts.signer.publicKey !== entry.key) throw new ReleaseError(`the private key is not the one kid ${entry.kid} names in the key set (RI-16)`);
    const now = (opts.now ?? new Date()).getTime();

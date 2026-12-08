@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -63,7 +63,6 @@
+@@ -62,7 +62,6 @@
  export function verifyBuild(manifest: Manifest, keys: readonly KeyEntry[], recomputedDigest: string, at: Date = new Date()): BuildCheck {
    const b = manifest.build;
    const slots = [b.commit, b.distribution_digest, b.signature, b.kid, b.key_valid_from, b.key_valid_to];

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -205,7 +205,7 @@
+@@ -202,7 +202,7 @@
      const st = lstatSync(p);
      if (st.isDirectory()) filesUnder(p, root, out);
      else if (st.isFile()) out.push(p);

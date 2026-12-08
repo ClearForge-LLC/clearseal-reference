@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -28,7 +28,7 @@
+@@ -27,7 +27,7 @@
  
  /** The bytes a build signature covers (RI-11): the label, then the canonical JSON of the five slots. */
  export function buildPayload(s: SignedSlots): Buffer {

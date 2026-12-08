@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -185,7 +185,7 @@
+@@ -182,7 +182,7 @@
        // Decided without following a link: a link here, dangling or not, is refused, never skipped.
        const st = present(nm);
        if (inside(root, a)) {

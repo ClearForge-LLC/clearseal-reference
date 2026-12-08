@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -217,7 +217,7 @@
+@@ -214,7 +214,7 @@
  function filesEntry(entry: unknown, where: string): string {
    if (typeof entry !== "string" || entry === "" || /[*?[\]{}!\\]/.test(entry) || isAbsolute(entry)) throw new ReleaseError(`${where}: a files entry of the core or the edition is a plain relative path, without a pattern, a negation or a backslash (RI-9), not ${JSON.stringify(entry)}`);
    const name = entry.replace(/^\.\//, "").replace(/\/+$/, "");

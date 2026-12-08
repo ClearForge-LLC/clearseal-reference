@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -67,7 +67,7 @@
+@@ -66,7 +66,7 @@
    // Every slot is held to its one spelling before any is compared or named in a refusal: the block is outside
    // manifest_hash, so a tree-writer chooses its text, and a kid echoed raw could carry control characters.
    if (slots.some((s) => s === null) || !COMMIT.test(b.commit as string) || !HEX64.test(b.distribution_digest as string) || !SIGNATURE_FORM.test(b.signature as string) || !KID.test(b.kid as string)) return refuse("malformed", "the build block is incomplete, or a slot is not in its one spelling");

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -71,7 +71,7 @@
+@@ -70,7 +70,7 @@
    if (entry === undefined) return refuse("unknown-kid", `kid ${b.kid as string} is not in the key set`);
    if (entry.notBefore !== b.key_valid_from || entry.notAfter !== b.key_valid_to) return refuse("window-differs", `the block's window for kid ${entry.kid} is not the key set's ${entry.notBefore} to ${entry.notAfter}`);
    const t = at.getTime();

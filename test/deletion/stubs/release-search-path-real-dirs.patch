@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -183,7 +183,7 @@
+@@ -180,7 +180,7 @@
      const nm = join(a, "node_modules");
      if (a.split(sep).at(-1) !== "node_modules") {
        // Decided without following a link: a link here, dangling or not, is refused, never skipped.

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -72,7 +72,6 @@
+@@ -71,7 +71,6 @@
    if (entry.notBefore !== b.key_valid_from || entry.notAfter !== b.key_valid_to) return refuse("window-differs", `the block's window for kid ${entry.kid} is not the key set's ${entry.notBefore} to ${entry.notAfter}`);
    const t = at.getTime();
    if (Number.isNaN(t) || t < Date.parse(entry.notBefore) || t > Date.parse(entry.notAfter)) return refuse("out-of-window", `${Number.isNaN(t) ? "an invalid time" : at.toISOString()} is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter}`);

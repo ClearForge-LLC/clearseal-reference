@@ -1,10 +1,10 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -150,7 +150,6 @@
-     if (st.isSymbolicLink()) {
-       const t = linkTarget(p, root);
-       real = t.real;
--      found.links.push({ path: p, target: real, via: t.via });
-     } else if (!st.isDirectory()) {
-       throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
-     }
+@@ -123,7 +123,6 @@
+     throw new ReleaseError(`${listed(root, p)} is a link that resolves nowhere (RI-8)`);
+   }
+   if (!inside(root, real)) throw new ReleaseError(`${listed(root, p)} is a link whose target is outside the distribution root (RI-8)`);
+-  found.links.push({ path: p, target: real, via });
+   return real;
+ }
+ 
