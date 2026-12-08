@@ -155,7 +155,7 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
 ## `audit verify`
 
 `npm run audit -- verify --log <file> --anchor <file> --keys <allowlist.json>`. The allowlist is a JSON array of `{ kid, key, notBefore, notAfter }`: the key is the raw 32-byte Ed25519 public key in base64url, and the times are RFC 3339.
-- It exits 0 on a clean log, 1 on any tamper finding, 2 on a usage error, and 3 when the only finding is a torn final line.
+- It exits 0 on a clean log, 1 on any tamper finding, 2 on a usage error, 3 when the only finding is a torn final line, and 4 when there is no finding but rows no checkpoint covers (AU-27).
 - It names the first failure and lists every one.
 
 - **AU-13** An edited row is named: the next row's `prev` does not match its bytes. An edited last row is caught by the checkpoint that covers it (AU-18). Red-proof: "verify names an edited row" [audit-verify-edit].
@@ -178,6 +178,14 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   - Its signature must be in its one base64url spelling: 86 characters, no padding. A signature with another spelling is `malformed-checkpoint`. Red-proof: "a checkpoint's signature has one spelling, and a checkpoint covers at least one row" [audit-checkpoint-form].
   - The allowlist must be a non-empty array of entries, each with exactly `kid`, `key`, `notBefore` and `notAfter`, no member twice, the key in its one 43-character spelling, and calendar-valid times. Red-proof: "the allowlist is strict …" [audit-allowlist-strict].
   - **Limit:** the window is checked against the time the checkpoint itself signs. A retired key that leaks can backdate checkpoints into its old window. The answer is to remove its allowlist entry, and rotation should keep windows no longer than a key can be kept secret.
+- **AU-27** **An unanchored log has its own exit code** (CSR-WO-2017 §1.4). A log with rows that no checkpoint
+  covers, whether it has no checkpoint at all or rows past the last one, exits 4 and says `UNANCHORED`, with the
+  number of such rows, and its report is not `ok`. Precedence: tampering (1) first, then a torn final line (3),
+  then unanchored rows (4). So a script that reads only the exit code cannot pass a log no key signed. A live
+  log has rows past its last checkpoint between checkpoints (AU-9), so it exits 4 until the next one; a log
+  closed cleanly ends on a checkpoint and exits 0. AU-12's limit stands as worded: the unanchored rows are
+  unprotected, and this code only says so. Red-proofs, in `verify.test.ts`: "a log with rows and no checkpoint
+  exits 4, unanchored" and "rows past the last checkpoint exit 4, unanchored" [audit-verify-unanchored].
 - **AU-20** A torn final line is its own kind (`torn-final-line`), distinct from tampering: the file does not end with a newline. A crash mid-write leaves exactly that shape, and tampering in the middle of the file never does, because every earlier line ends with a newline.
   - A final line that parses as a complete line is checked like any other, and is still reported as torn. So removing a final newline never hides a line from the checks, and never turns tampering into exit 3. Red-proof, in `adversarial.test.ts`: "a final newline removed from a complete line never hides it from the checks" [audit-torn-checked].
   - The store refuses to start on a torn log, so the operator must look at it before it grows. Red-proofs: "verify reports a torn final line as its own kind" [audit-verify-torn] and "the store refuses to start on a torn log" [audit-torn-refused].

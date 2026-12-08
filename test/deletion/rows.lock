@@ -623,3 +623,4 @@ rate-limit-in-flight-half-cap
 rate-limit-in-flight-waits
 operator-files-outside-roots
 operator-files-resolved-through-links
+audit-verify-unanchored

@@ -45,8 +45,9 @@ export interface VerifyReport {
   readonly checkpoints: number;
   /** Rows after the last checkpoint: the window truncation can remove undetected (AU-12). */
   readonly unanchored: number;
-  /** 0 clean, 1 tampering, 3 only a torn final line. */
-  readonly exitCode: 0 | 1 | 3;
+  /** 0 clean, 1 tampering, 3 only a torn final line, 4 no tampering and no torn line, but rows no checkpoint
+   *  covers (CSR-WO-2017 §1.4, AU-12): with no checkpoint at all, or past the last one. */
+  readonly exitCode: 0 | 1 | 3 | 4;
 }
 
 interface ParsedRow {
@@ -208,12 +209,15 @@ export function verifyAudit(logInput: string | Uint8Array, anchorInput: string |
   const position = (f: Finding): number => (f.where.startsWith("log") ? 0 : 1e12) + Number(/\d+$/.exec(f.where)?.[0] ?? 0);
   findings.sort((a, b) => position(a) - position(b));
   const tamper = findings.some((f) => f.kind !== "torn-final-line");
+  const unanchored = Math.max(0, log.complete.length - lastCovered);
   return {
-    ok: findings.length === 0,
+    // A log no key signed is not ok, though nothing in it is wrong: a script reading only this, or the exit
+    // code, cannot pass it (CSR-WO-2017 §1.4).
+    ok: findings.length === 0 && unanchored === 0,
     findings,
     rows: log.complete.length,
     checkpoints: anchor.complete.length,
-    unanchored: Math.max(0, log.complete.length - lastCovered),
-    exitCode: tamper ? 1 : findings.length > 0 ? 3 : 0,
+    unanchored,
+    exitCode: tamper ? 1 : findings.length > 0 ? 3 : unanchored > 0 ? 4 : 0,
   };
 }

@@ -9862,6 +9862,23 @@
       "mustFail": [
         "resolved through links: a root that is a link to the directory holding the audit files refuses start"
       ]
+    },
+    {
+      "id": "audit-verify-unanchored",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-27: audit verify exits 4 on a log with rows no checkpoint covers (none at all, or past the last), after tampering (1) and a torn line (3)",
+      "touches": [
+        "packages/core/src/audit/verify.ts"
+      ],
+      "stub": "stubs/audit-verify-unanchored.patch",
+      "tests": [
+        "packages/core/test/audit/verify.test.ts"
+      ],
+      "mustFail": [
+        "a log with rows and no checkpoint exits 4, unanchored",
+        "rows past the last checkpoint exit 4, unanchored; tampering and a torn line come first",
+        "the command: names the first failure, lists every one, and exits 0, 1, 2, 3 or 4"
+      ]
     }
   ]
 }

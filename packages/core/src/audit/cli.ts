@@ -5,7 +5,8 @@
 // Checks every prev link, every checkpoint's signature against the allowlist (kid known, checkpoint
 // time inside that key's window), and that each checkpoint's head and count match the log. Prints the
 // first failure first, then every failure, one per line. Exits 0 on a clean log, 1 on any tampering,
-// 2 on a usage error, and 3 when the only finding is a torn final line (a crash mid-write).
+// 2 on a usage error, 3 when the only finding is a torn final line (a crash mid-write), and 4 when nothing is
+// wrong but rows lie past the last checkpoint, or no checkpoint covers any row: rows no key signed (AU-12).
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -43,7 +44,8 @@ export function runAudit(argv: readonly string[], out: (line: string) => void = 
   }
   const first = report.findings[0];
   const summary = `${String(report.rows)} rows, ${String(report.checkpoints)} checkpoints, ${String(report.unanchored)} row(s) after the last checkpoint (truncatable unseen)`;
-  if (first === undefined) out(`audit verify: ok — ${summary}`);
+  if (first === undefined && report.exitCode === 4) out(`audit verify: UNANCHORED — no finding, but ${String(report.unanchored)} row(s) no checkpoint covers: no key signed them, and they can be truncated or rewritten unseen (AU-12) (${summary})`);
+  else if (first === undefined) out(`audit verify: ok — ${summary}`);
   else out(`audit verify: ${report.exitCode === 3 ? "TORN" : "FAILED"} — first: ${first.kind} at ${first.where}: ${first.detail} (${summary})`);
   for (const f of report.findings) out(`  ${f.kind}  ${f.where}  ${f.detail}`);
   return report.exitCode;
