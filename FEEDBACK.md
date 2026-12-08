@@ -4,16 +4,18 @@ Branch `wo/CSR-WO-2016`, cut from `main` at `2ddd379` (#127 merged; the WO is on
 on Node v24.21.0 on the build host (Linux, x86_64), 2026-12-07, and on the CI matrix (ubuntu and windows)
 where named. Every commit's author and committer is the project bot's noreply address.
 
-**STOPPED at the WO's §4 flag-and-stop, second bullet: truncating after the checks changes the result for an
-honest caller.** Everything else is built, red-proofed and committed; the question is D8 (§2), for the gate.
-The cage's adversarial pass measured it on overlayfs, the file system a container image's root is: a write open
-**without** `O_TRUNC` makes overlay copy the whole file up into the writable layer before the open returns, and
-one **with** `O_TRUNC` copies up nothing. So CNT-11's open, which the goal prescribes, turns an honest `w` open of a
-large file baked into an image from a success into `ENOSPC` when the writable layer has less room than the file,
-and from 2 ms into 163 ms for a 512 MiB file when it has room (reproduced by the builder at HEAD, D8). No shape in reach keeps both the
-goal and §4: an overlay-only `O_TRUNC` re-open by name truncates before the checks, which is the race CNT-11
-closes. CNT-11 stays on the branch as built, so the gate can rule on it as it is. A second instance of the same
-bullet, the opposite way and inferred only, is a hidden or system file on Windows (D9).
+**Stopped at the WO's §4 flag-and-stop (second bullet), and ruled.** The cage's adversarial pass found that
+truncating after the checks changes the result for an honest caller on overlayfs, the file system a container
+image's root is (D8). The builder stopped there, and the architect ruled under the gate's standing delegation
+(the gate may reverse any ruling before merge):
+- **D8: option 1.** CNT-11 stays as built, since the destructive-before-check class is the security property.
+  CNT-11 now states the overlay cost as measured, and points an operator to `replace` for whole files and to a
+  volume for a writable root. Option 3 is recorded in §8 as a candidate WO and not built.
+- **D9: accepted.** The old `EPERM` came from the open mode, not a control. It is stated in CNT-11. The test
+  asserts the Windows runner's measured outcome (§7).
+- **D1, D5 and D10: accepted as built.**
+
+The open path did not change under the rulings, so the reduction pass (§6) stands.
 
 What is built (each with its rows, all red by assertion):
 - **§1.1:** the cage opens a truncating mode without `O_TRUNC`, checks the descriptor, then truncates it
@@ -29,10 +31,8 @@ What is built (each with its rows, all red by assertion):
 - **Rows:** 601 → 609, each red by assertion; eight existing stubs regenerated with the same edits (D4), and one
   row's tests strengthened (D7). Pins are unchanged. Plain ASCII is unchanged in `visible()`, and an ASCII key's
   shape line is unchanged (D2).
-- **Not done because of the stop:** the push, the CI run and the PR, which wait on the operator. The reduction
-  pass ran (§6); a ruling that changes the open path would need it again over that change.
-- **Decisions for the gate:** D8 (the stop), D1 (APR-17's measure split, the capabilities' 4 KiB bound), D5 (the
-  principal withheld beyond its id), D10 (canonical key order for every handler).
+- **Rulings:** D8 (the stop), D1 (APR-17's measure split, the capabilities' 4 KiB bound), D5 (the principal
+  withheld beyond its id) and D10 (canonical key order for every handler), each recorded under its entry in §2.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
@@ -117,7 +117,7 @@ one that is neither a shown member nor the node's own, so a field added later is
 
 ## 2. Decisions and flags
 
-### D1 · The WO's mechanism, built as written, broke the teaching edition's pinned guarantee · `transport/dispatch.ts` · design · decision-needed: yes
+### D1 · The WO's mechanism, built as written, broke the teaching edition's pinned guarantee · `transport/dispatch.ts` · design · ruled: accepted as built
 Built literally, the era and the capabilities joined the call APR-17 measures against 16 KiB. The teaching
 edition's two elevated tools cap `text` at 2,713 code points (`APPROVABLE_TEXT`, in their pinned schema), measured
 so that the costliest schema-valid call is 16,381 bytes of `{arguments}`, 3 under the limit. With
@@ -135,6 +135,8 @@ capability with every member, plus one extension. **Cost:** a client whose capab
 an elevated call approved; before this WO it could (its capabilities were not shown). The approver's view grows by
 at most 4 KiB and 31 bytes. **Alternative for the gate:** one budget, a lower teaching limit, and the teaching pin
 moves.
+**Ruling (architect, under the gate's delegation):** accepted as built: the 4 KiB capabilities budget, the era
+unmeasured, the teaching pin unchanged.
 
 ### D2 · "Plain ASCII byte-identical": how it was read · `approval/` · interpretation · decision-needed: no
 `visible()` is unchanged except a local's name, so every ASCII text is shown byte for byte as before, and an ASCII
@@ -156,12 +158,13 @@ moved before the input responses and request state are checked, as before; it no
 since the gate reads it), and `approval-view-key-scripts`; and two of this WO's own after later commits moved their context,
 `approval-negative-zero` and `cage-truncate-after-checks`. Each is red on its own named tests.
 
-### D5 · The principal is withheld beyond its id · `transport/dispatch.ts` · design · decision-needed: yes
+### D5 · The principal is withheld beyond its id · `transport/dispatch.ts` · design · ruled: accepted
 The core's verifier returns `{ id }` only, and `Principal` declares only `id`. A custom verifier could return
 more (a token's claims), and the transport passed that object through, so two tokens with one id could reach a
 handler differently under one grant. Built: a handler gets `Object.freeze({ id })`. **Cost:** an edition whose
 verifier puts claims on the principal for its handlers loses them. None in this tree does. **Alternative:** bind
 the whole principal object into the call and show it.
+**Ruling:** accepted: a handler gets only the frozen principal id the grant binds.
 
 ### D6 · `wrong-arguments` now also names another era or other capabilities · `transport/dispatch.ts` · wording · decision-needed: no
 The status is unchanged, so no client sees a new value. Its text still says "It was requested for other
@@ -176,7 +179,7 @@ on Linux is refuse a leaf link to a name outside that does **not** exist, which 
 before any check. Both tests gain that case, asserting nothing is created outside; the row is 3/3 red again. On
 other POSIX systems (neither measured nor claimed) it is still the only layer for the leaf race.
 
-### D8 · THE STOP: on overlayfs, CNT-11's open copies the whole file up · `containment/cage.ts` · §4 flag-and-stop · decision-needed: yes
+### D8 · THE STOP: on overlayfs, CNT-11's open copies the whole file up · `containment/cage.ts` · §4 flag-and-stop · ruled: option 1
 Found by the cage's adversarial pass and **reproduced by the builder against this branch's HEAD**, in a rootless
 container with a memory cap and no network, overlay mounted inside it. The lower layer is a tmpfs with two 64 MiB
 files, the upper (writable) layer a 16 MiB tmpfs:
@@ -213,7 +216,13 @@ not on overlay: no copy-up.
 security property and the cost falls only on a deployment shape the operator controls. But the WO named this
 exact case as a stop, so it is the gate's ruling, not the builder's.
 
-### D9 · Windows: a hidden or system file may now open for `w` where it failed (inferred) · `containment/cage.ts` · §4 · decision-needed: with D8
+**Ruling (architect, under the gate's delegation):** option 1. CNT-11 is kept as built, and states the cost as
+measured: a full copy-up of an image-baked file before the open returns; `ENOSPC` when the writable layer is
+smaller; 2 ms to 163 ms at 512 MiB. It points an operator to `replace` for writing whole files and to a volume for
+a writable root. Option 3 is recorded in §8 as a candidate WO, not built. The open path is unchanged, so the
+reduction pass (§6) stands.
+
+### D9 · Windows: a hidden or system file now opens for `w` where it failed · `containment/cage.ts` · §4 · ruled: accepted
 libuv maps `O_CREAT|O_TRUNC` to `CREATE_ALWAYS`, which the Win32 documentation says fails with access denied on
 an existing hidden or system file; without `O_TRUNC` it is `OPEN_ALWAYS`, which succeeds, and the truncate then
 empties the file and keeps its attributes. So a `w` open that answered `EPERM` would now succeed. Inferred: the
@@ -221,8 +230,10 @@ test that measures it (`truncate.test.ts`, "Windows: a w open of a hidden file")
 which has not run this branch (the push waits on the operator). It prints a `TRUNCATE-MEASURE` line and asserts
 nothing yet; the first CI run gives the number, and the test then asserts it. A success where there was an error,
 on a file the domain admits, is the opposite direction from D8.
+**Ruling:** accepted. The old `EPERM` came from the open mode, not from a control, since the cage admits that
+file; stated in CNT-11. The test asserts the measured outcome once the Windows runner gives it (§7).
 
-### D10 · Canonical key order for every request body, not only approved calls · `transport/server.ts`, `json.ts` · design · decision-needed: yes
+### D10 · Canonical key order for every request body, not only approved calls · `transport/server.ts`, `json.ts` · design · ruled: accepted
 The approval adversary's F1 (Medium, from before this WO, the same class as `-0`): the digest sorts keys, so a
 grant for `{"steps":{"backup":…,"wipe":…}}` redeemed `{"steps":{"wipe":…,"backup":…}}` and the handler iterated
 wipe first (measured: output `rm db -> cp db db.bak`). Fixed at the one parse of a request body, so every
@@ -231,6 +242,7 @@ iterates any object), and the approver's text is serialised in that order. Not a
 member order no meaning, so no client may rely on it, and nothing a client sends is echoed back in order. **Cost:**
 a handler that read meaning into a client's key order loses it; none in this tree does. **Alternative:** apply the
 order only to a call that needs approval, or revert `e34f597` to the backlog.
+**Ruling:** accepted: canonical key order for every request body; it closes a real Medium.
 
 ## 3. Rows, stubs and pins
 
@@ -319,6 +331,12 @@ Not run: the push waits on the operator's approval of the per-use token.
 
 ## 8. Found here, belonging elsewhere
 
+- **Candidate WO: remove CNT-11's overlay cost (D8, option 3; ruled: record, do not build).** Open the target
+  without write access (`O_PATH` on Linux) to run every check on that descriptor, then reopen the checked
+  descriptor through `/proc/self/fd/N` with `O_TRUNC`. There is no name lookup between the checks and the
+  truncate, so no swap fits there, and overlay copies up metadata only. Linux only. The reopen goes through the
+  magic link, so the WO must show that the second descriptor is the first's file (dev/ino) and that the reopen's
+  permission check matches an ordinary open's. Its own honest-caller cost is to be measured there.
 - **F3, handlers holding live objects.** The tool-call audit row's digest of the arguments is taken after the
   handler returns, so a handler that mutates its arguments is recorded with what it left; and `shapeResult`'s
   BI-9 check reads the capabilities object the handler was handed, so a handler that adds `sampling` to it has an
