@@ -312,6 +312,11 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   repository until then, by the gate's ruling) the P2 exit fix round: every core event audited by name, a
   per-principal in-flight cap, operator files outside every root, an unanchored log told apart, decide only after
   show, cross-origin refused on the approval listener, and a deletion baseline that does not decide on wall-clock time.
+- `CSR-WO-2018` — (built; merged `a5edfbc` 2026-12-08; held out of the repository until then, by the gate's ruling)
+  refusals no verified principal stands behind are counted per window rather than written a row each, a principal's
+  repeated `rate-limited` refusals aggregated, the tracked principals capped; pre-decision window rows by the actor;
+  the window purpose a keyed digest; and, by the architect's ruling in place of a connection bound, `Connection: close`
+  on every response no verified principal stands behind.
 - `CSR-WO-2014` — (part A built, merged `ea0895a` 2026-12-07; the gate's ruling of 2026-12-06) part A: the dependency audit fails the build on
   High and Critical in the root and `dev/as-harness` lockfiles, fails closed when it cannot complete, and allows one
   written exception: the three Windows-only `cross-spawn` advisories, one Critical and two High (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
@@ -413,7 +418,7 @@ by a digest, so that write access to the deployed tree cannot change what a pinn
 it unenforced by design for now and put it on the roadmap. It is labelled critical and unenforced in
 `architecture.md` §8 and in `SECURITY.md` until it lands.
 **Placement:** placed by the gate on 2026-12-08 ("initiate release integrity now"): after P2's exit, ahead of
-P6, as `CSR-WO-2019` (part A: the digest and its signature; part B: refuse start), fireable once `-2018` merges.
+P6, as `CSR-WO-2019` (part A: the digest and its signature; part B: refuse start), part A fired 2026-12-08, once `-2018` was ready to merge.
 **Depends on:** P2. **Shape:** intent only; the open question in `architecture.md` §9 (self-attestation
 at start versus the deploy loop alone) is the spike that shapes it.
 **Exit gate:** a manifest whose `build` signature does not verify, and a distribution whose digest
@@ -498,6 +503,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2015` | The structural approval view: the node states each argument's name, type and length | Not planned; added 2026-12-07 because code-point lists cannot close forgeries that depend on a font |
 | `CSR-WO-2016` | Check before destroy (truncate after the cage's checks) and the approved call as the executed call | Not planned; added 2026-12-07 from `-2015`'s FEEDBACK D5 and §8 |
 | `CSR-WO-2017` | The P2 exit fix round from the full-system red team | Not planned; added 2026-12-08 when the gate's red team found one High (audit) where controls compose |
+| `CSR-WO-2018` | Refusals counted per window, so a flood cannot grow the audit log without bound | Not planned; added 2026-12-08 from the full-system red team's re-test (N1, Medium) |
 | `CSR-WO-2014` | The audit gate (fails on High and Critical, one expiring exception) and the `cross-spawn` re-lock | Not planned; added 2026-12-06 when `-2006`'s audit surfaced Critical advisories the root lockfile already carried, behind an audit job that reports and never fails |
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
 
@@ -532,6 +538,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-08 | `-2016` merged (`5ab4a22`) on the gate's ruling. Next on P2's critical path: the full-system red team, with F4 (an admitted write through a hard link) among its named targets. It is parked until the gate confirms who runs it. Backlog: F2, F4, handler-input hardening, and `-2016` D8 option 3. `-2014` part B (with B.1) goes on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's ruling of 2026-12-08. |
 | 2026-12-08 | The full-system red team's clause of P2's exit gate holds: its re-test at `11f9173` found no High open, and `-2017` merged (`de8e2c2`) on the gate's ruling. One further finding from the re-test, present before `-2017`, goes to a follow-up work order, published after its fix. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's rulings of 2026-12-08 (merge; fix first, then publish). |
 | 2026-12-08 | *Release integrity* placed by the gate: after P2's exit, ahead of P6, as `CSR-WO-2019` in two parts (the signed distribution digest, then refuse start). The architect recommends self-attestation at start plus the documented deploy loop, with the limit stated, and an external red team on part B under the cadence ruling's exception 2; both are the gate's to confirm. | The gate's word of 2026-12-08; RT-01 rated it critical. |
+| 2026-12-08 | `-2018` merged (`a5edfbc`): the re-test's further finding (N1, Medium: one durable audit row per refused request, so an unauthenticated flood could fill the disk and stop the node) is fixed and published. `-2019` part A fired. |
 
 ## Provenance
 
