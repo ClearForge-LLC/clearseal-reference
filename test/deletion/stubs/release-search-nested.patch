@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -123,7 +123,7 @@
+     const nm = join(a, "node_modules");
+     if (a.split(sep).at(-1) !== "node_modules") {
+       if (inside(root, a)) {
+-        if (existsSync(nm)) {
++        if (existsSync(nm) && a === root) {
+           if (!lstatSync(nm).isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory (RI-2)`);
+           dirs.push(nm);
+         }

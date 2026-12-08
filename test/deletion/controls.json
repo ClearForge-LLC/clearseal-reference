@@ -10077,6 +10077,384 @@
       "mustFail": [
         "ST input request named after an Object.prototype member (CSR-WO-2017a)"
       ]
+    },
+    {
+      "id": "release-roots-resolve",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-1: an edition that does not resolve from the core is refused, not replaced",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a core or an edition that is not installed is refused"
+      ],
+      "stub": "stubs/release-roots-resolve.patch"
+    },
+    {
+      "id": "release-covers-installed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-3: every package installed in a searched node_modules is covered, not only the core and the edition",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts",
+        "packages/core/test/release/loads.test.ts"
+      ],
+      "mustFail": [
+        "a changed byte in a production dependency changes the digest, and in its own dependency too",
+        "an installed package that no covered package declares is covered",
+        "every module the core and the teaching edition load lies in the listing, and so do the core's other reads"
+      ],
+      "stub": "stubs/release-covers-installed.patch"
+    },
+    {
+      "id": "release-search-nested",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-2: every node_modules on a covered package's search path inside the root is searched, not only the root's",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a package planted in a dependency's own node_modules is covered"
+      ],
+      "stub": "stubs/release-search-nested.patch"
+    },
+    {
+      "id": "release-above-root-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-2: a node_modules directory above the root is refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a node_modules directory above the root is refused"
+      ],
+      "stub": "stubs/release-above-root-refused.patch"
+    },
+    {
+      "id": "release-package-json-required",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-3: a directory installed in node_modules without a package.json is refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a directory in node_modules without a package.json is refused"
+      ],
+      "stub": "stubs/release-package-json-required.patch"
+    },
+    {
+      "id": "release-root-files",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-9: the core and the edition are listed as npm installs them, package.json and files, not their whole directory",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "the core's files outside files (src, test, docs) leave the digest unchanged"
+      ],
+      "stub": "stubs/release-root-files.patch"
+    },
+    {
+      "id": "release-entry-point-inside-files",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-9: a main, bin or exports target outside files is refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "an entry point outside files is refused"
+      ],
+      "stub": "stubs/release-entry-point-inside-files.patch"
+    },
+    {
+      "id": "release-files-pattern-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-9: a files entry that is a pattern, a negation, a backslash or a dot segment is refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a files pattern is refused"
+      ],
+      "stub": "stubs/release-files-pattern-refused.patch"
+    },
+    {
+      "id": "release-links-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-7: a link, a device or a pipe inside a covered package is refused, not skipped",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a link inside a package is refused"
+      ],
+      "stub": "stubs/release-links-refused.patch"
+    },
+    {
+      "id": "release-dot-entry-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-8: a dot entry in a searched node_modules other than .bin and .package-lock.json is refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a dot entry in node_modules other than npm's bookkeeping is refused, and npm's is not listed"
+      ],
+      "stub": "stubs/release-dot-entry-refused.patch"
+    },
+    {
+      "id": "release-case-collision",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-5: two listed paths that differ only in case are refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "two paths that differ only in case are refused, where the file system can hold both"
+      ],
+      "stub": "stubs/release-case-collision.patch"
+    },
+    {
+      "id": "release-manifest-hash-bound",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-10: manifest_hash is inside the digested object",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a changed manifest_hash changes the digest"
+      ],
+      "stub": "stubs/release-manifest-hash-bound.patch"
+    },
+    {
+      "id": "release-listing-sorted",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-6: the listing is sorted by path in UTF-16 code units",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "the golden tree lists the same paths, in UTF-16 order with /, and digests the same on every platform"
+      ],
+      "stub": "stubs/release-listing-sorted.patch"
+    },
+    {
+      "id": "release-domain-label",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-6: the digest covers the domain label before the canonical object",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "every entry is a regular file with its size and SHA-256, and the digest is SHA-256 over the label and the canonical object"
+      ],
+      "stub": "stubs/release-domain-label.patch"
+    },
+    {
+      "id": "release-signature-verified",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-11: the build signature is verified against the kid's key",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a forged signature is refused"
+      ],
+      "stub": "stubs/release-signature-verified.patch"
+    },
+    {
+      "id": "release-signature-domain",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-11: the signed payload begins with the domain label",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a signature over the five slots without the domain label is refused"
+      ],
+      "stub": "stubs/release-signature-domain.patch"
+    },
+    {
+      "id": "release-signature-covers-commit",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-11: the signed payload covers the commit",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a commit changed after signing is refused"
+      ],
+      "stub": "stubs/release-signature-covers-commit.patch"
+    },
+    {
+      "id": "release-unknown-kid",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-12: a kid not in the key set is refused, never checked against another entry",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "an unknown kid is refused"
+      ],
+      "stub": "stubs/release-unknown-kid.patch"
+    },
+    {
+      "id": "release-window-matches",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-12: the block's window must equal its kid's entry in the key set",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a block whose window differs from the key set's is refused, though its signature verifies"
+      ],
+      "stub": "stubs/release-window-matches.patch"
+    },
+    {
+      "id": "release-out-of-window",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-12: the time of the check must lie inside the kid's window",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a time outside the kid's window is refused"
+      ],
+      "stub": "stubs/release-out-of-window.patch"
+    },
+    {
+      "id": "release-digest-compared",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-13: the digest recomputed over the tree must equal the signed one",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a tree whose digest differs from the signed one is refused"
+      ],
+      "stub": "stubs/release-digest-compared.patch"
+    },
+    {
+      "id": "release-empty-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-14: an all-null build block is refused as never signed",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "an empty block is refused as never signed"
+      ],
+      "stub": "stubs/release-empty-refused.patch"
+    },
+    {
+      "id": "release-key-matches-kid",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-16: signing refuses a private key that is not the one its kid names",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a private key that is not the kid's is refused at signing"
+      ],
+      "stub": "stubs/release-key-matches-kid.patch"
+    },
+    {
+      "id": "release-key-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15: sign refuses a private key inside the distribution root",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "sign refuses a private key inside the distribution root"
+      ],
+      "stub": "stubs/release-key-outside-root.patch"
+    },
+    {
+      "id": "release-manifest-outside-set",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15: sign refuses a manifest that is a listed file",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "sign refuses a manifest inside the covered set"
+      ],
+      "stub": "stubs/release-manifest-outside-set.patch"
     }
   ]
 }

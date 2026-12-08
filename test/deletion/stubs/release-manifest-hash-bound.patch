@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -273,7 +273,7 @@
+ /** The canonical object the digest covers (RI-6, RI-10): the manifest's hash and every listed file. */
+ export function distributionObject(listing: Listing, manifestHash: string): Record<string, unknown> {
+   if (!HEX64.test(manifestHash)) throw new ReleaseError("manifest_hash is 64 lower-case hex characters");
+-  return { version: 1, manifest_hash: manifestHash, files: listing.entries.map((e) => ({ path: e.path, mode: e.mode, size: e.size, sha256: e.sha256 })) };
++  return { version: 1, files: listing.entries.map((e) => ({ path: e.path, mode: e.mode, size: e.size, sha256: e.sha256 })) };
+ }
+ 
+ /** The distribution digest (RI-6): SHA-256 of the domain label and the canonical object, lower-case hex. */

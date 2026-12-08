@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -259,7 +259,7 @@
+     // Two paths that differ only in case name one file on a case-insensitive file system (RI-5).
+     const fold = path.toLowerCase();
+     const other = folded.get(fold);
+-    if (other !== undefined) throw new ReleaseError(`${path} and ${other} differ only in case: the listing must mean the same files on every platform (RI-5)`);
++    if (other !== undefined) continue;
+     folded.set(fold, path);
+     const bytes = readFileSync(file);
+     entries.set(path, { path, mode: FILE_MODE, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });

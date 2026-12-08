@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -66,7 +66,7 @@
+ /** A package directory's manifest, parsed strictly. Every covered package has one (RI-3). */
+ function packageJson(dir: string, root: string): Record<string, unknown> {
+   const file = join(dir, "package.json");
+-  if (!existsSync(file) || !lstatSync(file).isFile()) throw new ReleaseError(`${listed(root, dir)} has no package.json: every directory installed in a searched node_modules is a package with one (RI-3)`);
++  if (!existsSync(file) || !lstatSync(file).isFile()) return {};
+   let value: unknown;
+   try {
+     value = parseCanonicalJson(readFileSync(file, "utf8"));

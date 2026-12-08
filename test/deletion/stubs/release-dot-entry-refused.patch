@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -96,7 +96,7 @@
+   };
+   for (const name of readdirSync(nodeModules).sort(byIdentity)) {
+     if (name === ".bin" || name === ".package-lock.json") continue; // npm's bookkeeping (RI-8)
+-    if (name.startsWith(".")) throw new ReleaseError(`${listed(root, join(nodeModules, name))}: no package name begins with "." (RI-8)`);
++    if (name.startsWith(".")) continue;
+     if (name.startsWith("@")) {
+       const scope = join(nodeModules, name);
+       if (!lstatSync(scope).isDirectory()) throw new ReleaseError(`${listed(root, scope)} is a scope that is not a directory (RI-3)`);

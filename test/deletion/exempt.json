@@ -134,5 +134,9 @@
   {
     "control": "humanOnly reads the Rule-of-Two requirement itself, not whether containment met it (approval/policy.ts, CSR-WO-2001b APR-6, deny by default)",
     "reason": "a labelled layer: since M5b only approval meets CAP-2, so the pre-2001b form (CAP-2 or CAP-3 unmet with no backend) gives the same answer for every tag. Verified with the stub that restores that form applied: the deny-by-default test and the M5 repro stay green. The behaviour is proven by cap2-approval-only and approval-delegation-applied; this line keeps deny by default if containment ever discharges Rule-of-Two again"
+  },
+  {
+    "control": "The listing's path separator (release/digest.ts, listed: RI-5)",
+    "reason": "a no-op on the ubuntu runners where the job runs: the platform separator is already /, so a stub that drops the join leaves every outcome unchanged; the golden test (release/digest.test.ts, the golden tree) is its red-proof on the windows leg of the test job"
   }
 ]

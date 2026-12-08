@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/sign.ts
++++ b/packages/core/src/release/sign.ts
+@@ -64,7 +64,7 @@
+   const slots = [b.commit, b.distribution_digest, b.signature, b.kid, b.key_valid_from, b.key_valid_to];
+   if (slots.every((s) => s === null)) return refuse("empty", "the build block is empty: this tree was never signed");
+   if (slots.some((s) => s === null) || !COMMIT.test(b.commit as string) || !HEX64.test(b.distribution_digest as string) || !SIGNATURE_FORM.test(b.signature as string)) return refuse("malformed", "the build block is incomplete, or a slot is not in its one spelling");
+-  const entry = keys.find((k) => k.kid === b.kid);
++  const entry = keys.find((k) => k.kid === b.kid) ?? keys[0];
+   if (entry === undefined) return refuse("unknown-kid", `kid ${b.kid as string} is not in the key set`);
+   if (entry.notBefore !== b.key_valid_from || entry.notAfter !== b.key_valid_to) return refuse("window-differs", `the block's window for kid ${entry.kid} is not the key set's ${entry.notBefore} to ${entry.notAfter}`);
+   const t = at.getTime();

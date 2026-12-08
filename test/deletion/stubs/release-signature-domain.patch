@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/sign.ts
++++ b/packages/core/src/release/sign.ts
+@@ -27,7 +27,7 @@
+ 
+ /** The bytes a build signature covers (RI-11): the label, then the canonical JSON of the five slots. */
+ export function buildPayload(s: SignedSlots): Buffer {
+-  return Buffer.concat([Buffer.from(BUILD_CONTEXT, "utf8"), Buffer.from(canonicalJson({ commit: s.commit, distribution_digest: s.distribution_digest, kid: s.kid, key_valid_from: s.key_valid_from, key_valid_to: s.key_valid_to }), "utf8")]);
++  return Buffer.concat([Buffer.from(canonicalJson({ commit: s.commit, distribution_digest: s.distribution_digest, kid: s.kid, key_valid_from: s.key_valid_from, key_valid_to: s.key_valid_to }), "utf8")]);
+ }
+ 
+ /**
