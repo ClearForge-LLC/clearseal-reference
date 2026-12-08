@@ -10914,6 +10914,21 @@
       "stub": "stubs/release-sign-build-only.patch"
     },
     {
+      "id": "release-temporary-removed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-16: a failed or refused replacement removes its temporary file",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "a write that fails leaves the manifest as it was and no temporary file behind"
+      ],
+      "stub": "stubs/release-temporary-removed.patch"
+    },
+    {
       "id": "release-key-matches-kid",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-16: signing refuses a private key that is not the one its kid names",

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
-@@ -98,7 +98,7 @@
+@@ -105,7 +105,7 @@
      const keys = parseAllowlist(readFileSync(get("--keys"), "utf8"));
      if (command === "sign") {
        const keyPath = get("--key");

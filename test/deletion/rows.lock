@@ -691,6 +691,7 @@ release-key-outside-root
 release-key-single-link
 release-manifest-outside-set
 release-sign-build-only
+release-temporary-removed
 release-key-matches-kid
 release-sign-time-valid
 release-manifest-compare-before-rename
