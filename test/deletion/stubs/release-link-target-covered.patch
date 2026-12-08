@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -341,7 +341,6 @@
+@@ -343,7 +343,6 @@
    for (const link of found.links) {
      // A link names a covered package or a listed file, never bytes the listing does not hold (RI-8).
      const target = listed(root, link.target);

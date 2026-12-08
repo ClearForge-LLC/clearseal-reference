@@ -41,13 +41,14 @@ with the id in brackets.
   by name from the first directory its walk meets, so a shadow, an undeclared requirement or a package the
   lockfile calls a development dependency is loadable. Each covered package's own top-level `node_modules` is
   searched in its turn, until nothing new is found. A package is covered whole, every file under its directory but
-  that `node_modules`. A directory installed without a `package.json` is refused. Red-proofs: "a changed byte in a
+  that `node_modules`. A directory installed without a `package.json` is refused. Development dependencies are
+  therefore excluded by the install, never by the listing: a release is installed without them
+  (`npm ci --omit=dev`), and where they are installed this rule covers them. Red-proofs: "a changed byte in a
   production dependency changes the digest, and in its own dependency too" and "an installed package that no
   covered package declares is covered" [release-covers-installed]; "a directory in node_modules without a
   package.json is refused" [release-package-json-required].
-- **RI-4** Development dependencies are excluded by the install, never by the listing. A release is installed
-  without them (`npm ci --omit=dev`), so there is nothing of theirs to cover. Where they are installed, RI-3
-  covers them. No row: this is a statement about the install, and RI-3 is its code.
+- **RI-4** Folded into RI-3 after the adversarial pass: it was a statement about the install, not a rule, and RI-3
+  is its code.
 
 ## The listing
 
@@ -105,6 +106,8 @@ with the id in brackets.
     `package.json` cannot change a listed file's package scope (`type`, `imports`, self-reference).
   - Every `main`, `bin` and `exports` target, and every relative `imports` target, must lie under a `files`
     entry. A wildcard is never a `files` entry, so a wildcard in a target's first segment is refused.
+  - A core or an edition with `files` declares `exports` or `main`. Without either, Node loads its root
+    `index.js`, which `files` does not list.
   - The core's loads that are not imports lie inside `files`: its schema, its `package.json` and the schema worker.
   - The load-recording test holds every module the core and the teaching edition load to the listing.
 
@@ -114,7 +117,9 @@ with the id in brackets.
     refused" [release-entry-point-inside-files];
   - "a files pattern is refused" [release-files-pattern-refused];
   - "a files entry deeper than one segment is refused, so no unlisted directory lies between a listed file and its
-    package root" [release-files-single-segment].
+    package root" [release-files-single-segment];
+  - "a core or an edition with files but neither exports nor main is refused, since Node would load its unlisted
+    root index.js" [release-entry-named].
 - **RI-10** `manifest_hash` is inside the digested object, so the digest binds the tools a node may serve as well
   as the code that serves them. Red-proof: "a changed manifest_hash changes the digest"
   [release-manifest-hash-bound].
@@ -169,7 +174,8 @@ with the id in brackets.
   [release-sign-verifies-written].
 - **RI-17** Signing writes the `build` block only. It is outside `manifest_hash`, so no pin changes, and the signed
   manifest still parses. Red-proof: "an honest signed block verifies, and signing leaves manifest_hash and every
-  pin unchanged". No row: no stub can make the block enter the hash without editing the pinned canonical form.
+  pin unchanged". No row: an absence. No stub can make the block enter the hash without editing the pinned
+  canonical form; the exemption is in `test/deletion/exempt.json`.
 
 ## The limits, stated
 

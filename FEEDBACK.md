@@ -91,8 +91,8 @@ runner is the expected worst case, and its numbers go in §7 when measured.
 | §1.1 the digest: the covered set, the listing, `manifest_hash` inside | `release/digest.ts`, `release/RULES.md` RI-1…RI-10 | `28bfa6f` |
 | §1.2 the signature: Ed25519 over a domain-separated payload of the five other slots, under an operator key set of the audit checkpoints' shape (`parseAllowlist`), by kid with its window; the public half only is read by `verify` | `release/sign.ts`, RI-11…RI-14, RI-16 | `28bfa6f` |
 | §1.3 the tool: `npm run release -- digest \| sign \| verify`; `sign` takes the private key from a path the operator names, refuses one inside the root, and writes only the `build` block | `release/cli.ts`, RI-15, RI-17 | `28bfa6f` |
-| §1.4 tests and rows: 49 tests in `packages/core/test/release/`, one in `test/node/installed.test.ts` (a real npm install's digest, logged per file); 39 rows `release-*`; one exemption (the separator, a no-op on ubuntu) | `test/deletion/` | `73acbbf` … `c108c44` |
-| §5 the adversarial pass's and the re-test's findings closed | `release/*.ts`, RULES amended | `63534ee`, `94dd616`, `72e18d4` |
+| §1.4 tests and rows: 50 tests in `packages/core/test/release/`, one in `test/node/installed.test.ts` (a real npm install's digest, logged per file); 40 rows `release-*`; two exemptions (the separator, a no-op on ubuntu; RI-17, an absence) | `test/deletion/` | `73acbbf` … `c108c44` |
+| §5 the adversarial pass's and the re-test's findings closed | `release/*.ts`, RULES amended | `63534ee`, `94dd616`, `72e18d4`, `e531602` |
 | §1.5 no enforcement: nothing in `node/` calls the module; the node's start is unchanged | — | — |
 
 ## 2. Decisions and flags
@@ -123,17 +123,19 @@ runner is the expected worst case, and its numbers go in §7 when measured.
      `node_modules/.package-lock.json` before signing. The node is then started as
      `node <root>/node_modules/@clearseal/core/dist/node/cli.js`.
 
-  Recommendation: 1 for now, 2 documented in part B's README section. · decision-needed.
+  Recommendation: 1 for now, 2 documented in part B's README section. Option 2's recipe was reasoned from the
+  diff in §7, not run on either platform. · decision-needed.
 - **D6 · `-2018` not merged** · this branch is cut from `472c09d`; when #136 merges, `controls.json`, `rows.lock` and
   this file conflict textually (both append). Resolution is mechanical: keep both row sets (650 + 25 = 675).
 
 ## 3. Rows, stubs and pins
 
-- **Rows: 635 → 674** (39 `release-*`, each one hunk, generated from the committed tree, every one RED by assertion
-  in one run of the runner: 39 of 39, 76.5 s on the build host). `release-dot-entry-refused` (first pass) was
+- **Rows: 635 → 675** (40 `release-*`, each one hunk, generated from the committed tree, every one RED by assertion
+  on the build host; the whole manifest on CI, §7). Every RI rule has a row, except RI-4, folded into RI-3 (a
+  statement about the install), and RI-17, an absence, exempt in `exempt.json` with its proof. `release-dot-entry-refused` (first pass) was
   replaced by `release-dot-entries-covered` when RI-8 turned from refusing npm's entries to covering them; the
   lock records both edits.
-- **One exemption:** the listing's path separator (RI-5). On the ubuntu runners a stub that drops the join changes
+- **Exemptions:** the listing's path separator (RI-5). On the ubuntu runners a stub that drops the join changes
   nothing, so no honest row exists; the golden test is its red-proof on the windows leg.
 - **Two misses, found and resolved, not hidden:** `release-hashes-bytes` first missed because its tests appended
   bytes, so the size column carried them; the tests now change a byte in place. `release-link-path-inside` missed
@@ -149,7 +151,7 @@ runner is the expected worst case, and its numbers go in §7 when measured.
 
 ## 4. Gates
 
-`npm run check` green on the build host at each push (1,562 tests at `b7f5055`); `npm run lint` clean;
+`npm run check` green on the build host at each push (1,564 tests at `60b5563`); `npm run lint` clean;
 `leak-gate --tree` and `--history` clean. No digest longer than 16 hex characters appears outside
 `packages/core/test/fixtures/release-golden.json`, which the allow file already covers.
 
@@ -179,6 +181,22 @@ prototype names as subcommands threw; `--at` read a zone-less time as local; the
 attacker's z-schema loaded under a verified digest. → RI-2: decided by `lstat`, anything but a real directory
 refused; RI-8: every link on a link's path is listed. Re-checked and held: F1–F4, F6, `node_modules/node_modules`,
 a directory named `package.json`, invalid UTF-8 names (refused), Node 24's config files (not loaded without a flag).
+
+**A fourth gap, found by the architect-side review of the final diff, closed:** a core or an edition with `files` but
+neither `exports` nor `main` let Node load an unlisted root `index.js` (reproduced: it loaded). → RI-9: such a
+package is refused (`e531602`, row `release-entry-named`).
+
+**Which fixes were attacked independently:** F1–F4 and F6 were re-tested by the second covered-set subagent and
+held. The re-test's own finding (the `existsSync` skip), the lexical-layer removal, the reduction pass's link
+refactor and the entry-naming rule were attacked by a fourth, narrow subagent at `e531602` (result below).
+
+**Signature-review findings recorded, not fixed (low):**
+- `sign` reads the manifest once and writes it back non-atomically: a `pin approve` in between would be reverted,
+  and a crash mid-write truncates the file. The post-write verify catches a torn write, not a lost edit.
+- `within` treats a key path it cannot resolve as outside the root; the read that follows then fails, so no key is
+  used.
+- On a case-insensitive macOS volume, the key-inside-root and manifest-in-set checks compare case-sensitively. Not
+  testable here, and not a CI platform.
 
 **Carried to part B, each in RULES' limits:** the check must run before any covered module is evaluated
 (`cli.ts`'s static imports load z-schema first); the schema worker re-reads its modules when replaced; rollback;

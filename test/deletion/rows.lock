@@ -645,6 +645,7 @@ release-above-root-refused
 release-package-json-required
 release-root-files
 release-entry-point-inside-files
+release-entry-named
 release-files-pattern-refused
 release-files-single-segment
 release-links-refused

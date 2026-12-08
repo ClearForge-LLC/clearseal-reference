@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -347,7 +347,7 @@
+@@ -349,7 +349,7 @@
    }
    return {
      edition,

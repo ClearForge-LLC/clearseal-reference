@@ -138,5 +138,9 @@
   {
     "control": "The listing's path separator (release/digest.ts, listed: RI-5)",
     "reason": "a no-op on the ubuntu runners where the job runs: the platform separator is already /, so a stub that drops the join leaves every outcome unchanged; the golden test (release/digest.test.ts, the golden tree) is its red-proof on the windows leg of the test job"
+  },
+  {
+    "control": "The build block stays outside manifest_hash when signed (release/cli.ts sign, RI-17)",
+    "reason": "an absence: sign writes only the build block, and manifest_hash covers the four arrays by the pinned canonical form (A9); a stub would have to add the block to the hash by editing the canonical form; sign.test.ts, the honest signed block, and the CLI end-to-end test assert manifest_hash unchanged and the manifest still parsing"
   }
 ]

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -334,7 +334,7 @@
+@@ -336,7 +336,7 @@
    };
    for (const file of found.files) {
      const bytes = readFileSync(file);

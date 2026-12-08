@@ -10203,6 +10203,21 @@
       "stub": "stubs/release-entry-point-inside-files.patch"
     },
     {
+      "id": "release-entry-named",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-9: a core or an edition with files names its entry by exports or main",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a core or an edition with files but neither exports nor main is refused, since Node would load its unlisted root index.js"
+      ],
+      "stub": "stubs/release-entry-named.patch"
+    },
+    {
       "id": "release-files-pattern-refused",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-9: a files entry that is a pattern, a negation or a backslash is refused",

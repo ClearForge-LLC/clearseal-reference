@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -355,7 +355,7 @@
+@@ -357,7 +357,7 @@
  /** The canonical object the digest covers (RI-6, RI-10): the edition, the manifest's hash and every listed entry. */
  export function distributionObject(listing: Listing, manifestHash: string): Record<string, unknown> {
    if (!HEX64.test(manifestHash)) throw new ReleaseError("manifest_hash is 64 lower-case hex characters");
