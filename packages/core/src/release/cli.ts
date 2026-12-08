@@ -10,9 +10,8 @@
 // place; nothing else in the manifest changes, and the block is outside manifest_hash, so no pin changes.
 // `verify` checks a tree offline, the same check a node will run at start (part B).
 //
-// The manifest is replaced atomically (RI-16): the signed text is written to a new file beside it, and renamed
-// over it only if the manifest's bytes are still the ones `sign` read, so a `pin approve` in between is never
-// reverted and a crash never leaves a torn manifest.
+// The manifest is replaced atomically, and only if its bytes are still the ones `sign` read (RI-16, with the
+// window that leaves).
 //
 // The private key: the operator names its path; it is read once, never printed, never written, and refused
 // when it lies inside the distribution root (RI-15). Exits 0 on success, 1 when verify refuses or a tree
@@ -37,7 +36,6 @@ export function replaceManifest(path: string, read: Buffer, text: string): void 
   const temporary = join(dirname(path), `.${basename(path)}.release-${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(temporary, "wx", statSync(path).mode & 0o777);
   try {
-    // Written and flushed before the rename, so a crash leaves the old manifest or the whole new one.
     try {
       writeFileSync(fd, text);
       fsyncSync(fd);
