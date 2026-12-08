@@ -103,6 +103,8 @@ tree starts.
   - Below it, every entry is examined with `lstat`, and any that `lstat` reports as a symbolic link is refused, named
     by its path. That includes a Windows junction, which Node's `lstat` reports as a link; the windows leg proves
     it.
+  - An entry whose name is not UTF-8 is refused. Read as a string, its name would decode to another (U+FFFD), and
+    `lstat` would examine that other entry. *(Found by the round-two adversarial pass.)*
   - The listing never follows, resolves or lists a link. So the paths it walks are the paths Node and the kernel
     resolve, whoever reads them and wherever the root is.
   - *(The architect's ruling on PR #139: three rounds of link escapes, each closed against its own round, so the
@@ -117,6 +119,9 @@ tree starts.
   - "a root-level link is refused, though nothing listed lies under it";
   - "E1 and E2, as reproduced, are refused: a launcher and a slot whose text runs through e/..";
   - "a dangling link is refused, never skipped".
+
+  And, its own row [release-names-utf8]: "an entry whose name is not UTF-8 is refused, so no link hides behind a
+  twin its name decodes to".
 - **RI-9** The core and the edition are listed as npm installs them: `package.json` and the paths its `files`
   names. Without `files`, the whole directory but its own `node_modules`, as for any package.
   - A `files` entry is one path segment, a top-level file or directory, with no pattern, negation or backslash. So

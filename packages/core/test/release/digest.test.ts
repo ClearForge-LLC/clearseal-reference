@@ -262,6 +262,17 @@ void describe("nothing under the root is a link (RI-8)", () => {
     }
   });
 
+  void it("an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to", () => {
+    const root = smallTree();
+    if (process.platform === "win32") {
+      assert.equal(process.platform, "win32", "NTFS names are UTF-16; a byte that is not UTF-8 cannot be planted here");
+      return;
+    }
+    writeFileSync(at(root, "\uFFFD"), "a twin\n");
+    symlinkSync("/etc", Buffer.concat([Buffer.from(`${root}/`), Buffer.from([0xff])]));
+    refusedWith(() => distributionListing(root, "edition"), "RI-8");
+  });
+
   void it("a dangling link is refused, never skipped", () => {
     const root = smallTree();
     const gone = tempDir();
