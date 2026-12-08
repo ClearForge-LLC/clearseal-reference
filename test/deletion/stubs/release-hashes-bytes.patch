@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -308,7 +308,7 @@
+   };
+   for (const file of found.files) {
+     const bytes = readFileSync(file);
+-    add({ path: listed(root, file), mode: "regular", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
++    add({ path: listed(root, file), mode: "regular", size: bytes.length, sha256: createHash("sha256").digest("hex") });
+   }
+   const packages = new Set([...covered].map((d) => listed(root, d)));
+   for (const link of found.links) {

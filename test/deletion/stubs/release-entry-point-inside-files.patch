@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -197,7 +197,7 @@
-     if (target.includes("*")) {
-       const prefix = join(dir, ...target.slice(0, target.indexOf("*")).split("/").filter((s) => s !== "" && s !== "."));
-       if (![...covered].some((f) => f.startsWith(prefix))) throw new ReleaseError(`${where}: the entry point ${target} lies outside files (RI-9)`);
--    } else if (!covered.has(p)) {
-+    } else if (!covered.has(p) && false) {
-       throw new ReleaseError(`${where}: the entry point ${target} lies outside files, so the listing would not cover what Node loads first (RI-9)`);
-     }
+@@ -241,7 +241,7 @@
+   for (const target of entryPoints(pkg)) {
+     const segments = target.replace(/^\.\//, "").split("/");
+     const first = segments[0] ?? "";
+-    if (!names.has(first) || segments.some((s) => s === ".." || s === ".")) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
++    if (false) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
    }
+   return out;
+ }

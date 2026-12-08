@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -91,7 +91,6 @@
+       const keyPath = get("--key");
+       if (within(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+       // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.
+-      if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
+       const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));
+       const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer, keys });
+       const before = readFileSync(manifestPath);

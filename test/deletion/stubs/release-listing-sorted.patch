@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -265,7 +265,7 @@
-     entries.set(path, { path, mode: FILE_MODE, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+@@ -319,7 +319,7 @@
    }
    return {
+     edition,
 -    entries: [...entries.values()].sort((a, b) => byIdentity(a.path, b.path)),
 +    entries: [...entries.values()],
-     packages: [...covered].map((d) => listed(root, d)).sort(byIdentity),
+     packages: [...packages].sort(byIdentity),
    };
  }

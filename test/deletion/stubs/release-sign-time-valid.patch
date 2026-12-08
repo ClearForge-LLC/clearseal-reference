@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/sign.ts
++++ b/packages/core/src/release/sign.ts
+@@ -42,7 +42,7 @@
+   if (entry === undefined) throw new ReleaseError(`kid ${opts.signer.kid} is not in the key set (RI-12)`);
+   if (opts.signer.publicKey !== entry.key) throw new ReleaseError(`the private key is not the one kid ${entry.kid} names in the key set (RI-16)`);
+   const now = (opts.now ?? new Date()).getTime();
+-  if (Number.isNaN(now) || now < Date.parse(entry.notBefore) || now > Date.parse(entry.notAfter)) throw new ReleaseError(`now is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter} (RI-12)`);
++  if (now < Date.parse(entry.notBefore) || now > Date.parse(entry.notAfter)) throw new ReleaseError(`now is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter} (RI-12)`);
+   const slots: SignedSlots = { commit: opts.commit, distribution_digest: opts.distributionDigest, kid: entry.kid, key_valid_from: entry.notBefore, key_valid_to: entry.notAfter };
+   const signature = Buffer.from(opts.signer.sign(buildPayload(slots))).toString("base64url");
+   return { ...slots, signature };

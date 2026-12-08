@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -98,7 +98,6 @@
+   } catch {
+     throw new ReleaseError(`${listed(root, p)} is a link that resolves nowhere (RI-8)`);
+   }
+-  if (!inside(root, real)) throw new ReleaseError(`${listed(root, p)} is a link whose target is outside the distribution root (RI-8)`);
+   return real;
+ }
+ 

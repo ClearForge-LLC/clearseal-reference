@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -242,7 +242,7 @@
+@@ -284,7 +284,7 @@
      if (covered.has(dir)) continue;
      covered.add(dir);
      const pkg = packageJson(dir, root);
--    if (rootPackages.has(dir)) files.push(...rootPackageFiles(dir, root, pkg));
-+    if (rootPackages.has(dir) && false) files.push(...rootPackageFiles(dir, root, pkg));
-     else filesUnder(dir, root, files, new Set(["node_modules"]));
+-    if (rootPackages.has(dir)) found.files.push(...rootPackageFiles(dir, root, pkg));
++    if (rootPackages.has(dir) && false) found.files.push(...rootPackageFiles(dir, root, pkg));
+     else filesUnder(dir, root, found.files, new Set(["node_modules"]));
      for (const nm of searchPath(dir, root)) {
        if (searched.has(nm)) continue;

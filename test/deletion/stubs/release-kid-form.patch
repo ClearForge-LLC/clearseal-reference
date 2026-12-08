@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/sign.ts
++++ b/packages/core/src/release/sign.ts
+@@ -66,7 +66,7 @@
+   if (slots.every((s) => s === null)) return refuse("empty", "the build block is empty: this tree was never signed");
+   // Every slot is held to its one spelling before any is compared or named in a refusal: the block is outside
+   // manifest_hash, so a tree-writer chooses its text, and a kid echoed raw could carry control characters.
+-  if (slots.some((s) => s === null) || !COMMIT.test(b.commit as string) || !HEX64.test(b.distribution_digest as string) || !SIGNATURE_FORM.test(b.signature as string) || !KID.test(b.kid as string)) return refuse("malformed", "the build block is incomplete, or a slot is not in its one spelling");
++  if (slots.some((s) => s === null) || !COMMIT.test(b.commit as string) || !HEX64.test(b.distribution_digest as string) || !SIGNATURE_FORM.test(b.signature as string)) return refuse("malformed", "the build block is incomplete, or a slot is not in its one spelling");
+   const entry = keys.find((k) => k.kid === b.kid);
+   if (entry === undefined) return refuse("unknown-kid", `kid ${b.kid as string} is not in the key set`);
+   if (entry.notBefore !== b.key_valid_from || entry.notAfter !== b.key_valid_to) return refuse("window-differs", `the block's window for kid ${entry.kid} is not the key set's ${entry.notBefore} to ${entry.notAfter}`);

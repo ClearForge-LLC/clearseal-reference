@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -314,7 +314,6 @@
+   for (const link of found.links) {
+     // A link names a covered package or a listed file, never bytes the listing does not hold (RI-8).
+     const target = listed(root, link.target);
+-    if (!packages.has(target) && entries.get(target)?.mode !== "regular") throw new ReleaseError(`${listed(root, link.path)} is a link to ${target}, which is neither a covered package nor a listed file (RI-8)`);
+     add({ path: listed(root, link.path), mode: "link", target });
+   }
+   return {

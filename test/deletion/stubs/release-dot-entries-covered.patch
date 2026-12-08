@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -133,7 +133,7 @@
+   for (const name of readdirSync(nodeModules).sort(byIdentity)) {
+     const p = join(nodeModules, name);
+     if (name.startsWith(".")) {
+-      looseUnder(p, root, found);
++      continue;
+     } else if (name.startsWith("@")) {
+       if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a scope that is not a directory (RI-3)`);
+       for (const inner of readdirSync(p).sort(byIdentity)) slot(join(p, inner));

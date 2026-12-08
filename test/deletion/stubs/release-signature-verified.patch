@@ -1,9 +1,9 @@
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -69,7 +69,6 @@
+@@ -72,7 +72,6 @@
    if (entry.notBefore !== b.key_valid_from || entry.notAfter !== b.key_valid_to) return refuse("window-differs", `the block's window for kid ${entry.kid} is not the key set's ${entry.notBefore} to ${entry.notAfter}`);
    const t = at.getTime();
-   if (Number.isNaN(t) || t < Date.parse(entry.notBefore) || t > Date.parse(entry.notAfter)) return refuse("out-of-window", `${at.toISOString()} is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter}`);
+   if (Number.isNaN(t) || t < Date.parse(entry.notBefore) || t > Date.parse(entry.notAfter)) return refuse("out-of-window", `${Number.isNaN(t) ? "an invalid time" : at.toISOString()} is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter}`);
 -  if (!verifyWith(entry, buildPayload(b), Buffer.from(b.signature as string, "base64url"))) return refuse("bad-signature", `the signature does not verify under kid ${entry.kid}`);
    if (recomputedDigest !== b.distribution_digest) return refuse("digest-differs", "the distribution digest recomputed over this tree is not the signed one");
    return { ok: true, kid: entry.kid, commit: b.commit as string, digest: recomputedDigest };

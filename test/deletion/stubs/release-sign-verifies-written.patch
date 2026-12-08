@@ -1,0 +1,13 @@
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -100,10 +100,6 @@
+       // would not verify (the manifest was a second name for a listed file, say) is taken back.
+       const written = parseManifest(readFileSync(manifestPath, "utf8"));
+       const check = verifyBuild(written, keys, distributionDigest(distributionListing(get("--root"), get("--edition")), written.manifest_hash));
+-      if (!check.ok) {
+-        writeFileSync(manifestPath, before);
+-        throw new ReleaseError(`the block written would not verify (${check.reason}: ${check.detail}); the manifest is restored (RI-16)`);
+-      }
+       out(`release sign: signed ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
+       return 0;
+     }
