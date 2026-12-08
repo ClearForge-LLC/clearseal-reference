@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index 25e1f2e..2994cfa 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -381,7 +381,7 @@ function windowBookFor(prepared: PreparedNode, loaded: LoadedWindowPolicy, defin
+   const { approval } = prepared.settings;
+   // WIN-20 (CSR-WO-2018 §1.3): the purpose is digested under the store's own digest key, like every keyed field.
+   const digester = prepared.store?.digester;
+-  return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, proposalTtlMs: prepared.settings.windowProposalTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit, ...(digester === undefined ? {} : { purposeDigest: (purpose: string) => digester.value(PURPOSE_LABEL, purpose) }) });
++  return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, proposalTtlMs: prepared.settings.windowProposalTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit, ...(digester === undefined ? {} : {}) });
+ }
+ 
+ /** The real path of an operator's file, through every link: its own when it exists, else its directory's with its

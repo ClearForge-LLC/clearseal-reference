@@ -42,7 +42,7 @@ import { type Notifier, StderrNotifier, WebhookNotifier } from "../approval/noti
 import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
 import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
-import { WindowBook } from "../ceiling/windows.ts";
+import { PURPOSE_LABEL, WindowBook } from "../ceiling/windows.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
 
@@ -379,7 +379,9 @@ function windowBookFor(prepared: PreparedNode, loaded: LoadedWindowPolicy, defin
     throw err;
   }
   const { approval } = prepared.settings;
-  return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, proposalTtlMs: prepared.settings.windowProposalTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit });
+  // WIN-20 (CSR-WO-2018 §1.3): the purpose is digested under the store's own digest key, like every keyed field.
+  const digester = prepared.store?.digester;
+  return new WindowBook({ policy: loaded.policy, policySha256: loaded.sha256, windowable, requestTtlMs: approval.requestTtlSeconds * 1000, proposalTtlMs: prepared.settings.windowProposalTtlSeconds * 1000, humanApprover: approval.humanApprover, clock, onEvent: prepared.audit, ...(digester === undefined ? {} : { purposeDigest: (purpose: string) => digester.value(PURPOSE_LABEL, purpose) }) });
 }
 
 /** The real path of an operator's file, through every link: its own when it exists, else its directory's with its

@@ -1,0 +1,21 @@
+diff --git a/packages/core/src/ceiling/windows.ts b/packages/core/src/ceiling/windows.ts
+index 434a905..15e8993 100644
+--- a/packages/core/src/ceiling/windows.ts
++++ b/packages/core/src/ceiling/windows.ts
+@@ -9,6 +9,7 @@
+ 
+ 
+ import { type Call, identityOf, MAX_WRONG_CODES, RANDOM_SECRETS, same, type Secret } from "../approval/book.ts";
++import { createHash } from "node:crypto";
+ import { visible } from "../approval/visible.ts";
+ import { ephemeralDigester } from "../audit/digest.ts";
+ import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
+@@ -219,7 +220,7 @@ export class WindowBook {
+       if (e.state === "pending") return this.#refuse("too-many");
+       if (e.state === "open") return this.#refuse("window-open");
+     }
+-    const e: Entry = { id: this.#secrets.id(), principal, proposer, tools: Object.freeze([...list]), purpose, purposeDigest: this.#purposeDigest(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
++    const e: Entry = { id: this.#secrets.id(), principal, proposer, tools: Object.freeze([...list]), purpose, purposeDigest: createHash("sha256").update(purpose, "utf8").digest("hex"), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
+     // WIN-17: frozen when made, so what a person confirms is what was proposed.
+     this.#entries.set(e.id, e);
+     this.#byLink.set(e.secret.linkToken, e.id);

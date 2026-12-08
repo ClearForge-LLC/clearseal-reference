@@ -18,8 +18,9 @@ interface EventRule {
 const TOOL_FIELDS = { tool: "tool" } as const;
 
 /** What every window row carries (ceiling/RULES.md WIN-6, WIN-20; CSR-WO-2017 §1.1): the window, its tools, the
- *  purpose's SHA-256 (never its text) and the policy's SHA-256. The principal column is the window's principal. */
-const WINDOW_FIELDS = { window: "code", tools: "tools", purpose: "hex64", policy: "hex64" } as const;
+ *  purpose's keyed digest under the store's digest key (never its text, never a bare hash: CSR-WO-2018 §1.3) and the
+ *  policy's SHA-256. */
+const WINDOW_FIELDS = { window: "code", tools: "tools", purpose: "argdigest", policy: "hex64" } as const;
 
 /** What names the subject of a resource read, a template read or a prompt get (CSR-WO-2009 §1.11): the
  *  method, and the pinned identity. A resource's URI is the operator's, pinned; a template read's concrete
@@ -81,7 +82,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "approval-approver-default": { principal: "node", fields: { approver: "principal" } },
   "approval-capacity-burst": { principal: "node", fields: { refused: "int" } },
   "approval-delegation-contained": { principal: "node", fields: { tool: "tool", hash: "hex64", domain: "config" } },
-  "approval-window-ran": { principal: "caller", fields: { tool: "tool", args: "argdigest", window: "code", opener: "principal", purpose: "hex64", policy: "hex64" } },
+  "approval-window-ran": { principal: "caller", fields: { tool: "tool", args: "argdigest", window: "code", opener: "principal", purpose: "argdigest", policy: "hex64" } },
   "window-requested": { principal: "unauthenticated", fields: { ...WINDOW_FIELDS, for: "principal", seconds: "int", proposer: "peer" } },
   "window-opened": { principal: "caller", fields: { ...WINDOW_FIELDS, opener: "principal", proposer: "peer", seconds: "int", idleSeconds: "int" } },
   "window-closed": { principal: "caller", fields: { ...WINDOW_FIELDS, reason: "code", opener: "principal" } },

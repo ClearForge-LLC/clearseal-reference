@@ -7,10 +7,10 @@
 // approves it through the link and the code → open, for its seconds, until idle, or until the person
 // closes it with the same link and code. A restart forgets every window: nothing here is persisted.
 
-import { createHash } from "node:crypto";
 
 import { type Call, identityOf, MAX_WRONG_CODES, RANDOM_SECRETS, same, type Secret } from "../approval/book.ts";
 import { visible } from "../approval/visible.ts";
+import { ephemeralDigester } from "../audit/digest.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 import { MAX_ENTRIES, type WindowPolicy } from "./policy.ts";
 
@@ -105,22 +105,26 @@ export interface WindowBookOptions {
   /** The wall clock in milliseconds (I3): default Date.now. The monotonic clock stops during suspend. */
   readonly wallClock?: () => number;
   readonly onEvent: (event: string, fields: Record<string, string | number>) => void;
+  /** The keyed digest of a purpose for the window rows (WIN-20, CSR-WO-2018 §1.3): the audit store's own digester,
+   *  under its digest key, with the label PURPOSE_LABEL. Default: a key made for this process and never stored. */
+  readonly purposeDigest?: (purpose: string) => string;
   /** Deterministic secrets for tests; random by default. */
   readonly secrets?: { id(): string; linkToken(): string; code(): string };
 }
 
-function sha256(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
+/** The label a purpose is digested under (WIN-20): `digester.value(PURPOSE_LABEL, purpose)`. */
+export const PURPOSE_LABEL = "window.purpose";
 
 export class WindowBook {
   readonly #o: WindowBookOptions;
   readonly #secrets: NonNullable<WindowBookOptions["secrets"]>;
   readonly #entries = new Map<string, Entry>();
   readonly #byLink = new Map<string, string>();
+  readonly #purposeDigest: (purpose: string) => string;
 
   constructor(options: WindowBookOptions) {
     this.#o = options;
+    this.#purposeDigest = options.purposeDigest ?? ((digester) => (purpose: string) => digester.value(PURPOSE_LABEL, purpose))(ephemeralDigester());
     this.#secrets = options.secrets ?? { ...RANDOM_SECRETS, id: () => `w${RANDOM_SECRETS.id()}` };
     Object.freeze(this);
   }
@@ -215,7 +219,7 @@ export class WindowBook {
       if (e.state === "pending") return this.#refuse("too-many");
       if (e.state === "open") return this.#refuse("window-open");
     }
-    const e: Entry = { id: this.#secrets.id(), principal, proposer, tools: Object.freeze([...list]), purpose, purposeDigest: sha256(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
+    const e: Entry = { id: this.#secrets.id(), principal, proposer, tools: Object.freeze([...list]), purpose, purposeDigest: this.#purposeDigest(purpose), seconds, secret: Object.freeze({ linkToken: this.#secrets.linkToken(), code: this.#secrets.code() }), createdAt: now, state: "pending", wrongCodes: 0 };
     // WIN-17: frozen when made, so what a person confirms is what was proposed.
     this.#entries.set(e.id, e);
     this.#byLink.set(e.secret.linkToken, e.id);

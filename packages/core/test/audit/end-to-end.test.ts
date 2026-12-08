@@ -15,7 +15,7 @@ import { EVENTS } from "../../src/audit/policy.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { JsonLinesStore, MemoryAnchor } from "../../src/audit/store.ts";
 import { verifyAudit } from "../../src/audit/verify.ts";
-import { WindowBook } from "../../src/ceiling/windows.ts";
+import { PURPOSE_LABEL, WindowBook } from "../../src/ceiling/windows.ts";
 import { captureSettings } from "../../src/node/settings.ts";
 import { PreparedNode, startNode } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
@@ -135,18 +135,20 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     const rows = rowsOf(kit);
     const named = (event: string): Row | undefined => rows.find((r) => r.event === event);
     assert.deepEqual(rows.filter((r) => r.event === "unlisted" || r.principal === "unattributed"), [], "no row is unlisted or unattributed");
-    const purposeSha = createHash("sha256").update(purpose).digest("hex");
+    // WIN-20 (CSR-WO-2018 §1.3): the purpose under the store's own digest key, never a bare hash.
+    const purposeDigest = keyedDigester(kit.digestKid, kit.digestKey).value(PURPOSE_LABEL, purpose);
+    assert.ok(!readFileSync(kit.log, "utf8").includes(createHash("sha256").update(purpose).digest("hex")), "no row carries the purpose's bare SHA-256");
     const peer = /^127\.0\.0\.1:\d+$/;
     const window = /^w[0-9a-f]{24}$/;
     const approver = captureSettings(env).approval.humanApprover;
-    const windowBase = { window, tools: "deploy", purpose: purposeSha, policy: policySha };
+    const windowBase = { window, tools: "deploy", purpose: purposeDigest, policy: policySha };
     byName(named("window-policy-loaded"), "window-policy-loaded", "node", ["path", "sha256"], { path: policy, sha256: policySha });
     byName(named("approval-approver-default"), "approval-approver-default", "node", ["approver"], { approver });
     // WIN-20 (CSR-WO-2017a): what the unauthenticated proposer caused is by unauthenticated, for user-42.
     byName(named("window-requested"), "window-requested", "unauthenticated", ["for", "window", "tools", "purpose", "policy", "seconds", "proposer"], { ...windowBase, for: "user-42", seconds: 600, proposer: peer });
     byName(named("window-notified"), "window-notified", "unauthenticated", ["for", "window", "policy"], { for: "user-42", window, policy: policySha });
     byName(named("window-opened"), "window-opened", "user-42", ["window", "tools", "purpose", "policy", "opener", "proposer", "seconds", "idleSeconds"], { ...windowBase, opener: approver, proposer: peer, seconds: 600, idleSeconds: 900 });
-    byName(named("approval-window-ran"), "approval-window-ran", "user-42", ["tool", "args", "window", "opener", "purpose", "policy"], { tool: "deploy", window, opener: approver, purpose: purposeSha, policy: policySha });
+    byName(named("approval-window-ran"), "approval-window-ran", "user-42", ["tool", "args", "window", "opener", "purpose", "policy"], { tool: "deploy", window, opener: approver, purpose: purposeDigest, policy: policySha });
     byName(named("tool-call"), "tool-call", "user-42", ["tool", "outcome", "args"], { tool: "deploy", outcome: "ok" });
     byName(named("approval-unauthenticated-burst"), "approval-unauthenticated-burst", "unauthenticated", ["count", "windowS", "reasons"], { count: 1, reasons: "purpose-required:1" });
     byName(named("window-closed"), "window-closed", "user-42", ["window", "tools", "purpose", "policy", "reason", "opener"], { ...windowBase, reason: "operator", opener: approver });

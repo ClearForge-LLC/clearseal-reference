@@ -10191,6 +10191,39 @@
         "WIN-20: a delegated approver's attempt on a pending proposal is a row by that approver, for the window's principal",
         "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited"
       ]
+    },
+    {
+      "id": "window-purpose-keyed",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2018 §1.3, WIN-20: a window row's purpose is the audit's keyed digest (HMAC-SHA256 under the digest key), never the bare SHA-256 (the stub writes the bare SHA-256)",
+      "touches": [
+        "packages/core/src/ceiling/windows.ts"
+      ],
+      "stub": "stubs/window-purpose-keyed.patch",
+      "tests": [
+        "packages/core/test/ceiling/windows.test.ts",
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "WIN-20 (CSR-WO-2018 §1.3): the purpose is the audit's keyed digest: equal under one key, different under another, never the bare SHA-256",
+        "WIN-20: an honoured call is audited before it runs: principal, tool, keyed digest, window, opener, purpose and policy",
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
+    },
+    {
+      "id": "window-purpose-store-key",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2018 §1.3, WIN-20: a node digests a window's purpose under its audit store's own digest key (the stub leaves the book on a process key)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/window-purpose-store-key.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
     }
   ]
 }

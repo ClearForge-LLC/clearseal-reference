@@ -102,8 +102,8 @@ Kinds of field:
 | `approval-approver-default` | `node/start.ts` (CSR-WO-2012 L8) | node | approver (principal) |
 | `approval-capacity-burst` | `approval/book.ts` (APR-12) | node | refused (int) |
 | `approval-delegation-contained` | `node/start.ts` (APR-6, CSR-WO-2001b) | node | tool (tool), hash (hex64: the pinned `tool_hash`), domain (config: the pinned containment domain, comma-joined) |
-| `approval-window-ran` | `ceiling/windows.ts` (WIN-20) | caller | tool (tool), args (argdigest), window (code), opener (principal), purpose (hex64), policy (hex64) |
-| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | unauthenticated | for (principal: the window's principal), window (code), tools (tools), purpose (hex64), policy (hex64), seconds (int), proposer (peer) |
+| `approval-window-ran` | `ceiling/windows.ts` (WIN-20) | caller | tool (tool), args (argdigest), window (code), opener (principal), purpose (argdigest: the purpose's keyed digest, WIN-20), policy (hex64) |
+| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | unauthenticated | for (principal: the window's principal), window (code), tools (tools), purpose (argdigest), policy (hex64), seconds (int), proposer (peer) |
 | `window-opened` | `ceiling/windows.ts` (WIN-11) | the window's principal | window, tools, purpose, policy, opener (principal), proposer (peer), seconds (int), idleSeconds (int) |
 | `window-closed` | `ceiling/windows.ts` (WIN-21…WIN-24) | the window's principal | window, tools, purpose, policy, reason (code), opener (principal) |
 | `window-declined` | `ceiling/windows.ts` | the window's principal | window, tools, purpose, policy, approver (principal) |
