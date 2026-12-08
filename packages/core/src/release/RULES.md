@@ -182,12 +182,18 @@ tree starts.
 - **RI-15** `npm run release -- sign` takes the private key from a path the operator names. It reads the key once
   and never prints it. It refuses:
   - a key that lies inside the distribution root;
+  - for `sign` and `verify` both, a key set (`--keys`) that lies inside the root, by realpath: it is the trust
+    anchor, and a root-writer who could edit it could replace a kid's key and re-sign (K1, ruled);
+  - for `sign`, a manifest path that is a link, since the rename would replace the link with a regular file and
+    leave its target unsigned;
   - a key file with more than one name (a hard link), since its second name could lie inside;
   - a manifest that is a listed file, since writing its block would change the digest it signs.
 
   Red-proofs: "sign refuses a private key inside the distribution root" and "sign refuses a private key under a
   directory inside the root whose name begins with two dots" [release-key-outside-root]; "sign refuses a private key
-  with a second name" [release-key-single-link]; "sign refuses a manifest inside the covered set"
+  with a second name" [release-key-single-link]; "sign and verify refuse a key set inside the distribution root"
+  [release-keys-outside-root]; "sign refuses a manifest named through a link, which its rename would replace and
+  leave the target unsigned" [release-manifest-not-link]; "sign refuses a manifest inside the covered set"
   [release-manifest-outside-set].
 - **RI-16** The tool never writes a block that cannot verify, and does not revert a manifest changed since it read it.
   - Signing refuses a private key whose public half is not the one its kid names in the key set, and a time that is

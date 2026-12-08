@@ -13,7 +13,7 @@ import { signerFromPem } from "../../src/audit/signer.ts";
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
 import { replaceManifest, runRelease } from "../../src/release/cli.ts";
 import { buildPayload, signBuild, verifyBuild } from "../../src/release/sign.ts";
-import { cleanup, releaseKeys, REPO, smallTree, teachingTree, tempDir } from "./tree.ts";
+import { cleanup, link, releaseKeys, REPO, smallTree, teachingTree, tempDir } from "./tree.ts";
 
 after(cleanup);
 
@@ -208,6 +208,29 @@ void describe("npm run release (RI-15; §1.3)", () => {
     assert.equal(readFileSync(manifest, "utf8"), "signed\n");
     assert.equal(readFileSync(join(dir, "second-name.json"), "utf8"), "unsigned\n", "the bytes were not rewritten in place");
     assert.deepEqual(readdirSync(dir).sort(), ["manifest.json", "second-name.json"], "no temporary file is left");
+  });
+
+  void it("sign and verify refuse a key set inside the distribution root", () => {
+    const s = setup();
+    const inside = join(s.root, "keys.json");
+    copyFileSync(s.keys, inside);
+    const common = ["--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", inside];
+    for (const argv of [["sign", ...common, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT], ["verify", ...common]]) {
+      const r = run(argv);
+      assert.equal(r.code, 1, `${argv[0] ?? ""}: ${r.out}`);
+      assert.match(r.out, /key set lies inside the distribution root.*RI-15/, argv[0]);
+    }
+    assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).build.signature, null, "nothing was signed");
+  });
+
+  void it("sign refuses a manifest named through a link, which its rename would replace and leave the target unsigned", () => {
+    const s = setup();
+    const linked = join(s.dir, "linked-manifest.json");
+    if (!link(s.manifest, linked, "file")) return; // a Windows runner without the privilege makes no file link
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", linked, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /manifest path is a link.*RI-15/);
+    assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).build.signature, null, "the target was not signed");
   });
 
   void it("sign refuses a manifest inside the covered set", () => {

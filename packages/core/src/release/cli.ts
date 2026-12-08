@@ -18,7 +18,7 @@
 // cannot be listed or signed, 2 on a usage error.
 
 import { randomBytes } from "node:crypto";
-import { closeSync, fsyncSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -100,8 +100,12 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
       return 0;
     }
 
+    // RI-15: the key set is the trust anchor; one a root-writer can edit would let them re-sign under their own key.
+    if (inside(root, realpathSync(get("--keys")))) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
     const keys = parseAllowlist(readFileSync(get("--keys"), "utf8"));
     if (command === "sign") {
+      // RI-15: the rename would replace a link with a regular file and leave its target unsigned.
+      if (lstatSync(manifestPath).isSymbolicLink()) throw new ReleaseError("the manifest path is a link: name the manifest itself, since sign replaces the file at that path (RI-15)");
       const keyPath = get("--key");
       if (inside(root, realpathSync(keyPath))) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
       // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.

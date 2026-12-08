@@ -311,7 +311,7 @@ export function distributionListing(rootGiven: string, edition: string): Listing
   const folded = new Map<string, string>();
   for (const file of files) {
     const path = listed(root, file);
-    if (entries.has(path)) continue; // a file named twice, as by a root's files and its entry point
+    if (entries.has(path)) continue; // a file named twice, as by a repeated files entry or package.json listed in files
     // Two paths that differ only in case name one file on a case-insensitive file system, which may fold
     // either way: NTFS compares upper case, so ſ and s are one name there (RI-5).
     for (const fold of [path.toLowerCase(), path.toUpperCase()]) {
