@@ -95,13 +95,61 @@ the rule is removed. Use a deletion row if §A.0 Q2 allows; otherwise use the eq
   still pass.
 - Land it before the exception expires at the end of 2026-12-13 UTC. If it cannot land in time, stop
   and report: do not extend the expiry. Only the gate extends it.
+- From `-2014` part A's FEEDBACK (ruled 2026-12-07):
+  - correct the harness README's date to 2026-12-12 (D2);
+  - add a test that reads `ci.yml` and fails if an `npm audit` line loses `--offline=false` or an
+    `--include` flag (D4).
+
+### B.1 The gate's ruling of 2026-12-08: thresholds by what ships, and `audit` a required check
+
+The gate ruled:
+> Make `audit` a required status check. It fails on high or critical findings in what the server
+> actually ships (runtime/production dependencies), and fails only on critical findings in the test and
+> build tools (dev dependencies). … A test-tool finding that can't be fixed yet is written down with a
+> date to look at it again, so it's a visible choice, not a bypass.
+
+Build:
+1. **Two thresholds.**
+   - **Runtime:** what the server ships. These are the root tree's production dependencies (`npm audit`
+     with `--omit=dev`). A High or Critical here fails, as now.
+   - **Dev:** everything else. This means the root tree's dev-only dependencies, and the whole of
+     `dev/as-harness`, which is a development harness and a dependency of nothing. Only a Critical here
+     fails.
+   - Decide runtime or dev per advisory, from npm's own report: an advisory in the `--omit=dev` report is
+     runtime. Say in FEEDBACK how the two reports are reconciled. An advisory npm reports in both is
+     runtime.
+   - It still fails closed. An audit that does not complete, in either report, fails the job.
+2. **No silent pass.** Replace the `|| true` on the `npm audit` lines with an explicit capture of npm's exit
+   status, which is handed to the gate. A report that is missing or incomplete, or an exit status the report
+   does not explain, fails. Today the gate script already fails closed after `|| true`, so this makes the
+   rule visible in the workflow; it does not change an outcome. Show that in a test.
+3. **The exceptions record keeps its shape,** and gains one field:
+   - `scope` is `runtime` or `dev`;
+   - an entry's `expires` is its review date, as today;
+   - an expired, unused or malformed entry fails.
+
+   A dev finding that cannot be fixed yet gets a dated entry, not a lowered threshold.
+4. **Tests.** Add these cases from fixtures, with "today" as an input:
+   - a runtime High fails;
+   - a dev High passes;
+   - a dev Critical fails;
+   - an excepted dev Critical passes until its date and fails the day after;
+   - a High npm reports in both trees counts as runtime;
+   - a missing `--omit=dev` report fails.
+
+   Each rule gets a stub that turns its test red (the N5 equivalent from part A).
+5. **`audit` becomes a required status check** on `main`'s branch protection, beside `test
+   (ubuntu-latest)`, `test (windows-latest)` and `leak-gate`. Branch protection is a repository setting, so
+   the builder does not change it. The architect adds it with an admin-scoped call once this part is merged
+   and `audit` is green on `main`. If no token with that scope is available, the gate adds it in Settings.
+   FEEDBACK records which was done.
 
 ## Scope fence
 
 - No change under `packages/`.
 - No new runtime dependency.
-- No change to branch protection or to which checks are required. That is a repository setting, and
-  the gate's.
+- No change to branch protection by the builder. Making `audit` required (B.1 item 5) is done by the
+  architect or the gate, after merge.
 - Dependabot's open PR is not part of this WO.
 
 ## Flag-and-stop

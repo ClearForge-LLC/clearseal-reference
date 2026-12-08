@@ -313,7 +313,9 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   written exception: the three Windows-only `cross-spawn` advisories, one Critical and two High (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
   GHSA-w3gc-668g-rf8f), each with its reason, expiring 2026-12-13, after which the entry fails the build. Fireable once
   `-2013` parks for its red team. Part B, on or after 2026-12-12: re-lock `cross-spawn` to 7.1.1 or later in both
-  lockfiles and remove the entries, and add a test that `ci.yml` keeps the audit flags (D4). It must land by the end of
+  lockfiles and remove the entries, and add a test that `ci.yml` keeps the audit flags (D4). With the gate's ruling of
+  2026-12-08 (B.1): runtime dependencies fail on High or Critical, dev dependencies on Critical only, dated
+  exceptions with a scope, and `audit` added as a required check after merge. It must land by the end of
   2026-12-13 UTC; only the gate extends the expiry. Off the critical path.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
 red-proof named; the control-deletion job is green, meaning every stub made the suite fail; the northstar §3 walkthrough reproduces step for step on a fresh clone; an
