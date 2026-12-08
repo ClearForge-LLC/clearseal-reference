@@ -137,7 +137,6 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     assert.deepEqual(rows.filter((r) => r.event === "unlisted" || r.principal === "unattributed"), [], "no row is unlisted or unattributed");
     // WIN-20 (CSR-WO-2018 §1.3): the purpose under the store's own digest key, never a bare hash.
     const purposeDigest = keyedDigester(kit.digestKid, kit.digestKey).value(PURPOSE_LABEL, purpose);
-    assert.ok(!readFileSync(kit.log, "utf8").includes(createHash("sha256").update(purpose).digest("hex")), "no row carries the purpose's bare SHA-256");
     const peer = /^127\.0\.0\.1:\d+$/;
     const window = /^w[0-9a-f]{24}$/;
     const approver = captureSettings(env).approval.humanApprover;

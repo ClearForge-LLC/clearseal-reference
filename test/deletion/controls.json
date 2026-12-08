@@ -10224,6 +10224,68 @@
       "mustFail": [
         "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
       ]
+    },
+    {
+      "id": "refusal-burst-before-admitted",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a principal's counted refusals are written when its next request is admitted, before the approval rows that request causes (the stub skips that write)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/refusal-burst-before-admitted.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-burst.test.ts"
+      ],
+      "mustFail": [
+        "RL-11: a principal's counted refusals are written before the rows its next admitted call causes, approval rows included"
+      ]
+    },
+    {
+      "id": "refusal-window-timer",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.1, RL-11: a window's row is written by its timer when the window ends, with no further request (the stub's timer writes nothing)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-window-timer.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "a window's row is written by its timer when the window ends, and nothing else has to happen"
+      ]
+    },
+    {
+      "id": "refusal-flush-at-close",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.1, RL-11: the transport's close writes the open windows' rows before the node closes its store (the stub writes none)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/refusal-flush-at-close.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-burst.test.ts",
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "300 without a token, 300 to an unknown path, 1,000 from one principal over its budget",
+        "G4: the counted refusals are one unauthenticated-burst row, tallied by reason"
+      ]
+    },
+    {
+      "id": "refusal-tally-names",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2018 §1.1, RL-11: a tally name outside [a-z0-9-]{1,64} is counted as other, so the tally stays bare (the stub keeps any name)",
+      "touches": [
+        "packages/core/src/transport/bursts.ts"
+      ],
+      "stub": "stubs/refusal-tally-names.patch",
+      "tests": [
+        "packages/core/test/transport/bursts.test.ts"
+      ],
+      "mustFail": [
+        "a reason outside the tally's names, and names past the cap, are counted as other"
+      ]
     }
   ]
 }

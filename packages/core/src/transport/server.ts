@@ -499,6 +499,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
       heldBy.set(principal.id, mine + 1);
       slotHeld = true;
       if (responseClosed) release();
+      // RL-11: admitted. The principal's counted refusals are written now, before any row this request causes, the
+      // approval and window rows it causes outside this seam included.
+      bursts.before(principal.id);
 
       // 6. Accept, Content-Type, codings (F10, F11)
       if (!acceptsJson(req.headers.accept)) throw refusal(406, INVALID_REQUEST, "Not Acceptable: this server responds with application/json", "not-acceptable");

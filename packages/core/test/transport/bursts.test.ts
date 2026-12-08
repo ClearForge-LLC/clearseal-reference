@@ -2,7 +2,7 @@
 // an injected clock. Each row is shaped by the audit's own table, and every field is written bare.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 
 import { ephemeralDigester } from "../../src/audit/digest.ts";
 import { shapeRow } from "../../src/audit/policy.ts";
@@ -53,6 +53,26 @@ void describe("RL-11, G4: a refusal no verified principal stands behind is count
     const reasons = (JSON.parse(rows[0]?.slice(rows[0].indexOf("{")) ?? "{}") as { reasons: string }).reasons.split(",");
     assert.equal(reasons.length, MAX_TALLY_NAMES);
     assert.ok(reasons.includes("other:12"), reasons.join(","));
+  });
+});
+
+void describe("RL-11: a window ends on its own timer, with no further request", () => {
+  void it("a window's row is written by its timer when the window ends, and nothing else has to happen", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { bursts, rows, advance } = rig();
+      bursts.audit("auth-refused", { reason: "missing" });
+      assert.equal(bursts.limited("alice", "budget"), true);
+      bursts.limited("alice", "budget");
+      advance(WINDOW_MS - 1);
+      mock.timers.tick(WINDOW_MS - 1);
+      assert.equal(rows.length, 0, "nothing before the window ends");
+      advance(1);
+      mock.timers.tick(1);
+      assert.deepEqual(rows.map((r) => r.slice(0, r.indexOf(" {"))), ["unauthenticated-burst by unauthenticated", "rate-limited-burst by alice"]);
+    } finally {
+      mock.timers.reset();
+    }
   });
 });
 
