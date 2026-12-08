@@ -123,6 +123,13 @@ void describe("WO §3.3 refusals", () => {
     expectRefusal("unknown method", r, 404, -32601);
   });
 
+  void it("SH-19 (CSR-WO-2017 I1): a method named after an Object.prototype member → 404 -32601, as any unknown method", async () => {
+    for (const method of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      const r = await modern(s.t, method);
+      expectRefusal(`method ${method}`, r, 404, -32601);
+    }
+  });
+
   void it("SH-11 SH-13 unknown notification → 400, error without id", async () => {
     const r = await raw(s.t, { headers: modernHeaders("notifications/whatever"), body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/whatever" }) });
     expectRefusal("unknown notification", r, 400, -32601);

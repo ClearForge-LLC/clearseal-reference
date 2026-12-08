@@ -197,7 +197,8 @@ function checkMirroredHeaders(request: JsonRpcRequest, headers: NodeJS.Dict<stri
   } else if (method !== request.method) {
     throw mismatch("Mcp-Method");
   }
-  const field = NAMED[request.method];
+  // Own members only (CSR-WO-2017 I1): `constructor` or `__proto__` would otherwise find Object.prototype's.
+  const field = Object.hasOwn(NAMED, request.method) ? NAMED[request.method] : undefined;
   if (field === undefined) return;
   const name = singleHeader(headers, "mcp-name", "Mcp-Name");
   if (name === undefined) {

@@ -9954,6 +9954,21 @@
       "mustFail": [
         "APR-39: a text/plain window proposal with a foreign Origin, as a page on another origin sends one, proposes nothing"
       ]
+    },
+    {
+      "id": "dispatch-named-own-members",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2017 I1: the Mcp-Name table (NAMED) is read by own member only, so a method named after an Object.prototype member answers -32601",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-named-own-members.patch",
+      "tests": [
+        "packages/core/test/transport/refusals.test.ts"
+      ],
+      "mustFail": [
+        "SH-19 (CSR-WO-2017 I1): a method named after an Object.prototype member → 404 -32601, as any unknown method"
+      ]
     }
   ]
 }
