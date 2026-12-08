@@ -14,14 +14,13 @@ import { canonicalJson } from "../pinning/canonical.ts";
 import type { BuildSlots, Manifest } from "../pinning/manifest.ts";
 import { KID } from "../audit/digest.ts";
 import { type KeyEntry, SIGNATURE_FORM, type Signer, verifyWith } from "../audit/signer.ts";
-import { ReleaseError } from "./digest.ts";
+import { HEX64, ReleaseError } from "./digest.ts";
 
 /** The domain label a build signature covers, so no other signed object can pass for one (RI-11). */
 export const BUILD_CONTEXT = "clearseal-release-build-v1\n";
 
 /** A commit id as git spells it: forty or sixty-four lower-case hex characters. */
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const HEX64 = /^[0-9a-f]{64}$/;
 
 /** The five slots a signature covers. */
 export type SignedSlots = Omit<BuildSlots, "signature">;

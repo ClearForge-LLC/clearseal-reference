@@ -57,15 +57,16 @@ export class ReleaseError extends Error {
   override name = "ReleaseError";
 }
 
-const HEX64 = /^[0-9a-f]{64}$/;
+/** A SHA-256 in lower-case hex. */
+export const HEX64 = /^[0-9a-f]{64}$/;
 
 /** `p` as the root-relative path the listing names it by (RI-5): `/` between segments on every platform. */
-function listed(root: string, p: string): string {
+export function listed(root: string, p: string): string {
   return relative(root, p).split(sep).join("/");
 }
 
 /** Is `p` the root or inside it? Both are real paths. */
-function inside(root: string, p: string): boolean {
+export function inside(root: string, p: string): boolean {
   const r = relative(root, p);
   return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r));
 }
@@ -106,7 +107,7 @@ interface Found {
  * listing is whole, and the real target must lie inside the root. Together they make a link resolve the same
  * whoever reads it: a text through `/proc/self/cwd` meets a link no listing holds.
  */
-function linkTarget(p: string, root: string): { real: string; via: string[] } {
+function linkTarget(p: string, root: string, found: Found): string {
   const text = readlinkSync(p).replace(/^\\\\\?\\|^\\\?\?\\/, "");
   const lexical = resolve(dirname(p), text);
   const via: string[] = [];
@@ -122,16 +123,14 @@ function linkTarget(p: string, root: string): { real: string; via: string[] } {
     throw new ReleaseError(`${listed(root, p)} is a link that resolves nowhere (RI-8)`);
   }
   if (!inside(root, real)) throw new ReleaseError(`${listed(root, p)} is a link whose target is outside the distribution root (RI-8)`);
-  return { real, via };
+  found.links.push({ path: p, target: real, via });
+  return real;
 }
 
 /** Every regular file and link under one of npm's own entries (`.bin`, the hidden lockfile), recursively (RI-8). */
 function looseUnder(p: string, root: string, found: Found): void {
   const st = lstatSync(p);
-  if (st.isSymbolicLink()) {
-    const { real, via } = linkTarget(p, root);
-    found.links.push({ path: p, target: real, via });
-  }
+  if (st.isSymbolicLink()) linkTarget(p, root, found);
   else if (st.isFile()) found.files.push(p);
   else if (st.isDirectory()) for (const name of readdirSync(p).sort(byIdentity)) looseUnder(join(p, name), root, found);
   else throw new ReleaseError(`${listed(root, p)} is not a regular file, a directory or a link (RI-7)`);
@@ -148,9 +147,7 @@ function installedIn(nodeModules: string, root: string, found: Found): string[] 
     const st = lstatSync(p);
     let real = p;
     if (st.isSymbolicLink()) {
-      const t = linkTarget(p, root);
-      real = t.real;
-      found.links.push({ path: p, target: real, via: t.via });
+      real = linkTarget(p, root, found);
     } else if (!st.isDirectory()) {
       throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
     }
@@ -358,7 +355,7 @@ export function distributionListing(rootGiven: string, edition: string): Listing
 /** The canonical object the digest covers (RI-6, RI-10): the edition, the manifest's hash and every listed entry. */
 export function distributionObject(listing: Listing, manifestHash: string): Record<string, unknown> {
   if (!HEX64.test(manifestHash)) throw new ReleaseError("manifest_hash is 64 lower-case hex characters");
-  return { version: 1, edition: listing.edition, manifest_hash: manifestHash, files: listing.entries.map((e) => (e.mode === "link" ? { path: e.path, mode: e.mode, target: e.target } : { path: e.path, mode: e.mode, size: e.size, sha256: e.sha256 })) };
+  return { version: 1, edition: listing.edition, manifest_hash: manifestHash, files: listing.entries };
 }
 
 /** The distribution digest (RI-6): SHA-256 of the domain label and the canonical object, lower-case hex. */

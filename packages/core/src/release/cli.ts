@@ -15,12 +15,11 @@
 // cannot be listed or signed, 2 on a usage error.
 
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { parseManifest, serializeManifest } from "../pinning/manifest.ts";
-import { parseAllowlist, signerFromPem } from "../audit/signer.ts";
-import { distributionDigest, distributionListing, listingText, ReleaseError } from "./digest.ts";
+import { parseAllowlist, signerFromPem, validTime } from "../audit/signer.ts";
+import { distributionDigest, distributionListing, inside, listed, listingText, ReleaseError } from "./digest.ts";
 import { signBuild, verifyBuild } from "./sign.ts";
 
 const USAGE = [
@@ -37,17 +36,12 @@ const FLAGS: Readonly<Record<string, { required: readonly string[]; optional: re
 
 /** Is `p` inside `root`, both resolved through links? A path that does not exist yet is not inside. */
 function within(root: string, p: string): boolean {
-  let r: string;
   try {
-    r = relative(realpathSync(root), realpathSync(p));
+    return inside(realpathSync(root), realpathSync(p));
   } catch {
     return false;
   }
-  return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r));
 }
-
-/** `--at`: an RFC 3339 time with its zone (`Z` or an offset), never a spelling `Date` reads as local time. */
-const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export function runRelease(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error): number {
   const [command, ...rest] = argv;
@@ -61,7 +55,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
       continue;
     }
     const value = rest[i + 1];
-    if ((!spec.required.includes(flag) && !spec.optional.includes(flag)) || flag === "--listing" || value === undefined || opts.has(flag)) ok = false;
+    if ((!spec.required.includes(flag) && !spec.optional.includes(flag)) || value === undefined || opts.has(flag)) ok = false;
     else opts.set(flag, value);
     i++;
   }
@@ -76,7 +70,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
     const listing = distributionListing(get("--root"), get("--edition"));
     // RI-15: a manifest inside the covered set would change what its own signature covers.
     const root = realpathSync(get("--root"));
-    const manifestListed = relative(root, realpathSync(manifestPath)).split(/[\\/]/).join("/");
+    const manifestListed = listed(root, realpathSync(manifestPath));
     if (listing.entries.some((e) => e.path === manifestListed)) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
     const digest = distributionDigest(listing, manifest.manifest_hash);
 
@@ -110,7 +104,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
 
     const atGiven = opts.get("--at");
     const at = atGiven === undefined ? new Date() : new Date(atGiven);
-    if (atGiven !== undefined && (!AT.test(atGiven) || Number.isNaN(at.getTime()))) {
+    if (atGiven !== undefined && !validTime(atGiven)) {
       err(USAGE);
       return 2;
     }

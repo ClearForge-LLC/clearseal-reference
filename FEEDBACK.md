@@ -91,7 +91,8 @@ runner is the expected worst case, and its numbers go in §7 when measured.
 | §1.1 the digest: the covered set, the listing, `manifest_hash` inside | `release/digest.ts`, `release/RULES.md` RI-1…RI-10 | `28bfa6f` |
 | §1.2 the signature: Ed25519 over a domain-separated payload of the five other slots, under an operator key set of the audit checkpoints' shape (`parseAllowlist`), by kid with its window; the public half only is read by `verify` | `release/sign.ts`, RI-11…RI-14, RI-16 | `28bfa6f` |
 | §1.3 the tool: `npm run release -- digest \| sign \| verify`; `sign` takes the private key from a path the operator names, refuses one inside the root, and writes only the `build` block | `release/cli.ts`, RI-15, RI-17 | `28bfa6f` |
-| §1.4 tests and rows: 35 tests in `packages/core/test/release/`; 25 rows `release-*`; one exemption (the separator, a no-op on ubuntu) | `test/deletion/` | `73acbbf`, `0e2d703` |
+| §1.4 tests and rows: 49 tests in `packages/core/test/release/`, one in `test/node/installed.test.ts` (a real npm install's digest, logged per file); 39 rows `release-*`; one exemption (the separator, a no-op on ubuntu) | `test/deletion/` | `73acbbf` … `c108c44` |
+| §5 the adversarial pass's and the re-test's findings closed | `release/*.ts`, RULES amended | `63534ee`, `94dd616`, `72e18d4` |
 | §1.5 no enforcement: nothing in `node/` calls the module; the node's start is unchanged | — | — |
 
 ## 2. Decisions and flags
@@ -125,3 +126,102 @@ runner is the expected worst case, and its numbers go in §7 when measured.
   Recommendation: 1 for now, 2 documented in part B's README section. · decision-needed.
 - **D6 · `-2018` not merged** · this branch is cut from `472c09d`; when #136 merges, `controls.json`, `rows.lock` and
   this file conflict textually (both append). Resolution is mechanical: keep both row sets (650 + 25 = 675).
+
+## 3. Rows, stubs and pins
+
+- **Rows: 635 → 674** (39 `release-*`, each one hunk, generated from the committed tree, every one RED by assertion
+  in one run of the runner: 39 of 39, 76.5 s on the build host). `release-dot-entry-refused` (first pass) was
+  replaced by `release-dot-entries-covered` when RI-8 turned from refusing npm's entries to covering them; the
+  lock records both edits.
+- **One exemption:** the listing's path separator (RI-5). On the ubuntu runners a stub that drops the join changes
+  nothing, so no honest row exists; the golden test is its red-proof on the windows leg.
+- **Two misses, found and resolved, not hidden:** `release-hashes-bytes` first missed because its tests appended
+  bytes, so the size column carried them; the tests now change a byte in place. `release-link-path-inside` missed
+  because the check was a layer under the via and target checks; it was removed (§6), not exempted.
+- **Pins unchanged.** `pins/` is untouched; signing writes only the `build` block, outside `manifest_hash`
+  (RI-17, tested). The manifest schema is unchanged.
+- **No new dependency.** `package.json` gains the `release` script only; the lockfile is unchanged.
+- **Two touched tests outside `release/`:** `tooling/deletion-baseline.test.ts` counts six tagged speed budgets,
+  not four (the two `[wall-clock]` budgets of §0); `node/installed.test.ts` gains one test that lists its npm
+  install and logs the digest per file. Their six existing rows were re-run: RED.
+- **`.gitattributes` and `newLine: "lf"`**: a core's and an edition's inputs check out with LF on every runner, so
+  one commit builds the same bytes on ubuntu and Windows (§7).
+
+## 4. Gates
+
+`npm run check` green on the build host at each push (1,562 tests at `b7f5055`); `npm run lint` clean;
+`leak-gate --tree` and `--history` clean. No digest longer than 16 hex characters appears outside
+`packages/core/test/fixtures/release-golden.json`, which the allow file already covers.
+
+## 5. Adversarial pass (three fresh subagents that wrote none of it; read-only; loopback only)
+
+**Covered set (first pass, at `0e2d703`).** Two escapes demonstrated, each the WO's flag-and-stop 3 as built, and
+both closed rather than stopped on, because the rules could cover them:
+- **F1** `.bin/clearseal-node` (the documented launcher) was excluded: repointed at a shadow copy of the core
+  elsewhere in the root, it started a node whose `notes.read` returned the attacker's text under an unchanged
+  digest. → RI-8: npm's entries covered; links listed by target; a target must be a covered package or listed file.
+- **F2** a slot link to an already-covered package added nothing to the listing: `z-schema/node_modules/safe-regex2`
+  pointed at `ret` disabled z-schema's ReDoS guard under an unchanged digest. → RI-8: links listed.
+- **F3** a deep `files` entry left a directory unlisted whose planted `package.json` rewrote an `#imports` map. →
+  RI-9: one segment. **F4** `imports` targets and wildcards unchecked. → RI-9. **F6** NTFS folds upper case. → RI-5.
+- **F5** an empty directory on a walk only makes a load fail (fails closed): stated as a limit.
+
+**Signature and tool (at `0e2d703`).** No forged, malleated or replayed block verified. Fixed: a key under a
+directory named `..x` inside the root passed the inside check; a hard-linked key or manifest passed; a manifest
+listed under a second name produced a block that could not verify (sign now re-lists, verifies what it wrote and
+restores on failure); a raw kid echoed control characters to the terminal; invalid times threw or signed;
+prototype names as subcommands threw; `--at` read a zone-less time as local; the edition was not bound. The
+§1.4 rows for a handler byte, a core byte and an added or removed file were missing (now `release-hashes-bytes`,
+`release-files-in-digest`).
+
+**Covered set re-test (at `b7f5055`).** One escape demonstrated, closed: a link at `<pkg>/node_modules` through
+`/proc/self/cwd` (or an absolute path, in a copy) was skipped by `existsSync` while the node resolved it, and the
+attacker's z-schema loaded under a verified digest. → RI-2: decided by `lstat`, anything but a real directory
+refused; RI-8: every link on a link's path is listed. Re-checked and held: F1–F4, F6, `node_modules/node_modules`,
+a directory named `package.json`, invalid UTF-8 names (refused), Node 24's config files (not loaded without a flag).
+
+**Carried to part B, each in RULES' limits:** the check must run before any covered module is evaluated
+(`cli.ts`'s static imports load z-schema first); the schema worker re-reads its modules when replaced; rollback;
+`npm start` reads the root's `package.json` and `.npmrc`; and an audit checkpoint key must never be a release key
+(the key sets share a shape; part B should refuse a release kid or key that is also in the audit allowlist).
+
+## 6. Reduction pass (a fresh subagent; diff-sized; four questions over the diff)
+
+Reduction pass (diff): −10 net (plus −1 line of a check removed earlier as a layer, `72e18d4`) · 6 duplicates removed · 1 dead path removed · 4 protected kept · 3 findings below
+
+- **Removed:** cli's own copy of "inside the root" (now `digest.ts`'s `inside`), of `HEX64` (sign imports it), of
+  the listed-path spelling (now `listed`), and of the RFC 3339 check for `--at` (now `audit/signer.ts`'s
+  `validTime`, exported, which is also calendar-strict); the listing's entry fields stated a second time in
+  `distributionObject`; two copies of "resolve a link and list it"; a dead `--listing` clause in the argument
+  parser. The golden digest is unchanged; every `release-*` row re-run RED after its stub was regenerated.
+- **Removed earlier, by the deletion job:** the lexical "link text stays inside the root" check, a layer under the
+  via and target checks (its row could not go red), `72e18d4`.
+- **Protected, kept:** the `Number.isNaN` clauses in both window checks, the via and target checks in
+  `linkTarget`, the post-write verify in `sign`: each is a row's decision.
+- **Findings (out of scope, not removed):** `HEX64` is also declared in `audit/verify.ts` and `audit/policy.ts`
+  and inlined in `node/settings.ts`; the window comparison appears in `audit/verify.ts` too (one `inWindow` in
+  `audit/signer.ts` would serve all three); `KID` is redeclared in `auth/verifier.ts` with a different bound (128
+  against 64), possibly deliberate.
+
+## 7. CI
+
+| Head | Jobs | Notes |
+|---|---|---|
+| `0e2d703` | 31 of 31 green | windows: teaching tree 110.6 ms, full install 925.8 ms; the dependencies' digest equal on both legs; the whole teaching tree not (CRLF checkout), fixed by `.gitattributes` |
+| `b7f5055` | 31 of 31 green | windows: teaching tree 83.6 ms, full install 983.4 ms (budgets 250 ms and 2 s); ubuntu 21.3 ms and 244.3 ms |
+
+**Stable on ubuntu and Windows, measured at `b7f5055`:**
+- the golden tree (a fixed synthetic tree with upper- and lower-case names, a non-ASCII name, CRLF content, a
+  scoped package and a launcher) digests to the committed value on both legs;
+- the production-shaped teaching tree, built on each runner from the same commit, digests identically on both
+  (`be536cb2216ddbb7`), and its production dependencies alone too (`bd193ce9479f7c1c`);
+- a real hermetic `npm ci` of core and teaching: every core, edition and dependency file is identical on both
+  (153 logged lines identical; the other 4 on Linux and 10 on Windows are npm's); only npm's own `.bin` (links on Linux, `.cmd`/`.ps1`/sh shims on Windows) and its
+  hidden `.package-lock.json` differ, and both are covered on purpose (D7).
+
+## 8. Found here, belonging elsewhere
+
+- **Part B ordering** (§5): an in-process start check that runs after `cli.ts`'s static imports runs after z-schema.
+- **Key separation** (§5): release and audit key sets share a shape; nothing stops one key serving both.
+- **`--commit` is asserted, not checked** (RI-11): a deploy loop that wants it checked compares it with the
+  checkout it built from.

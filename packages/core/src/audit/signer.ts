@@ -48,7 +48,7 @@ export interface KeyEntry {
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** A calendar-valid RFC 3339 time: the date and hour must exist (no 30 February, no hour 24). */
-function validTime(t: unknown): t is string {
+export function validTime(t: unknown): t is string {
   if (typeof t !== "string" || !RFC3339.test(t) || Number.isNaN(Date.parse(t))) return false;
   const [y, m, d, h] = [t.slice(0, 4), t.slice(5, 7), t.slice(8, 10), t.slice(11, 13)].map(Number) as [number, number, number, number];
   const day = new Date(Date.UTC(y, m - 1, d));
