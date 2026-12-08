@@ -631,3 +631,5 @@ approval-listener-content-type
 approval-listener-cross-origin
 dispatch-named-own-members
 approval-show-counted-when-built
+deletion-baseline-ignores-wall-clock
+deletion-manifest-refuses-wall-clock

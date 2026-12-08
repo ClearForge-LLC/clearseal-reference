@@ -9986,6 +9986,36 @@
       "mustFail": [
         "APR-38: a show whose view cannot be built is not counted, so the decision after it is still refused"
       ]
+    },
+    {
+      "id": "deletion-baseline-ignores-wall-clock",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: the deletion baseline runs a [wall-clock] test and does not decide on its outcome, nor on a suite failed only by it",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-baseline-ignores-wall-clock.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a failed wall-clock-tagged test, and its suite failed only by it, are not baseline problems; every other failure still is"
+      ]
+    },
+    {
+      "id": "deletion-manifest-refuses-wall-clock",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: the manifest refuses a row whose mustFail names a [wall-clock] test, so no row's red rests on a speed budget",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-manifest-refuses-wall-clock.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a row that names a wall-clock-tagged test is refused, so no row's red rests on a speed budget"
+      ]
     }
   ]
 }

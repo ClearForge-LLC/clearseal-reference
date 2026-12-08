@@ -16,7 +16,7 @@ runs as the `control-deletion` CI job on every push and pull request.
   says, or the test no longer tests it. Neither is fixed by removing the name.
 - **A stub touches only the files its row lists under `touches`,** and those must be a package's
   source (`packages/*/src/**`) or one of the runner's named test-code controls (the
-  supply-boundary checker). Never a `*.test.ts` file, a file of its own row's tests, or anything
+  supply-boundary checker, the leak gate, this runner's `[wall-clock]` rule). Never a `*.test.ts` file, a file of its own row's tests, or anything
   under `test/deletion/`. The runner reads what a stub changed from `git status` in the copy after
   applying it, not from the patch's headers, and refuses one that strays.
 - **The copy isolates the source, not the process.** Third-party modules are symlinks into the

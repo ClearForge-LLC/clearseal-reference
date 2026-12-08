@@ -1,0 +1,12 @@
+diff --git a/scripts/control-deletion.mjs b/scripts/control-deletion.mjs
+index ca9f039..ce6ecaa 100644
+--- a/scripts/control-deletion.mjs
++++ b/scripts/control-deletion.mjs
+@@ -342,7 +342,6 @@ export function baselineProblems(events, rows, allTests) {
+   const problems = [];
+   for (const t of allTests) if (!events.some((e) => e.file === t)) problems.push(`${t} ran no tests`);
+   for (const e of events) {
+-    if (e.name.includes(WALL_CLOCK_TAG)) continue;
+     if (e.outcome !== "pass") {
+       if (e.failureType !== "subtestsFailed") problems.push(`${e.file}: "${e.name}" fails on the unpatched tree (${String(e.failureType)}${e.cause === undefined ? "" : `, ${e.cause}`})`);
+     } else if (e.skip || e.todo) problems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);

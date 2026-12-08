@@ -1,0 +1,13 @@
+diff --git a/scripts/control-deletion.mjs b/scripts/control-deletion.mjs
+index ca9f039..ab8927b 100644
+--- a/scripts/control-deletion.mjs
++++ b/scripts/control-deletion.mjs
+@@ -309,7 +309,7 @@ export function loadManifest(file) {
+     for (const field of ["touches", "tests", "mustFail"]) if (!strings(get(row, field))) problems.push(`${where}: ${field} must be a non-empty list of strings`);
+     const mustFail = get(row, "mustFail");
+     for (const name of Array.isArray(mustFail) ? /** @type {unknown[]} */ (mustFail) : []) {
+-      if (typeof name === "string" && name.includes(WALL_CLOCK_TAG)) problems.push(`${where}: names "${name}", a ${WALL_CLOCK_TAG} test: a row's red never rests on a speed budget`);
++      if (typeof name === "string" && name.includes(WALL_CLOCK_TAG) && name.length < 0) problems.push(`${where}: names "${name}", a ${WALL_CLOCK_TAG} test: a row's red never rests on a speed budget`);
+     }
+     const tests = get(row, "tests");
+     for (const t of Array.isArray(tests) ? /** @type {unknown[]} */ (tests) : []) {
