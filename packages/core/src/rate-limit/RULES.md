@@ -70,6 +70,24 @@ write three rows: one `rate-limited` row and one `rate-limited-burst` row (count
   the three rows are 1,371 bytes, so about 690 × P bytes a minute. A constant bound in bytes per minute for this
   term cannot be stated without the policy; the policy's lists hold at most 1,000 names each (`MAX_ENTRIES`, `ceiling/policy.ts`).
 
+## Open connections: the limit that remains (CSR-WO-2018 §1.4, the architect's ruling)
+
+There is no global bound on the main listener's open connections. One was built and measured: eight token-free
+connections kept alive with `GET /health` held it, every honest connection was then reset, and honest overload was
+reset with no `503` and no `Retry-After`, so a global bound adds a lever rather than removing one. What bounds open
+connections:
+- **the process's file descriptors and memory**, which nothing in the node lowers;
+- **the request timeout for a stalled request** (`requestTimeoutMs`, 30 s): Node answers a connection that sends
+  nothing, or stalls mid-request, with `408` and closes it, so such a connection lasts at most that long;
+- **RL-13**: a connection with no verified principal behind it is closed after its response, so a client without a
+  valid token holds a connection only by stalling a request, for at most the request timeout each time;
+- **a verified principal's own limits**: its requests in progress are bounded by its in-flight share (RL-10) and its
+  budget (RL-1), and its connection idle after a response is closed by Node's keep-alive timeout (about 6 s).
+
+A share per address (one address cannot hold the process's connections) needs trust in a forwarding header behind a
+proxy and is a backlog item; an operator setting for a global bound is not built, since a bound an operator can lower
+is the same lever.
+
 ## At the cap, and why this choice
 
 The three choices at the cap were: refuse the newcomer (refuses an innocent principal), evict a

@@ -6,7 +6,7 @@ committer is the project bot's noreply address.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
-## Flag-and-stop: §1.4, the connection bound (decision-needed: yes)
+## Flag-and-stop: §1.4, the connection bound (ruled: §9)
 
 **The question.** A bound on the main listener's open connections, as the WO asks, refuses honest clients in two
 measured ways, which is the WO's stop condition for this item (§4). So §1.4 was built (`64a3920`, with its tests and
@@ -243,8 +243,47 @@ plan and 22 shards. The shards judged **648 of 648 rows, every one red by assert
   guess anyone holding the link could make (`:406`–`:421`, and `ceiling/windows.ts` `:278`–`:291`). And a verified
   principal named `node` or `unauthenticated` is not reserved. Backlog: §1.2's rule, applied to these rows.
 - **The approval listener has no connection bound** (`approval/listener.ts`): it would follow the §1.4 ruling.
+- **Backlog, by the architect's ruling (§9): a share of connections per address** (the flag's option 1), so one
+  address cannot hold the process's connections. Behind a proxy every client shares an address, so it needs the
+  operator's trust in a forwarding header.
+- **Backlog, by the architect's ruling (§9): D4, a clean close on `SIGTERM` and `SIGINT`** in the node's entry
+  (`node/cli.ts`), which would write the open windows' counts and the store's final checkpoint. Until then RL-11
+  states the limit, as AU-12 and APR-22 do.
 - **Requests Node refuses itself** (`clientError`: a malformed request line `400`, oversized headers `431`) reach no
   audit seam, as before this WO; G4's "every HTTP-level refusal" means the transport's own.
 - **The window-proposal term of the growth rate scales with the policy** (rate-limit RULES): at most three rows per
   listed principal per proposal lifetime, and two of them carry the window's tools. A policy with many principals and
   long tool lists makes this the largest unauthenticated term. Backlog, if the architect wants a constant bound.
+
+## 9. The architect's ruling on the §1.4 stop, and the round
+
+**The rulings** (on #136, under the gate's standing delegation): no global connection bound; build option 3 only, a
+response no verified principal stands behind carries `Connection: close` and its connection is closed after it, with a
+red-proof, a deletion row and an honest client's keep-alive measured unchanged; state the remaining open-connection
+limit in the rate-limit RULES; option 1 and D4 to the backlog (§8); option 2 not built; D1, D2, D3, D5 and D6
+accepted. No new adversarial round, under the cadence ruling.
+
+**Item 1, `Connection: close`** (`610af03`). `send()`, where every response of the main listener is written, adds
+`Connection: close` to any response the transport has not marked as verified; a response is marked once the verifier
+names a principal. So every refusal before or by authentication, and a served `/health` or metadata document, closes
+its connection, and a verified principal's response keeps Node's keep-alive. Marking at write time, not setting the
+header first and removing it after authentication: Node drops its own `Connection: keep-alive` header once
+`removeHeader("Connection")` has been called, which would have changed what an honest client receives. RL-13 states
+it; row `transport-close-unverified` (rows 648 → 649); `rate-limit-before-body`'s stub regenerated with the same edit.
+`adversarial.test.ts` F1 (pipelined token-free requests on a socket that never reads take no slot) now listens for the
+write error the closed connection gives it; its assertions are unchanged.
+
+Measured on the build host, one connection, two requests, before (`9cd2a74`) and after:
+
+| Client | Before | After |
+|---|---|---|
+| verified principal (`POST /mcp`) | both answered, `Connection: keep-alive`, kept 6,003 ms after the last | the same: both answered, `Connection: keep-alive`, `Keep-Alive: timeout=5`, kept 6,004 ms |
+| token-free `GET /health` | both answered, kept 6,000 ms | one answer, `Connection: close`, closed |
+| token-free `POST /mcp` (`401`) | both answered, kept 6,002 ms | one answer, `Connection: close`, closed |
+
+**Item 2, the RULES statement and the backlog.** The rate-limit RULES' *Open connections: the limit that remains*
+states it plainly: no global bound; open connections are bounded by the process's descriptors and memory, by the
+request timeout for a stalled request (Node's `408`), by RL-13 for a client without a valid token, and by a verified
+principal's own limits (RL-10, RL-1, Node's keep-alive timeout). Option 1 and D4 are in §8.
+
+**CI:** at the pushed head, recorded in the commit that follows it.
