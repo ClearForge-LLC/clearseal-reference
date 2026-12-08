@@ -9736,7 +9736,8 @@
         "packages/core/test/audit/end-to-end.test.ts"
       ],
       "mustFail": [
-        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row",
+        "every event in the table, each field of its kind, is written by name and bare through the store"
       ]
     },
     {
@@ -9876,6 +9877,7 @@
       ],
       "mustFail": [
         "a log with rows and no checkpoint exits 4, unanchored",
+        "an empty log with an empty anchor exits 4: nothing was signed",
         "rows past the last checkpoint exit 4, unanchored; tampering and a torn line come first",
         "the command: names the first failure, lists every one, and exits 0, 1, 2, 3 or 4"
       ]
@@ -9968,6 +9970,21 @@
       ],
       "mustFail": [
         "SH-19 (CSR-WO-2017 I1): a method named after an Object.prototype member → 404 -32601, as any unknown method"
+      ]
+    },
+    {
+      "id": "approval-show-counted-when-built",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-2017 APR-38: a show counts only once its view is built, so a view that throws leaves the decision refused not-shown",
+      "touches": [
+        "packages/core/src/approval/book.ts"
+      ],
+      "stub": "stubs/approval-show-counted-when-built.patch",
+      "tests": [
+        "packages/core/test/approval/show-first.test.ts"
+      ],
+      "mustFail": [
+        "APR-38: a show whose view cannot be built is not counted, so the decision after it is still refused"
       ]
     }
   ]

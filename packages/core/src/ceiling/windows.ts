@@ -234,6 +234,11 @@ export class WindowBook {
     return this.#entries.has(id);
   }
 
+  /** The principal a proposal or window is for, for its refused-decision row. */
+  principalOf(id: string): string | undefined {
+    return this.#entries.get(id)?.principal;
+  }
+
   #linkEntry(linkToken: string): Entry | { kind: "refused"; reason: WindowDecisionRefusal } {
     this.#sweep(this.#o.clock());
     const id = this.#byLink.get(linkToken);

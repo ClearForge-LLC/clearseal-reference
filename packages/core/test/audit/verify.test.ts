@@ -154,6 +154,11 @@ void describe("audit verify (AU-13 to AU-20)", () => {
     assert.equal(report.exitCode, 4);
   });
 
+  void it("an empty log with an empty anchor exits 4: nothing was signed", () => {
+    const report = verifyAudit("", "", kit.allowlist);
+    assert.deepEqual([report.findings, report.ok, report.exitCode], [[], false, 4]);
+  });
+
   void it("rows past the last checkpoint exit 4, unanchored; tampering and a torn line come first", () => {
     const past = verifyAudit(text(log), text(anchor.slice(0, 2)), kit.allowlist);
     assert.deepEqual(past.findings, []);

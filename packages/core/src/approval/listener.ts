@@ -225,7 +225,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
         // A live link is a credential for its request: charged to that request's budget, not the address.
         const t = approvers.take(humanKey(d.requestId));
         if (!t.ok) limited(t.retryAfterS);
-        else send(res, 200, { request: d, decide: "POST this URL with {\"code\": \"<the code you were sent>\", \"decision\": \"show\"} to read the arguments, then \"approve\" or \"decline\": a decision is refused until the call was shown" });
+        else send(res, 200, { request: d, decide: "POST this URL, Content-Type: application/json, with {\"code\": \"<the code you were sent>\", \"decision\": \"show\"} to read the arguments, then \"approve\" or \"decline\": a decision is refused until the call was shown" });
         return;
       }
       const body = parseDecision(await readBody(req));

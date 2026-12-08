@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
-import { MAX_WRONG_CODES } from "../../src/approval/book.ts";
+import { ApprovalBook, MAX_WRONG_CODES } from "../../src/approval/book.ts";
 import { rig } from "./harness.ts";
 
 const pastes: string[] = [];
@@ -68,5 +68,13 @@ void describe("CSR-WO-2017 §1.5: the confirm-URL decides only after show (APR-3
     } finally {
       await r.close();
     }
+  });
+
+  void it("APR-38: a show whose view cannot be built is not counted, so the decision after it is still refused", () => {
+    const b = new ApprovalBook({ requestTtlMs: 60_000, grantTtlMs: 60_000, maxPending: 10, maxPendingPerPrincipal: 3, clock: () => 1_000, onEvent: () => undefined, secrets: { id: () => "req-1", linkToken: () => "link-1", code: () => "CODE0001" } });
+    // Not a call the transport writes: its shape cannot be stated (APR-36), so no view of it goes out.
+    b.open({ principal: "alice", tool: "deploy", digest: "d", auditDigest: "hmac-sha256:k:x", humanOnly: false, argumentsJson: '{"bogus":1}' });
+    assert.throws(() => b.showByLink("link-1", "CODE0001", "operator"));
+    assert.deepEqual(b.decideByLink("link-1", "CODE0001", "approve", "operator"), { kind: "refused", reason: "not-shown" });
   });
 });

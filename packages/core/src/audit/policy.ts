@@ -86,7 +86,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "window-decision-refused": { principal: "caller", fields: { ...WINDOW_FIELDS, kind: "code", approver: "principal" } },
   "window-notified": { principal: "caller", fields: { window: "code", policy: "hex64" } },
   "window-notify-failed": { principal: "caller", fields: { window: "code", policy: "hex64", reason: "code" } },
-  "window-refused": { principal: "unauthenticated", fields: { kind: "code", window: "code", policy: "hex64" } },
+  "window-refused": { principal: "caller", fields: { kind: "code", window: "code", policy: "hex64", approver: "principal" } },
   "window-policy-loaded": { principal: "node", fields: { path: "config", sha256: "hex64" } },
   "window-policy-refused": { principal: "node", fields: { path: "config", sha256: "hex64", expected: "hex64", reason: "code" } },
   // The verdict is the node's own: a refused message's sender is unverified, so it is a field, never the principal.

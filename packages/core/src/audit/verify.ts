@@ -210,14 +210,16 @@ export function verifyAudit(logInput: string | Uint8Array, anchorInput: string |
   findings.sort((a, b) => position(a) - position(b));
   const tamper = findings.some((f) => f.kind !== "torn-final-line");
   const unanchored = Math.max(0, log.complete.length - lastCovered);
+  // A log no key signed is not ok, though nothing in it is wrong: a script reading only this, or the exit code,
+  // cannot pass it (CSR-WO-2017 §1.4). An empty log with no checkpoint is one: a store's log always holds rows
+  // (its run's first is manifest-loaded), so both files emptied must not read as clean.
+  const unsigned = unanchored > 0 || (log.complete.length === 0 && anchor.complete.length === 0);
   return {
-    // A log no key signed is not ok, though nothing in it is wrong: a script reading only this, or the exit
-    // code, cannot pass it (CSR-WO-2017 §1.4).
-    ok: findings.length === 0 && unanchored === 0,
+    ok: findings.length === 0 && !unsigned,
     findings,
     rows: log.complete.length,
     checkpoints: anchor.complete.length,
     unanchored,
-    exitCode: tamper ? 1 : findings.length > 0 ? 3 : unanchored > 0 ? 4 : 0,
+    exitCode: tamper ? 1 : findings.length > 0 ? 3 : unsigned ? 4 : 0,
   };
 }

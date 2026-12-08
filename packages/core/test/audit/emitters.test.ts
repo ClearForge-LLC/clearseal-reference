@@ -10,18 +10,18 @@ import { scanSources, scanText } from "./emitters.ts";
 /** The names a regex over the same files missed (FEEDBACK §0): the scan must keep finding them. */
 const CALIBRATION = ["audit-resumed", "tool-call", "resource-read", "prompt-get", "client-disconnect", "handler-timeout"];
 
-/** Spreads of a variable the scan cannot read through, and the keys each carries (resolved by hand, FEEDBACK §0). A
- *  new one is a finding until it is resolved here. `target.subject` is dispatch's subject, whose keys depend on the
+/** Spreads of a variable the scan cannot read through, by `file::expression`, and the keys each carries (resolved by
+ *  hand, FEEDBACK §0). A new one, or the same text in another file, is a finding until it is resolved here. `target.subject` is dispatch's subject, whose keys depend on the
  *  row (`{tool}` for a tool-call, `{method, resource}`, `{method, template, uri}` or `{method, prompt}` for the others),
  *  so it is resolved to no keys here: every event that spreads it lists its subject's keys (TOOL_FIELDS,
  *  PRIMITIVE_FIELDS), and the dispatch tests assert those rows. */
 const OPAQUE: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  "target.subject": [],
-  who: ["sender", "kid"],
-  fields: ["principal", "window", "policy"],
-  r: ["fromSeq", "unanchored"],
-  recorded: ["shown"],
-  "sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)": ["sinkDigest", "sinkLength", "variables"],
+  "packages/core/src/transport/dispatch.ts::target.subject": [],
+  "packages/core/src/provenance/verify.ts::who": ["sender", "kid"],
+  "packages/core/src/approval/service.ts::fields": ["principal", "window", "policy"],
+  "packages/core/src/audit/store.ts::r": ["fromSeq", "unanchored"],
+  "packages/core/src/approval/book.ts::recorded": ["shown"],
+  "packages/core/src/transport/dispatch.ts::sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)": ["sinkDigest", "sinkLength", "variables"],
 });
 
 /** What is wrong with a scan, against the table: every problem by name. */
@@ -36,7 +36,7 @@ function problems(scan: ReturnType<typeof scanText>): string[] {
       const rule = EVENTS[name];
       const keys = [...e.keys];
       for (const o of e.opaque) {
-        const resolved = OPAQUE[o];
+        const resolved = OPAQUE[`${e.file}::${o}`];
         if (resolved === undefined) out.push(`${e.file}:${String(e.line)}: ${name} spreads ${o}, which the scan cannot read: resolve it in OPAQUE`);
         else keys.push(...resolved);
       }
@@ -83,6 +83,42 @@ void describe("CSR-WO-2017 §1.1: the table is the contract for every core event
     assert.ok(found.some((p) => p.includes("spreads extra")), found.join("\n"));
   });
 
+  void it("the scan refuses what it cannot follow: an alias, .call and .bind, a renamed destructure, laundering through a non-seam, a reassigned event, a row on another receiver; it reads an element access and append on any receiver", () => {
+    const planted = scanText(
+      "planted.ts",
+      `
+      interface Target { row: "tool-call" }
+      class C {
+        go(audit: (event: string, f: object) => void, ctx: { audit: unknown }, req: { row: string }, fields: object): void {
+          const a = audit;
+          a("planted-alias", {});
+          audit.call(undefined, "planted-call", {});
+          const g = audit.bind(null);
+          const { audit: emit } = ctx;
+          this["audit"]("planted-element", {});
+          this.#store.append("planted-append", {});
+          audit(req.row, {});
+          audit("window-notified", { ...fields });
+        }
+      }
+      function stderr(event: string, f: object): void { audit(event, f); }
+      const onEvent = (event: string, f: object): void => { event = "planted-reassigned"; store.append(event, f); };
+      `,
+    );
+    const found = problems(planted);
+    const has = (text: string): void => assert.ok(found.some((p) => p.includes(text)), `${text}\n${found.join("\n")}`);
+    has("planted.ts:5: the seam audit is used where the scan cannot follow it");
+    has("planted.ts:7: the seam audit is used where the scan cannot follow it");
+    has("planted.ts:8: the seam audit is used where the scan cannot follow it");
+    has("planted.ts:9: the seam audit is destructured under another name");
+    has("planted-element is not in the event table");
+    has("planted-append is not in the event table");
+    has("planted.ts:12: audit(req.row, …) names its event by a computed value");
+    has("window-notified spreads fields");
+    has("planted.ts:16: audit(event, …) names its event by a computed value");
+    has("planted.ts:17: a seam's `event` is reassigned before it is passed on");
+  });
+
   void it("the scan passes an event through a seam's own parameter, and reads a `row` union and a `#event` wrapper's fields", () => {
     const planted = scanText(
       "planted.ts",
@@ -91,7 +127,7 @@ void describe("CSR-WO-2017 §1.1: the table is the contract for every core event
       class Book {
         #event(event: string, e: object, fields: Record<string, string> = {}): void { this.onEvent(event, { window: String(e), ...fields }); }
         onEvent(event: string, fields: Record<string, string>): void { void [event, fields]; }
-        go(t: Target): void { this.#event("window-expired", this, { phase: "proposal", planted: "x" }); audit(t.row, {}); }
+        go(target: Target): void { this.#event("window-expired", this, { phase: "proposal", planted: "x" }); audit(target.row, {}); }
       }
       `,
     );

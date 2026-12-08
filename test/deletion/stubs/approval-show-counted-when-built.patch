@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/approval/book.ts b/packages/core/src/approval/book.ts
+index 6b983f4..d1b6f3d 100644
+--- a/packages/core/src/approval/book.ts
++++ b/packages/core/src/approval/book.ts
+@@ -357,8 +357,8 @@ export class ApprovalBook {
+       return r.kind === "refused" ? r : { kind: "refused", reason: "wrong-code" };
+     }
+     // Counted once the view is built: a view that cannot be built was never shown.
+-    const view = this.#describe(e);
+     e.shown++;
++    const view = this.#describe(e);
+     return view;
+   }
+ 

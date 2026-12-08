@@ -630,3 +630,4 @@ approval-listener-origin
 approval-listener-content-type
 approval-listener-cross-origin
 dispatch-named-own-members
+approval-show-counted-when-built

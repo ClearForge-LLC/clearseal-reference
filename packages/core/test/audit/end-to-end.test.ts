@@ -172,6 +172,27 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     pastes.push(`DELEGATION end to end: approval-delegation-contained by node {tool, hash, domain}; audit verify exit 0`);
   });
 
+  void it("every event in the table, each field of its kind, is written by name and bare through the store", async () => {
+    const kit = auditKit();
+    const anchor = new MemoryAnchor();
+    const store = new JsonLinesStore({ log: kit.log, anchor, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
+    const sample: Record<string, string | number> = { code: "a-code", errname: "TypeError", int: 7, tool: "deploy", tools: "deploy,notes.read", method: "tools/call", hex64: "a".repeat(64), config: "/srv/clearseal/x.json", argdigest: store.digester.args({ a: 1 }), digest: "anything", principal: "user-42", varname: "name", peer: "[::1]:40000", tally: "malformed:2,too-many:1" };
+    const events = Object.entries(EVENTS);
+    for (const [event, rule] of events) store.append(event, { ...(rule.principal === "node" ? {} : { principal: "user-42" }), ...Object.fromEntries(Object.entries(rule.fields).map(([k, kind]) => [k, sample[kind] ?? ""])) });
+    await store.close();
+    const rows = rowsOf(kit);
+    assert.equal(rows.length, events.length);
+    for (const [i, [event, rule]] of events.entries()) {
+      const row = rows[i];
+      const digested = Object.entries(rule.fields).filter(([, kind]) => kind === "digest").map(([k]) => k);
+      byName(row, event, rule.principal === "node" ? "node" : "user-42", Object.keys(rule.fields));
+      for (const [k, kind] of Object.entries(rule.fields)) if (kind !== "digest") assert.equal(row?.fields[k], sample[kind], `${event}.${k} written as given`);
+      for (const k of digested) assert.match(String(row?.fields[k]), DIGEST_FORM, `${event}.${k} is always a digest`);
+    }
+    verified(kit, anchor.text());
+    pastes.push(`TABLE end to end: ${String(events.length)} events, every field of its kind bare by name (digest-kind fields digested); audit verify exit 0`);
+  });
+
   void it("a provenance accept and a refuse are rows by name", async () => {
     const kit = auditKit();
     const anchor = new MemoryAnchor();

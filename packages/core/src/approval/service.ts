@@ -230,9 +230,10 @@ export class ApprovalService {
     return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
   }
 
-  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). */
-  windowRefused(window: string, policy: string): void {
-    this.#audit("window-refused", { principal: "unauthenticated", kind: "human-required", window, policy });
+  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window), naming the verified
+   *  approver who tried; the principal column is the window's, as on every window row. */
+  windowRefused(window: string, policy: string, approver: string): void {
+    this.#audit("window-refused", { principal: this.windows?.principalOf(window) ?? "", kind: "human-required", window, policy, approver });
   }
 
   /**

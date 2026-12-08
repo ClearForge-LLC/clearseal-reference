@@ -6,11 +6,16 @@
 //   1. Every function whose first parameter is `event: string` is a seam, and its name is one of SEAMS (or one
 //      of NOT_SEAMS, each with its reason). A new seam under a new name is a finding until it is listed.
 //   2. Every call to a seam names its event by a string literal, by a conditional whose branches are string
-//      literals, by `<x>.row` where the file declares `row` as a union of string literals, or passes through
-//      the `event` parameter of an enclosing seam. Anything else (a computed name) is a finding.
-// What it does not see: an event built by a function outside these shapes and handed to a seam through a
-// variable is refused by rule 2, never missed. Code that reaches the store without a seam (a handler holding
-// the store object) does not exist in the core: the store is held by node/start.ts only.
+//      literals, by `target.row` where the file declares `row` as a union of string literals, or passes through
+//      the `event` parameter of an enclosing seam (never reassigned there). Anything else (a computed name) is a
+//      finding.
+//   3. A seam is only ever called, declared, handed to another seam-named slot, compared or `typeof`-checked. An
+//      alias (`const a = audit`), `.call`, `.apply` or `.bind`, a renamed destructure (`{ audit: emit }`) and any
+//      other use the scan cannot follow is a finding. A call through a parenthesised `a ?? b` of seams, an
+//      element access by a seam's literal name, and `.append` with a literal name on any receiver are read as
+//      seam calls.
+// The scan reads syntax, not types: a seam handed out under a name it does not know, through code it accepts,
+// is the limit. Rule 3 refuses the handing-out shapes it knows of.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -28,6 +33,11 @@ export const NOT_SEAMS: Readonly<Record<string, string>> = Object.freeze({
   renderAuditLine: "formats the stderr line of the development sink; writes nothing",
   stderr: "node/start.ts: the stderr line, used as the seam only in seam-only mode (no store) and for the one line written when the store itself fails",
   shapeRow: "audit/policy.ts: the table's own lookup",
+});
+
+/** Values that share a seam's name but are not seams, by `file::expression`, and why. */
+export const NOT_SEAM_VALUES: Readonly<Record<string, string>> = Object.freeze({
+  "packages/core/src/node/start.ts::settings.audit": "the snapshot's audit settings (AuditMode): data, not a function",
 });
 
 export interface Emit {
@@ -68,9 +78,69 @@ function sourceFiles(): string[] {
 }
 
 function calleeName(expr: ts.Expression): string | undefined {
+  if (ts.isParenthesizedExpression(expr)) return calleeName(expr.expression);
   if (ts.isIdentifier(expr)) return expr.text;
   if (ts.isPropertyAccessExpression(expr)) return expr.name.text;
+  if (ts.isElementAccessExpression(expr) && ts.isStringLiteralLike(expr.argumentExpression)) return expr.argumentExpression.text;
+  // `(options.audit ?? stderr)(event, fields)`: a seam, whichever operand runs.
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) return calleeName(expr.left);
   return undefined;
+}
+
+/** A reference to a seam by name: `audit`, `x.audit`, `this.#audit`. */
+function seamReference(n: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(n)) return SEAMS.has(n.name.text);
+  if (ts.isIdentifier(n)) {
+    const p = n.parent;
+    // A property access's name is judged with the access; a declaration's name is no reference.
+    if (ts.isPropertyAccessExpression(p) && p.name === n) return false;
+    if ((ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodDeclaration(p) || ts.isMethodSignature(p) || ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isFunctionDeclaration(p) || ts.isBindingElement(p) || ts.isShorthandPropertyAssignment(p)) && p.name === n) return false;
+    if (ts.isBindingElement(p) && p.propertyName === n) return false;
+    return SEAMS.has(n.text);
+  }
+  return false;
+}
+
+const COMPARISONS = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
+
+/** The name of the parameter at `index` of the function or class constructor the call names, declared in the same
+ *  file; undefined if the scan cannot find one. */
+function parameterName(call: ts.CallExpression | ts.NewExpression, index: number): string | undefined {
+  const callee = calleeName(call.expression);
+  if (callee === undefined) return undefined;
+  let found: string | undefined;
+  const visit = (n: ts.Node): void => {
+    if (found !== undefined) return;
+    let params: ts.NodeArray<ts.ParameterDeclaration> | undefined;
+    if (ts.isFunctionDeclaration(n) && n.name?.text === callee) params = n.parameters;
+    if (ts.isClassDeclaration(n) && n.name?.text === callee) params = n.members.find((m): m is ts.ConstructorDeclaration => ts.isConstructorDeclaration(m))?.parameters;
+    if (params !== undefined) found = params[index]?.name.getText() ?? "";
+    ts.forEachChild(n, visit);
+  };
+  visit(call.getSourceFile());
+  return found;
+}
+
+/** Rule 3: a seam reference the scan can follow. */
+function followable(ref: ts.Node): boolean {
+  let r: ts.Node = ref;
+  let p = r.parent;
+  while (ts.isParenthesizedExpression(p) || ts.isNonNullExpression(p) || (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)) {
+    r = p;
+    p = p.parent;
+  }
+  if (ts.isCallExpression(p) && p.expression === r) return true;
+  // A member of the value: data under a seam's name (`settings.audit.mode`), unless it calls the seam indirectly.
+  if (ts.isPropertyAccessExpression(p) && p.expression === r) return !["call", "apply", "bind"].includes(p.name.text);
+  // An argument to a function or class of the same file whose parameter at that place has a seam's name.
+  if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && p.arguments?.includes(r as ts.Expression) === true) return SEAMS.has(parameterName(p, p.arguments.indexOf(r as ts.Expression)) ?? "");
+  if (ts.isTypeOfExpression(p)) return true;
+  if (ts.isBinaryExpression(p) && COMPARISONS.has(p.operatorToken.kind)) return true;
+  const slot = (name: ts.Node): boolean => SEAMS.has(name.getText().replace(/^this\./, ""));
+  if ((ts.isPropertyAssignment(p) || ts.isVariableDeclaration(p) || ts.isPropertyDeclaration(p) || ts.isParameter(p)) && p.initializer === r) return slot(p.name);
+  if (ts.isShorthandPropertyAssignment(p)) return true;
+  if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.EqualsToken) return p.left === r || slot(ts.isPropertyAccessExpression(p.left) ? p.left.name : p.left);
+  return false;
 }
 
 function declName(node: ts.Node): string | undefined {
@@ -155,11 +225,12 @@ function wrapperKeys(sf: ts.SourceFile): { keys: string[]; opaque: string[] } {
   return { keys, opaque: opaque.filter((o) => o !== "fields") };
 }
 
+/** Whether `event` here is the parameter of an enclosing seam (only a seam forwards an event). */
 function enclosingSeamPassesEvent(n: ts.Node): boolean {
   for (let p: ts.Node | undefined = n.parent; p !== undefined; p = p.parent) {
     if (ts.isFunctionLike(p) && isEventParam(p)) {
       const name = declName(p);
-      return name !== undefined && (SEAMS.has(name) || Object.hasOwn(NOT_SEAMS, name));
+      return name !== undefined && SEAMS.has(name);
     }
   }
   return false;
@@ -178,13 +249,17 @@ export function scanText(file: string, text: string): Scan {
       const name = declName(n);
       if (name === undefined || (!SEAMS.has(name) && !Object.hasOwn(NOT_SEAMS, name))) findings.push(`${where(n)}: a function taking \`event\` as ${name ?? "(anonymous)"} is not a known seam: list it in SEAMS or NOT_SEAMS`);
     }
+    if (seamReference(n) && !followable(n) && !Object.hasOwn(NOT_SEAM_VALUES, `${file}::${n.getText(sf)}`)) findings.push(`${where(n)}: the seam ${n.getText(sf)} is used where the scan cannot follow it (an alias, .call, .apply or .bind, or a value handed on): call it, or hand it to a seam-named slot`);
+    if (ts.isBindingElement(n) && n.propertyName !== undefined && SEAMS.has(n.propertyName.getText(sf)) && !SEAMS.has(n.name.getText(sf))) findings.push(`${where(n)}: the seam ${n.propertyName.getText(sf)} is destructured under another name`);
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left) && n.left.text === "event" && enclosingSeamPassesEvent(n)) findings.push(`${where(n)}: a seam's \`event\` is reassigned before it is passed on`);
     if (ts.isCallExpression(n)) {
       const callee = calleeName(n.expression);
       const first = n.arguments[0];
-      const isAppend = callee === "append" && ts.isPropertyAccessExpression(n.expression) && ["this", "store"].includes(n.expression.expression.getText(sf));
+      // `append` is also an anchor's (a checkpoint line): on any other receiver it is a seam only when it names an event.
+      const isAppend = callee === "append" && first !== undefined && ((ts.isPropertyAccessExpression(n.expression) && ["this", "store"].includes(n.expression.expression.getText(sf))) || literalNames(first) !== undefined || (ts.isIdentifier(first) && first.text === "event"));
       if (callee !== undefined && SEAMS.has(callee) && (callee !== "append" || isAppend) && first !== undefined) {
         let names = literalNames(first);
-        if (names === undefined && ts.isPropertyAccessExpression(first) && first.name.text === "row" && rows.length > 0) names = rows;
+        if (names === undefined && ts.isPropertyAccessExpression(first) && first.name.text === "row" && first.expression.getText(sf) === "target" && rows.length > 0) names = rows;
         if (names === undefined) {
           if (ts.isIdentifier(first) && first.text === "event" && enclosingSeamPassesEvent(n)) {
             ts.forEachChild(n, visit);

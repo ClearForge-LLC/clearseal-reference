@@ -356,8 +356,10 @@ export class ApprovalBook {
       const r = this.decideByLink(linkToken, code, "decline", humanApprover);
       return r.kind === "refused" ? r : { kind: "refused", reason: "wrong-code" };
     }
+    // Counted once the view is built: a view that cannot be built was never shown.
+    const view = this.#describe(e);
     e.shown++;
-    return this.#describe(e);
+    return view;
   }
 
   /** The request behind an id, for a delegated approver to read. */

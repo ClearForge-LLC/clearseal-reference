@@ -107,7 +107,7 @@ Kinds of field:
 | `window-expired` | `ceiling/windows.ts` (WIN-16) | the window's principal | window, tools, purpose, policy, phase (code) |
 | `window-decision-refused` | `ceiling/windows.ts` (WIN-11, WIN-23) | the window's principal | window, tools, purpose, policy, kind (code), approver (principal) |
 | `window-notified`, `window-notify-failed` | `approval/service.ts` | the window's principal | window (code), policy (hex64); reason (code) |
-| `window-refused` | `approval/service.ts` (WIN-13) | unauthenticated | kind (code), window (code), policy (hex64) |
+| `window-refused` | `approval/service.ts` (WIN-13) | the window's principal | kind (code), window (code), policy (hex64), approver (principal: the verified delegated approver who tried to decide it) |
 | `window-policy-loaded` | `node/start.ts` (WIN-6) | node | path (config), sha256 (hex64) |
 | `window-policy-refused` | `node/start.ts` (WIN-6…WIN-8) | node | path (config), sha256 (hex64), expected (hex64), reason (code: `digest-mismatch`, or the refusing error's name) |
 | `provenance-accepted` | `provenance/verify.ts` (PV-8) | node | sender (code), kid (code), effect (code) |
@@ -180,7 +180,8 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   - **Limit:** the window is checked against the time the checkpoint itself signs. A retired key that leaks can backdate checkpoints into its old window. The answer is to remove its allowlist entry, and rotation should keep windows no longer than a key can be kept secret.
 - **AU-27** **An unanchored log has its own exit code** (CSR-WO-2017 §1.4). A log with rows that no checkpoint
   covers, whether it has no checkpoint at all or rows past the last one, exits 4 and says `UNANCHORED`, with the
-  number of such rows, and its report is not `ok`. Precedence: tampering (1) first, then a torn final line (3),
+  number of such rows, and its report is not `ok`. So does an empty log with an empty anchor: a store's log always
+  holds rows (a run's first is `manifest-loaded`), so two emptied files never read as clean. Precedence: tampering (1) first, then a torn final line (3),
   then unanchored rows (4). So a script that reads only the exit code cannot pass a log no key signed. A live
   log has rows past its last checkpoint between checkpoints (AU-9), so it exits 4 until the next one; a log
   closed cleanly ends on a checkpoint and exits 0. AU-12's limit stands as worded: the unanchored rows are

@@ -44,7 +44,7 @@ export function runAudit(argv: readonly string[], out: (line: string) => void = 
   }
   const first = report.findings[0];
   const summary = `${String(report.rows)} rows, ${String(report.checkpoints)} checkpoints, ${String(report.unanchored)} row(s) after the last checkpoint (truncatable unseen)`;
-  if (first === undefined && report.exitCode === 4) out(`audit verify: UNANCHORED — no finding, but ${String(report.unanchored)} row(s) no checkpoint covers: no key signed them, and they can be truncated or rewritten unseen (AU-12) (${summary})`);
+  if (first === undefined && report.exitCode === 4) out(report.rows === 0 ? `audit verify: UNANCHORED — the log has no rows and the anchor no checkpoint: nothing here was signed (${summary})` : `audit verify: UNANCHORED — no finding, but ${String(report.unanchored)} row(s) no checkpoint covers: no key signed them, and they can be truncated or rewritten unseen (AU-12) (${summary})`);
   else if (first === undefined) out(`audit verify: ok — ${summary}`);
   else out(`audit verify: ${report.exitCode === 3 ? "TORN" : "FAILED"} — first: ${first.kind} at ${first.where}: ${first.detail} (${summary})`);
   for (const f of report.findings) out(`  ${f.kind}  ${f.where}  ${f.detail}`);
