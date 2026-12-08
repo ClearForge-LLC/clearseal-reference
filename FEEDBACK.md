@@ -468,3 +468,9 @@ It found two RI-16 defects in `replaceManifest`, code older than the diff, both 
 **Main merged again** (`08e86a8`, a merge commit; main at `e652613`, docs only: part B's scope).
 
 **Rows: 650 + 43 `release-*` = 693**, every release row RED (45 of 45 in one run with the two installed-test rows).
+
+**Reduction pass over the RI-16 fix** (the four questions over `08e86a8..` in `packages/core/src`, after the narrow
+pass's fixes): Reduction pass (diff): −2 net · 1 duplicate removed · 0 dead paths removed · 0 protected kept · 0
+findings below. `cli.ts`'s header restated RI-16 and still claimed a `pin approve` in between "is never reverted",
+which the narrow pass disproved and RULES no longer claims. It now cites RI-16 instead, and an inline restatement
+went too. Every release row was re-run after the stubs were regenerated: RED.
