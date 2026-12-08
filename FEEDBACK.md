@@ -352,3 +352,77 @@ leak-gate and walkthrough jobs passed too. The run on the assertion commit is in
   for a later WO against the cost of marking honest keys.
 - **`docs/architecture.md` §5, Containment matching,** still describes the write-mode open as the place a swapped
   file "truncated a file outside the root" (R-1, history); CNT-11 is the current answer. The architect's text.
+
+## 9. CSR-WO-2016a (the architect's review and the external red team on #130)
+
+The architect's comment on #130 rules F1 and F3 fix-now, F4 a sentence in CNT-11, and F2 and F5 backlog. There was no
+new adversarial round. One commit each, on `wo/CSR-WO-2016`, after `2c505b4`; CI at `2c505b4` was green on
+ubuntu and Windows (push run 47978503267, and the pull-request run), the Windows job running the D9 assertion.
+
+| Commit | Item | Rule | Row |
+|---|---|---|---|
+| `a35ee5f` | 2 (F3): the classification test covers three calls | APR-37's red-proof | — |
+| `631aed2` | 1 (F1): the shape lists keys in the handler's order | APR-36 amended | `approval-shape-handler-order` |
+| `1133fea` | 3 (F4): CNT-11's hard-link limit stated | CNT-11 amended | — |
+
+**Item 1, how.** `shape.ts`'s `keysOf` was `Object.keys(o).sort()`, code-unit order, so `10` came before `2`. A
+handler iterates the body the transport parses, which is built in code-unit order (APR-2). JavaScript iterates any
+object's array-index keys first, numerically, then the rest in creation order. So `keysOf` now sorts by code unit
+and lets the engine order the result, as it orders the handler's object: `Object.keys(Object.fromEntries(sorted))`.
+The shape then matches the handler even for a text not in canonical order, which only a direct `ApprovalBook` caller
+could hand over. The shape tests' oracle states the rule apart from the engine (`handlerOrder`: array index below
+2^32 − 1, no leading zero, then code units).
+
+- **Red-proof:** through the gate, `{"b","10","2","a"}`, at the top level and nested, gives `2`, `10`, `a`, `b` in
+  the shape, in the approver's text and in the handler's `Object.keys`.
+- **The digest is unchanged:** it is `canonicalJson`'s, which sorts every key by code unit, and no pin moved.
+- **Plain ASCII:** `visible()` and each key's line are unchanged. Only the position of an array-index key's line
+  moves. This is the change the ruling asks for, and it reaches ASCII keys only when an object holds array-index
+  keys.
+- **Row:** `approval-shape-handler-order`; its stub restores the code-unit sort. It is red on the binding red-proof
+  and on the shape tests' oracle case.
+- **Stubs:** `approval-view-key-scripts` and `approval-shape-key-kinds` were regenerated with the same edits. Only
+  their hunk header moved, by the three comment lines added above.
+- **Kept on purpose:** the oracle test's name still says "in canonical order", since a row's `mustFail` names it.
+  Renaming it would touch an existing row for a word.
+
+**Item 2, how.** The test now asks, approves and redeems three calls of an elevated fixture:
+- a legacy-era call;
+- a modern call with `inputResponses`;
+- a modern call carrying `requestState`. Its fixture first asks for input, so the node seals `{ step: 1 }`, and the
+  retry carries the sealed token.
+
+The test classifies every key of each handler context. A key fails unless it is a shown member with a line in that
+call's shape, or one of the node's own. The node's own fields are listed with why the caller does not choose them:
+
+| Field | Why |
+|---|---|
+| `cage` | the pinned domain |
+| `principal` | the verifier's verdict, frozen to the id the grant is issued to |
+| `signal` | the node's timeout and disconnect |
+
+The rig gains an optional request-state key, so the state round-trips. The test is red under two mutations:
+- dropping `requestState` from the bound call fails with "state has a member line";
+- adding an unclassified `requestId` to the handler's context fails with "the handler's requestId is classified".
+
+**Item 3.** CNT-11 now says it covers a refused open, not an admitted write through a hard link. A file in a root
+hard-linked to one outside has its real path inside the root, so a `w` open is admitted and empties the shared
+file, as before CNT-11. Stated as a limit.
+
+**Backlog, as ruled:**
+- **F4:** a hard-link rule for the write modes. It is possible now that the truncate follows the checks; for
+  example, refuse an admitted truncating open of a file with more than one link.
+- **F2:** marks and punctuation-drawing letters get no kind. This is the builder's own F2, in §8.
+- **F5:** a `__proto__` argument pollutes a handler that copies with `Object.assign`. It joins §8's F3 (frozen,
+  null-prototype copies, and the audit digest taken before the handler runs).
+
+**Gates:**
+- **Build host, at `1133fea`.**
+  - `npm run check` passed: every suite, 1,471 core tests.
+  - `npm run tour`: 13 of 13 steps.
+  - The leak gate's and the control deletion's self-tests passed.
+- **Control deletion:** the 122 rows whose tests are in `test/approval/` or that touch `shape.ts` were all red by
+  assertion, 0 MISS, among them the new row (2 of 2) and the two regenerated stubs. Rows now number 610, and
+  `rows.lock` is in step.
+- **Pins:** nothing under `pins/` or `pinning/` changed, and `canonicalJson` is untouched.
+- **CI** on this head: in #130's checks, recorded below once run.
