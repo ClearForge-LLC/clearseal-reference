@@ -572,7 +572,7 @@ void describe("red-team F3: an RSA key is used only with an odd exponent of at l
     assert.notEqual(importKey({ kty: "RSA", n, e: f4 }, "RS256"), undefined, "2048 bits, e = 65537");
   });
 
-  void it("20 keys of 16384 bits under one kid (as many as fit the 64 KiB cap) cost no signature work: refused fast", async () => {
+  void it("20 keys of 16384 bits under one kid (as many as fit the 64 KiB cap) cost no signature work: refused fast [wall-clock]", async () => {
     const huge = Array.from({ length: 20 }, () => ({ kty: "RSA", kid: "rs-huge", alg: "RS256", use: "sig", n: modulus(16384), e: "AQAB" }));
     issuer.body = JSON.stringify({ keys: huge });
     try {

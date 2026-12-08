@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
-import { loadManifest, parseShard, shardOf } from "./control-deletion.mjs";
+import { baselineProblems, loadManifest, parseShard, shardOf, WALL_CLOCK_TAG } from "./control-deletion.mjs";
 
 const RUNNER = path.join(import.meta.dirname, "control-deletion.mjs");
 const MANIFEST = path.join(import.meta.dirname, "..", "test", "deletion", "controls.json");
@@ -199,5 +199,48 @@ void describe("CSR-WO-2012: the runner's output reaches a slow pipe whole", () =
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+void describe("CSR-WO-2017 I2: the deletion job's baseline does not decide on wall-clock time", () => {
+  /**
+   * @param {Partial<import("./control-deletion.mjs").TestLine> & { name: string }} e
+   * @returns {import("./control-deletion.mjs").TestLine}
+   */
+  const event = (e) => ({ outcome: "pass", file: "packages/core/test/x.test.ts", skip: false, todo: false, failureType: undefined, assertion: false, origin: undefined, cause: undefined, ...e });
+
+  void it("a failed [wall-clock] test, and its suite failed only by it, are not baseline problems; every other failure still is", () => {
+    const tagged = `a speed budget ${WALL_CLOCK_TAG}`;
+    const events = [event({ name: tagged, outcome: "fail", failureType: "testCodeFailure", cause: "AssertionError: 204.6 < 200" }), event({ name: "the suite", outcome: "fail", failureType: "subtestsFailed" }), event({ name: "a control" })];
+    assert.deepEqual(baselineProblems(events, [], ["packages/core/test/x.test.ts"]), []);
+    const untagged = [...events, event({ name: "another budget", outcome: "fail", failureType: "testCodeFailure" })];
+    assert.deepEqual(baselineProblems(untagged, [], ["packages/core/test/x.test.ts"]), ['packages/core/test/x.test.ts: "another budget" fails on the unpatched tree (testCodeFailure)']);
+    const hook = [...events, event({ name: "the suite", outcome: "fail", failureType: "hookFailure" })];
+    assert.equal(baselineProblems(hook, [], ["packages/core/test/x.test.ts"]).length, 1, "a suite's own hook failure still is one");
+  });
+
+  void it("a row that names a [wall-clock] test is refused, so no control's red rests on wall-clock time", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "control-deletion-wall-clock-"));
+    try {
+      const template = loadManifest(MANIFEST).rows[0];
+      assert.ok(template !== undefined);
+      const manifest = path.join(dir, "controls.json");
+      fs.writeFileSync(manifest, JSON.stringify({ rows: [{ ...template, mustFail: [`a speed budget ${WALL_CLOCK_TAG}`] }] }));
+      const { problems } = loadManifest(manifest);
+      assert.ok(problems.some((p) => p.includes(WALL_CLOCK_TAG) && p.includes("never rests on wall-clock time")), problems.join("\n"));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  void it("the real manifest names no [wall-clock] test, and the tree tags its speed budgets", () => {
+    assert.deepEqual(loadManifest(MANIFEST).problems, []);
+    const root = path.join(import.meta.dirname, "..");
+    const tagged = [];
+    for (const f of fs.globSync("packages/*/test/**/*.test.ts", { cwd: root })) {
+      for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/void it\("([^"]*\[wall-clock\])"/g)) tagged.push(`${f.split(path.sep).join("/")}: ${m[1] ?? ""}`);
+    }
+    assert.equal(tagged.length, 3, tagged.join("\n"));
+    console.log(`WALL-CLOCK tagged:\n${tagged.join("\n")}`);
   });
 });

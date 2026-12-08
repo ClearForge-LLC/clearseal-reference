@@ -467,7 +467,7 @@ void describe("CSR-WO-2013a: the approver's view against reordering, look-alikes
     assert.equal(visible(`/srv/data/${cp(0x1420)}, x`), "/srv/data/\\u{1420}, x");
   });
 
-  void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen", () => {
+  void it("the worst 16 KB input is shown in under 200 ms, each measured on its first run, with code points no earlier view has seen [wall-clock]", () => {
     // Every code point distinct and unseen, so the per-code-point memory of scripts is cold, as a caller can
     // keep it (the -2013a adversarial pass, 8). 5,460 three-byte code points are 16,380 bytes.
     const run = (from: number, every?: string): string =>

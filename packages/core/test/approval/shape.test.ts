@@ -134,7 +134,7 @@ function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: strin
 }
 
 void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
-  void it("APR-36: the worst 16 KiB call's view, shape included, is built in under 200 ms, each measured on its first run", () => {
+  void it("APR-36: the worst 16 KiB call's view, shape included, is built in under 200 ms, each measured on its first run [wall-clock]", () => {
     // Every key distinct and unseen by any earlier view in this process, so `visible()`'s per-code-point memory is
     // cold: the most keys that fit, each a code point of its own; the most values that fit; the deepest nesting
     // the transport admits, holding the most values that fit.

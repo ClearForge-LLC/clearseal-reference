@@ -128,6 +128,13 @@ const SELF = import.meta.filename;
 const TSC = path.join(REPO, "node_modules", "typescript", "bin", "tsc");
 const BUILT_PACKAGES = ["packages/core", "packages/teaching"];
 const ROW_TIMEOUT_MS = 240_000;
+/**
+ * CSR-WO-2017 I2: a test whose verdict is a wall-clock budget (a speed claim, not a control) carries this tag in
+ * its name. The baseline does not decide on one: it runs, and its outcome is ignored, because a loaded shared
+ * runner can miss a budget on a tree that passes everywhere else. The `test` jobs still hold every budget. No row
+ * may name a tagged test, so no control's red rests on wall-clock time.
+ */
+export const WALL_CLOCK_TAG = "[wall-clock]";
 /** Controls that live outside a package's source: the supply-boundary checker, and the leak gate, whose
  *  history-until entry is proven by deletion (CSR-WO-2012 §1.16, the owner's ruling of 2026-11-30). */
 const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs"];
@@ -299,6 +306,10 @@ export function loadManifest(file) {
       if (typeof v !== "string" || v === "") problems.push(`${where}: ${field} is required`);
     }
     for (const field of ["touches", "tests", "mustFail"]) if (!strings(get(row, field))) problems.push(`${where}: ${field} must be a non-empty list of strings`);
+    const mustFail = get(row, "mustFail");
+    for (const name of Array.isArray(mustFail) ? /** @type {unknown[]} */ (mustFail) : []) {
+      if (typeof name === "string" && name.includes(WALL_CLOCK_TAG)) problems.push(`${where}: names "${name}", a ${WALL_CLOCK_TAG} test: a control's red never rests on wall-clock time`);
+    }
     const tests = get(row, "tests");
     for (const t of Array.isArray(tests) ? /** @type {unknown[]} */ (tests) : []) {
       if (typeof t !== "string") continue;
@@ -314,6 +325,34 @@ export function loadManifest(file) {
     }
   }
   return { rows: /** @type {Row[]} */ (list), problems };
+}
+
+/**
+ * What keeps the unpatched tree from being a baseline: a file that ran no tests, a test that failed, was skipped or
+ * is todo, a row's named test that is missing or did not pass. A `WALL_CLOCK_TAG` test's outcome is not one, and
+ * nor is a suite's failure that is only its subtests' (each failing subtest is reported on its own).
+ * @param {TestLine[]} events
+ * @param {Row[]} rows
+ * @param {string[]} allTests
+ * @returns {string[]}
+ */
+export function baselineProblems(events, rows, allTests) {
+  /** @type {string[]} */
+  const problems = [];
+  for (const t of allTests) if (!events.some((e) => e.file === t)) problems.push(`${t} ran no tests`);
+  for (const e of events) {
+    if (e.name.includes(WALL_CLOCK_TAG)) continue;
+    if (e.outcome !== "pass") {
+      if (e.failureType !== "subtestsFailed") problems.push(`${e.file}: "${e.name}" fails on the unpatched tree (${String(e.failureType)}${e.cause === undefined ? "" : `, ${e.cause}`})`);
+    } else if (e.skip || e.todo) problems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
+  }
+  for (const row of rows) {
+    for (const name of row.mustFail) {
+      const hit = find(events, row.tests, name);
+      if (typeof hit === "string") problems.push(`row ${row.id}: named test "${name}" is ${hit} on the unpatched tree`);
+    }
+  }
+  return problems;
 }
 
 /**
@@ -608,22 +647,7 @@ async function main(args) {
   // The unpatched tree must pass every row's tests, with every named test present and run.
   const allTests = [...new Set(rows.flatMap((r) => r.tests))].sort();
   const baseline = await runTests(base, allTests);
-  /** @type {string[]} */
-  const baseProblems = [];
-  if (baseline.error !== undefined) baseProblems.push(baseline.error);
-  else {
-    for (const t of allTests) if (!baseline.events.some((e) => e.file === t)) baseProblems.push(`${t} ran no tests`);
-    for (const e of baseline.events) {
-      if (e.outcome !== "pass") baseProblems.push(`${e.file}: "${e.name}" fails on the unpatched tree (${String(e.failureType)}${e.cause === undefined ? "" : `, ${e.cause}`})`);
-      else if (e.skip || e.todo) baseProblems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
-    }
-    for (const row of rows) {
-      for (const name of row.mustFail) {
-        const hit = find(baseline.events, row.tests, name);
-        if (typeof hit === "string") baseProblems.push(`row ${row.id}: named test "${name}" is ${hit} on the unpatched tree`);
-      }
-    }
-  }
+  const baseProblems = baseline.error !== undefined ? [baseline.error] : baselineProblems(baseline.events, rows, allTests);
   if (baseProblems.length > 0) {
     for (const p of baseProblems) console.error(`control-deletion: BASELINE ${p}`);
     console.error("control-deletion: the unpatched tree does not pass the rows' tests; no stub was run");
