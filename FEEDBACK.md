@@ -6,6 +6,55 @@ windows) where named. Every commit's author and committer is the project bot's n
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
+## Flag-and-stop: §4 condition 3, links in the tree (decision-needed)
+
+**The question.** Links in a release tree have now produced three rounds of escapes, in one rule family. Each round
+was demonstrated and each fix held against its own round, but a third independent attack (at `e531602`) found two
+more. That is non-convergence, so the builder stopped patching. **Should a release tree hold links at all, and if
+it may, which resolution rule does the architect want?**
+
+**What was measured** (reproduced by the builder from the subagent's script, Node v24.21.0, Linux):
+- **E1, the launcher.**
+  - Setup: npm's own link `.bin/clearseal-node -> ../@clearseal/core/dist/node/cli.js`.
+  - Attack: rewrite its text to `../../e/../node_modules/@clearseal/core/dist/node/cli.js`, with `e -> a/b` an
+    unlisted link at the root, and a script at the unlisted `a/node_modules/@clearseal/core/dist/node/cli.js`.
+  - Result: the digest is identical (`33d21de98b36cad9…`), and exec'ing the launcher ran the attacker's script.
+  - Why: Node's `fs.realpathSync`, which the lister uses, collapses `e/..` lexically. The kernel follows `e`
+    first. The via-walk reads the same collapsed path, so it never meets `e`.
+  - `node <launcher>` still ran the clean file, because Node uses its own realpath for the main module.
+- **E2, a slot link** (subagent's run, same root cause): `node_modules/alias` with the text
+  `../e/../node_modules/dep` lists exactly like `-> dep`. Node reads the package's `package.json` through the
+  physical path and loaded an unlisted `a/evil.js`.
+- **A gap in RI-9's new entry rule** (low): `main: null`, `false` or an array, or `exports: null`, pass the check.
+  Node ignores them and falls back to the root `index.js`. This matters only for a signed tree that already fails to
+  load.
+
+**The three rounds** (§5): `.bin` and slot links not listed (F1, F2); a link skipped by `existsSync` and resolvable
+by working directory (the re-test); now a lexical and physical mismatch in a link's own text.
+
+**Options**, none built at the head:
+1. **No links in a release (recommended).**
+   - A release is a production install with `npm ci --omit=dev --no-bin-links`. Registry packages carry no links,
+     so the tree then holds none.
+   - The listing refuses any link anywhere under the root.
+   - The node is started as `node <root>/node_modules/@clearseal/core/dist/node/cli.js`, by the operator's unit,
+     outside the tree.
+   - It also settles D7: with no `.bin`, the only per-platform difference left is npm's hidden lockfile, which the
+     same recipe removes or the rule refuses.
+   - Cost: workspace (development) trees cannot be listed, only production installs; the large-tree budget is then
+     measured on a copied production tree.
+2. **Physical resolution.**
+   - Refuse a link text with `..` after any non-`..` segment.
+   - Require `realpathSync.native` to equal `realpathSync` for every link.
+   - Keep the via-walk.
+   - Narrower, but it is the fourth rule in the same family, built after three rounds, with no proof that a fourth
+     round would not find another resolution quirk (Windows junction text forms were reasoned about, not run).
+3. **List each link's text as well as its target.** Simple, but a correct text-plus-target can still name a
+   physical path that differs from the lexical one, unless 2 is also applied.
+
+The architect's call, with the WO's §5 key-custody and §0 questions. Until it is ruled, everything else in part A is
+built and green (§7). The rows for links (RI-8) test the three rounds' cases and not E1 and E2.
+
 ## 0. The covered file set, its listing rule, and its measured cost (written first)
 
 The rules are `packages/core/src/release/RULES.md` (RI-n); the code is `packages/core/src/release/digest.ts`.
