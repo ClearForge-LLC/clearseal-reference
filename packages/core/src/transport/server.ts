@@ -351,7 +351,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
     if (verdict.ok === true) {
       const id: unknown = (verdict.principal as Principal | undefined)?.id;
       if (typeof id === "string" && id !== "") return verdict.principal;
-      audit("verifier-contract", { reason: "ok without a principal" });
+      audit("verifier-contract", { reason: "ok-without-principal" });
       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
     }
     // The key set is unreachable: no judgement on the token. 503 with Retry-After, no challenge, so

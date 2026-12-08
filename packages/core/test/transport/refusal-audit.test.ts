@@ -106,7 +106,7 @@ void describe("F1: every HTTP-level refusal writes exactly one audit line", () =
 void describe("F1: events that write their own line are not written twice", () => {
   for (const [name, verifier, status, line] of [
     ["verifier timeout", { verify: () => new Promise(() => undefined) }, 503, 'verifier-timeout {"limitMs":50}'],
-    ["verifier ok without a principal", { verify: () => Promise.resolve({ ok: true, principal: { id: "" } }) }, 500, 'verifier-contract {"reason":"ok without a principal"}'],
+    ["verifier ok without a principal", { verify: () => Promise.resolve({ ok: true, principal: { id: "" } }) }, 500, 'verifier-contract {"reason":"ok-without-principal"}'],
   ] as [string, Verifier, number, string][]) {
     void it(`${String(status)} ${name}`, async () => {
       const s = await start({ verifier, limits: { verifierTimeoutMs: 50 } });

@@ -200,10 +200,10 @@ export class ApprovalService {
       return r;
     }
     const v = r.view;
-    const fields = { principal: v.principal, window: r.id, policy: v.policy };
     // CSR-WO-2013c item 1: the notification is built from the proposal as made, never from the escaped view,
-    // so the notifier escapes each field exactly once (APR-19).
+    // so the notifier escapes each field exactly once (APR-19). The rows carry the principal as the window binds it.
     const p = r.proposal;
+    const fields = { principal: p.principal, window: r.id, policy: v.policy };
     // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
     // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
     // notification never presents the principal as the one asking. Its address, node-authored, comes before

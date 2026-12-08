@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index 7f30065..c9bcfd1 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
-@@ -203,7 +203,7 @@ export class ApprovalService {
-     const fields = { principal: v.principal, window: r.id, policy: v.policy };
+@@ -202,7 +202,7 @@ export class ApprovalService {
+     const v = r.view;
      // CSR-WO-2013c item 1: the notification is built from the proposal as made, never from the escaped view,
-     // so the notifier escapes each field exactly once (APR-19).
+     // so the notifier escapes each field exactly once (APR-19). The rows carry the principal as the window binds it.
 -    const p = r.proposal;
 +    const p = { principal: v.principal, tools: v.tools, purpose: v.purpose, proposer: v.proposer.replace(/^unauthenticated, from /, "") };
+     const fields = { principal: p.principal, window: r.id, policy: v.policy };
      // The tool field carries the whole proposal as one line; the notifier escapes it (APR-19).
      // The proposer is not authenticated (anyone who reaches the approval listener can propose), so the
-     // notification never presents the principal as the one asking. Its address, node-authored, comes before

@@ -612,3 +612,8 @@ approval-principal-withheld
 approval-shape-key-kinds
 approval-canonical-key-order
 approval-shape-handler-order
+audit-table-covers-emitters
+audit-window-events-named
+audit-window-kinds
+audit-delegation-event-named
+audit-provenance-events-named

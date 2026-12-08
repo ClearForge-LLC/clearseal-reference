@@ -9693,6 +9693,81 @@
         "APR-36 (CSR-WO-2016a item 1): the shape lists each object's keys in the order the handler iterates them: {\"b\",\"10\",\"2\",\"a\"} gives 2, 10, a, b, as the handler's Object.keys and the approver's text do",
         "APR-36: the shape's keys equal the parsed call's keys at every depth, in canonical order"
       ]
+    },
+    {
+      "id": "audit-table-covers-emitters",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: every event name the core emits is in the event table (the stub deletes approval-capacity-burst's entry)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-table-covers-emitters.patch",
+      "tests": [
+        "packages/core/test/audit/emitters.test.ts"
+      ],
+      "mustFail": [
+        "AU-26: every event name the core emits is in the table"
+      ]
+    },
+    {
+      "id": "audit-window-events-named",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: a window's events are in the table, so each is written by name with its principal and fields through the store",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-window-events-named.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
+    },
+    {
+      "id": "audit-window-kinds",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-6: a window's tools, the proposer's address and the burst row's counted reasons are written bare by their kinds (tools, peer, tally)",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-window-kinds.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
+      ]
+    },
+    {
+      "id": "audit-delegation-event-named",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: approval-delegation-contained is in the table, so a delegated listing at start is a row by name",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-delegation-event-named.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a delegated listing at start is a row by name"
+      ]
+    },
+    {
+      "id": "audit-provenance-events-named",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-2017 AU-26: provenance-accepted and provenance-refused are in the table, so each verdict is a row by name",
+      "touches": [
+        "packages/core/src/audit/policy.ts"
+      ],
+      "stub": "stubs/audit-provenance-events-named.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts"
+      ],
+      "mustFail": [
+        "a provenance accept and a refuse are rows by name"
+      ]
     }
   ]
 }

@@ -50,6 +50,9 @@ Kinds of field:
 - `argdigest`: an `hmac-sha256:<kid>:<base64url>` string.
 - `digest`: always written as a keyed digest.
 - `principal`: a principal's id as the principal column allows one (at most 512 characters, no control character): an approver (CSR-WO-2001). Anything else is digested.
+- `tools`: tool names as A5 allows each, comma-joined, at most the window policy's list cap (CSR-WO-2017): a window's tools, every one windowable from the pinned snapshot.
+- `peer`: a socket's peer as the approval listener saw it, an IPv4 address or a bracketed IPv6 address, then `:` and the port (WIN-17). Never a forwarding header.
+- `tally`: `name:count` pairs, comma-joined, each name of the form `[a-z0-9-]{1,64}`: APR-22's burst row counts the refusals by their own names.
 
 | Event | Written by | principal | Fields (kind) |
 |---|---|---|---|
@@ -91,9 +94,43 @@ Kinds of field:
 | `approval-expired` | `approval/book.ts` | caller | request (code), tool (tool), phase (code) |
 | `approval-refused` | `approval/book.ts`, `approval/service.ts`, `transport/dispatch.ts` | caller | request (code), tool (tool), kind (code) |
 | `approval-decision-refused` | `approval/book.ts` | caller, else unauthenticated | request (code), tool (tool), kind (code), approver (principal), via (code) |
-| `approval-unauthenticated-burst` | `approval/service.ts` (red-team amendment, approval/RULES.md APR-22) | unauthenticated | count (int), windowS (int) |
+| `approval-unauthenticated-burst` | `approval/service.ts` (red-team amendment, approval/RULES.md APR-22) | unauthenticated | count (int), windowS (int), reasons (tally) |
 | `audit-resumed` | `audit/store.ts` | node | fromSeq (int), unanchored (int) |
+| `approval-approver-default` | `node/start.ts` (CSR-WO-2012 L8) | node | approver (principal) |
+| `approval-capacity-burst` | `approval/book.ts` (APR-12) | node | refused (int) |
+| `approval-delegation-contained` | `node/start.ts` (APR-6, CSR-WO-2001b) | node | tool (tool), hash (hex64: the pinned `tool_hash`), domain (config: the pinned containment domain, comma-joined) |
+| `approval-window-ran` | `ceiling/windows.ts` (WIN-20) | caller | tool (tool), args (argdigest), window (code), opener (principal), purpose (hex64), policy (hex64) |
+| `window-requested` | `ceiling/windows.ts` (WIN-11, WIN-17) | the window's principal | window (code), tools (tools), purpose (hex64), policy (hex64), seconds (int), proposer (peer) |
+| `window-opened` | `ceiling/windows.ts` (WIN-11) | the window's principal | window, tools, purpose, policy, opener (principal), proposer (peer), seconds (int), idleSeconds (int) |
+| `window-closed` | `ceiling/windows.ts` (WIN-21…WIN-24) | the window's principal | window, tools, purpose, policy, reason (code), opener (principal) |
+| `window-declined` | `ceiling/windows.ts` | the window's principal | window, tools, purpose, policy, approver (principal) |
+| `window-expired` | `ceiling/windows.ts` (WIN-16) | the window's principal | window, tools, purpose, policy, phase (code) |
+| `window-decision-refused` | `ceiling/windows.ts` (WIN-11, WIN-23) | the window's principal | window, tools, purpose, policy, kind (code), approver (principal) |
+| `window-notified`, `window-notify-failed` | `approval/service.ts` | the window's principal | window (code), policy (hex64); reason (code) |
+| `window-refused` | `approval/service.ts` (WIN-13) | unauthenticated | kind (code), window (code), policy (hex64) |
+| `window-policy-loaded` | `node/start.ts` (WIN-6) | node | path (config), sha256 (hex64) |
+| `window-policy-refused` | `node/start.ts` (WIN-6…WIN-8) | node | path (config), sha256 (hex64), expected (hex64), reason (code: `digest-mismatch`, or the refusing error's name) |
+| `provenance-accepted` | `provenance/verify.ts` (PV-8) | node | sender (code), kid (code), effect (code) |
+| `provenance-refused` | `provenance/verify.ts` (PV-8) | node | gate (code), check (code), sender (code), kid (code) |
 | any other event | — | unattributed | written as `unlisted`: its name and fields in one keyed digest |
+
+**Whose row.** A window row's principal is the principal the window is for, never the proposer: the proposer is
+not authenticated (WIN-11), so it is recorded only as `proposer`, the socket's peer. Who opened, declined or closed
+a window is `opener` or `approver`. A provenance row's principal is `node`: the verdict is the node's own, and a
+refused message's sender is unverified, so it is the `sender` field and never the principal.
+
+- **AU-26** **The table is the contract for every core event** (CSR-WO-2017 §1.1). Every event name the core
+  emits is in this table with its principal and its fields' kinds, so no core event is written as `unlisted` or by
+  `unattributed`. The `unlisted` path stays for an edition's own events; the core has none. Red-proofs:
+  - in `emitters.test.ts`, "AU-26: every event name the core emits is in the table" [audit-table-covers-emitters]:
+    the TypeScript parser reads every seam call in `packages/*/src`, and the test fails on any name the table lacks.
+    It also fails on a seam under a new name, an event named by a computed value, and a literal field key the
+    table does not list for its event. Planted fixtures prove each of those can fail;
+  - in `end-to-end.test.ts`, through a real JSON-lines store (`shapeRow` and the log on disk) and then `audit verify`:
+    "a window proposed, opened, used and closed: every row by name" [audit-window-events-named,
+    audit-window-kinds], "a delegated listing at start is a row by name" [audit-delegation-event-named], and
+    "a provenance accept and a refuse are rows by name" [audit-provenance-events-named]. Each asserts the event,
+    the principal and every field bare, and no `unlisted` field.
 
 No event carries a token, a header value or a JSON-RPC id. The transport never passes one to the seam, and AU-6 would digest one that it did. `principal` is the caller's id as the verifier returned it. It is the one caller-derived string written bare, because recording who acted is the row's purpose.
 

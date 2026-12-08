@@ -7,7 +7,7 @@
 
 import { DIGEST_FORM, type Digester } from "./digest.ts";
 
-type Kind = "code" | "errname" | "int" | "tool" | "method" | "hex64" | "config" | "argdigest" | "digest" | "principal" | "varname";
+type Kind = "code" | "errname" | "int" | "tool" | "tools" | "method" | "hex64" | "config" | "argdigest" | "digest" | "principal" | "varname" | "peer" | "tally";
 type PrincipalRule = "node" | "caller" | "caller-or-unauthenticated" | "unauthenticated";
 
 interface EventRule {
@@ -16,6 +16,10 @@ interface EventRule {
 }
 
 const TOOL_FIELDS = { tool: "tool" } as const;
+
+/** What every window row carries (ceiling/RULES.md WIN-6, WIN-20; CSR-WO-2017 §1.1): the window, its tools, the
+ *  purpose's SHA-256 (never its text) and the policy's SHA-256. The principal column is the window's principal. */
+const WINDOW_FIELDS = { window: "code", tools: "tools", purpose: "hex64", policy: "hex64" } as const;
 
 /** What names the subject of a resource read, a template read or a prompt get (CSR-WO-2009 §1.11): the
  *  method, and the pinned identity. A resource's URI is the operator's, pinned; a template read's concrete
@@ -67,8 +71,27 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "approval-expired": { principal: "caller", fields: { request: "code", tool: "tool", phase: "code" } },
   "approval-refused": { principal: "caller", fields: { request: "code", tool: "tool", kind: "code" } },
   "approval-decision-refused": { principal: "caller-or-unauthenticated", fields: { request: "code", tool: "tool", kind: "code", approver: "principal", via: "code" } },
-  "approval-unauthenticated-burst": { principal: "unauthenticated", fields: { count: "int", windowS: "int" } },
+  "approval-unauthenticated-burst": { principal: "unauthenticated", fields: { count: "int", windowS: "int", reasons: "tally" } },
   "audit-resumed": { principal: "node", fields: { fromSeq: "int", unanchored: "int" } },
+  // CSR-WO-2017 §1.1: every event the core emits is here (AU-26).
+  "approval-approver-default": { principal: "node", fields: { approver: "principal" } },
+  "approval-capacity-burst": { principal: "node", fields: { refused: "int" } },
+  "approval-delegation-contained": { principal: "node", fields: { tool: "tool", hash: "hex64", domain: "config" } },
+  "approval-window-ran": { principal: "caller", fields: { tool: "tool", args: "argdigest", window: "code", opener: "principal", purpose: "hex64", policy: "hex64" } },
+  "window-requested": { principal: "caller", fields: { ...WINDOW_FIELDS, seconds: "int", proposer: "peer" } },
+  "window-opened": { principal: "caller", fields: { ...WINDOW_FIELDS, opener: "principal", proposer: "peer", seconds: "int", idleSeconds: "int" } },
+  "window-closed": { principal: "caller", fields: { ...WINDOW_FIELDS, reason: "code", opener: "principal" } },
+  "window-declined": { principal: "caller", fields: { ...WINDOW_FIELDS, approver: "principal" } },
+  "window-expired": { principal: "caller", fields: { ...WINDOW_FIELDS, phase: "code" } },
+  "window-decision-refused": { principal: "caller", fields: { ...WINDOW_FIELDS, kind: "code", approver: "principal" } },
+  "window-notified": { principal: "caller", fields: { window: "code", policy: "hex64" } },
+  "window-notify-failed": { principal: "caller", fields: { window: "code", policy: "hex64", reason: "code" } },
+  "window-refused": { principal: "unauthenticated", fields: { kind: "code", window: "code", policy: "hex64" } },
+  "window-policy-loaded": { principal: "node", fields: { path: "config", sha256: "hex64" } },
+  "window-policy-refused": { principal: "node", fields: { path: "config", sha256: "hex64", expected: "hex64", reason: "code" } },
+  // The verdict is the node's own: a refused message's sender is unverified, so it is a field, never the principal.
+  "provenance-accepted": { principal: "node", fields: { sender: "code", kid: "code", effect: "code" } },
+  "provenance-refused": { principal: "node", fields: { gate: "code", check: "code", sender: "code", kid: "code" } },
 });
 
 /** transport-error's reason is an error's name, and a tool's code can name an error after its
@@ -80,6 +103,12 @@ const METHODS: ReadonlySet<string> = new Set(["initialize", "notifications/initi
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const TOOL = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** A list of tool names, comma-joined: a window's tools, at most the policy's list cap (MAX_ENTRIES, WIN-7). */
+const TOOLS = /^[a-z0-9][a-z0-9._-]{0,63}(?:,[a-z0-9][a-z0-9._-]{0,63}){0,999}$/;
+/** A socket's peer as the approval listener saw it (WIN-17): IPv4 or a bracketed IPv6, and a port. */
+const PEER = /^(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|\[[0-9a-f:.]{2,45}(?:%[A-Za-z0-9_.-]{1,32})?\]):[0-9]{1,5}$/i;
+/** Counted names: `name:count`, comma-joined (APR-22's burst row: the refusals' own names). */
+const TALLY = /^[a-z0-9-]{1,64}:[0-9]{1,15}(?:,[a-z0-9-]{1,64}:[0-9]{1,15}){0,63}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 /** A template variable's name, by A12's grammar (R8). */
 const VARNAME = /^[A-Za-z0-9_]{1,64}$/;
@@ -97,6 +126,12 @@ function ofKind(kind: Kind, v: unknown): boolean {
       return typeof v === "number" && Number.isSafeInteger(v);
     case "tool":
       return typeof v === "string" && TOOL.test(v);
+    case "tools":
+      return typeof v === "string" && TOOLS.test(v);
+    case "peer":
+      return typeof v === "string" && PEER.test(v);
+    case "tally":
+      return typeof v === "string" && TALLY.test(v);
     case "method":
       return typeof v === "string" && METHODS.has(v);
     case "hex64":
