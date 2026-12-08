@@ -299,12 +299,12 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   the provenance verifier's `unsigned` and `unknown-key` checks; (5) every test file owning its `/tmp`
   fixtures, after a shared one let the `cage-undeclared-reach` row stay green under its stub once.
   After `-2006`, before the full-system red team.
-- `CSR-WO-2015` — (built, parked as PR #127 2026-12-07; security-critical; the external red team, then the gate) the structural approval view: the node states, in fields only it
+- `CSR-WO-2015` — (built; red-teamed; fix round `-2015a`; merged `2ddd379` 2026-12-07 on the gate's ruling) the structural approval view: the node states, in fields only it
   writes, each top-level argument's name and each value's type and length, so a key forged inside a string cannot
   pass for a field whatever a font draws; with two Lows from the external red team's spot-check at `f9f3d65` (the
   ` (deleted)` check and default-ignorables; a voucher spanning several scripts). After #122 merges, before the
   full-system red team.
-- `CSR-WO-2016` — (written 2026-12-07; fireable once #127 merges; security-critical) check before destroy: the cage's
+- `CSR-WO-2016` — (fired 2026-12-07 from `2ddd379`; security-critical; with the `-2015` spot-check's foreign-digit Low as §1.3 item 3) check before destroy: the cage's
   `w` truncates only after its post-open checks pass, closing `-2015` D5's trailing-dot alias and every alias like it;
   and the approved call is the executed call (`-0`; fields outside `arguments` that reach a handler). After `-2015`,
   before the full-system red team.
@@ -509,6 +509,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-06 | `-2013` built and parked (PR #122); the external red team found no root escape, and its approval-view findings plus three cage edges go to fix round `-2013a` in the same PR. D1, D2 and D4 are ruled by the architect. `-2014` part A is building meanwhile. Order: `-2014` part A → `-2013a` → the red team's re-test → the gate's ruling on #122 → the full-system red team. | The red team's report; PR #122's FEEDBACK. |
 | 2026-12-07 | `-2014` part A built (`ea0895a`). `-2013a` and `-2013b` built in PR #122, and ruled by the architect (architecture §10); `-2015` (the structural approval view) added as intent. Order, by the architect under the gate's standing delegation: the external red team's re-test of #122 → the gate's ruling on #122 → `-2015` → the full-system red team. `-2014` part B goes on or after 2026-12-12, landing by the end of 2026-12-13 UTC; `-2008e`, `-2008f` and *Release integrity* stay as they were. | `-2013b`'s stop showed that code-point lists cannot converge on glyphs, and the full-system red team would re-find the font-dependent residual that `-2015` closes by structure. |
 | 2026-12-07 | `-2013` merged (`a4f4164`) on the gate's ruling; `-2015` built and parked (PR #127); `-2016` written. Order, by the architect under the gate's standing delegation: the external red team on #127 → the gate's ruling → `-2016` → the full-system red team. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate ruled `-2015` right after `-2013`; `-2016` closes a class `-2015` found, and the full-system red team should meet the cage and the binding as they will stand. |
+| 2026-12-07 | `-2015` merged (`2ddd379`) on the gate's ruling; `-2016` fired. Order: `-2016` → its external red team → the gate → the full-system red team. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's ruling of 2026-12-07. |
 
 ## Provenance
 
