@@ -85,7 +85,9 @@ void describe("CSR-WO-2017 §1.3: operator files are never inside a tool's conta
       const inside = `${ROOT}/${setting.toLowerCase()}.txt`;
       const refused = await attempt((f) => ({ ...f, [setting]: inside }));
       assert.ok(refused !== undefined, `${setting} inside the root: the node started`);
-      assert.ok(refused.startsWith(`NodeStartError: ${setting} (${inside}`), refused);
+      // The node names the file as its setting gave it, or resolved (the manifest and the policy): on Windows a
+      // POSIX path resolves onto the drive, so the file is matched by its name.
+      assert.ok(refused.startsWith(`NodeStartError: ${setting} (`) && refused.includes(inside.split("/").pop() ?? ""), refused);
       assert.ok(refused.includes(`is inside "reader"'s containment root ${ROOT_FS}`), refused);
       pastes.push(`OPERATOR FILE ${setting} inside the root → ${refused}`);
     }
