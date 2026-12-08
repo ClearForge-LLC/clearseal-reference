@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/rate-limit/limiter.ts b/packages/core/src/rate-limit/limiter.ts
+index 9548317..b4ea9be 100644
+--- a/packages/core/src/rate-limit/limiter.ts
++++ b/packages/core/src/rate-limit/limiter.ts
+@@ -25,7 +25,7 @@ const VARIABLES: Readonly<Record<keyof RateLimitSettings, { name: string; max: n
+   refillPerMinute: { name: "RATE_LIMIT_REFILL_PER_MINUTE", max: 6_000_000 },
+   maxPrincipals: { name: "RATE_LIMIT_MAX_PRINCIPALS", max: 1_000_000 },
+   // Half the node's in-flight cap (DEFAULT_LIMITS.maxInFlight, 32): one principal never holds more than half.
+-  maxInFlightPerPrincipal: { name: "RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL", max: 16 },
++  maxInFlightPerPrincipal: { name: "RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL", max: 1_000_000 },
+ });
+ 
+ /** A rate-limit setting that refuses start (N4), naming the variable. */

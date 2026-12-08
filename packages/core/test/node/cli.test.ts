@@ -276,7 +276,7 @@ void describe("CSR-WO-2007 §1.4: the rate limit's and the tripwire's settings a
     const env: Record<string, string> = { ...base, RATE_LIMIT_BURST: "5", RATE_LIMIT_REFILL_PER_MINUTE: "1", TRIPWIRE_THRESHOLD: "3" };
     const settings = captureSettings(env);
     Object.assign(env, { RATE_LIMIT_BURST: "1000", RATE_LIMIT_REFILL_PER_MINUTE: "1000", TRIPWIRE_THRESHOLD: "1000" });
-    assert.deepEqual(settings.rateLimit, { burst: 5, refillPerMinute: 1, maxPrincipals: 10_000 }, "the captured budget, not the rewritten one");
+    assert.deepEqual(settings.rateLimit, { burst: 5, refillPerMinute: 1, maxPrincipals: 10_000, maxInFlightPerPrincipal: 4 }, "the captured budget, not the rewritten one");
     assert.deepEqual(settings.tripwire, { threshold: 3, windowSeconds: 60, quietSeconds: 300, maxPrincipals: 1_000 });
     assert.ok(Object.isFrozen(settings.rateLimit) && Object.isFrozen(settings.tripwire));
     const rows: string[] = [];

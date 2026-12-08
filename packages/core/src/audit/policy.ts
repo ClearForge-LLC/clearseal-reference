@@ -59,7 +59,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "template-variable-refused": { principal: "caller", fields: { template: "tool", variable: "varname", check: "code" } },
   "template-uri-refused": { principal: "caller", fields: { check: "code" } },
   "template-ambiguous": { principal: "caller", fields: { templates: "int" } },
-  "rate-limited": { principal: "caller", fields: { retryAfterS: "int" } },
+  "rate-limited": { principal: "caller", fields: { retryAfterS: "int", control: "code" } },
   "tripwire-read-burst": { principal: "caller", fields: { count: "int", windowS: "int" } },
   "principal-state-full": { principal: "caller", fields: { control: "code", cap: "int" } },
   "approval-requested": { principal: "caller", fields: { request: "code", tool: "tool", args: "argdigest", human: "code" } },

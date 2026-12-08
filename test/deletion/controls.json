@@ -9768,6 +9768,67 @@
       "mustFail": [
         "a provenance accept and a refuse are rows by name"
       ]
+    },
+    {
+      "id": "rate-limit-in-flight-per-principal",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: a principal holds at most maxInFlightPerPrincipal in-flight slots; over it 429 and a rate-limited row, and others are served",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-per-principal.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: a principal's stalled bodies hold only its own share; over it 429 and one row each, and another principal is served",
+        "RL-10: a slot is the principal's again once its request ends"
+      ]
+    },
+    {
+      "id": "rate-limit-in-flight-setting",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL is validated in the snapshot, at most 16 (half the node's in-flight cap)",
+      "touches": [
+        "packages/core/src/rate-limit/limiter.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-setting.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: the setting is validated in the snapshot, 1 to 16, and checked against the transport's in-flight cap"
+      ]
+    },
+    {
+      "id": "rate-limit-in-flight-half-cap",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: a transport given a per-principal cap refuses start when it is over half its own in-flight cap",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-half-cap.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: the setting is validated in the snapshot, 1 to 16, and checked against the transport's in-flight cap"
+      ]
+    },
+    {
+      "id": "rate-limit-in-flight-waits",
+      "section8": "Rate limit (per principal, refuses)",
+      "control": "CSR-WO-2017 RL-10: with approval waits, APPROVAL_MAX_WAITING_PER_PRINCIPAL below the per-principal cap, or start is refused",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/rate-limit-in-flight-waits.patch",
+      "tests": [
+        "packages/core/test/transport/in-flight.test.ts"
+      ],
+      "mustFail": [
+        "RL-10: with approval waits, a principal's waiting calls never take its last slot"
+      ]
     }
   ]
 }

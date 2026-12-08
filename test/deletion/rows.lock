@@ -617,3 +617,7 @@ audit-window-events-named
 audit-window-kinds
 audit-delegation-event-named
 audit-provenance-events-named
+rate-limit-in-flight-per-principal
+rate-limit-in-flight-setting
+rate-limit-in-flight-half-cap
+rate-limit-in-flight-waits

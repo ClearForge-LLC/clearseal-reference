@@ -83,7 +83,7 @@ Kinds of field:
 | `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (varname: `[A-Za-z0-9_]{1,64}`), check (code) |
 | `template-uri-refused` | `transport/dispatch.ts` (R2: a `.` or `..` path segment, refused before matching) | caller | check (code) |
 | `template-ambiguous` | `transport/dispatch.ts` (TR-3) | caller | templates (int) |
-| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1) | caller | retryAfterS (int) |
+| `rate-limited` | `transport/server.ts` (CSR-WO-2007, rate-limit/RULES.md RL-1, RL-10) | caller | retryAfterS (int), control (code: `in-flight` for RL-10's refusal; absent for the budget's) |
 | `tripwire-read-burst` | `transport/server.ts` (CSR-WO-2007, tripwire/RULES.md TW-2) | caller | count (int), windowS (int) |
 | `principal-state-full` | `transport/server.ts` (CSR-WO-2007, RL-8, TW-9) | caller | control (code), cap (int) |
 | `approval-requested` | `approval/book.ts` (CSR-WO-2001, APR-15) | caller | request (code), tool (tool), args (argdigest), human (code) |

@@ -258,7 +258,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
   const requestStateKey: Uint8Array | undefined = options.requestStateKey === undefined ? undefined : Uint8Array.from(options.requestStateKey);
   const serverInfo: TransportOptions["serverInfo"] = Object.freeze({ ...options.serverInfo });
   // CSR-WO-2007: both controls' settings are checked before anything binds (RL-9, TW-10).
-  let rateSettings: Readonly<RateLimitSettings>;
+  let rateSettings: Readonly<Required<RateLimitSettings>>;
   let tripSettings: Readonly<TripwireSettings>;
   let readOnly: ReadonlySet<string>;
   try {
@@ -281,6 +281,11 @@ export async function startTransport(options: TransportOptions): Promise<Running
     // APR-20: calls waiting for a decision hold in-flight slots, so they may hold at most half of them.
     const waits = options.approval?.settings;
     if (waits !== undefined && waits.waitSeconds > 0 && waits.maxWaiting * 2 > limits.maxInFlight) throw new Error(`APPROVAL_MAX_WAITING (${String(waits.maxWaiting)}) must be at most half the in-flight cap (${String(limits.maxInFlight)}) when APPROVAL_WAIT_SECONDS is set: waiting calls must never hold the slots other calls need (approval/RULES.md APR-20)`);
+    // RL-10 (CSR-WO-2017 §1.2): an operator's per-principal cap is at most half the in-flight cap, and leaves a
+    // principal a slot beyond the calls it may have waiting for a decision.
+    const perPrincipal = rateSettings.maxInFlightPerPrincipal;
+    if (options.rateLimit?.maxInFlightPerPrincipal !== undefined && perPrincipal * 2 > limits.maxInFlight) throw new Error(`RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL (${String(perPrincipal)}) must be at most half the in-flight cap (${String(limits.maxInFlight)}): one principal never holds every slot (rate-limit/RULES.md RL-10)`);
+    if (waits !== undefined && waits.waitSeconds > 0 && waits.maxWaitingPerPrincipal >= perPrincipal) throw new Error(`APPROVAL_MAX_WAITING_PER_PRINCIPAL (${String(waits.maxWaitingPerPrincipal)}) must be less than RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL (${String(perPrincipal)}) when APPROVAL_WAIT_SECONDS is set: a principal's waiting calls never take its last slot (rate-limit/RULES.md RL-10)`);
   } catch (err) {
     await options.validationPool?.close();
     throw err;
@@ -321,6 +326,8 @@ export async function startTransport(options: TransportOptions): Promise<Running
   // A legitimate configuration (an audience identifier rather than a URL), but said at start.
   if (verifier instanceof JwtVerifier && verifier.audience !== config.resourceUrl) audit("auth-audience-differs", { audience: verifier.audience, resource: config.resourceUrl });
   let inFlight = 0;
+  // RL-10: each principal's own requests in flight; an entry lives only while its count is above zero.
+  const heldBy = new Map<string, number>();
   // Filled once the port is known (port 0 binds an ephemeral one).
   let allowedHosts: string[] = [];
   let allowedOrigins: string[] = [];
@@ -437,6 +444,10 @@ export async function startTransport(options: TransportOptions): Promise<Running
       if (slotHeld && responseClosed && handlerSettled) {
         slotHeld = false;
         inFlight--;
+        const id = principalId ?? "";
+        const mine = (heldBy.get(id) ?? 1) - 1;
+        if (mine > 0) heldBy.set(id, mine);
+        else heldBy.delete(id);
       }
     };
     res.once("close", () => {
@@ -478,7 +489,14 @@ export async function startTransport(options: TransportOptions): Promise<Running
 
       // 5. capacity
       if (inFlight >= limits.maxInFlight) throw refusal(503, INTERNAL_ERROR, "The server is at capacity; retry later", "capacity", undefined, { "Retry-After": "1" });
+      // 5a. the principal's own share (RL-10): over it, answered as the rate limit answers, and nobody else is.
+      const mine = heldBy.get(principal.id) ?? 0;
+      if (mine >= rateSettings.maxInFlightPerPrincipal) {
+        audit("rate-limited", { principal: principal.id, retryAfterS: 1, control: "in-flight" });
+        throw audited(new Refusal(429, INVALID_REQUEST, `Too Many Requests: this principal has ${String(mine)} requests in flight; retry after 1 s`, { retryAfterS: 1 }, { "Retry-After": "1" }));
+      }
       inFlight++;
+      heldBy.set(principal.id, mine + 1);
       slotHeld = true;
       if (responseClosed) release();
 

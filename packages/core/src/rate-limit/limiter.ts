@@ -11,16 +11,21 @@ export interface RateLimitSettings {
   readonly refillPerMinute: number;
   /** The most buckets held at once (RL-7, RL-8). */
   readonly maxPrincipals: number;
+  /** The most requests one principal may have in flight at once (RL-10, CSR-WO-2017 §1.2): at most half the
+   *  node's in-flight cap. Default 4 when unset. */
+  readonly maxInFlightPerPrincipal?: number;
 }
 
 /** The defaults, and why each: rate-limit/RULES.md *Settings and defaults*. */
-export const DEFAULT_RATE_LIMIT: Readonly<RateLimitSettings> = Object.freeze({ burst: 300, refillPerMinute: 600, maxPrincipals: 10_000 });
+export const DEFAULT_RATE_LIMIT: Readonly<Required<RateLimitSettings>> = Object.freeze({ burst: 300, refillPerMinute: 600, maxPrincipals: 10_000, maxInFlightPerPrincipal: 4 });
 
 /** Each setting's variable, and its ceiling. */
 const VARIABLES: Readonly<Record<keyof RateLimitSettings, { name: string; max: number }>> = Object.freeze({
   burst: { name: "RATE_LIMIT_BURST", max: 1_000_000 },
   refillPerMinute: { name: "RATE_LIMIT_REFILL_PER_MINUTE", max: 6_000_000 },
   maxPrincipals: { name: "RATE_LIMIT_MAX_PRINCIPALS", max: 1_000_000 },
+  // Half the node's in-flight cap (DEFAULT_LIMITS.maxInFlight, 32): one principal never holds more than half.
+  maxInFlightPerPrincipal: { name: "RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL", max: 16 },
 });
 
 /** A rate-limit setting that refuses start (N4), naming the variable. */
@@ -36,13 +41,14 @@ function wholeNumber(value: unknown, max: number): string | undefined {
 }
 
 /** Checks a complete set of settings (RL-9); throws naming the first bad one. */
-export function checkRateLimit(settings: RateLimitSettings): Readonly<RateLimitSettings> {
+export function checkRateLimit(settings: RateLimitSettings): Readonly<Required<RateLimitSettings>> {
+  const full: Required<RateLimitSettings> = { burst: settings.burst, refillPerMinute: settings.refillPerMinute, maxPrincipals: settings.maxPrincipals, maxInFlightPerPrincipal: settings.maxInFlightPerPrincipal ?? DEFAULT_RATE_LIMIT.maxInFlightPerPrincipal };
   for (const key of Object.keys(VARIABLES) as (keyof RateLimitSettings)[]) {
     const { name, max } = VARIABLES[key];
-    const problem = wholeNumber(settings[key], max);
+    const problem = wholeNumber(full[key], max);
     if (problem !== undefined) throw new RateLimitConfigError(`${name} ${problem}`);
   }
-  return Object.freeze({ burst: settings.burst, refillPerMinute: settings.refillPerMinute, maxPrincipals: settings.maxPrincipals });
+  return Object.freeze(full);
 }
 
 /**
@@ -50,7 +56,7 @@ export function checkRateLimit(settings: RateLimitSettings): Readonly<RateLimitS
  * this is never a second read of the environment). An unset or empty variable takes its default; any
  * other value must be a whole number from 1 to its ceiling, or start is refused.
  */
-export function rateLimitFromEnv(env: Readonly<Record<string, string | undefined>>): Readonly<RateLimitSettings> {
+export function rateLimitFromEnv(env: Readonly<Record<string, string | undefined>>): Readonly<Required<RateLimitSettings>> {
   const out: Record<string, number> = {};
   for (const key of Object.keys(VARIABLES) as (keyof RateLimitSettings)[]) {
     const { name, max } = VARIABLES[key];

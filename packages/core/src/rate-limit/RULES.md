@@ -38,6 +38,7 @@ and a control-deletion row (`test/deletion/controls.json`).
 | RL-7 | Memory is bounded: at most `maxPrincipals` buckets. A bucket that has refilled to full decides exactly as no bucket does, so it is dropped: from the least-recently-used end on each request, and wherever it is when the table is full (the sweep, run no earlier than the first moment a bucket can be full). | drained buckets left to refill → none held; at the cap, a full bucket behind one still refilling is dropped for a newcomer |
 | RL-8 | At the cap, a principal with no bucket is served untracked, and one `principal-state-full` row says so per episode; no tracked bucket is ever evicted. So the cap can neither refuse an innocent principal nor reset a limited one's budget. | the table full of limited principals: a fresh principal served; each limited one still refused; one row |
 | RL-9 | The settings are validated before start: each a whole number from 1 to its ceiling; anything else refuses start, naming the variable. | `0`, `-1`, `1.5`, `x`, over the ceiling, each refused by name |
+| RL-10 | **One principal cannot hold every in-flight slot** (CSR-WO-2017 §1.2). The transport's capacity slot is taken after authentication and before the body is read, so a request whose body never arrives holds its slot until the request timeout while spending one token. Each principal may hold at most `maxInFlightPerPrincipal` slots at once, counted when the slot is taken (after the node-wide cap, so a full node still answers `503`) and released with it. Over it, that principal is answered as RL-1 answers (`429`, `Retry-After: 1`, a JSON-RPC error with `data.retryAfterS`) and one `rate-limited` row with `control: in-flight`, and every other principal is served. The setting is at most half the node's in-flight cap (16 of 32; a transport given one checks it against its own cap at start), and with `APPROVAL_WAIT_SECONDS` set it must exceed `APPROVAL_MAX_WAITING_PER_PRINCIPAL`, so a principal's calls waiting for a decision never take its last slot. A transport built without rate-limit settings (the core's own tests) takes the default unchecked. | `test/transport/in-flight.test.ts`: alice opens 32 requests and never sends a body: 4 held, 28 answered `429` with a row each, bob served; a slot is hers again once its request ends; the setting's bounds |
 
 ## At the cap, and why this choice
 
@@ -56,6 +57,7 @@ concurrency cap still bounds the node, and the `principal-state-full` row makes 
 | `RATE_LIMIT_BURST` | 300 | 1,000,000 | Defaulted safe (architecture §5): an honest MCP host issues a handful of requests per model turn, so 300 at once is far past any honest turn and past every honest client in the suite. A test that drives a stress pattern (the statelessness test's 1,100 sequential calls) passes its own budget; the default is not raised to fit it. |
 | `RATE_LIMIT_REFILL_PER_MINUTE` | 600 | 6,000,000 | Ten requests a second, sustained, is well above a model's pace and well below what a scripted sweep does. |
 | `RATE_LIMIT_MAX_PRINCIPALS` | 10,000 | 1,000,000 | A bucket is two numbers and a key, so the table stays in the low megabytes; only principals still refilling are held. |
+| `RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL` | 4 | 16 (half the in-flight cap) | RL-10. Measured over the whole suite and the tour with the cap off (CSR-WO-2017 FEEDBACK §1.2): an honest client's peak is given there. Eight principals at their share still leave the node's 32 full, so this bounds one principal, not a coalition; the request timeout bounds how long a stalled body holds a slot. |
 
 ## Inputs to the decision (standard §9 step 6)
 
@@ -63,6 +65,6 @@ concurrency cap still bounds the node, and the `principal-state-full` row makes 
 |---|---|---|
 | The principal's id | out of scope, with a named control | the verifier (`auth/`, `-1003`): audience-bound, signature-checked; the limit runs only after it |
 | The time | out of scope, with a named control | the injected monotonic clock (RL-6) |
-| `burst`, `refillPerMinute`, `maxPrincipals` | out of scope, with a named control | the operator's configuration, read in the snapshot before any edition code runs (`-1007b`) and validated (RL-9) |
+| `burst`, `refillPerMinute`, `maxPrincipals`, `maxInFlightPerPrincipal` | out of scope, with a named control | the operator's configuration, read in the snapshot before any edition code runs (`-1007b`) and validated (RL-9) |
 
 No input is unpinned authority: nothing a tool, an edition or a client supplies changes the decision.

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 12b875f..9a233b6 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -491,7 +491,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+       if (inFlight >= limits.maxInFlight) throw refusal(503, INTERNAL_ERROR, "The server is at capacity; retry later", "capacity", undefined, { "Retry-After": "1" });
+       // 5a. the principal's own share (RL-10): over it, answered as the rate limit answers, and nobody else is.
+       const mine = heldBy.get(principal.id) ?? 0;
+-      if (mine >= rateSettings.maxInFlightPerPrincipal) {
++      if (mine >= Infinity) {
+         audit("rate-limited", { principal: principal.id, retryAfterS: 1, control: "in-flight" });
+         throw audited(new Refusal(429, INVALID_REQUEST, `Too Many Requests: this principal has ${String(mine)} requests in flight; retry after 1 s`, { retryAfterS: 1 }, { "Retry-After": "1" }));
+       }

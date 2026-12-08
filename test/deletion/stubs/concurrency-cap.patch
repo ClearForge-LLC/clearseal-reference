@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 12b875f..8502b24 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -454,7 +454,7 @@
+@@ -488,7 +488,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
        } else if (limiter.size < rateSettings.maxPrincipals) full.rate = false;
  
        // 5. capacity
 -      if (inFlight >= limits.maxInFlight) throw refusal(503, INTERNAL_ERROR, "The server is at capacity; retry later", "capacity", undefined, { "Retry-After": "1" });
 +      if (inFlight >= limits.maxInFlight && inFlight < 0) throw refusal(503, INTERNAL_ERROR, "The server is at capacity; retry later", "capacity", undefined, { "Retry-After": "1" });
-       inFlight++;
-       slotHeld = true;
-       if (responseClosed) release();
+       // 5a. the principal's own share (RL-10): over it, answered as the rate limit answers, and nobody else is.
+       const mine = heldBy.get(principal.id) ?? 0;
+       if (mine >= rateSettings.maxInFlightPerPrincipal) {

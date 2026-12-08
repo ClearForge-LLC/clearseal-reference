@@ -130,11 +130,11 @@ void describe("CSR-WO-2007 rate limit: settings (RL-9)", () => {
   void it("unset or empty variables take the defaults", () => {
     assert.deepEqual(rateLimitFromEnv({}), DEFAULT_RATE_LIMIT);
     assert.deepEqual(rateLimitFromEnv({ RATE_LIMIT_BURST: "" }), DEFAULT_RATE_LIMIT);
-    assert.deepEqual(rateLimitFromEnv({ RATE_LIMIT_BURST: "5", RATE_LIMIT_REFILL_PER_MINUTE: "6", RATE_LIMIT_MAX_PRINCIPALS: "7" }), { burst: 5, refillPerMinute: 6, maxPrincipals: 7 });
+    assert.deepEqual(rateLimitFromEnv({ RATE_LIMIT_BURST: "5", RATE_LIMIT_REFILL_PER_MINUTE: "6", RATE_LIMIT_MAX_PRINCIPALS: "7" }), { burst: 5, refillPerMinute: 6, maxPrincipals: 7, maxInFlightPerPrincipal: 4 });
   });
 
   const bad: [string, string, RegExp][] = [];
-  for (const name of ["RATE_LIMIT_BURST", "RATE_LIMIT_REFILL_PER_MINUTE", "RATE_LIMIT_MAX_PRINCIPALS"]) {
+  for (const name of ["RATE_LIMIT_BURST", "RATE_LIMIT_REFILL_PER_MINUTE", "RATE_LIMIT_MAX_PRINCIPALS", "RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL"]) {
     for (const value of ["0", "-1", "1.5", "x", " 5", "05", "1e3"]) bad.push([name, value, new RegExp(`^${name} must be a whole number from 1 to`)]);
     bad.push([name, "99999999", new RegExp(`^${name} must be at most`)]);
   }

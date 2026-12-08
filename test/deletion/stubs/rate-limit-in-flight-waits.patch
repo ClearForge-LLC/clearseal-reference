@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 12b875f..e5c4719 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -285,7 +285,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     // principal a slot beyond the calls it may have waiting for a decision.
+     const perPrincipal = rateSettings.maxInFlightPerPrincipal;
+     if (options.rateLimit?.maxInFlightPerPrincipal !== undefined && perPrincipal * 2 > limits.maxInFlight) throw new Error(`RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL (${String(perPrincipal)}) must be at most half the in-flight cap (${String(limits.maxInFlight)}): one principal never holds every slot (rate-limit/RULES.md RL-10)`);
+-    if (waits !== undefined && waits.waitSeconds > 0 && waits.maxWaitingPerPrincipal >= perPrincipal) throw new Error(`APPROVAL_MAX_WAITING_PER_PRINCIPAL (${String(waits.maxWaitingPerPrincipal)}) must be less than RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL (${String(perPrincipal)}) when APPROVAL_WAIT_SECONDS is set: a principal's waiting calls never take its last slot (rate-limit/RULES.md RL-10)`);
++    if (waits !== undefined && waits.waitSeconds > 0 && waits.maxWaitingPerPrincipal > Infinity) throw new Error(`APPROVAL_MAX_WAITING_PER_PRINCIPAL (${String(waits.maxWaitingPerPrincipal)}) must be less than RATE_LIMIT_MAX_IN_FLIGHT_PER_PRINCIPAL (${String(perPrincipal)}) when APPROVAL_WAIT_SECONDS is set: a principal's waiting calls never take its last slot (rate-limit/RULES.md RL-10)`);
+   } catch (err) {
+     await options.validationPool?.close();
+     throw err;
