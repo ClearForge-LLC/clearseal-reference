@@ -422,3 +422,14 @@ teaching tree:
 Each is refused with a named RI-8 error; the no-twin case, which threw a raw `ENOENT` before, is now named. At
 `f2a8970` CI is 32 of 32 green, the UTF-8 test passes on both legs, and the recipe digest is `24102be2a0a691e9…` on
 both. Budgets at `f2a8970`: teaching 19.1 ms on ubuntu and 62.9 ms on Windows; large 252.0 ms and 920.3 ms.
+
+**Every rule now has a red row; no release exemption remains.**
+- **The separator (RI-5):** `listed()` takes the path module as a parameter, defaulting to the platform's. A test
+  passes `path.win32`, so a stub that drops the `/` join goes red on the ubuntu deletion runners too
+  (`release-path-separator`). Its exemption is removed.
+- **RI-17:** the CLI end-to-end test now holds the signed manifest equal to the original except for `build`. A stub
+  that also rewrites `generated_at` goes red (`release-sign-build-only`). Its exemption is removed.
+- **RI-4:** the line that only said it was folded into RI-3 is removed. It was never a rule.
+
+**Rows: 650 + 42 `release-*` = 692**, every release row RED by assertion (44 of 44 in one run, with the two
+installed-test rows).
