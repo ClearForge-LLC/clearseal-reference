@@ -139,7 +139,9 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   non-JSON `POST` 415, before any route. The JSON check moved to `transport/headers.ts`, shared by both listeners.
 - **I1 (`6800fe2`).** `NAMED` is read with `Object.hasOwn`; `constructor`, `__proto__`, `toString` and
   `hasOwnProperty` answer 404 `-32601`.
-- **I2 (`b419be2`).** The deletion job's baseline does not decide on wall-clock time (§2, D11).
+- **I2 (`b419be2`; rows in `465131c`).** The deletion job's baseline does not decide on a speed budget; deadline
+  bounds inside row-named control tests still decide it, and that is the open question in D11. (`b419be2`'s title
+  says "wall-clock time"; this line is the accurate claim.)
 - **Adversarial fixes (`bd034e3`) and the reduction pass (`153b7bd`)**: §5 and §6.
 
 ## 2. Decisions and flags
@@ -193,8 +195,14 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   worst-case views and the verifier's 50 ms key-set check. The runner's baseline runs it and ignores its outcome
   (and a suite's failure that is only its subtests'); the manifest refuses a row whose `mustFail` names one. **The
   rows lose nothing:** no row named any of them, and the refusal keeps it so. Four are tagged since the adversarial
-  pass: the three above and this WO's own stalled-body measurement (§1.2). No deletion row: the control is the
-  runner, test code outside `packages/*/src`; `scripts/control-deletion.test.mjs` proves it instead.
+  pass: the three above and this WO's own stalled-body measurement (§1.2). **Rows** (`465131c`): the runner's rule
+  is now a named test-code control, as the leak gate's is, so a stub may edit `scripts/control-deletion.mjs`, and
+  `packages/core/test/tooling/deletion-baseline.test.ts` asks the copy's runner in a child process:
+  `deletion-baseline-ignores-wall-clock` and `deletion-manifest-refuses-wall-clock`, both red. **Decision-needed,
+  two consequences:** (a) the runner joins `TEST_CODE_CONTROLS` beside the leak gate, which the owner ruled for that
+  gate (2026-11-30), not for this; (b) the "Control-deletion job" §8 title now has rows, so its ratified exemption in
+  `test/deletion/exempt.json` went stale and was removed, as the coverage detector requires. The job's other
+  proofs (`--self-test`, `scripts/control-deletion.test.mjs`) are unchanged.
   **Decision-needed: what stays.** A deadline that is part of a control's proof is not a budget and is not tagged,
   so these wall-clock bounds remain in the deletion baseline, inside tests rows name: `/health` answered in under
   200 ms while a validation stalls (`transport/adversarial.test.ts`, the same size as the budget that flaked), a
@@ -202,16 +210,21 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   deadline windows of 2.9 to 6 s and 2.9 to 4.5 s (`auth/verifier.test.ts`, J6). Each bounds a hang, not a speed;
   none has flaked in this WO's runs. Tagging one would mean moving its bound out of the named test into a test of
   its own. The baseline no longer decides on a speed budget; it still decides on these deadlines.
+  **The question for the gate (the goal's "no longer decides on wall-clock time" is met for budgets only):** should
+  each deadline bound above also leave the baseline, by splitting it into a tagged test of its own beside the
+  control test the row names? That moves each control's "it did not hang" half out of the job's baseline, which is
+  why it was not done without a ruling.
 
 ## 3. Rows, stubs and pins
 
-- **Rows: 610 → 629**, each red by assertion, run locally by `--row` after the commit that made it:
+- **Rows: 610 → 631**, each red by assertion, run locally by `--row` after the commit that made it:
   `audit-table-covers-emitters`, `audit-window-events-named`, `audit-window-kinds`, `audit-delegation-event-named`,
   `audit-provenance-events-named`, `rate-limit-in-flight-per-principal`, `rate-limit-in-flight-setting`,
   `rate-limit-in-flight-half-cap`, `rate-limit-in-flight-waits`, `operator-files-outside-roots`,
   `operator-files-resolved-through-links`, `audit-verify-unanchored`, `approval-decide-after-show`,
   `approval-decision-records-show`, `approval-show-counted-when-built`, `approval-listener-origin`,
-  `approval-listener-content-type`, `approval-listener-cross-origin`, `dispatch-named-own-members`.
+  `approval-listener-content-type`, `approval-listener-cross-origin`, `dispatch-named-own-members`,
+  `deletion-baseline-ignores-wall-clock`, `deletion-manifest-refuses-wall-clock`.
 - **Existing stubs regenerated with the same edits** (their context moved): `audit-canary`,
   `window-notification-escaped-once`, `audit-variable-name-kind`, `auth-g5-audience-differs`, `concurrency-cap`,
   `rate-limit-before-body`, `transport-wait-cap-below-inflight`, `node-backend-from-snapshot`,
