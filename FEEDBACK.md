@@ -433,3 +433,38 @@ both. Budgets at `f2a8970`: teaching 19.1 ms on ubuntu and 62.9 ms on Windows; l
 
 **Rows: 650 + 42 `release-*` = 692**, every release row RED by assertion (44 of 44 in one run, with the two
 installed-test rows).
+
+**A second, narrow fresh pass (one subagent, at `5becfeb`; read-only; loopback only): no escape found.** It
+attacked only what changed since the first pass (`fddea70..5becfeb`):
+- names read as bytes;
+- the merged `entries`, `take` and `present` helpers;
+- the inlined key check;
+- `listed()`'s parameter;
+- the atomic write.
+
+**What held:**
+- non-UTF-8 names in every form (`0xFF`, CESU-8, an overlong `/`, a twin) are refused;
+- 20 tree mutations give the same outcome and digest at `fddea70` and at `5becfeb`;
+- a key reached through a link, or by a `..` path, into the root is refused;
+- `sign` changes nothing but `build` across compact, CRLF, escaped and reordered spellings of the manifest;
+- a hard-linked manifest is replaced, never written through.
+
+It found two RI-16 defects in `replaceManifest`, code older than the diff, both fixed:
+- **A write that failed after the temporary file was created left it behind** (shown with `ulimit -f`; ENOSPC is the
+  in-model trigger). The file is now opened with `wx` and written inside the `try`, so a failed write removes it.
+  The repro re-run leaves nothing. New row `release-temporary-removed`: an in-process ENOSPC through
+  `syncBuiltinESMExports`.
+- **"Never reverts a newer manifest" was stronger than compare-then-rename.** An interleaving injected between the
+  compare and the rename reverted a newer manifest. RULES now says so: the compare narrows the window and does not
+  close it, and only the operator's own concurrent run can reach it, since a root-writer can write the manifest
+  anyway. The new file is now flushed (`fsync`) before the rename.
+
+**For part B, not fixed here:**
+- a scope that is a file on `resolvePackage`'s path fails with a raw `ENOTDIR`, not a `ReleaseError`. It still
+  refuses, but part B should not catch only `ReleaseError`;
+- RI-7 reads no permissions, so a nested `node_modules` the node's user cannot traverse, but the signer can, could
+  swap which of two listed copies loads. That needs two users; part B verifies as the node's user.
+
+**Main merged again** (`08e86a8`, a merge commit; main at `e652613`, docs only: part B's scope).
+
+**Rows: 650 + 43 `release-*` = 693**, every release row RED (45 of 45 in one run with the two installed-test rows).
