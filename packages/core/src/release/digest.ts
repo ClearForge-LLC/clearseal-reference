@@ -1,22 +1,21 @@
 // The distribution digest (CSR-WO-2019 §1.1; release/RULES.md RI-1…RI-10). One SHA-256 over a canonical
 // listing of every file a running node can load from its install, the name of the edition it serves and the
 // manifest's hashed part, so a changed byte in a handler, in the core or in a production dependency changes
-// it, and so does a file added to or removed from the covered set, or a package slot pointed elsewhere.
+// it, and so does a file added to or removed from the covered set.
 //
 // The covered set is found the way Node finds modules, not the way the lockfile describes them: from the
-// core and the edition, every `node_modules` directory on a covered package's search path, and everything
-// in one: every package installed there, every link (as its target), and npm's own entries (`.bin`, the
-// hidden lockfile). A module is loaded by name from wherever Node's walk finds it first, and the node is
-// launched through `.bin`, so nothing in a searched directory is left out. A release installs no
-// development dependency (`npm ci --omit=dev`): they are excluded by the install, never by the listing (RI-4).
+// core and the edition, every `node_modules` directory on a covered package's search path, and every package
+// installed in one. A release is a production install from packed tarballs, with no development dependency
+// and no `.bin` (RULES.md, *The release recipe*), so nothing under its root is a link: a link anywhere under
+// the root is refused (RI-8, the architect's ruling on PR #139), and the listing never follows one.
 //
 // What this is not: enforcement. Nothing here refuses a node's start (part B does). And a process cannot
 // prove its own integrity to itself: code that rewrites this file as well as a handler is answered only
 // by a verifier outside the node (RULES.md, *The limits*).
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, type Stats } from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { byIdentity, canonicalJson, parseCanonicalJson } from "../pinning/canonical.ts";
 
@@ -26,23 +25,15 @@ export const DISTRIBUTION_CONTEXT = "clearseal-distribution-v1\n";
 /** The core's package name, the first package of every distribution. */
 export const CORE_PACKAGE = "@clearseal/core";
 
-/** One line of the listing (RI-6): a regular file by its bytes (RI-7), or a link by its target (RI-8). */
-export type ListingEntry =
-  | {
-      /** The file's real path relative to the distribution root, its segments joined by `/`. */
-      readonly path: string;
-      readonly mode: "regular";
-      readonly size: number;
-      /** SHA-256 of the file's bytes, lower-case hex. */
-      readonly sha256: string;
-    }
-  | {
-      /** The link's own path, relative to the root, as for a file. */
-      readonly path: string;
-      readonly mode: "link";
-      /** The link's real target, relative to the root, as for a file. */
-      readonly target: string;
-    };
+/** One line of the listing (RI-6): a regular file by its bytes (RI-7). */
+export interface ListingEntry {
+  /** The file's path relative to the distribution root, its segments joined by `/`. */
+  readonly path: string;
+  readonly mode: "regular";
+  readonly size: number;
+  /** SHA-256 of the file's bytes, lower-case hex. */
+  readonly sha256: string;
+}
 
 export interface Listing {
   /** The edition the node imports (RI-1). */
@@ -71,7 +62,7 @@ export function inside(root: string, p: string): boolean {
   return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r));
 }
 
-/** What is at `p` itself, a link not followed, or undefined when nothing is: a dangling link is something (RI-2). */
+/** What is at `p` itself, never following a link, or undefined when nothing is. */
 function present(p: string): Stats | undefined {
   try {
     return lstatSync(p);
@@ -81,10 +72,24 @@ function present(p: string): Stats | undefined {
   }
 }
 
+/**
+ * RI-8: nothing under the root is a link. Every entry below the root is examined with `lstat`, which reports a
+ * Windows junction as a link too, and the first link is refused by its path. Nothing below is followed, so
+ * after this the paths the listing walks are the paths Node and the kernel resolve.
+ */
+function refuseLinks(dir: string, root: string): void {
+  for (const name of readdirSync(dir).sort(byIdentity)) {
+    const p = join(dir, name);
+    const st = lstatSync(p);
+    if (st.isSymbolicLink()) throw new ReleaseError(`${listed(root, p)} is a link (a symbolic link or a junction): nothing under a release's root is a link (RI-8)`);
+    if (st.isDirectory()) refuseLinks(p, root);
+  }
+}
+
 /** A package directory's manifest, parsed strictly. Every covered package has one (RI-3). */
 function packageJson(dir: string, root: string): Record<string, unknown> {
   const file = join(dir, "package.json");
-  if (!existsSync(file) || !lstatSync(file).isFile()) throw new ReleaseError(`${listed(root, dir)} has no package.json: every directory installed in a searched node_modules is a package with one (RI-3)`);
+  if (present(file)?.isFile() !== true) throw new ReleaseError(`${listed(root, dir)} has no package.json: every directory installed in a searched node_modules is a package with one (RI-3)`);
   let value: unknown;
   try {
     value = parseCanonicalJson(readFileSync(file, "utf8"));
@@ -95,72 +100,26 @@ function packageJson(dir: string, root: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-/** What a walk found: regular files to hash, and links with their real targets. */
-interface Found {
-  readonly files: string[];
-  readonly links: { path: string; target: string; via: string[] }[];
-}
-
 /**
- * A link's real target, and the links its own text passes through, read from the link's directory without
- * following anything (RI-8). Each link met on the way must itself be listed, which the caller checks once the
- * listing is whole, and the real target must lie inside the root. Together they make a link resolve the same
- * whoever reads it: a text through `/proc/self/cwd` meets a link no listing holds.
+ * The package directories installed in one searched node_modules directory (RI-3): each entry is a package, or
+ * an `@scope` directory of packages. An entry whose name begins with `.` is refused: npm writes `.bin` and its
+ * hidden lockfile there, which a release does not have (the recipe), and no package name begins with `.`.
  */
-function linkTarget(p: string, root: string, found: Found): string {
-  const text = readlinkSync(p).replace(/^\\\\\?\\|^\\\?\?\\/, "");
-  const lexical = resolve(dirname(p), text);
-  const via: string[] = [];
-  let at = root;
-  for (const segment of relative(root, lexical).split(sep).filter((x) => x !== "")) {
-    at = join(at, segment);
-    if (present(at)?.isSymbolicLink() === true) via.push(at);
-  }
-  let real: string;
-  try {
-    real = realpathSync(p);
-  } catch {
-    throw new ReleaseError(`${listed(root, p)} is a link that resolves nowhere (RI-8)`);
-  }
-  if (!inside(root, real)) throw new ReleaseError(`${listed(root, p)} is a link whose target is outside the distribution root (RI-8)`);
-  found.links.push({ path: p, target: real, via });
-  return real;
-}
-
-/** Every regular file and link under one of npm's own entries (`.bin`, the hidden lockfile), recursively (RI-8). */
-function looseUnder(p: string, root: string, found: Found): void {
-  const st = lstatSync(p);
-  if (st.isSymbolicLink()) linkTarget(p, root, found);
-  else if (st.isFile()) found.files.push(p);
-  else if (st.isDirectory()) for (const name of readdirSync(p).sort(byIdentity)) looseUnder(join(p, name), root, found);
-  else throw new ReleaseError(`${listed(root, p)} is not a regular file, a directory or a link (RI-7)`);
-}
-
-/**
- * Everything in one searched node_modules directory (RI-3, RI-8): the package directories installed there, by
- * real path, to be covered; each link, with its target, to be listed; and every entry beginning with `.`,
- * walked and listed whole.
- */
-function installedIn(nodeModules: string, root: string, found: Found): string[] {
+function installedIn(nodeModules: string, root: string): string[] {
   const packages: string[] = [];
   const slot = (p: string): void => {
-    const st = lstatSync(p);
-    let real = p;
-    if (st.isSymbolicLink()) {
-      real = linkTarget(p, root, found);
-    } else if (!st.isDirectory()) {
-      throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
-    }
-    if (!statSync(real).isDirectory()) throw new ReleaseError(`${listed(root, p)} is not a directory (RI-3)`);
-    packages.push(real);
+    if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
+    packages.push(p);
   };
   for (const name of readdirSync(nodeModules).sort(byIdentity)) {
     const p = join(nodeModules, name);
-    if (name.startsWith(".")) {
-      looseUnder(p, root, found);
-    } else if (name.startsWith("@")) {
+    if (name.startsWith(".")) throw new ReleaseError(`${listed(root, p)}: an entry of a searched node_modules whose name begins with "." is refused; a release has none (RI-3)`);
+    if (name.startsWith("@")) {
       if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a scope that is not a directory (RI-3)`);
-      for (const inner of readdirSync(p).sort(byIdentity)) slot(join(p, inner));
+      for (const inner of readdirSync(p).sort(byIdentity)) {
+        if (inner.startsWith(".")) throw new ReleaseError(`${listed(root, join(p, inner))}: an entry whose name begins with "." is refused (RI-3)`);
+        slot(join(p, inner));
+      }
     } else {
       slot(p);
     }
@@ -179,11 +138,10 @@ function searchPath(dir: string, root: string): string[] {
   for (let a = dir; ; a = dirname(a)) {
     const nm = join(a, "node_modules");
     if (a.split(sep).at(-1) !== "node_modules") {
-      // Decided without following a link: a link here, dangling or not, is refused, never skipped.
       const st = present(nm);
       if (inside(root, a)) {
         if (st !== undefined) {
-          if (!st.isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory (a link, dangling or not, or a file): a searched node_modules is a real directory (RI-2)`);
+          if (!st.isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory: a searched node_modules is a directory (RI-2)`);
           dirs.push(nm);
         }
       } else if (st !== undefined) {
@@ -202,7 +160,7 @@ function filesUnder(dir: string, root: string, out: string[], skip: ReadonlySet<
     const st = lstatSync(p);
     if (st.isDirectory()) filesUnder(p, root, out);
     else if (st.isFile()) out.push(p);
-    else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a link, a device, a pipe): a covered package holds only those two (RI-7)`);
+    else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a device, a pipe): a covered package holds only those two (RI-7)`);
   }
 }
 
@@ -238,6 +196,30 @@ function entryPoints(pkg: Record<string, unknown>): string[] {
 }
 
 /**
+ * The entry Node loads when the package is imported by name (RI-9), held to the listing so Node never falls back
+ * to a root `index.js` that `files` does not list. With `exports` a string, a non-empty array or an object, Node
+ * resolves through `exports` alone, for `import` and `require` both. Without `exports`, Node's legacy resolution
+ * tries `main`, `main` with `.js`, `.json` and `.node`, then `main/index` with each, and falls back to `index.js`
+ * when none is there; so `main` must be a non-empty string and its first candidate that exists must be listed.
+ * Any other value of either (`null`, `false`, a number, an empty array, a `main` that is not a non-empty string)
+ * is one Node ignores and falls back from, and is refused.
+ */
+function entryHeld(dir: string, pkg: Record<string, unknown>, listedFiles: ReadonlySet<string>, where: string): void {
+  const exp = pkg["exports"];
+  if (exp !== undefined) {
+    const valid = typeof exp === "string" || (Array.isArray(exp) && exp.length > 0) || (typeof exp === "object" && exp !== null && !Array.isArray(exp));
+    if (!valid) throw new ReleaseError(`${where}: exports is ${JSON.stringify(exp)}, a value Node ignores and falls back from to a root index.js the listing does not hold (RI-9)`);
+    return;
+  }
+  const main = pkg["main"];
+  if (typeof main !== "string" || main.trim() === "") throw new ReleaseError(`${where}: without exports, main is a non-empty string, or Node falls back to a root index.js the listing does not hold (RI-9); it is ${JSON.stringify(main)}`);
+  const base = join(dir, ...main.split("/").filter((s) => s !== "" && s !== "."));
+  const candidates = [base, `${base}.js`, `${base}.json`, `${base}.node`, join(base, "index.js"), join(base, "index.json"), join(base, "index.node")];
+  const first = candidates.find((c) => present(c)?.isFile() === true);
+  if (first === undefined || !listedFiles.has(first)) throw new ReleaseError(`${where}: main ${main} names no listed file, so Node would fall back to a root index.js the listing does not hold (RI-9)`);
+}
+
+/**
  * The core's or the edition's files (RI-9): `package.json` and the paths its `files` names, which is what npm
  * installs of it, and every entry point and relative import under one of them. Without `files`, the whole
  * directory but its own node_modules, as for any package.
@@ -251,21 +233,20 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
     return out;
   }
   if (!Array.isArray(files) || files.length === 0) throw new ReleaseError(`${where}: files is a non-empty array (RI-9)`);
-  // Without either, Node loads the package's root index.js, which files does not list.
-  if (pkg["exports"] === undefined && pkg["main"] === undefined) throw new ReleaseError(`${where}: a core or an edition with files names its entry by exports or main, or Node loads a root index.js the listing does not hold (RI-9)`);
   out.push(join(dir, "package.json"));
   const names = new Set(["package.json"]);
   for (const raw of files) {
     const name = filesEntry(raw, where);
     if (name === "node_modules") throw new ReleaseError(`${where}: files names node_modules (RI-9)`);
     const p = join(dir, name);
-    if (!existsSync(p)) throw new ReleaseError(`${where}: files names ${name}, which is not there: build the tree before it is listed (RI-9)`);
+    const st = present(p);
+    if (st === undefined) throw new ReleaseError(`${where}: files names ${name}, which is not there: build the tree before it is listed (RI-9)`);
     names.add(name);
-    const st = lstatSync(p);
     if (st.isDirectory()) filesUnder(p, root, out);
     else if (st.isFile()) out.push(p);
     else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (RI-7)`);
   }
+  entryHeld(dir, pkg, new Set(out), where);
   for (const target of entryPoints(pkg)) {
     const segments = target.replace(/^\.\//, "").split("/");
     const first = segments[0] ?? "";
@@ -278,14 +259,15 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
 function resolvePackage(name: string, fromDir: string, root: string): string | undefined {
   for (const nm of searchPath(fromDir, root)) {
     const p = join(nm, ...name.split("/"));
-    if (existsSync(p)) return realpathSync(p);
+    if (existsSync(p)) return p;
   }
   return undefined;
 }
 
 /**
- * The listing of a distribution (RI-1…RI-9): the distribution root holds `node_modules/@clearseal/core`,
- * and the edition is the package name the node imports, resolved from the core as the node resolves it.
+ * The listing of a distribution (RI-1…RI-9): the distribution root holds `node_modules/@clearseal/core`, and the
+ * edition is the package name the node imports, resolved from the core as the node resolves it. The root is
+ * resolved once, here (RI-8): below it nothing is a link, so no other path is resolved.
  */
 export function distributionListing(rootGiven: string, edition: string): Listing {
   let root: string;
@@ -294,63 +276,52 @@ export function distributionListing(rootGiven: string, edition: string): Listing
   } catch {
     throw new ReleaseError(`the distribution root ${rootGiven} does not exist`);
   }
+  refuseLinks(root, root);
   const core = resolvePackage(CORE_PACKAGE, root, root);
   if (core === undefined) throw new ReleaseError(`${CORE_PACKAGE} is not installed under the root's node_modules (RI-1)`);
   const editionDir = resolvePackage(edition, core, root);
   if (editionDir === undefined) throw new ReleaseError(`the edition ${edition} does not resolve from ${CORE_PACKAGE} (RI-1)`);
-  if (!inside(root, core) || !inside(root, editionDir)) throw new ReleaseError("the core and the edition must lie inside the distribution root (RI-2)");
 
-  // Breadth first from the two roots: each covered package's search path is searched, and everything in a
-  // searched directory is covered, until nothing new is found (RI-2, RI-3, RI-8).
+  // Breadth first from the two roots: each covered package's search path is searched, and every package
+  // installed in a searched directory is covered, until nothing new is found (RI-2, RI-3).
   const rootPackages = new Set([core, editionDir]);
   const covered = new Set<string>();
   const searched = new Set<string>();
   const queue = [core, editionDir];
-  const found: Found = { files: [], links: [] };
+  const files: string[] = [];
   while (queue.length > 0) {
     const dir = queue.shift() as string;
     if (covered.has(dir)) continue;
     covered.add(dir);
     const pkg = packageJson(dir, root);
-    if (rootPackages.has(dir)) found.files.push(...rootPackageFiles(dir, root, pkg));
-    else filesUnder(dir, root, found.files, new Set(["node_modules"]));
+    if (rootPackages.has(dir)) files.push(...rootPackageFiles(dir, root, pkg));
+    else filesUnder(dir, root, files, new Set(["node_modules"]));
     for (const nm of searchPath(dir, root)) {
       if (searched.has(nm)) continue;
       searched.add(nm);
-      for (const p of installedIn(nm, root, found)) if (!covered.has(p)) queue.push(p);
+      for (const p of installedIn(nm, root)) if (!covered.has(p)) queue.push(p);
     }
   }
 
   const entries = new Map<string, ListingEntry>();
   const folded = new Map<string, string>();
-  const add = (entry: ListingEntry): void => {
-    if (entries.has(entry.path)) return; // a file named twice, as by a root's files and its entry point
+  for (const file of files) {
+    const path = listed(root, file);
+    if (entries.has(path)) continue; // a file named twice, as by a root's files and its entry point
     // Two paths that differ only in case name one file on a case-insensitive file system, which may fold
     // either way: NTFS compares upper case, so ſ and s are one name there (RI-5).
-    for (const fold of [entry.path.toLowerCase(), entry.path.toUpperCase()]) {
+    for (const fold of [path.toLowerCase(), path.toUpperCase()]) {
       const other = folded.get(fold);
-      if (other !== undefined) throw new ReleaseError(`${entry.path} and ${other} differ only in case: the listing must mean the same files on every platform (RI-5)`);
-      folded.set(fold, entry.path);
+      if (other !== undefined) throw new ReleaseError(`${path} and ${other} differ only in case: the listing must mean the same files on every platform (RI-5)`);
+      folded.set(fold, path);
     }
-    entries.set(entry.path, entry);
-  };
-  for (const file of found.files) {
     const bytes = readFileSync(file);
-    add({ path: listed(root, file), mode: "regular", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
-  }
-  const packages = new Set([...covered].map((d) => listed(root, d)));
-  const listedLinks = new Set(found.links.map((l) => l.path));
-  for (const link of found.links) {
-    // A link names a covered package or a listed file, never bytes the listing does not hold (RI-8).
-    const target = listed(root, link.target);
-    if (!packages.has(target) && entries.get(target)?.mode !== "regular") throw new ReleaseError(`${listed(root, link.path)} is a link to ${target}, which is neither a covered package nor a listed file (RI-8)`);
-    for (const v of link.via) if (!listedLinks.has(v)) throw new ReleaseError(`${listed(root, link.path)} is a link whose path passes through ${listed(root, v)}, a link the listing does not hold (RI-8)`);
-    add({ path: listed(root, link.path), mode: "link", target });
+    entries.set(path, { path, mode: "regular", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
   }
   return {
     edition,
     entries: [...entries.values()].sort((a, b) => byIdentity(a.path, b.path)),
-    packages: [...packages].sort(byIdentity),
+    packages: [...covered].map((d) => listed(root, d)).sort(byIdentity),
   };
 }
 
@@ -367,5 +338,5 @@ export function distributionDigest(listing: Listing, manifestHash: string): stri
 
 /** The listing as text, one entry per line, for an operator to compare two trees by `diff`. */
 export function listingText(listing: Listing): string {
-  return listing.entries.map((e) => (e.mode === "link" ? `${"-".repeat(64)}  link  -> ${e.target}  ${e.path}\n` : `${e.sha256}  ${e.mode}  ${String(e.size)}  ${e.path}\n`)).join("");
+  return listing.entries.map((e) => `${e.sha256}  ${e.mode}  ${String(e.size)}  ${e.path}\n`).join("");
 }

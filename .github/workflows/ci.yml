@@ -24,13 +24,51 @@ jobs:
           cache: npm
       - run: node --version
       - run: npm ci
+      # CSR-WO-2019a: the release recipe's test (packages/core/test/node/installed.test.ts) writes its digest and
+      # listing here; the release-recipe job below requires the two legs' digests to be equal.
       - run: npm run check
+        env:
+          RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recipe-${{ matrix.os }}
+          path: ${{ runner.temp }}/recipe-${{ matrix.os }}.*
+          if-no-files-found: error
       # CSR-WO-1000: the canonical-form vectors are written only by the Python oracle. Regenerate
       # them and fail on any difference from the committed file. This runs on Linux, where the
       # checkout keeps the file's line endings as committed. CSR-WO-2009: the oracle writes version 2;
       # version 1's file is frozen, unwritten, and the vectors test holds every tool vector to it.
       - if: runner.os == 'Linux'
         run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
+
+  # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
+  # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two
+  # digests are equal, and prints the listings' difference when they are not.
+  release-recipe:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: recipe-*
+          merge-multiple: true
+          path: recipe
+      - run: |
+          set -eu
+          cd recipe
+          ls -l
+          linux=$(tr -d '\r\n' < recipe-ubuntu-latest.digest)
+          windows=$(tr -d '\r\n' < recipe-windows-latest.digest)
+          echo "ubuntu:  $linux"
+          echo "windows: $windows"
+          if [ -z "$linux" ] || [ "$linux" != "$windows" ]; then
+            diff recipe-ubuntu-latest.listing recipe-windows-latest.listing || true
+            echo "release-recipe: the two legs' digests differ"
+            exit 1
+          fi
+          echo "release-recipe: equal on both legs"
 
   # CSR-WO-2008 (N5): every built control stubbed out in turn, and the suite required to fail for
   # each, by assertion. The runner's own red-proofs run first, in their own job. Not a required check:

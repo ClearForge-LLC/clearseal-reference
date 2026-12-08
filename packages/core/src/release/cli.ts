@@ -10,17 +10,40 @@
 // place; nothing else in the manifest changes, and the block is outside manifest_hash, so no pin changes.
 // `verify` checks a tree offline, the same check a node will run at start (part B).
 //
+// The manifest is replaced atomically (RI-16): the signed text is written to a new file beside it, and renamed
+// over it only if the manifest's bytes are still the ones `sign` read, so a `pin approve` in between is never
+// reverted and a crash never leaves a torn manifest.
+//
 // The private key: the operator names its path; it is read once, never printed, never written, and refused
 // when it lies inside the distribution root (RI-15). Exits 0 on success, 1 when verify refuses or a tree
 // cannot be listed or signed, 2 on a usage error.
 
-import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { parseManifest, serializeManifest } from "../pinning/manifest.ts";
 import { parseAllowlist, signerFromPem, validTime } from "../audit/signer.ts";
 import { distributionDigest, distributionListing, inside, listed, listingText, ReleaseError } from "./digest.ts";
 import { signBuild, verifyBuild } from "./sign.ts";
+
+/**
+ * Replaces the manifest at `path` with `text`, atomically (RI-16): the text goes to a new file in the same
+ * directory, and that file is renamed over the manifest only if the manifest's bytes still equal `read`, the
+ * bytes `sign` parsed. Otherwise the new file is removed and nothing changes.
+ */
+export function replaceManifest(path: string, read: Buffer, text: string): void {
+  const temporary = join(dirname(path), `.${basename(path)}.release-${randomBytes(6).toString("hex")}.tmp`);
+  writeFileSync(temporary, text, { flag: "wx", mode: statSync(path).mode & 0o777 });
+  try {
+    if (!readFileSync(path).equals(read)) throw new ReleaseError("the manifest changed after sign read it (a pin approve in between, say): nothing was written; sign again (RI-16)");
+    renameSync(temporary, path);
+  } catch (err) {
+    rmSync(temporary, { force: true });
+    throw err;
+  }
+}
 
 const USAGE = [
   "usage: npm run release -- digest --root <dir> --edition <package> --manifest <file> [--listing]",
@@ -66,7 +89,8 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
   const get = (f: string): string => opts.get(f) as string;
   try {
     const manifestPath = get("--manifest");
-    const manifest = parseManifest(readFileSync(manifestPath, "utf8"));
+    const manifestBytes = readFileSync(manifestPath);
+    const manifest = parseManifest(manifestBytes.toString("utf8"));
     const listing = distributionListing(get("--root"), get("--edition"));
     // RI-15: a manifest inside the covered set would change what its own signature covers.
     const root = realpathSync(get("--root"));
@@ -88,16 +112,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
       if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
       const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));
       const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer, keys });
-      const before = readFileSync(manifestPath);
-      writeFileSync(manifestPath, serializeManifest({ ...manifest, build }));
-      // RI-16: the block written is checked as verify would check it, over the tree as it now is; a block that
-      // would not verify (the manifest was a second name for a listed file, say) is taken back.
-      const written = parseManifest(readFileSync(manifestPath, "utf8"));
-      const check = verifyBuild(written, keys, distributionDigest(distributionListing(get("--root"), get("--edition")), written.manifest_hash));
-      if (!check.ok) {
-        writeFileSync(manifestPath, before);
-        throw new ReleaseError(`the block written would not verify (${check.reason}: ${check.detail}); the manifest is restored (RI-16)`);
-      }
+      replaceManifest(manifestPath, manifestBytes, serializeManifest({ ...manifest, build }));
       out(`release sign: signed ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
       return 0;
     }

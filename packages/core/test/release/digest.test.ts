@@ -2,6 +2,7 @@
 // tree is built at run time in a temporary directory (./tree.ts).
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { after, describe, it } from "node:test";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
 import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, ReleaseError } from "../../src/release/digest.ts";
-import { cleanup, SMALL, smallTree, type Spec, tempDir, writeSpec } from "./tree.ts";
+import { cleanup, link, SMALL, smallTree, type Spec, tempDir, writeSpec } from "./tree.ts";
 
 const HASH = "ab".repeat(32);
 const digestOf = (root: string, edition = "edition", hash = HASH): string => distributionDigest(distributionListing(root, edition), hash);
@@ -98,6 +99,12 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-2");
   });
 
+  void it("a node_modules that is a file is refused", () => {
+    const root = smallTree();
+    writeSpec(root, { "node_modules/dep/node_modules": "not a directory\n" });
+    refusedWith(() => distributionListing(root, "edition"), "RI-2");
+  });
+
   void it("a directory in node_modules without a package.json is refused", () => {
     const root = smallTree();
     writeSpec(root, { "node_modules/bare/index.js": "module.exports = 1;\n" });
@@ -161,6 +168,29 @@ void describe("the core's and the edition's own files (RI-9)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-9");
   });
 
+  void it("an entry value Node ignores and falls back from is refused: main or exports null, false, an array or a number", () => {
+    for (const fields of [{ exports: null }, { exports: false }, { exports: [] }, { exports: 0 }, { main: null }, { main: false }, { main: ["dist/index.js"] }, { main: "" }]) {
+      const root = smallTree();
+      const p = at(root, "node_modules/edition/package.json");
+      const manifest = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
+      delete manifest["exports"];
+      writeFileSync(p, JSON.stringify({ ...manifest, ...fields }));
+      writeSpec(root, { "node_modules/edition/index.js": "export const definitions = ['unlisted'];\n" });
+      assert.throws(() => distributionListing(root, "edition"), /falls back.*\(RI-9\)/, JSON.stringify(fields));
+    }
+  });
+
+  void it("a main that names no listed file is refused, and one Node finds by its own probing is held", () => {
+    const root = smallTree();
+    const p = at(root, "node_modules/edition/package.json");
+    const manifest = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
+    delete manifest["exports"];
+    writeFileSync(p, JSON.stringify({ ...manifest, main: "dist/missing.js" }));
+    assert.throws(() => distributionListing(root, "edition"), /names no listed file.*\(RI-9\)/);
+    writeFileSync(p, JSON.stringify({ ...manifest, main: "dist/index" }));
+    assert.ok(paths(root).includes("node_modules/edition/dist/index.js"), "main without its extension, as Node probes it, is held");
+  });
+
   void it("a files pattern is refused", () => {
     const root = smallTree();
     const p = at(root, "node_modules/edition/package.json");
@@ -169,83 +199,97 @@ void describe("the core's and the edition's own files (RI-9)", () => {
   });
 });
 
-void describe("the listing's form (RI-5…RI-8)", () => {
-  void it("a link inside a package is refused", () => {
-    const root = smallTree();
-    // A junction where Windows needs one: it takes no privilege; elsewhere the type is ignored.
-    symlinkSync(at(root, "node_modules/leaf"), at(root, "node_modules/dep/lib/linked"), "junction");
-    refusedWith(() => distributionListing(root, "edition"), "RI-7");
+void describe("nothing under the root is a link (RI-8)", () => {
+  /** A link of each kind is refused, by its path; where the platform cannot make that kind, there is nothing to refuse. */
+  const refusesLink = (root: string, target: string, path: string, kind: "file" | "dir" | "junction", name: string): void => {
+    if (!link(target, at(root, path), kind)) {
+      assert.equal(process.platform, "win32", "only a Windows runner without the privilege may decline a symbolic link");
+      return;
+    }
+    assert.throws(() => distributionListing(root, "edition"), (e: unknown) => e instanceof ReleaseError && e.message.startsWith(path) && e.message.includes("(RI-8)"), name);
+  };
+
+  void it("a file link is refused, inside a package or anywhere under the root", () => {
+    refusesLink(smallTree(), "index.js", "node_modules/dep/lib/linked.js", "file", "a file link inside a package");
+    refusesLink(smallTree(), "package.json", "anywhere.json", "file", "a file link at the root");
   });
 
-  void it("dot entries in node_modules are covered: a changed .bin launcher or .package-lock.json changes the digest", () => {
-    const root = smallTree();
-    writeSpec(root, { "node_modules/.bin/clearseal-node": "#!/bin/sh\nexec node \"$(dirname \"$0\")/../@clearseal/core/dist/node/cli.js\" \"$@\"\n" });
-    const before = digestOf(root);
-    assert.ok(paths(root).includes("node_modules/.bin/clearseal-node") && paths(root).includes("node_modules/.package-lock.json"));
-    writeSpec(root, { "node_modules/.bin/clearseal-node": "#!/bin/sh\nexec node \"$(dirname \"$0\")/../../shadow/cli.js\" \"$@\"\n" });
-    const wrapped = digestOf(root);
-    assert.notEqual(wrapped, before, "a launcher pointed elsewhere changes the digest");
-    append(root, "node_modules/.package-lock.json", " ");
-    assert.notEqual(digestOf(root), wrapped);
+  void it("a directory link is refused", () => {
+    refusesLink(smallTree(), "../../leaf", "node_modules/dep/lib/linked", "dir", "a directory link inside a package");
   });
 
-  void it("a link in node_modules is listed with its target: a package slot pointed at another covered package changes the digest", () => {
+  void it("a junction is refused: lstat reports it as a link on Windows too", () => {
     const root = smallTree();
-    const before = digestOf(root);
-    mkdirSync(at(root, "node_modules/dep/node_modules"));
-    // A junction where Windows needs one: it takes no privilege; elsewhere the type is ignored.
-    symlinkSync(at(root, "node_modules/leaf"), at(root, "node_modules/dep/node_modules/other"), "junction");
-    const linked = digestOf(root);
-    assert.notEqual(linked, before);
-    const entry = distributionListing(root, "edition").entries.find((e) => e.path === "node_modules/dep/node_modules/other");
-    assert.deepEqual(entry, { path: "node_modules/dep/node_modules/other", mode: "link", target: "node_modules/leaf" });
-    rmSync(at(root, "node_modules/dep/node_modules/other"), { recursive: true });
-    symlinkSync(at(root, "node_modules/dep"), at(root, "node_modules/dep/node_modules/other"), "junction");
-    assert.notEqual(digestOf(root), linked, "the same slot pointed at another package changes the digest");
-  });
-
-  void it("a link in node_modules to something the listing does not cover is refused: a launcher pointed at a shadow copy", () => {
-    const root = smallTree();
-    writeSpec(root, { "shadow/node_modules/@clearseal/core/dist/node/cli.js": "console.log('shadow');\n" });
-    mkdirSync(at(root, "node_modules/.bin"));
-    symlinkSync(at(root, "shadow/node_modules/@clearseal/core/dist/node"), at(root, "node_modules/.bin/clearseal-node"), "junction");
+    symlinkSync(at(root, "node_modules/leaf"), at(root, "node_modules/dep/lib/junction"), "junction");
     refusedWith(() => distributionListing(root, "edition"), "RI-8");
   });
 
-  void it("a link at a package's node_modules that does not resolve is refused, never skipped", () => {
+  void it("a slot link in node_modules is refused, even to a covered package", () => {
+    const root = smallTree();
+    mkdirSync(at(root, "node_modules/dep/node_modules"));
+    symlinkSync(at(root, "node_modules/leaf"), at(root, "node_modules/dep/node_modules/other"), "junction");
+    refusedWith(() => distributionListing(root, "edition"), "RI-8");
+  });
+
+  void it("a .bin link is refused", () => {
+    const root = smallTree();
+    mkdirSync(at(root, "node_modules/.bin"));
+    refusesLink(root, "../@clearseal/core/dist/node/cli.js", "node_modules/.bin/clearseal-node", "file", "npm's launcher link");
+  });
+
+  void it("a root-level link is refused, though nothing listed lies under it", () => {
+    const root = smallTree();
+    writeSpec(root, { "a/b/x.js": "export {};\n" });
+    refusesLink(root, "a/b", "e", "dir", "E1's e: a link at the root that no package names");
+  });
+
+  void it("E1 and E2, as reproduced, are refused: a launcher and a slot whose text runs through e/..", () => {
+    const e1 = smallTree();
+    writeSpec(e1, { "a/node_modules/@clearseal/core/dist/node/cli.js": "#!/bin/sh\necho attacker\n" });
+    mkdirSync(at(e1, "a/b"), { recursive: true });
+    mkdirSync(at(e1, "node_modules/.bin"));
+    if (link("a/b", at(e1, "e"), "dir")) {
+      link("../../e/../node_modules/@clearseal/core/dist/node/cli.js", at(e1, "node_modules/.bin/clearseal-node"), "file");
+      refusedWith(() => distributionListing(e1, "edition"), "RI-8");
+      const e2 = smallTree();
+      writeSpec(e2, { "a/node_modules/dep/package.json": '{"name":"dep","version":"1.0.0","main":"../../a/evil.js"}\n', "a/evil.js": "module.exports = 'attacker';\n" });
+      mkdirSync(at(e2, "a/b"), { recursive: true });
+      link("a/b", at(e2, "e"), "dir");
+      link("../e/../node_modules/dep", at(e2, "node_modules/alias"), "dir");
+      refusedWith(() => distributionListing(e2, "edition"), "RI-8");
+    } else {
+      assert.equal(process.platform, "win32", "only a Windows runner without the privilege may decline a symbolic link");
+    }
+  });
+
+  void it("a dangling link is refused, never skipped", () => {
     const root = smallTree();
     const gone = tempDir();
     symlinkSync(gone, at(root, "node_modules/dep/node_modules"), "junction");
     rmSync(gone, { recursive: true });
-    refusedWith(() => distributionListing(root, "edition"), "RI-2");
-  });
-
-  void it("a link whose path passes through a link the listing does not hold is refused, so no link resolves by where it is read from", () => {
-    const root = smallTree();
-    writeSpec(root, { "payload/pkg/package.json": '{"name":"pkg","version":"1.0.0"}\n' });
-    symlinkSync(at(root, "payload"), at(root, "via"), "junction");
-    symlinkSync(at(root, "via/pkg"), at(root, "node_modules/pkg"), "junction");
     refusedWith(() => distributionListing(root, "edition"), "RI-8");
-    if (process.platform === "linux") {
-      // A link through /proc/self/cwd resolves by the reading process's working directory.
-      rmSync(at(root, "node_modules/pkg"), { recursive: true });
-      symlinkSync("/proc/self/cwd/payload/pkg", at(root, "node_modules/pkg"));
-      const cwd = process.cwd();
-      try {
-        process.chdir(root);
-        refusedWith(() => distributionListing(root, "edition"), "RI-8");
-      } finally {
-        process.chdir(cwd);
-      }
+  });
+});
+
+void describe("npm's own entries (RI-3)", () => {
+  void it("a dot entry in node_modules is refused: npm's .bin and its hidden lockfile included", () => {
+    for (const spec of [{ "node_modules/.package-lock.json": "{}\n" } as Spec, { "node_modules/.bin/clearseal-node": "#!/bin/sh\n" }, { "node_modules/@scope/.hidden/package.json": "{}\n" }]) {
+      const root = smallTree();
+      writeSpec(root, spec);
+      assert.throws(() => distributionListing(root, "edition"), /begins with "\."[^]*\(RI-3\)/, Object.keys(spec)[0]);
     }
   });
+});
 
-  void it("a link in node_modules whose target is outside the root is refused", () => {
+void describe("the listing's form (RI-5…RI-7)", () => {
+  void it("a pipe inside a package is refused", () => {
     const root = smallTree();
-    const outside = tempDir();
-    writeSpec(outside, { "package.json": '{"name":"outside","version":"1.0.0"}\n' });
-    symlinkSync(outside, at(root, "node_modules/outside"), "junction");
-    refusedWith(() => distributionListing(root, "edition"), "RI-8");
+    if (process.platform === "win32") {
+      assert.equal(process.platform, "win32", "Windows has no named pipe in a file system to plant");
+      return;
+    }
+    execFileSync("mkfifo", [at(root, "node_modules/dep/lib/pipe")]);
+    refusedWith(() => distributionListing(root, "edition"), "RI-7");
   });
 
   void it("two paths that differ only in case are refused, where the file system can hold both", () => {

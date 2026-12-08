@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
-import { cleanup, REPO, teachingTree } from "./tree.ts";
+import { cleanup, largeTree, teachingTree } from "./tree.ts";
 
 after(cleanup);
 
@@ -65,10 +65,11 @@ void describe("the digest's time, measured (§1.1 budget)", () => {
     withinBound(ms < 250, `the teaching tree took ${ms.toFixed(1)} ms`);
   });
 
-  void it("this repository's full install, every development dependency included, is digested in under 2 s [wall-clock]", () => {
-    const ms = time(REPO, "@clearseal/teaching");
-    const listing = distributionListing(REPO, "@clearseal/teaching");
-    console.log(`release digest: full install ${String(listing.entries.length)} files in ${String(listing.packages.length)} packages, ${ms.toFixed(1)} ms`);
-    withinBound(ms < 2000, `the full install took ${ms.toFixed(1)} ms`);
+  void it("a large production-shaped tree with no link, every registry package of this repository's install, is digested in under 2 s [wall-clock]", () => {
+    const root = largeTree();
+    const ms = time(root, "@clearseal/teaching");
+    const listing = distributionListing(root, "@clearseal/teaching");
+    console.log(`release digest: large production-shaped tree ${String(listing.entries.length)} files in ${String(listing.packages.length)} packages, ${ms.toFixed(1)} ms`);
+    withinBound(ms < 2000, `the large tree took ${ms.toFixed(1)} ms`);
   });
 });

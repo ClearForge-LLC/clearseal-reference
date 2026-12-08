@@ -2,7 +2,7 @@
 // (release/RULES.md RI-11…RI-16). Keys are generated at run time (./tree.ts); none is committed.
 
 import assert from "node:assert/strict";
-import { copyFileSync, linkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, linkSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
@@ -10,7 +10,7 @@ import { canonicalJson } from "../../src/pinning/canonical.ts";
 import { type Manifest, parseManifest, serializeManifest } from "../../src/pinning/manifest.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
-import { runRelease } from "../../src/release/cli.ts";
+import { replaceManifest, runRelease } from "../../src/release/cli.ts";
 import { buildPayload, signBuild, verifyBuild } from "../../src/release/sign.ts";
 import { cleanup, releaseKeys, REPO, smallTree, teachingTree, tempDir } from "./tree.ts";
 
@@ -168,16 +168,24 @@ void describe("npm run release (RI-15; §1.3)", () => {
     assert.match(r.out, /more than one name.*RI-15/);
   });
 
-  void it("sign takes back a block that would not verify: a manifest that is a second name for a listed file", () => {
-    const s = setup();
-    const listed = join(s.root, "node_modules", "@clearseal", "teaching", "dist", "manifest.json");
-    copyFileSync(s.manifest, listed);
-    const second = join(s.dir, "second-name.json");
-    linkSync(listed, second);
-    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", second, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
-    assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /would not verify \(digest-differs.*RI-16/);
-    assert.equal(parseManifest(readFileSync(second, "utf8")).build.signature, null, "the manifest is restored");
+  void it("sign refuses to replace a manifest whose bytes changed after it read them, and leaves nothing behind", () => {
+    const dir = tempDir();
+    const manifest = join(dir, "manifest.json");
+    writeFileSync(manifest, "approved again in between\n");
+    assert.throws(() => replaceManifest(manifest, Buffer.from("what sign read\n"), "signed\n"), /changed after sign read it.*\(RI-16\)/);
+    assert.equal(readFileSync(manifest, "utf8"), "approved again in between\n", "the newer manifest is never reverted");
+    assert.deepEqual(readdirSync(dir), ["manifest.json"], "no temporary file is left");
+  });
+
+  void it("sign replaces the manifest by a rename, so a second name for the old file keeps the old bytes", () => {
+    const dir = tempDir();
+    const manifest = join(dir, "manifest.json");
+    writeFileSync(manifest, "unsigned\n");
+    linkSync(manifest, join(dir, "second-name.json"));
+    replaceManifest(manifest, Buffer.from("unsigned\n"), "signed\n");
+    assert.equal(readFileSync(manifest, "utf8"), "signed\n");
+    assert.equal(readFileSync(join(dir, "second-name.json"), "utf8"), "unsigned\n", "the bytes were not rewritten in place");
+    assert.deepEqual(readdirSync(dir).sort(), ["manifest.json", "second-name.json"], "no temporary file is left");
   });
 
   void it("sign refuses a manifest inside the covered set", () => {

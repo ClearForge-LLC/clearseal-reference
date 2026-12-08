@@ -17,19 +17,15 @@
     "node_modules/dep/lib/util.js": "module.exports = 2;\n",
     "node_modules/leaf/package.json": "{\n  \"name\": \"leaf\",\n  \"version\": \"1.0.0\",\n  \"main\": \"index.js\"\n}\n",
     "node_modules/leaf/index.js": "module.exports = 3;\n",
-    "node_modules/.package-lock.json": "{}\n",
     "node_modules/dep/lib/B.js": "module.exports = 'upper case sorts first';\n",
     "node_modules/dep/lib/a.js": "module.exports = 'lower case';\r\nmodule.exports += ' CRLF kept as bytes';\r\n",
     "node_modules/dep/lib/été.js": "module.exports = 'a non-ASCII name';\n",
     "node_modules/@scope/z/package.json": "{\"name\":\"@scope/z\",\"version\":\"1.0.0\"}\n",
     "node_modules/@scope/z/index.js": "module.exports = 'a scoped package';\n",
-    "node_modules/edition/dist/handlers/empty.js": "",
-    "node_modules/.bin/clearseal-node": "#!/bin/sh\nexec node \"$(dirname \"$0\")/../@clearseal/core/dist/node/cli.js\" \"$@\"\n"
+    "node_modules/edition/dist/handlers/empty.js": ""
   },
   "manifest_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "paths": [
-    "node_modules/.bin/clearseal-node",
-    "node_modules/.package-lock.json",
     "node_modules/@clearseal/core/dist/index.js",
     "node_modules/@clearseal/core/dist/node/cli.js",
     "node_modules/@clearseal/core/package.json",
@@ -49,5 +45,5 @@
     "node_modules/leaf/index.js",
     "node_modules/leaf/package.json"
   ],
-  "digest": "842c48da2504e5ed15d10eca8105f6f2e24438675276b7c393cc710b5e087fbf"
+  "digest": "73151c56408a00a3dae3294b4e022efa5970093242239d144e8088a63c254c63"
 }

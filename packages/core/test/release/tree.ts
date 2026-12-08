@@ -3,7 +3,7 @@
 // it. Keys are generated at run time too: no key is ever committed.
 
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { generateKeyPairSync } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -62,7 +62,6 @@ export const SMALL: Spec = {
   "node_modules/dep/lib/util.js": "module.exports = 2;\n",
   "node_modules/leaf/package.json": pkg("leaf", { main: "index.js" }),
   "node_modules/leaf/index.js": "module.exports = 3;\n",
-  "node_modules/.package-lock.json": "{}\n",
 };
 
 /** A fresh copy of a spec, as a distribution root. */
@@ -101,6 +100,41 @@ export function teachingTree(): string {
     cpSync(from, join(nm, name), { recursive: true, dereference: true });
     const m = JSON.parse(readFileSync(join(from, "package.json"), "utf8")) as { dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
     queue.push(...Object.keys({ ...m.dependencies, ...m.optionalDependencies }));
+  }
+  return root;
+}
+
+/**
+ * Makes a link at `path` to `target` (a text, as `ln -s` takes it), of the kind named. Returns false only where
+ * the platform refuses to make that kind without a privilege (EPERM: a symbolic link on a Windows runner without
+ * it); a junction never needs one.
+ */
+export function link(target: string, path: string, kind: "file" | "dir" | "junction"): boolean {
+  try {
+    symlinkSync(target, path, kind);
+    return true;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "EPERM" && process.platform === "win32") return false;
+    throw err;
+  }
+}
+
+/**
+ * A large production-shaped tree with no link (CSR-WO-2019 ruling, item 6): every registry package of the
+ * repository's own install copied as real files, development dependencies included, and the core and the teaching
+ * edition as npm installs them. The workspace links, `.bin` directories and npm's hidden lockfiles are left out.
+ */
+export function largeTree(): string {
+  const root = teachingTree();
+  const nm = join(root, "node_modules");
+  const skip = (src: string): boolean => {
+    const name = src.split(/[\\/]/).at(-1) ?? "";
+    return name.startsWith(".") || lstatSync(src).isSymbolicLink();
+  };
+  for (const name of readdirSync(join(REPO, "node_modules"))) {
+    const from = join(REPO, "node_modules", name);
+    if (skip(from) || name === "@clearseal" || existsSync(join(nm, name))) continue;
+    cpSync(from, join(nm, name), { recursive: true, filter: (src) => !skip(src) });
   }
   return root;
 }
