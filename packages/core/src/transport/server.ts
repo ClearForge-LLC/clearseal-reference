@@ -588,6 +588,12 @@ export async function startTransport(options: TransportOptions): Promise<Running
       if (!res.headersSent) send(res, 500, undefined);
     });
   });
+  // CSR-WO-2018 §1.4: open connections are bounded, derived from the in-flight cap (config.ts). Over the bound Node
+  // closes the new connection at once, unanswered; no verified principal stands behind it, so it is counted (RL-11).
+  server.maxConnections = limits.maxConnections;
+  server.on("drop", () => {
+    bursts.unverified("max-connections");
+  });
 
   try {
     await new Promise<void>((resolve, reject) => {

@@ -646,3 +646,7 @@ refusal-tally-capped
 window-refused-by-approver
 window-purpose-keyed
 window-purpose-store-key
+transport-max-connections
+transport-max-connections-counted
+transport-max-connections-derived
+transport-max-connections-validated

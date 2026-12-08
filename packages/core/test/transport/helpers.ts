@@ -10,7 +10,7 @@ import { loadPinnedRegistry } from "../../src/pinning/registry.ts";
 import { definitions } from "../fixtures/tools.ts";
 import { startTransport, type RunningTransport, type TransportOptions } from "../../src/transport/server.ts";
 import type { Verdict, Verifier } from "../../src/transport/verifier.ts";
-import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
+import { CONNECTIONS_PER_SLOT, DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
 
 export const BEARER = randomBytes(24).toString("base64url");
 export const PV = "io.modelcontextprotocol/protocolVersion";
@@ -50,7 +50,8 @@ export async function start(opts: { limits?: Partial<Limits>; verifier?: Verifie
   const t = await startTransport({
     registry,
     serverInfo: { name: "@clearseal/core", version: "0.0.0" },
-    config: { ...opts.config, limits },
+    // The connection bound is derived from the in-flight cap unless a test gives one (CSR-WO-2018 §1.4).
+    config: { ...opts.config, limits: { ...limits, maxConnections: opts.limits?.maxConnections ?? CONNECTIONS_PER_SLOT * limits.maxInFlight } },
     ...(opts.rateLimit === undefined ? {} : { rateLimit: opts.rateLimit }),
     ...(opts.verifier === null ? {} : { verifier: opts.verifier ?? new TestBearerVerifier() }),
     ...(opts.key === null ? {} : { requestStateKey: opts.key ?? randomBytes(32) }),
