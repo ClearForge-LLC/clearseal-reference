@@ -2,7 +2,8 @@
 // (release/RULES.md RI-11…RI-16). Keys are generated at run time (./tree.ts); none is committed.
 
 import assert from "node:assert/strict";
-import { copyFileSync, linkSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import fs, { copyFileSync, linkSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
@@ -174,6 +175,27 @@ void describe("npm run release (RI-15; §1.3)", () => {
     writeFileSync(manifest, "approved again in between\n");
     assert.throws(() => replaceManifest(manifest, Buffer.from("what sign read\n"), "signed\n"), /changed after sign read it.*\(RI-16\)/);
     assert.equal(readFileSync(manifest, "utf8"), "approved again in between\n", "the newer manifest is never reverted");
+    assert.deepEqual(readdirSync(dir), ["manifest.json"], "no temporary file is left");
+  });
+
+  void it("a write that fails leaves the manifest as it was and no temporary file behind", () => {
+    const dir = tempDir();
+    const manifest = join(dir, "manifest.json");
+    writeFileSync(manifest, "unsigned\n");
+    // The disk fills while the signed text is written: fs's writeFileSync, as cli.ts imports it, throws on a descriptor.
+    const real = fs.writeFileSync;
+    fs.writeFileSync = ((file: unknown, ...rest: unknown[]) => {
+      if (typeof file === "number") throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+      return (real as (...a: unknown[]) => void)(file, ...rest);
+    });
+    syncBuiltinESMExports();
+    try {
+      assert.throws(() => replaceManifest(manifest, Buffer.from("unsigned\n"), "signed\n"), /ENOSPC/);
+    } finally {
+      fs.writeFileSync = real;
+      syncBuiltinESMExports();
+    }
+    assert.equal(readFileSync(manifest, "utf8"), "unsigned\n");
     assert.deepEqual(readdirSync(dir), ["manifest.json"], "no temporary file is left");
   });
 

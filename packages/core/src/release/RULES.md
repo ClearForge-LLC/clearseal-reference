@@ -189,18 +189,24 @@ tree starts.
   directory inside the root whose name begins with two dots" [release-key-outside-root]; "sign refuses a private key
   with a second name" [release-key-single-link]; "sign refuses a manifest inside the covered set"
   [release-manifest-outside-set].
-- **RI-16** The tool never writes a block that cannot verify, and never reverts a newer manifest.
+- **RI-16** The tool never writes a block that cannot verify, and does not revert a manifest changed since it read it.
   - Signing refuses a private key whose public half is not the one its kid names in the key set, and a time that is
     invalid or outside that kid's window.
   - The manifest is replaced atomically. The signed text is written to a new file in the manifest's directory, then
     renamed over it. Before the rename, the manifest's bytes are compared with the bytes `sign` parsed. If they
     changed (a `pin approve` in between, say), the new file is removed, nothing is written, and the refusal names
-    the cause. A crash leaves the old manifest or the new one, never a torn one.
+    the cause.
+  - A write that fails also removes the new file.
+  - The new file is flushed before the rename, so a crash leaves the old manifest or the whole new one.
+  - The compare and the rename are two steps with no lock. A `pin approve` that lands between them is still
+    overwritten; the compare narrows that window and does not close it. Only the operator's own concurrent run can
+    reach it, since a root-writer can write the manifest directly anyway.
 
   Red-proofs: "a private key that is not the kid's is refused at signing" [release-key-matches-kid]; "an invalid time
   is refused, never thrown: out-of-window at verify, and at signing" [release-sign-time-valid]; "sign refuses to
   replace a manifest whose bytes changed after it read them, and leaves nothing behind"
-  [release-manifest-compare-before-rename].
+  [release-manifest-compare-before-rename]; "a write that fails leaves the manifest as it was and no temporary file
+  behind" [release-temporary-removed].
 - **RI-17** Signing writes the `build` block only. It is outside `manifest_hash`, so no pin changes, and the signed
   manifest still parses. Red-proofs: "an honest signed block verifies, and signing leaves manifest_hash and every pin
   unchanged", and "signs a teaching tree and verifies it offline; a handler byte changed after signing is refused",

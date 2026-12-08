@@ -19,7 +19,7 @@
 // cannot be listed or signed, 2 on a usage error.
 
 import { randomBytes } from "node:crypto";
-import { readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -35,8 +35,15 @@ import { signBuild, verifyBuild } from "./sign.ts";
  */
 export function replaceManifest(path: string, read: Buffer, text: string): void {
   const temporary = join(dirname(path), `.${basename(path)}.release-${randomBytes(6).toString("hex")}.tmp`);
-  writeFileSync(temporary, text, { flag: "wx", mode: statSync(path).mode & 0o777 });
+  const fd = openSync(temporary, "wx", statSync(path).mode & 0o777);
   try {
+    // Written and flushed before the rename, so a crash leaves the old manifest or the whole new one.
+    try {
+      writeFileSync(fd, text);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     if (!readFileSync(path).equals(read)) throw new ReleaseError("the manifest changed after sign read it (a pin approve in between, say): nothing was written; sign again (RI-16)");
     renameSync(temporary, path);
   } catch (err) {
