@@ -1,8 +1,10 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 9a91991..c81838f 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -507,7 +507,7 @@
+@@ -546,7 +546,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
                  full.trip = true;
-                 audit("principal-state-full", { principal: principal.id, control: "tripwire", cap: tripSettings.maxPrincipals });
+                 bursts.audit("principal-state-full", { principal: principal.id, control: "tripwire", cap: tripSettings.maxPrincipals });
                }
 -            } else if (tripwire.size < tripSettings.maxPrincipals) full.trip = false;
 +            }

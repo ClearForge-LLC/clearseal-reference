@@ -1,6 +1,8 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 9a91991..5d063f0 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -283,7 +283,7 @@
+@@ -363,7 +363,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
      }
      // The key set is unreachable: no judgement on the token. 503 with Retry-After, no challenge, so
      // a correct client keeps its token and retries (CSR-WO-1003a §1.1).
@@ -8,4 +10,4 @@
 +    if (verdict.unavailable !== undefined && verdict.reason === "never") {
        const after = Number(verdict.unavailable.retryAfterS);
        const retryAfter = String(Number.isFinite(after) ? Math.min(3600, Math.max(1, Math.ceil(after))) : 1);
-       audit("auth-unavailable", { reason: verdict.reason ?? "unavailable", retryAfterS: Number(retryAfter) });
+       bursts.audit("auth-unavailable", { reason: verdict.reason ?? "unavailable", retryAfterS: Number(retryAfter) });

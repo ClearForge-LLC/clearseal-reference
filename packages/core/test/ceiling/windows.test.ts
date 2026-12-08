@@ -7,7 +7,8 @@ import { after, describe, it } from "node:test";
 
 import { ApprovalBook, type Call } from "../../src/approval/book.ts";
 import type { WindowPolicy } from "../../src/ceiling/policy.ts";
-import { WindowBook } from "../../src/ceiling/windows.ts";
+import { DIGEST_FORM, keyedDigester } from "../../src/audit/digest.ts";
+import { PURPOSE_LABEL, WindowBook } from "../../src/ceiling/windows.ts";
 
 const pastes: string[] = [];
 after(() => {
@@ -16,7 +17,10 @@ after(() => {
 
 const POLICY: Readonly<WindowPolicy> = Object.freeze({ v: 1, maxSeconds: 3600, idleSeconds: 60, principals: Object.freeze(["agent-a", "agent-b"]), tools: Object.freeze(["deploy", "restart"]) });
 
-function book(opts: { windowable?: string[]; policy?: Readonly<WindowPolicy> } = {}): { b: WindowBook; rows: { event: string; fields: Record<string, string | number> }[]; clock: { now: number } } {
+/** A digester under a fixed test key, so a row's purpose digest can be computed here (WIN-20, CSR-WO-2018 §1.3). */
+const DIGESTER = keyedDigester("test-digest", Buffer.from("0123456789abcdefghijklmnopqrstuvwxyzABCDEF"));
+
+function book(opts: { windowable?: string[]; policy?: Readonly<WindowPolicy>; purposeDigest?: (purpose: string) => string } = {}): { b: WindowBook; rows: { event: string; fields: Record<string, string | number> }[]; clock: { now: number } } {
   const clock = { now: 1_000 };
   const rows: { event: string; fields: Record<string, string | number> }[] = [];
   let n = 0;
@@ -29,6 +33,7 @@ function book(opts: { windowable?: string[]; policy?: Readonly<WindowPolicy> } =
     humanApprover: "operator",
     clock: () => clock.now,
     onEvent: (event, fields) => rows.push({ event, fields }),
+    purposeDigest: opts.purposeDigest ?? ((purpose) => DIGESTER.value(PURPOSE_LABEL, purpose)),
     secrets: { id: () => `w${String(++n)}`, linkToken: () => `wlink-${String(n)}`, code: () => `WCODE00${String(n)}` },
   });
   return { b, rows, clock };
@@ -116,8 +121,23 @@ void describe("CSR-WO-2003 the window book", () => {
     b.honour(call());
     const ran = rows.filter((r) => r.event === "approval-window-ran");
     assert.equal(ran.length, 1);
-    assert.deepEqual(ran[0]?.fields, { principal: "agent-a", tool: "deploy", args: "keyed", window: id, opener: "operator", purpose: createHash("sha256").update("Planned maintenance").digest("hex"), policy: "ab".repeat(32) });
+    assert.deepEqual(ran[0]?.fields, { principal: "agent-a", tool: "deploy", args: "keyed", window: id, opener: "operator", purpose: DIGESTER.value(PURPOSE_LABEL, "Planned maintenance"), policy: "ab".repeat(32) });
     pastes.push(`WINDOW ran row: ${JSON.stringify(ran[0]?.fields)}`);
+  });
+
+  void it("WIN-20 (CSR-WO-2018 §1.3): the purpose is the audit's keyed digest: equal under one key, different under another, never the bare SHA-256", () => {
+    const purposeOf = (b: { rows: { event: string; fields: Record<string, string | number> }[] }): string => String(b.rows.find((r) => r.event === "window-requested")?.fields["purpose"]);
+    const first = book();
+    open(first.b);
+    const again = book();
+    open(again.b);
+    const other = book({ purposeDigest: (purpose) => keyedDigester("test-digest", Buffer.from("a different key, also 32 bytes or more")).value(PURPOSE_LABEL, purpose) });
+    open(other.b);
+    assert.match(purposeOf(first), DIGEST_FORM);
+    assert.equal(purposeOf(first), purposeOf(again), "the same purpose under the same key: rows correlate");
+    assert.notEqual(purposeOf(first), purposeOf(other), "under another key the digest differs: without the key, nothing to compare a guess against");
+    assert.ok(!purposeOf(first).includes(createHash("sha256").update("Planned maintenance").digest("hex")), "never the bare SHA-256, which a dictionary reverses");
+    for (const r of first.rows) assert.ok(!JSON.stringify(r.fields).includes("Planned maintenance"), `${r.event}: never the purpose's text`);
   });
 
   void it("WIN-21: a window lasts its seconds on the monotonic clock: just before, honoured; at, closed and not", () => {

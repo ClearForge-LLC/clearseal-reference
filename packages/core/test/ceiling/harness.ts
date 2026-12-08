@@ -86,13 +86,14 @@ export interface WindowRig {
   close: () => Promise<void>;
 }
 
-export async function windowRig(opts: { settings?: Partial<ApprovalSettings>; policy?: Readonly<WindowPolicy>; proposalTtlSeconds?: number } = {}): Promise<WindowRig> {
+export async function windowRig(opts: { settings?: Partial<ApprovalSettings>; policy?: Readonly<WindowPolicy>; proposalTtlSeconds?: number; onRow?: (event: string, fields: Record<string, string | number | readonly string[]>) => void } = {}): Promise<WindowRig> {
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: WindowRig["rows"] = [];
   const audit = (event: string, fields: Record<string, string | number | readonly string[]>): void => {
     rows.push({ event, fields });
     seen.texts.push(`${event} ${JSON.stringify(fields)}`);
+    opts.onRow?.(event, fields);
   };
   const notifier = new MemoryNotifier();
   const recording = { notify: (n: Notification) => (seen.secrets.push(n.code, n.link.split("/").pop() ?? ""), notifier.notify(n)) };

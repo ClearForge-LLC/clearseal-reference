@@ -1,7 +1,8 @@
-// Red-team F1 on CSR-WO-1003: every HTTP-level refusal the transport sends writes exactly one audit
-// line, with a one-word reason and the principal once it is known (CHECKS.md H1: the duplicate
-// Authorization header is `duplicate-authorization`). An event that writes its own line
-// (auth-refused, verifier-timeout, verifier-contract) is not written twice.
+// Red-team F1 on CSR-WO-1003: every HTTP-level refusal the transport sends is audited once, with a one-word
+// reason and the principal once it is known (CHECKS.md H1: the duplicate Authorization header is
+// `duplicate-authorization`). An event that writes its own line (auth-refused, verifier-timeout,
+// verifier-contract) is not written twice. CSR-WO-2018 §1.1 (G4): a refusal no verified principal stands behind
+// writes no row of its own; it is counted into the window's unauthenticated-burst row by that reason.
 
 import assert from "node:assert/strict";
 import { connect } from "node:net";
@@ -36,22 +37,23 @@ interface Case {
   name: string;
   send: (s: Started) => Promise<Reply>;
   status: number;
-  line: string;
+  /** The row written now, or for a refusal nothing verified stands behind, the reason it is counted by. */
+  line: string | { counted: string };
 }
 
 const CASES: Case[] = [
-  { name: "a target that is not origin-form", send: (s) => raw(s.t, { path: "*", headers: modernHeaders("tools/list"), body: body() }), status: 400, line: 'http-refused {"status":400,"reason":"request-target"}' },
-  { name: "an unknown route", send: (s) => raw(s.t, { path: "/nope", headers: modernHeaders("tools/list"), body: body() }), status: 404, line: 'http-refused {"status":404,"reason":"not-found"}' },
-  { name: "Host sent twice", send: (s) => rawSocket(s.t.port, `POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${String(s.t.port)}\r\nHost: 127.0.0.1:${String(s.t.port)}\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}`), status: 400, line: 'http-refused {"status":400,"reason":"host-count"}' },
-  { name: "GET /mcp", send: (s) => raw(s.t, { method: "GET", headers: modernHeaders("tools/list") }), status: 405, line: 'http-refused {"status":405,"reason":"method"}' },
-  { name: "POST /health", send: (s) => raw(s.t, { method: "POST", path: "/health", body: "{}" }), status: 405, line: 'http-refused {"status":405,"reason":"method"}' },
-  { name: "POST the metadata document", send: (s) => raw(s.t, { method: "POST", path: "/.well-known/oauth-protected-resource/mcp", body: "{}" }), status: 405, line: 'http-refused {"status":405,"reason":"method"}' },
-  { name: "/health with a Host not allowed", send: (s) => raw(s.t, { method: "GET", path: "/health", headers: { host: "evil.example.invalid" } }), status: 403, line: 'http-refused {"status":403,"reason":"host-not-allowed"}' },
-  { name: "/mcp with a Host not allowed", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), host: "evil.example.invalid" }, body: body() }), status: 403, line: 'http-refused {"status":403,"reason":"host-not-allowed"}' },
-  { name: "/mcp with an Origin not allowed", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), origin: "https://evil.example.invalid" }, body: body() }), status: 403, line: 'http-refused {"status":403,"reason":"origin-not-allowed"}' },
-  { name: "H1 Authorization sent twice", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), authorization: [`Bearer ${BEARER}`, `Bearer ${BEARER}`] }, body: body() }), status: 400, line: 'http-refused {"status":400,"reason":"duplicate-authorization"}' },
-  { name: "no Authorization (auth-refused only)", send: (s) => raw(s.t, { headers: withoutAuth(), body: body() }), status: 401, line: 'auth-refused {"reason":"refused"}' },
-  { name: "a token in the query too (auth-refused only)", send: (s) => raw(s.t, { path: "/mcp?access_token=x", headers: modernHeaders("tools/list"), body: body() }), status: 400, line: 'auth-refused {"reason":"token-elsewhere"}' },
+  { name: "a target that is not origin-form", send: (s) => raw(s.t, { path: "*", headers: modernHeaders("tools/list"), body: body() }), status: 400, line: { counted: "request-target" } },
+  { name: "an unknown route", send: (s) => raw(s.t, { path: "/nope", headers: modernHeaders("tools/list"), body: body() }), status: 404, line: { counted: "not-found" } },
+  { name: "Host sent twice", send: (s) => rawSocket(s.t.port, `POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${String(s.t.port)}\r\nHost: 127.0.0.1:${String(s.t.port)}\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}`), status: 400, line: { counted: "host-count" } },
+  { name: "GET /mcp", send: (s) => raw(s.t, { method: "GET", headers: modernHeaders("tools/list") }), status: 405, line: { counted: "method" } },
+  { name: "POST /health", send: (s) => raw(s.t, { method: "POST", path: "/health", body: "{}" }), status: 405, line: { counted: "method" } },
+  { name: "POST the metadata document", send: (s) => raw(s.t, { method: "POST", path: "/.well-known/oauth-protected-resource/mcp", body: "{}" }), status: 405, line: { counted: "method" } },
+  { name: "/health with a Host not allowed", send: (s) => raw(s.t, { method: "GET", path: "/health", headers: { host: "evil.example.invalid" } }), status: 403, line: { counted: "host-not-allowed" } },
+  { name: "/mcp with a Host not allowed", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), host: "evil.example.invalid" }, body: body() }), status: 403, line: { counted: "host-not-allowed" } },
+  { name: "/mcp with an Origin not allowed", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), origin: "https://evil.example.invalid" }, body: body() }), status: 403, line: { counted: "origin-not-allowed" } },
+  { name: "H1 Authorization sent twice", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), authorization: [`Bearer ${BEARER}`, `Bearer ${BEARER}`] }, body: body() }), status: 400, line: { counted: "duplicate-authorization" } },
+  { name: "no Authorization", send: (s) => raw(s.t, { headers: withoutAuth(), body: body() }), status: 401, line: { counted: "refused" } },
+  { name: "a token in the query too", send: (s) => raw(s.t, { path: "/mcp?access_token=x", headers: modernHeaders("tools/list"), body: body() }), status: 400, line: { counted: "token-elsewhere" } },
   { name: "Accept without JSON", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), accept: "text/html" }, body: body() }), status: 406, line: `http-refused {"status":406,"reason":"not-acceptable","principal":"${PRINCIPAL}"}` },
   { name: "Content-Type not JSON", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), "content-type": "text/plain" }, body: body() }), status: 415, line: `http-refused {"status":415,"reason":"content-type","principal":"${PRINCIPAL}"}` },
   { name: "a content coding", send: (s) => raw(s.t, { headers: { ...modernHeaders("tools/list"), "content-encoding": "gzip" }, body: body() }), status: 415, line: `http-refused {"status":415,"reason":"content-coding","principal":"${PRINCIPAL}"}` },
@@ -65,24 +67,30 @@ const CASES: Case[] = [
   { name: "a batch (framing)", send: (s) => raw(s.t, { headers: modernHeaders("tools/list"), body: "[]" }), status: 400, line: `http-refused {"status":400,"reason":"framing","principal":"${PRINCIPAL}"}` },
 ];
 
-void describe("F1: every HTTP-level refusal writes exactly one audit line", () => {
+void describe("F1, G4: every HTTP-level refusal is audited once: a row, or counted by its reason", () => {
   let s: Started;
+  let closed = false;
   before(async () => {
     s = await start({ limits: { maxBodyBytes: 1024, maxInFlight: 1 } });
   });
   after(async () => {
-    await s.close();
+    if (!closed) await s.close();
   });
 
   const rows: string[] = [];
+  const counted = new Map<string, number>();
   for (const c of CASES) {
     void it(`${String(c.status)} ${c.name}`, async () => {
       const before = s.lines.length;
       const r = await c.send(s);
       const written = s.lines.slice(before);
-      rows.push(`| ${String(r.status)} | ${c.name} | ${written.join(" ; ")} |`);
+      rows.push(`| ${String(r.status)} | ${c.name} | ${typeof c.line === "string" ? written.join(" ; ") : `counted: ${c.line.counted}`} |`);
       assert.equal(r.status, c.status);
-      assert.deepEqual(written, [c.line]);
+      if (typeof c.line === "string") assert.deepEqual(written, [c.line]);
+      else {
+        assert.deepEqual(written, [], "no row of its own");
+        counted.set(c.line.counted, (counted.get(c.line.counted) ?? 0) + 1);
+      }
     });
   }
 
@@ -99,23 +107,37 @@ void describe("F1: every HTTP-level refusal writes exactly one audit line", () =
     rows.push(`| ${String(r.status)} | at capacity | ${written.join(" ; ")} |`);
     assert.equal(r.status, 503);
     assert.deepEqual(written, [`http-refused {"status":503,"reason":"capacity","principal":"${PRINCIPAL}"}`]);
+  });
+
+  void it("G4: the counted refusals are one unauthenticated-burst row, tallied by reason", async () => {
+    const before = s.lines.length;
+    closed = true;
+    await s.close();
+    const reasons = [...counted].sort(([a], [b]) => (a < b ? -1 : 1)).map(([r, n]) => `${r}:${String(n)}`).join(",");
+    const burst = `unauthenticated-burst {"principal":"unauthenticated","count":${String(CASES.filter((c) => typeof c.line !== "string").length)},"windowS":60,"reasons":"${reasons}"}`;
+    rows.push(`| (window) | the counted refusals | ${s.lines.slice(before).join(" ; ")} |`);
+    assert.deepEqual(s.lines.slice(before), [burst]);
     console.log(`REFUSAL-AUDIT\n| status | case | audit line(s) |\n|---|---|---|\n${rows.join("\n")}`);
   });
 });
 
-void describe("F1: events that write their own line are not written twice", () => {
-  for (const [name, verifier, status, line] of [
-    ["verifier timeout", { verify: () => new Promise(() => undefined) }, 503, 'verifier-timeout {"limitMs":50}'],
-    ["verifier ok without a principal", { verify: () => Promise.resolve({ ok: true, principal: { id: "" } }) }, 500, 'verifier-contract {"reason":"ok-without-principal"}'],
+void describe("F1, G4: events that write their own line are not written twice; with no principal, counted once", () => {
+  for (const [name, verifier, status, reason] of [
+    ["verifier timeout", { verify: () => new Promise(() => undefined) }, 503, "verifier-timeout"],
+    ["verifier ok without a principal", { verify: () => Promise.resolve({ ok: true, principal: { id: "" } }) }, 500, "ok-without-principal"],
   ] as [string, Verifier, number, string][]) {
     void it(`${String(status)} ${name}`, async () => {
       const s = await start({ verifier, limits: { verifierTimeoutMs: 50 } });
+      let closed = false;
       try {
         const r = await raw(s.t, { headers: modernHeaders("tools/list"), body: body() });
         assert.equal(r.status, status);
-        assert.deepEqual(s.lines, [line]);
-      } finally {
+        assert.deepEqual(s.lines, [], "no row of its own");
+        closed = true;
         await s.close();
+        assert.deepEqual(s.lines, [`unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"${reason}:1"}`]);
+      } finally {
+        if (!closed) await s.close();
       }
     });
   }

@@ -8,6 +8,7 @@ import type { ApprovalSettings } from "./settings.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
 import type { Verdict, Verifier } from "../transport/verifier.ts";
+import { BURST_WINDOW_SECONDS } from "../transport/bursts.ts";
 import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
@@ -15,9 +16,6 @@ export type GateOutcome = { kind: "granted"; requestId: string; approver: string
 
 /** The retry hint on a pending answer, in seconds. */
 export const RETRY_HINT_SECONDS = 5;
-
-/** The window unauthenticated refusals are counted over, one row each (APR-22). */
-export const UNAUTHENTICATED_WINDOW_SECONDS = 60;
 
 /** A request id as the book issues one: what the gate accepts from a caller's `_meta`. */
 const REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -127,7 +125,7 @@ export class ApprovalService {
     this.#unauthenticated++;
     if (reason !== undefined) this.#unauthenticatedReasons.set(reason, (this.#unauthenticatedReasons.get(reason) ?? 0) + 1);
     if (this.#unauthenticatedTimer !== undefined) return;
-    this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), UNAUTHENTICATED_WINDOW_SECONDS * 1000);
+    this.#unauthenticatedTimer = setTimeout(() => this.flushUnauthenticated(), BURST_WINDOW_SECONDS * 1000);
     this.#unauthenticatedTimer.unref();
   }
 
@@ -140,7 +138,7 @@ export class ApprovalService {
     this.#unauthenticated = 0;
     const reasons = [...this.#unauthenticatedReasons].sort(([a], [b]) => (a < b ? -1 : 1)).map(([r, n]) => `${r}:${String(n)}`).join(",");
     this.#unauthenticatedReasons.clear();
-    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: UNAUTHENTICATED_WINDOW_SECONDS, ...(reasons === "" ? {} : { reasons }) });
+    this.#audit("approval-unauthenticated-burst", { principal: "unauthenticated", count, windowS: BURST_WINDOW_SECONDS, ...(reasons === "" ? {} : { reasons }) });
   }
 
   /** Set by the listener once bound, when no public URL is configured. */
@@ -230,10 +228,11 @@ export class ApprovalService {
     return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
   }
 
-  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window), naming the verified
-   *  approver who tried; the principal column is the window's, as on every window row. */
+  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). WIN-20 (CSR-WO-2018 §1.2):
+   *  the row is by the verified approver who tried, the actor that caused it, and the window's principal is `for`. */
   windowRefused(window: string, policy: string, approver: string): void {
-    this.#audit("window-refused", { principal: this.windows?.principalOf(window) ?? "", kind: "human-required", window, policy, approver });
+    const subject = this.windows?.principalOf(window);
+    this.#audit("window-refused", { principal: approver, kind: "human-required", window, policy, ...(subject === undefined ? {} : { for: subject }) });
   }
 
   /**

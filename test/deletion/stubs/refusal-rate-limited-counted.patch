@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/bursts.ts b/packages/core/src/transport/bursts.ts
+index 340d915..2c267d1 100644
+--- a/packages/core/src/transport/bursts.ts
++++ b/packages/core/src/transport/bursts.ts
+@@ -88,7 +88,7 @@ export class RefusalBursts {
+     const now = this.#clock();
+     this.#sweep(now);
+     const c = this.#principals.get(principal);
+-    if (c !== undefined) {
++    if (c !== undefined && control === "never") {
+       note(c, control);
+       return false;
+     }

@@ -1,12 +1,13 @@
 diff --git a/packages/core/src/audit/policy.ts b/packages/core/src/audit/policy.ts
-index 84fc8fd..6eb2559 100644
+index 43c104c..87d7119 100644
 --- a/packages/core/src/audit/policy.ts
 +++ b/packages/core/src/audit/policy.ts
-@@ -76,7 +76,6 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
+@@ -81,7 +81,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
    // CSR-WO-2017 §1.1: every event the core emits is here (AU-26).
    "approval-approver-default": { principal: "node", fields: { approver: "principal" } },
    "approval-capacity-burst": { principal: "node", fields: { refused: "int" } },
 -  "approval-delegation-contained": { principal: "node", fields: { tool: "tool", hash: "hex64", domain: "config" } },
-   "approval-window-ran": { principal: "caller", fields: { tool: "tool", args: "argdigest", window: "code", opener: "principal", purpose: "hex64", policy: "hex64" } },
++
+   "approval-window-ran": { principal: "caller", fields: { tool: "tool", args: "argdigest", window: "code", opener: "principal", purpose: "argdigest", policy: "hex64" } },
    "window-requested": { principal: "unauthenticated", fields: { ...WINDOW_FIELDS, for: "principal", seconds: "int", proposer: "peer" } },
    "window-opened": { principal: "caller", fields: { ...WINDOW_FIELDS, opener: "principal", proposer: "peer", seconds: "int", idleSeconds: "int" } },

@@ -15,7 +15,7 @@ import { EVENTS } from "../../src/audit/policy.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { JsonLinesStore, MemoryAnchor } from "../../src/audit/store.ts";
 import { verifyAudit } from "../../src/audit/verify.ts";
-import { WindowBook } from "../../src/ceiling/windows.ts";
+import { PURPOSE_LABEL, WindowBook } from "../../src/ceiling/windows.ts";
 import { captureSettings } from "../../src/node/settings.ts";
 import { PreparedNode, startNode } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
@@ -27,6 +27,7 @@ import { pinnedHash } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { CHANNEL, entry, fixtureSigner, KID, NOW, SENDER } from "../provenance/fixture.ts";
 import { modern } from "../transport/helpers.ts";
+import { windowRig } from "../ceiling/harness.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-audit-e2e-"));
@@ -134,18 +135,19 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     const rows = rowsOf(kit);
     const named = (event: string): Row | undefined => rows.find((r) => r.event === event);
     assert.deepEqual(rows.filter((r) => r.event === "unlisted" || r.principal === "unattributed"), [], "no row is unlisted or unattributed");
-    const purposeSha = createHash("sha256").update(purpose).digest("hex");
+    // WIN-20 (CSR-WO-2018 §1.3): the purpose under the store's own digest key, never a bare hash.
+    const purposeDigest = keyedDigester(kit.digestKid, kit.digestKey).value(PURPOSE_LABEL, purpose);
     const peer = /^127\.0\.0\.1:\d+$/;
     const window = /^w[0-9a-f]{24}$/;
     const approver = captureSettings(env).approval.humanApprover;
-    const windowBase = { window, tools: "deploy", purpose: purposeSha, policy: policySha };
+    const windowBase = { window, tools: "deploy", purpose: purposeDigest, policy: policySha };
     byName(named("window-policy-loaded"), "window-policy-loaded", "node", ["path", "sha256"], { path: policy, sha256: policySha });
     byName(named("approval-approver-default"), "approval-approver-default", "node", ["approver"], { approver });
     // WIN-20 (CSR-WO-2017a): what the unauthenticated proposer caused is by unauthenticated, for user-42.
     byName(named("window-requested"), "window-requested", "unauthenticated", ["for", "window", "tools", "purpose", "policy", "seconds", "proposer"], { ...windowBase, for: "user-42", seconds: 600, proposer: peer });
     byName(named("window-notified"), "window-notified", "unauthenticated", ["for", "window", "policy"], { for: "user-42", window, policy: policySha });
     byName(named("window-opened"), "window-opened", "user-42", ["window", "tools", "purpose", "policy", "opener", "proposer", "seconds", "idleSeconds"], { ...windowBase, opener: approver, proposer: peer, seconds: 600, idleSeconds: 900 });
-    byName(named("approval-window-ran"), "approval-window-ran", "user-42", ["tool", "args", "window", "opener", "purpose", "policy"], { tool: "deploy", window, opener: approver, purpose: purposeSha, policy: policySha });
+    byName(named("approval-window-ran"), "approval-window-ran", "user-42", ["tool", "args", "window", "opener", "purpose", "policy"], { tool: "deploy", window, opener: approver, purpose: purposeDigest, policy: policySha });
     byName(named("tool-call"), "tool-call", "user-42", ["tool", "outcome", "args"], { tool: "deploy", outcome: "ok" });
     byName(named("approval-unauthenticated-burst"), "approval-unauthenticated-burst", "unauthenticated", ["count", "windowS", "reasons"], { count: 1, reasons: "purpose-required:1" });
     byName(named("window-closed"), "window-closed", "user-42", ["window", "tools", "purpose", "policy", "reason", "opener"], { ...windowBase, reason: "operator", opener: approver });
@@ -192,6 +194,27 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     for (const r of rows) assert.ok(!("unlisted" in r.fields), `${r.event}: no unlisted field`);
     verified(kit, anchor.text());
     pastes.push(`WIN-20 proposer rows: ${by.join(" | ")}; audit verify exit 0`);
+  });
+
+  void it("WIN-20: a delegated approver's attempt on a pending proposal is a row by that approver, for the window's principal", async () => {
+    const kit = auditKit();
+    const anchor = new MemoryAnchor();
+    const store = new JsonLinesStore({ log: kit.log, anchor, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
+    const r = await windowRig({ onRow: (event, fields) => store.append(event, fields) });
+    try {
+      const p = await r.propose({ principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
+      const id = String((p.json as { proposed: { window: string } }).proposed.window);
+      assert.equal((await r.listener("POST", `/approval/requests/${id}`, { bearer: "approver:bob", body: { decision: "approve" } })).status, 403);
+    } finally {
+      await r.close();
+    }
+    await store.close();
+    const rows = rowsOf(kit);
+    // Before a person decides, agent-a did nothing: the row is bob's, and agent-a is only the subject.
+    byName(rows.find((row) => row.event === "window-refused"), "window-refused", "bob", ["kind", "window", "policy", "for"], { kind: "human-required", for: "agent-a" });
+    assert.deepEqual(rows.filter((row) => row.principal === "agent-a").map((row) => row.event), [], "no row names agent-a as having done anything");
+    verified(kit, anchor.text());
+    pastes.push(`WIN-20 delegated attempt: ${rows.map((row) => `${row.event} by ${row.principal}${row.fields["for"] === undefined ? "" : ` for ${String(row.fields["for"])}`}`).join(" | ")}; audit verify exit 0`);
   });
 
   void it("a delegated listing at start is a row by name", async () => {
