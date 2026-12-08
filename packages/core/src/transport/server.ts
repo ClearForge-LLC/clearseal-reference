@@ -208,7 +208,10 @@ function parseBody(bytes: Buffer, limits: Limits): unknown {
     throw refusal(400, PARSE_ERROR, "Parse error: the body is not UTF-8", "body-not-utf8");
   }
   try {
-    return parseJsonStrict(text, limits.maxJsonDepth);
+    // CSR-WO-2016 §1.2 item 1 (APR-2): `-0` is `0` from here on, once, before validation, the approval digest and
+    // every handler, so the call a handler receives is the call the grant binds. And every object's keys are in
+    // canonical order (the adversarial pass, F1), so two calls one digest covers reach a handler alike.
+    return parseJsonStrict(text, limits.maxJsonDepth, { unsignedZero: true, sortedKeys: true });
   } catch (err) {
     if (err instanceof JsonParseError) {
       if (err.kind === "depth") throw refusal(400, INVALID_REQUEST, `The body is nested deeper than ${String(limits.maxJsonDepth)}`, "body-depth");

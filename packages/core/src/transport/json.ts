@@ -22,7 +22,16 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 
 const WS = new Set([0x20, 0x09, 0x0a, 0x0d]);
 
-export function parseJsonStrict(text: string, maxDepth: number): JsonValue {
+/** `unsignedZero`: every number that parses to `-0` (`-0`, `-0.0`, `-0e5`, `-1e-400`) is returned as `0`. The
+ *  transport sets it for a request body (CSR-WO-2016 §1.2 item 1): `-0` and `0` serialise alike, so the digest a
+ *  grant binds and the view an approver reads cannot tell them apart, and the handler must not either. Off by
+ *  default, so the canonical form still sees `-0` and refuses it (A2), and no pinned hash moves. */
+/** `sortedKeys`: every object's members are defined in canonical order (UTF-16 code units, as the digest sorts them),
+ *  not the order the text wrote them in (CSR-WO-2016 adversarial pass, F1). Two texts whose canonical forms are equal
+ *  then parse to objects a handler cannot tell apart, even by iterating them. */
+export function parseJsonStrict(text: string, maxDepth: number, options: { readonly unsignedZero?: boolean; readonly sortedKeys?: boolean } = {}): JsonValue {
+  const unsignedZero = options.unsignedZero === true;
+  const sortedKeys = options.sortedKeys === true;
   let i = 0;
 
   const fail = (what: string): never => {
@@ -131,7 +140,7 @@ export function parseJsonStrict(text: string, maxDepth: number): JsonValue {
     i += m[0].length;
     const n = Number(m[0]);
     if (!Number.isFinite(n)) fail("number out of range");
-    return n;
+    return unsignedZero && n === 0 ? 0 : n;
   };
 
   const parseValue = (depth: number): JsonValue => {
@@ -143,6 +152,12 @@ export function parseJsonStrict(text: string, maxDepth: number): JsonValue {
         i++;
         const obj: { [key: string]: JsonValue } = {};
         const seen = new Set<string>();
+        const members: [string, JsonValue][] = [];
+        const done = (): { [key: string]: JsonValue } => {
+          if (sortedKeys) members.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+          for (const [key, value] of members) Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+          return obj;
+        };
         skipWs();
         if (text[i] === "}") {
           i++;
@@ -156,8 +171,7 @@ export function parseJsonStrict(text: string, maxDepth: number): JsonValue {
           seen.add(key);
           skipWs();
           expect(":");
-          const value = parseValue(depth + 1);
-          Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+          members.push([key, parseValue(depth + 1)]);
           skipWs();
           if (text[i] === ",") {
             i++;
@@ -165,7 +179,7 @@ export function parseJsonStrict(text: string, maxDepth: number): JsonValue {
           }
           if (text[i] === "}") {
             i++;
-            return obj;
+            return done();
           }
           fail("expected , or }");
         }

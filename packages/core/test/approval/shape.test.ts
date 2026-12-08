@@ -73,13 +73,37 @@ function parseLine(line: string): Parsed {
   return { path, type, ...(length === undefined ? {} : { length: Number(length) }), ...(keyLength === undefined ? {} : { key: { length: Number(keyLength), ...(scripts === undefined ? {} : { scripts }), shown: shown ?? "" } }) };
 }
 
+/** The members the transport adds to every call it binds besides its arguments, as the rig's client sends them
+ *  (CSR-WO-2016 §1.2 item 2, APR-37). */
+const BOUND = { clientCapabilities: {}, protocolVersion: "2026-07-28" } as const;
+
+/** CSR-WO-2016 §1.3 item 3, written apart from `shape.ts`: the general categories of a key's code points past ASCII,
+ *  numbers, punctuation and symbols, in that order. */
+function kindsOf(key: string): string {
+  const past = [...key].filter((c) => (c.codePointAt(0) ?? 0) >= 0x80);
+  const words = (
+    [
+      ["digits", /\p{General_Category=Number}/u],
+      ["punctuation", /\p{General_Category=Punctuation}/u],
+      ["symbols", /\p{General_Category=Symbol}/u],
+    ] as const
+  ).flatMap(([word, gc]) => (past.some((c) => gc.test(c)) ? [word] : []));
+  return words.length === 0 ? "" : `; non-ASCII ${words.join(", ")}`;
+}
+
 const typeOf = (v: unknown): string => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
 
 /**
  * Written apart from `shape.ts`, recursively: the shape's lines must describe `call` exactly. Every key at every
- * depth, in canonical order (UTF-16 code units), shown through `visible()` with its length in code points; every
+ * depth, in the order a handler iterates it (`handlerOrder`), shown through `visible()` with its length in code points; every
  * value's type and length; every position `i/n` with the true count of its parent.
  */
+/** The order a handler iterates an object the transport parsed (CSR-WO-2016a item 1), from the rule, not the engine:
+ *  array-index keys (`0`, or no leading zero, below 2^32 - 1) first, numerically, then the rest in UTF-16 code-unit
+ *  order, the order the parse made them in (APR-2). */
+const isIndex = (k: string): boolean => /^(?:0|[1-9][0-9]*)$/.test(k) && Number(k) < 2 ** 32 - 1;
+const handlerOrder = (keys: readonly string[]): string[] => [...keys.filter(isIndex).sort((a, b) => Number(a) - Number(b)), ...keys.filter((k) => !isIndex(k)).sort()];
+
 function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: string): void {
   const lines = shape.lines.map(parseLine);
   let at = 0;
@@ -90,17 +114,17 @@ function assertShapeIs(shape: Shape, call: Record<string, unknown>, label: strin
     assert.equal(line.type, typeOf(value), `${label}: the type at ${path}`);
     const length = typeof value === "string" ? [...value].length : Array.isArray(value) ? value.length : typeof value === "object" && value !== null ? Object.keys(value).length : undefined;
     assert.equal(line.length, length, `${label}: the length at ${path}`);
-    const scripts = /^\p{ASCII}*$/u.test(key ?? "") ? undefined : letterScripts(key ?? "");
+    const scripts = /^\p{ASCII}*$/u.test(key ?? "") ? undefined : `${letterScripts(key ?? "")}${kindsOf(key ?? "")}`;
     // 2015a item 2: padding spaces in a key are escapes in the shape.
     const shown = visible(key ?? "").replace(/^ +| +$| {2,}/g, (run) => "\\u{0020}".repeat(run.length));
     assert.deepEqual(line.key, key === undefined ? undefined : { length: [...key].length, ...(scripts === undefined ? {} : { scripts }), shown }, `${label}: the key at ${path}`);
     if (Array.isArray(value)) value.forEach((v, i) => walk(`${path}[${String(i + 1)}/${String(value.length)}]`, v));
     else if (typeof value === "object" && value !== null) {
-      const keys = Object.keys(value).sort();
+      const keys = handlerOrder(Object.keys(value));
       keys.forEach((k, i) => walk(`${path}.${String(i + 1)}/${String(keys.length)}`, (value as Record<string, unknown>)[k], k));
     }
   };
-  const members = ["arguments", "inputResponses", "requestState"].filter((m) => m in call);
+  const members = ["arguments", "clientCapabilities", "inputResponses", "protocolVersion", "requestState"].filter((m) => m in call);
   assert.deepEqual(shape.members, members, `${label}: the members`);
   for (const member of members) walk(member, call[member]);
   assert.equal(at, lines.length, `${label}: every line describes a value of the call`);
@@ -145,8 +169,8 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
           const label = `${name}, ${path}`;
           assert.equal(v.status, 200, label);
           assert.equal(v.request.shape.topLevelArguments, 1, `${label}: one top-level argument, not three`);
-          assert.deepEqual(v.request.shape.lines, ["arguments: object, 1 key", `arguments.1/1: string, ${String([...value].length)} code points; key of 6 code points: target`], label);
-          assertShapeIs(v.request.shape, { arguments: { target: value } }, label);
+          assert.deepEqual(v.request.shape.lines, ["arguments: object, 1 key", `arguments.1/1: string, ${String([...value].length)} code points; key of 6 code points: target`, "clientCapabilities: object, 0 keys", "protocolVersion: string, 10 code points"], label);
+          assertShapeIs(v.request.shape, { arguments: { target: value }, ...BOUND }, label);
         }
       }
     } finally {
@@ -161,7 +185,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       for (const [path, v] of await views(r, args)) {
         assert.equal(v.status, 200, path);
         assert.equal(v.request.shape.topLevelArguments, 3, path);
-        assertShapeIs(v.request.shape, { arguments: args }, path);
+        assertShapeIs(v.request.shape, { arguments: args, ...BOUND }, path);
         const keys = v.request.shape.lines.map(parseLine).flatMap((l) => (l.key === undefined ? [] : [l.key.shown]));
         assert.deepEqual(keys, ["opts", "mode", "steps", "note", "target"], `${path}: no forged key is a key`);
         assert.ok(v.request.shape.lines.includes(`arguments.1/3.1/1: string, ${String([...forged(cp(0x2bc, 0x2bc))].length)} code points; key of 4 code points: mode`), path);
@@ -177,7 +201,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
     try {
       for (const [path, v] of await views(r, { target: forged("''") })) {
         const at = (s: string): number => v.text.indexOf(s);
-        assert.ok(v.text.startsWith('{"request":{"shape":{"topLevelArguments":1,"members":["arguments"],"note":'), `${path}: the node's words first, before the requester's (adversarial pass, 3)`);
+        assert.ok(v.text.startsWith('{"request":{"shape":{"topLevelArguments":1,"members":["arguments","clientCapabilities","protocolVersion"],"note":'), `${path}: the node's words first, before the requester's (adversarial pass, 3)`);
         assert.ok(at('"lines":') < at('"requester":') && at('"requester":') < at('"arguments":"'), `${path}: then the request, then the caller's text`);
       }
       const n = r.notifier.sent.at(-1);
@@ -224,7 +248,8 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
         const id = pending.requestId ?? "";
         const d = await r.listener("GET", `/approval/requests/${id}`, { bearer: "approver:bob" });
         const request = (d.json as { request: Described }).request;
-        assert.equal(request.arguments, JSON.stringify({ arguments: args }));
+        // The node parses a request body with its keys in canonical order (CSR-WO-2016 adversarial pass, F1).
+        assert.equal(request.arguments, JSON.stringify(parseJsonStrict(JSON.stringify({ arguments: args, ...BOUND }), 64, { sortedKeys: true })));
         assertShapeIs(request.shape, JSON.parse(request.arguments) as Record<string, unknown>, `gate ${String(i)}`);
         assert.equal((await r.listener("POST", `/approval/requests/${id}`, { bearer: "approver:bob", body: { decision: "approve" } })).status, 200);
         const ran = await r.call(principal, "configure", "", id, { arguments: args });
@@ -257,7 +282,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       const args = { exec: "rm -rf /srv", [cp(0x435, 0x445, 0x435, 0x441)]: "ls -la /srv", [`keep_${cp(0x441, 0x43e, 0x440, 0x443)}`]: true, [cp(0xa4dd, 0xa4f3, 0xa4e3, 0xa4da, 0xa4f0)]: true };
       for (const [path, v] of await views(r, args)) {
         assert.equal(v.status, 200, path);
-        assertShapeIs(v.request.shape, { arguments: args }, path);
+        assertShapeIs(v.request.shape, { arguments: args, ...BOUND }, path);
         const lines = v.request.shape.lines;
         assert.ok(lines.includes("arguments.1/4: string, 11 code points; key of 4 code points: exec"), `${path}: the ASCII key as before`);
         assert.ok(lines.includes(`arguments.2/4: boolean; key of 9 code points, not ASCII (mixed: Cyrl, Latn): keep_${cp(0x441, 0x43e, 0x440, 0x443)}`), `${path}: ${lines.join(" | ")}`);
@@ -305,8 +330,34 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       "arguments: object, 3 keys",
       "arguments.1/3: number; key of 2 code points, not ASCII (Latn): a\\u{E000}",
       "arguments.2/3: number; key of 1 code point, not ASCII (no script): \\u{0378}",
-      `arguments.3/3: number; key of 1 code point, not ASCII (no script): ${cp(0x2192)}`,
+      // CSR-WO-2016 §1.3 item 3: an arrow is a symbol, and is said.
+      `arguments.3/3: number; key of 1 code point, not ASCII (no script; non-ASCII symbols): ${cp(0x2192)}`,
     ]);
+  });
+
+  void it("CSR-WO-2016 §1.3 item 3: a key holding a non-ASCII number, punctuation mark or symbol says so, though its letters are one script", () => {
+    const key = (k: string): string => shapeOf(JSON.stringify({ arguments: { [k]: 0 } })).lines[1] ?? "";
+    // The red team's spot-check of #127: these read plain Latn before.
+    assert.ok(key(`caf${cp(0xe9, 0x967, 0x968)}`).includes(", not ASCII (Latn; non-ASCII digits): "), key(`caf${cp(0xe9, 0x967, 0x968)}`));
+    assert.ok(key(`naive${cp(0x2212)}x`).includes(", not ASCII (Latn; non-ASCII symbols): "), key(`naive${cp(0x2212)}x`));
+    assert.ok(key(`path${cp(0x2010)}x`).includes(", not ASCII (Latn; non-ASCII punctuation): "));
+    assert.ok(key(`${cp(0x661)}x${cp(0x2010, 0x2212)}`).includes("; non-ASCII digits, punctuation, symbols): "), "each kind once, in a fixed order");
+    // Letters and marks alone add nothing: an accented Latin key, a Japanese one.
+    assert.ok(key("caf\u00e9").endsWith(", not ASCII (Latn): caf\u00e9"));
+    assert.ok(key(`exe${cp(0x301)}c`).includes(", not ASCII (Latn): "));
+    assert.ok(key(cp(0x30ce, 0x30fc)).includes(", not ASCII (Kana): "));
+    // Every code point past ASCII that is a number, punctuation or a symbol, after a Latin letter: said.
+    let swept = 0;
+    for (let c = 0x80; c <= 0x10ffff; c++) {
+      if (c >= 0xd800 && c <= 0xdfff) continue;
+      const ch = cp(c);
+      const kind = /\p{N}/u.test(ch) ? "digits" : /\p{P}/u.test(ch) ? "punctuation" : /\p{S}/u.test(ch) ? "symbols" : undefined;
+      if (kind === undefined) continue;
+      swept++;
+      const describedAs = shapeOf(JSON.stringify({ arguments: { [`a${ch}`]: 0 } })).lines[1] ?? "";
+      assert.ok(describedAs.includes(`; non-ASCII ${kind}): `), `U+${c.toString(16).toUpperCase()}: ${describedAs}`);
+    }
+    console.log(`SHAPE-KINDS every non-ASCII number, punctuation mark and symbol this Node knows (${String(swept)}) is said`);
   });
 
   void it("2015a item 1: a key is marked by the scripts of its letters only: one script named, or mixed with the list", () => {
@@ -322,7 +373,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       [cp(0x30ce, 0x30fc), "Kana"],
       [cp(0x4e38, 0x30ce, 0x5185), "mixed: Hani, Kana"],
       // No letter with a script.
-      [cp(0x2192, 0x301), "no script"],
+      [cp(0x2192, 0x301), "no script; non-ASCII symbols"],
     ];
     for (const [k, scripts] of cases) assert.ok(key(k).includes(`, not ASCII (${scripts}): `), `${k}: ${key(k)}`);
   });

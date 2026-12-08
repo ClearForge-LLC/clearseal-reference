@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -679,7 +679,6 @@ async function gateApproval(name: string, args: Record<string, unknown>, callCtx
+     // for one is not a grant for another, and the approver's shape has a member line for each.
+     const call: Record<string, unknown> = { arguments: args, clientCapabilities: callCtx.clientCapabilities };
+     if (callCtx.inputResponses !== undefined) call["inputResponses"] = callCtx.inputResponses;
+-    call["protocolVersion"] = callCtx.protocolVersion;
+     if (callCtx.state !== undefined) call["requestState"] = params["requestState"];
+     const callJson = JSON.stringify(call);
+     // APR-17 (review M2): an approver sees the whole call or decides nothing; one too large to show

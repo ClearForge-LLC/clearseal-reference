@@ -33,8 +33,14 @@ import { MAX_SHAPE_DEPTH } from "../approval/shape.ts";
  *  happened: `_meta`, never the arguments, whose schema is pinned (CSR-WO-2001 §1.2). */
 export const APPROVAL_META = "clearseal/approval";
 
-/** The most an approver is shown of one call, serialized (APR-17): a call over it is refused approval. */
+/** The most an approver is shown of one call's text, serialized (APR-17): the caller's `arguments`, input responses
+ *  and request state. A call over it is refused approval. */
 export const MAX_APPROVAL_CALL_BYTES = 16_384;
+
+/** The most an approver is shown of the client's capabilities, serialized (APR-37): over it, the call is refused
+ *  approval. Apart from the text's bound, so the members APR-37 binds do not take from what a tool's own arguments may
+ *  carry: the teaching edition's pinned text limit is measured against MAX_APPROVAL_CALL_BYTES alone. */
+export const MAX_APPROVAL_CAPABILITIES_BYTES = 4_096;
 
 const PV = "io.modelcontextprotocol/protocolVersion";
 const CAPS = "io.modelcontextprotocol/clientCapabilities";
@@ -425,6 +431,9 @@ const REACH_KIND: Readonly<Record<Reach["kind"], string>> = { fs: "file system",
 
 class HandlerTimeout extends Error {}
 
+/** What a handler is handed besides its arguments, before its signal is added. */
+type HandlerContext = Omit<CallContext, "signal">;
+
 async function callTool(era: Era, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> {
   const name = params["name"];
   if (typeof name !== "string") throw new Refusal(400, INVALID_PARAMS, "params.name is required");
@@ -458,7 +467,7 @@ async function callTool(era: Era, params: Record<string, unknown>, caps: Record<
     row: "tool-call",
     handler: tool.handler,
     ...(tool.newCage === undefined ? {} : { newCage: tool.newCage }),
-    ...(approval === undefined ? {} : { approve: () => gateApproval(era, name, args, params, approval.humanOnly, ctx) }),
+    ...(approval === undefined ? {} : { approve: (callCtx) => gateApproval(name, args, callCtx, params, approval.humanOnly, ctx) }),
     complete: (result) => toolComplete(era, result, ctx),
   };
   return runCall(era, binding, target, args, params, caps, ctx);
@@ -477,7 +486,8 @@ interface Target {
    *  a prompt's arguments (each an object of strings for the last two, {} for a static resource). */
   handler: (args: Record<string, unknown>, ctx: CallContext) => Promise<unknown>;
   newCage?: (onRefused?: (reach: Reach) => void) => Cage;
-  approve?: () => Promise<Record<string, unknown> | undefined>;
+  /** Given the context the handler will be handed, so the call the grant binds is built from it (APR-37). */
+  approve?: (callCtx: HandlerContext) => Promise<Record<string, unknown> | undefined>;
   /** The caller's checked values, as [name, value] (a template read's variables, a prompt get's
    *  arguments; none for a static resource). When present, a containment-refused row carries the sink
    *  only as a keyed digest, its length and the names whose values occur in it (A4, the owner's ruling
@@ -523,7 +533,9 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
     ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
   };
   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
-  const callCtx: Omit<CallContext, "signal"> & { signal?: AbortSignal } = { principal: ctx.principal, protocolVersion: era, clientCapabilities: caps, cage };
+  // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
+  // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
+  const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: caps, cage };
   if (modern) {
     const inputResponses = params["inputResponses"];
     if (inputResponses !== undefined) {
@@ -541,7 +553,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   // step before the handler, so a refusal of the call's own form (its request state, its input
   // responses) comes first and never spends a grant (review L3).
   if (target.approve !== undefined) {
-    const answered = await target.approve();
+    const answered = await target.approve(callCtx);
     if (answered !== undefined) return answered;
   }
   const result = await runHandler(target, args, callCtx, ctx);
@@ -649,7 +661,8 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
 }
 
 /** The approval gate's answer when the call may not run; undefined when a grant was redeemed. */
-async function gateApproval(era: Era, name: string, args: Record<string, unknown>, params: Record<string, unknown>, humanOnly: boolean, ctx: DispatchContext): Promise<Record<string, unknown> | undefined> {
+async function gateApproval(name: string, args: Record<string, unknown>, callCtx: HandlerContext, params: Record<string, unknown>, humanOnly: boolean, ctx: DispatchContext): Promise<Record<string, unknown> | undefined> {
+  const era = callCtx.protocolVersion as Era;
   const meta = params["_meta"];
   const carried = isPlainObject(meta) ? meta[APPROVAL_META] : undefined;
   // A request id that is present but not a string, or not in an object, redeems nothing: "unknown".
@@ -660,20 +673,22 @@ async function gateApproval(era: Era, name: string, args: Record<string, unknown
     ctx.audit("approval-refused", { tool: name, kind: "no-backend" });
     outcome = { kind: "refused", reason: "unknown" };
   } else {
-    // The exact call: everything the handler receives from the caller. On the modern era that is the
-    // arguments and any input responses and request state (review M1): a grant for one set is not a
-    // grant for another, and the approver sees them all.
-    const call: Record<string, unknown> = { arguments: args };
-    if (era === MODERN_VERSION) {
-      if (params["inputResponses"] !== undefined) call["inputResponses"] = params["inputResponses"];
-      if (params["requestState"] !== undefined) call["requestState"] = params["requestState"];
-    }
+    // The exact call: everything the handler receives that the caller chose (APR-37), read from the context the
+    // handler will be handed: the arguments, the client's capabilities, the protocol era, and on the modern era any
+    // input responses and request state (review M1; the state as the token the caller sent, which seals it). A grant
+    // for one is not a grant for another, and the approver's shape has a member line for each.
+    const call: Record<string, unknown> = { arguments: args, clientCapabilities: callCtx.clientCapabilities };
+    if (callCtx.inputResponses !== undefined) call["inputResponses"] = callCtx.inputResponses;
+    call["protocolVersion"] = callCtx.protocolVersion;
+    if (callCtx.state !== undefined) call["requestState"] = params["requestState"];
     const callJson = JSON.stringify(call);
     // APR-17 (review M2): an approver sees the whole call or decides nothing; one too large to show
-    // whole is refused approval, never shown cut.
+    // whole is refused approval, never shown cut. The caller's text is measured as before APR-37; the capabilities
+    // against their own bound; the era, one of two ten-character versions the node checked, against none.
     // CSR-WO-2015 (adversarial pass, 2): nor one nested past what its shape describes (APR-36), whatever this
     // transport's own depth limit, so no call is approved that no approver could be shown.
-    if (Buffer.byteLength(callJson) > MAX_APPROVAL_CALL_BYTES || jsonDepth(call) > MAX_SHAPE_DEPTH) {
+    const text = Object.fromEntries(Object.entries(call).filter(([k]) => k !== "clientCapabilities" && k !== "protocolVersion"));
+    if (Buffer.byteLength(JSON.stringify(text)) > MAX_APPROVAL_CALL_BYTES || Buffer.byteLength(JSON.stringify(callCtx.clientCapabilities)) > MAX_APPROVAL_CAPABILITIES_BYTES || jsonDepth(call) > MAX_SHAPE_DEPTH) {
       ctx.audit("approval-refused", { tool: name, kind: "too-large" });
       outcome = { kind: "refused", reason: "too-large" };
     } else {

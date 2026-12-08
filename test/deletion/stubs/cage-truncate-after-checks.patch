@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -399,7 +399,7 @@ export class RecordingCage implements Cage {
+     const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
+     let handle: FileHandle;
+     try {
+-      handle = await this.#effects.open(normalized ?? path, (flags ?? constants.O_RDONLY) & ~constants.O_TRUNC);
++      handle = await this.#effects.open(normalized ?? path, flags ?? constants.O_RDONLY);
+     } catch (err) {
+       // A link swapped into the leaf after the check: the kernel refused it under O_NOFOLLOW (ELOOP,
+       // or EMLINK on the BSDs). With O_CREAT|O_EXCL the kernel answers EEXIST for a link instead,

@@ -603,3 +603,12 @@ approval-view-key-letter-scripts
 approval-view-key-spaces
 approval-view-shape-first
 approval-view-shape-members
+cage-truncate-after-checks
+approval-negative-zero
+approval-era-bound
+approval-capabilities-bound
+approval-capabilities-size
+approval-principal-withheld
+approval-shape-key-kinds
+approval-canonical-key-order
+approval-shape-handler-order

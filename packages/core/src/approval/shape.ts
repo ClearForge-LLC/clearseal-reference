@@ -15,14 +15,15 @@ export interface Shape {
   /** The call's own members, by the names the transport writes: a line naming another is not the node's. */
   readonly members: readonly string[];
   readonly note: string;
-  /** One line per value in the call, depth first, keys in canonical order. */
+  /** One line per value in the call, depth first, each object's keys in the order its handler iterates them. */
   readonly lines: readonly string[];
 }
 
 export const SHAPE_NOTE = "The shape is the call's structure, read by the node from the call the grant binds. The arguments text below it is the caller's, shown escaped. Where the two seem to differ, the shape is right.";
 
-/** The call's own members. The transport writes these names (`transport/dispatch.ts`), never the caller. */
-const MEMBERS: readonly string[] = ["arguments", "inputResponses", "requestState"];
+/** The call's own members, in canonical order. The transport writes these names (`transport/dispatch.ts`), never
+ *  the caller: everything a handler receives that the caller chose (APR-37). */
+const MEMBERS: readonly string[] = ["arguments", "clientCapabilities", "inputResponses", "protocolVersion", "requestState"];
 
 /** Not a call the transport writes: only a direct `ApprovalBook` caller can hand one over. */
 export class ShapeError extends Error {
@@ -37,16 +38,34 @@ export const MAX_SHAPE_DEPTH = 128;
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 const codePoints = (s: string): string => plural([...s].length, "code point", "code points");
 
-/** Object keys in canonical order: sorted by UTF-16 code units, as `canonicalJson` sorts them for the digest. */
-const keysOf = (o: object): string[] => Object.keys(o).sort();
+/** An object's keys in the order its handler iterates them (CSR-WO-2016a item 1, the external red team's F1 on #130):
+ *  the transport's parse builds every object in code-unit order (APR-2), and JavaScript iterates an object's
+ *  array-index keys first, numerically, then the rest in the order they were made. So `2` comes before `10`, as in
+ *  the handler and in the approver's text; the digest is `canonicalJson`'s, unchanged. */
+const keysOf = (o: object): string[] => Object.keys(Object.fromEntries(Object.keys(o).sort().map((k) => [k, 0])));
 
 /** A key as the line ends: its length, and, if it is not ASCII, the scripts of its letters, node-written, so a real
  *  key spelled in look-alike letters of another script (Cyrillic `ехес` for `exec`) is told from the honest one by
  *  more than its sort position (CSR-WO-2015 adversarial pass, 1; CSR-WO-2015a item 1). Then the key itself, last. */
 function describeKey(key: string): string {
   const ascii = /^\p{ASCII}*$/u.test(key);
-  const marked = ascii ? "" : `, not ASCII (${letterScripts(key)})`;
+  const marked = ascii ? "" : `, not ASCII (${letterScripts(key)}${nonAsciiKinds(key)})`;
   return `; key of ${codePoints(key)}${marked}: ${spaced(visible(key))}`;
+}
+
+/** The kinds of code point beside letters that a key's scripts do not name, each said when the key holds one outside
+ *  ASCII: a number (`N`, as Devanagari U+0967), punctuation (`P`, as U+2010) or a symbol (`S`, as U+2212). A key's
+ *  scripts are those of its letters only (CSR-WO-2015a item 1), so `café` with Devanagari digits, or `naive` with a
+ *  minus sign, read plain `Latn` without this (CSR-WO-2016 §1.3 item 3, the external red team's spot-check of #127). */
+const KINDS: readonly (readonly [string, RegExp])[] = [
+  ["digits", /\p{N}/u],
+  ["punctuation", /\p{P}/u],
+  ["symbols", /\p{S}/u],
+];
+function nonAsciiKinds(key: string): string {
+  const outside = [...key].filter((c) => (c.codePointAt(0) ?? 0) > 0x7f);
+  const found = KINDS.filter(([, kind]) => outside.some((c) => kind.test(c))).map(([word]) => word);
+  return found.length === 0 ? "" : `; non-ASCII ${found.join(", ")}`;
 }
 
 /** CSR-WO-2015a item 2 (the external red team's F2): a key's leading and trailing spaces, and every space in a run of

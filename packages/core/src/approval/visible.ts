@@ -231,8 +231,8 @@ function outsideItsScript(chars: readonly string[]): readonly boolean[] {
   for (const s of judged) for (const x of s) tally.set(x, (tally.get(x) ?? 0) + 1);
   const most = Math.max(...tally.values());
   const leaders = [...tally].filter(([, n]) => n === most).map(([x]) => x);
-  const oneScript = judged.every((s) => leaders.every((x) => s.includes(x)) || leaders.every((x) => !s.includes(x)));
-  const own = leaders.length === 1 || oneScript ? (leaders[0] ?? "Latn") : "Latn";
+  const heldAlike = judged.every((s) => leaders.every((x) => s.includes(x)) || leaders.every((x) => !s.includes(x)));
+  const own = leaders.length === 1 || heldAlike ? (leaders[0] ?? "Latn") : "Latn";
   return scripts.map((s, i) => s.length > 0 && !s.includes(own) && !ASCII_DIGIT.test(chars[i] ?? ""));
 }
 

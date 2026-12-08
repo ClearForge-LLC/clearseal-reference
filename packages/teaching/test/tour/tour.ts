@@ -389,7 +389,7 @@ const steps: Step[] = [
       const text = await res.text();
       const shape = (JSON.parse(text) as { request?: { shape?: { topLevelArguments?: number; lines?: string[] } } }).request?.shape;
       const lines = shape?.lines ?? [];
-      const expected = ["arguments: object, 2 keys", "arguments.1/2: string, 8 code points; key of 4 code points: name", `arguments.2/2: string, ${String([...args.text].length)} code points; key of 4 code points: text`];
+      const expected = ["arguments: object, 2 keys", "arguments.1/2: string, 8 code points; key of 4 code points: name", `arguments.2/2: string, ${String([...args.text].length)} code points; key of 4 code points: text`, "clientCapabilities: object, 0 keys", "protocolVersion: string, 10 code points"];
       expect(res.status === 200 && shape?.topLevelArguments === 2 && JSON.stringify(lines) === JSON.stringify(expected), `the person's view: ${String(res.status)} ${text}`);
       const declined = await decideByLink(id, "decline");
       expect(declined.status === 200, `the person's decline: ${String(declined.status)} ${declined.text}`);

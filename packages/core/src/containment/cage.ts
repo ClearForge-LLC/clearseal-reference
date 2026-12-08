@@ -101,7 +101,8 @@ export interface Cage {
 
 /** What a reach does once allowed. The defaults are Node's own; tests and editions supply others. */
 export interface CageEffects {
-  /** `flags` are numeric open(2) flags; on POSIX they include O_NOFOLLOW. */
+  /** `flags` are numeric open(2) flags; on POSIX they include O_NOFOLLOW. They never include O_TRUNC: a mode
+   *  that truncates is truncated by the cage, through the returned handle's `truncate`, after its checks (CNT-11). */
   open(path: string, flags: number): Promise<FileHandle>;
   connect(host: string, port: number): Promise<Socket>;
   service(name: string): Promise<unknown>;
@@ -126,8 +127,8 @@ function flagsFor(mode: string): number | undefined {
     "r+": O_RDWR,
     w: O_WRONLY | O_CREAT | O_TRUNC,
     "w+": O_RDWR | O_CREAT | O_TRUNC,
-    wx: O_WRONLY | O_CREAT | O_TRUNC | O_EXCL,
-    "wx+": O_RDWR | O_CREAT | O_TRUNC | O_EXCL,
+    wx: O_WRONLY | O_CREAT | O_EXCL,
+    "wx+": O_RDWR | O_CREAT | O_EXCL,
     a: O_WRONLY | O_CREAT | O_APPEND,
     "a+": O_RDWR | O_CREAT | O_APPEND,
     ax: O_WRONLY | O_CREAT | O_APPEND | O_EXCL,
@@ -342,7 +343,7 @@ export class RecordingCage implements Cage {
   }
 
   /**
-   * Three layers, and one limit.
+   * Four layers, and one limit.
    * - Before the open: a symlink leaf is refused (lstat), and the path's real path must lie under a
    *   root's real path.
    * - The open itself: on POSIX it carries O_NOFOLLOW, so a symlink swapped into the final path
@@ -353,6 +354,11 @@ export class RecordingCage implements Cage {
    * - After the open (Linux): the descriptor's own name must not be an unlinked one, its real path must
    *   lie under a root, and its dev/ino must be that real path's, or the file is closed and the reach
    *   refused (#heldInside).
+   * - Last (CNT-11): a mode that truncates (`w`, `w+`) is opened without O_TRUNC and its descriptor
+   *   truncated only once every check above has passed, so a refusal destroys nothing. `wx` and `wx+`
+   *   (O_EXCL) carry no O_TRUNC at all: the file is new. A file
+   *   the open created (O_CREAT on a name that was absent) is left, empty, where a refusal finds it: it is
+   *   never unlinked by a name that may resolve elsewhere (CNT-8's rule).
    *
    * Regular files only (CSR-WO-1006 §1.2): a directory, FIFO, socket or device inside a root is a
    * refused reach naming its type, recorded and heard by the audit seam. The lstat refuses it before
@@ -374,8 +380,9 @@ export class RecordingCage implements Cage {
    *
    * The limit, stated plainly: O_NOFOLLOW covers the final component only. If an intermediate
    * directory is swapped for a symlink between the check and the open, the open follows it. In a
-   * write mode, a file outside the root can then be created or truncated before the post-open check
-   * refuses the handle. Closing that needs an open resolved beneath a directory (openat2 with
+   * write mode, a file outside the root can then be created (empty) before the post-open check
+   * refuses the handle; since CNT-11 an existing one is never truncated, because the open carries no
+   * O_TRUNC and the truncate waits for every check. Closing that needs an open resolved beneath a directory (openat2 with
    * RESOLVE_BENEATH), which Node does not expose. It is the edition's OS-level Cage's job, not this
    * in-process one's.
    *
@@ -387,9 +394,12 @@ export class RecordingCage implements Cage {
    */
   async open(path: string, mode = "r"): Promise<FileHandle> {
     const { normalized, flags } = this.#admit(path, mode);
+    // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
+    // any check below, so a file the checks refuse would already have lost its contents. Truncated at the end instead.
+    const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
     let handle: FileHandle;
     try {
-      handle = await this.#effects.open(normalized ?? path, flags ?? constants.O_RDONLY);
+      handle = await this.#effects.open(normalized ?? path, (flags ?? constants.O_RDONLY) & ~constants.O_TRUNC);
     } catch (err) {
       // A link swapped into the leaf after the check: the kernel refused it under O_NOFOLLOW (ELOOP,
       // or EMLINK on the BSDs). With O_CREAT|O_EXCL the kernel answers EEXIST for a link instead,
@@ -428,6 +438,15 @@ export class RecordingCage implements Cage {
     if (process.platform === "linux" && typeof handle.fd === "number" && !(await this.#heldInside(handle))) {
       await handle.close();
       this.#record({ kind: "fs", sink: path, mode, allowed: false });
+    }
+    // CNT-11: every check passed, so the descriptor they examined is truncated now, and only now.
+    if (truncate) {
+      try {
+        await handle.truncate(0);
+      } catch (err) {
+        await handle.close();
+        throw err;
+      }
     }
     return handle;
   }
