@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index 9a91991..e79cd1d 100644
+index 87a73f4..ec5742b 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -472,21 +472,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
-       const principal = await authenticate(req);
+@@ -479,21 +479,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
        principalId = principal.id;
+       VERIFIED.add(res);
  
 -      // 4a. rate: every authenticated request takes a token, whatever it is, before a capacity slot
 -      //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and the window's first
@@ -24,7 +24,7 @@ index 9a91991..e79cd1d 100644
        // 5. capacity
        if (inFlight >= limits.maxInFlight) throw refusal(503, INTERNAL_ERROR, "The server is at capacity; retry later", "capacity", undefined, { "Retry-After": "1" });
        // 5a. the principal's own share (RL-10): over it, answered as the rate limit answers, and nobody else is.
-@@ -519,6 +504,21 @@ export async function startTransport(options: TransportOptions): Promise<Running
+@@ -529,6 +514,21 @@ export async function startTransport(options: TransportOptions): Promise<Running
          throw err;
        }
  

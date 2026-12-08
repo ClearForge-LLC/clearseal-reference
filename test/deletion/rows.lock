@@ -650,3 +650,4 @@ refusal-burst-before-admitted
 refusal-window-timer
 refusal-flush-at-close
 refusal-tally-names
+transport-close-unverified

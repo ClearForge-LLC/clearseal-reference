@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 87a73f4..de79956 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -108,7 +108,7 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
+   if (res.headersSent || res.destroyed) return;
+   // RL-13 (CSR-WO-2018 §1.4, the architect's ruling): a response no verified principal stands behind closes its
+   // connection, so a client without a valid token cannot keep one open. A verified principal's keeps Node's default.
+-  if (!VERIFIED.has(res)) headers = { ...headers, Connection: "close" };
++  if (!VERIFIED.has(res) && status < 0) headers = { ...headers, Connection: "close" };
+   const text = body === undefined ? "" : JSON.stringify(body);
+   res.writeHead(status, {
+     ...(body === undefined ? {} : { "Content-Type": JSON_TYPE }),

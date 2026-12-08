@@ -10284,6 +10284,21 @@
       "mustFail": [
         "a reason outside the tally's names, and names past the cap, are counted as other"
       ]
+    },
+    {
+      "id": "transport-close-unverified",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2018 §1.4 ruling, RL-13: a response no verified principal stands behind carries Connection: close and its connection is closed after it (the stub keeps every connection alive)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/transport-close-unverified.patch",
+      "tests": [
+        "packages/core/test/transport/keep-alive.test.ts"
+      ],
+      "mustFail": [
+        "token-free requests, refused or served, are each answered once with Connection: close, and the connection is closed"
+      ]
     }
   ]
 }

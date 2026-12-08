@@ -101,8 +101,14 @@ function tokenElsewhere(target: string, contentTypes: readonly string[] | undefi
   return (contentTypes ?? []).some((c) => /^\s*application\/x-www-form-urlencoded\b/i.test(c));
 }
 
+/** Responses a verified principal stands behind: the verifier named one for the request (RL-13). */
+const VERIFIED = new WeakSet<ServerResponse>();
+
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   if (res.headersSent || res.destroyed) return;
+  // RL-13 (CSR-WO-2018 §1.4, the architect's ruling): a response no verified principal stands behind closes its
+  // connection, so a client without a valid token cannot keep one open. A verified principal's keeps Node's default.
+  if (!VERIFIED.has(res)) headers = { ...headers, Connection: "close" };
   const text = body === undefined ? "" : JSON.stringify(body);
   res.writeHead(status, {
     ...(body === undefined ? {} : { "Content-Type": JSON_TYPE }),
@@ -471,6 +477,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
       }
       const principal = await authenticate(req);
       principalId = principal.id;
+      VERIFIED.add(res);
 
       // 4a. rate: every authenticated request takes a token, whatever it is, before a capacity slot
       //     is taken or the body is read (RL-5). Over budget: 429 with Retry-After, and the window's first
