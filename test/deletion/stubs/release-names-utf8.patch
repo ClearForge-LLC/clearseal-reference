@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -81,7 +81,6 @@
+@@ -84,7 +84,6 @@
    for (const raw of readdirSync(dir, { encoding: "buffer" })) {
      // A name that is not UTF-8 would be read back as another name (U+FFFD), so lstat would examine that other entry.
      const name = raw.toString("utf8");

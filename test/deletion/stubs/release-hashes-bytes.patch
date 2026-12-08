@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -317,7 +317,7 @@
+@@ -320,7 +320,7 @@
        folded.set(fold, path);
      }
      const bytes = readFileSync(file);

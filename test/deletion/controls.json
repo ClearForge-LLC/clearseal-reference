@@ -10439,6 +10439,21 @@
       "stub": "stubs/release-dot-entry-refused.patch"
     },
     {
+      "id": "release-path-separator",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-5: a listed path joins its segments with / whatever the platform separator",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a listed path joins its segments with / whatever the platform's separator: a Windows path lists as node_modules/a/b.js"
+      ],
+      "stub": "stubs/release-path-separator.patch"
+    },
+    {
       "id": "release-case-collision",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-5: two listed paths that differ only in case are refused",
@@ -10882,6 +10897,21 @@
         "sign refuses a manifest inside the covered set"
       ],
       "stub": "stubs/release-manifest-outside-set.patch"
+    },
+    {
+      "id": "release-sign-build-only",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-17: sign writes the build block only",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "signs a teaching tree and verifies it offline; a handler byte changed after signing is refused"
+      ],
+      "stub": "stubs/release-sign-build-only.patch"
     },
     {
       "id": "release-key-matches-kid",

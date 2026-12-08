@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -84,7 +84,6 @@
+@@ -87,7 +87,6 @@
      if (!Buffer.from(name, "utf8").equals(raw)) throw new ReleaseError(`${listed(root, dir) || "."}: an entry whose name is not UTF-8 cannot be examined by its name; it is refused (RI-8)`);
      const p = join(dir, name);
      const st = lstatSync(p);

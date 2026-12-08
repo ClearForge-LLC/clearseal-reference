@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -144,7 +144,6 @@
+@@ -147,7 +147,6 @@
        const st = present(nm);
        if (inside(root, a)) {
          if (st !== undefined) {

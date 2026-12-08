@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -103,7 +103,7 @@
+       if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
+       const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));
+       const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer, keys });
+-      replaceManifest(manifestPath, manifestBytes, serializeManifest({ ...manifest, build }));
++      replaceManifest(manifestPath, manifestBytes, serializeManifest({ ...manifest, generated_at: new Date().toISOString(), build }));
+       out(`release sign: signed ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
+       return 0;
+     }

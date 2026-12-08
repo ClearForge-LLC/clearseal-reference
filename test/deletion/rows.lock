@@ -660,6 +660,7 @@ release-search-path-real-dirs
 release-covers-installed
 release-package-json-required
 release-dot-entry-refused
+release-path-separator
 release-case-collision
 release-case-fold-upper
 release-listing-sorted
@@ -689,6 +690,7 @@ release-empty-refused
 release-key-outside-root
 release-key-single-link
 release-manifest-outside-set
+release-sign-build-only
 release-key-matches-kid
 release-sign-time-valid
 release-manifest-compare-before-rename

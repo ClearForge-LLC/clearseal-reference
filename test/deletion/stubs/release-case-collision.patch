@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -313,7 +313,6 @@
+@@ -316,7 +316,6 @@
      // either way: NTFS compares upper case, so ſ and s are one name there (RI-5).
      for (const fold of [path.toLowerCase(), path.toUpperCase()]) {
        const other = folded.get(fold);
