@@ -425,4 +425,6 @@ file, as before CNT-11. Stated as a limit.
   assertion, 0 MISS, among them the new row (2 of 2) and the two regenerated stubs. Rows now number 610, and
   `rows.lock` is in step.
 - **Pins:** nothing under `pins/` or `pinning/` changed, and `canonicalJson` is untouched.
-- **CI** on this head: in #130's checks, recorded below once run.
+- **CI at `fc54b4a`** (push run 47981328802): all 31 jobs passed, `test (ubuntu-latest)` and
+  `test (windows-latest)` among them. The control deletion ran 610 of 610 rows red by assertion in 22 shards. The
+  pull-request `ci` and `provenance` runs passed too.
