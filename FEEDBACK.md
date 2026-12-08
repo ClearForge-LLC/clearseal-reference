@@ -237,7 +237,9 @@ package is refused (`e531602`, row `release-entry-named`).
 
 **Which fixes were attacked independently:** F1–F4 and F6 were re-tested by the second covered-set subagent and
 held. The re-test's own finding (the `existsSync` skip), the lexical-layer removal, the reduction pass's link
-refactor and the entry-naming rule were attacked by a fourth, narrow subagent at `e531602` (result below).
+refactor and the entry-naming rule were attacked by a fourth, narrow subagent at `e531602`. It demonstrated two more link escapes (E1, E2), which is the
+flag-and-stop at the top of this file; the rest held (`searchPath`, slots, `looseUnder`, `filesUnder`, the `files`
+narrowing, a `/proc/self/cwd` text without `..`).
 
 **Signature-review findings recorded, not fixed (low):**
 - `sign` reads the manifest once and writes it back non-atomically: a `pin approve` in between would be reverted,
