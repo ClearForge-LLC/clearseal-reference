@@ -10308,6 +10308,51 @@
       "stub": "stubs/release-link-target-covered.patch"
     },
     {
+      "id": "release-search-path-real-dirs",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-2: a node_modules on a search path is decided without following a link; anything there but a real directory is refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a link at a package's node_modules that does not resolve is refused, never skipped"
+      ],
+      "stub": "stubs/release-search-path-real-dirs.patch"
+    },
+    {
+      "id": "release-link-path-inside",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-8: a link's text, resolved from its directory without following anything, stays inside the root",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a link whose path passes through a link the listing does not hold is refused, so no link resolves by where it is read from"
+      ],
+      "stub": "stubs/release-link-path-inside.patch"
+    },
+    {
+      "id": "release-link-via-listed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-8: every link on a link's path is itself listed",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a link whose path passes through a link the listing does not hold is refused, so no link resolves by where it is read from"
+      ],
+      "stub": "stubs/release-link-via-listed.patch"
+    },
+    {
       "id": "release-case-collision",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-5: two listed paths that differ only in case are refused",

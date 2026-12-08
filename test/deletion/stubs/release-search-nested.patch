@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -156,7 +156,7 @@
-     const nm = join(a, "node_modules");
-     if (a.split(sep).at(-1) !== "node_modules") {
+@@ -186,7 +186,7 @@
+       // Decided without following a link: a link here, dangling or not, is refused, never skipped.
+       const st = present(nm);
        if (inside(root, a)) {
--        if (existsSync(nm)) {
-+        if (existsSync(nm) && a === root) {
-           if (!lstatSync(nm).isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory (RI-2)`);
+-        if (st !== undefined) {
++        if (st !== undefined && a === root) {
+           if (!st.isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory (a link, dangling or not, or a file): a searched node_modules is a real directory (RI-2)`);
            dirs.push(nm);
          }

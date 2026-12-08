@@ -1,10 +1,10 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -123,7 +123,6 @@
-     let real = p;
+@@ -151,7 +151,6 @@
      if (st.isSymbolicLink()) {
-       real = linkTarget(p, root);
--      found.links.push({ path: p, target: real });
+       const t = linkTarget(p, root);
+       real = t.real;
+-      found.links.push({ path: p, target: real, via: t.via });
      } else if (!st.isDirectory()) {
        throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
      }

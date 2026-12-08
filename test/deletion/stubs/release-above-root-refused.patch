@@ -1,9 +1,9 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -161,7 +161,6 @@
+@@ -191,7 +191,6 @@
            dirs.push(nm);
          }
-       } else if (existsSync(nm)) {
+       } else if (st !== undefined) {
 -        throw new ReleaseError(`${nm} is above the distribution root, on every covered module's search path: a module not found inside the root would load from it (RI-2)`);
        }
      }

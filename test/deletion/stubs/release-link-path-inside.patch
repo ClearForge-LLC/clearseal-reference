@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -109,7 +109,6 @@
+ function linkTarget(p: string, root: string): { real: string; via: string[] } {
+   const text = readlinkSync(p).replace(/^\\\\\?\\|^\\\?\?\\/, "");
+   const lexical = resolve(dirname(p), text);
+-  if (!inside(root, lexical)) throw new ReleaseError(`${listed(root, p)} is a link whose path leaves the distribution root, so what it names depends on where it is read from (RI-8)`);
+   const via: string[] = [];
+   let at = root;
+   for (const segment of relative(root, lexical).split(sep).filter((x) => x !== "")) {
