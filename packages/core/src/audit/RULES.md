@@ -110,7 +110,7 @@ Kinds of field:
 | `window-expired` | `ceiling/windows.ts` (WIN-16) | unauthenticated | for (principal), window, tools, purpose, policy, phase (code) |
 | `window-decision-refused` | `ceiling/windows.ts` (WIN-11, WIN-23) | unauthenticated | for (principal), window, tools, purpose, policy, kind (code), approver (principal) |
 | `window-notified`, `window-notify-failed` | `approval/service.ts` | unauthenticated | for (principal), window (code), policy (hex64); reason (code) |
-| `window-refused` | `approval/service.ts` (WIN-13) | the window's principal | kind (code), window (code), policy (hex64), approver (principal: the verified delegated approver who tried to decide it) |
+| `window-refused` | `approval/service.ts` (WIN-13, WIN-20) | the verified delegated approver who tried to decide it | kind (code), window (code), policy (hex64), for (principal: the window's principal) |
 | `window-policy-loaded` | `node/start.ts` (WIN-6) | node | path (config), sha256 (hex64) |
 | `window-policy-refused` | `node/start.ts` (WIN-6…WIN-8) | node | path (config), sha256 (hex64), expected (hex64), reason (code: `digest-mismatch`, or the refusing error's name) |
 | `provenance-accepted` | `provenance/verify.ts` (PV-8) | node | sender (code), kid (code), effect (code) |
@@ -122,8 +122,9 @@ do. So a window row that nobody authenticated caused (`window-requested`, `windo
 a proposal's `window-expired`, and `window-decision-refused`) is by `unauthenticated`, and the principal the window
 would bind is the field `for`; the proposer is recorded only as `proposer`, the socket's peer (WIN-17). Once a
 person decides, a window row (`window-opened`, `window-declined`, `window-closed`, `approval-window-ran`) is by the
-window's principal, and who opened, declined or closed it is `opener` or `approver`; `window-refused`, a verified
-delegated approver's attempt, is by the window's principal with that `approver`. A provenance row's principal is `node`: the verdict is the node's own, and a
+window's principal, and who opened, declined or closed it is `opener` or `approver`. `window-refused`, a verified
+delegated approver's attempt to decide a window, is by that approver, the actor that caused it, and the window's
+principal is `for` (CSR-WO-2018 §1.2): the window's principal did nothing, and a refused attempt is no decision. A provenance row's principal is `node`: the verdict is the node's own, and a
 refused message's sender is unverified, so it is the `sender` field and never the principal.
 
 - **AU-26** **The table is the contract for every core event** (CSR-WO-2017 §1.1). Every event name the core

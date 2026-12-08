@@ -643,3 +643,4 @@ refusal-burst-before-next-row
 refusal-window-ends
 refusal-tracked-capped
 refusal-tally-capped
+window-refused-by-approver

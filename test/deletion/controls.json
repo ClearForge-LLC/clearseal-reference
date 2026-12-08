@@ -10174,6 +10174,23 @@
       "mustFail": [
         "a reason outside the tally's names, and names past the cap, are counted as other"
       ]
+    },
+    {
+      "id": "window-refused-by-approver",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-2018 §1.2, WIN-20: a verified delegated approver's refused attempt to decide a window is a row by that approver, for the window's principal (the stub writes it by the window's principal)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/window-refused-by-approver.patch",
+      "tests": [
+        "packages/core/test/audit/end-to-end.test.ts",
+        "packages/core/test/ceiling/flow.test.ts"
+      ],
+      "mustFail": [
+        "WIN-20: a delegated approver's attempt on a pending proposal is a row by that approver, for the window's principal",
+        "WIN-13: a delegated approver neither proposes nor decides a window; each refused by name and audited"
+      ]
     }
   ]
 }

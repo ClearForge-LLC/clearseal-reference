@@ -27,6 +27,7 @@ import { pinnedHash } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { CHANNEL, entry, fixtureSigner, KID, NOW, SENDER } from "../provenance/fixture.ts";
 import { modern } from "../transport/helpers.ts";
+import { windowRig } from "../ceiling/harness.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-audit-e2e-"));
@@ -192,6 +193,27 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     for (const r of rows) assert.ok(!("unlisted" in r.fields), `${r.event}: no unlisted field`);
     verified(kit, anchor.text());
     pastes.push(`WIN-20 proposer rows: ${by.join(" | ")}; audit verify exit 0`);
+  });
+
+  void it("WIN-20: a delegated approver's attempt on a pending proposal is a row by that approver, for the window's principal", async () => {
+    const kit = auditKit();
+    const anchor = new MemoryAnchor();
+    const store = new JsonLinesStore({ log: kit.log, anchor, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
+    const r = await windowRig({ onRow: (event, fields) => store.append(event, fields) });
+    try {
+      const p = await r.propose({ principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
+      const id = String((p.json as { proposed: { window: string } }).proposed.window);
+      assert.equal((await r.listener("POST", `/approval/requests/${id}`, { bearer: "approver:bob", body: { decision: "approve" } })).status, 403);
+    } finally {
+      await r.close();
+    }
+    await store.close();
+    const rows = rowsOf(kit);
+    // Before a person decides, agent-a did nothing: the row is bob's, and agent-a is only the subject.
+    byName(rows.find((row) => row.event === "window-refused"), "window-refused", "bob", ["kind", "window", "policy", "for"], { kind: "human-required", for: "agent-a" });
+    assert.deepEqual(rows.filter((row) => row.principal === "agent-a").map((row) => row.event), [], "no row names agent-a as having done anything");
+    verified(kit, anchor.text());
+    pastes.push(`WIN-20 delegated attempt: ${rows.map((row) => `${row.event} by ${row.principal}${row.fields["for"] === undefined ? "" : ` for ${String(row.fields["for"])}`}`).join(" | ")}; audit verify exit 0`);
   });
 
   void it("a delegated listing at start is a row by name", async () => {

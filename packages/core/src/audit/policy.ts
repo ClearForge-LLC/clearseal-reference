@@ -91,7 +91,8 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   // WIN-20 (CSR-WO-2017a): rows nobody authenticated caused are by unauthenticated, for the window's principal.
   "window-notified": { principal: "unauthenticated", fields: { for: "principal", window: "code", policy: "hex64" } },
   "window-notify-failed": { principal: "unauthenticated", fields: { for: "principal", window: "code", policy: "hex64", reason: "code" } },
-  "window-refused": { principal: "caller", fields: { kind: "code", window: "code", policy: "hex64", approver: "principal" } },
+  // WIN-20 (CSR-WO-2018 §1.2): by the verified approver who tried, for the window's principal.
+  "window-refused": { principal: "caller", fields: { kind: "code", window: "code", policy: "hex64", for: "principal" } },
   "window-policy-loaded": { principal: "node", fields: { path: "config", sha256: "hex64" } },
   "window-policy-refused": { principal: "node", fields: { path: "config", sha256: "hex64", expected: "hex64", reason: "code" } },
   // The verdict is the node's own: a refused message's sender is unverified, so it is a field, never the principal.

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index ec07037..a732040 100644
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -234,7 +234,7 @@ export class ApprovalService {
+    *  the row is by the verified approver who tried, the actor that caused it, and the window's principal is `for`. */
+   windowRefused(window: string, policy: string, approver: string): void {
+     const subject = this.windows?.principalOf(window);
+-    this.#audit("window-refused", { principal: approver, kind: "human-required", window, policy, ...(subject === undefined ? {} : { for: subject }) });
++    this.#audit("window-refused", { principal: subject ?? approver, kind: "human-required", window, policy, ...(subject === undefined ? {} : { for: subject }) });
+   }
+ 
+   /**

@@ -230,10 +230,11 @@ export class ApprovalService {
     return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
   }
 
-  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window), naming the verified
-   *  approver who tried; the principal column is the window's, as on every window row. */
+  /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). WIN-20 (CSR-WO-2018 §1.2):
+   *  the row is by the verified approver who tried, the actor that caused it, and the window's principal is `for`. */
   windowRefused(window: string, policy: string, approver: string): void {
-    this.#audit("window-refused", { principal: this.windows?.principalOf(window) ?? "", kind: "human-required", window, policy, approver });
+    const subject = this.windows?.principalOf(window);
+    this.#audit("window-refused", { principal: approver, kind: "human-required", window, policy, ...(subject === undefined ? {} : { for: subject }) });
   }
 
   /**
