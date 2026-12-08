@@ -338,3 +338,9 @@ each:
 
 **Rows: 633 → 635**, each red by assertion. Pins unchanged. The PR body is unchanged in substance (what changed
 and its tests); no findings narrative.
+
+**CI, PR #134 at `c7888ea`:** 31 of 31 jobs green (run 48041562809, push run 48041551051), `test` on ubuntu-latest
+and windows-latest among them; the 22 control-deletion shards: **635 of 635 rows red by assertion, 0 MISS, 0 SKIP**.
+Locally at the same commit: lint, typecheck, build, `npm test` (1,514 of 1,514), the runner's tests, `test:subset`,
+the tour (13 of 13), the leak gate, the control-deletion self-test, and the 11 rows this round touched, each red;
+every stub on a source file the round changed (99) applies and builds. Still parked for the external red team.
