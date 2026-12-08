@@ -217,6 +217,10 @@ the row, never its text. The proposer is the socket's address and port (WIN-17),
   `rate-limit-before-body`, `transport-wait-cap-below-inflight`, `node-backend-from-snapshot`,
   `startnode-committed-file`, `approval-link-burn-row`, `approval-unauthenticated-aggregated`,
   `approval-listener-not-main-port`, `mirrored-method-name`, `window-delegated-refused-audited`; each rerun RED.
+  And one found by CI's full run, `window-requests-verified-only`: it deletes the verified-approver check, after
+  which `window-refused`'s new `approver` (the verified id) did not typecheck, so its copy did not build. The stub
+  now also reads the id only from a verified verdict: the same control deleted, and the copy builds. After it,
+  every stub on a file this WO changed (258) was applied and built in a scratch worktree: all build.
 - **Two of this WO's first rows missed on their first run, for the test's own fault**, and were fixed before CI:
   `rate-limit-in-flight-per-principal` (the test waited by `Error`, not assertion) and
   `rate-limit-in-flight-half-cap` (a transport started under the stub was never closed). Both now red.
@@ -254,7 +258,19 @@ files), `realFile` beside the cage's `resolveReal` (they differ on a dangling le
 
 ## 7. CI
 
-To be filled from the parked PR's run.
+PR #134, at `13dcf01`: **31 of 31 jobs green** (run 48029963526, and the push run 48029952377), among them `test`
+on **ubuntu-latest and windows-latest**, `leak-gate`, `audit`, `control-deletion-self-test`, and the 22
+control-deletion shards: **629 of 629 rows red by assertion, 0 MISS**.
+
+The first CI run, at `d443dc7`, failed three jobs, each fixed in its own commit:
+- `test (windows-latest)` and shard 11: "cages never leak across concurrent calls" sent twenty concurrent calls as
+  one principal; on a loaded runner more than four were in flight and the fifth met RL-10's 429 (locally its peak
+  had been 4). The twenty calls now come from five principals, four each (`1518cdf`). It is the measurement D3
+  rests on, met in CI: four concurrent calls from one test principal were the local peak, and more is reachable.
+- `test (windows-latest)`: the operator-files test matched the refused manifest by its POSIX path; the node names
+  it resolved (`D:\tmp\…`). The refusal itself held on Windows; the test now matches the file by its name
+  (`13dcf01`).
+- Shard 22: the stub above (`13dcf01`).
 
 ## 8. Found here, belonging elsewhere
 
