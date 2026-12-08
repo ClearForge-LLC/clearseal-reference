@@ -10062,6 +10062,21 @@
         "WIN-20: rows an unauthenticated proposer causes are by unauthenticated, for the window's principal; after a person decides, by the principal",
         "a window proposed, opened, used and closed: every row by name, and a refused proposal's burst row"
       ]
+    },
+    {
+      "id": "dispatch-input-capability-own-members",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-2017a: INPUT_CAPABILITY is read by own member only, so an input request named after an Object.prototype member is an unknown kind (500), never a capability",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-input-capability-own-members.patch",
+      "tests": [
+        "packages/core/test/transport/era-status.test.ts"
+      ],
+      "mustFail": [
+        "ST input request named after an Object.prototype member (CSR-WO-2017a)"
+      ]
     }
   ]
 }

@@ -636,3 +636,4 @@ deletion-manifest-refuses-wall-clock
 deletion-baseline-ignores-wall-clock-bound
 deletion-undecided-rows-skipped
 window-proposer-rows-unauthenticated
+dispatch-input-capability-own-members
