@@ -12,7 +12,8 @@ image's root is (D8). The builder stopped there, and the architect ruled under t
   CNT-11 now states the overlay cost as measured, and points an operator to `replace` for whole files and to a
   volume for a writable root. Option 3 is recorded in §8 as a candidate WO and not built.
 - **D9: accepted.** The old `EPERM` came from the open mode, not a control. It is stated in CNT-11. The test
-  asserts the Windows runner's measured outcome (§7).
+  asserts the Windows runner's measured outcome: `EPERM` through Node's own open, opened and emptied through the
+  cage.
 - **D1, D5 and D10: accepted as built.**
 
 The open path did not change under the rulings, so the reduction pass (§6) stands.
@@ -225,13 +226,13 @@ reduction pass (§6) stands.
 ### D9 · Windows: a hidden or system file now opens for `w` where it failed · `containment/cage.ts` · §4 · ruled: accepted
 libuv maps `O_CREAT|O_TRUNC` to `CREATE_ALWAYS`, which the Win32 documentation says fails with access denied on
 an existing hidden or system file; without `O_TRUNC` it is `OPEN_ALWAYS`, which succeeds, and the truncate then
-empties the file and keeps its attributes. So a `w` open that answered `EPERM` would now succeed. Inferred: the
-test that measures it (`truncate.test.ts`, "Windows: a w open of a hidden file") runs only on the Windows runner,
-which has not run this branch (the push waits on the operator). It prints a `TRUNCATE-MEASURE` line and asserts
-nothing yet; the first CI run gives the number, and the test then asserts it. A success where there was an error,
-on a file the domain admits, is the opposite direction from D8.
+empties the file and keeps its attributes. So a `w` open that answered `EPERM` now succeeds. **Measured** on
+the Windows runner (CI run 47977513095, at `7ad02bf`), a 58-byte file with `attrib +h`: Node's own `open(w)`
+answered `EPERM` and left 58 bytes, and the cage's `open(w)` opened it and left 0 bytes. The test
+(`truncate.test.ts`, "CNT-11 on Windows (D9…)") first printed this as a `TRUNCATE-MEASURE` line, and now asserts
+it. A success where there was an error, on a file the domain admits, is the opposite direction from D8.
 **Ruling:** accepted. The old `EPERM` came from the open mode, not from a control, since the cage admits that
-file; stated in CNT-11. The test asserts the measured outcome once the Windows runner gives it (§7).
+file; stated in CNT-11. The test asserts the measured outcome (above).
 
 ### D10 · Canonical key order for every request body, not only approved calls · `transport/server.ts`, `json.ts` · design · ruled: accepted
 The approval adversary's F1 (Medium, from before this WO, the same class as `-0`): the digest sorts keys, so a
@@ -271,7 +272,7 @@ self-test, tree and history passed; the control-deletion self-test passed. **Con
 whose stubs or tests this WO touches were run together (190 red; the two misses are D7, fixed, and a stub
 regenerated mid-run, red alone), and every row this WO added or regenerated was run alone after its last change,
 each red by assertion. **The full run, every row, on the build host at `e1e2aff` (the reduction pass's commit, the last code change):
-609 of 609 red by assertion, 0 MISS, in 1,846 s.** CI's sharded run waits on the push.
+609 of 609 red by assertion, 0 MISS, in 1,846 s.** CI's sharded run: 609 of 609 (§7).
 
 ## 5. Adversarial pass (two fresh subagents that wrote none of it; loopback only; the tree not touched)
 
@@ -327,7 +328,12 @@ open path, this pass runs again over that change.**
 
 ## 7. CI
 
-Not run: the push waits on the operator's approval of the per-use token.
+**Run 47977513095, at `7ad02bf`** (the rulings commit), on push. Both `test` jobs passed, ubuntu-latest and
+windows-latest. Every CNT-11 test passed on both, including the red-proof that the same refusal with `O_TRUNC`
+put back on the open destroys the contents. On Windows the hidden-file measurement printed
+`node open=EPERM (left 58 bytes), cage open=opened (left 0 bytes)`, and the next commit asserts it (D9).
+All 31 jobs passed. The control deletion, in 22 shards, ran 609 of 609 rows red by assertion; the audit, sbom,
+leak-gate and walkthrough jobs passed too. The run on the assertion commit is in the PR's checks.
 
 ## 8. Found here, belonging elsewhere
 

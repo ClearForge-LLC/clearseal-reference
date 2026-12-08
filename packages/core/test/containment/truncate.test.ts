@@ -176,7 +176,7 @@ void describe("CNT-11: no truncation before the post-open checks pass (CSR-WO-20
     assert.equal(readFileSync(outside, "utf8"), CONTENT, "the outside file is intact");
   });
 
-  void it("Windows: a w open of a hidden file, measured against Node's own open(w)", (t) => {
+  void it("CNT-11 on Windows (D9, as measured on the CI runner): a w open of a hidden file is EPERM through Node's own open(w), from its CREATE_ALWAYS, and opens and is emptied through the cage", (t) => {
     if (!WINDOWS) {
       t.diagnostic("Windows only: file attributes");
       return;
@@ -198,9 +198,10 @@ void describe("CNT-11: no truncation before the post-open checks pass (CSR-WO-20
       };
       const nodeOwn = hidden("hidden-node.txt");
       const viaCage = hidden("hidden-cage.txt");
-      const node = await outcome(() => openFile(nodeOwn, "w"));
-      const cage = await outcome(() => racedCage(() => undefined).open(viaCage, "w"));
-      console.log(`TRUNCATE-MEASURE platform=win32 hidden file, mode w: node open=${node} (left ${String(statSync(nodeOwn).size)} bytes), cage open=${cage} (left ${String(statSync(viaCage).size)} bytes)`);
+      assert.equal(await outcome(() => openFile(nodeOwn, "w")), "EPERM", "Node's own open(w): CREATE_ALWAYS refuses a hidden file");
+      assert.equal(readFileSync(nodeOwn, "utf8"), CONTENT, "Node's refused open left the file whole");
+      assert.equal(await outcome(() => racedCage(() => undefined).open(viaCage, "w")), "opened", "the cage's open(w): OPEN_ALWAYS, then the truncate");
+      assert.equal(statSync(viaCage).size, 0, "the cage's open emptied the file");
     })();
   });
 });
