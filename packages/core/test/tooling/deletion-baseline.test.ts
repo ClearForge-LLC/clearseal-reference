@@ -58,4 +58,29 @@ void describe("CSR-WO-2017 I2: the deletion baseline does not decide on a speed 
     }
     assert.equal(tagged.length, 4, tagged.join("\n"));
   });
+
+  void it("a bound missed through withinBound, or a test's own time limit, decides nothing on the unpatched tree, and the rows naming that test are not judged in the run", () => {
+    const missed = event({ name: "a refusal never waits", outcome: "fail", failureType: "testCodeFailure", cause: `AssertionError: ${TAG} refused at once, never waited on` });
+    const timedOut = event({ name: "a deadline fires", outcome: "fail", failureType: "testTimeoutFailure" });
+    const plain = event({ name: "a control", outcome: "fail", failureType: "testCodeFailure", cause: "AssertionError: expected 403" });
+    const row = (id: string, name: string): Record<string, unknown> => ({ id, tests: ["packages/core/test/x.test.ts"], mustFail: [name] });
+    const rows = [row("row-missed", "a refusal never waits"), row("row-timed-out", "a deadline fires"), row("row-plain", "a control")];
+    const files = ["packages/core/test/x.test.ts"];
+    const out = ask(`const events = ${JSON.stringify([missed, timedOut, plain])};
+      console.log(JSON.stringify({ problems: m.baselineProblems(events.slice(0, 2), [], ${JSON.stringify(files)}), withPlain: m.baselineProblems(events, [], ${JSON.stringify(files)}).length, undecided: [...m.undecidedRows(events, ${JSON.stringify(rows)}).keys()] }));`) as { problems: string[]; withPlain: number; undecided: string[] };
+    assert.deepEqual(out.problems, [], "a missed bound and a timeout decide nothing");
+    assert.equal(out.withPlain, 1, "any other failure still decides");
+    assert.deepEqual(out.undecided, ["row-missed", "row-timed-out"], "their rows are not judged; the plain failure's row is not skipped");
+  });
+
+  void it("every elapsed-time assertion in the tests goes through withinBound", () => {
+    const bare: string[] = [];
+    // A heuristic over an assertion's first argument, its condition: a clock read, or a comparison on a name that
+    // holds elapsed time. (A clock read in the message is only reported.)
+    const timing = /assert\.\w+\([^,;]*(performance\.now\(\)|Date\.now\(\)\s*-|\b\w*(ms|Ms|timings|worst|held|waited|elapsed)\b\)?\s*[<>]=?\s*[\w(])/;
+    for (const f of globSync("packages/*/test/**/*.ts", { cwd: ROOT })) {
+      for (const [i, line] of readFileSync(join(ROOT, f), "utf8").split("\n").entries()) if (timing.test(line)) bare.push(`${f}:${String(i + 1)}: ${line.trim().slice(0, 120)}`);
+    }
+    assert.deepEqual(bare, []);
+  });
 });

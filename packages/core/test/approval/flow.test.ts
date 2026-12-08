@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 
 import { approvalOf, ran, rig, seen } from "./harness.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const pastes: string[] = [];
 after(() => {
@@ -252,7 +253,7 @@ void describe("CSR-WO-2001 approval: the bounded wait and the notification cap",
       const none = await r.call("alice", "deploy", "staging");
       const waited = Date.now() - started;
       assert.equal(approvalOf(none).status, "pending");
-      assert.ok(waited >= 900 && waited < 5_000, `waited ${String(waited)} ms`);
+      withinBound(waited >= 900 && waited < 5_000, `waited ${String(waited)} ms`);
       pastes.push(`APPROVAL bounded wait 1 s: approved inside it → ran in one call; no decision → pending after ${String(Math.round(waited / 100) / 10)} s`);
     } finally {
       await r.close();

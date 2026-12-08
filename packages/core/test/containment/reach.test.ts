@@ -20,6 +20,7 @@ import { definitions, harnessTools, NOTES, OUTSIDE, OUTSIDE_DIR, REACH_ROOT } fr
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 /** Allowed network reaches never leave the process in tests. */
 const effects: CageEffects = {
@@ -114,7 +115,7 @@ void describe("the RecordingCage (WO §1.2, §5)", () => {
     await assert.rejects(c.open("/tmp/clearseal-reach/zzz"), ContainmentRefusal);
     const t2 = performance.now();
     console.log(`SCALE parse 10000 entries ${(t1 - t0).toFixed(1)} ms; cage + one refused check ${(t2 - t1).toFixed(1)} ms`);
-    assert.ok(t2 - t0 < 2000);
+    withinBound(t2 - t0 < 2000);
   });
 });
 

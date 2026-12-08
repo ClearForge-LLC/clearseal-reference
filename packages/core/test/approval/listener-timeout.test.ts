@@ -14,6 +14,7 @@ import { ApprovalService } from "../../src/approval/service.ts";
 import { type ApprovalSettings, DEFAULT_APPROVAL } from "../../src/approval/settings.ts";
 import { stalledRequest } from "../fixtures/stall.ts";
 import { ApproverVerifier } from "./harness.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 /** The listener's timeout, one sweep, and slack for a loaded runner. */
 const SETTING_MS = 10_000;
@@ -34,8 +35,8 @@ void describe("CSR-WO-2001 the approval listener's request receive time", () => 
       const r = await stalledRequest(l.port, `POST /approval/link/${o.secret.linkToken} HTTP/1.1\r\nhost: 127.0.0.1:${String(l.port)}\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\n{"code"`, WAIT_MS);
       console.log(`LISTENER-TIMEOUT answered "${r.status}" after ${String(r.ms)} ms`);
       assert.equal(r.status, "HTTP/1.1 408 Request Timeout", `no 408 within ${String(WAIT_MS)} ms`);
-      assert.ok(r.ms >= SETTING_MS, `answered at ${String(r.ms)} ms, before the listener's 10 s`);
-      assert.ok(r.ms <= SETTING_MS + TOLERANCE_MS, `answered at ${String(r.ms)} ms, more than ${String(TOLERANCE_MS)} ms past the listener's 10 s`);
+      withinBound(r.ms >= SETTING_MS, `answered at ${String(r.ms)} ms, before the listener's 10 s`);
+      withinBound(r.ms <= SETTING_MS + TOLERANCE_MS, `answered at ${String(r.ms)} ms, more than ${String(TOLERANCE_MS)} ms past the listener's 10 s`);
     } finally {
       await l.close();
     }

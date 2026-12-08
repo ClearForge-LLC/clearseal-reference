@@ -16,6 +16,7 @@ import { parseDomain, recordingCageFactory, cagePolicy, type Cage } from "@clear
 import { MAX_APPROVAL_CALL_BYTES } from "../../core/src/transport/dispatch.ts";
 import { APPROVABLE_TEXT, NOTE_NAME } from "../src/notes.ts";
 import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, textOf, TestIssuer, windowPolicy } from "./node.ts";
+import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
 
 const POSIX = process.platform !== "win32";
 let issuer: TestIssuer;
@@ -466,7 +467,7 @@ void describe("§1.2, CSR-WO-2013 §1.6: no writing tool truncates or writes thr
     const fifo = await approved("notes.replace", { name: "fifo.md", text: "x" });
     assert.equal(fifo.run.status, 500, fifo.run.text);
     assert.match(fifo.run.text, /reached outside its containment domain/);
-    assert.ok(performance.now() - t0 < 5_000, "refused at once, never waited on");
+    withinBound(performance.now() - t0 < 5_000, "refused at once, never waited on");
     assert.ok(live().lines.some((l) => l.startsWith('containment-refused {"tool":"notes.replace","kind":"fs"') && l.includes('"fileType":"fifo"')));
   });
 });

@@ -12,6 +12,7 @@ import { startTransport } from "../../src/transport/server.ts";
 import type { Verdict, Verifier } from "../../src/transport/verifier.ts";
 import { COSTLY_DEADLINE_MS, costlyArguments } from "../fixtures/tools.ts";
 import { held, legacyHeaders, modern, modernBody, modernHeaders, raw, type Reply, start } from "./helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const code = (r: Reply): unknown => (r.json as { error?: { code: number } } | undefined)?.error?.code;
 /** Writes raw bytes and returns the response head, for requests http.request refuses to send. */
@@ -83,7 +84,7 @@ void describe("F1 F3 F5 the in-flight cap: taken after auth, held until the hand
       const r = await modern(s.t, "server/discover");
       assert.equal(r.status, 503);
       assert.equal(r.headers["retry-after"], "1");
-      assert.ok(Date.now() - t0 < 2000);
+      withinBound(Date.now() - t0 < 2000);
       assert.equal(s.t.inFlight(), 0);
     } finally {
       await s.close();
@@ -133,8 +134,8 @@ void describe("F2 validation runs off the event loop under a deadline", () => {
       console.log(`VALIDATION-DEADLINE status=${String(r.status)} code=${String(code(r))} call=${String(callMs)}ms health=${String(healthMs)}ms`);
       assert.equal(r.status, 400);
       assert.equal(code(r), -32602);
-      assert.ok(callMs < boundMs, `the 400 came at ${String(callMs)} ms, past ${String(boundMs)} ms (3 × validationTimeoutMs): the deadline fired late`);
-      assert.ok(healthMs < 200, `health took ${String(healthMs)} ms`);
+      withinBound(callMs < boundMs, `the 400 came at ${String(callMs)} ms, past ${String(boundMs)} ms (3 × validationTimeoutMs): the deadline fired late`);
+      withinBound(healthMs < 200, `health took ${String(healthMs)} ms`);
       assert.ok(s.audits.includes("validation-timeout"));
       // Straight after the timeout: the pool offers a job only to a ready worker (CSR-WO-1005c), so the
       // replacement's start-up is not timed against this call.

@@ -20,6 +20,7 @@ import { PinRefusedError } from "../../src/pinning/registry.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern } from "../transport/helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const POSIX = process.platform !== "win32";
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-startnode-"));
@@ -65,7 +66,7 @@ async function refused(edition: Parameters<typeof startNodeFromEnv>[0], manifest
     const node = await startNodeFromEnv(edition, process.env, { audit: () => undefined });
     await node.close();
   } catch (err) {
-    assert.ok(performance.now() - t0 < 2_000, "refused at once, never waited on");
+    withinBound(performance.now() - t0 < 2_000, "refused at once, never waited on");
     return err as Error;
   } finally {
     process.env["CLEARSEAL_MANIFEST"] = MANIFEST;

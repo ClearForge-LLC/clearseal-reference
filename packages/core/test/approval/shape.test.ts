@@ -14,6 +14,7 @@ import { argumentsDigest } from "../../src/transport/request-state.ts";
 import type { Tool } from "../../src/transport/registry.ts";
 import { tag } from "../fixtures/tools.ts";
 import { approvalOf, rig, type Rig } from "./harness.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const cp = (...codes: number[]): string => String.fromCodePoint(...codes);
 const tokenOf = (link: string): string => link.split("/").pop() ?? "";
@@ -158,7 +159,7 @@ void describe("APR-36: the node's shape of the call (CSR-WO-2015)", () => {
       assert.ok(d !== undefined && d.shape.lines.length > 1, "the shape is there");
     }
     console.log(`SHAPE-TIMING worst of 4 cold 16 KiB calls, view and shape: ${worst.toFixed(1)} ms`);
-    assert.ok(worst < 200, `${worst.toFixed(1)} ms`);
+    withinBound(worst < 200, `${worst.toFixed(1)} ms`);
   });
 
   void it("APR-36: each N1 case (U+2032, U+02BC and U+02C8 doubled, ASCII '', the Lisu whole key) is shown on both listener paths with its true key count and keys", async () => {

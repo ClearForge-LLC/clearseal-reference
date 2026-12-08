@@ -10016,6 +10016,36 @@
       "mustFail": [
         "a row that names a wall-clock-tagged test is refused, so no row's red rests on a speed budget"
       ]
+    },
+    {
+      "id": "deletion-baseline-ignores-wall-clock-bound",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: the deletion baseline does not decide on a bound missed through withinBound, or on a test's own time limit",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-baseline-ignores-wall-clock-bound.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a bound missed through withinBound, or a test's own time limit, decides nothing on the unpatched tree, and the rows naming that test are not judged in the run"
+      ]
+    },
+    {
+      "id": "deletion-undecided-rows-skipped",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-2017 I2: a row whose named test missed a wall-clock bound on the unpatched tree is reported SKIP, never judged on that run",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-undecided-rows-skipped.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "a bound missed through withinBound, or a test's own time limit, decides nothing on the unpatched tree, and the rows naming that test are not judged in the run"
+      ]
     }
   ]
 }

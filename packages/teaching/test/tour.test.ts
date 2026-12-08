@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
 
 const TOUR = fileURLToPath(new URL("./tour/tour.ts", import.meta.url));
 
@@ -73,7 +74,7 @@ void describe("npm run tour (CSR-WO-2005 §1.5)", () => {
     assert.deepEqual(printed, STEPS, failure());
     assert.equal(run.code, 0, failure());
     assert.match(run.out, /^LEFTOVERS: none$/m);
-    assert.ok(run.ms < 60_000, `the tour took ${String(Math.round(run.ms))} ms`);
+    withinBound(run.ms < 60_000, `the tour took ${String(Math.round(run.ms))} ms`);
   });
 });
 

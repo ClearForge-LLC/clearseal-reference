@@ -16,6 +16,7 @@ import { type RunningTransport, startTransport } from "../../src/transport/serve
 import { pinForTest } from "../fixtures/pin.ts";
 import { modernHeaders } from "./helpers.ts";
 import { call, PrincipalVerifier, readTool, rig } from "./principals.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const pastes: string[] = [];
 after(() => {
@@ -114,7 +115,7 @@ void describe("CSR-WO-2017 §1.2: one principal cannot hold every in-flight slot
       const t0 = performance.now();
       await until(() => t.inFlight() === 0, 10_000);
       const held = performance.now() - t0;
-      assert.ok(held >= timeoutMs * 0.5 && held < timeoutMs + 2_500, `held ${held.toFixed(0)} ms`);
+      withinBound(held >= timeoutMs * 0.5 && held < timeoutMs + 2_500, `held ${held.toFixed(0)} ms`);
       pastes.push(`IN-FLIGHT a stalled body under requestTimeoutMs ${String(timeoutMs)}: its slot freed after ${held.toFixed(0)} ms (the default is ${String(DEFAULT_LIMITS.requestTimeoutMs)} ms)`);
     } finally {
       f.socket.destroy();

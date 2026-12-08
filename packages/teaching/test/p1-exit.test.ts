@@ -31,6 +31,7 @@ import { readFileSync } from "node:fs";
 import { verifyAudit } from "@clearseal/core";
 
 import { AUDIENCE, authEnv, cleanup, definitionsFor, ISSUER, kits, mcp, type Node, notesRoot, pin, startNode, TestIssuer } from "./node.ts";
+import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const exit: string[] = [];
@@ -252,7 +253,7 @@ void describe("P1 exit gate: against a real teaching node", () => {
       const t0 = performance.now();
       const fifo = await call("notes.read", { name: "planted-fifo.md" }, { token: token() });
       assert.equal(fifo.status, 500);
-      assert.ok(performance.now() - t0 < 2_000, "refused at once, never waited on");
+      withinBound(performance.now() - t0 < 2_000, "refused at once, never waited on");
       assert.ok(live().lines.some((l) => l.startsWith('containment-refused {"tool":"notes.read","kind":"fs","sink":"') && l.includes('"fileType":"fifo"')));
       rows.push(`a FIFO → ${String(fifo.status)} containment-refused fileType fifo, in ${(performance.now() - t0).toFixed(0)} ms`);
     } else {

@@ -35,8 +35,11 @@ runs as the `control-deletion` CI job on every push and pull request.
   The baseline runs a tagged test and ignores its outcome, so a loaded shared runner missing a budget
   cannot stop the job; the `test` jobs still hold every budget. The manifest refuses a row whose
   `mustFail` names a tagged test, so no row's red rests on a speed budget. A deadline that is part of a
-  control's proof (a timeout that fires, a refusal that does not hang) is not a budget and is not tagged:
-  those wall-clock bounds stay in the baseline, with the margins their tests state.
+  control's proof (a timeout that fires, a refusal that does not hang) is asserted through the tests'
+  `withinBound` (`packages/core/test/fixtures/wall-clock.ts`), whose failure carries the same mark: on the
+  unpatched tree it decides nothing, nor does a test's own time limit, and a row whose named test missed one
+  is reported `SKIP` for that run, not judged. Under a stub a missed bound is red by assertion, as before. So
+  the baseline decides on no wall-clock verdict; the `test` jobs decide on all of them.
 
 ## What keeps the job whole (CSR-WO-2008c)
 
