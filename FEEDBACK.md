@@ -404,3 +404,8 @@ met, so this was fixed and not flagged.
   - RI-4's tombstone line, a numbering decision;
   - the module headers restate RULES (comments);
   - `cli.ts` resolves the root a second time.
+
+**CI at `06be8ef` (after the adversarial fix and the reduction pass): 32 of 32 jobs green.** The recipe digest is
+`24102be2a0a691e9…` on both legs (`release-recipe: equal on both legs`; 612 files in 8 packages; it moved from
+`fddea70` because the core's own `dist` changed). Teaching tree: 20.5 ms on ubuntu, 66.6 ms on Windows. Large tree:
+277.5 ms and 948.5 ms. The junction test passes on Windows.
