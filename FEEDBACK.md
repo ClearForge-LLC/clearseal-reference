@@ -303,3 +303,38 @@ The first CI run, at `d443dc7`, failed three jobs, each fixed in its own commit:
 - The main listener has no `maxConnections`: refused stalled sockets stay open until the request timeout, so a
   principal's open sockets are bounded only by its token bucket. Older than this WO.
 - `CHANGELOG.md`: this WO adds no entry; the last merged WOs left theirs to the architect.
+
+## 9. CSR-WO-2017a (the architect's review of `3bf693f` and its rulings)
+
+The architect ruled D1 to D11 under the gate's standing delegation (the gate may reverse any before merge):
+D1 changed in this PR; D2, D4 to D7, D9, D10 and D11 accepted; D3 accepted with its cost stated; D6 recorded in
+`CHANGELOG.md`; D8 and the body-read deadline to the backlog. No new adversarial round. Three items, one commit
+each:
+
+1. **D1, whose row (`ac8a3b0`).** A window row nobody authenticated caused is by `unauthenticated`, and the
+   principal the window would bind is the field `for` (kind `principal`): `window-requested`, `window-notified`,
+   `window-notify-failed`, a proposal's `window-expired` and `window-decision-refused`. Once a person decides,
+   rows keep the window's principal (`window-opened`, `window-declined`, `window-closed`, `approval-window-ran`),
+   and `window-refused` keeps it with the verified `approver`. One factory, `byProposer` in `ceiling/windows.ts`,
+   writes the pair for both the book and the service's notification rows. Stated in AU-RULES' *Whose row* and in
+   WIN-20. Red-proof, through the real store (`end-to-end.test.ts`): a proposal for `user-42`, a wrong code, its
+   expiry and a replay of its link are each `by unauthenticated for user-42`; a second proposal a person opens and
+   closes is `by user-42`. The node-level window run asserts the same for `window-requested` and
+   `window-notified`. `notify-failed` follows `notified` (the same cause); the ruling named the other four. Row
+   `window-proposer-rows-unauthenticated`. Nine stubs whose context moved were regenerated with the same edits:
+   `audit-delegation-event-named`, `audit-table-covers-emitters`, `audit-window-events-named`,
+   `window-burn-closes`, `window-notification-escaped-once`, `window-opens-only-by-code`,
+   `window-proposal-expires`, `window-proposal-lifetime`, `window-rows-proposer`.
+2. **§8's `INPUT_CAPABILITY` (`cd121c8`).** Read by own member: a handler's input request named `constructor`
+   found `Object` and was answered `400 -32021`, asking the client for a capability named after a function; it
+   is now an unknown kind, `500 -32603` (modern) and `200 -32601` (legacy). Red-proof in `era-status.test.ts`;
+   row `dispatch-input-capability-own-members`.
+3. **D3 and D6 (`aba4c97`).** RL-10 and the teaching README state the default's cost: a host that sends more
+   than four calls at once as one principal gets `429` with `Retry-After: 1` for the fifth, and the operator
+   raises the cap, up to 16. The README states `audit verify`'s exit codes and that `verifyAudit().ok` is now
+   false for a log with rows past its last checkpoint. `CHANGELOG.md` gains this work order's entry under Added
+   and both changes under Changed. The README's "defaults no honest single client reaches" now reads "defaults
+   that this repository's own clients do not reach", which is what was measured.
+
+**Rows: 633 → 635**, each red by assertion. Pins unchanged. The PR body is unchanged in substance (what changed
+and its tests); no findings narrative.
