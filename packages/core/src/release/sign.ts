@@ -12,6 +12,7 @@
 
 import { canonicalJson } from "../pinning/canonical.ts";
 import type { BuildSlots, Manifest } from "../pinning/manifest.ts";
+import { KID } from "../audit/digest.ts";
 import { type KeyEntry, SIGNATURE_FORM, type Signer, verifyWith } from "../audit/signer.ts";
 import { ReleaseError } from "./digest.ts";
 
@@ -41,7 +42,7 @@ export function signBuild(opts: { commit: string; distributionDigest: string; si
   if (entry === undefined) throw new ReleaseError(`kid ${opts.signer.kid} is not in the key set (RI-12)`);
   if (opts.signer.publicKey !== entry.key) throw new ReleaseError(`the private key is not the one kid ${entry.kid} names in the key set (RI-16)`);
   const now = (opts.now ?? new Date()).getTime();
-  if (now < Date.parse(entry.notBefore) || now > Date.parse(entry.notAfter)) throw new ReleaseError(`now is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter} (RI-12)`);
+  if (Number.isNaN(now) || now < Date.parse(entry.notBefore) || now > Date.parse(entry.notAfter)) throw new ReleaseError(`now is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter} (RI-12)`);
   const slots: SignedSlots = { commit: opts.commit, distribution_digest: opts.distributionDigest, kid: entry.kid, key_valid_from: entry.notBefore, key_valid_to: entry.notAfter };
   const signature = Buffer.from(opts.signer.sign(buildPayload(slots))).toString("base64url");
   return { ...slots, signature };
@@ -63,12 +64,14 @@ export function verifyBuild(manifest: Manifest, keys: readonly KeyEntry[], recom
   const b = manifest.build;
   const slots = [b.commit, b.distribution_digest, b.signature, b.kid, b.key_valid_from, b.key_valid_to];
   if (slots.every((s) => s === null)) return refuse("empty", "the build block is empty: this tree was never signed");
-  if (slots.some((s) => s === null) || !COMMIT.test(b.commit as string) || !HEX64.test(b.distribution_digest as string) || !SIGNATURE_FORM.test(b.signature as string)) return refuse("malformed", "the build block is incomplete, or a slot is not in its one spelling");
+  // Every slot is held to its one spelling before any is compared or named in a refusal: the block is outside
+  // manifest_hash, so a tree-writer chooses its text, and a kid echoed raw could carry control characters.
+  if (slots.some((s) => s === null) || !COMMIT.test(b.commit as string) || !HEX64.test(b.distribution_digest as string) || !SIGNATURE_FORM.test(b.signature as string) || !KID.test(b.kid as string)) return refuse("malformed", "the build block is incomplete, or a slot is not in its one spelling");
   const entry = keys.find((k) => k.kid === b.kid);
   if (entry === undefined) return refuse("unknown-kid", `kid ${b.kid as string} is not in the key set`);
   if (entry.notBefore !== b.key_valid_from || entry.notAfter !== b.key_valid_to) return refuse("window-differs", `the block's window for kid ${entry.kid} is not the key set's ${entry.notBefore} to ${entry.notAfter}`);
   const t = at.getTime();
-  if (Number.isNaN(t) || t < Date.parse(entry.notBefore) || t > Date.parse(entry.notAfter)) return refuse("out-of-window", `${at.toISOString()} is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter}`);
+  if (Number.isNaN(t) || t < Date.parse(entry.notBefore) || t > Date.parse(entry.notAfter)) return refuse("out-of-window", `${Number.isNaN(t) ? "an invalid time" : at.toISOString()} is outside kid ${entry.kid}'s window ${entry.notBefore} to ${entry.notAfter}`);
   if (!verifyWith(entry, buildPayload(b), Buffer.from(b.signature as string, "base64url"))) return refuse("bad-signature", `the signature does not verify under kid ${entry.kid}`);
   if (recomputedDigest !== b.distribution_digest) return refuse("digest-differs", "the distribution digest recomputed over this tree is not the signed one");
   return { ok: true, kid: entry.kid, commit: b.commit as string, digest: recomputedDigest };

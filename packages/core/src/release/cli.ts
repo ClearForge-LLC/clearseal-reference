@@ -14,8 +14,8 @@
 // when it lies inside the distribution root (RI-15). Exits 0 on success, 1 when verify refuses or a tree
 // cannot be listed or signed, 2 on a usage error.
 
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { isAbsolute, relative } from "node:path";
+import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { isAbsolute, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { parseManifest, serializeManifest } from "../pinning/manifest.ts";
@@ -43,12 +43,15 @@ function within(root: string, p: string): boolean {
   } catch {
     return false;
   }
-  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+  return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r));
 }
+
+/** `--at`: an RFC 3339 time with its zone (`Z` or an offset), never a spelling `Date` reads as local time. */
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export function runRelease(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error): number {
   const [command, ...rest] = argv;
-  const spec = command === undefined ? undefined : FLAGS[command];
+  const spec = command === undefined || !Object.hasOwn(FLAGS, command) ? undefined : FLAGS[command];
   const opts = new Map<string, string>();
   let ok = spec !== undefined;
   for (let i = 0; ok && spec !== undefined && i < rest.length; i++) {
@@ -87,16 +90,27 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
     if (command === "sign") {
       const keyPath = get("--key");
       if (within(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+      // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.
+      if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
       const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));
       const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer, keys });
+      const before = readFileSync(manifestPath);
       writeFileSync(manifestPath, serializeManifest({ ...manifest, build }));
+      // RI-16: the block written is checked as verify would check it, over the tree as it now is; a block that
+      // would not verify (the manifest was a second name for a listed file, say) is taken back.
+      const written = parseManifest(readFileSync(manifestPath, "utf8"));
+      const check = verifyBuild(written, keys, distributionDigest(distributionListing(get("--root"), get("--edition")), written.manifest_hash));
+      if (!check.ok) {
+        writeFileSync(manifestPath, before);
+        throw new ReleaseError(`the block written would not verify (${check.reason}: ${check.detail}); the manifest is restored (RI-16)`);
+      }
       out(`release sign: signed ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
       return 0;
     }
 
     const atGiven = opts.get("--at");
     const at = atGiven === undefined ? new Date() : new Date(atGiven);
-    if (atGiven !== undefined && Number.isNaN(at.getTime())) {
+    if (atGiven !== undefined && (!AT.test(atGiven) || Number.isNaN(at.getTime()))) {
       err(USAGE);
       return 2;
     }

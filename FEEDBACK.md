@@ -68,3 +68,34 @@ cache; a cold cache cannot be measured here without privilege):
 
 The budget, stated: **250 ms for the teaching edition, 2 s for the large tree**, on any CI runner. The Windows
 runner is the expected worst case, and its numbers go in §7 when measured.
+
+## 1. What was built
+
+| Item | Where | Commit |
+|---|---|---|
+| §0 above, written first | `FEEDBACK.md` | `3bf6d97` |
+| §1.1 the digest: the covered set, the listing, `manifest_hash` inside | `release/digest.ts`, `release/RULES.md` RI-1…RI-10 | `28bfa6f` |
+| §1.2 the signature: Ed25519 over a domain-separated payload of the five other slots, under an operator key set of the audit checkpoints' shape (`parseAllowlist`), by kid with its window; the public half only is read by `verify` | `release/sign.ts`, RI-11…RI-14, RI-16 | `28bfa6f` |
+| §1.3 the tool: `npm run release -- digest \| sign \| verify`; `sign` takes the private key from a path the operator names, refuses one inside the root, and writes only the `build` block | `release/cli.ts`, RI-15, RI-17 | `28bfa6f` |
+| §1.4 tests and rows: 35 tests in `packages/core/test/release/`; 25 rows `release-*`; one exemption (the separator, a no-op on ubuntu) | `test/deletion/` | `73acbbf`, `0e2d703` |
+| §1.5 no enforcement: nothing in `node/` calls the module; the node's start is unchanged | — | — |
+
+## 2. Decisions and flags
+
+- **D1 · the covered set is Node's, not the lockfile's** (§0) · departure from the WO's wording · recommendation:
+  accept; the lockfile is not consulted at all, because the digest binds the bytes and the set is what Node can load.
+  · decision-needed: confirm.
+- **D2 · the time a window is checked against** · `release/sign.ts` RI-12 · the block has no signing-time slot, so
+  "a kid outside its validity window" has no reference time but the check's own. Built: `verify` checks the time it
+  runs (or `--at`), and `sign` refuses outside the window. Consequence for part B: a node refuses to start once its
+  release key's window ends, even on an unchanged tree. Alternative: a signed `signed_at` inside the payload (a new
+  slot, a schema change outside the hash) and the window checked against it. · decision-needed, for part B.
+- **D3 · `window-differs`** · RI-12 · the block's window must equal its kid's entry; an operator who shortens a
+  window to revoke a key therefore refuses every block signed under it, which is the intent. Rotation adds an entry
+  (as `parseAllowlist` already enforces) and re-signs. · informational.
+- **D4 · mode** · RI-7 · the WO's four columns are kept; `mode` is the constant `regular` and a non-regular entry is
+  refused (§0). · decision-needed: confirm.
+- **D5 · key custody** (§5, not ruled) · the tool only reads a key path the operator names; no key, secret or
+  signing step is in the repository or CI. CI produces only the digest's evidence (the log lines in §7).
+- **D6 · `-2018` not merged** · this branch is cut from `472c09d`; when #136 merges, `controls.json`, `rows.lock` and
+  this file conflict textually (both append). Resolution is mechanical: keep both row sets (650 + 25 = 675).

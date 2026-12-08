@@ -23,10 +23,13 @@
     "node_modules/dep/lib/été.js": "module.exports = 'a non-ASCII name';\n",
     "node_modules/@scope/z/package.json": "{\"name\":\"@scope/z\",\"version\":\"1.0.0\"}\n",
     "node_modules/@scope/z/index.js": "module.exports = 'a scoped package';\n",
-    "node_modules/edition/dist/handlers/empty.js": ""
+    "node_modules/edition/dist/handlers/empty.js": "",
+    "node_modules/.bin/clearseal-node": "#!/bin/sh\nexec node \"$(dirname \"$0\")/../@clearseal/core/dist/node/cli.js\" \"$@\"\n"
   },
   "manifest_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "paths": [
+    "node_modules/.bin/clearseal-node",
+    "node_modules/.package-lock.json",
     "node_modules/@clearseal/core/dist/index.js",
     "node_modules/@clearseal/core/dist/node/cli.js",
     "node_modules/@clearseal/core/package.json",
@@ -46,5 +49,5 @@
     "node_modules/leaf/index.js",
     "node_modules/leaf/package.json"
   ],
-  "digest": "28c00e49349da0c951fd170b37a75a9d96c9f57022b8ea2f3d58ed3f8a5503cf"
+  "digest": "842c48da2504e5ed15d10eca8105f6f2e24438675276b7c393cc710b5e087fbf"
 }

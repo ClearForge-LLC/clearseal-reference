@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { after, before, describe, it } from "node:test";
 
+import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
 import { cleanEnv, REPO, startProcess, TEACHING_CONFIG, unauthenticatedStatus } from "./process.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-installed-"));
@@ -119,6 +120,20 @@ async function listens(label: string, command: string, args: readonly string[], 
     await node.stop();
   }
 }
+
+void describe("CSR-WO-2019a: an npm install's distribution digest, for comparison across runners", () => {
+  void it("the installed prefix lists, its launcher and npm's lockfile included, and its digest is logged per file", () => {
+    const listing = distributionListing(PREFIX, "@clearseal/teaching");
+    const paths = listing.entries.map((e) => e.path);
+    assert.ok(paths.some((p) => p.startsWith("node_modules/.bin/clearseal-node")), "npm's launcher is listed");
+    assert.ok(paths.includes("node_modules/.package-lock.json"), "npm's hidden lockfile is listed");
+    const hash = "ab".repeat(32);
+    const deps = { ...listing, entries: listing.entries.filter((e) => !e.path.startsWith("node_modules/@clearseal/") && !e.path.startsWith("node_modules/.")) };
+    // FEEDBACK §7 compares these lines between the ubuntu and windows legs; one run names any file that differs.
+    const lines = listing.entries.filter((e) => !deps.entries.includes(e)).map((e) => `  ${e.mode === "link" ? `link -> ${e.target}` : e.sha256.slice(0, 16)}  ${e.path}`);
+    console.log([`release digest: installed ${process.platform}: whole ${distributionDigest(listing, hash).slice(0, 16)}; production dependencies alone (${String(deps.entries.length)} files) ${distributionDigest(deps, hash).slice(0, 16)}`, ...lines].join("\n"));
+  });
+});
 
 void describe("CSR-WO-1007c §1.1: the installed clearseal-node command starts a node", () => {
   void it("the built entry's first line is #!/usr/bin/env node, and npm installs it as the command", () => {

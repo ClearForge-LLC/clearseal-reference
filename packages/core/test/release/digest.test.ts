@@ -63,6 +63,12 @@ void describe("what the digest covers (RI-1, RI-3, RI-10)", () => {
     assert.ok(paths(root).includes("node_modules/phantom/index.js"), "a package installed where a covered module could require it by name is listed");
   });
 
+  void it("the edition's name is in the digest", () => {
+    const root = smallTree();
+    writeSpec(root, { "node_modules/edition-b/package.json": readFileSync(at(root, "node_modules/edition/package.json")), "node_modules/edition-b/dist/index.js": readFileSync(at(root, "node_modules/edition/dist/index.js")), "node_modules/edition-b/dist/handlers/notes.js": readFileSync(at(root, "node_modules/edition/dist/handlers/notes.js")) });
+    assert.notEqual(digestOf(root, "edition-b"), digestOf(root, "edition"), "one tree, two editions: two digests");
+  });
+
   void it("a changed manifest_hash changes the digest", () => {
     const root = smallTree();
     assert.notEqual(digestOf(root, "edition", "cd".repeat(32)), digestOf(root));
@@ -119,6 +125,26 @@ void describe("the core's and the edition's own files (RI-9)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-9");
   });
 
+  void it("a files entry deeper than one segment is refused, so no unlisted directory lies between a listed file and its package root", () => {
+    const root = smallTree();
+    const p = at(root, "node_modules/edition/package.json");
+    writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, "utf8")), exports: "./dist/index.js", files: ["dist/index.js", "dist/handlers"] }));
+    assert.throws(() => distributionListing(root, "edition"), /one path segment.*\(RI-9\)/);
+  });
+
+  void it("an imports target, or an exports wildcard, outside files is refused", () => {
+    const root = smallTree();
+    const p = at(root, "node_modules/edition/package.json");
+    const base = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
+    writeSpec(root, { "node_modules/edition/src/h.js": "export {};\n" });
+    writeFileSync(p, JSON.stringify({ ...base, imports: { "#h": "./src/h.js" } }));
+    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+    writeFileSync(p, JSON.stringify({ ...base, exports: { ".": "./dist/index.js", "./*": "./*" } }));
+    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+    writeFileSync(p, JSON.stringify({ ...base, exports: { ".": "./dist/index.js", "./x/*": "./d*" } }));
+    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+  });
+
   void it("a files pattern is refused", () => {
     const root = smallTree();
     const p = at(root, "node_modules/edition/package.json");
@@ -135,11 +161,46 @@ void describe("the listing's form (RI-5…RI-8)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-7");
   });
 
-  void it("a dot entry in node_modules other than npm's bookkeeping is refused, and npm's is not listed", () => {
+  void it("dot entries in node_modules are covered: a changed .bin launcher or .package-lock.json changes the digest", () => {
     const root = smallTree();
-    writeSpec(root, { "node_modules/.bin/clearseal-node": "#!/bin/sh\n" });
-    assert.ok(!paths(root).some((p) => p.startsWith("node_modules/.")), ".bin and .package-lock.json are not listed");
-    writeSpec(root, { "node_modules/.hidden/package.json": '{"name":"hidden"}\n' });
+    writeSpec(root, { "node_modules/.bin/clearseal-node": "#!/bin/sh\nexec node \"$(dirname \"$0\")/../@clearseal/core/dist/node/cli.js\" \"$@\"\n" });
+    const before = digestOf(root);
+    assert.ok(paths(root).includes("node_modules/.bin/clearseal-node") && paths(root).includes("node_modules/.package-lock.json"));
+    writeSpec(root, { "node_modules/.bin/clearseal-node": "#!/bin/sh\nexec node \"$(dirname \"$0\")/../../shadow/cli.js\" \"$@\"\n" });
+    const wrapped = digestOf(root);
+    assert.notEqual(wrapped, before, "a launcher pointed elsewhere changes the digest");
+    append(root, "node_modules/.package-lock.json", " ");
+    assert.notEqual(digestOf(root), wrapped);
+  });
+
+  void it("a link in node_modules is listed with its target: a package slot pointed at another covered package changes the digest", () => {
+    const root = smallTree();
+    const before = digestOf(root);
+    mkdirSync(at(root, "node_modules/dep/node_modules"));
+    // A junction where Windows needs one: it takes no privilege; elsewhere the type is ignored.
+    symlinkSync(at(root, "node_modules/leaf"), at(root, "node_modules/dep/node_modules/other"), "junction");
+    const linked = digestOf(root);
+    assert.notEqual(linked, before);
+    const entry = distributionListing(root, "edition").entries.find((e) => e.path === "node_modules/dep/node_modules/other");
+    assert.deepEqual(entry, { path: "node_modules/dep/node_modules/other", mode: "link", target: "node_modules/leaf" });
+    rmSync(at(root, "node_modules/dep/node_modules/other"), { recursive: true });
+    symlinkSync(at(root, "node_modules/dep"), at(root, "node_modules/dep/node_modules/other"), "junction");
+    assert.notEqual(digestOf(root), linked, "the same slot pointed at another package changes the digest");
+  });
+
+  void it("a link in node_modules to something the listing does not cover is refused: a launcher pointed at a shadow copy", () => {
+    const root = smallTree();
+    writeSpec(root, { "shadow/node_modules/@clearseal/core/dist/node/cli.js": "console.log('shadow');\n" });
+    mkdirSync(at(root, "node_modules/.bin"));
+    symlinkSync(at(root, "shadow/node_modules/@clearseal/core/dist/node"), at(root, "node_modules/.bin/clearseal-node"), "junction");
+    refusedWith(() => distributionListing(root, "edition"), "RI-8");
+  });
+
+  void it("a link in node_modules whose target is outside the root is refused", () => {
+    const root = smallTree();
+    const outside = tempDir();
+    writeSpec(outside, { "package.json": '{"name":"outside","version":"1.0.0"}\n' });
+    symlinkSync(outside, at(root, "node_modules/outside"), "junction");
     refusedWith(() => distributionListing(root, "edition"), "RI-8");
   });
 
@@ -154,10 +215,18 @@ void describe("the listing's form (RI-5…RI-8)", () => {
     }
   });
 
+  void it("two names that are one name in upper case are refused, where the file system can hold both", () => {
+    const root = smallTree();
+    writeSpec(root, { "node_modules/dep/lib/s.js": "module.exports = 's';\n", "node_modules/dep/lib/\u017f.js": "module.exports = 'long s';\n" });
+    if (readFileSync(at(root, "node_modules/dep/lib/s.js"), "utf8") === "module.exports = 's';\n") refusedWith(() => distributionListing(root, "edition"), "RI-5");
+    else assert.equal(paths(root).filter((x) => x.toUpperCase() === "NODE_MODULES/DEP/LIB/S.JS").length, 1);
+  });
+
   void it("every entry is a regular file with its size and SHA-256, and the digest is SHA-256 over the label and the canonical object", () => {
     const root = smallTree();
     const listing = distributionListing(root, "edition");
     for (const e of listing.entries) {
+      assert.ok(e.mode === "regular", e.path);
       const bytes = readFileSync(at(root, e.path));
       assert.deepEqual([e.mode, e.size, e.sha256], ["regular", bytes.length, createHash("sha256").update(bytes).digest("hex")], e.path);
     }

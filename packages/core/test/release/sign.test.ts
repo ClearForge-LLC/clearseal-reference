@@ -2,7 +2,7 @@
 // (release/RULES.md RI-11…RI-16). Keys are generated at run time (./tree.ts); none is committed.
 
 import assert from "node:assert/strict";
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, linkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
@@ -89,6 +89,19 @@ void describe("the build block's signature (RI-11…RI-14)", () => {
     assert.equal(reason(verifyBuild(parseManifest(PINNED), k.keys, digest)), "empty");
   });
 
+  void it("a kid not in its one spelling is refused as malformed, and never named in the refusal", () => {
+    const { manifest, digest, k } = signed();
+    const check = verifyBuild({ ...manifest, build: { ...manifest.build, kid: "x\r\u001b[2Krelease verify: ok" } }, k.keys, digest);
+    assert.equal(reason(check), "malformed");
+    assert.ok(!check.ok && !check.detail.includes("\u001b"), "the refusal echoes nothing the block chose");
+  });
+
+  void it("an invalid time is refused, never thrown: out-of-window at verify, and at signing", () => {
+    const { manifest, digest, k } = signed();
+    assert.equal(reason(verifyBuild(manifest, k.keys, digest, new Date(Number.NaN))), "out-of-window");
+    assert.throws(() => signBuild({ commit: COMMIT, distributionDigest: digest, signer: signerFromPem(k.kid, k.pem), keys: k.keys, now: new Date(Number.NaN) }), /RI-12/);
+  });
+
   void it("a private key that is not the kid's is refused at signing", () => {
     const k = releaseKeys();
     assert.throws(() => signBuild({ commit: COMMIT, distributionDigest: "ab".repeat(32), signer: signerFromPem(k.kid, k.otherPem), keys: k.keys }), /RI-16/);
@@ -137,6 +150,36 @@ void describe("npm run release (RI-15; §1.3)", () => {
     assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).build.signature, null, "nothing was signed");
   });
 
+  void it("sign refuses a private key under a directory inside the root whose name begins with two dots", () => {
+    const s = setup();
+    mkdirSync(join(s.root, "..keys"));
+    const inside = join(s.root, "..keys", "release.pem");
+    writeFileSync(inside, s.k.pem, { mode: 0o600 });
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", s.keys, "--kid", s.k.kid, "--key", inside, "--commit", COMMIT]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /inside the distribution root.*RI-15/);
+  });
+
+  void it("sign refuses a private key with a second name", () => {
+    const s = setup();
+    linkSync(s.key, join(s.root, "release.pem"));
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /more than one name.*RI-15/);
+  });
+
+  void it("sign takes back a block that would not verify: a manifest that is a second name for a listed file", () => {
+    const s = setup();
+    const listed = join(s.root, "node_modules", "@clearseal", "teaching", "dist", "manifest.json");
+    copyFileSync(s.manifest, listed);
+    const second = join(s.dir, "second-name.json");
+    linkSync(listed, second);
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", second, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /would not verify \(digest-differs.*RI-16/);
+    assert.equal(parseManifest(readFileSync(second, "utf8")).build.signature, null, "the manifest is restored");
+  });
+
   void it("sign refuses a manifest inside the covered set", () => {
     const s = setup();
     const inside = join(s.root, "node_modules", "@clearseal", "teaching", "dist", "manifest.json");
@@ -149,6 +192,8 @@ void describe("npm run release (RI-15; §1.3)", () => {
   void it("a usage error exits 2, and digest prints the listing on request", () => {
     const s = setup();
     assert.equal(run(["sign", "--root", s.root]).code, 2);
+    for (const proto of ["constructor", "__proto__", "toString"]) assert.equal(run([proto, "--root", s.root]).code, 2, proto);
+    assert.equal(run(["verify", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", s.keys, "--at", "2026-12-08T00:00:00"]).code, 2, "a time without its zone");
     assert.equal(run(["verify", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", s.keys, "--at", "not-a-time"]).code, 2);
     const d = run(["digest", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--listing"]);
     assert.equal(d.code, 0);
