@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -208,7 +208,6 @@
+@@ -211,7 +211,6 @@
    const exp = pkg["exports"];
    if (exp !== undefined) {
      const valid = typeof exp === "string" || (Array.isArray(exp) && exp.length > 0) || (typeof exp === "object" && exp !== null && !Array.isArray(exp));

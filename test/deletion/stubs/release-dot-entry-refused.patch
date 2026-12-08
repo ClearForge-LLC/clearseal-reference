@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -113,7 +113,6 @@
+@@ -116,7 +116,6 @@
    };
    for (const name of readdirSync(nodeModules).sort(byIdentity)) {
      const p = join(nodeModules, name);

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -299,7 +299,7 @@
+@@ -302,7 +302,7 @@
      for (const nm of searchPath(dir, root)) {
        if (searched.has(nm)) continue;
        searched.add(nm);

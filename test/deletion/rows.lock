@@ -668,6 +668,7 @@ release-hashes-bytes
 release-files-in-digest
 release-non-regular-refused
 release-no-links
+release-names-utf8
 release-root-files
 release-entry-point-inside-files
 release-files-pattern-refused

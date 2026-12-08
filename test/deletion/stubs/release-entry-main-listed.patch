@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -216,7 +216,6 @@
+@@ -219,7 +219,6 @@
    const base = join(dir, ...main.split("/").filter((s) => s !== "" && s !== "."));
    const candidates = [base, `${base}.js`, `${base}.json`, `${base}.node`, join(base, "index.js"), join(base, "index.json"), join(base, "index.node")];
    const first = candidates.find((c) => present(c)?.isFile() === true);

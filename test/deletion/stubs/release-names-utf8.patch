@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -81,7 +81,6 @@
+   for (const raw of readdirSync(dir, { encoding: "buffer" })) {
+     // A name that is not UTF-8 would be read back as another name (U+FFFD), so lstat would examine that other entry.
+     const name = raw.toString("utf8");
+-    if (!Buffer.from(name, "utf8").equals(raw)) throw new ReleaseError(`${listed(root, dir) || "."}: an entry whose name is not UTF-8 cannot be examined by its name; it is refused (RI-8)`);
+     const p = join(dir, name);
+     const st = lstatSync(p);
+     if (st.isSymbolicLink()) throw new ReleaseError(`${listed(root, p)} is a link (a symbolic link or a junction): nothing under a release's root is a link (RI-8)`);

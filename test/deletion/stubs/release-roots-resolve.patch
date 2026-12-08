@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -279,8 +279,7 @@
+@@ -282,8 +282,7 @@
    refuseLinks(root, root);
    const core = resolvePackage(CORE_PACKAGE, root, root);
    if (core === undefined) throw new ReleaseError(`${CORE_PACKAGE} is not installed under the root's node_modules (RI-1)`);

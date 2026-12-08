@@ -10567,6 +10567,21 @@
       "stub": "stubs/release-no-links.patch"
     },
     {
+      "id": "release-names-utf8",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-8: an entry whose name is not UTF-8 is refused, so lstat examines the entry it names",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to"
+      ],
+      "stub": "stubs/release-names-utf8.patch"
+    },
+    {
       "id": "release-root-files",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-9: the core and the edition are listed as npm installs them, package.json and files, not their whole directory",

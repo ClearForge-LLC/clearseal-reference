@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -333,7 +333,7 @@
+@@ -336,7 +336,7 @@
  
  /** The distribution digest (RI-6): SHA-256 of the domain label and the canonical object, lower-case hex. */
  export function distributionDigest(listing: Listing, manifestHash: string): string {
