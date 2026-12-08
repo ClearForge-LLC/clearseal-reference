@@ -16,6 +16,12 @@ const digestOf = (root: string, edition = "edition", hash = HASH): string => dis
 const paths = (root: string, edition = "edition"): string[] => distributionListing(root, edition).entries.map((e) => e.path);
 const at = (root: string, path: string): string => join(root, ...path.split("/"));
 const append = (root: string, path: string, text = "//x\n"): void => writeFileSync(at(root, path), Buffer.concat([readFileSync(at(root, path)), Buffer.from(text)]));
+/** One byte changed in place: the size stays, so only the bytes' hash can tell. */
+const flip = (root: string, path: string): void => {
+  const bytes = readFileSync(at(root, path));
+  bytes[0] = (bytes[0] ?? 0) ^ 1;
+  writeFileSync(at(root, path), bytes);
+};
 const refusedWith = (fn: () => unknown, rule: string): void => assert.throws(fn, (e: unknown) => e instanceof ReleaseError && e.message.includes(`(${rule})`), `refused under ${rule}`);
 
 after(cleanup);
@@ -24,14 +30,14 @@ void describe("what the digest covers (RI-1, RI-3, RI-10)", () => {
   void it("a changed byte in an edition handler changes the digest", () => {
     const root = smallTree();
     const before = digestOf(root);
-    append(root, "node_modules/edition/dist/handlers/notes.js");
+    flip(root, "node_modules/edition/dist/handlers/notes.js");
     assert.notEqual(digestOf(root), before);
   });
 
   void it("a changed byte in the core changes the digest", () => {
     const root = smallTree();
     const before = digestOf(root);
-    append(root, "node_modules/@clearseal/core/dist/index.js");
+    flip(root, "node_modules/@clearseal/core/dist/index.js");
     assert.notEqual(digestOf(root), before);
   });
 
