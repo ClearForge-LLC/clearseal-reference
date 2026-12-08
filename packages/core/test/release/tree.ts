@@ -1,0 +1,125 @@
+// Test-only distribution trees (CSR-WO-2019 part A). Every tree is built at run time in a fresh temporary
+// directory, of real files and directories (no links into the repository), so a listing of it never leaves
+// it. Keys are generated at run time too: no key is ever committed.
+
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { KeyEntry } from "../../src/audit/signer.ts";
+
+/** The repository root. */
+export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+
+const made: string[] = [];
+
+/** A fresh empty directory, removed by `cleanup`. */
+export function tempDir(prefix = "clearseal-release-"): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+}
+
+export function cleanup(): void {
+  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+}
+
+/** Files of a synthetic tree, by root-relative path with `/`; content as text (UTF-8) or bytes. */
+export type Spec = Readonly<Record<string, string | Uint8Array>>;
+
+/** Writes a spec under `root`. */
+export function writeSpec(root: string, spec: Spec): void {
+  for (const [path, content] of Object.entries(spec)) {
+    const p = join(root, ...path.split("/"));
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, content);
+  }
+}
+
+const pkg = (name: string, extra: Record<string, unknown> = {}): string => `${JSON.stringify({ name, version: "1.0.0", ...extra }, null, 2)}\n`;
+
+/**
+ * A small distribution: a core with `files`, an edition with a handler, one production dependency with a
+ * dependency of its own, and the core's files outside `files` (src, test, a README) that are not covered.
+ */
+export const SMALL: Spec = {
+  "package.json": pkg("app", { private: true }),
+  "node_modules/@clearseal/core/package.json": pkg("@clearseal/core", { type: "module", exports: { ".": "./dist/index.js" }, bin: { "clearseal-node": "./dist/node/cli.js" }, files: ["dist", "schemas"], dependencies: { dep: "1.0.0" } }),
+  "node_modules/@clearseal/core/dist/index.js": "export const core = 1;\n",
+  "node_modules/@clearseal/core/dist/node/cli.js": "#!/usr/bin/env node\nimport '../index.js';\n",
+  "node_modules/@clearseal/core/schemas/manifest.schema.json": "{}\n",
+  "node_modules/@clearseal/core/src/index.ts": "export const core = 1;\n",
+  "node_modules/@clearseal/core/test/core.test.ts": "// a test\n",
+  "node_modules/@clearseal/core/README.md": "# core\n",
+  "node_modules/edition/package.json": pkg("edition", { type: "module", exports: "./dist/index.js", files: ["dist"], peerDependencies: { "@clearseal/core": "1.0.0" } }),
+  "node_modules/edition/dist/index.js": "export const definitions = [];\nexport const configSchema = {};\n",
+  "node_modules/edition/dist/handlers/notes.js": "export function read() { return 'note'; }\n",
+  "node_modules/dep/package.json": pkg("dep", { main: "index.js", dependencies: { leaf: "1.0.0" } }),
+  "node_modules/dep/index.js": "module.exports = require('leaf');\n",
+  "node_modules/dep/lib/util.js": "module.exports = 2;\n",
+  "node_modules/leaf/package.json": pkg("leaf", { main: "index.js" }),
+  "node_modules/leaf/index.js": "module.exports = 3;\n",
+  "node_modules/.package-lock.json": "{}\n",
+};
+
+/** A fresh copy of a spec, as a distribution root. */
+export function smallTree(spec: Spec = SMALL): string {
+  const root = tempDir();
+  writeSpec(root, spec);
+  return root;
+}
+
+/**
+ * The teaching edition as a production install lays it out: the core and the edition as npm installs
+ * them (`package.json` and their `files`), and the core's dependency closure from the repository's own
+ * install, hoisted, as real copies. Both packages must be built first.
+ */
+export function teachingTree(): string {
+  const root = tempDir("clearseal-release-teaching-");
+  const nm = join(root, "node_modules");
+  for (const [name, dir] of [["@clearseal/core", "packages/core"], ["@clearseal/teaching", "packages/teaching"]] as const) {
+    const from = join(REPO, dir);
+    const manifest = JSON.parse(readFileSync(join(from, "package.json"), "utf8")) as { files: string[] };
+    assert.ok(existsSync(join(from, "dist")), `${dir}/dist is missing: build before this test (npm run check builds first)`);
+    const to = join(nm, ...name.split("/"));
+    mkdirSync(to, { recursive: true });
+    cpSync(join(from, "package.json"), join(to, "package.json"));
+    for (const f of manifest.files) cpSync(join(from, f), join(to, f), { recursive: true, dereference: true });
+  }
+  // The core's production closure, by its declared dependencies, from the repository's node_modules.
+  const queue = ["z-schema"];
+  const seen = new Set<string>();
+  while (queue.length > 0) {
+    const name = queue.shift() as string;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const from = join(REPO, "node_modules", name);
+    if (!existsSync(from)) continue; // an optional dependency the repository did not install
+    cpSync(from, join(nm, name), { recursive: true, dereference: true });
+    const m = JSON.parse(readFileSync(join(from, "package.json"), "utf8")) as { dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
+    queue.push(...Object.keys({ ...m.dependencies, ...m.optionalDependencies }));
+  }
+  return root;
+}
+
+export interface ReleaseKeys {
+  readonly pem: string;
+  readonly keys: KeyEntry[];
+  readonly kid: string;
+}
+
+/** An Ed25519 release key, its key set entry valid from a day ago for a year, and an unrelated second key. */
+export function releaseKeys(kid = "release-test-1"): ReleaseKeys & { readonly otherPem: string } {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const other = generateKeyPairSync("ed25519").privateKey;
+  const now = Date.now();
+  return {
+    pem: privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    otherPem: other.export({ format: "pem", type: "pkcs8" }).toString(),
+    kid,
+    keys: [{ kid, key: String(publicKey.export({ format: "jwk" }).x), notBefore: new Date(now - 86_400_000).toISOString(), notAfter: new Date(now + 365 * 86_400_000).toISOString() }],
+  };
+}

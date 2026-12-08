@@ -19,6 +19,7 @@
     "test": "node scripts/test.mjs \"scripts/deletion-coverage.test.mjs\" && node scripts/test.mjs && node scripts/test.mjs \"spikes/0102-envelope/test/*.test.ts\" && node scripts/test.mjs \"spikes/0101-approval/test/*.test.ts\"",
     "pin": "node packages/core/src/pinning/cli.ts",
     "audit": "node packages/core/src/audit/cli.ts",
+    "release": "node packages/core/src/release/cli.ts",
     "tour": "npm run build --workspace @clearseal/core && node packages/teaching/test/tour/tour.ts",
     "test:subset": "node scripts/test.mjs \"packages/core/test/pinning/subset.test.ts\"",
     "check": "node scripts/check-node.mjs && npm run typecheck && npm run lint && npm run build && npm run test && npm run test:subset",

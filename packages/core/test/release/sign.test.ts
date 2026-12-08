@@ -1,0 +1,158 @@
+// CSR-WO-2019 §1.2, §1.3: the `build` block signed under an operator key set, and the release tool
+// (release/RULES.md RI-11…RI-16). Keys are generated at run time (./tree.ts); none is committed.
+
+import assert from "node:assert/strict";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, describe, it } from "node:test";
+
+import { canonicalJson } from "../../src/pinning/canonical.ts";
+import { type Manifest, parseManifest, serializeManifest } from "../../src/pinning/manifest.ts";
+import { signerFromPem } from "../../src/audit/signer.ts";
+import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
+import { runRelease } from "../../src/release/cli.ts";
+import { buildPayload, signBuild, verifyBuild } from "../../src/release/sign.ts";
+import { cleanup, releaseKeys, REPO, smallTree, teachingTree, tempDir } from "./tree.ts";
+
+after(cleanup);
+
+const PINNED = readFileSync(join(REPO, "pins", "teaching.json"), "utf8");
+const COMMIT = "1f".repeat(20);
+
+/** A small tree, its digest, a manifest whose build block is signed over it, and the keys. */
+function signed(): { root: string; manifest: Manifest; digest: string; k: ReturnType<typeof releaseKeys> } {
+  const root = smallTree();
+  const manifest = parseManifest(PINNED);
+  const digest = distributionDigest(distributionListing(root, "edition"), manifest.manifest_hash);
+  const k = releaseKeys();
+  const build = signBuild({ commit: COMMIT, distributionDigest: digest, signer: signerFromPem(k.kid, k.pem), keys: k.keys });
+  return { root, manifest: { ...manifest, build }, digest, k };
+}
+
+const reason = (check: ReturnType<typeof verifyBuild>): string => (check.ok ? "ok" : check.reason);
+
+void describe("the build block's signature (RI-11…RI-14)", () => {
+  void it("an honest signed block verifies, and signing leaves manifest_hash and every pin unchanged", () => {
+    const { manifest, digest, k } = signed();
+    assert.equal(reason(verifyBuild(manifest, k.keys, digest)), "ok");
+    const reparsed = parseManifest(serializeManifest(manifest));
+    const pinned = parseManifest(PINNED);
+    assert.deepEqual({ ...reparsed, build: null }, { ...pinned, build: null }, "nothing outside the build block changed, and the manifest still parses");
+  });
+
+  void it("a forged signature is refused", () => {
+    const { manifest, digest, k } = signed();
+    // The same slots, signed under the same kid by a key the key set does not hold.
+    const byOther = Buffer.from(signerFromPem(k.kid, k.otherPem).sign(buildPayload(manifest.build))).toString("base64url");
+    assert.equal(reason(verifyBuild({ ...manifest, build: { ...manifest.build, signature: byOther } }, k.keys, digest)), "bad-signature");
+  });
+
+  void it("a signature over the five slots without the domain label is refused", () => {
+    const { manifest, digest, k } = signed();
+    const s = manifest.build;
+    const bare = Buffer.from(canonicalJson({ commit: s.commit, distribution_digest: s.distribution_digest, kid: s.kid, key_valid_from: s.key_valid_from, key_valid_to: s.key_valid_to }), "utf8");
+    const sig = Buffer.from(signerFromPem(k.kid, k.pem).sign(bare)).toString("base64url");
+    assert.equal(reason(verifyBuild({ ...manifest, build: { ...s, signature: sig } }, k.keys, digest)), "bad-signature");
+  });
+
+  void it("a commit changed after signing is refused", () => {
+    const { manifest, digest, k } = signed();
+    assert.equal(reason(verifyBuild({ ...manifest, build: { ...manifest.build, commit: "2e".repeat(20) } }, k.keys, digest)), "bad-signature");
+  });
+
+  void it("an unknown kid is refused", () => {
+    const { manifest, digest } = signed();
+    assert.equal(reason(verifyBuild(manifest, releaseKeys("another-kid").keys, digest)), "unknown-kid");
+  });
+
+  void it("a block whose window differs from the key set's is refused, though its signature verifies", () => {
+    const { manifest, digest, k } = signed();
+    const wide = { ...manifest.build, key_valid_to: "2099-12-31T00:00:00Z" };
+    const sig = Buffer.from(signerFromPem(k.kid, k.pem).sign(buildPayload(wide))).toString("base64url");
+    assert.equal(reason(verifyBuild({ ...manifest, build: { ...wide, signature: sig } }, k.keys, digest)), "window-differs");
+  });
+
+  void it("a time outside the kid's window is refused", () => {
+    const { manifest, digest, k } = signed();
+    assert.equal(reason(verifyBuild(manifest, k.keys, digest, new Date(Date.parse(k.keys[0]?.notAfter ?? "") + 1000))), "out-of-window");
+    assert.equal(reason(verifyBuild(manifest, k.keys, digest, new Date(Date.parse(k.keys[0]?.notBefore ?? "") - 1000))), "out-of-window");
+  });
+
+  void it("a tree whose digest differs from the signed one is refused", () => {
+    const { root, manifest, k } = signed();
+    writeFileSync(join(root, "node_modules", "edition", "dist", "handlers", "notes.js"), "export function read() { return 'changed'; }\n");
+    assert.equal(reason(verifyBuild(manifest, k.keys, distributionDigest(distributionListing(root, "edition"), manifest.manifest_hash))), "digest-differs");
+  });
+
+  void it("an empty block is refused as never signed", () => {
+    const { digest, k } = signed();
+    assert.equal(reason(verifyBuild(parseManifest(PINNED), k.keys, digest)), "empty");
+  });
+
+  void it("a private key that is not the kid's is refused at signing", () => {
+    const k = releaseKeys();
+    assert.throws(() => signBuild({ commit: COMMIT, distributionDigest: "ab".repeat(32), signer: signerFromPem(k.kid, k.otherPem), keys: k.keys }), /RI-16/);
+  });
+});
+
+void describe("npm run release (RI-15; §1.3)", () => {
+  const run = (argv: string[]): { code: number; out: string } => {
+    const lines: string[] = [];
+    const code = runRelease(argv, (l) => lines.push(l), (l) => lines.push(l));
+    return { code, out: lines.join("\n") };
+  };
+  const setup = (): { root: string; dir: string; manifest: string; keys: string; key: string; k: ReturnType<typeof releaseKeys> } => {
+    const root = teachingTree();
+    const dir = tempDir();
+    const k = releaseKeys();
+    const manifest = join(dir, "manifest.json");
+    copyFileSync(join(REPO, "pins", "teaching.json"), manifest);
+    writeFileSync(join(dir, "keys.json"), JSON.stringify(k.keys));
+    writeFileSync(join(dir, "release.pem"), k.pem, { mode: 0o600 });
+    return { root, dir, manifest, keys: join(dir, "keys.json"), key: join(dir, "release.pem"), k };
+  };
+
+  void it("signs a teaching tree and verifies it offline; a handler byte changed after signing is refused", () => {
+    const s = setup();
+    const common = ["--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest];
+    const signedRun = run(["sign", ...common, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
+    assert.equal(signedRun.code, 0, signedRun.out);
+    assert.ok(!signedRun.out.includes("PRIVATE KEY") && !signedRun.out.includes(s.k.pem.split("\n")[1] ?? "-"), "no key material is printed");
+    assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).manifest_hash, parseManifest(PINNED).manifest_hash);
+    assert.equal(run(["verify", ...common, "--keys", s.keys]).code, 0);
+    const handler = join(s.root, "node_modules", "@clearseal", "teaching", "dist", "index.js");
+    writeFileSync(handler, `${readFileSync(handler, "utf8")}\n`);
+    const refused = run(["verify", ...common, "--keys", s.keys]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.out, /REFUSED — digest-differs/);
+  });
+
+  void it("sign refuses a private key inside the distribution root", () => {
+    const s = setup();
+    const inside = join(s.root, "release.pem");
+    writeFileSync(inside, s.k.pem, { mode: 0o600 });
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", s.keys, "--kid", s.k.kid, "--key", inside, "--commit", COMMIT]);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /RI-15/);
+    assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).build.signature, null, "nothing was signed");
+  });
+
+  void it("sign refuses a manifest inside the covered set", () => {
+    const s = setup();
+    const inside = join(s.root, "node_modules", "@clearseal", "teaching", "dist", "manifest.json");
+    copyFileSync(s.manifest, inside);
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", inside, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /RI-15/);
+  });
+
+  void it("a usage error exits 2, and digest prints the listing on request", () => {
+    const s = setup();
+    assert.equal(run(["sign", "--root", s.root]).code, 2);
+    assert.equal(run(["verify", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", s.keys, "--at", "not-a-time"]).code, 2);
+    const d = run(["digest", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--listing"]);
+    assert.equal(d.code, 0);
+    assert.match(d.out, /node_modules\/@clearseal\/teaching\/dist\/index\.js/);
+    assert.match(d.out, /^release digest: [0-9a-f]{64} \(\d+ files in 8 packages\)$/m);
+  });
+});
