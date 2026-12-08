@@ -70,7 +70,7 @@ export interface Rig {
   close: () => Promise<void>;
 }
 
-export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[]; more?: readonly Tool[]; limits?: Partial<Limits>; verifier?: Verifier } = {}): Promise<Rig> {
+export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?: boolean; delegatedVerifier?: Verifier | null; delegateContained?: readonly { name: string; hash: string }[]; more?: readonly Tool[]; limits?: Partial<Limits>; verifier?: Verifier; requestStateKey?: Uint8Array } = {}): Promise<Rig> {
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: Rig["rows"] = [];
@@ -92,6 +92,7 @@ export async function rig(opts: { settings?: Partial<ApprovalSettings>; listens?
     approval: service,
     audit,
     ...(opts.limits === undefined ? {} : { config: { limits: opts.limits } }),
+    ...(opts.requestStateKey === undefined ? {} : { requestStateKey: opts.requestStateKey }),
   });
   const call = async (principal: string, tool: string, target: string, requestId?: unknown, extra: Record<string, unknown> = {}): Promise<Reply> => {
     const meta = requestId === undefined ? {} : { [APPROVAL_META]: typeof requestId === "string" ? { requestId } : requestId };

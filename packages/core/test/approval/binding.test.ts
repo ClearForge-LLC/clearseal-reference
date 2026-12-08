@@ -3,6 +3,7 @@
 // as `0`, so no helper that serialises a value could send it.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 
 import type { Described } from "../../src/approval/book.ts";
@@ -40,6 +41,22 @@ function recording(received: Received[]): Tool[] {
   return [make("measure", tag("measure", { capability_class: "state_change", elevated: true })), make("gauge", tag("gauge"))];
 }
 
+/** `ask`: elevated, CAP-7 only, recording what its handler receives. With `x` 3 and no request state it asks for
+ *  input, so the node seals `{ step: 1 }` into the result and the retry carries it. */
+function asking(received: Received[]): Tool {
+  return {
+    name: "ask",
+    description: "The ask fixture: it records what its handler receives, and asks for input once when x is 3.",
+    inputSchema: { type: "object", properties: { x: { type: "number" } }, additionalProperties: false },
+    capability: tag("ask", { capability_class: "state_change", elevated: true }),
+    handler: (args, ctx) => {
+      if (args["x"] === 3 && ctx.state === undefined) return Promise.resolve({ resultType: "input_required", state: { step: 1 } });
+      received.push({ args, ctx });
+      return Promise.resolve({ content: [{ type: "text", text: "ask ran" }] });
+    },
+  } as Tool;
+}
+
 /** A modern tools/call whose body is `text`, as written. */
 function sendText(r: Awaited<ReturnType<typeof rig>>, tool: string, text: string, principal = "alice"): Promise<Reply> {
   return raw(r.t, { headers: { ...modernHeaders("tools/call", tool), authorization: `Bearer as:${principal}` }, body: text });
@@ -47,9 +64,9 @@ function sendText(r: Awaited<ReturnType<typeof rig>>, tool: string, text: string
 
 let nextId = 1;
 /** A modern tools/call's text, with `x` spelled `x` as given, and optional input responses and approval request id. */
-function modernText(tool: string, x: string, opts: { requestId?: string; inputResponses?: string } = {}): string {
+function modernText(tool: string, x: string, opts: { requestId?: string; inputResponses?: string; requestState?: string } = {}): string {
   const meta = `"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}${opts.requestId === undefined ? "" : `,"${APPROVAL_META}":{"requestId":"${opts.requestId}"}`}`;
-  return `{"jsonrpc":"2.0","id":${String(nextId++)},"method":"tools/call","params":{"name":"${tool}","arguments":{"x":${x}}${opts.inputResponses === undefined ? "" : `,"inputResponses":${opts.inputResponses}`},"_meta":{${meta}}}}`;
+  return `{"jsonrpc":"2.0","id":${String(nextId++)},"method":"tools/call","params":{"name":"${tool}","arguments":{"x":${x}}${opts.inputResponses === undefined ? "" : `,"inputResponses":${opts.inputResponses}`}${opts.requestState === undefined ? "" : `,"requestState":${JSON.stringify(opts.requestState)}`},"_meta":{${meta}}}}`;
 }
 
 async function approveByDelegate(r: Awaited<ReturnType<typeof rig>>, id: string): Promise<void> {
@@ -261,26 +278,55 @@ void describe("CSR-WO-2016 §1.2 item 2: everything outside the arguments that r
     }
   });
 
-  void it("APR-37: every field a handler is handed is classified: bound in the call and shown, or the node's own", async () => {
-    // A new field on the handler's context goes red here until it is classified (FEEDBACK §0).
+  void it("APR-37 (CSR-WO-2016a item 2): every field a handler is handed is classified, on a legacy call, a modern call with input responses and one carrying request state: bound in the call and shown, or the node's own", async () => {
+    // A new field on the handler's context goes red here until it is classified (FEEDBACK §0). A field the caller
+    // chooses is a member of the call the grant binds, and has a line in that call's shape.
     const shown: Readonly<Record<string, string>> = { clientCapabilities: "clientCapabilities", inputResponses: "inputResponses", protocolVersion: "protocolVersion", state: "requestState" };
-    const nodes = new Set(["cage", "principal", "signal"]);
+    // The node's own fields, each with why the caller does not choose it. Adding one here is a visible choice.
+    const nodes: Readonly<Record<string, string>> = {
+      cage: "built by the node from the tool's pinned domain; nothing in the request reaches it",
+      principal: "the verifier's verdict on the credential, frozen to the id the grant is issued to (D5)",
+      signal: "aborted by the node on its timeout or the client's disconnect; it carries no value",
+    };
     const received: Received[] = [];
-    const r = await rig({ more: recording(received) });
-    try {
-      const asked = await sendText(r, "measure", modernText("measure", "1", { inputResponses: `{"q":{"v":1}}` }));
+    const r = await rig({ more: [asking(received)], requestStateKey: randomBytes(32) });
+    /** Asks, approves and redeems one call: the shape's members the approver was shown, and the redemption's reply. */
+    const approved = async (send: (requestId?: string) => Promise<Reply>): Promise<{ members: readonly string[]; reply: Reply }> => {
+      const asked = await send();
+      assert.equal(approvalOf(asked).status, "pending", asked.text);
       const id = approvalOf(asked).requestId ?? "";
       const d = await r.listener("GET", `/approval/requests/${id}`, { bearer: "approver:bob" });
-      const members = (d.json as { request: Described }).request.shape.members;
       await approveByDelegate(r, id);
-      await sendText(r, "measure", modernText("measure", "1", { requestId: id, inputResponses: `{"q":{"v":1}}` }));
-      const ctx = received[0]?.ctx;
-      assert.ok(ctx !== undefined);
+      return { members: (d.json as { request: Described }).request.shape.members, reply: await send(id) };
+    };
+    const classify = (label: string, ctx: CallContext | undefined, members: readonly string[]): void => {
+      assert.ok(ctx !== undefined, `${label}: the handler ran`);
       for (const key of Object.keys(ctx)) {
         const member = shown[key];
-        assert.ok(member !== undefined || nodes.has(key), `the handler's ${key} is classified`);
-        if (member !== undefined && key !== "state") assert.ok(members.includes(member), `${key} has a member line`);
+        assert.ok(member !== undefined || nodes[key] !== undefined, `${label}: the handler's ${key} is classified`);
+        if (member !== undefined && (ctx as unknown as Record<string, unknown>)[key] !== undefined) assert.ok(members.includes(member), `${label}: ${key} has a member line`);
       }
+    };
+    try {
+      const legacy = await approved((id) => sendLegacy(r, legacyText("ask", "1", id)));
+      classify("legacy", received[0]?.ctx, legacy.members);
+      assert.equal(received[0]?.ctx.protocolVersion, "2025-11-25");
+
+      const inputs = `{"q":{"v":1}}`;
+      const responses = await approved((id) => sendText(r, "ask", modernText("ask", "2", { ...(id === undefined ? {} : { requestId: id }), inputResponses: inputs })));
+      classify("modern, input responses", received[1]?.ctx, responses.members);
+      assert.deepEqual(received[1]?.ctx.inputResponses, { q: { v: 1 } });
+
+      // x = 3: the handler asks for input, and the node seals its state into the result; the retry carries it.
+      const first = await approved((id) => sendText(r, "ask", modernText("ask", "3", id === undefined ? {} : { requestId: id })));
+      const sealed = (first.reply.json as { result?: { requestState?: unknown } }).result?.requestState;
+      assert.equal(typeof sealed, "string", first.reply.text);
+      const withState = await approved((id) => sendText(r, "ask", modernText("ask", "3", { ...(id === undefined ? {} : { requestId: id }), requestState: String(sealed) })));
+      assert.equal(received.length, 3, withState.reply.text);
+      const ctx = received[2]?.ctx;
+      assert.deepEqual(ctx?.state, { step: 1 }, "the handler opened the state it sealed");
+      classify("modern, request state", ctx, withState.members);
+      assert.ok(withState.members.includes("requestState"), "the request state has a member line");
     } finally {
       await r.close();
     }
