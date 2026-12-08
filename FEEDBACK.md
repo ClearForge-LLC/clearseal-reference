@@ -527,3 +527,18 @@ attacked head is the parked code.
 **The parked code head is `5870f5f`:** CI 32 of 32 green; the recipe digest `a2a8ef2635b3b474…` on both legs;
 teaching 18.5 ms (ubuntu) and 53.1 ms (Windows); large 258.6 ms and 777.3 ms. Commits after it change `FEEDBACK.md`
 only.
+
+## 11. The architect's review of `b01d5e4`: passes, with one small round (ruled)
+
+- **K1 ruled yes.** `sign` and `verify` both refuse a key set (`--keys`) inside the distribution root, by realpath,
+  as RI-15 does for the private key. Row `release-keys-outside-root`.
+- **A `--manifest` that is a link is refused by `sign`.** The rename would replace the link with a regular file and
+  leave its target unsigned. Row `release-manifest-not-link`. The test makes a file link; a Windows runner without
+  the privilege makes none, and the ubuntu leg and the deletion runners prove the refusal.
+- **The stale dedupe comment** in `digest.ts` now names what can repeat a file: a repeated `files` entry, or
+  `package.json` listed in `files`.
+- **The prose-only reduction proposals stay as they are** (ruled).
+- **To part B, as ruled:** the raw `ENOTDIR`, verifying as the node's own user, the volume-GUID junction test, and a
+  slot named `node_modules`.
+
+**Rows: 650 + 45 `release-*` = 695**, every release row RED (47 of 47 in one run with the two installed-test rows).
