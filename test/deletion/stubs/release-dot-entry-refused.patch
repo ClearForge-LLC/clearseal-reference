@@ -1,10 +1,10 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -116,7 +116,6 @@
-   };
-   for (const name of readdirSync(nodeModules).sort(byIdentity)) {
-     const p = join(nodeModules, name);
--    if (name.startsWith(".")) throw new ReleaseError(`${listed(root, p)}: an entry of a searched node_modules whose name begins with "." is refused; a release has none (RI-3)`);
-     if (name.startsWith("@")) {
-       if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a scope that is not a directory (RI-3)`);
-       for (const inner of readdirSync(p).sort(byIdentity)) {
+@@ -119,7 +119,6 @@
+     readdirSync(dir)
+       .sort(byIdentity)
+       .map((name) => {
+-        if (name.startsWith(".")) throw new ReleaseError(`${listed(root, join(dir, name))}: an entry of a searched node_modules whose name begins with "." is refused; a release has none (RI-3)`);
+         return join(dir, name);
+       });
+   for (const p of entries(nodeModules)) {

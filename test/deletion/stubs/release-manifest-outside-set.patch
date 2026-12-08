@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
-@@ -95,7 +95,7 @@
+@@ -86,7 +86,7 @@
      // RI-15: a manifest inside the covered set would change what its own signature covers.
      const root = realpathSync(get("--root"));
      const manifestListed = listed(root, realpathSync(manifestPath));

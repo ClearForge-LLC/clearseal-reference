@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -313,7 +313,7 @@
+@@ -311,7 +311,7 @@
      if (entries.has(path)) continue; // a file named twice, as by a root's files and its entry point
      // Two paths that differ only in case name one file on a case-insensitive file system, which may fold
      // either way: NTFS compares upper case, so ſ and s are one name there (RI-5).

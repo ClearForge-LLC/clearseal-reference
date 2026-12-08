@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -297,7 +297,7 @@
+@@ -295,7 +295,7 @@
      if (covered.has(dir)) continue;
      covered.add(dir);
      const pkg = packageJson(dir, root);

@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -173,7 +173,7 @@
+@@ -174,7 +174,7 @@
   * listed whole, so no unlisted `package.json` can change a listed file's package scope.
   */
  function filesEntry(entry: unknown, where: string): string {

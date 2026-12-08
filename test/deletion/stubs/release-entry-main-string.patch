@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -215,7 +215,7 @@
+@@ -216,7 +216,7 @@
      return;
    }
    const main = pkg["main"];
