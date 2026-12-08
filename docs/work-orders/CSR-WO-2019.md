@@ -1,8 +1,8 @@
 # CSR-WO-2019 — Release integrity: a node refuses to start on a distribution that is not the one released
 
-> **Status: part A fired 2026-12-08 (PR #139; the architect's ruling on its flag-and-stop: no links in a release).
-> Part B fires once part A merges; the gate's three calls of 2026-12-08 are folded in (§2.7, §5, §6).** One builder
-> runs at a time.
+> **Status: part A built (PR #139; the architect's ruling on its flag-and-stop: no links in a release). Part B fires
+> once part A merges, with the gate's calls of 2026-12-08 folded in (§2.7, §2.9, §5, §6) and its kickoff in §8.** One
+> builder runs at a time.
 > **A big-chunk WO**, in two parts, A then B, each parked as its own PR.
 > **The gap is already public.** Architecture §6 and §8 and `SECURITY.md` document it as *critical, unenforced*,
 > so this WO is public. It touches the pin gate and the node's start, not the approval gate or the cage. Under the
@@ -117,6 +117,16 @@ or rely on the deploy loop alone?
      signature produced the documented way where one can be produced in CI, and state the rest as the operator's
      to check on their device. If no documented hardware path can produce pure Ed25519, **flag and stop**: the
      choice of algorithm or of signing path is the gate's.
+   - **The documented device path: a YubiKey on firmware 5.7 or later, Ed25519 in a PIV slot.** The gate's signer
+     is such a key, kept offline. The README's setup steps:
+     - generate the key **on the device** (never imported), so the private half never exists off it;
+     - set the slot's policies **at generation**: PIN required on every signature and touch required on every
+       signature. A FIDO2 PIN or touch setting on the same device does not carry over to PIV;
+     - **read the slot's metadata back and check that both policies took**, before the public half is enrolled;
+     - export only the public half into the operator's key set.
+   - **Device-neutral.** Nothing in the digest, the payload, `attach` or `verify` depends on which device signed. The
+     signing step runs wherever the key is plugged in for it; only the payload goes there and only the 64-byte
+     signature comes back.
    - **The `kid` is derived from the public key** (the first 16 hex characters of the SHA-256 of the raw 32-byte
      public key), so a key set entry cannot name one key with another's `kid`; the key set refuses an entry whose
      `kid` does not match its key.
@@ -134,6 +144,26 @@ or rely on the deploy loop alone?
    - **A key's window ending stops the node** (part A's D2: checked against the time of the check). Make it visible
      ahead of time: when the signing key's window ends within 14 days, start writes a warning row and the health
      route says so, with the end date and no key material.
+   - **The trust anchor is outside the tree:** the node refuses a key set inside the distribution root, by realpath
+     (part A's K1, ruled for `sign` and `verify`; the same rule for the node's own key set).
+   - **Verify as the node's own user:** RI-7 reads no permissions, so a verifier more privileged than the node could
+     read a copy the node cannot. The check runs in the node's process, as its user; say so in RULES.
+   - **Refuse, never throw:** a raw `ENOTDIR` (a scope that is a file on the resolve path) must refuse start by name.
+     Start catches every error of the check, not only `ReleaseError`, and refuses.
+   - **A windows-leg test of a junction to a volume GUID path**, or the limit stated if `lstat` reports one as a
+     directory.
+9. **Losing the signing key: the rotation path (the gate's ruling of 2026-12-08, built whether or not a second
+   signer is ever enrolled).**
+   - **The order, in the README as a runbook:** enroll the new key's `kid` in the key set; re-sign the current
+     release under it; deploy the new key set and the re-signed block; only then remove the lost `kid`. Removing it
+     first makes every node that restarts refuse start until the re-signed release is deployed.
+   - **Stolen with its PIN:** remove its `kid` at once. Nodes that restart refuse start until the re-signed release
+     arrives. That is the safe failure, written into RULES.
+   - **A key-set change never stops a running node:** the check runs at start only.
+   - **Red-proofs:** a release signed under a removed `kid` refuses start; the same tree re-signed under the new
+     `kid` starts; a key set holding two `kid`s accepts a block signed by either.
+   - **A backup signer** is a later enrollment of one more public key, with no code change. A FIDO2-only device
+     cannot be one (it cannot sign pure Ed25519).
 
 ## 3. Invariants
 
@@ -177,3 +207,15 @@ Kickoff:
   set (the shape to follow) and `SECURITY.md`.
 - Write FEEDBACK §0 first: the covered file set and its listing rule, with the measured start-time cost.
 - Build and park part A.
+
+## 8. Kickoff prompt (part B)
+
+`/goal`:
+> Part B of CSR-WO-2019: at start, before any covered module is evaluated or any tool registers, the node recomputes the distribution digest and verifies the build block against the operator key set outside the root, and refuses start by name on an unsigned, mis-signed, unknown or expired kid, or drifted tree, with an audit row at every start and the verified digest and commit on the health route; RELEASE_INTEGRITY=off starts an unsigned tree with its row; release payload and release attach for a pure Ed25519 signature from a hardware key, with the YubiKey PIV setup and the rotation runbook in the README; a warning 14 days before a key window ends; release and audit keys kept apart; each rule with a red deletion row, pins unchanged, no new dependency, CI green on ubuntu and Windows, parked as one unmerged PR from wo/CSR-WO-2019b for the external red team, or stopped at a flag-and-stop with the question in FEEDBACK.
+
+Kickoff:
+- Sync from live `main`, with part A merged.
+- Read this WO (§2, §5, §6), part A's `release/RULES.md` and FEEDBACK §8 to §10, `node/start.ts` and the node's entry,
+  the audit checkpoint key set, and `SECURITY.md`.
+- Write FEEDBACK §0 first: where in start the check runs, what has been evaluated before it, and how that is proven.
+- Build and park part B for the external red team. Do not merge.
