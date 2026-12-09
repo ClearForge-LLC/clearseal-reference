@@ -141,8 +141,16 @@ void describe("a drift found while the node starts stops it (RI-27)", () => {
     const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e) => events.push(e) }, verified);
     // The replacement's question, asked while the node is still starting.
     assert.equal(prepared.releaseRecheck(), false);
-    await assert.rejects(startNode({ definitions: [echo], configSchema }, prepared), (err: unknown) => err instanceof ReleaseRefused && err.reason === "digest-differs");
+    let started: Awaited<ReturnType<typeof startNode>> | undefined;
+    try {
+      started = await startNode({ definitions: [echo], configSchema }, prepared);
+    } catch (err) {
+      assert.ok(err instanceof ReleaseRefused && err.reason === "digest-differs", String(err));
+    }
+    // A node that started anyway is closed before the assertion, so the test ends either way.
+    await started?.close();
     await prepared.close();
+    assert.equal(started, undefined, "the node started on a tree that drifted while it was starting");
     assert.ok(events.includes("release-drift"));
   });
 });
