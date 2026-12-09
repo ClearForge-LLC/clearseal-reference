@@ -733,3 +733,4 @@ release-no-addons
 release-worker-no-addons
 release-dlopen-refused
 release-compile-cache-refused
+release-resolve-no-search

@@ -11560,6 +11560,21 @@
         "a start with the V8 compile cache on is refused by name, before the release check"
       ],
       "stub": "stubs/release-compile-cache-refused.patch"
+    },
+    {
+      "id": "release-resolve-no-search",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-33: the resolve hook refuses a listed file's URL that carries a search or a hash, which Node would evaluate as another module",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a resolution is refused unless it lands on a node built-in or a listed file that is not a native addon"
+      ],
+      "stub": "stubs/release-resolve-no-search.patch"
     }
   ]
 }
