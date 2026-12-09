@@ -2,6 +2,47 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
+## Round eight: the fourth and final round (on `9b8d00e`)
+
+What changed, and its tests. **Parked unmerged, with no open question: no flag-and-stop.** The docs text is for the
+architect's review, and the PR description is in a file, outside the repository.
+
+| Item | Change | Rule · rows |
+|---|---|---|
+| 1. The mount-layout rule | RULES, *The limits*: the host's mount layout belongs to the launcher and host trust anchor. No part of the root is mounted, overlaid or exposed anywhere else, and every operator file sits on a plain path outside it. The identity check catches bind mounts of the root, a directory or a file inside it, and hard links, and **does not claim overlays, FUSE or other stacked mounts**. The same text is in `SECURITY.md`. | text, for review |
+| 2. The README | The deployment section states the rule next to the read-only root. The hardened-launcher list says "mounted only at its own path", and the list of start refusals gains RI-39. | text, for review |
+| 3. The tripwire, Linux only | `release/mounts.ts`. `checkRelease` reads `/proc/self/mountinfo` once the root is walked and before any operator path is trusted. It refuses as `mount-inside-root`, naming each mount, when a mount shows part of the root anywhere but at its own path. That covers a mount of the root's own file system whose root field lies within the root or holds it; a source inside the root; and an overlay layer inside it (`lowerdir`'s list, `upperdir`, `workdir`, `lowerdir+`, `datadir+`). The root's own mount, as `ReadOnlyPaths=` makes it, is allowed. Escapes are decoded, and `\134:` is a colon in a name. The tripwire is skipped where there is no mountinfo. The refusal carries the root's containment, so its row follows RI-23. It is now RI-39, a diagnostic. The verifier closure is 22 modules. | RI-39 · `release-mount-tripwire-at-start`, `-root-field`, `-source`, `-overlay-layers`, `-escapes`, `-lowerdir-colon`, `-own-allowed` |
+| 4. The earlier reduction proposals | Three applied, being mechanical with every row red: `whereInRoot` now requires the identities, with its dead root-only fallback removed; `runNode` passes `contains` directly, so `VerifiedRelease.contains` is now a function property; and the repeated `this.contains = undefined` is gone. One left: merging the two `file-inside-root` messages would move a message across modules, so it is not mechanical. | the rows of RI-15 and RI-23 stay red |
+
+- **Red-proofs without privilege:** every tripwire case is fixture mountinfo text with a path predicate, so it runs
+  on ubuntu and Windows alike. The end-to-end refusal goes through `checkRelease` with an injected mountinfo, and runs
+  on Linux only, as the tripwire does.
+- **The tripwire's cost,** measured on the build host: 0.1 to 1.1 ms over its 38 mounts, finding none. The walk's cost
+  is unchanged from round seven.
+- **The docs checked against the code:** a fresh read-only subagent confirmed every claim it could check from source:
+  the placement, the own-mount allowance, the escapes, the skip, the RI-23 row path, the 22 modules, every quoted test
+  title and every row id. It found no false positive for a container's overlay rootfs, btrfs subvolumes or systemd's
+  `ReadOnlyPaths=` binds. Its three corrections are in:
+  - RI-39 says "through `checkRelease`", not "end to end";
+  - the cost is marked as a measurement;
+  - `lowerdir+` and `datadir+` are read.
+- **Rows: 748 → 755.** Seven added. Five stubs regenerated, four for moved context and one for the identity stub's
+  renamed map. All 225 stubs on changed source build.
+- **Reduction pass** (diff-sized, this round): nothing further to remove. `mounts.ts` holds one parser and one judge;
+  the containment it uses is the check's own.
+- **Gates** (on the round's code before the three corrections):
+  - 111 of 111 touched rows red by assertion: every release row, and every row on a file this round changed;
+  - the full suite green (114 files, 1,665 tests in the main glob, plus the coverage, spike and subset stages);
+  - the tour passes (13 of 13);
+  - typecheck and lint clean.
+
+  After the three corrections, the seven mount rows are red again (7 of 7), and the full suite, the subset, the tour,
+  typecheck and lint pass again, unchanged in count. A btrfs fixture's paths were then renamed for the leak gate, and
+  the history rebuilt before the push. Main moved to `2f64be8` (docs and the audit exception's date) and is merged;
+  the gates are rerun on the merged head.
+
+---
+
 ## Round seven: the third fix round (on `1319925`)
 
 What changed, and its tests; nothing else until the fix merges. The architect's review passed round six's docs text.
