@@ -150,7 +150,8 @@ void describe("a drift found while the node starts stops it (RI-27)", () => {
     // A node that started anyway is closed before the assertion, so the test ends either way.
     await started?.close();
     await prepared.close();
-    assert.equal(started, undefined, "the node started on a tree that drifted while it was starting");
+    // A boolean, not the transport: a failure's actual value is cloned into the runner's report, and a transport is not.
+    assert.ok(started === undefined, "the node started on a tree that drifted while it was starting");
     assert.ok(events.includes("release-drift"));
   });
 });
