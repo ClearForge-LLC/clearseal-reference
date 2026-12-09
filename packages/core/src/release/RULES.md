@@ -313,13 +313,20 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     link on the path, one read). A key set inside the root, by the one resolver, refuses start as `keys-inside-root`
     (K1's rule for `sign` and `verify`, for the node).
   - The manifest, the window policy, the audit log and anchor, the audit keys and the issuer's CA file inside the root
-    refuse start as `file-inside-root`, with its row. A tree-writer could read a key or rewrite the log there. And the
-    node's own writes to a log inside a covered package would change the digest, so the next start, or the next
-    re-check (RI-27), would refuse a tree no one else changed. *(Found by the adversarial pass.)*
+    refuse start as `file-inside-root`. A tree-writer could read a key or rewrite the log there. And the node's own
+    writes to a log inside a covered package would change the digest, so the next start, or the next re-check
+    (RI-27), would refuse a tree no one else changed. *(Found by the adversarial pass.)*
+  - **A refused start never writes into the root.** The test runs on every operator path before the audit store
+    opens, and a refusal's row is then the stderr line, never a write to a path inside the root. The refusal of a tree
+    that does not verify does the same: when its log or anchor lies inside the root, the row goes to stderr. The
+    tree therefore digests as signed after the refusal, and a corrected start verifies.
 
   Red-proofs: "a key set inside the distribution root is refused" [release-keys-inside-root-at-start]; "an audit log
   inside the distribution root refuses start, before the node writes a row there that would change the digest"
-  [release-operator-files-outside-root].
+  [release-operator-files-outside-root]; "AUDIT_LOG inside the distribution root refuses start before the store
+  opens: no file is made and the tree digests as signed", and the same for AUDIT_ANCHOR [release-files-before-store];
+  "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root"
+  [release-refusal-record-outside-root].
 - **RI-24** **A release kid is derived from its key:** the first 16 hex characters of the SHA-256 of the raw 32-byte
   public key. A release key set refuses an entry whose kid is not its key's, so no entry names one key with another's
   kid. `npm run release -- enroll --public <pem> --not-before <t> --not-after <t>` prints an entry. The audit
@@ -441,14 +448,45 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   - A release holds no `.node` file, in any case of the extension: the listing refuses one.
   - The schema workers run with `--no-addons`.
   - In the node's own thread, once the check passes, `process.dlopen` is replaced by a refusal (`native-code`).
+  - **No OpenSSL configuration or engine setting** on a verified node: start refuses, by name, `--openssl-config`,
+    `--openssl-shared-config` and `--openssl-legacy-provider` (on the command line or in `NODE_OPTIONS`; `node --help`
+    on Node 24), and `OPENSSL_CONF`, `OPENSSL_MODULES` and `OPENSSL_ENGINES` in the environment. A provider an
+    OpenSSL configuration names is loaded while the process initialises, before the entry runs (measured on Node
+    24.21.0), so the refusal stops the node from serving on such a configuration. It does not unload code that has
+    already run, like the module-loading flag refusal. The configuration is the operator's, outside the root.
 
   Red-proofs: "a native addon in a covered package is refused, in any case of its extension" [release-no-addons];
   "a schema worker runs with addons disabled: its dlopen refuses before it reads a file" [release-worker-no-addons];
-  "once the check passes, the node's own dlopen refuses a native addon by name" [release-dlopen-refused].
+  "once the check passes, the node's own dlopen refuses a native addon by name" [release-dlopen-refused]; "each
+  OpenSSL setting Node honours refuses start by name, on the command line, in NODE_OPTIONS and in the environment"
+  [release-openssl-refused].
 - **RI-35** **No compile cache.** Start refuses, by name, when `NODE_COMPILE_CACHE` is set or the cache is enabled any
   other way (`module.getCompileCacheDir()`), alongside the module-loading flag refusal. A cached compilation would run
   in place of the source the hooks hold. Red-proof: "a start with the V8 compile cache on is refused by name, before
   the release check" [release-compile-cache-refused].
+
+- **RI-36** **No inspector on a verified node.** An inspector on loopback lets any local process drive the node, not
+  only the node's own user.
+  - Start refuses every `--inspect*` and `--debug*` flag, on the command line or in `NODE_OPTIONS`, by name.
+  - Before the check, the entry installs a `SIGUSR1` listener. Node then opens no inspector on the signal (measured on
+    Node 24.21.0), so no change to the launcher is needed.
+  - Windows has no `SIGUSR1`. There an inspector can be opened only through the process-level debug API, by a process
+    with rights over the node's own process, which is outside the threat model.
+  - Under `RELEASE_INTEGRITY=off` a debugger stays the operator's choice, as CSR-WO-1007c ruled for development.
+
+  Red-proofs: "every inspector flag refuses a verified start by name; under RELEASE_INTEGRITY=off the debugger stays
+  the operator's choice" [release-inspector-refused]; "SIGUSR1 opens no inspector on a verified node"
+  [release-sigusr1-listener].
+- **RI-37** **Workers and child processes outside the pool: stated, with a tripwire.** A `Worker` started by listed
+  code other than the pool would get none of the hooks and no `--no-addons`, and a child process gets no hook at all.
+  - No shipped module does it. That is held by a CI tripwire over the modules the node loads at start: none but the
+    pool, the check and the worker's own module names `worker_threads`, and none names `child_process`.
+  - Wrapping `worker_threads.Worker` instead was not built. A faithful wrap would have to rewrite `workerData` and
+    `eval` for workers that no shipped code starts, and a child process cannot be held in-process at all.
+
+  Red-proof: "no module the node loads at start but the pool, the check and the worker's own module names
+  worker_threads, and none names child_process", and its rows plant each [release-tripwire-worker,
+  release-tripwire-child-process].
 
 ## The limits, stated
 

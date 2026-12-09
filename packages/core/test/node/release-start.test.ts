@@ -8,6 +8,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { spawn } from "node:child_process";
 
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { verifyAudit } from "../../src/audit/verify.ts";
@@ -249,6 +250,33 @@ void describe("the re-test's native-addon demonstration (RI-33, RI-34)", () => {
   });
 });
 
+void describe("no inspector on a verified node (RI-36)", () => {
+  void it("SIGUSR1 opens no inspector on a verified node", async () => {
+    const t = tree();
+    const files = sign(t);
+    // Spawned here, not by startProcess, so that stderr is read after the node listens.
+    const child = spawn(process.execPath, [at(t.root, "node_modules/@clearseal/core/dist/node/cli.js")], { env: env(files), cwd: DIR, stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    child.stdout.on("data", (c: Buffer) => (output += c.toString("utf8")));
+    child.stderr.on("data", (c: Buffer) => (output += c.toString("utf8")));
+    const exited = new Promise((r) => child.on("close", r));
+    try {
+      const t0 = Date.now();
+      while (!output.includes("listening on") && Date.now() - t0 < 20_000) await new Promise((r) => setTimeout(r, 50));
+      assert.match(output, /listening on/, output);
+      // Windows has no SIGUSR1: the entry installs no listener there, and this signal cannot be sent.
+      if (process.platform === "win32") return;
+      process.kill(child.pid as number, "SIGUSR1");
+      await new Promise((r) => setTimeout(r, 1_500));
+      assert.doesNotMatch(output, /Debugger listening/, `no inspector was opened:\n${output}`);
+      assert.equal(child.exitCode, null, "the node is still serving");
+    } finally {
+      child.kill();
+      await exited;
+    }
+  });
+});
+
 void describe("RELEASE_INTEGRITY (RI-20)", () => {
   void it("RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off", async () => {
     const t = tree();
@@ -318,19 +346,44 @@ void describe("the trust anchor and the keys (RI-23, RI-24, RI-25)", () => {
   });
 });
 
-void describe("every file the operator names lies outside the root (RI-23)", () => {
-  void it("an audit log inside the distribution root refuses start, before the node writes a row there that would change the digest", async () => {
+void describe("every file the operator names lies outside the root, and a refused start writes nothing into it (RI-23)", () => {
+  /** The tree's digest, as signed: a refusal that wrote into the root would change it. */
+  const digestOf = (root: string): string => distributionDigest(distributionListing(root, EDITION), parseManifest(PINNED).manifest_hash);
+
+  for (const setting of ["AUDIT_LOG", "AUDIT_ANCHOR"] as const) {
+    void it(`${setting} inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed`, async () => {
+      const t = tree();
+      const files = sign(t);
+      const before = digestOf(t.root);
+      const kit = auditKit();
+      const inside = at(t.root, `node_modules/@clearseal/teaching/dist/${setting.toLowerCase()}.jsonl`);
+      const node = await start(t.root, env(files, { ...kit.env, AUDIT_STORE: "jsonl", [setting]: inside }));
+      try {
+        assert.equal(node.url, undefined, node.output);
+        assert.match(node.output, new RegExp(`ReleaseRefused: release integrity: file-inside-root: ${setting}`));
+        assert.match(node.output, /\[audit-seam\] release-refused \{"reason":"file-inside-root"\}/, "the refusal's row is the stderr line");
+      } finally {
+        await node.stop();
+      }
+      assert.ok(!existsSync(inside), `${setting} was never written`);
+      assert.equal(digestOf(t.root), before, "the tree digests as signed, so a corrected start verifies");
+    });
+  }
+
+  void it("a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root", async () => {
     const t = tree();
     const files = sign(t);
+    appendFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/write.js"), "\n// changed\n");
     const kit = auditKit();
-    const log = at(t.root, "node_modules/@clearseal/teaching/dist/audit.jsonl");
-    const node = await start(t.root, env(files, { ...kit.env, AUDIT_STORE: "jsonl", AUDIT_LOG: log }));
+    const inside = at(t.root, "node_modules/@clearseal/teaching/dist/audit.jsonl");
+    const node = await start(t.root, env(files, { ...kit.env, AUDIT_STORE: "jsonl", AUDIT_LOG: inside }));
     try {
       assert.equal(node.url, undefined, node.output);
-      assert.match(node.output, /ReleaseRefused: release integrity: file-inside-root: AUDIT_LOG/);
+      assert.match(node.output, /\[audit-seam\] release-refused \{"reason":"digest-differs"\}/);
     } finally {
       await node.stop();
     }
+    assert.ok(!existsSync(inside), "the log inside the root was never written");
   });
 });
 

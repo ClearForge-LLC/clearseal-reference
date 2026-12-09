@@ -42,7 +42,7 @@ import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { auditFromEnv, openAuditStore } from "../audit/config.ts";
-import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
+import { checkRelease, insideRoot, ReleaseRefused, releaseRootOf, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
 import { editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
 
 /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */
@@ -123,25 +123,42 @@ function flagName(token: string): string {
  * as one counts, even in a value's position: a false refusal costs a restart, a missed one costs N2.
  */
 export function moduleLoadingFlags(nodeOptions: string | undefined, execArgv: readonly string[]): string[] {
+  return flagsNamed(nodeOptions, execArgv, (name) => MODULE_LOADING_FLAGS.has(name));
+}
+
+/** Every flag of NODE_OPTIONS and the command line whose name `match` accepts, and where it came from. */
+function flagsNamed(nodeOptions: string | undefined, execArgv: readonly string[], match: (name: string) => boolean): string[] {
   const found: string[] = [];
   for (const [source, tokens] of [["NODE_OPTIONS", nodeOptionsTokens(nodeOptions ?? "")], ["the command line", execArgv]] as const) {
     for (const token of tokens) {
       const name = flagName(token);
-      if (MODULE_LOADING_FLAGS.has(name)) found.push(`${name} (from ${source})`);
+      if (match(name)) found.push(`${name} (from ${source})`);
     }
   }
   return found;
 }
 
 /**
+ * RI-34: the OpenSSL settings Node 24 honours that can load native code (`node --help`, and OpenSSL's own provider and
+ * engine directories). A provider a configuration names is loaded while the process initialises, before this entry
+ * runs, so refusing it stops the node from serving on such a configuration; it cannot unload what already ran.
+ */
+export const OPENSSL_FLAGS: ReadonlySet<string> = new Set(["--openssl-config", "--openssl-shared-config", "--openssl-legacy-provider"]);
+export const OPENSSL_ENVIRONMENT: readonly string[] = ["OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES"];
+
+/** RI-36: an inspector flag, by any of its names (`--inspect`, `--inspect-brk`, `--inspect-port`, `--debug-port`, ...). */
+const isInspectorFlag = (name: string): boolean => name.startsWith("--inspect") || name.startsWith("--debug");
+
+/**
  * RI-21: a refused start's row. It goes to the operator's audit store, by the store's own code, which is part of the
  * verifier's closure; nothing the check refused is loaded to write it. Under AUDIT_STORE=seam-only it is the stderr
  * line. An audit configuration that cannot open leaves the refusal on stderr, where the entry prints it.
  */
-async function recordRefusal(env: Readonly<Record<string, string>>, reason: string): Promise<void> {
+async function recordRefusal(env: Readonly<Record<string, string>>, reason: string, root: string | undefined): Promise<void> {
   try {
     const mode = auditFromEnv(env);
-    if (mode.mode === "seam-only") {
+    // RI-23: a log or an anchor inside the release root is never written, or the refusal itself would change the tree.
+    if (mode.mode === "seam-only" || (root !== undefined && (insideRoot(root, mode.log) || insideRoot(root, mode.anchor)))) {
       console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
       return;
     }
@@ -182,12 +199,20 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   const release = releaseSettingsFrom(frozen);
   let verified: VerifiedRelease | undefined;
   if (release.integrity === "on") {
+    // RI-36: no inspector on a verified node. A SIGUSR1 listener keeps Node from opening one on the signal (measured on
+    // Node 24); Windows has no SIGUSR1.
+    if (process.platform !== "win32") process.on("SIGUSR1", () => undefined);
+    const inspector = flagsNamed(frozen["NODE_OPTIONS"], execArgv, isInspectorFlag);
+    if (inspector.length > 0) throw new SettingsError(`the process was started with ${inspector.join(", ")}: an inspector lets any local process drive a verified node; start clearseal-node without it (release/RULES.md RI-36)`);
+    // RI-34: no OpenSSL configuration or engine setting, which can load native code.
+    const openssl = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => OPENSSL_FLAGS.has(name)), ...OPENSSL_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`)];
+    if (openssl.length > 0) throw new SettingsError(`the process was started with ${openssl.join(", ")}: an OpenSSL configuration or engine setting can load native code into a verified node; start clearseal-node without it (release/RULES.md RI-34)`);
     try {
       verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
       // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
       verified.holdLoads();
     } catch (err) {
-      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason);
+      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, releaseRootOf(import.meta.url));
       throw err;
     }
   }
@@ -196,7 +221,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   try {
     core = [await import("./settings.ts"), await import("./start.ts")];
   } catch (err) {
-    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason);
+    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, releaseRootOf(import.meta.url));
     throw err;
   }
   const [{ captureSettings }, { PreparedNode, startNode }] = core;

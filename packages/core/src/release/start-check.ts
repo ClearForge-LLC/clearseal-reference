@@ -10,7 +10,7 @@
 // release's (RULES, *The limits*).
 
 import { registerHooks } from "node:module";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
@@ -151,6 +151,33 @@ function releaseRoot(entryUrl: string): string {
   const nodeModules = dirname(scope);
   if (basename(core) !== "core" || basename(scope) !== "@clearseal" || basename(nodeModules) !== "node_modules") throw new ReleaseRefused("not-a-release", `the node is not running from a release root: its core is at ${core}, not <root>/node_modules/@clearseal/core (start a release by node <root>/node_modules/@clearseal/core/dist/node/cli.js, or set RELEASE_INTEGRITY=off for a development tree)`);
   return dirname(nodeModules);
+}
+
+/** The release root of the entry at `entryUrl`, or undefined when it is not a release (RI-23). */
+export function releaseRootOf(entryUrl: string): string | undefined {
+  try {
+    return releaseRoot(entryUrl);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Does `path` lie inside `root` (RI-23)? By the one resolver: the file's own real path, or, for one not yet made, its
+ * directory's with its name, since a log or an anchor may not exist before the store opens.
+ */
+export function insideRoot(root: string, path: string): boolean {
+  let real: string;
+  try {
+    real = resolved(path);
+  } catch {
+    try {
+      real = join(resolved(dirname(path)), basename(path));
+    } catch {
+      real = path;
+    }
+  }
+  return inside(root, real);
 }
 
 /**

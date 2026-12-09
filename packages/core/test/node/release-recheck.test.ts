@@ -267,3 +267,35 @@ void describe("no compile cache (RI-35)", () => {
     await assert.rejects(runNode({ NODE_COMPILE_CACHE: join(DIR, "cache") }, []), (err: unknown) => err instanceof SettingsError && /the V8 compile cache is on \(NODE_COMPILE_CACHE\).*RI-35/.test(err.message));
   });
 });
+
+/** A release start's environment that reaches the entry's refusals: the check itself is never reached. */
+const releaseEnv = (extra: Readonly<Record<string, string>> = {}): Record<string, string> => ({ CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), ...extra });
+
+void describe("no OpenSSL configuration or engine setting on a verified node (RI-34)", () => {
+  void it("each OpenSSL setting Node honours refuses start by name, on the command line, in NODE_OPTIONS and in the environment", async () => {
+    const cnf = join(DIR, "openssl.cnf");
+    writeFileSync(cnf, "# empty\n");
+    const cases: [string, Record<string, string>, string[], RegExp][] = [
+      ["--openssl-config on the command line", {}, [`--openssl-config=${cnf}`], /--openssl-config \(from the command line\)/],
+      ["--openssl-config in NODE_OPTIONS", { NODE_OPTIONS: `--openssl-config=${cnf}` }, [], /--openssl-config \(from NODE_OPTIONS\)/],
+      ["--openssl-shared-config", {}, ["--openssl-shared-config"], /--openssl-shared-config/],
+      ["--openssl-legacy-provider", { NODE_OPTIONS: "--openssl-legacy-provider" }, [], /--openssl-legacy-provider/],
+      ["OPENSSL_CONF", { OPENSSL_CONF: cnf }, [], /OPENSSL_CONF \(from the environment\)/],
+      ["OPENSSL_MODULES", { OPENSSL_MODULES: DIR }, [], /OPENSSL_MODULES/],
+      ["OPENSSL_ENGINES", { OPENSSL_ENGINES: DIR }, [], /OPENSSL_ENGINES/],
+    ];
+    for (const [label, extra, argv, named] of cases) {
+      await assert.rejects(runNode(releaseEnv(extra), argv), (err: unknown) => err instanceof SettingsError && named.test(err.message) && /RI-34/.test(err.message), label);
+    }
+  });
+});
+
+void describe("no inspector on a verified node (RI-36)", () => {
+  void it("every inspector flag refuses a verified start by name; under RELEASE_INTEGRITY=off the debugger stays the operator's choice", async () => {
+    for (const [label, extra, argv] of [["--inspect", {}, ["--inspect"]], ["--inspect-brk=0", {}, ["--inspect-brk=0"]], ["--inspect-wait", {}, ["--inspect-wait"]], ["--inspect-port in NODE_OPTIONS", { NODE_OPTIONS: "--inspect-port=0" }, []], ["--debug-port", {}, ["--debug-port=0"]]] as const) {
+      await assert.rejects(runNode(releaseEnv(extra), argv), (err: unknown) => err instanceof SettingsError && /inspector lets any local process drive a verified node.*RI-36/.test(err.message), label);
+    }
+    // Off: the start goes on past the entry's refusals, and fails later for a missing setting, not for the inspector.
+    await assert.rejects(runNode({ RELEASE_INTEGRITY: "off" }, ["--inspect-brk=0"]), (err: unknown) => err instanceof Error && !/RI-36/.test(err.message));
+  });
+});

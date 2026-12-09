@@ -45,8 +45,7 @@ import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
 import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
 import { PURPOSE_LABEL, WindowBook } from "../ceiling/windows.ts";
-import { inside } from "../release/digest.ts";
-import { keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
+import { insideRoot, keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
 export { type ManifestFile, manifestPathFault, readManifestFile } from "./manifest-file.ts";
@@ -254,6 +253,7 @@ export class PreparedNode {
     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+    if (release !== undefined) refuseOperatorFilesInsideRoot(release, settings, file.path);
     // The log and the anchor are never the manifest (nor the key files: the store checks those).
     const manifestStat = statSync(file.path, { bigint: true });
     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
@@ -296,7 +296,7 @@ export class PreparedNode {
       }
       audit("manifest-loaded", { path: file.path, sha256 });
       // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
-      const health = releaseStarted(release, settings, audit, file.path);
+      const health = releaseStarted(release, settings, audit);
       const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);
       node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
       node.#workerUrl = options.validationWorkerUrl;
@@ -316,7 +316,22 @@ export class PreparedNode {
  * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
  * release-integrity-off and warns on stderr, at every start.
  */
-function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, now: number = Date.now()): ReleaseHealth {
+/**
+ * RI-23: no file the operator names lies inside the tree the check judges. A tree-writer could read a key or rewrite
+ * the log there, and the node's own writes to one inside a covered package would change the digest it verified. Checked
+ * before the store opens, so a refused start writes nothing into the root: its row is the stderr line.
+ */
+function refuseOperatorFilesInsideRoot(release: VerifiedRelease, settings: Settings, manifestPath: string): void {
+  const policy = settings.windowPolicy?.path;
+  for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
+    if (insideRoot(release.root, f.path)) {
+      console.error(`[audit-seam] release-refused ${JSON.stringify({ reason: "file-inside-root" })}`);
+      throw new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+    }
+  }
+}
+
+function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, now: number = Date.now()): ReleaseHealth {
   if (release === undefined) {
     audit("release-integrity-off", {});
     console.error("clearseal-node: RELEASE_INTEGRITY=off: no release check verified this tree; a development setting, never a release's");
@@ -328,15 +343,6 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
     if (release.keys.some((k) => k.kid === signer.kid || (signer.publicKey !== undefined && k.key === signer.publicKey))) {
       audit("release-refused", { reason: "keys-shared" });
       throw new ReleaseRefused("keys-shared", "the release key set holds the audit signing key's kid or key: release and audit keys are kept apart (RI-25)");
-    }
-  }
-  // RI-23: no file the operator names lies inside the tree the check judges. A tree-writer could read a key or rewrite
-  // the log there, and the node's own writes to one inside a covered package would change the digest it verified.
-  const policy = settings.windowPolicy?.path;
-  for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
-    if (inside(release.root, realFile(f.path))) {
-      audit("release-refused", { reason: "file-inside-root" });
-      throw new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
     }
   }
   audit("release-verified", { digest: release.digest, commit: release.commit, kid: release.kid, keyValidTo: release.keyValidTo });

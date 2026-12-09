@@ -56,8 +56,10 @@ keeps a tree-writer out while the node runs. Under a writable root, `package.jso
 still steer a specifier to another listed file, and the core's two data reads are outside the hooks (RULES, *The
 limits*, each with its worst case).
 
-Start the node without the V8 compile cache: `NODE_COMPILE_CACHE` set refuses start (RI-35). A release holds no
-native addon (RI-34).
+Start the node without the V8 compile cache, an inspector, or an OpenSSL configuration: on a verified node,
+`NODE_COMPILE_CACHE` (RI-35), any `--inspect*` or `--debug*` flag (RI-36), and any OpenSSL configuration or engine
+setting (`--openssl-config`, `OPENSSL_CONF` and the rest, RI-34) each refuse start by name. A release holds no native
+addon (RI-34).
 
 ### Signing on a hardware key
 

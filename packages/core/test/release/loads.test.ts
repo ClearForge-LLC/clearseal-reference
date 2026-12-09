@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -44,6 +44,34 @@ void describe("the listing covers what the node loads (RI-1, RI-9)", () => {
     const outside = inTree.filter((p) => !listed.has(p));
     assert.deepEqual(outside, [], "every loaded file is listed");
     for (const read of ["node_modules/@clearseal/core/schemas/manifest.schema.json", "node_modules/@clearseal/core/package.json", "node_modules/@clearseal/core/dist/transport/schema-worker.js"]) assert.ok(listed.has(read), `${read} is listed`);
+  });
+});
+
+void describe("no worker or child process outside the pool, on the start path (RI-37, a CI tripwire)", () => {
+  void it("no module the node loads at start but the pool, the check and the worker's own module names worker_threads, and none names child_process", async () => {
+    const root = realpathSync(teachingTree());
+    const loaded = new Set<string>();
+    const hooks = registerHooks({
+      resolve(specifier, context, next) {
+        const r = next(specifier, context);
+        if (r.url.startsWith("file:")) loaded.add(r.url);
+        return r;
+      },
+    });
+    const core = join(root, "node_modules", "@clearseal", "core", "dist");
+    try {
+      // The start path: the entry, the rest of the core it imports after the check, the edition, and the worker.
+      for (const f of [join(core, "node", "cli.js"), join(core, "node", "settings.js"), join(core, "node", "start.js"), join(root, "node_modules", "@clearseal", "teaching", "dist", "index.js"), join(core, "transport", "schema-worker.js")]) await import(pathToFileURL(f).href);
+    } finally {
+      hooks.deregister();
+    }
+    const files = [...loaded].map((u) => realpathSync(fileURLToPath(u)));
+    assert.ok(files.some((f) => f.endsWith(join("dist", "node", "start.js"))), "the start path was recorded");
+    const allowed = new Set(["release/start-check.js", "transport/schema-pool.js", "transport/schema-worker.js"].map((p) => join(core, ...p.split("/"))));
+    const workers = files.filter((f) => !allowed.has(f) && /worker_threads/.test(readFileSync(f, "utf8")));
+    const children = files.filter((f) => /["'](?:node:)?child_process["']/.test(readFileSync(f, "utf8")));
+    assert.deepEqual(workers.map((f) => relative(root, f).split(sep).join("/")), [], "a module outside the pool may start a Worker without the release's hooks");
+    assert.deepEqual(children.map((f) => relative(root, f).split(sep).join("/")), [], "a module on the start path may start a child process, which no hook reaches");
   });
 });
 
