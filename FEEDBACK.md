@@ -2,7 +2,53 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
-## Flag-and-stop: round six is built, and waits on the architect. **decision-needed: yes** (the architect's)
+## Round seven: the third fix round (on `1319925`)
+
+What changed, and its tests; nothing else until the fix merges. The architect's review passed round six's docs text.
+
+| Item | Change | Rule · rows |
+|---|---|---|
+| A. Containment by the identity of everything under the root | The listing's RI-8 walk, which already examines every entry under the root (uncovered directories included), records each directory's and file's device and inode against its listed path. `whereInRoot` finds a path, or any of its ancestors, among them, and keeps the path test. The check walks the root first, so the key set's test, RI-23's and the store files' all use it, and so do `sign`, `verify`, `payload` and `attach`. | RI-15, RI-23 · `release-identities-recorded` (new), `release-inside-by-identity` (now names the start and tool tests) |
+| B. A refusal with an unknown root reads and writes nothing there | A refusal carries the containment the check knew. One made before the root is walked (`not-a-release`, a failed listing) reads no store file and writes its row to stderr. | RI-21, RI-23 · `release-refusal-unknown-root` |
+| C. Windows names that collide | `caseCollisions` finds two environment names that are one name on Windows, before the frozen copy keeps one, and a verified start there refuses the pair by name. | RI-38 · `release-windows-env-collisions` |
+| D. Docs matched to the code | RULES: containment by identity, with its cost; the refusal before the root is known; the host's own files (`OPENSSLDIR`'s default configuration, `/etc/ld.so.preload`); `--inspect-brk` and `--inspect-wait` as diagnostics; RI-38's named settings and Windows collisions; *No freshness* now names the off-box recomputation; the hard-link limit narrowed to a second name elsewhere outside the root. README and `SECURITY.md`: the settings RI-34 to RI-38 name, the rest the launcher's to leave unset; the host's files. | text, for review |
+
+- **The walk's cost,** measured on the build host with a warm cache, the listing with and without identities:
+  - the teaching tree: 675 identities, about 117 KB, listing 8.1 to 11.5 ms against 6.2 to 9.2 ms;
+  - the large production-shaped tree: 8,763 identities, about 1.7 MB, listing 113.9 to 136.2 ms against 106.1 to
+    117.0 ms.
+
+  That is inside the start budget (250 ms and 2 s). A verified node keeps the map for its life, for RI-23's tests.
+- **Red-proofs without privilege:**
+  - a hard link outside the root to a file inside it is a real second name, used at start (a key set) and in every
+    tool command (`sign`, `verify`, `payload` and `attach` with a key set; `sign` with a private key and with a listed
+    manifest);
+  - a second name for a directory, which needs a mount, is driven through the same function with an injected
+    identity;
+  - the unknown root: the core replaced by a link, with a corrupted signing key and a log inside the root. The row
+    reaches stderr, which a read of the key would have prevented, and no log is made.
+- `sign refuses a private key with a second name` now puts that second name outside the root. A second name inside
+  is refused earlier, as inside the root, by identity.
+- **Rows: 745 → 748.** Three added. 24 stubs regenerated, their context moved by the restructure. All 218 touched stubs
+  build.
+- **Reduction pass** (a fresh subagent; diff-sized over `1319925..`; record-only, so the parked head is the commit the
+  architect spot-checks). Reduction pass (diff): −9 net (proposed, not applied) · 1 duplicate · 1 dead path · 0
+  protected kept · 4 findings.
+  - `whereInRoot`'s root-only fallback is dead, since every caller now passes the identities (−5).
+  - The entry's and `prepare`'s `file-inside-root` messages are one text twice (−2).
+  - Two closures in `runNode` only wrap `contains` (−1).
+  - `ReleaseRefused`'s `this.contains = undefined` repeats its default (−1).
+- **Gates:**
+  - typecheck and lint clean;
+  - the full suite green (113 files, 1,657 tests in the main glob, plus the coverage, spike and subset stages);
+  - `npm run tour` passes (13 of 13);
+  - 119 of 119 touched rows red by assertion, every release row and every regenerated non-release row.
+
+  Main has not moved since `7734471`.
+
+---
+
+## Round six's flag-and-stop (resolved: the architect's review passed the docs text)
 
 Everything round six asks of the builder is done, and the branch is parked. Two steps are not the builder's to take:
 1. **The review of the docs text** for items A and C, which the fix round assigns to the architect: RULES *The limits*
