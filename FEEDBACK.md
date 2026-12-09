@@ -2,6 +2,24 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
+## Round three: the architect's review of round two (passes), two small steps
+
+The gate confirmed the ruling at 02:22 UTC: seal at the loader, the read-only root as the documented boundary, and
+`package.json` steering as a stated limit. No further adversarial pass from the builder: the external red team is next.
+- **The offered hardening, applied (RI-33).** The resolve hook refuses a `file:` URL that carries a search or a hash,
+  which Node would evaluate as another module. It is one line in `heldModules`, carried into the worker with the rest.
+  The red-proof is in the resolve test, with its own row `release-resolve-no-search`. `release-resolve-listed`'s stub
+  was regenerated, its context having moved. RULES drops the "evaluated again under another URL" limit.
+- **Kept as a stated limit:** `node:sqlite`'s extension loader and `process.getBuiltinModule`.
+- **Live main merged** (`7734471`, docs: the roadmap's P8) with a merge commit, `0984729`. It merged cleanly.
+- **Gates:**
+  - typecheck and lint clean;
+  - the full suite green (113 files, 1,638 tests in the main glob, plus the coverage, spike and subset stages);
+  - 102 of 102 touched rows red by assertion: every release row and every regenerated non-release row.
+- **Rows: 731 → 732.**
+
+---
+
 ## Round two: the architect's ruling on PR #142 (issue comment 7537650813), built
 
 **Ruled:** options 1 and 3 together, with 1 as default-deny rather than another patch. RI-32, D1 and D2 confirmed.
