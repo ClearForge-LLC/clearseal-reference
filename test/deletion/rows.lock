@@ -690,6 +690,7 @@ release-empty-refused
 release-key-outside-root
 release-key-single-link
 release-keys-outside-root
+release-read-what-is-checked
 release-manifest-not-link
 release-manifest-outside-set
 release-sign-build-only

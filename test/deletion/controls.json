@@ -10899,6 +10899,21 @@
       "stub": "stubs/release-keys-outside-root.patch"
     },
     {
+      "id": "release-read-what-is-checked",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15: the key set read is the path that was checked, not the spelling given",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "the key set read is the one checked: a path with .. after a link does not reach a key set planted inside the root"
+      ],
+      "stub": "stubs/release-read-what-is-checked.patch"
+    },
+    {
       "id": "release-manifest-not-link",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "RI-15: sign refuses a manifest path that is a link",

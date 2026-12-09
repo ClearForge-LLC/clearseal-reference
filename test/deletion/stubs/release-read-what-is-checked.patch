@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -107,7 +107,7 @@
+     // RI-15: the key set is the trust anchor; one a root-writer can edit would let them re-sign under their own key.
+     const keysReal = realpathSync(get("--keys"));
+     if (inside(root, keysReal)) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
+-    const keys = parseAllowlist(readFileSync(keysReal, "utf8"));
++    const keys = parseAllowlist(readFileSync(get("--keys"), "utf8"));
+     if (command === "sign") {
+       // RI-15: the rename would replace a link with a regular file and leave its target unsigned.
+       if (lstatSync(manifestPath).isSymbolicLink()) throw new ReleaseError("the manifest path is a link: name the manifest itself, since sign replaces the file at that path (RI-15)");

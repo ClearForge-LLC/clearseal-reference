@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
-@@ -107,7 +107,7 @@
+@@ -112,7 +112,7 @@
        // RI-15: the rename would replace a link with a regular file and leave its target unsigned.
        if (lstatSync(manifestPath).isSymbolicLink()) throw new ReleaseError("the manifest path is a link: name the manifest itself, since sign replaces the file at that path (RI-15)");
-       const keyPath = get("--key");
--      if (inside(root, realpathSync(keyPath))) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
-+      if (inside(root, realpathSync(keyPath)) && false) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+       const keyPath = realpathSync(get("--key"));
+-      if (inside(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
++      if (inside(root, keyPath) && false) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
        // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.
        if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
        const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));
