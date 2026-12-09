@@ -186,13 +186,17 @@ tree starts.
     anchor, and a root-writer who could edit it could replace a kid's key and re-sign (K1, ruled);
   - for `sign`, a manifest path that is a link, since the rename would replace the link with a regular file and
     leave its target unsigned;
+  - each of these paths is resolved once, and the resolved path is the one read and written. Node's realpath
+    collapses `x/..` before it follows `x`, where the kernel follows `x` first, so checking one spelling and reading
+    another could check one file and read another (found by the narrow pass on K1);
   - a key file with more than one name (a hard link), since its second name could lie inside;
   - a manifest that is a listed file, since writing its block would change the digest it signs.
 
   Red-proofs: "sign refuses a private key inside the distribution root" and "sign refuses a private key under a
   directory inside the root whose name begins with two dots" [release-key-outside-root]; "sign refuses a private key
   with a second name" [release-key-single-link]; "sign and verify refuse a key set inside the distribution root"
-  [release-keys-outside-root]; "sign refuses a manifest named through a link, which its rename would replace and
+  [release-keys-outside-root]; "the key set read is the one checked: a path with .. after a link does not reach a key
+  set planted inside the root" [release-read-what-is-checked]; "sign refuses a manifest named through a link, which its rename would replace and
   leave the target unsigned" [release-manifest-not-link]; "sign refuses a manifest inside the covered set"
   [release-manifest-outside-set].
 - **RI-16** The tool never writes a block that cannot verify, and does not revert a manifest changed since it read it.

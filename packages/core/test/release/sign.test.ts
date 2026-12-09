@@ -2,7 +2,7 @@
 // (release/RULES.md RI-11…RI-16). Keys are generated at run time (./tree.ts); none is committed.
 
 import assert from "node:assert/strict";
-import fs, { copyFileSync, linkSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import fs, { copyFileSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -221,6 +221,24 @@ void describe("npm run release (RI-15; §1.3)", () => {
       assert.match(r.out, /key set lies inside the distribution root.*RI-15/, argv[0]);
     }
     assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).build.signature, null, "nothing was signed");
+  });
+
+  void it("the key set read is the one checked: a path with .. after a link does not reach a key set planted inside the root", () => {
+    const s = setup();
+    // The root-writer signs a changed tree under its own key, and plants its key set inside the root.
+    const attacker = releaseKeys(s.k.kid);
+    writeFileSync(join(s.dir, "attacker.pem"), attacker.pem, { mode: 0o600 });
+    writeFileSync(join(s.dir, "attacker-keys.json"), JSON.stringify(attacker.keys));
+    const common = ["--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest];
+    assert.equal(run(["sign", ...common, "--keys", join(s.dir, "attacker-keys.json"), "--kid", s.k.kid, "--key", join(s.dir, "attacker.pem"), "--commit", COMMIT]).code, 0);
+    mkdirSync(join(s.root, "conf", "a"), { recursive: true });
+    writeFileSync(join(s.root, "conf", "keys.json"), JSON.stringify(attacker.keys));
+    // The operator's own spelling: a link outside the root into it, then "..". Node's realpath reads it as
+    // <dir>/keys.json, outside the root; the kernel would follow the link first and reach <root>/conf/keys.json.
+    symlinkSync(join(s.root, "conf", "a"), join(s.dir, "cur"), "junction");
+    const r = run(["verify", ...common, "--keys", join(s.dir, "cur", "..", "keys.json")]);
+    assert.notEqual(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /release verify: ok/, "the planted key set was never read");
   });
 
   void it("sign refuses a manifest named through a link, which its rename would replace and leave the target unsigned", () => {

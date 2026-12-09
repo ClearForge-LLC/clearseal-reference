@@ -84,13 +84,17 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
   }
   const get = (f: string): string => opts.get(f) as string;
   try {
+    // Each path the tool checks is resolved once, and the resolved path is the one it reads and writes (RI-15): Node's
+    // realpath collapses `x/..` before it follows `x`, where the kernel follows `x` first, so checking one spelling
+    // and reading another could check one file and read another.
     const manifestPath = get("--manifest");
-    const manifestBytes = readFileSync(manifestPath);
+    const manifestReal = realpathSync(manifestPath);
+    const manifestBytes = readFileSync(manifestReal);
     const manifest = parseManifest(manifestBytes.toString("utf8"));
     const listing = distributionListing(get("--root"), get("--edition"));
     // RI-15: a manifest inside the covered set would change what its own signature covers.
     const root = realpathSync(get("--root"));
-    const manifestListed = listed(root, realpathSync(manifestPath));
+    const manifestListed = listed(root, manifestReal);
     if (listing.entries.some((e) => e.path === manifestListed)) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
     const digest = distributionDigest(listing, manifest.manifest_hash);
 
@@ -101,18 +105,19 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
     }
 
     // RI-15: the key set is the trust anchor; one a root-writer can edit would let them re-sign under their own key.
-    if (inside(root, realpathSync(get("--keys")))) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
-    const keys = parseAllowlist(readFileSync(get("--keys"), "utf8"));
+    const keysReal = realpathSync(get("--keys"));
+    if (inside(root, keysReal)) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
+    const keys = parseAllowlist(readFileSync(keysReal, "utf8"));
     if (command === "sign") {
       // RI-15: the rename would replace a link with a regular file and leave its target unsigned.
       if (lstatSync(manifestPath).isSymbolicLink()) throw new ReleaseError("the manifest path is a link: name the manifest itself, since sign replaces the file at that path (RI-15)");
-      const keyPath = get("--key");
-      if (inside(root, realpathSync(keyPath))) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+      const keyPath = realpathSync(get("--key"));
+      if (inside(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
       // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.
       if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
       const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));
       const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer, keys });
-      replaceManifest(manifestPath, manifestBytes, serializeManifest({ ...manifest, build }));
+      replaceManifest(manifestReal, manifestBytes, serializeManifest({ ...manifest, build }));
       out(`release sign: signed ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
       return 0;
     }
