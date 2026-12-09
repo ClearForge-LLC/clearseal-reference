@@ -373,3 +373,11 @@ not this branch's.
   Fixed in `db4a495` and `48f44f4`.
 
 Commits after `6b36921` change `FEEDBACK.md` only.
+
+**Round two: green at the parked code head `070f547`** (PR #142, run 48213517853):
+- both test legs;
+- all 22 control-deletion shards, 731 of 731 rows;
+- the self-test, `release-recipe`, the leak gate, `audit`, `sbom`, the as-walkthrough and provenance.
+
+The recipe digest is equal on both legs (it begins `bee4309968ed3145`). The volume-GUID junction is again reported
+as a directory by `lstat` on Windows and refused by RI-8. Commits after `070f547` change `FEEDBACK.md` only.
