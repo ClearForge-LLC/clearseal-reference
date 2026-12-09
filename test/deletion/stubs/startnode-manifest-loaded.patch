@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index ebc2e44..8a1b03f 100644
+index 05a6f2c..bc758fa 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
 @@ -294,7 +294,6 @@ export class PreparedNode {
@@ -8,5 +8,5 @@ index ebc2e44..8a1b03f 100644
        }
 -      audit("manifest-loaded", { path: file.path, sha256 });
        // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
-       const health = releaseStarted(release, settings, audit);
+       const health = releaseStarted(release, settings, audit, file.path);
        const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);

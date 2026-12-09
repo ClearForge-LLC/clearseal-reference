@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index ebc2e44..50c1577 100644
+index 05a6f2c..0dc83b2 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -324,7 +324,7 @@ export class PreparedNode {
- function refuseOperatorFilesInsideRoot(release: VerifiedRelease, settings: Settings, manifestPath: string): void {
+@@ -354,7 +354,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
+   // before the store opened.
    const policy = settings.windowPolicy?.path;
    for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
 -    if (insideRoot(release.root, f.path)) {
 +    if (insideRoot(release.root, f.path) && f.setting === "") {
-       console.error(`[audit-seam] release-refused ${JSON.stringify({ reason: "file-inside-root" })}`);
-       throw new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+       audit("release-refused", { reason: "file-inside-root" });
+       throw insideRootRefusal(f);
      }

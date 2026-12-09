@@ -11382,7 +11382,7 @@
     {
       "id": "release-operator-files-outside-root",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-23: start refuses an operator file (manifest, window policy, audit log, anchor or keys, CA file) inside the distribution root",
+      "control": "RI-23: once the store is open, start refuses an operator file other than the log and the anchor (manifest, window policy, keys, CA file) inside the distribution root",
       "touches": [
         "packages/core/src/node/start.ts"
       ],
@@ -11390,8 +11390,7 @@
         "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "AUDIT_LOG inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
-        "AUDIT_ANCHOR inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed"
+        "a manifest inside the distribution root, with the audit log and anchor outside, refuses start with the durable release-refused row"
       ],
       "stub": "stubs/release-operator-files-outside-root.patch"
     },
@@ -11580,7 +11579,7 @@
     {
       "id": "release-files-before-store",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-23: the inside-root test runs before the audit store opens, so a refused start writes nothing into the root",
+      "control": "RI-23: the audit log and anchor are tested before the store opens, so a refusal for one inside the root writes nothing into it",
       "touches": [
         "packages/core/src/node/start.ts"
       ],
@@ -11682,6 +11681,21 @@
         "no module the node loads at start but the pool, the check and the worker's own module names worker_threads, and none names child_process"
       ],
       "stub": "stubs/release-tripwire-child-process.patch"
+    },
+    {
+      "id": "release-file-inside-root-durable",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23, D1: an operator file inside the root other than the log or anchor is refused with the durable release-refused row",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a manifest inside the distribution root, with the audit log and anchor outside, refuses start with the durable release-refused row"
+      ],
+      "stub": "stubs/release-file-inside-root-durable.patch"
     }
   ]
 }

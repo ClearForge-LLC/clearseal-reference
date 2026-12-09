@@ -741,3 +741,4 @@ release-inspector-refused
 release-sigusr1-listener
 release-tripwire-worker
 release-tripwire-child-process
+release-file-inside-root-durable

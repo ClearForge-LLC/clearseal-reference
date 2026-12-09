@@ -1,20 +1,12 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index ebc2e44..f11a5b5 100644
+index 05a6f2c..3a0a9fc 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
 @@ -253,7 +253,6 @@ export class PreparedNode {
      // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
      const file = release?.manifest ?? readManifestFile(settings.manifestPath);
      const sha256 = createHash("sha256").update(file.bytes).digest("hex");
--    if (release !== undefined) refuseOperatorFilesInsideRoot(release, settings, file.path);
+-    if (release !== undefined) refuseStoreFilesInsideRoot(release, settings);
      // The log and the anchor are never the manifest (nor the key files: the store checks those).
      const manifestStat = statSync(file.path, { bigint: true });
      const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
-@@ -295,6 +294,7 @@ export class PreparedNode {
-         throw err;
-       }
-       audit("manifest-loaded", { path: file.path, sha256 });
-+      if (release !== undefined) refuseOperatorFilesInsideRoot(release, settings, file.path);
-       // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
-       const health = releaseStarted(release, settings, audit);
-       const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);

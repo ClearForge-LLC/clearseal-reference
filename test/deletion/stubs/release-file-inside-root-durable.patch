@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index 05a6f2c..e601e94 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -355,7 +355,6 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
+   const policy = settings.windowPolicy?.path;
+   for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
+     if (insideRoot(release.root, f.path)) {
+-      audit("release-refused", { reason: "file-inside-root" });
+       throw insideRootRefusal(f);
+     }
+   }
