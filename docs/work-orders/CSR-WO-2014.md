@@ -3,7 +3,8 @@
 > **Status: part A fireable** once `-2013` parks for its red team, so the one builder is free while
 > `-2013` waits (the pattern of 2026-11-29: `-2003` built while `-2004` waited on its red team).
 > **Part B fireable on or after 2026-12-12,** when `cross-spawn` 7.1.1 (published 2026-11-28) clears the
-> two-week floor.
+> two-week floor. **Rescheduled by the gate on 2026-12-09:** part B starts after work resumes at 2026-12-13 23:00 UTC
+> and lands by Tuesday 2026-12-16; the exception's expiry moved to 2026-12-16 to match.
 >
 > Ruled by the gate, 2026-12-06 (architecture §10): the audit fails the build on High and Critical,
 > because this is a public reference other builders copy. So `main` does not go red before the
@@ -93,8 +94,8 @@ the rule is removed. Use a deletion row if §A.0 Q2 allows; otherwise use the eq
 - Remove the three exception entries. Keep the file and the gate.
 - `npm audit` shows no High or Critical in either tree. `npm test`, `npm run tour` and the walkthrough
   still pass.
-- Land it before the exception expires at the end of 2026-12-13 UTC. If it cannot land in time, stop
-  and report: do not extend the expiry. Only the gate extends it.
+- Land it before the exception expires at the end of 2026-12-16 UTC (the gate extended it from 2026-12-13 on
+  2026-12-09). If it cannot land in time, stop and report: do not extend the expiry. Only the gate extends it.
 - From `-2014` part A's FEEDBACK (ruled 2026-12-07):
   - correct the harness README's date to 2026-12-12 (D2);
   - add a test that reads `ci.yml` and fails if an `npm audit` line loses `--offline=false` or an
