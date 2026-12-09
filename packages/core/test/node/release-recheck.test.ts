@@ -230,6 +230,8 @@ void describe("nothing outside the listing resolves (RI-33)", () => {
     assert.equal(verdict(pathToFileURL(join(tempDir(), "outside.js")).href), "refused", "a file outside the root");
     assert.equal(verdict("data:text/javascript,export default 1"), "refused", "a data: URL");
     assert.equal(verdict("https://example.invalid/x.js"), "refused", "another scheme");
+    assert.equal(verdict(`${pathToFileURL(listed).href}?fresh=1`), "refused", "a listed file with a search");
+    assert.equal(verdict(`${pathToFileURL(listed).href}#again`), "refused", "a listed file with a hash");
   });
 });
 

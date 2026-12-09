@@ -427,9 +427,11 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
 
 - **RI-33** **Nothing outside the listing resolves: default-deny.** Beside RI-32's load hook, in the node and in its
   workers, a resolve hook refuses every resolution that does not land on a `node:` built-in or on a listed `file:`
-  URL that is not a native addon. The refused cases are an unlisted file, a file outside the root, a `.node` file and
-  any other scheme (`data:`, `http:`). A refusal is `resolve-refused`, with its row. Red-proofs: "a resolution is
-  refused unless it lands on a node built-in or a listed file that is not a native addon" [release-resolve-listed];
+  URL that is not a native addon. The refused cases are an unlisted file, a file outside the root, a `.node` file, any
+  other scheme (`data:`, `http:`), and a listed file's URL with a search or a hash, which Node would evaluate as
+  another module (found by the narrow pass; the architect's review of round two). A refusal is `resolve-refused`, with its row. Red-proofs: "a resolution is
+  refused unless it lands on a node built-in or a listed file that is not a native addon" [release-resolve-listed,
+  release-resolve-no-search];
   "a listed module moved aside for an addon of the same name, after the check, is never loaded: the worker's
   resolution is refused, and the drift stops the node".
   - That second red-proof is the re-test's demonstration, made deterministic in a real release tree. Its boundary is
@@ -467,10 +469,6 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   - **The core's two `fs` data reads:** the manifest's schema and the core's own `package.json` (its version). The
     manifest they judge is the operator's, already verified by its signature. Worst case: a manifest check skipped on
     a signed manifest, or a wrong version on the health route.
-  - **A listed module evaluated again under another URL.** A `file:` URL with a `?query` or `#fragment` is a distinct
-    module to Node, and its bytes are the listed ones, so both hooks pass it. A swapped `exports` target can name one
-    (measured by the narrow pass). Worst case: a listed module's top-level code runs a second time. No unlisted code
-    runs.
   - **`node:sqlite`'s extension loader** loads native code past `dlopen` and `--no-addons`, and
     `process.getBuiltinModule` reaches built-ins without either hook. Only listed code can make that call, and none
     imports `node:sqlite`. A dependency that did would reopen RI-34, so the digest's review of a new dependency

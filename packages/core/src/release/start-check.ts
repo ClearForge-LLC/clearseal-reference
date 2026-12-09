@@ -117,6 +117,8 @@ export function heldModules(root: string, entries: readonly (readonly [string, s
       const resolved = nextResolve(specifier, context);
       const { url } = resolved;
       if (url.startsWith("node:")) return resolved;
+      // A search or a hash makes a listed file another module to Node, evaluated again (RI-33).
+      if (url.startsWith("file:") && (new URL(url).search !== "" || new URL(url).hash !== "")) throw new Error(`${JSON.stringify(specifier)} resolves to a file URL with a search or a hash, which would evaluate a listed module again: only listed files and node built-ins resolve (RI-33)`);
       const listed = url.startsWith("file:") ? listedPath(url) : undefined;
       if (listed === undefined || !files.has(listed) || /\.node$/i.test(listed)) {
         const where = !url.startsWith("file:") ? `a ${url.slice(0, url.indexOf(":") + 1) || "schemeless"} URL` : listed === undefined ? "a file outside the distribution root" : /\.node$/i.test(listed) ? `a native addon (${listed})` : `${listed}, which is not a listed file`;
