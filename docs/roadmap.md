@@ -325,8 +325,9 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   `-2013` parks for its red team. Part B, on or after 2026-12-12: re-lock `cross-spawn` to 7.1.1 or later in both
   lockfiles and remove the entries, and add a test that `ci.yml` keeps the audit flags (D4). With the gate's ruling of
   2026-12-08 (B.1): runtime dependencies fail on High or Critical, dev dependencies on Critical only, dated
-  exceptions with a scope, and `audit` added as a required check after merge. It must land by the end of
-  2026-12-13 UTC; only the gate extends the expiry. Off the critical path.
+  exceptions with a scope, and `audit` added as a required check after merge. Rescheduled by the gate on
+  2026-12-09: it starts after work resumes at 2026-12-13 23:00 UTC and must land by the end of 2026-12-16 UTC, the
+  exception's expiry moved to match; only the gate extends the expiry. Off the critical path.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
 red-proof named; the control-deletion job is green, meaning every stub made the suite fail; the northstar §3 walkthrough reproduces step for step on a fresh clone; an
 unapproved `elevated` call is proven not to execute; a window opened for one principal is proven not
@@ -566,6 +567,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-08 | *Release integrity* placed by the gate: after P2's exit, ahead of P6, as `CSR-WO-2019` in two parts (the signed distribution digest, then refuse start). The architect recommends self-attestation at start plus the documented deploy loop, with the limit stated, and an external red team on part B under the cadence ruling's exception 2; both are the gate's to confirm. | The gate's word of 2026-12-08; RT-01 rated it critical. |
 | 2026-12-08 | `-2018` merged (`a5edfbc`): the re-test's further finding (N1, Medium: one durable audit row per refused request, so an unauthenticated flood could fill the disk and stop the node) is fixed and published. `-2019` part A fired. |
 | 2026-12-09 | P8, a mobile edition, added as intent by the gate: a phone-hosted edition ported from the operator's private node with no history, every infrastructure name and all personal data stripped behind a scrub review, operator-only tools dropped, device-reach tools off by default or left out, and its own toolchain, audit and release integrity. Placed after release integrity's part B and the phase gate then current. Apple platforms (macOS, iOS) recorded as out of scope, not planned. | The gate's word of 2026-12-09, relayed with its Allow |
+| 2026-12-09 | The gate's schedule: work on this repository pauses once `-2019` part B (PR #142) is parked for the gate's review, and resumes after 2026-12-13 23:00 UTC. `-2014` part B then starts, and must land by 2026-12-16; the `cross-spawn` exception's expiry moved from 2026-12-13 to 2026-12-16 to match, so `audit` does not fail on an expired entry in between. | The gate, 2026-12-09, relayed with its Allow |
 
 ## Provenance
 
