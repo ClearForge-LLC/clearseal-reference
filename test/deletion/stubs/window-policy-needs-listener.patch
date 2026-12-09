@@ -1,6 +1,8 @@
+diff --git a/packages/core/src/node/settings.ts b/packages/core/src/node/settings.ts
+index 3055974..95d3347 100644
 --- a/packages/core/src/node/settings.ts
 +++ b/packages/core/src/node/settings.ts
-@@ -126,7 +126,7 @@ function windowPolicyFrom(env: Readonly<Record<string, string>>, approval: Reado
+@@ -87,7 +87,7 @@ function windowPolicyFrom(env: Readonly<Record<string, string>>, approval: Reado
    // An operator who pinned a digest meant windows on: a policy variable unset or deleted refuses start.
    if (hasDigest && !hasPolicy) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 is set but CLEARSEAL_WINDOW_POLICY is not: a pinned window policy that is missing refuses start rather than running without windows");
    if (!hasPolicy) return undefined;
@@ -8,4 +10,4 @@
 +  if (approval.backend !== "listener" && value.length < 0) throw new SettingsError("CLEARSEAL_WINDOW_POLICY needs APPROVAL_BACKEND=listener: a window is opened by a person on the approval listener, and a node without one has none");
    if (!hasDigest) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 is required with CLEARSEAL_WINDOW_POLICY: the SHA-256 of the policy file's bytes, so a policy changed in place refuses start");
    if (!/^[0-9a-f]{64}$/.test(digest)) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 must be exactly 64 lowercase hexadecimal characters: the SHA-256 of the policy file's bytes");
-   return Object.freeze({ path: pinnedPathFrom(value, "CLEARSEAL_WINDOW_POLICY"), sha256: digest });
+   return Object.freeze({ path: pathOrFileUrl(value, "CLEARSEAL_WINDOW_POLICY"), sha256: digest });

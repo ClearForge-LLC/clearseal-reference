@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index 8303ae5..c6681d1 100644
+index a4938b7..0090f52 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -43,6 +43,7 @@ import { fileURLToPath } from "node:url";
+@@ -44,6 +44,7 @@ import { fileURLToPath } from "node:url";
  import { auditFromEnv, openAuditStore } from "../audit/config.ts";
  import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
- import { editionNameFrom, manifestPathFrom, SettingsError } from "./names.ts";
+ import { editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
 +import "./start.ts";
  
  /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */

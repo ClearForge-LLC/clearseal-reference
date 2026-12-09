@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index ac8f3fb..658e91f 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -118,7 +118,7 @@ export function heldModules(root: string, entries: readonly (readonly [string, s
+       const { url } = resolved;
+       if (url.startsWith("node:")) return resolved;
+       const listed = url.startsWith("file:") ? listedPath(url) : undefined;
+-      if (listed === undefined || !files.has(listed) || /\.node$/i.test(listed)) {
++      if (listed === undefined && specifier === "") {
+         const where = !url.startsWith("file:") ? `a ${url.slice(0, url.indexOf(":") + 1) || "schemeless"} URL` : listed === undefined ? "a file outside the distribution root" : /\.node$/i.test(listed) ? `a native addon (${listed})` : `${listed}, which is not a listed file`;
+         throw new Error(`${JSON.stringify(specifier)} resolves to ${where}: only listed files and node built-ins resolve (RI-33)`);
+       }
