@@ -29,6 +29,12 @@ What changed, and its tests; nothing else until the fix merges. The architect's 
     reaches stderr, which a read of the key would have prevented, and no log is made.
 - `sign refuses a private key with a second name` now puts that second name outside the root. A second name inside
   is refused earlier, as inside the root, by identity.
+- **The docs checked against the code:** a fresh read-only subagent confirmed every claim it could check from source.
+  That covers the identity containment and the paths and commands that use it, the stderr-only refusal before the
+  walk, the order of the store files' location, the win32-only collision refusal on a verified start, and that every
+  cited row exists. Two imprecisions were corrected in RULES: which command tests which input, and where the collision
+  refusal falls in the order. Node's own behaviour (`--inspect-brk` waiting, the host's files) is not checkable from
+  the code and is stated as Node and the host do it.
 - **Rows: 745 → 748.** Three added. 24 stubs regenerated, their context moved by the restructure. All 218 touched stubs
   build.
 - **Reduction pass** (a fresh subagent; diff-sized over `1319925..`; record-only, so the parked head is the commit the

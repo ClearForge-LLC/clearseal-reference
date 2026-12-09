@@ -233,7 +233,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its
   listed path" [release-inside-by-identity, release-identities-recorded]; "a key set, a private key or a listed
   manifest named by a hard link outside the root is refused by sign, verify, payload and attach"
-  [release-inside-by-identity]; "sign refuses a private key
+  [release-inside-by-identity]. By input, the commands test: the key set in `sign`, `verify`, `payload` and `attach`;
+  the private key in `sign`; the manifest against the listed files in every command, `digest` included; the payload's
+  file in `payload`; "sign refuses a private key
   with a second name" [release-key-single-link]; "sign and verify refuse a key set inside the distribution root"
   [release-keys-outside-root]; "inside the root is decided by identity too: a path whose ancestor is the root's device
   and inode, as a bind mount's source is, lies inside" [release-inside-by-identity]; "the key set read is the one checked: a path with .. after a link that reaches a key
@@ -539,7 +541,8 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   Every check reads one frozen copy of the environment. On Windows, whose environment names are case-insensitive, that
   copy upper-cases every name, so `node_options` or `openssl_conf` is read as what it is. An environment block can
   hold two names that are one name on Windows, and the copy would keep one where Node keeps the other, so a verified
-  start there refuses the pair, naming both. Each of these catches an honest mistake in a launcher. None defends
+  start there refuses the pair, naming both. That refusal comes after the module-loading, compile-cache, inspector and
+  OpenSSL checks, which read the copy as it is; a start with a collision is refused either way. Each of these catches an honest mistake in a launcher. None defends
   against whoever controls it, and the variables and flags not named here are the launcher's to leave unset.
 
   Red-proofs: "each dynamic-loader variable refuses a verified start by name" [release-loader-environment-refused];
