@@ -443,3 +443,11 @@ as a directory by `lstat` on Windows and refused by RI-8. Commits after `070f547
 
 The recipe digest is equal on both legs (it begins `9f30207be72bf064`). Commits after `5d264c8` change `FEEDBACK.md`
 only.
+
+**Round four: green at `0274947`** (PR #142, run 48231424959):
+- both test legs;
+- all 22 control-deletion shards, 739 of 739 rows;
+- the self-test, `release-recipe`, the leak gate, `audit`, `sbom` and the as-walkthrough.
+
+The recipe digest is equal on both legs (it begins `878945487b10e069`). Commits after `0274947` change `FEEDBACK.md`
+only.
