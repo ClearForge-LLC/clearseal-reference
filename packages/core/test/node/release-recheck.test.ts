@@ -16,6 +16,7 @@ import { captureSettings } from "../../src/node/settings.ts";
 import { NodeStartError, PreparedNode, readManifestFile, startNode } from "../../src/node/start.ts";
 import { buildManifest, parseManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
+import { readMountinfo } from "../../src/release/mounts.ts";
 import { signBuild } from "../../src/release/sign.ts";
 import { checkRelease, heldModules, ReleaseRefused, type VerifiedRelease } from "../../src/release/start-check.ts";
 import { runNode } from "../../src/node/cli.ts";
@@ -364,8 +365,14 @@ void describe("environment names that are one name on Windows are refused (RI-38
 });
 
 void describe("the mount-layout tripwire at start (RI-39)", () => {
-  void it("a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped where there is no mountinfo", { skip: process.platform === "linux" ? false : "mountinfo is Linux's; elsewhere the tripwire is skipped" }, () => {
+  void it("a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped where there is no mountinfo", () => {
     const t = verifiedTree();
+    if (process.platform !== "linux") {
+      // Windows and macOS have no mountinfo: the tripwire is skipped, and the tree verifies as it is.
+      assert.equal(readMountinfo(), undefined);
+      assert.equal(checkRelease({ ...t.check, edition: "@clearseal/teaching" }).digest.length, 64);
+      return;
+    }
     const base = "1 0 8:1 / / rw - ext4 /dev/sda1 rw";
     assert.throws(
       () => checkRelease({ ...t.check, edition: "@clearseal/teaching", mountinfo: `${base}\n50 1 8:1 / /mnt/again rw - ext4 /dev/sda1 rw\n` }),

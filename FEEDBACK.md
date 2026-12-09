@@ -40,6 +40,9 @@ architect's review, and the PR description is in a file, outside the repository.
   typecheck and lint pass again, unchanged in count. A btrfs fixture's paths were then renamed for the leak gate, and
   the history rebuilt before the push. Main moved to `2f64be8` (docs and the audit exception's date) and is merged;
   the gates are rerun on the merged head.
+  The first CI run on the merged head failed only because the end-to-end test was skipped on Windows, which this suite's
+  runner counts as a failure (1,664 of 1,665 passed, none failed). The test now branches by platform: Linux asserts the
+  refusal, and elsewhere it asserts the skip, with no mountinfo and the tree verifying.
 
 ---
 
