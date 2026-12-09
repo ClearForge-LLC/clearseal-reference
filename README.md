@@ -57,6 +57,14 @@ keeps a tree-writer out while the node runs. Under a writable root, `package.jso
 still steer a specifier to another listed file, and the core's two data reads are outside the hooks (RULES, *The
 limits*, each with its worst case).
 
+The host's mount layout is part of the same trust anchor as the launcher. No part of the release root may be mounted,
+overlaid or exposed anywhere else, and every operator file (the manifest, the key set, the audit store's files) sits on
+a plain path outside the root. The node recognises a bind mount of the root, of a directory or of a file inside it, and
+a hard link, by identity. It does not claim overlays, FUSE or other stacked mounts: keeping those out is the host's. On
+Linux, a verified start reads `/proc/self/mountinfo` and refuses, by name, a mount that shows part of the root anywhere
+but at its own path, or an overlay or mount source inside it (RULES RI-39). That is a diagnostic. The sample unit's
+`ReadOnlyPaths=` makes the root's own read-only mount, which it allows.
+
 ### The launcher is the boundary for what runs before the node
 
 No check inside the node can attest to code that ran before it: a preload, an inspector client, an OpenSSL provider or
@@ -68,7 +76,7 @@ hardened:
   manager's own environment still is (`DefaultEnvironment=`, `systemctl set-environment`), so keep it clean, or name
   what to drop with `UnsetEnvironment=`.
 - **Fixed flags:** `node --disable-sigusr1 <root>/node_modules/@clearseal/core/dist/node/cli.js`, by absolute paths.
-- **The release root read-only**, and a working directory outside it.
+- **The release root read-only**, mounted only at its own path, and a working directory outside it.
 - **The launcher file outside the root**, writable only by the operator.
 
 A sample systemd unit, for an operator to adapt (the paths are examples; it is not shipped as code):
@@ -98,7 +106,8 @@ A verified node also refuses, by name, a set of settings a launcher should never
 - any `--inspect*` or `--debug*` flag, or an inspector already open (RI-36);
 - the OpenSSL configuration and engine settings named in RI-34;
 - the dynamic loader's variables and Node's diagnostic outputs that RI-38 names, and environment names that are one
-  name on Windows (RI-38).
+  name on Windows (RI-38);
+- on Linux, a mount that shows part of the release root anywhere but at its own path (RI-39).
 
 These are diagnostics that catch an honest mistake in a launcher, not a defence against whoever controls it. The
 variables and flags they do not name are the launcher's to leave unset. A release holds no native addon (RI-34). The

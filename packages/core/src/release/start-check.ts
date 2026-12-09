@@ -20,6 +20,7 @@ import { type ManifestFile, readManifestFile } from "../node/manifest-file.ts";
 import { NodeStartError, pathOrFileUrl, SettingsError } from "../node/names.ts";
 import { distributionDigest, distributionListing, HEX64, printable, resolved, whereInRoot } from "./digest.ts";
 import { parseReleaseKeys } from "./keys.ts";
+import { mountsExposingRoot, readMountinfo } from "./mounts.ts";
 import { type BuildRefusal, verifyBuild } from "./sign.ts";
 
 /** RELEASE_INTEGRITY and CLEARSEAL_RELEASE_KEYS, as the snapshot holds them (RI-20). */
@@ -49,7 +50,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
 }
 
 /** Why a start was refused: the step that failed, or the build block's own reason (RI-19). */
-export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | BuildRefusal;
+export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | "mount-inside-root" | BuildRefusal;
 
 /** A start the release check refused: the reason, by name, and the detail (paths and rules, never key material). */
 export class ReleaseRefused extends NodeStartError {
@@ -61,7 +62,6 @@ export class ReleaseRefused extends NodeStartError {
   constructor(reason: ReleaseRefusal, detail: string) {
     super(`release integrity: ${reason}: ${printable(detail)}`);
     this.reason = reason;
-    this.contains = undefined;
   }
 }
 
@@ -69,7 +69,7 @@ export class ReleaseRefused extends NodeStartError {
 export interface VerifiedRelease {
   /** Whether a path lies inside the distribution root, by path or by the identity of anything under it: no operator
    *  file may (RI-23). */
-  contains(path: string): boolean;
+  readonly contains: (path: string) => boolean;
   readonly digest: string;
   readonly commit: string;
   readonly kid: string;
@@ -162,7 +162,7 @@ function releaseRoot(entryUrl: string): string {
  * The check (RI-18, RI-19, RI-23, RI-28). Every failure is a ReleaseRefused naming its step, whatever threw it:
  * a raw ENOTDIR from a path on the walk refuses start by name, never escapes as an error of another kind.
  */
-export function checkRelease(opts: { readonly entryUrl: string; readonly edition: string; readonly manifestPath: string | URL; readonly keysPath: string | URL; readonly now?: Date }): VerifiedRelease {
+export function checkRelease(opts: { readonly entryUrl: string; readonly edition: string; readonly manifestPath: string | URL; readonly keysPath: string | URL; readonly now?: Date; readonly mountinfo?: string | null }): VerifiedRelease {
   let step: ReleaseRefusal = "not-a-release";
   let contains: ((path: string) => boolean) | undefined;
   try {
@@ -172,6 +172,11 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
     const listing = distributionListing(root, opts.edition);
     const inRoot = (path: string): boolean => whereInRoot(root, path, listing.identities) !== undefined;
     contains = inRoot;
+    // RI-39, a diagnostic beside the host's mount layout: no mount but the root's own exposes part of the root
+    // elsewhere. Before any operator path is trusted. Where there is no mountinfo (Windows, macOS), it is skipped.
+    const mountinfo = opts.mountinfo === undefined ? readMountinfo() : (opts.mountinfo ?? undefined);
+    const exposed = mountinfo === undefined ? [] : mountsExposingRoot(mountinfo, root, inRoot);
+    if (exposed.length > 0) throw new ReleaseRefused("mount-inside-root", `${exposed.join("; ")}: a mount exposes part of the release root elsewhere; no part of the root is mounted, overlaid or exposed anywhere but its own mount (RI-39)`);
     step = "manifest";
     const manifest = readManifestFile(opts.manifestPath);
     step = "keys";

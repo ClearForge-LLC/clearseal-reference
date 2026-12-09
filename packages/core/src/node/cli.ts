@@ -241,7 +241,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
       verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
       // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
       // stderr (recordRefusal), and nothing is read or written there.
-      const storeFile = storeFileInsideRoot(frozen, (path) => (verified as VerifiedRelease).contains(path));
+      const storeFile = storeFileInsideRoot(frozen, verified.contains);
       if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
       // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
       verified.holdLoads();
@@ -255,7 +255,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   try {
     core = [await import("./settings.ts"), await import("./start.ts")];
   } catch (err) {
-    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified === undefined ? undefined : (path) => verified.contains(path));
+    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified?.contains);
     throw err;
   }
   const [{ captureSettings }, { PreparedNode, startNode }] = core;

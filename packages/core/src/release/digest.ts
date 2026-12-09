@@ -118,10 +118,9 @@ const statIdentity: Identity = (p) => {
  * the one resolver (a file not yet made by its directory's real path), and by identity: when `p` or any of its ancestors
  * has the device and inode of a directory or file under the root (`identities`, recorded by the listing's walk), it is
  * a second name for something inside, such as a bind mount of the root, of a directory inside it, or of a file inside
- * it, or a hard link. Without `identities`, the root's own identity alone is known. `identity` is the kernel's unless a
- * test passes its own.
+ * it, or a hard link. `identity` is the kernel's unless a test passes its own.
  */
-export function whereInRoot(root: string, p: string, identities?: ReadonlyMap<string, string>, identity: Identity = statIdentity): string | undefined {
+export function whereInRoot(root: string, p: string, identities: ReadonlyMap<string, string>, identity: Identity = statIdentity): string | undefined {
   let real: string;
   try {
     real = resolved(p);
@@ -133,15 +132,10 @@ export function whereInRoot(root: string, p: string, identities?: ReadonlyMap<st
     }
   }
   if (inside(root, real)) return listed(root, real);
-  let known = identities;
-  if (known === undefined) {
-    const rootId = identity(root);
-    known = rootId === undefined ? new Map() : new Map([[identityKey(rootId.dev, rootId.ino), ""]]);
-  }
   for (let a = real; ; a = dirname(a)) {
     const id = identity(a);
     // A file system that reports no inode (0) cannot be compared by identity; the path test above stands alone there.
-    const at = id === undefined || id.ino === 0n ? undefined : known.get(identityKey(id.dev, id.ino));
+    const at = id === undefined || id.ino === 0n ? undefined : identities.get(identityKey(id.dev, id.ino));
     if (at !== undefined) {
       const rest = listed(a, real);
       return at === "" ? rest : rest === "" ? at : `${at}/${rest}`;

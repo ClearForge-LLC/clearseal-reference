@@ -46,7 +46,12 @@ public issue or pull request for a vulnerability.
   (a read-only bind mount or an image layer) is what keeps a tree-writer out while the node runs, and it is the
   documented deployment. Under a writable root, `package.json` metadata swapped and restored can still steer a
   specifier to another *listed* file. Its measured worst case is a start-time denial of service; RULES, *The limits*,
-  lists each remaining item. Reports about the limits are welcome but are not new findings.
+  lists each remaining item. **The host's mount layout** is part of the launcher and host trust anchor: no part of the
+  release root is mounted, overlaid or exposed anywhere else, and every operator file sits on a plain path outside the
+  root. The node's identity check catches a bind mount of the root, a directory or a file inside it, and a hard link;
+  it does not claim overlays, FUSE or other stacked mounts, which are the host's to keep out. On Linux a tripwire over
+  `/proc/self/mountinfo` refuses at start the layouts it can read (RULES RI-39), as a diagnostic.
+  Reports about the limits are welcome but are not new findings.
 
 ## Scope
 

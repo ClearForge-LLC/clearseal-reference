@@ -362,3 +362,17 @@ void describe("environment names that are one name on Windows are refused (RI-38
     else await assert.rejects(runNode(releaseEnv(pair), []), (err: unknown) => !(err instanceof SettingsError && /one name on Windows/.test(err.message)));
   });
 });
+
+void describe("the mount-layout tripwire at start (RI-39)", () => {
+  void it("a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped where there is no mountinfo", { skip: process.platform === "linux" ? false : "mountinfo is Linux's; elsewhere the tripwire is skipped" }, () => {
+    const t = verifiedTree();
+    const base = "1 0 8:1 / / rw - ext4 /dev/sda1 rw";
+    assert.throws(
+      () => checkRelease({ ...t.check, edition: "@clearseal/teaching", mountinfo: `${base}\n50 1 8:1 / /mnt/again rw - ext4 /dev/sda1 rw\n` }),
+      (err: unknown) => err instanceof ReleaseRefused && err.reason === "mount-inside-root" && err.message.includes("/mnt/again") && err.message.includes("RI-39") && err.contains !== undefined,
+    );
+    // The same tree with only its own mount, and with no mountinfo at all (Windows, macOS), verifies.
+    assert.equal(checkRelease({ ...t.check, edition: "@clearseal/teaching", mountinfo: `${base}\n` }).digest.length, 64);
+    assert.equal(checkRelease({ ...t.check, edition: "@clearseal/teaching", mountinfo: null }).digest.length, 64);
+  });
+});

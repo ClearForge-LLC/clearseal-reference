@@ -271,7 +271,7 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   (`node/cli.ts`) runs the check (`release/start-check.ts`) after its module-loading flag refusal, and imports the rest
   of the core by `import()` only once the check passes.
   - Its static closure is the verifier: the check, the listing, the signature, the key set, the manifest reader, and
-    the audit store that records a refusal. That is 21 first-party modules, with only node built-ins from outside the
+    the audit store that records a refusal, and the mount tripwire (RI-39). That is 22 first-party modules, with only node built-ins from outside the
     core. z-schema and the manifest's schema validator are not among them: the check reads `build` and
     `manifest_hash` with the strict JSON parser, and the gate parses the manifest in full after the check.
   - The root is the entry's own: `<root>/node_modules/@clearseal/core/dist/node/cli.js`, by the one resolver (RI-15).
@@ -285,7 +285,8 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   write in five covered modules of a real release tree, and no marker is written.
 - **RI-19** **A tree that does not verify refuses start, by name.** The reasons are RI-12…RI-14's: `empty`,
   `malformed`, `unknown-kid`, `window-differs`, `out-of-window`, `bad-signature` and `digest-differs`. A failed step
-  before them also has a name: `not-a-release`, `manifest`, `keys`, `keys-inside-root`, `listing`. The refusal is a
+  before them also has a name: `not-a-release`, `manifest`, `keys`, `keys-inside-root`, `listing`, `mount-inside-root`
+  (RI-39). The refusal is a
   `ReleaseRefused` whose message names the reason and the detail (paths and rules, never key material), and the node
   exits 1. Red-proofs in a real release tree, through RI-12…RI-14's rows: "a handler byte changed after signing is
   refused", "a production dependency changed after signing is refused" and "a file added to the covered set after
@@ -551,6 +552,36 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   check reads node_options as NODE_OPTIONS; elsewhere names keep their case" [release-windows-env-names]; "two names
   that differ only in case are found on Windows, never elsewhere, and refuse a verified start there by name"
   [release-windows-env-collisions].
+- **RI-39** **The mount-layout tripwire** (the limits: the host's mount layout). Linux only. At start, once the root is
+  walked and before any operator path is trusted (the key set, the store's files), the node reads `/proc/self/mountinfo`
+  and refuses as `mount-inside-root`, naming each mount, when one shows part of the release root anywhere but at its
+  own path:
+  - a mount of the root's own file system whose root field lies within the root, or holds it, and does not show it at
+    the root's own path: a bind of the root, or of a directory or file inside it, elsewhere, or a second mount of the
+    root's file system;
+  - a mount whose source lies inside the root, such as a loop image;
+  - an overlay whose lower, upper or work directory lies inside the root: each of `lowerdir`'s colon-separated list,
+    and each `lowerdir+` and `datadir+` layer.
+
+  The root's own mount, a read-only bind at its own path as the sample unit's `ReadOnlyPaths=` makes it, is allowed, and
+  so is a bind of a directory inside it at its own path. Sources and overlay layers are tested by the check's own
+  containment, by path and by identity (RI-15). Escapes (`\040` and the rest) are decoded. In `lowerdir`, a `\:`
+  (printed `\134:`) is a colon in a name. Where there is no `/proc/self/mountinfo` (Windows, macOS), the tripwire is
+  skipped. The refusal carries the root's containment, so its row follows RI-23's `recordRefusal`: durable when the
+  store's files lie outside the root (and the store is not seam-only), on stderr otherwise. The tripwire is a diagnostic
+  for an honest mistake in the host's layout, not a defence against whoever controls the host. It reads the mounts
+  once, at start. Measured on the build host, over its 38 mounts, it took 0.1 to 1.1 ms.
+
+  Red-proofs, each over fixture mountinfo text: "a bind of a directory inside the root, or of the root itself,
+  elsewhere is found by the mount's root field" and "a second mount of the root's own file system shows the root again,
+  and is found" [release-mount-root-field]; "a mount whose source lies inside the root is found" [release-mount-source];
+  "an overlay whose lower directories, upper directory or work directory lie inside the root is found, each layer
+  named" [release-mount-overlay-layers]; "escaped characters are decoded, in the mount's fields and in an overlay's
+  layers" [release-mount-escapes]; "a colon escaped in a lower directory's name is part of the name, not a separator"
+  [release-mount-lowerdir-colon]; "the root's own mount is allowed, as the sample unit's read-only path makes it, and so
+  is every mount that reaches nothing inside the root" [release-mount-own-allowed]; and, through `checkRelease` with an
+  injected mountinfo, "a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped
+  where there is no mountinfo" [release-mount-tripwire-at-start].
 
 ## The limits, stated
 
@@ -565,7 +596,8 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     - a library the dynamic loader injects.
 
     So the start-time refusals of module-loading flags (CSR-WO-1007c), OpenSSL settings (RI-34), inspector flags
-    (RI-36), the compile cache (RI-35) and the loader's variables and diagnostic outputs (RI-38) are **diagnostics that
+    (RI-36), the compile cache (RI-35), the loader's variables and diagnostic outputs (RI-38) and the mount-layout
+    tripwire (RI-39) are **diagnostics that
     catch an honest mistake**. They are not a guarantee against whoever controls the environment. What stops that
     person is a hardened launcher: a fixed environment, fixed flags, `--disable-sigusr1`, the launcher file outside the
     root and writable only by the operator (README, *Deploy on a read-only root*).
@@ -578,6 +610,13 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   A read-only root does: a read-only bind mount, or an image layer. It is the documented deployment. A bind mount of the
   root, of a directory inside it or of a file inside it gives a second name for it, and every inside-root test
   recognises it by identity, except on a file system that reports no inodes (RI-15, RI-23).
+- **The host's mount layout belongs to the launcher and host trust anchor** (the gate's ruling of 2026-12-09). No part
+  of the release root may be mounted, overlaid or exposed anywhere else, and every operator file sits on a plain path
+  outside the root. The node's identity check catches a bind mount of the root, of a directory or of a file inside it,
+  and a hard link. **It does not claim overlays, FUSE or other stacked mounts:** they are the host's to keep out, like
+  the launcher's environment. On Linux the RI-39 tripwire refuses at start the layouts it can read in
+  `/proc/self/mountinfo`. It is a diagnostic: a mount made after start, one in another mount namespace, or a FUSE file
+  system that serves the root's files under another source is outside it.
 - **`RELEASE_INTEGRITY=off` with `AUDIT_STORE=seam-only`** leaves its rows on stderr only, so only `/health`
   (`integrity: "off"`) reveals such a start durably. The combination is not refused: it is how the tests and the
   teaching edition run a development tree.
