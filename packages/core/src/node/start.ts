@@ -253,7 +253,7 @@ export class PreparedNode {
     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
-    if (release !== undefined) refuseOperatorFilesInsideRoot(release, settings, file.path);
+    if (release !== undefined) refuseStoreFilesInsideRoot(release, settings);
     // The log and the anchor are never the manifest (nor the key files: the store checks those).
     const manifestStat = statSync(file.path, { bigint: true });
     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
@@ -296,7 +296,7 @@ export class PreparedNode {
       }
       audit("manifest-loaded", { path: file.path, sha256 });
       // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
-      const health = releaseStarted(release, settings, audit);
+      const health = releaseStarted(release, settings, audit, file.path);
       const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);
       node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
       node.#workerUrl = options.validationWorkerUrl;
@@ -310,17 +310,22 @@ export class PreparedNode {
   }
 }
 
+/** A file the operator names that lies inside the tree the check judges (RI-23), refused by name. */
+function insideRootRefusal(f: { setting: string; path: string }): ReleaseRefused {
+  return new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+}
+
 /**
- * RI-23: no file the operator names lies inside the tree the check judges. A tree-writer could read a key or rewrite
- * the log there, and the node's own writes to one inside a covered package would change the digest it verified. Checked
- * before the store opens, so a refused start writes nothing into the root: its row is the stderr line.
+ * RI-23, before the store opens: the two files the store writes, the log and the anchor. One inside the root is refused
+ * with its row on stderr, since writing the row there would change the tree. Every other operator file is checked once
+ * the store is open, and its refusal is the durable row (releaseStarted).
  */
-function refuseOperatorFilesInsideRoot(release: VerifiedRelease, settings: Settings, manifestPath: string): void {
-  const policy = settings.windowPolicy?.path;
-  for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
+function refuseStoreFilesInsideRoot(release: VerifiedRelease, settings: Settings): void {
+  if (settings.audit.mode !== "store") return;
+  for (const f of [{ setting: "AUDIT_LOG", path: settings.audit.log }, { setting: "AUDIT_ANCHOR", path: settings.audit.anchor }]) {
     if (insideRoot(release.root, f.path)) {
       console.error(`[audit-seam] release-refused ${JSON.stringify({ reason: "file-inside-root" })}`);
-      throw new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+      throw insideRootRefusal(f);
     }
   }
 }
@@ -331,7 +336,7 @@ function refuseOperatorFilesInsideRoot(release: VerifiedRelease, settings: Setti
  * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
  * release-integrity-off and warns on stderr, at every start.
  */
-function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, now: number = Date.now()): ReleaseHealth {
+function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, now: number = Date.now()): ReleaseHealth {
   if (release === undefined) {
     audit("release-integrity-off", {});
     console.error("clearseal-node: RELEASE_INTEGRITY=off: no release check verified this tree; a development setting, never a release's");
@@ -343,6 +348,15 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
     if (release.keys.some((k) => k.kid === signer.kid || (signer.publicKey !== undefined && k.key === signer.publicKey))) {
       audit("release-refused", { reason: "keys-shared" });
       throw new ReleaseRefused("keys-shared", "the release key set holds the audit signing key's kid or key: release and audit keys are kept apart (RI-25)");
+    }
+  }
+  // RI-23: every other file the operator names, refused with the durable row (D1); the log and the anchor were checked
+  // before the store opened.
+  const policy = settings.windowPolicy?.path;
+  for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
+    if (insideRoot(release.root, f.path)) {
+      audit("release-refused", { reason: "file-inside-root" });
+      throw insideRootRefusal(f);
     }
   }
   audit("release-verified", { digest: release.digest, commit: release.commit, kid: release.kid, keyValidTo: release.keyValidTo });

@@ -370,6 +370,26 @@ void describe("every file the operator names lies outside the root, and a refuse
     });
   }
 
+  void it("a manifest inside the distribution root, with the audit log and anchor outside, refuses start with the durable release-refused row", async () => {
+    const t = tree();
+    const files = sign(t);
+    // The signed manifest, moved to the root's top level: inside the root, but no covered file, so the tree verifies.
+    const inside = at(t.root, "manifest.json");
+    writeFileSync(inside, readFileSync(files.manifest));
+    const kit = auditKit();
+    const node = await start(t.root, env({ manifest: inside, keys: files.keys }, { ...kit.env, AUDIT_STORE: "jsonl" }));
+    try {
+      assert.equal(node.url, undefined, node.output);
+      assert.match(node.output, /ReleaseRefused: release integrity: file-inside-root: CLEARSEAL_MANIFEST/);
+    } finally {
+      await node.stop();
+    }
+    const text = existsSync(kit.log) ? readFileSync(kit.log, "utf8") : "";
+    const rows = text.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as { event: string; fields: { reason?: string } });
+    assert.deepEqual(rows.map((r) => [r.event, r.fields.reason]), [["manifest-loaded", undefined], ["release-refused", "file-inside-root"]], "the refusal is the durable row, after manifest-loaded");
+    assert.deepEqual(verifyAudit(text, readFileSync(kit.anchor, "utf8"), kit.allowlist).findings, []);
+  });
+
   void it("a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root", async () => {
     const t = tree();
     const files = sign(t);

@@ -2,6 +2,26 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
+## Round five: the architect's review of round four (passes, one regression fixed)
+
+- **The regression:** round four sent every `file-inside-root` refusal to stderr only. When the log and the anchor are
+  outside the root and another operator file is inside it, the refusal must be the durable row (D1, ruled).
+- **The fix (RI-23):** the check is split at the store.
+  - Before it opens, only `AUDIT_LOG` and `AUDIT_ANCHOR` are tested. One inside the root is refused to stderr and
+    never written.
+  - Once it is open, every other operator file is tested, and its refusal is the durable `release-refused` row after
+    `manifest-loaded`, as before round four. AU-23 says so.
+- **Red-proofs, one for each side:**
+  - log outside: "a manifest inside the distribution root, with the audit log and anchor outside, refuses start with
+    the durable release-refused row". The store holds `manifest-loaded` then `release-refused`, and `audit verify`
+    finds nothing. Rows `release-file-inside-root-durable` (new) and `release-operator-files-outside-root` (its stub
+    now deletes the after-store comparison);
+  - log inside: the `AUDIT_LOG` and `AUDIT_ANCHOR` tests: no file is made, and the tree digests as signed. Row
+    `release-files-before-store` (its stub now deletes the before-store check, after which the log is written before
+    the refusal).
+
+---
+
 ## Round four: the fix round after the external red team (on `e97562d`)
 
 What changed, and its tests. No other narrative here until the fix merges.

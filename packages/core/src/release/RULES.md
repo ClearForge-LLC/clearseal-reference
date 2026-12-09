@@ -316,17 +316,24 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     refuse start as `file-inside-root`. A tree-writer could read a key or rewrite the log there. And the node's own
     writes to a log inside a covered package would change the digest, so the next start, or the next re-check
     (RI-27), would refuse a tree no one else changed. *(Found by the adversarial pass.)*
-  - **A refused start never writes into the root.** The test runs on every operator path before the audit store
-    opens, and a refusal's row is then the stderr line, never a write to a path inside the root. The refusal of a tree
-    that does not verify does the same: when its log or anchor lies inside the root, the row goes to stderr. The
-    tree therefore digests as signed after the refusal, and a corrected start verifies.
+  - **A refused start never writes into the root, and is otherwise durable (D1).**
+    - The log and the anchor, the two files the store writes, are tested before the store opens. One inside the root
+      is refused with its row on stderr, never written.
+    - Every other operator file is tested once the store is open. Its refusal is the durable `release-refused` row,
+      after `manifest-loaded`.
+    - The refusal of a tree that does not verify does the same: when its log or anchor lies inside the root, the row
+      goes to stderr.
+
+    The tree therefore digests as signed after any refusal, and a corrected start verifies.
 
   Red-proofs: "a key set inside the distribution root is refused" [release-keys-inside-root-at-start]; "an audit log
   inside the distribution root refuses start, before the node writes a row there that would change the digest"
   [release-operator-files-outside-root]; "AUDIT_LOG inside the distribution root refuses start before the store
   opens: no file is made and the tree digests as signed", and the same for AUDIT_ANCHOR [release-files-before-store];
   "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root"
-  [release-refusal-record-outside-root].
+  [release-refusal-record-outside-root]; "a manifest inside the distribution root, with the audit log and anchor
+  outside, refuses start with the durable release-refused row" [release-operator-files-outside-root,
+  release-file-inside-root-durable].
 - **RI-24** **A release kid is derived from its key:** the first 16 hex characters of the SHA-256 of the raw 32-byte
   public key. A release key set refuses an entry whose kid is not its key's, so no entry names one key with another's
   kid. `npm run release -- enroll --public <pem> --not-before <t> --not-after <t>` prints an entry. The audit
