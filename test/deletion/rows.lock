@@ -725,3 +725,6 @@ release-operator-files-outside-root
 release-drift-while-starting
 release-messages-printable
 release-refusal-printable
+release-loads-held
+release-worker-loads-held
+release-load-compares

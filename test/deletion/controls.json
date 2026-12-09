@@ -11438,6 +11438,53 @@
         "a start refusal's detail is printable, the raw error of a failed step included"
       ],
       "stub": "stubs/release-refusal-printable.patch"
+    },
+    {
+      "id": "release-loads-held",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-32: once the check passes, the entry holds every module this thread loads to the listing",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a module changed after the check and then imported is refused, and its code never runs"
+      ],
+      "stub": "stubs/release-loads-held.patch"
+    },
+    {
+      "id": "release-worker-loads-held",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-32: the node's schema workers start from the bootstrap that holds their loads to the listing",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a schema worker module changed after the check never runs in a worker"
+      ],
+      "stub": "stubs/release-worker-loads-held.patch"
+    },
+    {
+      "id": "release-load-compares",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-32: the load hook refuses a module whose bytes are not the listed ones",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts",
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a module changed after the check and then imported is refused, and its code never runs",
+        "a worker started from the verified tree answers; one whose module changed after the check never runs it"
+      ],
+      "stub": "stubs/release-load-compares.patch"
     }
   ]
 }
