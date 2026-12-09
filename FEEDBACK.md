@@ -528,3 +528,11 @@ only.
 
 The recipe digest is equal on both legs (it begins `60ef1f304af19809`). Commits after `1ff4c99` change `FEEDBACK.md`
 only.
+
+**Round six: green at `34c7cbb`** (PR #142, run 48248495101):
+- both test legs, the windows leg including F's end-to-end refusal of a lower-case `openssl_conf`;
+- all 22 control-deletion shards, 745 of 745 rows;
+- the self-test, `release-recipe`, the leak gate, `audit`, `sbom` and the as-walkthrough.
+
+The recipe digest is equal on both legs (it begins `39ca8b3cf407b217`). Commits after `34c7cbb` change `FEEDBACK.md`
+only.
