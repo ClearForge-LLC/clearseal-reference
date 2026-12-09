@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/sign.ts
++++ b/packages/core/src/release/sign.ts
+@@ -62,7 +62,6 @@
+ export function verifyBuild(manifest: Manifest, keys: readonly KeyEntry[], recomputedDigest: string, at: Date = new Date()): BuildCheck {
+   const b = manifest.build;
+   const slots = [b.commit, b.distribution_digest, b.signature, b.kid, b.key_valid_from, b.key_valid_to];
+-  if (slots.every((s) => s === null)) return refuse("empty", "the build block is empty: this tree was never signed");
+   // Every slot is held to its one spelling before any is compared or named in a refusal: the block is outside
+   // manifest_hash, so a tree-writer chooses its text, and a kid echoed raw could carry control characters.
+   if (slots.some((s) => s === null) || !COMMIT.test(b.commit as string) || !HEX64.test(b.distribution_digest as string) || !SIGNATURE_FORM.test(b.signature as string) || !KID.test(b.kid as string)) return refuse("malformed", "the build block is incomplete, or a slot is not in its one spelling");

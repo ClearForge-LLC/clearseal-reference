@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -42,7 +42,6 @@
+     } finally {
+       closeSync(fd);
+     }
+-    if (!readFileSync(path).equals(read)) throw new ReleaseError("the manifest changed after sign read it (a pin approve in between, say): nothing was written; sign again (RI-16)");
+     renameSync(temporary, path);
+   } catch (err) {
+     rmSync(temporary, { force: true });

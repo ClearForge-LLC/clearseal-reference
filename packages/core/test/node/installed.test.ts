@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { after, before, describe, it } from "node:test";
 
+import { distributionDigest, distributionListing, listingText } from "../../src/release/digest.ts";
 import { cleanEnv, REPO, startProcess, TEACHING_CONFIG, unauthenticatedStatus } from "./process.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-installed-"));
@@ -119,6 +120,30 @@ async function listens(label: string, command: string, args: readonly string[], 
     await node.stop();
   }
 }
+
+void describe("CSR-WO-2019a: the release recipe (release/RULES.md), run on every runner", () => {
+  void it("packed, installed without development dependencies or bin links, its hidden lockfile removed: it lists with no link, its digest is written for the cross-runner comparison, and the node starts by its cli.js path", async () => {
+    // The recipe, as RULES states it: the same packed tarballs and lockfile as the prefix above, installed into an
+    // empty directory, never as a workspace (a workspace is links).
+    const root = join(DIR, "release");
+    mkdirSync(root);
+    for (const f of ["package.json", "package-lock.json"]) writeFileSync(join(root, f), readFileSync(join(PREFIX, f)));
+    npm(["ci", "--offline", "--omit=dev", "--no-bin-links"], root);
+    rmSync(join(root, "node_modules", ".package-lock.json"));
+    assert.ok(!existsSync(join(root, "node_modules", ".bin")), "the recipe installs no launcher");
+    const manifestHash = (JSON.parse(readFileSync(join(REPO, "pins", "teaching.json"), "utf8")) as { manifest_hash: string }).manifest_hash;
+    const listing = distributionListing(root, "@clearseal/teaching");
+    const digest = distributionDigest(listing, manifestHash);
+    console.log(`release recipe: ${process.platform}: ${digest} (${String(listing.entries.length)} files in ${String(listing.packages.length)} packages)`);
+    // CI compares the two legs' files (.github/workflows/ci.yml, release-recipe); elsewhere nothing is written.
+    const out = process.env["RELEASE_RECIPE_OUT"];
+    if (out !== undefined && out !== "") {
+      writeFileSync(`${out}.digest`, `${digest}\n`);
+      writeFileSync(`${out}.listing`, listingText(listing));
+    }
+    await listens("by the recipe's launcher, node <root>/node_modules/@clearseal/core/dist/node/cli.js", process.execPath, [join(root, "node_modules", "@clearseal", "core", "dist", "node", "cli.js")]);
+  });
+});
 
 void describe("CSR-WO-1007c §1.1: the installed clearseal-node command starts a node", () => {
   void it("the built entry's first line is #!/usr/bin/env node, and npm installs it as the command", () => {

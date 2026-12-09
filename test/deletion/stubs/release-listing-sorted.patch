@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -324,7 +324,7 @@
+   }
+   return {
+     edition,
+-    entries: [...entries.values()].sort((a, b) => byIdentity(a.path, b.path)),
++    entries: [...entries.values()],
+     packages: [...covered].map((d) => listed(root, d)).sort(byIdentity),
+   };
+ }

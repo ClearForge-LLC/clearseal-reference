@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -110,7 +110,6 @@
+     const keys = parseAllowlist(readFileSync(keysReal, "utf8"));
+     if (command === "sign") {
+       // RI-15: the rename would replace a link with a regular file and leave its target unsigned.
+-      if (lstatSync(manifestPath).isSymbolicLink()) throw new ReleaseError("the manifest path is a link: name the manifest itself, since sign replaces the file at that path (RI-15)");
+       const keyPath = realpathSync(get("--key"));
+       if (inside(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+       // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.

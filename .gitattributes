@@ -1,0 +1,6 @@
+# CSR-WO-2019a (release/RULES.md RI-6): what a built core or edition is made from is checked out with LF on every
+# platform, so one commit builds the same bytes, and so the same distribution digest, on ubuntu and on Windows. The
+# rest of the tree keeps the runner's default.
+packages/*/package.json text eol=lf
+packages/*/src/** text eol=lf
+packages/*/schemas/** text eol=lf

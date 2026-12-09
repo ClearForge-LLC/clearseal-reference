@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -56,7 +56,7 @@
+  * module is the platform's; a test passes `path.win32` to hold the Windows separator to the rule on any runner.
+  */
+ export function listed(root: string, p: string, api: { relative(from: string, to: string): string; sep: string } = { relative, sep }): string {
+-  return api.relative(root, p).split(api.sep).join("/");
++  return api.relative(root, p);
+ }
+ 
+ /** Is `p` the root or inside it? Both are real paths. */

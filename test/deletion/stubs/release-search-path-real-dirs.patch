@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -147,7 +147,6 @@
+       const st = present(nm);
+       if (inside(root, a)) {
+         if (st !== undefined) {
+-          if (!st.isDirectory()) throw new ReleaseError(`${listed(root, nm)} is not a directory: a searched node_modules is a directory (RI-2)`);
+           dirs.push(nm);
+         }
+       } else if (st !== undefined) {

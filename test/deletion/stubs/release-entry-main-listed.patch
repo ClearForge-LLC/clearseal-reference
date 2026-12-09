@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -223,7 +223,6 @@
+   const base = join(dir, ...main.split("/").filter((s) => s !== "" && s !== "."));
+   const candidates = [base, `${base}.js`, `${base}.json`, `${base}.node`, join(base, "index.js"), join(base, "index.json"), join(base, "index.node")];
+   const first = candidates.find((c) => present(c)?.isFile() === true);
+-  if (first === undefined || !listedFiles.has(first)) throw new ReleaseError(`${where}: main ${main} names no listed file, so Node would fall back to a root index.js the listing does not hold (RI-9)`);
+ }
+ 
+ /**

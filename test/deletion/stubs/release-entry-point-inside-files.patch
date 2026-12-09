@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -254,7 +254,7 @@
+   for (const target of entryPoints(pkg)) {
+     const segments = target.replace(/^\.\//, "").split("/");
+     const first = segments[0] ?? "";
+-    if (!names.has(first) || segments.some((s) => s === ".." || s === ".")) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
++    if (false) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
+   }
+   return out;
+ }

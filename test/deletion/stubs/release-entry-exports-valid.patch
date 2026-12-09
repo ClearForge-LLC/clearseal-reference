@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -215,7 +215,6 @@
+   const exp = pkg["exports"];
+   if (exp !== undefined) {
+     const valid = typeof exp === "string" || (Array.isArray(exp) && exp.length > 0) || (typeof exp === "object" && exp !== null && !Array.isArray(exp));
+-    if (!valid) throw new ReleaseError(`${where}: exports is ${JSON.stringify(exp)}, a value Node ignores and falls back from to a root index.js the listing does not hold (RI-9)`);
+     return;
+   }
+   const main = pkg["main"];

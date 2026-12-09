@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -320,7 +320,7 @@
+       folded.set(fold, path);
+     }
+     const bytes = readFileSync(file);
+-    entries.set(path, { path, mode: "regular", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
++    entries.set(path, { path, mode: "regular", size: bytes.length, sha256: createHash("sha256").digest("hex") });
+   }
+   return {
+     edition,

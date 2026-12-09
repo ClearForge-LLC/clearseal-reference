@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -316,7 +316,6 @@
+     // either way: NTFS compares upper case, so ſ and s are one name there (RI-5).
+     for (const fold of [path.toLowerCase(), path.toUpperCase()]) {
+       const other = folded.get(fold);
+-      if (other !== undefined) throw new ReleaseError(`${path} and ${other} differ only in case: the listing must mean the same files on every platform (RI-5)`);
+       folded.set(fold, path);
+     }
+     const bytes = readFileSync(file);

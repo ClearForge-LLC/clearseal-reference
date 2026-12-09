@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -337,7 +337,7 @@
+ 
+ /** The distribution digest (RI-6): SHA-256 of the domain label and the canonical object, lower-case hex. */
+ export function distributionDigest(listing: Listing, manifestHash: string): string {
+-  return createHash("sha256").update(DISTRIBUTION_CONTEXT, "utf8").update(canonicalJson(distributionObject(listing, manifestHash)), "utf8").digest("hex");
++  return createHash("sha256").update(canonicalJson(distributionObject(listing, manifestHash)), "utf8").digest("hex");
+ }
+ 
+ /** The listing as text, one entry per line, for an operator to compare two trees by `diff`. */
