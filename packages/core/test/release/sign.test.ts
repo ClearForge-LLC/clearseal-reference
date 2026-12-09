@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import fs, { copyFileSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
@@ -236,7 +236,8 @@ void describe("npm run release (RI-15; §1.3)", () => {
     // The operator's own spelling: a link outside the root into it, then "..". Node's realpath reads it as
     // <dir>/keys.json, outside the root; the kernel would follow the link first and reach <root>/conf/keys.json.
     symlinkSync(join(s.root, "conf", "a"), join(s.dir, "cur"), "junction");
-    const r = run(["verify", ...common, "--keys", join(s.dir, "cur", "..", "keys.json")]);
+    // Spelled by hand: path.join would collapse the ".." before the tool ever saw it.
+    const r = run(["verify", ...common, "--keys", `${join(s.dir, "cur")}${sep}..${sep}keys.json`]);
     assert.notEqual(r.code, 0, r.out);
     assert.doesNotMatch(r.out, /release verify: ok/, "the planted key set was never read");
   });
