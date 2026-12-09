@@ -279,7 +279,8 @@ void describe("no inspector on a verified node (RI-36)", () => {
 
 void describe("the documented launcher (README, the launcher is the boundary)", () => {
   void it("the README's sample unit fixes its environment and flags, and a verified node started with exactly its flags listens and opens no inspector on SIGUSR1", async () => {
-    const readme = readFileSync(join(REPO, "README.md"), "utf8");
+    // Line endings normalised: a Windows checkout may write the README with CRLF.
+    const readme = readFileSync(join(REPO, "README.md"), "utf8").replaceAll("\r\n", "\n");
     const unit = /```ini\n([\s\S]*?)```/.exec(readme)?.[1] ?? "";
     const exec = /^ExecStart=(.*)$/m.exec(unit)?.[1] ?? "";
     assert.match(exec, /^\S*node --disable-sigusr1 \S+\/node_modules\/@clearseal\/core\/dist\/node\/cli\.js$/, `the launcher's command: ${exec}`);

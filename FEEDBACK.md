@@ -547,4 +547,6 @@ only.
 
 **Round six, the parked head:** CI runs on the pushed head itself, and its result is recorded in the PR description file,
 so the parked head is the commit CI checked. At `34c7cbb`, the round's code head, CI was green on both legs with 745 of
-745 rows (run 48248495101).
+745 rows (run 48248495101). The launcher test's first push (`7396823`) failed on the windows leg: a CRLF checkout of
+the README defeated the test's parse of the sample unit. The test now normalises line endings (run 48249806586 shows
+the failure; every other job was green, 745 of 745 rows).
