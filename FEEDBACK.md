@@ -2,6 +2,50 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
+## Round six: the second fix round after the external red team (on `a01e1d4`)
+
+What changed, and its tests; nothing else until the fix merges. The gate confirmed section A's reading at 06:45 UTC:
+whoever controls the node's environment and launch flags controls its launcher, outside what the in-process check can
+promise.
+
+| Item | Change | Rule · rows / text |
+|---|---|---|
+| A. The launcher is the boundary for what runs before the entry | RULES *The limits*, `SECURITY.md` and the README state the launcher (its environment, its flags, the file itself) as a trust anchor like the verifier, and the start-time refusals as diagnostics for an honest mistake. The README documents a hardened launcher with a sample systemd unit: a fixed environment, `--disable-sigusr1`, a read-only root, the unit outside the root. A verified start now also refuses `LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES` and `DYLD_LIBRARY_PATH`, and Node's diagnostic outputs (`NODE_V8_COVERAGE`, profile, report, trace-event, heap-snapshot, diagnostic-directory and redirected-warning flags). RULES states that the root's other diagnostic outputs are the launcher's to keep out, and that `RELEASE_INTEGRITY=off` with `AUDIT_STORE=seam-only` is revealed only by `/health`. That combination is not refused: the tests and the teaching edition run that way. | RI-38 · `release-loader-environment-refused`, `release-diagnostic-outputs-refused`; the docs for review |
+| B. No inspector, without a start-up window | Once the `SIGUSR1` listener is installed, an inspector already open (`inspector.url()`) refuses start. The documented launcher carries `--disable-sigusr1`. | RI-36 · `release-inspector-open-refused` (an inspector opened in-process before `runNode`, as a signal in the window would) |
+| C. The deploy loop recomputes the digest off-box | RULES, README and `SECURITY.md`: the answer to a rewritten verifier is `release verify` (or `digest`) run off-box over the deployed tree. `/health`'s digest is a convenience, never evidence against the verifier. | docs, for review |
+| D. Inside the root by device and inode | `whereInRoot` (`release/digest.ts`) decides every inside-root test by the resolved path and by each ancestor's device and inode: RI-15's key set, private key, payload and listed-manifest tests, the start check's key set, and RI-23. A bind mount's source is caught without privilege. | RI-15, RI-23 · `release-inside-by-identity` |
+| E. Audit key files located before they are read | The entry locates the store's four files (log, anchor, both key files) right after the check, before the settings snapshot reads the keys. `recordRefusal` locates them before reading any. One inside the root is refused with its row on stderr, and nothing is read or written there. | RI-23 · `release-files-before-store` (now the entry's check; names the key-file test too), `release-refusal-record-outside-root` (names the corrupted-key test) |
+| F. Windows environment names | `frozenEnv` upper-cases names on Windows, and every check, step 0's included, reads that one copy. | RI-38 · `release-windows-env-names` (the normalisation on both legs; end to end on the windows leg) |
+
+- **D's red-proof without privilege.** Unprivileged user namespaces are off on the build host and on CI's ubuntu
+  runners (AppArmor), so no test makes a real bind mount. The red-proof drives `whereInRoot` itself with two names that
+  report one device and inode, which is the code path a bind mount exercises. On Windows `stat` reports the file index
+  without privilege, so the test works there too. Not a flag-and-stop.
+- **The flag-and-stop checks:** no documented operator path uses a refused variable or flag (README, docs, the
+  walkthrough). The device-and-inode test needs no privilege on Windows.
+- **Test harness:** `cleanEnv` no longer passes the runner's own `LD_*`, `DYLD_*` or `NODE_V8_COVERAGE` to a test's
+  node, as it already did not pass `NODE_OPTIONS`.
+- **Rows: 740 → 745.** Five added. Nineteen stubs regenerated: their context moved, or their check moved into the
+  entry. All 215 touched stubs build.
+- **Reduction pass** (a fresh subagent; diff-sized over `a01e1d4..`; record-only, so the parked head is the one the
+  architect spot-checks). Reduction pass (diff): −22 net (proposed, not applied) · 4 duplicates · 0 dead paths · 1
+  protected kept · 5 findings.
+  - `realFile` (`start.ts`) repeats `whereInRoot`'s resolve step; one shared helper in `digest.ts` would save about 10.
+  - `insideRootRefusal`'s message is repeated by the entry's `file-inside-root` refusal; one export would save about 2.
+  - `STORE_FILES` is a third copy of the store's file settings (with `audit/config.ts` and `operatorFiles`); one export
+    would save about 3.
+  - The "named in the environment" expression appears three times in `runNode`; one helper would save about 4.
+  - Nothing is dead. The `frozenEnv` platform parameter is the Windows test seam.
+- **Gates:**
+  - typecheck and lint clean;
+  - the full suite green (113 files, 1,652 tests in the main glob, plus the coverage, spike and subset stages);
+  - `npm run tour` passes (13 of 13);
+  - 116 of 116 touched rows red by assertion, every release row and every regenerated non-release row.
+
+  Main has not moved since `7734471`.
+
+---
+
 ## Round five: the architect's review of round four (passes, one regression fixed)
 
 - **The regression:** round four sent every `file-inside-root` refusal to stderr only. When the log and the anchor are
