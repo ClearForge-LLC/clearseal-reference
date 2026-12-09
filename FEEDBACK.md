@@ -2,6 +2,36 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
+## Round four: the fix round after the external red team (on `e97562d`)
+
+What changed, and its tests. No other narrative here until the fix merges.
+
+| Item | Change | Rule · rows |
+|---|---|---|
+| A refused start writes nothing into the root | The inside-root test runs on every operator path before the audit store opens, in `prepare`. The refusal of a tree that does not verify skips a log or anchor inside the root (`recordRefusal`). In both, the row is the stderr line. | RI-23 · `release-files-before-store`, `release-refusal-record-outside-root`; `release-operator-files-outside-root` names the new tests |
+| No OpenSSL configuration or engine setting on a verified node | `--openssl-config`, `--openssl-shared-config` and `--openssl-legacy-provider` (command line or `NODE_OPTIONS`; `node --help`), and `OPENSSL_CONF`, `OPENSSL_MODULES` and `OPENSSL_ENGINES`, refuse start by name. Measured on Node 24.21.0: a configured provider loads while the process initialises, before the entry runs. So, like the module-loading flag refusal, this stops the node from serving on such a configuration rather than unloading code. | RI-34 · `release-openssl-refused` |
+| No inspector on a verified node | Every `--inspect*` and `--debug*` flag refuses start by name. The entry installs a `SIGUSR1` listener before the check; measured on Node 24.21.0, Node then opens no inspector on the signal, so the launcher is unchanged. Windows has no `SIGUSR1`. | RI-36 · `release-inspector-refused`, `release-sigusr1-listener` |
+| Workers and child processes outside the pool | Stated, with a CI tripwire, not wrapped. The tripwire records every module the node loads at start: none but the pool, the check and the worker's module names `worker_threads`, and none names `child_process`. A faithful `Worker` wrap would rewrite `workerData` and `eval` for workers no shipped code starts, and a child process cannot be held in-process. | RI-37 · `release-tripwire-worker`, `release-tripwire-child-process` (each plants one) |
+
+- **The inspector and CSR-WO-1007c.** That work order's ruling kept `--inspect-brk` and `--inspect-wait` allowed, as the
+  operator's choice. The refusal here applies to a verified node only. Under `RELEASE_INTEGRITY=off`, the development
+  setting, a debugger is still allowed, and the test says so. No documented operator path is broken, so this is not a
+  flag-and-stop.
+- **Rows: 732 → 739.** Seven added. Ten stubs regenerated: their context moved, and their controls are unchanged.
+  `entry-preloads-from-node-options` now edits the shared `flagsNamed`. All 209 touched stubs build.
+- **Main** has not moved since `7734471`, which round three merged.
+- **Reduction pass** (a fresh subagent; diff-sized over `e97562d..`). Reduction pass (diff): −19 net (proposed) · 3
+  duplicates · 0 dead paths · 0 protected kept · 3 findings.
+  - **Applied, as a defect rather than a reduction:** a docblock left above the new function instead of the one it
+    documents, `releaseStarted`. Moved back; comment only.
+  - **Proposed, not applied:**
+    - `insideRoot` repeats `start.ts`'s `realFile`. One `realFile` in `release/digest.ts` would save about −13, and
+      would drop `insideRoot`'s fallback to the raw path. Every operator path is absolute, so that fallback is never
+      relative.
+    - Prose restating RI-23, RI-34 and RI-36 in three comments, about −6.
+
+---
+
 ## Round three: the architect's review of round two (passes), two small steps
 
 The gate confirmed the ruling at 02:22 UTC: seal at the loader, the read-only root as the documented boundary, and

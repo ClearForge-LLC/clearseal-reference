@@ -311,12 +311,6 @@ export class PreparedNode {
 }
 
 /**
- * RI-21, RI-25, RI-26: the start's release row. A verified tree writes release-verified with its digest, commit, kid
- * and the key window's end, and release-key-expiring when that end is RELEASE_WARNING_DAYS away or less; a key set that
- * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
- * release-integrity-off and warns on stderr, at every start.
- */
-/**
  * RI-23: no file the operator names lies inside the tree the check judges. A tree-writer could read a key or rewrite
  * the log there, and the node's own writes to one inside a covered package would change the digest it verified. Checked
  * before the store opens, so a refused start writes nothing into the root: its row is the stderr line.
@@ -331,6 +325,12 @@ function refuseOperatorFilesInsideRoot(release: VerifiedRelease, settings: Setti
   }
 }
 
+/**
+ * RI-21, RI-25, RI-26: the start's release row. A verified tree writes release-verified with its digest, commit, kid
+ * and the key window's end, and release-key-expiring when that end is RELEASE_WARNING_DAYS away or less; a key set that
+ * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
+ * release-integrity-off and warns on stderr, at every start.
+ */
 function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, now: number = Date.now()): ReleaseHealth {
   if (release === undefined) {
     audit("release-integrity-off", {});
