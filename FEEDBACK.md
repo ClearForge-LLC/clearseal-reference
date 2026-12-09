@@ -19,6 +19,11 @@ Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part
   - log inside: the `AUDIT_LOG` and `AUDIT_ANCHOR` tests: no file is made, and the tree digests as signed. Row
     `release-files-before-store` (its stub now deletes the before-store check, after which the log is written before
     the refusal).
+- **Rows: 739 → 740.** Seven stubs regenerated: three change their meaning with the split, as above, and four only
+  moved. All 40 stubs on `start.ts` build.
+- **Gates:** the full suite green (113 files, 1,645 tests in the main glob, plus the coverage and spike stages); 111 of
+  111 touched rows red by assertion, every release row and every regenerated non-release row. Main has not moved since
+  `7734471`.
 
 ---
 
