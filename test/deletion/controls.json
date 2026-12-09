@@ -11596,7 +11596,7 @@
     {
       "id": "release-refusal-record-outside-root",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-23: the refusal of a tree that does not verify locates the store's four files before reading any, and never writes one inside the root",
+      "control": "RI-23: a refusal locates the store's four files against the walked root before reading any, and never writes one inside the root",
       "touches": [
         "packages/core/src/node/cli.ts"
       ],
@@ -11702,15 +11702,19 @@
     {
       "id": "release-inside-by-identity",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-15, RI-23: inside the root is decided by each ancestor's device and inode as well as by path",
+      "control": "RI-15, RI-23: inside the root is decided by the identity of every directory and file under it as well as by path, at start and in every release command",
       "touches": [
         "packages/core/src/release/digest.ts"
       ],
       "tests": [
-        "packages/core/test/release/digest.test.ts"
+        "packages/core/test/release/digest.test.ts",
+        "packages/core/test/release/attach.test.ts",
+        "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "inside the root is decided by identity too: a path whose ancestor is the root's device and inode, as a bind mount's source is, lies inside"
+        "inside the root is decided by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its listed path",
+        "a key set, a private key or a listed manifest named by a hard link outside the root is refused by sign, verify, payload and attach",
+        "a key set named by a second name for a file inside the root, a hard link outside it, is refused as inside the root"
       ],
       "stub": "stubs/release-inside-by-identity.patch"
     },
@@ -11773,6 +11777,55 @@
         "the frozen copy upper-cases every name on Windows, so a check reads node_options as NODE_OPTIONS; elsewhere names keep their case"
       ],
       "stub": "stubs/release-windows-env-names.patch"
+    },
+    {
+      "id": "release-identities-recorded",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: the listing's walk records the identity of every directory and file under the root",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts",
+        "packages/core/test/release/attach.test.ts",
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "inside the root is decided by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its listed path",
+        "a key set, a private key or a listed manifest named by a hard link outside the root is refused by sign, verify, payload and attach",
+        "a key set named by a second name for a file inside the root, a hard link outside it, is refused as inside the root"
+      ],
+      "stub": "stubs/release-identities-recorded.patch"
+    },
+    {
+      "id": "release-refusal-unknown-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-21, RI-23: a refusal made before the root is walked reads no store file, and its row goes to stderr",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a refusal made before the root is known reads no key and writes nothing in the root: its row goes to stderr"
+      ],
+      "stub": "stubs/release-refusal-unknown-root.patch"
+    },
+    {
+      "id": "release-windows-env-collisions",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: environment names that are one name on Windows refuse a verified start",
+      "touches": [
+        "packages/core/src/node/names.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "two names that differ only in case are found on Windows, never elsewhere, and refuse a verified start there by name"
+      ],
+      "stub": "stubs/release-windows-env-collisions.patch"
     }
   ]
 }

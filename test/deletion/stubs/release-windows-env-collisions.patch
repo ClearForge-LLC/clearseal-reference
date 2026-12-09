@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/names.ts b/packages/core/src/node/names.ts
+index 45ca5b6..77b955b 100644
+--- a/packages/core/src/node/names.ts
++++ b/packages/core/src/node/names.ts
+@@ -34,7 +34,7 @@ export function caseCollisions(env: NodeJS.ProcessEnv, platform: NodeJS.Platform
+   if (platform !== "win32") return [];
+   const groups = new Map<string, string[]>();
+   for (const k of Object.keys(env)) groups.set(k.toUpperCase(), [...(groups.get(k.toUpperCase()) ?? []), k]);
+-  return [...groups.values()].filter((g) => g.length > 1).map((g) => g.join("/"));
++  return [...groups.values()].filter((g) => g.length > 99).map((g) => g.join("/"));
+ }
+ 
+ /** An operator's file setting as a path or a URL (a `file:` one is read, any other refused by its reader); `name` for

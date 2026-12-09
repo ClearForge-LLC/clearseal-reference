@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index fc67827..77af7a8 100644
+index 0346f35..13b4677 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -206,6 +206,8 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
-  */
- export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
+@@ -209,6 +209,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
    // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
+   // Names that collide on Windows are found first, since the copy keeps only one of each.
+   const collisions = caseCollisions(env);
 +  const early = (await import(env["CLEARSEAL_EDITION"] ?? "node:os")) as Record<string, unknown>;
 +  void early;
    const frozen = frozenEnv(env);

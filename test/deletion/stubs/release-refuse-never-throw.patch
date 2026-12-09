@@ -1,13 +1,12 @@
 diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
-index 4e0a67a..eef01f7 100644
+index 82c63f7..f1d8cfd 100644
 --- a/packages/core/src/release/start-check.ts
 +++ b/packages/core/src/release/start-check.ts
-@@ -142,7 +142,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+@@ -243,6 +243,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
        },
      });
    } catch (err) {
--    if (err instanceof ReleaseRefused) throw err;
-+    if (err instanceof ReleaseRefused || err instanceof Error) throw err;
-     throw new ReleaseRefused(step, err instanceof Error ? err.message : "the check could not complete");
-   }
- }
++    if (!(err instanceof ReleaseRefused) && err instanceof Error) throw err;
+     const refused = err instanceof ReleaseRefused ? err : new ReleaseRefused(step, err instanceof Error ? err.message : "the check could not complete");
+     refused.contains ??= contains;
+     throw refused;

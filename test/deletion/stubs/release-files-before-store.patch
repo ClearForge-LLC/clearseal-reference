@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index fc67827..faa9ab3 100644
+index 0346f35..0a74ae9 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -237,7 +237,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+@@ -242,7 +242,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
        // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
        // stderr (recordRefusal), and nothing is read or written there.
-       const storeFile = storeFileInsideRoot(frozen, verified.root);
+       const storeFile = storeFileInsideRoot(frozen, (path) => (verified as VerifiedRelease).contains(path));
 -      if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
 +      if (storeFile !== undefined && storeFile === "") throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
        // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.

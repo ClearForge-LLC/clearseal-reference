@@ -747,3 +747,6 @@ release-inspector-open-refused
 release-loader-environment-refused
 release-diagnostic-outputs-refused
 release-windows-env-names
+release-identities-recorded
+release-refusal-unknown-root
+release-windows-env-collisions

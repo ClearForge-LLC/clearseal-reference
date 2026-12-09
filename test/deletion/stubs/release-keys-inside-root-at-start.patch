@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
-index a3338bb..1f73ecd 100644
+index 82c63f7..b0c9d27 100644
 --- a/packages/core/src/release/start-check.ts
 +++ b/packages/core/src/release/start-check.ts
-@@ -185,7 +185,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+@@ -182,7 +182,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
        throw new ReleaseRefused("keys", `CLEARSEAL_RELEASE_KEYS: ${err instanceof Error ? err.message.replaceAll("committed manifest", "key set").replaceAll("manifest", "key set") : "unreadable"}`);
      }
      // RI-23: the trust anchor is outside the tree it judges, by the one resolver.
--    if (insideRoot(root, keysFile.path)) throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
-+    if (insideRoot(root, keysFile.path) && keysFile.path === "") throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
+-    if (inRoot(keysFile.path)) throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
++    if (inRoot(keysFile.path) && keysFile.path === "") throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
      const keys = parseReleaseKeys(keysFile.bytes.toString("utf8"));
      // The manifest is read for its build block and manifest_hash only: the gate parses it in full, these same bytes,
      // after the check (RI-18). Each is held to its form here (RI-29).

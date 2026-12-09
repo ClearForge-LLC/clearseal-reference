@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
-index 34fc52f..d4683b9 100644
+index 82c63f7..f3b7805 100644
 --- a/packages/core/src/release/start-check.ts
 +++ b/packages/core/src/release/start-check.ts
-@@ -61,7 +61,7 @@ export class ReleaseRefused extends NodeStartError {
-   override name = "ReleaseRefused";
-   readonly reason: ReleaseRefusal;
+@@ -59,7 +59,7 @@ export class ReleaseRefused extends NodeStartError {
+    *  made before it, whose root is not known: its row then goes to stderr, and no store file is read (RI-21). */
+   contains: ((path: string) => boolean) | undefined;
    constructor(reason: ReleaseRefusal, detail: string) {
 -    super(`release integrity: ${reason}: ${printable(detail)}`);
 +    super(`release integrity: ${reason}: ${detail}`);
      this.reason = reason;
+     this.contains = undefined;
    }
- }
