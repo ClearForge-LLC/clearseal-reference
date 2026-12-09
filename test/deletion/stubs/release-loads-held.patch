@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index 559014c..c64541b 100644
+index 885bcf7..e007169 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -183,7 +183,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+@@ -210,7 +210,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
      try {
        verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
        // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
 -      verified.holdLoads();
      } catch (err) {
-       if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason);
+       if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, releaseRootOf(import.meta.url));
        throw err;

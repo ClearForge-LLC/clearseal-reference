@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index 8e45420..b668e0b 100644
+index ebc2e44..50c1577 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -326,7 +326,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
-   // the log there, and the node's own writes to one inside a covered package would change the digest it verified.
+@@ -324,7 +324,7 @@ export class PreparedNode {
+ function refuseOperatorFilesInsideRoot(release: VerifiedRelease, settings: Settings, manifestPath: string): void {
    const policy = settings.windowPolicy?.path;
    for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
--    if (inside(release.root, realFile(f.path))) {
-+    if (inside(release.root, realFile(f.path)) && f.setting === "") {
-       audit("release-refused", { reason: "file-inside-root" });
+-    if (insideRoot(release.root, f.path)) {
++    if (insideRoot(release.root, f.path) && f.setting === "") {
+       console.error(`[audit-seam] release-refused ${JSON.stringify({ reason: "file-inside-root" })}`);
        throw new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
      }

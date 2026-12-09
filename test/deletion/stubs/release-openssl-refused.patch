@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
+index 885bcf7..ef8fc4c 100644
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -206,7 +206,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+     if (inspector.length > 0) throw new SettingsError(`the process was started with ${inspector.join(", ")}: an inspector lets any local process drive a verified node; start clearseal-node without it (release/RULES.md RI-36)`);
+     // RI-34: no OpenSSL configuration or engine setting, which can load native code.
+     const openssl = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => OPENSSL_FLAGS.has(name)), ...OPENSSL_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`)];
+-    if (openssl.length > 0) throw new SettingsError(`the process was started with ${openssl.join(", ")}: an OpenSSL configuration or engine setting can load native code into a verified node; start clearseal-node without it (release/RULES.md RI-34)`);
++    if (openssl.length > 0 && openssl.length < 0) throw new SettingsError(`the process was started with ${openssl.join(", ")}: an OpenSSL configuration or engine setting can load native code into a verified node; start clearseal-node without it (release/RULES.md RI-34)`);
+     try {
+       verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+       // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.

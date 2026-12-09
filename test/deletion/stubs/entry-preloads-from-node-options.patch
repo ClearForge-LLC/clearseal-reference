@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
+index 885bcf7..544c5e9 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -115,7 +115,7 @@
-  */
- export function moduleLoadingFlags(nodeOptions: string | undefined, execArgv: readonly string[]): string[] {
+@@ -129,7 +129,7 @@ export function moduleLoadingFlags(nodeOptions: string | undefined, execArgv: re
+ /** Every flag of NODE_OPTIONS and the command line whose name `match` accepts, and where it came from. */
+ function flagsNamed(nodeOptions: string | undefined, execArgv: readonly string[], match: (name: string) => boolean): string[] {
    const found: string[] = [];
 -  for (const [source, tokens] of [["NODE_OPTIONS", nodeOptionsTokens(nodeOptions ?? "")], ["the command line", execArgv]] as const) {
 +  for (const [source, tokens] of [["NODE_OPTIONS", nodeOptionsTokens(nodeOptions === undefined ? "" : "")], ["the command line", execArgv]] as const) {
      for (const token of tokens) {
        const name = flagName(token);
-       if (MODULE_LOADING_FLAGS.has(name)) found.push(`${name} (from ${source})`);
+       if (match(name)) found.push(`${name} (from ${source})`);

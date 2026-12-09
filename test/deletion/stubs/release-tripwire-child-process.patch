@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index ebc2e44..2e6e6b5 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -25,6 +25,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
+ import { basename, dirname, join, resolve } from "node:path";
+ import { fileURLToPath } from "node:url";
+ import type { Worker } from "node:worker_threads";
++import "node:child_process";
+ 
+ import { resolveReal } from "../containment/cage.ts";
+ import { within } from "../containment/within.ts";

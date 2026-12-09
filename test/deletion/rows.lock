@@ -734,3 +734,10 @@ release-worker-no-addons
 release-dlopen-refused
 release-compile-cache-refused
 release-resolve-no-search
+release-files-before-store
+release-refusal-record-outside-root
+release-openssl-refused
+release-inspector-refused
+release-sigusr1-listener
+release-tripwire-worker
+release-tripwire-child-process

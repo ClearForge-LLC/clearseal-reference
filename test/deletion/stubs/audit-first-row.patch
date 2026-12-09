@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index 8e45420..12020af 100644
+index ebc2e44..575f99d 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -286,6 +286,7 @@ export class PreparedNode {
+@@ -294,6 +294,7 @@ export class PreparedNode {
          audit("manifest-refused", { path: file.path, sha256, reason: err instanceof Error ? err.name : "error" });
          throw err;
        }
 +      audit("pin-non-strict", { admitted: 0, refused: 0 });
        audit("manifest-loaded", { path: file.path, sha256 });
        // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
-       const health = releaseStarted(release, settings, audit, file.path);
+       const health = releaseStarted(release, settings, audit);

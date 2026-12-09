@@ -11390,7 +11390,8 @@
         "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "an audit log inside the distribution root refuses start, before the node writes a row there that would change the digest"
+        "AUDIT_LOG inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
+        "AUDIT_ANCHOR inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed"
       ],
       "stub": "stubs/release-operator-files-outside-root.patch"
     },
@@ -11575,6 +11576,112 @@
         "a resolution is refused unless it lands on a node built-in or a listed file that is not a native addon"
       ],
       "stub": "stubs/release-resolve-no-search.patch"
+    },
+    {
+      "id": "release-files-before-store",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: the inside-root test runs before the audit store opens, so a refused start writes nothing into the root",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "AUDIT_LOG inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
+        "AUDIT_ANCHOR inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed"
+      ],
+      "stub": "stubs/release-files-before-store.patch"
+    },
+    {
+      "id": "release-refusal-record-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: the refusal of a tree that does not verify never writes a log or anchor inside the root",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root"
+      ],
+      "stub": "stubs/release-refusal-record-outside-root.patch"
+    },
+    {
+      "id": "release-openssl-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-34: a verified start refuses each OpenSSL configuration or engine setting by name",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "each OpenSSL setting Node honours refuses start by name, on the command line, in NODE_OPTIONS and in the environment"
+      ],
+      "stub": "stubs/release-openssl-refused.patch"
+    },
+    {
+      "id": "release-inspector-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-36: a verified start refuses every --inspect* and --debug* flag by name",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "every inspector flag refuses a verified start by name; under RELEASE_INTEGRITY=off the debugger stays the operator's choice"
+      ],
+      "stub": "stubs/release-inspector-refused.patch"
+    },
+    {
+      "id": "release-sigusr1-listener",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-36: the entry installs a SIGUSR1 listener before the check, so the signal opens no inspector",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "SIGUSR1 opens no inspector on a verified node"
+      ],
+      "stub": "stubs/release-sigusr1-listener.patch"
+    },
+    {
+      "id": "release-tripwire-worker",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-37: the tripwire fails when a module on the start path other than the pool names worker_threads",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/loads.test.ts"
+      ],
+      "mustFail": [
+        "no module the node loads at start but the pool, the check and the worker's own module names worker_threads, and none names child_process"
+      ],
+      "stub": "stubs/release-tripwire-worker.patch"
+    },
+    {
+      "id": "release-tripwire-child-process",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-37: the tripwire fails when a module on the start path names child_process",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/loads.test.ts"
+      ],
+      "mustFail": [
+        "no module the node loads at start but the pool, the check and the worker's own module names worker_threads, and none names child_process"
+      ],
+      "stub": "stubs/release-tripwire-child-process.patch"
     }
   ]
 }
