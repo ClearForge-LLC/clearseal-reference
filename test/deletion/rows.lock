@@ -750,3 +750,10 @@ release-windows-env-names
 release-identities-recorded
 release-refusal-unknown-root
 release-windows-env-collisions
+release-mount-tripwire-at-start
+release-mount-root-field
+release-mount-source
+release-mount-overlay-layers
+release-mount-escapes
+release-mount-lowerdir-colon
+release-mount-own-allowed

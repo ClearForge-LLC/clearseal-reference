@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/mounts.ts b/packages/core/src/release/mounts.ts
+index 689e6f1..5d2de7c 100644
+--- a/packages/core/src/release/mounts.ts
++++ b/packages/core/src/release/mounts.ts
+@@ -90,7 +90,7 @@ export function mountsExposingRoot(mountinfo: string, root: string, inside: (pat
+         if (e.mountPoint !== posix.join(root, posix.relative(rootInFs, e.root))) reaches.push(`its root ${e.root}, part of the release root`);
+       }
+     }
+-    if (e.source.startsWith("/") && inside(e.source)) reaches.push(`its source ${e.source}`);
++    if (e.source === "" && inside(e.source)) reaches.push(`its source ${e.source}`);
+     if (e.fsType === "overlay") for (const d of overlayLayers(e.superOptions)) if (inside(d)) reaches.push(`its overlay layer ${d}`);
+     if (reaches.length > 0) found.push(`${e.mountPoint} (${reaches.join(", ")})`);
+   }

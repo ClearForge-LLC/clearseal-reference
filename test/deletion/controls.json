@@ -11826,6 +11826,112 @@
         "two names that differ only in case are found on Windows, never elsewhere, and refuse a verified start there by name"
       ],
       "stub": "stubs/release-windows-env-collisions.patch"
+    },
+    {
+      "id": "release-mount-tripwire-at-start",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: a verified start reads the host's mountinfo and refuses, by name, a mount that shows part of the release root elsewhere",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped where there is no mountinfo"
+      ],
+      "stub": "stubs/release-mount-tripwire-at-start.patch"
+    },
+    {
+      "id": "release-mount-root-field",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: a mount of the root's own file system whose root field reaches the root, elsewhere than its own path, is found",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "a bind of a directory inside the root, or of the root itself, elsewhere is found by the mount's root field",
+        "a second mount of the root's own file system shows the root again, and is found"
+      ],
+      "stub": "stubs/release-mount-root-field.patch"
+    },
+    {
+      "id": "release-mount-source",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: a mount whose source lies inside the root is found",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "a mount whose source lies inside the root is found"
+      ],
+      "stub": "stubs/release-mount-source.patch"
+    },
+    {
+      "id": "release-mount-overlay-layers",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: an overlay whose lower, upper or work directory lies inside the root is found",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "an overlay whose lower directories, upper directory or work directory lie inside the root is found, each layer named"
+      ],
+      "stub": "stubs/release-mount-overlay-layers.patch"
+    },
+    {
+      "id": "release-mount-escapes",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: mountinfo's octal escapes are decoded before a path is judged",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "escaped characters are decoded, in the mount's fields and in an overlay's layers"
+      ],
+      "stub": "stubs/release-mount-escapes.patch"
+    },
+    {
+      "id": "release-mount-lowerdir-colon",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: an escaped colon in a lower directory's name is not a separator",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "a colon escaped in a lower directory's name is part of the name, not a separator"
+      ],
+      "stub": "stubs/release-mount-lowerdir-colon.patch"
+    },
+    {
+      "id": "release-mount-own-allowed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: the root's own mount at its own path is allowed",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "the root's own mount is allowed, as the sample unit's read-only path makes it, and so is every mount that reaches nothing inside the root"
+      ],
+      "stub": "stubs/release-mount-own-allowed.patch"
     }
   ]
 }
