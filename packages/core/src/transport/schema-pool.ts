@@ -60,6 +60,9 @@ export interface ValidationPoolOptions {
    *  spawn (default the schema worker beside this file). */
   readyTimeoutMs?: number;
   workerUrl?: () => URL;
+  /** Asked before a replacement worker is spawned, since a new worker re-reads its modules from disk: false, and
+   *  none is spawned (release/RULES.md RI-27). The node passes its release re-check, which stops it on a drifted tree. */
+  beforeReplace?: () => boolean;
 }
 
 const ready = (slot: Slot): boolean => slot.online && slot.priming.size === 0;
@@ -224,7 +227,10 @@ export class ValidationPool {
     slot.job = undefined;
     void slot.worker.terminate();
     const i = this.#slots.indexOf(slot);
-    if (!this.#closed && i !== -1) this.#slots[i] = this.#spawn();
+    if (!this.#closed && i !== -1) {
+      if (this.#options.beforeReplace?.() === false) this.#slots.splice(i, 1);
+      else this.#slots[i] = this.#spawn();
+    }
     job?.reject(err);
     this.#pump();
   }

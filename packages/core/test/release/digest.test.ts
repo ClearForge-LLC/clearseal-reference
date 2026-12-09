@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
 
@@ -108,6 +108,12 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
   void it("a directory in node_modules without a package.json is refused", () => {
     const root = smallTree();
     writeSpec(root, { "node_modules/bare/index.js": "module.exports = 1;\n" });
+    refusedWith(() => distributionListing(root, "edition"), "RI-3");
+  });
+
+  void it("a package slot named node_modules is refused, since Node's ES module resolver would skip its own node_modules", () => {
+    const root = smallTree();
+    writeSpec(root, { "node_modules/node_modules/package.json": '{"name":"node_modules","version":"1.0.0"}\n', "node_modules/node_modules/index.js": "module.exports = 1;\n" });
     refusedWith(() => distributionListing(root, "edition"), "RI-3");
   });
 
@@ -216,6 +222,27 @@ void describe("nothing under the root is a link (RI-8)", () => {
 
   void it("a directory link is refused", () => {
     refusesLink(smallTree(), "../../leaf", "node_modules/dep/lib/linked", "dir", "a directory link inside a package");
+  });
+
+  void it("a directory that resolves elsewhere is refused whatever lstat reports: a junction to a volume GUID path on Windows; on every platform an honest tree's directories resolve where they are", () => {
+    // Every directory of an honest tree is where the kernel says it is, so the check refuses none of them.
+    assert.ok(distributionListing(smallTree(), "edition").entries.length > 0);
+    if (process.platform !== "win32") return;
+    // libuv's lstat reports a junction whose target is a volume GUID path (\\?\Volume{...}\) as a directory, since it
+    // reads only drive-letter junction targets as links; the kernel's resolver says where it leads (RI-8).
+    const root = smallTree();
+    const volume = execFileSync("mountvol", [`${root.slice(0, 2)}\\`, "/L"], { encoding: "utf8" }).trim();
+    assert.match(volume, /^\\\\\?\\Volume\{[0-9a-fA-F-]+\}\\$/, `mountvol named the volume: ${volume}`);
+    const junction = at(root, "node_modules/dep/lib/volume");
+    execFileSync(process.env["ComSpec"] ?? "cmd.exe", ["/d", "/c", "mklink", "/J", junction, volume], { stdio: ["ignore", "pipe", "pipe"] });
+    try {
+      console.log(`RI-8 ${process.platform}: a junction to ${volume}: lstat reports ${lstatSync(junction).isSymbolicLink() ? "a link" : "a directory"}`);
+      refusedWith(() => distributionListing(root, "edition"), "RI-8");
+    } finally {
+      // The junction alone, never what it leads to: a recursive removal that took it for a directory would walk the
+      // whole volume. rmdir removes the reparse point itself.
+      rmdirSync(junction);
+    }
   });
 
   void it("a junction is refused: lstat reports it as a link on Windows too", () => {

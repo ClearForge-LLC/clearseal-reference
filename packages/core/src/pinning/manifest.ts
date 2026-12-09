@@ -17,6 +17,7 @@ import { byIdentity, CANONICAL_FORM_VERSION, CanonicalRefusal, canonicalBytes, M
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 import type { PromptHandler, ResourceHandler, Tool } from "../transport/registry.ts";
 import { compileSchema } from "../transport/schema.ts";
+import { ManifestError } from "./manifest-error.ts";
 
 export const MANIFEST_VERSION = 2;
 
@@ -201,9 +202,7 @@ export interface Manifest extends ManifestArrays {
  *  refuses a pattern this long as a ReDoS risk. The string is bounded first, so the check is cheap. */
 const RFC3339 = /^(?=.{20,35}$)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
 
-export class ManifestError extends Error {
-  override name = "ManifestError";
-}
+export { ManifestError };
 
 const EMPTY_BUILD: BuildSlots = { commit: null, distribution_digest: null, signature: null, kid: null, key_valid_from: null, key_valid_to: null };
 

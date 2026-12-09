@@ -244,7 +244,7 @@ const steps: Step[] = [
       const authLines = printed.filter((l) => /^AUTH_[A-Z_]+=/.test(l) && !l.startsWith("AUTH_AUDIENCE="));
       const authEnv = Object.fromEntries(authLines.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
       const env: Record<string, string> = {
-        CLEARSEAL_EDITION: "@clearseal/teaching", CLEARSEAL_MANIFEST: `${ROOT}/pins/teaching.json`, AUDIT_STORE: "seam-only",
+        RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal/teaching", CLEARSEAL_MANIFEST: `${ROOT}/pins/teaching.json`, AUDIT_STORE: "seam-only",
         APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_HOST: "127.0.0.1", APPROVAL_LISTENER_PORT: "0",
         ...authEnv, AUTH_AUDIENCE: RESOURCE, AUTH_CLOCK_SKEW_S: "0",
         TEACHING_RESOURCE_URL: RESOURCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: String(nodePort),

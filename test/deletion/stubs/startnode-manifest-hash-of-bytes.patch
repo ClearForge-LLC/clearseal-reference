@@ -1,9 +1,11 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index f380e51..3517330 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -242,7 +242,7 @@ export class PreparedNode {
-    */
-   static prepare(settings: Settings, options: StartNodeOptions = {}): PreparedNode {
-     const file = readManifestFile(settings.manifestPath);
+@@ -237,7 +237,7 @@ export class PreparedNode {
+     if ((release === undefined) !== (settings.release.integrity === "off")) throw new NodeStartError(release === undefined ? "no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off (release/RULES.md RI-20)" : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");
+     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
+     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
 -    const sha256 = createHash("sha256").update(file.bytes).digest("hex");
 +    const sha256 = createHash("sha256").update(file.path).digest("hex");
      // The log and the anchor are never the manifest (nor the key files: the store checks those).

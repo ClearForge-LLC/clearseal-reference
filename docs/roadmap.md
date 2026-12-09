@@ -410,19 +410,23 @@ both, given that the fleet's hosted authorization server strips custom scopes.
 **Exit gate:** a principal calling a tool outside its map is refused; editing the map without
 re-approval is reported as drift at load.
 
-### Release integrity — *unplaced; critical, unenforced*
+### Release integrity — *built (CSR-WO-2019 parts A and B)*
 **Goal:** a node refuses to start on a distribution whose digest or signature does not match what
 was released: the manifest's `build` block verified with a custody-ruled key, and handler code covered
 by a digest, so that write access to the deployed tree cannot change what a pinned tool does.
 **Why it is here:** the external red team rated its absence critical (RT-01, 2026-11-30); the gate kept
-it unenforced by design for now and put it on the roadmap. It is labelled critical and unenforced in
-`architecture.md` §8 and in `SECURITY.md` until it lands.
+it unenforced by design for now and put it on the roadmap. Its state, and the limit of self-attestation, are
+in `architecture.md` §6 and §8 and in `SECURITY.md`.
 **Placement:** placed by the gate on 2026-12-08 ("initiate release integrity now"): after P2's exit, ahead of
 P6, as `CSR-WO-2019` (part A: the digest and its signature; part B: refuse start), part A fired 2026-12-08, once `-2018` was ready to merge.
 **Depends on:** P2. **Shape:** intent only; the open question in `architecture.md` §9 (self-attestation
 at start versus the deploy loop alone) is the spike that shapes it.
 **Exit gate:** a manifest whose `build` signature does not verify, and a distribution whose digest
 differs from the manifest's, each refuse start, with deletion rows.
+**Status:** both clauses built, each proven at start in `packages/core/test/node/release-start.test.ts`: a
+signature that does not verify refuses start (deletion row `release-signature-verified`), and a distribution whose
+digest differs from the manifest's refuses start (`release-digest-compared`). Part B (`-2019b`, rules RI-18…RI-31)
+had an external red team before merge (the gate's ruling of 2026-12-08).
 
 ### P7 · Conformance suite for third parties — *intent*
 **Goal:** black-box checks anyone can point at their own server to see how far it conforms.

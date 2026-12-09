@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index 4e0a67a..7010a71 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -41,7 +41,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
+     if (hasKeys) throw new SettingsError("RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set: a key set named is never ignored; unset one of them");
+     return Object.freeze({ integrity: "off", keys: undefined });
+   }
+-  if (value !== undefined && value !== "") throw new SettingsError("RELEASE_INTEGRITY is off, or unset (the release check runs)");
++  if (value !== undefined && value !== "" && false) throw new SettingsError("RELEASE_INTEGRITY is off, or unset (the release check runs)");
+   if (!hasKeys) throw new SettingsError("CLEARSEAL_RELEASE_KEYS is required: the absolute path of the operator's release key set, outside the distribution root (or RELEASE_INTEGRITY=off for an unsigned development tree)");
+   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(keys) || keys.startsWith("file:")) {
+     try {

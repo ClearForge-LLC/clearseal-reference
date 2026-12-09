@@ -17,6 +17,8 @@ export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
 /** A valid operator configuration: the teaching edition, by name, and the manifest that pins it. The
  *  issuer's keys are fetched on the first request, not at start, so none is needed to listen. */
 export const TEACHING_CONFIG: Readonly<Record<string, string>> = Object.freeze({
+  // CSR-WO-2019b (release/RULES.md RI-20): a workspace is links, so no release check can verify it.
+  RELEASE_INTEGRITY: "off",
   CLEARSEAL_EDITION: "@clearseal/teaching",
   CLEARSEAL_MANIFEST: COMMITTED_MANIFEST,
   AUDIT_STORE: "seam-only",
@@ -39,7 +41,7 @@ export const TEACHING_CONFIG: Readonly<Record<string, string>> = Object.freeze({
 export function cleanEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined || k === "NODE_OPTIONS" || k === "NODE_TEST_CONTEXT" || /^npm_/i.test(k) || /^(CLEARSEAL|AUDIT|AUTH|TEACHING)_/.test(k)) continue;
+    if (v === undefined || k === "NODE_OPTIONS" || k === "NODE_TEST_CONTEXT" || /^npm_/i.test(k) || /^(CLEARSEAL|AUDIT|AUTH|TEACHING|RELEASE)_/.test(k)) continue;
     env[k] = v;
   }
   const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";

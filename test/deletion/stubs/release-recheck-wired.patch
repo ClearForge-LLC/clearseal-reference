@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index f380e51..e89d587 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -433,7 +433,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
+   // The edition's own variables, from the snapshot's frozen copy: never from process.env (§1.2).
+   const config = readEditionConfig(edition.configSchema, settings.env);
+   const limits = DEFAULT_LIMITS;
+-  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }) });
++  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }) });
+   // CSR-WO-2001: the approval backend, when the operator configured one in the snapshot. Without it the
+   // registry refuses every elevated tool, exactly as before (APR-14).
+   let approval: ApprovalService | undefined;

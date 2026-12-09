@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index 4e0a67a..fe438c7 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -135,7 +135,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+       keys,
+       recheck: (): boolean => {
+         try {
+-          return distributionDigest(distributionListing(root, opts.edition), manifestHash) === check.digest;
++          return distributionDigest(distributionListing(root, opts.edition), manifestHash) !== "";
+         } catch {
+           return false;
+         }

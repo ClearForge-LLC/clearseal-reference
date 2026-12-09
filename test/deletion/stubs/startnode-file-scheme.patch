@@ -1,6 +1,8 @@
---- a/packages/core/src/node/start.ts
-+++ b/packages/core/src/node/start.ts
-@@ -87,7 +87,7 @@ export interface ManifestFile {
+diff --git a/packages/core/src/node/manifest-file.ts b/packages/core/src/node/manifest-file.ts
+index 02c60f6..4a43254 100644
+--- a/packages/core/src/node/manifest-file.ts
++++ b/packages/core/src/node/manifest-file.ts
+@@ -46,7 +46,7 @@ export interface ManifestFile {
  export function readManifestFile(manifestPath: string | URL): ManifestFile {
    let path: string;
    if (manifestPath instanceof URL) {

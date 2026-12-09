@@ -13,7 +13,7 @@ import { signerFromPem } from "../../src/audit/signer.ts";
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
 import { replaceManifest, runRelease } from "../../src/release/cli.ts";
 import { buildPayload, signBuild, verifyBuild } from "../../src/release/sign.ts";
-import { cleanup, link, releaseKeys, REPO, smallTree, teachingTree, tempDir } from "./tree.ts";
+import { cleanup, releaseKeys, REPO, smallTree, teachingTree, tempDir } from "./tree.ts";
 
 after(cleanup);
 
@@ -63,7 +63,7 @@ void describe("the build block's signature (RI-11…RI-14)", () => {
 
   void it("an unknown kid is refused", () => {
     const { manifest, digest } = signed();
-    assert.equal(reason(verifyBuild(manifest, releaseKeys("another-kid").keys, digest)), "unknown-kid");
+    assert.equal(reason(verifyBuild(manifest, releaseKeys().keys, digest)), "unknown-kid");
   });
 
   void it("a block whose window differs from the key set's is refused, though its signature verifies", () => {
@@ -223,33 +223,48 @@ void describe("npm run release (RI-15; §1.3)", () => {
     assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).build.signature, null, "nothing was signed");
   });
 
-  void it("the key set read is the one checked: a path with .. after a link does not reach a key set planted inside the root", () => {
+  void it("the key set read is the one checked: a path with .. after a link that reaches a key set planted inside the root is refused as inside it", () => {
     const s = setup();
     // The root-writer signs a changed tree under its own key, and plants its key set inside the root.
-    const attacker = releaseKeys(s.k.kid);
+    const attacker = releaseKeys();
     writeFileSync(join(s.dir, "attacker.pem"), attacker.pem, { mode: 0o600 });
     writeFileSync(join(s.dir, "attacker-keys.json"), JSON.stringify(attacker.keys));
     const common = ["--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest];
-    assert.equal(run(["sign", ...common, "--keys", join(s.dir, "attacker-keys.json"), "--kid", s.k.kid, "--key", join(s.dir, "attacker.pem"), "--commit", COMMIT]).code, 0);
+    assert.equal(run(["sign", ...common, "--keys", join(s.dir, "attacker-keys.json"), "--kid", attacker.kid, "--key", join(s.dir, "attacker.pem"), "--commit", COMMIT]).code, 0);
     mkdirSync(join(s.root, "conf", "a"), { recursive: true });
-    writeFileSync(join(s.root, "conf", "keys.json"), JSON.stringify(attacker.keys));
-    // The operator's own spelling: a link outside the root into it, then "..". Node's realpath reads it as
-    // <dir>/keys.json, outside the root; the kernel would follow the link first and reach <root>/conf/keys.json.
+    const planted = JSON.stringify(attacker.keys);
+    writeFileSync(join(s.root, "conf", "keys.json"), planted);
+    // The operator's own spelling: a link outside the root into it, then "..". Node's JS realpath reads it as
+    // <dir>/keys.json, the operator's honest set; a POSIX kernel follows the link first and reaches the planted one.
     symlinkSync(join(s.root, "conf", "a"), join(s.dir, "cur"), "junction");
     // Spelled by hand: path.join would collapse the ".." before the tool ever saw it.
-    const r = run(["verify", ...common, "--keys", `${join(s.dir, "cur")}${sep}..${sep}keys.json`]);
+    const spelling = `${join(s.dir, "cur")}${sep}..${sep}keys.json`;
+    const r = run(["verify", ...common, "--keys", spelling]);
     assert.notEqual(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /release verify: ok/, "the planted key set was never read");
+    assert.doesNotMatch(r.out, /release verify: ok/, "the planted key set never verifies the tree");
+    // What the OS opens at that spelling decides which file the tool must have checked (RI-15, the one resolver).
+    if (readFileSync(spelling, "utf8") === planted) assert.match(r.out, /key set lies inside the distribution root.*RI-15/, "the file the kernel opens is inside the root, and is refused as inside it");
+    else assert.match(r.out, /unknown-kid/, "where the OS resolves .. by its spelling (Windows), the honest set is read, and the attacker's kid is not in it");
   });
 
-  void it("sign refuses a manifest named through a link, which its rename would replace and leave the target unsigned", () => {
+  void it("the manifest signed is the file the OS opens at the operator's spelling, a link followed by .. included", () => {
     const s = setup();
-    const linked = join(s.dir, "linked-manifest.json");
-    if (!link(s.manifest, linked, "file")) return; // a Windows runner without the privilege makes no file link
-    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", linked, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
-    assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /manifest path is a link.*RI-15/);
-    assert.equal(parseManifest(readFileSync(s.manifest, "utf8")).build.signature, null, "the target was not signed");
+    // Two manifests: one at the spelling's lexical place, one where the kernel's following of the link leads.
+    mkdirSync(join(s.dir, "ops", "elsewhere", "a"), { recursive: true });
+    const lexical = join(s.dir, "ops", "manifest.json");
+    const kernel = join(s.dir, "ops", "elsewhere", "manifest.json");
+    copyFileSync(s.manifest, lexical);
+    copyFileSync(s.manifest, kernel);
+    symlinkSync(join(s.dir, "ops", "elsewhere", "a"), join(s.dir, "ops", "cur"), "junction");
+    const spelling = `${join(s.dir, "ops", "cur")}${sep}..${sep}manifest.json`;
+    const before = readFileSync(spelling);
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", spelling, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
+    assert.equal(r.code, 0, r.out);
+    // The file now at the spelling is signed; the other is not. On Linux that is the kernel's, on Windows the lexical one.
+    assert.notDeepEqual(readFileSync(spelling), before, "the file the OS opens at the spelling was signed");
+    assert.notEqual(parseManifest(readFileSync(spelling, "utf8")).build.signature, null);
+    const other = process.platform === "win32" ? kernel : lexical;
+    assert.equal(parseManifest(readFileSync(other, "utf8")).build.signature, null, "the file the spelling does not open was left unsigned");
   });
 
   void it("sign refuses a manifest inside the covered set", () => {

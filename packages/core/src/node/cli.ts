@@ -29,12 +29,20 @@
 //      this is a refusal of an honest mistake, not a defence against code already inside;
 //   and this file runs when npm's bin symlink names it: the `#!` line above makes the installed
 //   `clearseal-node` a command, and the main-module check below compares real paths on both sides.
+//
+// CSR-WO-2019 part B adds the release check (release/RULES.md RI-18), between step 0 and step 1: the distribution
+// digest of the tree this file runs from, and the manifest's `build` block verified against the operator's key set.
+// Its own modules, and the audit store's that record a refusal, are this file's static imports: node built-ins and
+// first-party code only. Everything else of the core, z-schema with it, is imported by `import()` after the check
+// passes. A test holds that closure to its list, and one in a real release tree shows a changed covered module is
+// refused before its code runs.
 
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { PreparedNode, startNode } from "./start.ts";
-import { captureSettings, SettingsError } from "./settings.ts";
+import { auditFromEnv, openAuditStore } from "../audit/config.ts";
+import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
+import { editionNameFrom, manifestPathFrom, SettingsError } from "./names.ts";
 
 /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */
 const EDITION_EXPORTS: readonly string[] = ["definitions", "configSchema"];
@@ -125,6 +133,38 @@ export function moduleLoadingFlags(nodeOptions: string | undefined, execArgv: re
 }
 
 /**
+ * RI-21: a refused start's row. It goes to the operator's audit store, by the store's own code, which is part of the
+ * verifier's closure; nothing the check refused is loaded to write it. Under AUDIT_STORE=seam-only it is the stderr
+ * line. An audit configuration that cannot open leaves the refusal on stderr, where the entry prints it.
+ */
+async function recordRefusal(env: Readonly<Record<string, string>>, reason: string): Promise<void> {
+  try {
+    const mode = auditFromEnv(env);
+    if (mode.mode === "seam-only") {
+      console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
+      return;
+    }
+    // The log and the anchor are never the manifest (AU-21), as at every start.
+    const forbidden: { setting: string; identity: string }[] = [];
+    try {
+      const manifest = manifestPathFrom(env);
+      const st = statSync(manifest, { bigint: true });
+      forbidden.push({ setting: "CLEARSEAL_MANIFEST", identity: `${String(st.dev)}:${String(st.ino)}` });
+    } catch {
+      // No manifest to compare: nothing to forbid.
+    }
+    const store = openAuditStore(mode, undefined, forbidden);
+    try {
+      store?.append("release-refused", { reason });
+    } finally {
+      await store?.close();
+    }
+  } catch {
+    // The refusal stands; the entry prints it.
+  }
+}
+
+/**
  * Starts the node the environment describes. Returns its URL; throws to refuse start. `execArgv` is the
  * command line's flags, before the script: the process's own unless a caller names them.
  */
@@ -132,9 +172,28 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
   const preloads = moduleLoadingFlags(env["NODE_OPTIONS"], execArgv);
   if (preloads.length > 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
-  // 1, 2: every setting and the manifest, before any edition code.
-  const settings = captureSettings(env);
-  const prepared = PreparedNode.prepare(settings);
+  // One frozen copy of the environment: the release check and the snapshot read the same values.
+  const frozen: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const [k, v] of Object.entries(env)) if (typeof v === "string") frozen[k] = v;
+  Object.freeze(frozen);
+  // The release check (RI-18): before any other covered module is evaluated.
+  const release = releaseSettingsFrom(frozen);
+  let verified: VerifiedRelease | undefined;
+  if (release.integrity === "on") {
+    try {
+      verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+    } catch (err) {
+      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason);
+      throw err;
+    }
+  }
+  // Only now the rest of the core.
+  const { captureSettings } = await import("./settings.ts");
+  const { PreparedNode, startNode } = await import("./start.ts");
+  // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
+  // bytes it read, so the gate parses what was verified.
+  const settings = captureSettings(frozen);
+  const prepared = PreparedNode.prepare(settings, {}, verified);
   try {
     // 3: the edition, by name.
     let mod: Record<string, unknown>;

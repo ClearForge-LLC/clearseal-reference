@@ -1,0 +1,39 @@
+// What the node's entry reads before the release check (release/RULES.md RI-18): the start refusals, and the two
+// settings the check needs, the edition's name and the manifest's path. Kept free of every other import, so the check
+// runs before the rest of the core is evaluated; node/settings.ts re-exports them and reads them into the snapshot.
+
+/** A node that refuses to start for its configuration or its edition's shape (N4). */
+export class NodeStartError extends Error {
+  override name = "NodeStartError";
+}
+
+/** A node that refuses to start for a setting in the snapshot: a NodeStartError, named for its step. */
+export class SettingsError extends NodeStartError {
+  override name = "SettingsError";
+}
+
+/** The edition a node serves: a package name, resolved from the operator's own install. */
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+
+/** CLEARSEAL_MANIFEST as a path or a `file:` URL. Required: the operator names the manifest. */
+export function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
+  const value = env["CLEARSEAL_MANIFEST"];
+  if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_MANIFEST is required: the operator names the approved manifest (an absolute path or a file: URL); a node without one does not start");
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value) || value.startsWith("file:")) {
+    try {
+      return new URL(value);
+    } catch {
+      throw new SettingsError("CLEARSEAL_MANIFEST is not a valid URL");
+    }
+  }
+  return value;
+}
+
+/** CLEARSEAL_EDITION: a package name, never a path. A path would let the edition choose what loads. */
+export function editionNameFrom(env: Readonly<Record<string, string>>): string {
+  const value = env["CLEARSEAL_EDITION"];
+  if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_EDITION is required: the package name of the edition this node serves");
+  if (!PACKAGE_NAME.test(value)) throw new SettingsError(`CLEARSEAL_EDITION must be a package name, not a path or a URL (got ${JSON.stringify(value)}): the operator's install decides what it resolves to`);
+  return value;
+}
+

@@ -1,10 +1,12 @@
+diff --git a/packages/core/src/release/cli.ts b/packages/core/src/release/cli.ts
+index f35accd..10c2a34 100644
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
-@@ -106,7 +106,6 @@
+@@ -141,7 +141,6 @@ export function runRelease(argv: readonly string[], out: (line: string) => void
  
      // RI-15: the key set is the trust anchor; one a root-writer can edit would let them re-sign under their own key.
-     const keysReal = realpathSync(get("--keys"));
+     const keysReal = resolved(get("--keys"));
 -    if (inside(root, keysReal)) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
-     const keys = parseAllowlist(readFileSync(keysReal, "utf8"));
+     const keys = parseReleaseKeys(readInput(keysReal, "the key set").toString("utf8"));
      if (command === "sign") {
-       // RI-15: the rename would replace a link with a regular file and leave its target unsigned.
+       const keyPath = resolved(get("--key"));

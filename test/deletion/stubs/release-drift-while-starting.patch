@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index 8e45420..1594760 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -206,7 +206,7 @@ export class PreparedNode {
+   /** Records the transport this node is serving on, so a failed audit row can close it. */
+   hold(t: RunningTransport): RunningTransport {
+     // RI-27: a drift found while the node was starting (a worker replaced before the transport listened) stops it here.
+-    if (this.#drifted) {
++    if (this.#drifted && this.#stopping) {
+       this.#stopping = true;
+       // The transport only: the caller closes the store when start is refused (runNode, startNodeFromEnv).
+       void t.close();

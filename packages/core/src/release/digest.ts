@@ -43,9 +43,21 @@ export interface Listing {
   readonly packages: readonly string[];
 }
 
-/** A distribution the listing cannot describe. Every refusal names what is wrong and where. */
+/**
+ * `text` with every control and format character written as a `\uXXXX` escape (RI-28): a refusal names paths whose
+ * file names a tree-writer chose, and one with a newline or an escape sequence would forge a line, or drive the
+ * operator's terminal, on stderr.
+ */
+export function printable(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => `\\u${(c.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`);
+}
+
+/** A distribution the listing cannot describe. Every refusal names what is wrong and where, printably (RI-28). */
 export class ReleaseError extends Error {
   override name = "ReleaseError";
+  constructor(message: string) {
+    super(printable(message));
+  }
 }
 
 /** A SHA-256 in lower-case hex. */
@@ -57,6 +69,24 @@ export const HEX64 = /^[0-9a-f]{64}$/;
  */
 export function listed(root: string, p: string, api: { relative(from: string, to: string): string; sep: string } = { relative, sep }): string {
   return api.relative(root, p).split(api.sep).join("/");
+}
+
+/**
+ * The one resolver for every path the release tool and the start check are given, and for the root (RI-15): the
+ * kernel's meaning, `realpathSync.native`. Node's own `realpathSync` collapses `x/..` before it follows `x`, where the
+ * kernel follows `x` first, so a path it resolves is not always the file an open of the same spelling reaches.
+ */
+export function resolved(p: string): string {
+  return realpathSync.native(p);
+}
+
+/** `resolved(p)`, or undefined where the resolver cannot follow it: a directory it cannot place is refused (RI-8). */
+function resolvedOrNone(p: string): string | undefined {
+  try {
+    return resolved(p);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Is `p` the root or inside it? Both are real paths. */
@@ -88,6 +118,9 @@ function refuseLinks(dir: string, root: string): void {
     const p = join(dir, name);
     const st = lstatSync(p);
     if (st.isSymbolicLink()) throw new ReleaseError(`${listed(root, p)} is a link (a symbolic link or a junction): nothing under a release's root is a link (RI-8)`);
+    // A directory is where the kernel says it is: a reparse point lstat reports as a directory (a junction to a volume
+    // GUID path, on Windows) resolves elsewhere, and is refused as a link is (RI-8).
+    if (st.isDirectory() && resolvedOrNone(p) !== p) throw new ReleaseError(`${listed(root, p)} resolves elsewhere (a mount point or a junction lstat reports as a directory): nothing under a release's root is a link (RI-8)`);
     if (st.isDirectory()) refuseLinks(p, root);
   }
 }
@@ -114,6 +147,9 @@ function packageJson(dir: string, root: string): Record<string, unknown> {
 function installedIn(nodeModules: string, root: string): string[] {
   const packages: string[] = [];
   const slot = (p: string): void => {
+    // Node's ES module resolver skips a directory named node_modules on the walk, so a package of that name would hide
+    // its own node_modules from the search path (RI-3).
+    if (basename(p) === "node_modules") throw new ReleaseError(`${listed(root, p)}: a package slot named node_modules is refused; Node's resolver would skip its own node_modules (RI-3)`);
     if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
     packages.push(p);
   };
@@ -276,7 +312,7 @@ function resolvePackage(name: string, fromDir: string, root: string): string | u
 export function distributionListing(rootGiven: string, edition: string): Listing {
   let root: string;
   try {
-    root = realpathSync(rootGiven);
+    root = resolved(rootGiven);
   } catch {
     throw new ReleaseError(`the distribution root ${rootGiven} does not exist`);
   }

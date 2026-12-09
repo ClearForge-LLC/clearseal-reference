@@ -21,14 +21,15 @@
 // variable with the edition's prefix included, refuses start (N4).
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveReal } from "../containment/cage.ts";
 import { within } from "../containment/within.ts";
 import { type Admission, PinGate } from "../pinning/gate.ts";
 import { ManifestError, type PinnableTool } from "../pinning/manifest.ts";
+import { type ManifestFile, readManifestFile } from "./manifest-file.ts";
 import { PinnedRegistry } from "../pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../transport/config.ts";
 import { compileSchema } from "../transport/schema.ts";
@@ -43,8 +44,11 @@ import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
 import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
 import { PURPOSE_LABEL, WindowBook } from "../ceiling/windows.ts";
+import { inside } from "../release/digest.ts";
+import { keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
+export { type ManifestFile, manifestPathFault, readManifestFile } from "./manifest-file.ts";
 
 /** What an edition hands the core: nothing else. Not the manifest: the operator names it. */
 export interface Edition {
@@ -64,6 +68,9 @@ export interface StartNodeOptions {
   /** The audit seam; observes every row when a store is configured, and replaces the stderr line when
    *  one is not. For the core's own tests: a node's entry passes none. */
   audit?: (event: string, fields: AuditFields) => void;
+  /** The schema worker module for each spawn, for the core's own tests of the release re-check (RI-27): a node's
+   *  entry passes none, and the worker beside the pool is used. */
+  validationWorkerUrl?: () => URL;
 }
 
 /** The identity every node reports: the core's, not the edition's, so an edition cannot claim one. */
@@ -75,88 +82,6 @@ const SERVER_INFO: Readonly<{ name: string; version: string }> = Object.freeze({
 
 const SETTINGS = ["host", "port", "resource-url"] as const;
 type Setting = (typeof SETTINGS)[number];
-
-/**
- * Why the file a descriptor holds is not the file at the path it was opened through: two different
- * faults, told apart rather than guessed (CSR-WO-1007b §1.6). If the path still resolves to the file
- * that was opened, the difference is a link on the way. If it does not, the file was renamed, replaced
- * or removed between the open and the check, and saying "symbolic link" would send the operator looking
- * for something that is not there.
- */
-export function manifestPathFault(real: string | undefined, path: string): string {
-  let resolved: string | undefined;
-  try {
-    resolved = realpathSync(resolve(path));
-  } catch {
-    resolved = undefined;
-  }
-  if (resolved !== undefined && resolved === real) return "the manifest's path passes through a symbolic link: a node reads its committed manifest from a path with no link on the way";
-  return "the manifest file changed while it was being opened (it was renamed, replaced or removed): a node reads one file, once";
-}
-
-/** The manifest as read: the path opened, and its bytes, read once from one descriptor. */
-export interface ManifestFile {
-  readonly path: string;
-  readonly bytes: Buffer;
-}
-
-/**
- * The approved manifest's bytes: read once, from a regular file. The path must be absolute, or a
- * `file:` URL; anything else (a relative path, a data or http URL) refuses start. On POSIX the open
- * carries O_NOFOLLOW (a link at the leaf is refused by the kernel, in the open itself) and
- * O_NONBLOCK (a FIFO cannot make it wait); the descriptor is then fstat-ed, and anything but a
- * regular file refuses start; and a link anywhere on the way refuses start (on Linux, from the
- * descriptor's own path, so a swap between the check and the read is caught). The text is read from that descriptor, so what was checked is what is
- * read. On Windows there is no O_NOFOLLOW: a link at the leaf is refused by an lstat before the
- * open, and a link swapped in between the two is followed (the edition's OS cage, and the file's
- * ownership, are the boundary there).
- */
-export function readManifestFile(manifestPath: string | URL): ManifestFile {
-  let path: string;
-  if (manifestPath instanceof URL) {
-    if (manifestPath.protocol !== "file:") throw new ManifestError(`the manifest path is a ${manifestPath.protocol} URL: a node reads its committed manifest from a file`);
-    path = fileURLToPath(manifestPath);
-  } else if (typeof manifestPath === "string" && isAbsolute(manifestPath)) {
-    path = manifestPath;
-  } else {
-    throw new ManifestError("the manifest path must be absolute, or a file: URL");
-  }
-  const win = process.platform === "win32";
-  if (win) {
-    let link = false;
-    try {
-      link = lstatSync(path).isSymbolicLink();
-    } catch {
-      // The open below reports it.
-    }
-    if (link) throw new ManifestError("the manifest is a symbolic link: a node reads its committed manifest from a regular file");
-  }
-  let fd: number;
-  try {
-    fd = openSync(path, constants.O_RDONLY | (win ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK));
-  } catch (err) {
-    const code = err instanceof Error && "code" in err ? String(err.code) : "error";
-    throw new ManifestError(`the manifest cannot be read (${code}): a node without a manifest does not start`, { cause: err });
-  }
-  try {
-    if (!fstatSync(fd).isFile()) throw new ManifestError("the manifest is not a regular file: a node reads its committed manifest from a regular file");
-    // No link anywhere on the way, not only at the leaf: the file opened must be the file at the path
-    // named. On Linux the descriptor's own path is read (so a directory swapped for a link between
-    // the name and the open is caught too); on the other POSIX systems the path is resolved.
-    if (!win) {
-      let real: string | undefined;
-      try {
-        real = realpathSync(process.platform === "linux" ? `/proc/self/fd/${String(fd)}` : path);
-      } catch {
-        real = undefined;
-      }
-      if (real !== resolve(path)) throw new ManifestError(manifestPathFault(real, path));
-    }
-    return { path: resolve(path), bytes: readFileSync(fd) };
-  } finally {
-    closeSync(fd);
-  }
-}
 
 /** The transport settings from the edition's variables, validated by its schema. */
 export function readEditionConfig(schema: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv): { host: string; port: number; resourceUrl: string } {
@@ -229,6 +154,11 @@ export class PreparedNode {
   readonly #store: ReturnType<typeof openAuditStore>;
   #running: RunningTransport | undefined;
   #stopping = false;
+  /** What the release check verified, for /health (RI-22); set once, by prepare. */
+  #release: ReleaseHealth = Object.freeze({ integrity: "off" });
+  #recheck: (() => boolean) | undefined;
+  #drifted = false;
+  #workerUrl: (() => URL) | undefined;
 
   private constructor(settings: Settings, manifest: Readonly<{ path: string; sha256: string }>, gate: PinGate, store: ReturnType<typeof openAuditStore>, audit: (event: string, fields: AuditFields) => void) {
     this.settings = settings;
@@ -247,8 +177,41 @@ export class PreparedNode {
     return this.#store;
   }
 
+  /** The test seam's worker module, when a test named one (StartNodeOptions.validationWorkerUrl). */
+  get workerUrl(): (() => URL) | undefined {
+    return this.#workerUrl;
+  }
+
+  /** What the release check verified, or that it was off: the health route's `release` (RI-22). */
+  get release(): ReleaseHealth {
+    return this.#release;
+  }
+
+  /**
+   * RI-27: asked before a replacement schema worker re-reads its modules from disk. The tree's digest is recomputed
+   * and compared with the verified one; a tree that drifted since start writes release-drift and stops the node, and
+   * no worker is spawned. Under RELEASE_INTEGRITY=off there is nothing to compare, and the worker is replaced.
+   */
+  readonly releaseRecheck = (): boolean => {
+    if (this.#recheck === undefined || this.#recheck()) return true;
+    if (!this.#drifted && this.#release.integrity === "verified") this.audit("release-drift", { digest: this.#release.digest });
+    this.#drifted = true;
+    if (this.#running !== undefined && !this.#stopping) {
+      this.#stopping = true;
+      void this.#running.close();
+    }
+    return false;
+  };
+
   /** Records the transport this node is serving on, so a failed audit row can close it. */
   hold(t: RunningTransport): RunningTransport {
+    // RI-27: a drift found while the node was starting (a worker replaced before the transport listened) stops it here.
+    if (this.#drifted) {
+      this.#stopping = true;
+      // The transport only: the caller closes the store when start is refused (runNode, startNodeFromEnv).
+      void t.close();
+      throw new ReleaseRefused("digest-differs", "the tree changed while the node was starting: a schema worker's replacement found it no longer digests to the verified release (RI-27)");
+    }
     // Closing the node closes the store after the transport: its last rows, then a final checkpoint.
     this.#running = Object.freeze({
       port: t.port,
@@ -277,8 +240,11 @@ export class PreparedNode {
    * manifest-loaded row is written only after the parse succeeds (CSR-WO-1007b §1.6); a manifest that
    * is read but refused writes manifest-refused with the same path and hash, and start is refused.
    */
-  static prepare(settings: Settings, options: StartNodeOptions = {}): PreparedNode {
-    const file = readManifestFile(settings.manifestPath);
+  static prepare(settings: Settings, options: StartNodeOptions = {}, release?: VerifiedRelease): PreparedNode {
+    // RI-20: a start the release check did not verify is an explicit RELEASE_INTEGRITY=off, never a default.
+    if ((release === undefined) !== (settings.release.integrity === "off")) throw new NodeStartError(release === undefined ? "no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off (release/RULES.md RI-20)" : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");
+    // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
+    const file = release?.manifest ?? readManifestFile(settings.manifestPath);
     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
     // The log and the anchor are never the manifest (nor the key files: the store checks those).
     const manifestStat = statSync(file.path, { bigint: true });
@@ -321,7 +287,12 @@ export class PreparedNode {
         throw err;
       }
       audit("manifest-loaded", { path: file.path, sha256 });
+      // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
+      const health = releaseStarted(release, settings, audit, file.path);
       const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit);
+      node.#release = health;
+      node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
+      node.#workerUrl = options.validationWorkerUrl;
       prepared.value = node;
       return node;
     } catch (err) {
@@ -329,6 +300,44 @@ export class PreparedNode {
       throw err;
     }
   }
+}
+
+/**
+ * RI-21, RI-25, RI-26: the start's release row. A verified tree writes release-verified with its digest, commit, kid
+ * and the key window's end, and release-key-expiring when that end is RELEASE_WARNING_DAYS away or less; a key set that
+ * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
+ * release-integrity-off and warns on stderr, at every start.
+ */
+function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, now: number = Date.now()): ReleaseHealth {
+  if (release === undefined) {
+    audit("release-integrity-off", {});
+    console.error("clearseal-node: RELEASE_INTEGRITY=off: no release check verified this tree; a development setting, never a release's");
+    return Object.freeze({ integrity: "off" });
+  }
+  // RI-25: the release key set and the audit signing key are kept apart, by kid and by key.
+  if (settings.audit.mode === "store") {
+    const signer = settings.audit.signer;
+    if (release.keys.some((k) => k.kid === signer.kid || (signer.publicKey !== undefined && k.key === signer.publicKey))) {
+      audit("release-refused", { reason: "keys-shared" });
+      throw new ReleaseRefused("keys-shared", "the release key set holds the audit signing key's kid or key: release and audit keys are kept apart (RI-25)");
+    }
+  }
+  // RI-23: no file the operator names lies inside the tree the check judges. A tree-writer could read a key or rewrite
+  // the log there, and the node's own writes to one inside a covered package would change the digest it verified.
+  const policy = settings.windowPolicy?.path;
+  for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
+    if (inside(release.root, realFile(f.path))) {
+      audit("release-refused", { reason: "file-inside-root" });
+      throw new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+    }
+  }
+  audit("release-verified", { digest: release.digest, commit: release.commit, kid: release.kid, keyValidTo: release.keyValidTo });
+  if (keyWindowEndsSoon(release.keyValidTo, now)) {
+    const days = Math.max(0, Math.floor((Date.parse(release.keyValidTo) - now) / 86_400_000));
+    audit("release-key-expiring", { kid: release.kid, keyValidTo: release.keyValidTo, days });
+    console.error(`clearseal-node: the release signing key's window ends ${release.keyValidTo}, ${String(days)} day(s) from now (within ${String(RELEASE_WARNING_DAYS)}): re-sign under a key enrolled past it before then, or the node refuses to start after it`);
+  }
+  return Object.freeze({ integrity: "verified", digest: release.digest, commit: release.commit, keyValidTo: release.keyValidTo });
 }
 
 /**
@@ -400,6 +409,19 @@ function realFile(path: string): string {
   }
 }
 
+/** Every file the node reads as configuration or keeps as its own state, by the setting that names it (CSR-WO-2017
+ *  §1.3; release/RULES.md RI-23). */
+function operatorFiles(settings: Settings, manifestPath: string, windowPolicyPath: string | undefined): { setting: string; path: string }[] {
+  const files: { setting: string; path: string }[] = [{ setting: "CLEARSEAL_MANIFEST", path: manifestPath }];
+  if (windowPolicyPath !== undefined) files.push({ setting: "CLEARSEAL_WINDOW_POLICY", path: windowPolicyPath });
+  if (settings.audit.mode === "store") files.push({ setting: "AUDIT_LOG", path: settings.audit.log }, { setting: "AUDIT_ANCHOR", path: settings.audit.anchor });
+  for (const setting of ["AUDIT_DIGEST_KEY_FILE", "AUDIT_SIGNING_KEY_FILE", "AUTH_JWKS_CA_FILE"]) {
+    const value = settings.env[setting];
+    if (value !== undefined && value !== "") files.push({ setting, path: value });
+  }
+  return files;
+}
+
 /**
  * CSR-WO-2017 §1.3: no file the node reads as configuration or writes as its own state is inside a served tool's
  * containment root, or a tool's own reach (through its cage) could read a key, rewrite the log, or swap a policy.
@@ -407,14 +429,7 @@ function realFile(path: string): string {
  * after admission and before anything binds; a refusal names the setting, the file and the root.
  */
 function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission): void {
-  const { settings } = prepared;
-  const files: { setting: string; path: string }[] = [{ setting: "CLEARSEAL_MANIFEST", path: prepared.manifest.path }];
-  if (prepared.windowPolicy !== undefined) files.push({ setting: "CLEARSEAL_WINDOW_POLICY", path: prepared.windowPolicy.path });
-  if (settings.audit.mode === "store") files.push({ setting: "AUDIT_LOG", path: settings.audit.log }, { setting: "AUDIT_ANCHOR", path: settings.audit.anchor });
-  for (const setting of ["AUDIT_DIGEST_KEY_FILE", "AUDIT_SIGNING_KEY_FILE", "AUTH_JWKS_CA_FILE"]) {
-    const value = settings.env[setting];
-    if (value !== undefined && value !== "") files.push({ setting, path: value });
-  }
+  const files = operatorFiles(prepared.settings, prepared.manifest.path, prepared.windowPolicy?.path);
   const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
   const roots = served.flatMap((entry) => (entry.capability.containment_domain ?? []).filter((d) => d.startsWith("fs:")).map((d) => ({ name: entry.name, root: d.slice(3) })));
   if (roots.length === 0) return;
@@ -441,7 +456,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
   // The edition's own variables, from the snapshot's frozen copy: never from process.env (§1.2).
   const config = readEditionConfig(edition.configSchema, settings.env);
   const limits = DEFAULT_LIMITS;
-  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit });
+  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }) });
   // CSR-WO-2001: the approval backend, when the operator configured one in the snapshot. Without it the
   // registry refuses every elevated tool, exactly as before (APR-14).
   let approval: ApprovalService | undefined;
@@ -498,6 +513,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
       rateLimit: settings.rateLimit,
       tripwire: settings.tripwire,
       ...(approval === undefined ? {} : { approval }),
+      release: prepared.release,
     }),
   );
 }

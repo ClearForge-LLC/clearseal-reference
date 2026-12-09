@@ -26,12 +26,16 @@ public issue or pull request for a vulnerability.
 
 ## Known unenforced controls
 
-- **Release integrity — critical, unenforced.** Nothing verifies the manifest's `build` signature,
-  the manifest hash is an unkeyed SHA-256, and no hash covers a handler's code. Someone who can write
-  the deployed tree can change what a pinned tool does without the pin gate noticing. This is a known,
-  documented gap, kept unenforced by design for now; it is on the roadmap. See
-  [`docs/architecture.md`](docs/architecture.md) §6 *Release integrity* and the §8 row *Manifest
-  `build` block and release-integrity check*. Reports about it are welcome but are not new findings.
+- **Release integrity: enforced at start, with a stated limit.** A node refuses to start on a tree that is not
+  the one released: the distribution digest and the signed `build` block are checked before any covered module
+  runs (`packages/core/src/release/RULES.md` RI-18…RI-31). A process cannot prove its own integrity to itself.
+  The check stops someone who can write the deployed tree and changes a handler, a dependency or the core. It
+  does not stop one who also rewrites the verifier. What answers that attacker, and a rollback to an older signed
+  release, is the deploy loop's off-box comparison of the health route's digest and commit with the release it
+  expects. The manifest hash is still an unkeyed SHA-256, and `tool_hash` still covers a tool's definition, not its
+  handler's code: the digest covers the code. See [`docs/architecture.md`](docs/architecture.md) §6 *Release
+  integrity* and the §8 row *Manifest `build` block and release-integrity check*. The check was built by
+  `CSR-WO-2019` part B. Reports about the limits are welcome but are not new findings.
 
 ## Scope
 

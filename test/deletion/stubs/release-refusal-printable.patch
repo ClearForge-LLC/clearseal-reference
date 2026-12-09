@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index 34fc52f..d4683b9 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -61,7 +61,7 @@ export class ReleaseRefused extends NodeStartError {
+   override name = "ReleaseRefused";
+   readonly reason: ReleaseRefusal;
+   constructor(reason: ReleaseRefusal, detail: string) {
+-    super(`release integrity: ${reason}: ${printable(detail)}`);
++    super(`release integrity: ${reason}: ${detail}`);
+     this.reason = reason;
+   }
+ }

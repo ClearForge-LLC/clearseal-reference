@@ -1,9 +1,11 @@
---- a/packages/core/src/node/settings.ts
-+++ b/packages/core/src/node/settings.ts
-@@ -56,7 +56,7 @@ export interface Settings {
+diff --git a/packages/core/src/node/names.ts b/packages/core/src/node/names.ts
+index b9cbe1f..442aa85 100644
+--- a/packages/core/src/node/names.ts
++++ b/packages/core/src/node/names.ts
+@@ -17,7 +17,7 @@ const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
  
  /** CLEARSEAL_MANIFEST as a path or a `file:` URL. Required: the operator names the manifest. */
- function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
+ export function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
 -  const value = env["CLEARSEAL_MANIFEST"];
 +  const value = env["CLEARSEAL_MANIFEST"] ?? "/";
    if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_MANIFEST is required: the operator names the approved manifest (an absolute path or a file: URL); a node without one does not start");

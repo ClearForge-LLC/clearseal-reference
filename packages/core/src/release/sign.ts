@@ -11,7 +11,7 @@
 // the release tool runs it.
 
 import { canonicalJson } from "../pinning/canonical.ts";
-import type { BuildSlots, Manifest } from "../pinning/manifest.ts";
+import type { BuildSlots } from "../pinning/manifest.ts";
 import { KID } from "../audit/digest.ts";
 import { type KeyEntry, SIGNATURE_FORM, type Signer, verifyWith } from "../audit/signer.ts";
 import { HEX64, ReleaseError } from "./digest.ts";
@@ -54,12 +54,23 @@ export type BuildCheck = { readonly ok: true; readonly kid: string; readonly com
 
 const refuse = (reason: BuildRefusal, detail: string): BuildCheck => ({ ok: false, reason, detail });
 
+const SLOTS = ["commit", "distribution_digest", "signature", "kid", "key_valid_from", "key_valid_to"] as const;
+
+/** A block of exactly the six slots, each a string or null: the schema's shape, checked without the schema (RI-29). */
+function isBuildSlots(b: unknown): b is BuildSlots {
+  if (typeof b !== "object" || b === null || Array.isArray(b)) return false;
+  const keys = Object.keys(b);
+  return keys.length === SLOTS.length && SLOTS.every((k) => Object.hasOwn(b, k) && ((b as Record<string, unknown>)[k] === null || typeof (b as Record<string, unknown>)[k] === "string"));
+}
+
 /**
  * The check a node will run at start (RI-12…RI-14), and `release verify` runs now: the block is complete,
  * its kid is in the key set with the same window, `at` lies inside that window, the signature verifies
  * over the five slots, and the digest recomputed over the tree equals the signed one.
  */
-export function verifyBuild(manifest: Manifest, keys: readonly KeyEntry[], recomputedDigest: string, at: Date = new Date()): BuildCheck {
+export function verifyBuild(manifest: { readonly build: unknown }, keys: readonly KeyEntry[], recomputedDigest: string, at: Date = new Date()): BuildCheck {
+  // At start the manifest is not yet parsed (RI-18): the block is held to its shape here, never assumed (RI-29).
+  if (!isBuildSlots(manifest.build)) return refuse("malformed", "the build block is not an object of its six slots, each a string or null");
   const b = manifest.build;
   const slots = [b.commit, b.distribution_digest, b.signature, b.kid, b.key_valid_from, b.key_valid_to];
   if (slots.every((s) => s === null)) return refuse("empty", "the build block is empty: this tree was never signed");

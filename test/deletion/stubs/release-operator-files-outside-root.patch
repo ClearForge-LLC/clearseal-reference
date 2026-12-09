@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index 8e45420..b668e0b 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -326,7 +326,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
+   // the log there, and the node's own writes to one inside a covered package would change the digest it verified.
+   const policy = settings.windowPolicy?.path;
+   for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
+-    if (inside(release.root, realFile(f.path))) {
++    if (inside(release.root, realFile(f.path)) && f.setting === "") {
+       audit("release-refused", { reason: "file-inside-root" });
+       throw new ReleaseRefused("file-inside-root", `${f.setting} (${f.path}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+     }

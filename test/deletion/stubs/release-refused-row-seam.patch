@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
+index 8303ae5..8dcf8f6 100644
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -141,7 +141,6 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
+   try {
+     const mode = auditFromEnv(env);
+     if (mode.mode === "seam-only") {
+-      console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
+       return;
+     }
+     // The log and the anchor are never the manifest (AU-21), as at every start.
