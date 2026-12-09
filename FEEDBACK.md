@@ -24,6 +24,17 @@ promise.
   of C are for the architect's review: RULES *The limits* (*Two trust anchors outside the node*, *RELEASE_INTEGRITY=off
   with AUDIT_STORE=seam-only*, *Node's own diagnostic outputs*), `SECURITY.md`'s release-integrity bullet, and the
   README's *The launcher is the boundary* and the deploy-loop paragraph of *The release recipe*.
+- **The docs checked against the code before the architect's review.** A fresh read-only subagent checked every
+  claim in A's and C's text against the source. It confirmed the refused flags and variables, the inspector behaviour,
+  the Windows names, the commands and every setting in the sample unit. Four corrections followed:
+  - "nothing is inherited" holds under `env -i`, not under systemd, whose manager environment is inherited; the README
+    now says so and names `UnsetEnvironment=`;
+  - the example of an unrefused diagnostic output is a core dump, not a crash report, which `--report*` refuses;
+  - `SECURITY.md`: the check runs before any *other* covered module, the verifier's own running first;
+  - "any OpenSSL setting" became the settings named in RI-34, and "every inside-root test" gained its exception, a file
+    system that reports no inodes.
+
+  The architect's review of the text is still to come.
 - **D's red-proof without privilege.** Unprivileged user namespaces are off on the build host and on CI's ubuntu
   runners (AppArmor), so no test makes a real bind mount. The red-proof drives `whereInRoot` itself with two names that
   report one device and inode, which is the code path a bind mount exercises. On Windows `stat` reports the file index

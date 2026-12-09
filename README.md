@@ -64,7 +64,9 @@ a library the dynamic loader injects can each undo what the entry inspects. Whoe
 launch flags controls what runs. So the launcher is a trust anchor, like the verifier, and the documented one is
 hardened:
 - **A fixed environment.** Every variable is written in the launcher itself: systemd `Environment=` lines, never an
-  `EnvironmentFile=`, or `env -i` with an explicit list. Nothing is inherited.
+  `EnvironmentFile=`, or `env -i` with an explicit list. Under `env -i` nothing is inherited. Under systemd the
+  manager's own environment still is (`DefaultEnvironment=`, `systemctl set-environment`), so keep it clean, or name
+  what to drop with `UnsetEnvironment=`.
 - **Fixed flags:** `node --disable-sigusr1 <root>/node_modules/@clearseal/core/dist/node/cli.js`, by absolute paths.
 - **The release root read-only**, and a working directory outside it.
 - **The launcher file outside the root**, writable only by the operator.
@@ -94,7 +96,7 @@ NoNewPrivileges=yes
 A verified node also refuses, by name, a set of settings a launcher should never carry:
 - the V8 compile cache (RI-35);
 - any `--inspect*` or `--debug*` flag, or an inspector already open (RI-36);
-- any OpenSSL configuration or engine setting (RI-34);
+- the OpenSSL configuration and engine settings named in RI-34;
 - the dynamic loader's variables and Node's diagnostic outputs (RI-38).
 
 These are diagnostics that catch an honest mistake in a launcher, not a defence against whoever controls it. A release

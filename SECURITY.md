@@ -27,8 +27,8 @@ public issue or pull request for a vulnerability.
 ## Known unenforced controls
 
 - **Release integrity: enforced at start, with a stated limit.** A node refuses to start on a tree that is not
-  the one released: the distribution digest and the signed `build` block are checked before any covered module
-  runs (`packages/core/src/release/RULES.md` RI-18…RI-31). A process cannot prove its own integrity to itself.
+  the one released: the distribution digest and the signed `build` block are checked before any other covered module
+  runs, the verifier's own modules being the ones that run first (`packages/core/src/release/RULES.md` RI-18…RI-31). A process cannot prove its own integrity to itself.
   The check stops someone who can write the deployed tree and changes a handler, a dependency or the core. It
   does not stop one who also rewrites the verifier. What answers that attacker, and a rollback to an older signed
   release, is the deploy loop recomputing the digest off-box: `release verify` over the deployed tree, compared with

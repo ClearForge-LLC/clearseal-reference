@@ -552,13 +552,14 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
 - **The boundary at run time: a read-only root.** Self-attestation checks a tree at rest, at start, and holds every
   module the node loads to the bytes it hashed (RI-32 to RI-35). It does not keep a tree-writer out while the node runs.
   A read-only root does: a read-only bind mount, or an image layer. It is the documented deployment. A bind mount's
-  source is a second name for the root, and every inside-root test sees through it (RI-23).
+  source is a second name for the root, and every inside-root test sees through it, except on a file system that
+  reports no inodes (RI-15, RI-23).
 - **`RELEASE_INTEGRITY=off` with `AUDIT_STORE=seam-only`** leaves its rows on stderr only, so only `/health`
   (`integrity: "off"`) reveals such a start durably. The combination is not refused: it is how the tests and the
   teaching edition run a development tree.
 - **Node's own diagnostic outputs** write where the launcher points them, including its working directory. A verified
   start refuses the ones named in RI-38. "A refused start never writes into the root" (RI-23) covers the audit store's
-  files; keeping every other output, a crash report say, out of the root is the launcher's (its working directory
+  files; keeping every other output, a core dump say, out of the root is the launcher's (its working directory
   outside the root).
 - **Still open under a writable root, each with its worst case** (accepted as stated limits by the architect's ruling on
   PR #142):
