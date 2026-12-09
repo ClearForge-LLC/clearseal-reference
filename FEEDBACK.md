@@ -2,6 +2,23 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
+## Flag-and-stop: round six is built, and waits on the architect. **decision-needed: yes** (the architect's)
+
+Everything round six asks of the builder is done, and the branch is parked. Two steps are not the builder's to take:
+1. **The review of the docs text** for items A and C, which the fix round assigns to the architect: RULES *The limits*
+   (*Two trust anchors outside the node*, *The boundary at run time*, *RELEASE_INTEGRITY=off with
+   AUDIT_STORE=seam-only*, *Node's own diagnostic outputs*), `SECURITY.md`'s release-integrity bullet, and the README's
+   *The launcher is the boundary for what runs before the node* and the deploy-loop paragraph of *The release recipe*.
+   A fresh read-only check against the code ran first, and its four corrections are in (round six, below). It is not
+   the review.
+2. **The PR body.** The updated description is a file handed to the architect. The push path has no command that edits
+   a pull request, so the body is the architect's to paste.
+
+**The question:** does the text stand as written, or what should change? Any change comes back as a short round, then
+the branch parks again.
+
+---
+
 ## Round six: the second fix round after the external red team (on `a01e1d4`)
 
 What changed, and its tests; nothing else until the fix merges. The gate confirmed section A's reading at 06:45 UTC:
