@@ -277,6 +277,40 @@ void describe("no inspector on a verified node (RI-36)", () => {
   });
 });
 
+void describe("the documented launcher (README, the launcher is the boundary)", () => {
+  void it("the README's sample unit fixes its environment and flags, and a verified node started with exactly its flags listens and opens no inspector on SIGUSR1", async () => {
+    const readme = readFileSync(join(REPO, "README.md"), "utf8");
+    const unit = /```ini\n([\s\S]*?)```/.exec(readme)?.[1] ?? "";
+    const exec = /^ExecStart=(.*)$/m.exec(unit)?.[1] ?? "";
+    assert.match(exec, /^\S*node --disable-sigusr1 \S+\/node_modules\/@clearseal\/core\/dist\/node\/cli\.js$/, `the launcher's command: ${exec}`);
+    assert.doesNotMatch(unit, /^EnvironmentFile=/m, "no environment read from a file");
+    assert.match(unit, /^ReadOnlyPaths=/m, "the release root mounted read-only");
+    // The flags the unit fixes, on a verified node: none of the entry's refusals rejects them.
+    const t = tree();
+    const files = sign(t);
+    const flags = exec.split(" ").slice(1, -1);
+    const child = spawn(process.execPath, [...flags, at(t.root, "node_modules/@clearseal/core/dist/node/cli.js")], { env: env(files), cwd: DIR, stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    child.stdout.on("data", (c: Buffer) => (output += c.toString("utf8")));
+    child.stderr.on("data", (c: Buffer) => (output += c.toString("utf8")));
+    const exited = new Promise((r) => child.on("close", r));
+    try {
+      const t0 = Date.now();
+      while (!output.includes("listening on") && Date.now() - t0 < 20_000) await new Promise((r) => setTimeout(r, 50));
+      assert.match(output, /\[audit-seam\] release-verified /, output);
+      assert.match(output, /listening on/, output);
+      if (process.platform !== "win32") {
+        process.kill(child.pid as number, "SIGUSR1");
+        await new Promise((r) => setTimeout(r, 1_000));
+        assert.doesNotMatch(output, /Debugger listening/, output);
+      }
+    } finally {
+      child.kill();
+      await exited;
+    }
+  });
+});
+
 void describe("RELEASE_INTEGRITY (RI-20)", () => {
   void it("RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off", async () => {
     const t = tree();

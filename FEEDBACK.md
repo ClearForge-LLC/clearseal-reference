@@ -17,10 +17,18 @@ promise.
 | E. Audit key files located before they are read | The entry locates the store's four files (log, anchor, both key files) right after the check, before the settings snapshot reads the keys. `recordRefusal` locates them before reading any. One inside the root is refused with its row on stderr, and nothing is read or written there. | RI-23 · `release-files-before-store` (now the entry's check; names the key-file test too), `release-refusal-record-outside-root` (names the corrupted-key test) |
 | F. Windows environment names | `frozenEnv` upper-cases names on Windows, and every check, step 0's included, reads that one copy. | RI-38 · `release-windows-env-names` (the normalisation on both legs; end to end on the windows leg) |
 
+- **A's documented launcher is proven as well as written.** A test reads the README's sample unit: its `ExecStart`
+  carries `--disable-sigusr1` and the entry's absolute path, no `EnvironmentFile=` is read, and the root is
+  `ReadOnlyPaths=`. It then starts a verified node with exactly the unit's flags: the node listens, and on POSIX a
+  `SIGUSR1` opens no inspector. So the node's own refusals reject none of the documented path. A's other text and all
+  of C are for the architect's review: RULES *The limits* (*Two trust anchors outside the node*, *RELEASE_INTEGRITY=off
+  with AUDIT_STORE=seam-only*, *Node's own diagnostic outputs*), `SECURITY.md`'s release-integrity bullet, and the
+  README's *The launcher is the boundary* and the deploy-loop paragraph of *The release recipe*.
 - **D's red-proof without privilege.** Unprivileged user namespaces are off on the build host and on CI's ubuntu
   runners (AppArmor), so no test makes a real bind mount. The red-proof drives `whereInRoot` itself with two names that
   report one device and inode, which is the code path a bind mount exercises. On Windows `stat` reports the file index
-  without privilege, so the test works there too. Not a flag-and-stop.
+  without privilege, so the test works there too. Not a flag-and-stop. A real bind mount in CI would need `sudo` in the
+  test suite, which also runs on the build host, where the builder takes no `sudo`; so none is used.
 - **The flag-and-stop checks:** no documented operator path uses a refused variable or flag (README, docs, the
   walkthrough). The device-and-inode test needs no privilege on Windows.
 - **Test harness:** `cleanEnv` no longer passes the runner's own `LD_*`, `DYLD_*` or `NODE_V8_COVERAGE` to a test's
@@ -536,3 +544,7 @@ only.
 
 The recipe digest is equal on both legs (it begins `39ca8b3cf407b217`). Commits after `34c7cbb` change `FEEDBACK.md`
 only.
+
+**Round six, the parked head:** CI runs on the pushed head itself, and its result is recorded in the PR description file,
+so the parked head is the commit CI checked. At `34c7cbb`, the round's code head, CI was green on both legs with 745 of
+745 rows (run 48248495101).
