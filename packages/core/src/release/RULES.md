@@ -467,6 +467,14 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   - **The core's two `fs` data reads:** the manifest's schema and the core's own `package.json` (its version). The
     manifest they judge is the operator's, already verified by its signature. Worst case: a manifest check skipped on
     a signed manifest, or a wrong version on the health route.
+  - **A listed module evaluated again under another URL.** A `file:` URL with a `?query` or `#fragment` is a distinct
+    module to Node, and its bytes are the listed ones, so both hooks pass it. A swapped `exports` target can name one
+    (measured by the narrow pass). Worst case: a listed module's top-level code runs a second time. No unlisted code
+    runs.
+  - **`node:sqlite`'s extension loader** loads native code past `dlopen` and `--no-addons`, and
+    `process.getBuiltinModule` reaches built-ins without either hook. Only listed code can make that call, and none
+    imports `node:sqlite`. A dependency that did would reopen RI-34, so the digest's review of a new dependency
+    includes it. *(Found by the narrow pass.)*
   - **A worker re-reading metadata at spawn.** Each schema worker re-reads the `package.json` files on its graph, so
     the metadata window reopens at every replacement, under RI-27's re-check. Worst case: as for resolution metadata.
 - **What is outside the root is outside the digest.** That covers:

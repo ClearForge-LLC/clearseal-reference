@@ -2,7 +2,45 @@
 
 Part A merged as `cb37c24` (PR #139). This file replaces part A's FEEDBACK; part A's is in that commit.
 
-## Flag-and-stop: RI-32 does not hold every load path. **decision-needed: yes** (the gate's)
+## Round two: the architect's ruling on PR #142 (issue comment 7537650813), built
+
+**Ruled:** options 1 and 3 together, with 1 as default-deny rather than another patch. RI-32, D1 and D2 confirmed.
+`package.json` metadata accepted as a stated limit. R1 to R3 applied; R4 kept (the RI-27 re-check stays). The gate
+holds the boundary question; the external red team waits for its answer.
+
+**Built:**
+| Ruling | Where | Rule · row |
+|---|---|---|
+| A resolve hook, default-deny, in the node and its workers: every resolution lands on a `node:` built-in or a listed `file:` URL that is not a native addon; anything else is refused by name | `release/start-check.ts` (`heldModules`: one self-contained source for both hooks, carried into the worker's bootstrap) | RI-33 · `release-resolve-listed` |
+| No `.node` file in a release (any case) | `release/digest.ts` | RI-34 · `release-no-addons` |
+| Workers with `--no-addons` | `release/start-check.ts` (`spawnWorker`) | RI-34 · `release-worker-no-addons` |
+| `process.dlopen` replaced once the check passes | `release/start-check.ts` (`holdLoads`) | RI-34 · `release-dlopen-refused` |
+| Start refused with the compile cache on (`NODE_COMPILE_CACHE`, or `getCompileCacheDir()`), named | `node/cli.ts` | RI-35 · `release-compile-cache-refused` |
+| The re-test's addon demonstration as a red-proof, deterministic in a real release tree | `release-start.test.ts` | RI-33 (see below) |
+| The read-only root as the boundary and the documented deployment; the remaining limits with their worst cases; the release-candidate status of `registerHooks` | RULES (*The limits*, RI-32), `SECURITY.md`, README *Deploy on a read-only root* | — |
+| R1 one path-or-URL parser (`pathOrFileUrl`); R2 one `frozenEnv`; R3 the health value through the constructor | `node/names.ts`, `node/settings.ts`, `node/cli.ts`, `node/start.ts`, `release/start-check.ts` | — |
+
+**The demonstration as a red-proof, and why it has no row of its own.** The signed edition entry moves validator's
+`assertString.js` aside and plants `assertString.node`. Each schema worker's extensionless `require` then reaches
+it. In the real release node:
+- the resolution is refused in the worker;
+- the pool's re-check finds the tree changed, writes `release-drift` and stops the node.
+
+Traced with strace: no worker opens the `.node` file. The boundary is layered (RI-33, then `--no-addons`, then RI-27),
+so no single layer's stub turns it red. Each layer has its own direct red-proof and row. My first version of the test
+waited on the process's output, which `startProcess` captures only until the node listens. It now reads the drift
+from the durable audit log.
+
+**Rows: 726 → 731** (five added, each one hunk, all 201 touched stubs build). 13 stubs were regenerated: their context
+moved with R1 to R3 and the hooks, and their controls are unchanged. `settings-env-is-a-copy` now deletes the copy at
+`frozenEnv`'s call in `captureSettings`.
+
+**The narrow pass, its stop rule fixed in advance by the architect:** unlisted code running flags and stops;
+metadata steering between listed files is the stated limit, recorded and not patched. Result below (§5, round two).
+
+---
+
+## The first flag-and-stop: RI-32 did not hold every load path (ruled in issue comment 7537650813; see round two above)
 
 **The stop rule, set before the re-test (§5):** if a fresh pass finds one more load path RI-32's hook misses, flag
 and stop rather than patch a fourth round. It found two. Part A's link family is the precedent: each round in this
@@ -254,6 +292,35 @@ above, so the stop rule applies. It also measured the `package.json` limit, as e
 **What held:** an honest signed node starts and its worker validates through the bootstrap; JSON and WASM loads reach
 the hook; every worker the pool starts goes through the bootstrap.
 
+### Round two: one fresh narrow pass (Opus) at `8913b70`, under the architect's stop rule
+
+**UNLISTED CODE RAN: no.** No route got unlisted bytes evaluated as JS or native code, in the main thread or a
+worker. The stop rule does not fire. WASM was not tested.
+- **Refused, each in a signed tree with the real `holdLoads` and `spawnWorker`:**
+  - changed bytes, as `load-differs`: an ES module, a CommonJS re-export's target, a nested `require`, `require()` of
+    an ES module, JSON, a query URL after a rewrite, and a hard link to unlisted bytes;
+  - symlinked files and directories, as `resolve-refused`;
+  - `.node` and `.NODE` reached by an extensionless `require`;
+  - the main thread's `dlopen`, as `native-code`; and in the worker, `ERR_DLOPEN_DISABLED`;
+  - unlisted files and `data:` URLs, in the worker;
+  - a start with `NODE_COMPILE_CACHE` set, by name.
+- **A real signed node rewriting 134 CommonJS files, then 67 of z-schema's, after the check:** `release-drift`, the
+  node stopped, and no marker ran.
+- **The honest node:** listens, `/health` answers 200, and a worker validates. Under strace, after the listing, it
+  opened only module files, `package.json` files and the manifest schema. There was no `execve` and no `.node` open.
+
+**Two low findings, recorded and not patched under the ruling (no unlisted code):**
+- **`node:sqlite`'s extension loader** loads native code past `dlopen` and `--no-addons`, and
+  `process.getBuiltinModule` reaches built-ins without either hook. Only listed code can call it, and none imports
+  sqlite. Stated in RULES, *The limits*.
+- **A listed module evaluated again under a `?query` or `#fragment` URL.** These are the listed bytes, hash-checked.
+  I re-ran it here: 3 evaluations. Refusing a `file:` URL with a search or hash would be a two-line hardening,
+  offered for the architect, not applied. Stated in RULES.
+
+**Metadata steering (the stated limit):** an `exports` target with `?fresh=1` yields a second copy of a listed
+module. A legacy `main` crosses packages. Of the listed files steering could reach that act when imported, the worst
+prints help and exits: a denial of service.
+
 ## 6. Reduction pass (a fresh subagent; diff-sized; record-only)
 
 Reduction pass (diff): −17 net (proposed, **not applied**) · 3 duplicates · 0 dead paths · 0 protected kept · 4
@@ -274,6 +341,20 @@ parked code (part A's practice).
 - **Kept as deliberate, unlabelled:** two derivations of the root (`releaseRoot` by the kernel's resolver, `urlRoot`
   as Node's URLs spell it), for Windows' short names; `resolvedNew` against `realFile` (one throws, one falls back).
   The owner may label them.
+
+### Round two (a fresh subagent; diff-sized over `5ddc387..`; record-only)
+
+Reduction pass (diff): −7 net (proposed, **not applied**: the attacked head stays the parked code) · 3 duplicates ·
+0 dead paths · 0 protected kept · 3 findings.
+- **In `heldModules`' resolve hook,** the `.node` test appears twice and `url.startsWith("file:")` three times.
+  Hoisting them saves copies but no lines.
+- **The resolve and load wrappers in `holdLoads`** are one try/catch. A `guard(reason, fn)` would save about 4 lines.
+- **Prose:** the `spawnWorker` comment and `heldModules`' docblock restate RI-32 to RI-34. About −3.
+
+**Layered, kept:** the resolve hook against `--no-addons` and the `dlopen` replacement; the digest's `.node` refusal
+against the hook's (the hook's source must be self-contained); the compile-cache environment test against
+`getCompileCacheDir()`. **Checked clean:** one `pathOrFileUrl` (three callers), one `frozenEnv` (two), one copy of the
+hook logic, and no dead `ReleaseRefusal` member.
 
 ## 7. CI
 
