@@ -63,6 +63,9 @@ export interface ValidationPoolOptions {
   /** Asked before a replacement worker is spawned, since a new worker re-reads its modules from disk: false, and
    *  none is spawned (release/RULES.md RI-27). The node passes its release re-check, which stops it on a drifted tree. */
   beforeReplace?: () => boolean;
+  /** Makes each worker. The node passes its release's, whose worker holds its own loads to the listing before it
+   *  imports the module (release/RULES.md RI-32); default `new Worker(url)`. */
+  workerFactory?: (url: URL) => Worker;
 }
 
 const ready = (slot: Slot): boolean => slot.online && slot.priming.size === 0;
@@ -113,7 +116,7 @@ export class ValidationPool {
   #spawn(): Slot {
     // The worker module sits beside this one, with the same extension (.ts in tests, .js built).
     const url = this.#options.workerUrl?.() ?? new URL(`./schema-worker${extname(fileURLToPath(import.meta.url))}`, import.meta.url);
-    const worker = new Worker(url);
+    const worker = this.#options.workerFactory?.(url) ?? new Worker(url);
     worker.unref();
     const slot: Slot = { worker, online: false, priming: new Set() };
     worker.on("online", () => {

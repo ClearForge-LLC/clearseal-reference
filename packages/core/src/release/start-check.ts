@@ -9,8 +9,10 @@
 // handler is answered only by a verifier outside the node, comparing the digest the health route reports with the
 // release's (RULES, *The limits*).
 
+import { registerHooks } from "node:module";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 
 import type { KeyEntry } from "../audit/signer.ts";
 import { parseJsonStrict } from "../transport/json.ts";
@@ -54,7 +56,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
 }
 
 /** Why a start was refused: the step that failed, or the build block's own reason (RI-19). */
-export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | BuildRefusal;
+export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | BuildRefusal;
 
 /** A start the release check refused: the reason, by name, and the detail (paths and rules, never key material). */
 export class ReleaseRefused extends NodeStartError {
@@ -81,6 +83,45 @@ export interface VerifiedRelease {
   readonly keys: readonly KeyEntry[];
   /** The digest recomputed over the same root, edition and manifest_hash equals the verified one (RI-27). */
   recheck(): boolean;
+  /** Registers the load hook in this thread: every module loaded from now on is held to the listing (RI-32). */
+  holdLoads(): void;
+  /** A schema worker that holds its own loads to the listing before it imports `url` (RI-32). */
+  spawnWorker(url: URL): Worker;
+}
+
+/** A module load as Node's synchronous hooks see it. */
+interface LoadResult {
+  readonly format?: string | null | undefined;
+  readonly source?: string | ArrayBuffer | ArrayBufferView | null | undefined;
+}
+type NextLoad = (url: string, context?: object) => LoadResult;
+
+/**
+ * RI-32: the load hook. Every `file:` module Node loads must be a listed path under `root` (spelled as Node's own URLs
+ * spell it), and the bytes Node hands its evaluator must have the listed SHA-256: so what runs is what was hashed, not
+ * whatever the file holds by then. Anything else throws: a path outside the root or unlisted, a load without source,
+ * other bytes. Self-contained, with its built-ins from `process.getBuiltinModule`, so the schema worker's bootstrap
+ * carries this same source text into its own thread.
+ */
+export function heldLoad(root: string, entries: readonly (readonly [string, string])[]): (url: string, context: object, nextLoad: NextLoad) => LoadResult {
+  const { createHash } = process.getBuiltinModule("node:crypto");
+  const path = process.getBuiltinModule("node:path");
+  const { fileURLToPath: toPath } = process.getBuiltinModule("node:url");
+  const files = new Map(entries);
+  return (url, context, nextLoad) => {
+    const loaded = nextLoad(url, context);
+    if (!url.startsWith("file:")) return loaded;
+    const rel = path.relative(root, toPath(url));
+    const outside = rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+    const listedPath = rel.split(path.sep).join("/");
+    const expected = outside ? undefined : files.get(listedPath);
+    const s = loaded.source;
+    const bytes = s === null || s === undefined ? undefined : typeof s === "string" ? Buffer.from(s, "utf8") : ArrayBuffer.isView(s) ? Buffer.from(s.buffer, s.byteOffset, s.byteLength) : Buffer.from(s);
+    if (expected === undefined || bytes === undefined || createHash("sha256").update(bytes).digest("hex") !== expected) {
+      throw new Error(`${outside ? "a module outside the distribution root" : listedPath} ${expected === undefined ? "is not a listed file" : "was loaded with bytes that are not the listed ones"}: the node loads only what the release check hashed (RI-32)`);
+    }
+    return loaded;
+  };
 }
 
 /**
@@ -124,6 +165,10 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
     if (typeof manifestHash !== "string" || !HEX64.test(manifestHash)) throw new ReleaseRefused("malformed", "the manifest has no manifest_hash of 64 lower-case hex characters");
     step = "listing";
     const listing = distributionListing(root, opts.edition);
+    // RI-32: the listing by path, for the load hook, and the root as Node's own module URLs spell it (on Windows the
+    // kernel's resolver writes long names where Node's URLs may keep a short one).
+    const held = listing.entries.map((e) => [e.path, e.sha256] as const);
+    const urlRoot = fileURLToPath(new URL("../../../../../", opts.entryUrl));
     const digest = distributionDigest(listing, manifestHash);
     const check = verifyBuild({ build: record["build"] }, keys, digest, opts.now ?? new Date());
     if (!check.ok) throw new ReleaseRefused(check.reason, check.detail);
@@ -136,6 +181,19 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
       keyValidTo: entry.notAfter,
       manifest,
       keys,
+      holdLoads: (): void => {
+        const load = heldLoad(urlRoot, held);
+        registerHooks({
+          load: (url, context, nextLoad) => {
+            try {
+              return load(url, context, nextLoad) as ReturnType<typeof nextLoad>;
+            } catch (err) {
+              throw new ReleaseRefused("load-differs", err instanceof Error ? err.message : "a load the release check did not hash");
+            }
+          },
+        });
+      },
+      spawnWorker: (url: URL): Worker => new Worker(`const { registerHooks } = require("node:module");\nconst { workerData } = require("node:worker_threads");\nregisterHooks({ load: (${heldLoad.toString()})(workerData.root, workerData.entries) });\nimport(workerData.url).catch((err) => { setImmediate(() => { throw err; }); });\n`, { eval: true, workerData: { root: urlRoot, entries: held, url: url.href } }),
       recheck: (): boolean => {
         try {
           return distributionDigest(distributionListing(root, opts.edition), manifestHash) === check.digest;

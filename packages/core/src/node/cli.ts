@@ -182,14 +182,22 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   if (release.integrity === "on") {
     try {
       verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+      // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
+      verified.holdLoads();
     } catch (err) {
       if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason);
       throw err;
     }
   }
-  // Only now the rest of the core.
-  const { captureSettings } = await import("./settings.ts");
-  const { PreparedNode, startNode } = await import("./start.ts");
+  // Only now the rest of the core. A load the hook refuses here is recorded as the check's own refusal is.
+  let core: [typeof import("./settings.ts"), typeof import("./start.ts")];
+  try {
+    core = [await import("./settings.ts"), await import("./start.ts")];
+  } catch (err) {
+    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason);
+    throw err;
+  }
+  const [{ captureSettings }, { PreparedNode, startNode }] = core;
   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
   // bytes it read, so the gate parses what was verified.
   const settings = captureSettings(frozen);
@@ -200,6 +208,11 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     try {
       mod = (await import(settings.editionName)) as Record<string, unknown>;
     } catch (err) {
+      // RI-32: a module of the edition loaded with other bytes than the listed ones refuses start by that name.
+      if (err instanceof ReleaseRefused) {
+        prepared.audit("release-refused", { reason: err.reason });
+        throw err;
+      }
       throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
     }
     // 4: its two values, and start.

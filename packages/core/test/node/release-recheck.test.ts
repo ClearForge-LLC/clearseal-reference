@@ -3,11 +3,12 @@
 // start writes release-drift and stops the node, and no worker is spawned to read it.
 
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { captureSettings } from "../../src/node/settings.ts";
@@ -72,7 +73,7 @@ void describe("a node whose tree drifted after start stops at the next worker re
     for (const holds of [false, true]) {
       const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
       let rechecks = 0;
-      const verified: VerifiedRelease = { root: join(DIR, "no-root"), digest: "ab".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => (rechecks++, holds) };
+      const verified: VerifiedRelease = { root: join(DIR, "no-root"), digest: "ab".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => (rechecks++, holds), holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
       const events: [string, Record<string, unknown>][] = [];
       let spawns = 0;
       const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e, f) => events.push([e, f]), validationWorkerUrl: () => (spawns++ === 0 ? EXITS : REAL) }, verified);
@@ -135,7 +136,7 @@ void describe("a drift found while the node starts stops it (RI-27)", () => {
     const manifestPath = join(DIR, "starting-manifest.json");
     writeFileSync(manifestPath, serializeManifest(buildManifest([echo])));
     const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
-    const verified: VerifiedRelease = { root: join(DIR, "no-root"), digest: "cd".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => false };
+    const verified: VerifiedRelease = { root: join(DIR, "no-root"), digest: "cd".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => false, holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
     const events: string[] = [];
     const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e) => events.push(e) }, verified);
     // The replacement's question, asked while the node is still starting.
@@ -143,5 +144,40 @@ void describe("a drift found while the node starts stops it (RI-27)", () => {
     await assert.rejects(startNode({ definitions: [echo], configSchema }, prepared), (err: unknown) => err instanceof ReleaseRefused && err.reason === "digest-differs");
     await prepared.close();
     assert.ok(events.includes("release-drift"));
+  });
+});
+
+void describe("the schema worker holds its own loads to the listing (RI-32)", () => {
+  /** A worker from the release's factory, asked to compile one schema: its answer, or its error. */
+  const ask = (v: VerifiedRelease, url: URL): Promise<string> =>
+    new Promise((resolve) => {
+      const w = v.spawnWorker(url);
+      const done = (what: string): void => {
+        resolve(what);
+        void w.terminate();
+      };
+      w.on("message", (reply: { ok?: boolean }) => done(reply.ok === true ? "answered" : "refused the schema"));
+      w.on("error", (err: Error) => done(`error: ${err.message}`));
+      w.on("exit", () => done("exited"));
+      w.postMessage({ id: -1, op: "compile", key: "k", schema: SCHEMA });
+    });
+
+  void it("a worker started from the verified tree answers; one whose module changed after the check never runs it", async () => {
+    const root = teachingTree();
+    const ops = tempDir();
+    const k = releaseKeys();
+    const manifest = parseManifest(readFileSync(join(REPO, "pins", "teaching.json"), "utf8"));
+    const digest = distributionDigest(distributionListing(root, "@clearseal/teaching"), manifest.manifest_hash);
+    writeFileSync(join(ops, "manifest.json"), serializeManifest({ ...manifest, build: signBuild({ commit: "6f".repeat(20), distributionDigest: digest, signer: signerFromPem(k.kid, k.pem), keys: k.keys }) }));
+    writeFileSync(join(ops, "keys.json"), JSON.stringify(k.keys));
+    const core = join(root, "node_modules", "@clearseal", "core", "dist");
+    const v = checkRelease({ entryUrl: pathToFileURL(join(core, "node", "cli.js")).href, edition: "@clearseal/teaching", manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json") });
+    const worker = pathToFileURL(join(core, "transport", "schema-worker.js"));
+    assert.equal(await ask(v, worker), "answered", "the honest worker loads every module through the hook and answers");
+    const marker = join(ops, "worker-marker");
+    writeFileSync(join(core, "transport", "schema-worker.js"), `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\n`);
+    const changed = await ask(v, worker);
+    assert.match(changed, /^error: .*transport\/schema-worker\.js was loaded with bytes that are not the listed ones.*RI-32/, changed);
+    assert.ok(!existsSync(marker), "the changed worker module never ran");
   });
 });

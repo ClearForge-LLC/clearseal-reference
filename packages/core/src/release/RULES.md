@@ -399,15 +399,44 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   holding both accepts a block signed by either". It has no row of its own: its refusal is RI-12's unknown kid, whose
   row's stub falls back to another key, and the start is then refused by that key's window or signature.
 
+- **RI-32** **What loads is what was hashed.** *(Found by the adversarial pass: the window between hashing a file and
+  loading it is the whole of `prepare` and the edition's import, 25 to 245 ms under strace. A tree-writer swapped a
+  handler in after the check and back after the load, 3 of 3. The health route, the re-check and the off-box
+  comparison all then saw the signed bytes.)* So, once the check passes, the entry registers a synchronous load hook
+  (`module.registerHooks`, in-process, no flag; "Stability: 1.2 - Release candidate" since Node 24.13.1).
+  - Every `file:` module Node loads from then on must be a listed path under the root, spelled as Node's own module
+    URLs spell it.
+  - The bytes Node hands its evaluator must have the listed SHA-256. A load hook's source is what runs (measured: a
+    hook's changed source runs for an ES module, a CommonJS module imported from one, and a nested `require`).
+  - Anything else refuses start as `load-differs`, with its row: an unlisted path, one outside the root, a load
+    without source, other bytes.
+  - Synchronous hooks are not inherited by worker threads. So the schema worker is started from a bootstrap that
+    registers the same hook, carried as the hook's own source text, before it imports its module. A worker module
+    changed after the check fails to load, and RI-27's re-check then stops the node.
+
+  Red-proofs: "a module changed after the check and then imported is refused, and its code never runs"
+  [release-loads-held, release-load-compares]; "a schema worker module changed after the check never runs in a
+  worker" [release-worker-loads-held]; "a worker started from the verified tree answers; one whose module changed after
+  the check never runs it" [release-load-compares]. Each signs a tree whose own entry rewrites a module after the check,
+  deterministically, with no race to win. A load refused while the entry imports the rest of the core is recorded the
+  same way. It has no deterministic red-proof: nothing runs between the check and that import but the verifier.
+
 ## The limits, stated
 
 - **A process cannot prove its own integrity to itself.** The check at start stops an attacker who changes a handler,
   a dependency or the core's other files. It does not stop one who also rewrites the verifier (RI-18's closure, the
   entry included). What answers that attacker is the deploy loop's contract: a verifier outside the node compares the
   digest and commit the health route reports (RI-22) with the release it expects (CSR-WO-2019 §0, the gate's ruling).
-- **The window between the check and the `import()`s.** A file swapped after it is hashed and before it is loaded
-  (milliseconds) loads unverified. The same window lies between RI-27's re-check and the replacement worker's read. A
-  process cannot close it without a loader of its own.
+- **What the load hook does not see.** RI-32 holds every module's bytes. Node also reads files that are not modules:
+  - Each package's `package.json` is read by the resolver, outside the load hook. A `package.json` swapped in the
+    window and back could change which listed file a specifier resolves to (`exports`, `imports`, `main`), or how a
+    listed file is read (`type`). It cannot run bytes that are not listed: whatever loads is still held to the
+    listing.
+  - The core reads two data files with `fs`: the manifest's schema and its own `package.json` (for its version). The
+    manifest they judge is the operator's, already verified by its signature.
+
+  *decision-needed:* whether to hold resolution to the listing too, by a resolve hook that re-resolves against the
+  hashed `package.json` bytes. That is a second resolver beside Node's, and the gate's call (FEEDBACK §2).
 - **What is outside the root is outside the digest.** That covers:
   - the command that starts the node (a service unit, a script);
   - `NODE_OPTIONS` and the command line: module-loading flags are refused at start (CSR-WO-1007c), and the rest

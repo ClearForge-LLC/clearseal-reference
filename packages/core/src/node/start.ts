@@ -24,6 +24,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Worker } from "node:worker_threads";
 
 import { resolveReal } from "../containment/cage.ts";
 import { within } from "../containment/within.ts";
@@ -159,6 +160,7 @@ export class PreparedNode {
   #recheck: (() => boolean) | undefined;
   #drifted = false;
   #workerUrl: (() => URL) | undefined;
+  #spawnWorker: ((url: URL) => Worker) | undefined;
 
   private constructor(settings: Settings, manifest: Readonly<{ path: string; sha256: string }>, gate: PinGate, store: ReturnType<typeof openAuditStore>, audit: (event: string, fields: AuditFields) => void) {
     this.settings = settings;
@@ -180,6 +182,11 @@ export class PreparedNode {
   /** The test seam's worker module, when a test named one (StartNodeOptions.validationWorkerUrl). */
   get workerUrl(): (() => URL) | undefined {
     return this.#workerUrl;
+  }
+
+  /** The verified release's worker factory (RI-32); undefined under RELEASE_INTEGRITY=off. */
+  get spawnWorker(): ((url: URL) => Worker) | undefined {
+    return this.#spawnWorker;
   }
 
   /** What the release check verified, or that it was off: the health route's `release` (RI-22). */
@@ -293,6 +300,7 @@ export class PreparedNode {
       node.#release = health;
       node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
       node.#workerUrl = options.validationWorkerUrl;
+      node.#spawnWorker = release === undefined ? undefined : (url: URL): Worker => release.spawnWorker(url);
       prepared.value = node;
       return node;
     } catch (err) {
@@ -456,7 +464,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
   // The edition's own variables, from the snapshot's frozen copy: never from process.env (§1.2).
   const config = readEditionConfig(edition.configSchema, settings.env);
   const limits = DEFAULT_LIMITS;
-  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }) });
+  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }), ...(prepared.spawnWorker === undefined ? {} : { workerFactory: prepared.spawnWorker }) });
   // CSR-WO-2001: the approval backend, when the operator configured one in the snapshot. Without it the
   // registry refuses every elevated tool, exactly as before (APR-14).
   let approval: ApprovalService | undefined;

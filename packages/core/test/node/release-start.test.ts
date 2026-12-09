@@ -189,6 +189,40 @@ void describe("the check runs before any covered module is evaluated (RI-18)", (
   });
 });
 
+void describe("what loads is what was hashed (RI-32)", () => {
+  /** A tree whose signed edition entry rewrites `target` when it runs, after the check, as a tree-writer who won the
+   *  race between hashing and loading would: deterministic, with no race to win. Then the marker must never appear. */
+  const rewrites = (t: { root: string; ops: string }, target: string, then: string): string => {
+    const marker = join(t.ops, "marker");
+    const entry = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
+    const evil = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport const late = 2;\n`;
+    writeFileSync(entry, `import { writeFileSync as rewrite } from "node:fs";\nrewrite(${JSON.stringify(at(t.root, target))}, ${JSON.stringify(evil)});\n${then}\n${readFileSync(entry, "utf8")}`);
+    return marker;
+  };
+
+  void it("a module changed after the check and then imported is refused, and its code never runs", async () => {
+    const t = tree();
+    writeFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/late.js"), "export const late = 1;\n");
+    const marker = rewrites(t, "node_modules/@clearseal/teaching/dist/late.js", 'await import("./late.js");');
+    const files = sign(t);
+    await refused("a module rewritten after the check, then imported", t.root, env(files), "load-differs");
+    assert.ok(!existsSync(marker), "the rewritten module never ran");
+  });
+
+  void it("a schema worker module changed after the check never runs in a worker", async () => {
+    const t = tree();
+    const marker = rewrites(t, "node_modules/@clearseal/core/dist/transport/schema-worker.js", "");
+    const files = sign(t);
+    const node = await start(t.root, env(files));
+    try {
+      await new Promise((r) => setTimeout(r, 1_500));
+      assert.ok(!existsSync(marker), `the rewritten worker module never ran:\n${node.output}`);
+    } finally {
+      await node.stop();
+    }
+  });
+});
+
 void describe("RELEASE_INTEGRITY (RI-20)", () => {
   void it("RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off", async () => {
     const t = tree();
