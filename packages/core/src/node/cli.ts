@@ -29,12 +29,22 @@
 //      this is a refusal of an honest mistake, not a defence against code already inside;
 //   and this file runs when npm's bin symlink names it: the `#!` line above makes the installed
 //   `clearseal-node` a command, and the main-module check below compares real paths on both sides.
+//
+// CSR-WO-2019 part B adds the release check (release/RULES.md RI-18), between step 0 and step 1: the distribution
+// digest of the tree this file runs from, and the manifest's `build` block verified against the operator's key set.
+// Its own modules, and the audit store's that record a refusal, are this file's static imports: node built-ins and
+// first-party code only. Everything else of the core, z-schema with it, is imported by `import()` after the check
+// passes. A test holds that closure to its list, and one in a real release tree shows a changed covered module is
+// refused before its code runs.
 
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
+import { url as inspectorUrl } from "node:inspector";
+import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
 
-import { PreparedNode, startNode } from "./start.ts";
-import { captureSettings, SettingsError } from "./settings.ts";
+import { auditFromEnv, openAuditStore } from "../audit/config.ts";
+import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
+import { caseCollisions, editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
 
 /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */
 const EDITION_EXPORTS: readonly string[] = ["definitions", "configSchema"];
@@ -114,14 +124,81 @@ function flagName(token: string): string {
  * as one counts, even in a value's position: a false refusal costs a restart, a missed one costs N2.
  */
 export function moduleLoadingFlags(nodeOptions: string | undefined, execArgv: readonly string[]): string[] {
+  return flagsNamed(nodeOptions, execArgv, (name) => MODULE_LOADING_FLAGS.has(name));
+}
+
+/** Every flag of NODE_OPTIONS and the command line whose name `match` accepts, and where it came from. */
+function flagsNamed(nodeOptions: string | undefined, execArgv: readonly string[], match: (name: string) => boolean): string[] {
   const found: string[] = [];
   for (const [source, tokens] of [["NODE_OPTIONS", nodeOptionsTokens(nodeOptions ?? "")], ["the command line", execArgv]] as const) {
     for (const token of tokens) {
       const name = flagName(token);
-      if (MODULE_LOADING_FLAGS.has(name)) found.push(`${name} (from ${source})`);
+      if (match(name)) found.push(`${name} (from ${source})`);
     }
   }
   return found;
+}
+
+/**
+ * RI-34: the OpenSSL settings Node 24 honours that can load native code (`node --help`, and OpenSSL's own provider and
+ * engine directories). A provider a configuration names is loaded while the process initialises, before this entry
+ * runs, so refusing it stops the node from serving on such a configuration; it cannot unload what already ran.
+ */
+export const OPENSSL_FLAGS: ReadonlySet<string> = new Set(["--openssl-config", "--openssl-shared-config", "--openssl-legacy-provider"]);
+export const OPENSSL_ENVIRONMENT: readonly string[] = ["OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES"];
+
+/** RI-36: an inspector flag, by any of its names (`--inspect`, `--inspect-brk`, `--inspect-port`, `--debug-port`, ...). */
+const isInspectorFlag = (name: string): boolean => name.startsWith("--inspect") || name.startsWith("--debug");
+
+/** RI-38, diagnostics: the dynamic loader's variables, which load a library into the process before any JavaScript. */
+export const LOADER_ENVIRONMENT: readonly string[] = ["LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH"];
+
+/** RI-38, diagnostics: Node's own diagnostic outputs, which write files where the launcher points them (coverage, CPU and
+ *  heap profiles, reports, trace events, heap snapshots, redirected warnings). */
+const isDiagnosticOutputFlag = (name: string): boolean => ["--cpu-prof", "--heap-prof", "--report", "--trace-event", "--heapsnapshot", "--diagnostic-dir", "--redirect-warnings"].some((p) => name.startsWith(p)) || name === "--prof" || name === "--prof-process";
+
+/** RI-23: the files the audit store reads and writes, by setting. */
+const STORE_FILES: readonly string[] = ["AUDIT_LOG", "AUDIT_ANCHOR", "AUDIT_DIGEST_KEY_FILE", "AUDIT_SIGNING_KEY_FILE"];
+
+/** RI-23: the first of the store's files the environment places inside the root, or undefined. Located before any is read. */
+function storeFileInsideRoot(env: Readonly<Record<string, string>>, contains: (path: string) => boolean): string | undefined {
+  return STORE_FILES.find((k) => (env[k] ?? "") !== "" && contains(env[k] as string));
+}
+
+/**
+ * RI-21: a refused start's row. It goes to the operator's audit store, by the store's own code, which is part of the
+ * verifier's closure; nothing the check refused is loaded to write it. Under AUDIT_STORE=seam-only it is the stderr
+ * line. An audit configuration that cannot open leaves the refusal on stderr, where the entry prints it.
+ */
+async function recordRefusal(env: Readonly<Record<string, string>>, reason: string, contains: ((path: string) => boolean) | undefined): Promise<void> {
+  try {
+    // RI-23: the store's files are located before any is read. One inside the release root is never read or written: a
+    // key a tree-writer corrupted there would suppress the row, and a write there would change the tree. A refusal made
+    // before the root was walked cannot locate them, so it reads none and its row goes to stderr (RI-21).
+    const unlocated = contains === undefined || storeFileInsideRoot(env, contains) !== undefined;
+    const mode = unlocated ? undefined : auditFromEnv(env);
+    if (mode === undefined || mode.mode === "seam-only") {
+      console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
+      return;
+    }
+    // The log and the anchor are never the manifest (AU-21), as at every start.
+    const forbidden: { setting: string; identity: string }[] = [];
+    try {
+      const manifest = manifestPathFrom(env);
+      const st = statSync(manifest, { bigint: true });
+      forbidden.push({ setting: "CLEARSEAL_MANIFEST", identity: `${String(st.dev)}:${String(st.ino)}` });
+    } catch {
+      // No manifest to compare: nothing to forbid.
+    }
+    const store = openAuditStore(mode, undefined, forbidden);
+    try {
+      store?.append("release-refused", { reason });
+    } finally {
+      await store?.close();
+    }
+  } catch {
+    // The refusal stands; the entry prints it.
+  }
 }
 
 /**
@@ -129,18 +206,74 @@ export function moduleLoadingFlags(nodeOptions: string | undefined, execArgv: re
  * command line's flags, before the script: the process's own unless a caller names them.
  */
 export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
+  // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
+  // Names that collide on Windows are found first, since the copy keeps only one of each.
+  const collisions = caseCollisions(env);
+  const frozen = frozenEnv(env);
   // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
-  const preloads = moduleLoadingFlags(env["NODE_OPTIONS"], execArgv);
+  const preloads = moduleLoadingFlags(frozen["NODE_OPTIONS"], execArgv);
   if (preloads.length > 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
-  // 1, 2: every setting and the manifest, before any edition code.
-  const settings = captureSettings(env);
-  const prepared = PreparedNode.prepare(settings);
+  // RI-35: the V8 compile cache runs a cached compilation in place of the source the release check holds.
+  const cache = frozen["NODE_COMPILE_CACHE"];
+  if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
+  // The release check (RI-18): before any other covered module is evaluated.
+  const release = releaseSettingsFrom(frozen);
+  let verified: VerifiedRelease | undefined;
+  if (release.integrity === "on") {
+    // RI-36: no inspector on a verified node. A SIGUSR1 listener keeps Node from opening one on the signal (measured on
+    // Node 24); Windows has no SIGUSR1.
+    if (process.platform !== "win32") process.on("SIGUSR1", () => undefined);
+    const inspector = flagsNamed(frozen["NODE_OPTIONS"], execArgv, isInspectorFlag);
+    if (inspector.length > 0) throw new SettingsError(`the process was started with ${inspector.join(", ")}: an inspector lets any local process drive a verified node; start clearseal-node without it (release/RULES.md RI-36)`);
+    // RI-36: an inspector already open (a SIGUSR1 before the listener was installed) refuses start.
+    if (inspectorUrl() !== undefined) throw new SettingsError("an inspector is open on this process (a SIGUSR1 before the entry ran, say): an inspector lets any local process drive a verified node; start clearseal-node with --disable-sigusr1 (release/RULES.md RI-36)");
+    // RI-34: no OpenSSL configuration or engine setting, which can load native code.
+    const openssl = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => OPENSSL_FLAGS.has(name)), ...OPENSSL_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`)];
+    if (openssl.length > 0) throw new SettingsError(`the process was started with ${openssl.join(", ")}: an OpenSSL configuration or engine setting can load native code into a verified node; start clearseal-node without it (release/RULES.md RI-34)`);
+    // RI-38: two environment names that are one name on Windows make every check read one and Node another.
+    if (collisions.length > 0) throw new SettingsError(`the environment holds names that are one name on Windows: ${collisions.join(", ")}; start a verified node with each name once (release/RULES.md RI-38)`);
+    // RI-38, diagnostics of the launcher: the dynamic loader's variables, and Node's diagnostic outputs.
+    const loader = LOADER_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`);
+    if (loader.length > 0) throw new SettingsError(`the process was started with ${loader.join(", ")}: the dynamic loader loads a library before any JavaScript runs; start clearseal-node from a launcher with a fixed environment (release/RULES.md RI-38)`);
+    const diagnostics = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, isDiagnosticOutputFlag), ...((frozen["NODE_V8_COVERAGE"] ?? "") === "" ? [] : ["NODE_V8_COVERAGE (from the environment)"])];
+    if (diagnostics.length > 0) throw new SettingsError(`the process was started with ${diagnostics.join(", ")}: a diagnostic output writes files where the launcher points it; start a verified node without it (release/RULES.md RI-38)`);
+    try {
+      verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+      // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
+      // stderr (recordRefusal), and nothing is read or written there.
+      const storeFile = storeFileInsideRoot(frozen, verified.contains);
+      if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+      // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
+      verified.holdLoads();
+    } catch (err) {
+      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, err.contains);
+      throw err;
+    }
+  }
+  // Only now the rest of the core. A load the hook refuses here is recorded as the check's own refusal is.
+  let core: [typeof import("./settings.ts"), typeof import("./start.ts")];
+  try {
+    core = [await import("./settings.ts"), await import("./start.ts")];
+  } catch (err) {
+    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified?.contains);
+    throw err;
+  }
+  const [{ captureSettings }, { PreparedNode, startNode }] = core;
+  // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
+  // bytes it read, so the gate parses what was verified.
+  const settings = captureSettings(frozen);
+  const prepared = PreparedNode.prepare(settings, {}, verified);
   try {
     // 3: the edition, by name.
     let mod: Record<string, unknown>;
     try {
       mod = (await import(settings.editionName)) as Record<string, unknown>;
     } catch (err) {
+      // RI-32: a module of the edition loaded with other bytes than the listed ones refuses start by that name.
+      if (err instanceof ReleaseRefused) {
+        prepared.audit("release-refused", { reason: err.reason });
+        throw err;
+      }
       throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
     }
     // 4: its two values, and start.

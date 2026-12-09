@@ -14,7 +14,7 @@
 // by a verifier outside the node (RULES.md, *The limits*).
 
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, realpathSync, type Stats } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { byIdentity, canonicalJson, parseCanonicalJson } from "../pinning/canonical.ts";
@@ -41,11 +41,29 @@ export interface Listing {
   readonly entries: readonly ListingEntry[];
   /** Every covered package's directory, relative to the root, sorted. */
   readonly packages: readonly string[];
+  /** The identity (device and inode) of every directory and file under the root, the root included, with its listed
+   *  path ("" for the root): what a second name for anything inside the root is recognised by (RI-15, RI-23). */
+  readonly identities: ReadonlyMap<string, string>;
 }
 
-/** A distribution the listing cannot describe. Every refusal names what is wrong and where. */
+/** An identity as the key `identities` holds it. */
+const identityKey = (dev: bigint, ino: bigint): string => `${String(dev)}:${String(ino)}`;
+
+/**
+ * `text` with every control and format character written as a `\uXXXX` escape (RI-28): a refusal names paths whose
+ * file names a tree-writer chose, and one with a newline or an escape sequence would forge a line, or drive the
+ * operator's terminal, on stderr.
+ */
+export function printable(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => `\\u${(c.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`);
+}
+
+/** A distribution the listing cannot describe. Every refusal names what is wrong and where, printably (RI-28). */
 export class ReleaseError extends Error {
   override name = "ReleaseError";
+  constructor(message: string) {
+    super(printable(message));
+  }
 }
 
 /** A SHA-256 in lower-case hex. */
@@ -59,10 +77,71 @@ export function listed(root: string, p: string, api: { relative(from: string, to
   return api.relative(root, p).split(api.sep).join("/");
 }
 
+/**
+ * The one resolver for every path the release tool and the start check are given, and for the root (RI-15): the
+ * kernel's meaning, `realpathSync.native`. Node's own `realpathSync` collapses `x/..` before it follows `x`, where the
+ * kernel follows `x` first, so a path it resolves is not always the file an open of the same spelling reaches.
+ */
+export function resolved(p: string): string {
+  return realpathSync.native(p);
+}
+
+/** `resolved(p)`, or undefined where the resolver cannot follow it: a directory it cannot place is refused (RI-8). */
+function resolvedOrNone(p: string): string | undefined {
+  try {
+    return resolved(p);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Is `p` the root or inside it? Both are real paths. */
 export function inside(root: string, p: string): boolean {
   const r = relative(root, p);
   return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r));
+}
+
+/** A file's identity, its device and inode as the kernel reports them, or undefined when it cannot be read. */
+export type Identity = (p: string) => { readonly dev: bigint; readonly ino: bigint } | undefined;
+
+const statIdentity: Identity = (p) => {
+  try {
+    const st = statSync(p, { bigint: true });
+    return { dev: st.dev, ino: st.ino };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Where `p` lies under `root`, as a listed path, or undefined when it lies outside (RI-15, RI-23). Decided by path, after
+ * the one resolver (a file not yet made by its directory's real path), and by identity: when `p` or any of its ancestors
+ * has the device and inode of a directory or file under the root (`identities`, recorded by the listing's walk), it is
+ * a second name for something inside, such as a bind mount of the root, of a directory inside it, or of a file inside
+ * it, or a hard link. `identity` is the kernel's unless a test passes its own.
+ */
+export function whereInRoot(root: string, p: string, identities: ReadonlyMap<string, string>, identity: Identity = statIdentity): string | undefined {
+  let real: string;
+  try {
+    real = resolved(p);
+  } catch {
+    try {
+      real = join(resolved(dirname(p)), basename(p));
+    } catch {
+      real = p;
+    }
+  }
+  if (inside(root, real)) return listed(root, real);
+  for (let a = real; ; a = dirname(a)) {
+    const id = identity(a);
+    // A file system that reports no inode (0) cannot be compared by identity; the path test above stands alone there.
+    const at = id === undefined || id.ino === 0n ? undefined : identities.get(identityKey(id.dev, id.ino));
+    if (at !== undefined) {
+      const rest = listed(a, real);
+      return at === "" ? rest : rest === "" ? at : `${at}/${rest}`;
+    }
+    if (dirname(a) === a) return undefined;
+  }
 }
 
 /** What is at `p` itself, never following a link, or undefined when nothing is. */
@@ -80,15 +159,20 @@ function present(p: string): Stats | undefined {
  * Windows junction as a link too, and the first link is refused by its path. Nothing below is followed, so
  * after this the paths the listing walks are the paths Node and the kernel resolve.
  */
-function refuseLinks(dir: string, root: string): void {
+function refuseLinks(dir: string, root: string, identities: Map<string, string>): void {
   for (const raw of readdirSync(dir, { encoding: "buffer" })) {
     // A name that is not UTF-8 would be read back as another name (U+FFFD), so lstat would examine that other entry.
     const name = raw.toString("utf8");
     if (!Buffer.from(name, "utf8").equals(raw)) throw new ReleaseError(`${listed(root, dir) || "."}: an entry whose name is not UTF-8 cannot be examined by its name; it is refused (RI-8)`);
     const p = join(dir, name);
-    const st = lstatSync(p);
+    const st = lstatSync(p, { bigint: true });
     if (st.isSymbolicLink()) throw new ReleaseError(`${listed(root, p)} is a link (a symbolic link or a junction): nothing under a release's root is a link (RI-8)`);
-    if (st.isDirectory()) refuseLinks(p, root);
+    // A directory is where the kernel says it is: a reparse point lstat reports as a directory (a junction to a volume
+    // GUID path, on Windows) resolves elsewhere, and is refused as a link is (RI-8).
+    if (st.isDirectory() && resolvedOrNone(p) !== p) throw new ReleaseError(`${listed(root, p)} resolves elsewhere (a mount point or a junction lstat reports as a directory): nothing under a release's root is a link (RI-8)`);
+    // RI-23: every directory and file is recorded by its identity, so a second name for it outside the root is known.
+    identities.set(identityKey(st.dev, st.ino), listed(root, p));
+    if (st.isDirectory()) refuseLinks(p, root, identities);
   }
 }
 
@@ -114,6 +198,9 @@ function packageJson(dir: string, root: string): Record<string, unknown> {
 function installedIn(nodeModules: string, root: string): string[] {
   const packages: string[] = [];
   const slot = (p: string): void => {
+    // Node's ES module resolver skips a directory named node_modules on the walk, so a package of that name would hide
+    // its own node_modules from the search path (RI-3).
+    if (basename(p) === "node_modules") throw new ReleaseError(`${listed(root, p)}: a package slot named node_modules is refused; Node's resolver would skip its own node_modules (RI-3)`);
     if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
     packages.push(p);
   };
@@ -162,6 +249,8 @@ function searchPath(dir: string, root: string): string[] {
 function take(p: string, root: string, out: string[]): void {
   const st = lstatSync(p);
   if (st.isDirectory()) filesUnder(p, root, out);
+  // RI-34: a release runs no native code, so it holds no native addon; any case, as Windows compares names.
+  else if (st.isFile() && /\.node$/i.test(basename(p))) throw new ReleaseError(`${listed(root, p)} is a native addon: a release holds none, since an addon runs native code no module hook sees (RI-34)`);
   else if (st.isFile()) out.push(p);
   else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a device, a pipe): a covered package holds only those two (RI-7)`);
 }
@@ -276,11 +365,13 @@ function resolvePackage(name: string, fromDir: string, root: string): string | u
 export function distributionListing(rootGiven: string, edition: string): Listing {
   let root: string;
   try {
-    root = realpathSync(rootGiven);
+    root = resolved(rootGiven);
   } catch {
     throw new ReleaseError(`the distribution root ${rootGiven} does not exist`);
   }
-  refuseLinks(root, root);
+  const rootSt = lstatSync(root, { bigint: true });
+  const identities = new Map([[identityKey(rootSt.dev, rootSt.ino), ""]]);
+  refuseLinks(root, root, identities);
   const core = resolvePackage(CORE_PACKAGE, root, root);
   if (core === undefined) throw new ReleaseError(`${CORE_PACKAGE} is not installed under the root's node_modules (RI-1)`);
   const editionDir = resolvePackage(edition, core, root);
@@ -326,6 +417,7 @@ export function distributionListing(rootGiven: string, edition: string): Listing
     edition,
     entries: [...entries.values()].sort((a, b) => byIdentity(a.path, b.path)),
     packages: [...covered].map((d) => listed(root, d)).sort(byIdentity),
+    identities,
   };
 }
 

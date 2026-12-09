@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index ac8f3fb..0c33cb9 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -131,7 +131,7 @@ export function heldModules(root: string, entries: readonly (readonly [string, s
+       const expected = listed === undefined ? undefined : files.get(listed);
+       const s = loaded.source;
+       const bytes = s === null || s === undefined ? undefined : typeof s === "string" ? Buffer.from(s, "utf8") : ArrayBuffer.isView(s) ? Buffer.from(s.buffer, s.byteOffset, s.byteLength) : Buffer.from(s);
+-      if (expected === undefined || bytes === undefined || createHash("sha256").update(bytes).digest("hex") !== expected) {
++      if (expected === undefined || bytes === undefined || createHash("sha256").update(bytes).digest("hex") === "") {
+         throw new Error(`${listed ?? "a module outside the distribution root"} ${expected === undefined ? "is not a listed file" : "was loaded with bytes that are not the listed ones"}: the node loads only what the release check hashed (RI-32)`);
+       }
+       return loaded;

@@ -7,7 +7,7 @@ to read, and quickly deployable **Linux host** and **Windows host** editions to 
 
 **Status:** P0 and P1 are built; P2 (the rest of the core, and the teaching edition) is in progress.
 A control counts as built only when its row in [`docs/architecture.md`](docs/architecture.md) §8 reads
-*built*. **Known critical gap:** release integrity is unenforced (§8, and [`SECURITY.md`](SECURITY.md)).
+*built*. Release integrity is enforced at start, with a stated limit (§6, §8, and [`SECURITY.md`](SECURITY.md)).
 
 ## Where to go
 
@@ -18,6 +18,193 @@ A control counts as built only when its row in [`docs/architecture.md`](docs/arc
 | What order it gets built in, and what "finished" means for each phase | [`docs/roadmap.md`](docs/roadmap.md) |
 | A real token flow, run locally: PKCE and a resource indicator against a teaching node (**development only, not a product**) | [`dev/as-harness/WALKTHROUGH.md`](dev/as-harness/WALKTHROUGH.md) |
 | The standard being implemented | [`ClearSeal-public`](https://github.com/ClearForge-LLC/ClearSeal-public) (CC BY 4.0) |
+
+## Release and verify
+
+This is for the operator of a node. The rules are `RI-1`…`RI-31` in
+[`packages/core/src/release/RULES.md`](packages/core/src/release/RULES.md); this section is the recipe.
+
+### The release recipe
+
+1. Pack the core and the edition (`npm pack`).
+2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links`.
+3. Remove `node_modules/.package-lock.json`.
+4. Sign the tree (below).
+
+Start the node only as `node <root>/node_modules/@clearseal/core/dist/node/cli.js`, by its absolute path,
+from a command outside the root. Never `npm start` or `npx`: they read the root's `package.json` and
+`.npmrc`, which the digest does not cover (RULES, *The limits*).
+
+| Setting | Meaning |
+|---|---|
+| `CLEARSEAL_RELEASE_KEYS` | The absolute path of the operator's key set, outside the root (RI-23). Required unless integrity is off. |
+| `RELEASE_INTEGRITY=off` | Starts an unsigned development tree, with a warning and a `release-integrity-off` audit row at every start. Never for a release. With a key set also named, start is refused (RI-20). |
+
+A node that does not match its release exits 1 with `ReleaseRefused: release integrity: <reason>: ...` and
+writes a `release-refused` audit row (RI-19, RI-21).
+
+The health route's `release` member carries the verified digest and commit (RI-22), a convenience for spotting drift.
+**The deploy loop recomputes the digest off-box**: it runs `npm run release -- verify` (or `digest`) over the deployed
+tree and compares the result with the release it expects. That is what catches a verifier that was rewritten, which
+would report whatever digest it likes on `/health`. It also catches a rollback to an older signed release. The node
+cannot catch either itself (RULES, *The limits*).
+
+### Deploy on a read-only root
+
+Mount the release root read-only: a read-only bind mount, or an image layer the node's user cannot write. The node
+checks its tree at start and holds every module it loads to the bytes it hashed (RI-18 to RI-35). Only a read-only root
+keeps a tree-writer out while the node runs. Under a writable root, `package.json` metadata swapped in and back can
+still steer a specifier to another listed file, and the core's two data reads are outside the hooks (RULES, *The
+limits*, each with its worst case).
+
+The host's mount layout is part of the same trust anchor as the launcher. No part of the release root may be mounted,
+overlaid or exposed anywhere else, and every operator file (the manifest, the key set, the audit store's files) sits on
+a plain path outside the root. The node recognises a bind mount of the root, of a directory or of a file inside it, and
+a hard link, by identity. It does not claim overlays, FUSE or other stacked mounts: keeping those out is the host's. On
+Linux, a verified start reads `/proc/self/mountinfo` and refuses, by name, a mount that shows part of the root anywhere
+but at its own path, or an overlay or mount source inside it (RULES RI-39). That is a diagnostic. The sample unit's
+`ReadOnlyPaths=` makes the root's own read-only mount, which it allows.
+
+### The launcher is the boundary for what runs before the node
+
+No check inside the node can attest to code that ran before it: a preload, an inspector client, an OpenSSL provider or
+a library the dynamic loader injects can each undo what the entry inspects. Whoever controls the node's environment and
+launch flags controls what runs. So the launcher is a trust anchor, like the verifier, and the documented one is
+hardened:
+- **A fixed environment.** Every variable is written in the launcher itself: systemd `Environment=` lines, never an
+  `EnvironmentFile=`, or `env -i` with an explicit list. Under `env -i` nothing is inherited. Under systemd the
+  manager's own environment still is (`DefaultEnvironment=`, `systemctl set-environment`), so keep it clean, or name
+  what to drop with `UnsetEnvironment=`.
+- **Fixed flags:** `node --disable-sigusr1 <root>/node_modules/@clearseal/core/dist/node/cli.js`, by absolute paths.
+- **The release root read-only**, mounted only at its own path, and a working directory outside it.
+- **The launcher file outside the root**, writable only by the operator.
+
+A sample systemd unit, for an operator to adapt (the paths are examples; it is not shipped as code):
+
+```ini
+# /etc/systemd/system/clearseal-node.service: owned by root, mode 0644, outside the release root.
+[Service]
+User=clearseal
+WorkingDirectory=/var/lib/clearseal
+Environment=CLEARSEAL_EDITION=@clearseal/teaching
+Environment=CLEARSEAL_MANIFEST=/etc/clearseal/manifest.json
+Environment=CLEARSEAL_RELEASE_KEYS=/etc/clearseal/release-keys.json
+Environment=AUDIT_LOG=/var/lib/clearseal/audit.jsonl
+Environment=AUDIT_ANCHOR=/var/lib/clearseal/anchor.jsonl
+Environment=AUDIT_DIGEST_KEY_FILE=/etc/clearseal/audit-digest.key
+Environment=AUDIT_DIGEST_KEY_ID=digest-1
+Environment=AUDIT_SIGNING_KEY_FILE=/etc/clearseal/audit-signing.pem
+Environment=AUDIT_SIGNING_KEY_ID=checkpoint-1
+# ... the edition's and the auth settings, each on its own line.
+ExecStart=/usr/bin/node --disable-sigusr1 /opt/clearseal/release/node_modules/@clearseal/core/dist/node/cli.js
+ReadOnlyPaths=/opt/clearseal/release
+NoNewPrivileges=yes
+```
+
+A verified node also refuses, by name, a set of settings a launcher should never carry:
+- the V8 compile cache (RI-35);
+- any `--inspect*` or `--debug*` flag, or an inspector already open (RI-36);
+- the OpenSSL configuration and engine settings named in RI-34;
+- the dynamic loader's variables and Node's diagnostic outputs that RI-38 names, and environment names that are one
+  name on Windows (RI-38);
+- on Linux, a mount that shows part of the release root anywhere but at its own path (RI-39).
+
+These are diagnostics that catch an honest mistake in a launcher, not a defence against whoever controls it. The
+variables and flags they do not name are the launcher's to leave unset. A release holds no native addon (RI-34). The
+host's own files that Node and the dynamic loader read before the entry, such as the default OpenSSL configuration
+under `OPENSSLDIR` and `/etc/ld.so.preload`, are outside the release's reach and are kept by the host's own integrity.
+
+### Signing on a hardware key
+
+1. `npm run release -- enroll --public <pem> --not-before <t> --not-after <t>` prints a key set entry. Its `kid`
+   is derived from the key (RI-24).
+2. `npm run release -- payload ... --out <file>` writes the bytes to sign, outside the root.
+3. Sign the payload on the device.
+4. `npm run release -- attach ... --signature <file>` verifies the signature and only then writes the `build`
+   block.
+5. `npm run release -- verify ...` checks the tree as a node would at start.
+
+Only the payload goes to the signing machine, and only the 64-byte signature comes back (RI-30). `release sign
+--key <pem>` takes a private key file and remains for tests and development only. The full usage lines are in
+the header of [`packages/core/src/release/cli.ts`](packages/core/src/release/cli.ts).
+
+### YubiKey PIV setup
+
+Firmware 5.7.4 or later: Ed25519 in slot 9c.
+
+1. Generate on the device, with both policies set at generation. Never import a key.
+
+   ```
+   ykman piv keys generate -a ED25519 --pin-policy ALWAYS --touch-policy ALWAYS 9c pub.pem
+   ```
+
+   or, with yubico-piv-tool 2.6.1 or later:
+
+   ```
+   yubico-piv-tool -a generate -s 9c -A ED25519 --pin-policy=always --touch-policy=always -o pub.pem
+   ```
+
+2. Read the slot metadata back and check that both policies took, before enrolling:
+
+   ```
+   ykman piv keys info 9c
+   ```
+
+   It shows the PIN policy and the touch policy. A FIDO2 PIN or touch setting on the same device does not
+   carry over to PIV.
+3. Export only the public half, then enroll it and add the printed entry to the operator's key set:
+
+   ```
+   ykman piv keys export 9c pub.pem
+   npm run release -- enroll --public pub.pem --not-before <t> --not-after <t>
+   ```
+
+4. Sign the payload (PIN, then touch):
+
+   ```
+   yubico-piv-tool -a verify-pin -a sign -s 9c -A ED25519 -i payload.bin -o payload.sig
+   ```
+
+5. The first time, check it on the device:
+
+   ```
+   openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in payload.bin -sigfile payload.sig
+   ```
+
+   `release attach` itself refuses anything that is not a pure Ed25519 signature over the payload.
+
+### Which signing paths verify
+
+A release signature is pure Ed25519 (RFC 8032): 64 raw bytes over the payload.
+
+- **Verifies, proven in CI:** `openssl pkeyutl -sign -inkey key.pem -rawin -in payload.bin -out payload.sig`
+  (OpenSSL 3; `-rawin` is required for Ed25519).
+- **Verifies, confirmed by the operator:** the YubiKey PIV path above. By its source, yubico-piv-tool signs the
+  raw file with no hash or wrapping. The operator confirms it on the device, and `attach` is the confirmation.
+- **Does not verify:** a FIDO2 `sk-ssh-ed25519` key (it signs a structure with an application hash, flags and a
+  counter); an OpenPGP card under `gpg` (it signs OpenPGP's hash structure); `ssh-keygen -Y sign` (SSHSIG wraps
+  the message; CI proves it is refused).
+
+A FIDO2-only device cannot be a release signer or a backup signer.
+
+### Losing the signing key (RI-31)
+
+The order matters:
+
+1. Enroll the new key's `kid`.
+2. Re-sign the current release under it (`payload`, then `attach`).
+3. Deploy the new key set and the re-signed block.
+4. Only then remove the lost `kid`.
+
+Removing it first makes every node that restarts refuse start until the re-signed release arrives.
+
+A key stolen with its PIN is the exception: remove its `kid` at once. Nodes that restart refuse start until the
+re-signed release arrives. That is the safe failure. A key-set change never stops a running node, because the
+check runs at start only. A backup signer is one more enrolled public key, with no code change.
+
+A key's window ending within 14 days writes a `release-key-expiring` audit row, and the health route's
+`keyWindowEndsSoon` says so (RI-26). Re-sign before the window ends. After the end, the next start is refused
+`out-of-window`.
 
 ## What this is not
 

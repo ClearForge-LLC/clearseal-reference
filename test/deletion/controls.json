@@ -182,7 +182,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "startNode reads the manifest only from a regular file: a directory or a FIFO refuses start, never waited on",
       "touches": [
-        "packages/core/src/node/start.ts"
+        "packages/core/src/node/manifest-file.ts"
       ],
       "stub": "stubs/startnode-regular-file.patch",
       "tests": [
@@ -197,7 +197,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "startNode opens the manifest without following a link at the leaf (O_NOFOLLOW)",
       "touches": [
-        "packages/core/src/node/start.ts"
+        "packages/core/src/node/manifest-file.ts"
       ],
       "stub": "stubs/startnode-no-follow.patch",
       "tests": [
@@ -212,7 +212,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "startNode reads the manifest only from a file: URL or an absolute path, never a data: or network URL",
       "touches": [
-        "packages/core/src/node/start.ts"
+        "packages/core/src/node/manifest-file.ts"
       ],
       "stub": "stubs/startnode-file-scheme.patch",
       "tests": [
@@ -227,7 +227,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "startNode refuses a manifest path that passes through a symbolic link anywhere, not only at the leaf",
       "touches": [
-        "packages/core/src/node/start.ts"
+        "packages/core/src/node/manifest-file.ts"
       ],
       "tests": [
         "packages/core/test/node/start.test.ts"
@@ -1188,7 +1188,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007a §1.1: CLEARSEAL_MANIFEST is required; no default stands in for the operator's manifest (the read moved into the settings snapshot, CSR-WO-1007b §1.1)",
       "touches": [
-        "packages/core/src/node/settings.ts"
+        "packages/core/src/node/names.ts"
       ],
       "stub": "stubs/startnode-operator-manifest-required.patch",
       "tests": [
@@ -2001,7 +2001,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007b §1.1: CLEARSEAL_EDITION is a package name, never a path the edition could choose",
       "touches": [
-        "packages/core/src/node/settings.ts"
+        "packages/core/src/node/names.ts"
       ],
       "stub": "stubs/entry-edition-is-a-name.patch",
       "tests": [
@@ -2092,7 +2092,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007b §1.6: a renamed or replaced manifest says the file changed, not that it is a link",
       "touches": [
-        "packages/core/src/node/start.ts"
+        "packages/core/src/node/manifest-file.ts"
       ],
       "stub": "stubs/manifest-rename-told-apart.patch",
       "tests": [
@@ -10725,10 +10725,12 @@
         "packages/core/src/release/sign.ts"
       ],
       "tests": [
-        "packages/core/test/release/sign.test.ts"
+        "packages/core/test/release/sign.test.ts",
+        "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "a forged signature is refused"
+        "a forged signature is refused",
+        "a forged signature is refused at start"
       ],
       "stub": "stubs/release-signature-verified.patch"
     },
@@ -10815,10 +10817,12 @@
         "packages/core/src/release/sign.ts"
       ],
       "tests": [
-        "packages/core/test/release/sign.test.ts"
+        "packages/core/test/release/sign.test.ts",
+        "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "a time outside the kid's window is refused"
+        "a time outside the kid's window is refused",
+        "an unknown kid is refused, and so is an expired one"
       ],
       "stub": "stubs/release-out-of-window.patch"
     },
@@ -10830,10 +10834,14 @@
         "packages/core/src/release/sign.ts"
       ],
       "tests": [
-        "packages/core/test/release/sign.test.ts"
+        "packages/core/test/release/sign.test.ts",
+        "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "a tree whose digest differs from the signed one is refused"
+        "a tree whose digest differs from the signed one is refused",
+        "a handler byte changed after signing is refused",
+        "a production dependency changed after signing is refused",
+        "a file added to the covered set after signing is refused"
       ],
       "stub": "stubs/release-digest-compared.patch"
     },
@@ -10901,7 +10909,7 @@
     {
       "id": "release-read-what-is-checked",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-15: the key set read is the path that was checked, not the spelling given",
+      "control": "RI-15: the key set checked is the file read, by the one resolver (the kernel's), not the spelling given",
       "touches": [
         "packages/core/src/release/cli.ts"
       ],
@@ -10909,24 +10917,9 @@
         "packages/core/test/release/sign.test.ts"
       ],
       "mustFail": [
-        "the key set read is the one checked: a path with .. after a link does not reach a key set planted inside the root"
+        "the key set read is the one checked: a path with .. after a link that reaches a key set planted inside the root is refused as inside it"
       ],
       "stub": "stubs/release-read-what-is-checked.patch"
-    },
-    {
-      "id": "release-manifest-not-link",
-      "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-15: sign refuses a manifest path that is a link",
-      "touches": [
-        "packages/core/src/release/cli.ts"
-      ],
-      "tests": [
-        "packages/core/test/release/sign.test.ts"
-      ],
-      "mustFail": [
-        "sign refuses a manifest named through a link, which its rename would replace and leave the target unsigned"
-      ],
-      "stub": "stubs/release-manifest-not-link.patch"
     },
     {
       "id": "release-manifest-outside-set",
@@ -11017,6 +11010,928 @@
         "sign refuses to replace a manifest whose bytes changed after it read them, and leaves nothing behind"
       ],
       "stub": "stubs/release-manifest-compare-before-rename.patch"
+    },
+    {
+      "id": "release-one-resolver",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15: the manifest is resolved by the kernel's meaning, so the file signed is the file the OS opens at the operator's spelling",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/sign.test.ts"
+      ],
+      "mustFail": [
+        "the manifest signed is the file the OS opens at the operator's spelling, a link followed by .. included"
+      ],
+      "stub": "stubs/release-one-resolver.patch"
+    },
+    {
+      "id": "release-slot-node-modules",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-3: a package slot named node_modules is refused",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a package slot named node_modules is refused, since Node's ES module resolver would skip its own node_modules"
+      ],
+      "stub": "stubs/release-slot-node-modules.patch"
+    },
+    {
+      "id": "release-kid-derived",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-24: a release key set refuses an entry whose kid is not the one its key derives",
+      "touches": [
+        "packages/core/src/release/keys.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/attach.test.ts"
+      ],
+      "mustFail": [
+        "a key set entry whose kid is not its key's is refused, and enroll prints the derived one"
+      ],
+      "stub": "stubs/release-kid-derived.patch"
+    },
+    {
+      "id": "release-block-shape",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-29: a build block not of its six string-or-null slots is refused as malformed, never thrown",
+      "touches": [
+        "packages/core/src/release/sign.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/attach.test.ts"
+      ],
+      "mustFail": [
+        "a missing block, or a slot that is not a string or null, is refused as malformed, never thrown"
+      ],
+      "stub": "stubs/release-block-shape.patch"
+    },
+    {
+      "id": "release-attach-verifies",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-30: attach verifies the detached signature over this tree's payload before it writes the block",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/attach.test.ts"
+      ],
+      "mustFail": [
+        "a signature by a key the kid does not name is refused, and nothing is written",
+        "a wrapped signature is refused though it is 64 bytes by the same key: OpenSSH's SSHSIG signs its own structure, not the payload",
+        "a tree changed after the payload was written does not take the signature"
+      ],
+      "stub": "stubs/release-attach-verifies.patch"
+    },
+    {
+      "id": "release-payload-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-30: payload writes its file outside the distribution root only",
+      "touches": [
+        "packages/core/src/release/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/attach.test.ts"
+      ],
+      "mustFail": [
+        "the payload is written outside the root only, and never over an existing file"
+      ],
+      "stub": "stubs/release-payload-outside-root.patch"
+    },
+    {
+      "id": "release-check-before-core",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-18: the entry runs the release check before any covered module but the verifier is evaluated (the rest of the core by import() after it)",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/entry-closure.test.ts",
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "the built entry's static import closure is the verifier's list, and nothing outside the core but node built-ins",
+        "a changed core module, schema worker, dependency or handler is refused before its code runs; under RELEASE_INTEGRITY=off the handler's code does run"
+      ],
+      "stub": "stubs/release-check-before-core.patch"
+    },
+    {
+      "id": "release-keys-inside-root-at-start",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: start refuses a release key set inside the distribution root, by the one resolver",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a key set inside the distribution root is refused"
+      ],
+      "stub": "stubs/release-keys-inside-root-at-start.patch"
+    },
+    {
+      "id": "release-refuse-never-throw",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-28: every error of the check, a raw ENOTDIR included, refuses start by name",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a scope that is a file on the edition's resolve path (a raw ENOTDIR) refuses start by name"
+      ],
+      "stub": "stubs/release-refuse-never-throw.patch"
+    },
+    {
+      "id": "release-recheck-compares",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-27: the re-check compares the digest recomputed over the tree with the verified one",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "recheck holds on the verified tree, and fails once a covered file changes"
+      ],
+      "stub": "stubs/release-recheck-compares.patch"
+    },
+    {
+      "id": "release-integrity-default-on",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-20: RELEASE_INTEGRITY unset is on: the check runs unless the operator sets off",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "the check is on unless RELEASE_INTEGRITY=off: unset, a release without its key set refuses start; any other value refuses"
+      ],
+      "stub": "stubs/release-integrity-default-on.patch"
+    },
+    {
+      "id": "release-off-keys-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-20: RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set refuses start",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "the check is on unless RELEASE_INTEGRITY=off: unset, a release without its key set refuses start; any other value refuses"
+      ],
+      "stub": "stubs/release-off-keys-refused.patch"
+    },
+    {
+      "id": "release-integrity-values",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-20: a RELEASE_INTEGRITY value other than off refuses start",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "the check is on unless RELEASE_INTEGRITY=off: unset, a release without its key set refuses start; any other value refuses"
+      ],
+      "stub": "stubs/release-integrity-values.patch"
+    },
+    {
+      "id": "release-prepare-requires-verdict",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-20: a start that ran no release check refuses unless RELEASE_INTEGRITY=off",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a start path that ran no release check refuses unless RELEASE_INTEGRITY=off, and the entry run from a source tree refuses as not a release"
+      ],
+      "stub": "stubs/release-prepare-requires-verdict.patch"
+    },
+    {
+      "id": "release-integrity-off-row",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-21: RELEASE_INTEGRITY=off writes release-integrity-off at every start",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off"
+      ],
+      "stub": "stubs/release-integrity-off-row.patch"
+    },
+    {
+      "id": "release-verified-row",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-21: a verified start writes release-verified with the digest, commit, kid and window end",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "an honest signed tree starts: its release-verified row and /health name the digest and the commit, and no key"
+      ],
+      "stub": "stubs/release-verified-row.patch"
+    },
+    {
+      "id": "release-keys-apart",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-25: start refuses a release key set that shares a kid or a key with the audit signing key",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a release key set that holds the audit signing key, by key or by kid, refuses start with its row in the store"
+      ],
+      "stub": "stubs/release-keys-apart.patch"
+    },
+    {
+      "id": "release-key-expiring",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-26: a signing key whose window ends within 14 days writes release-key-expiring at start",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a signing key whose window ends within 14 days starts with release-key-expiring, and /health says so with the end date"
+      ],
+      "stub": "stubs/release-key-expiring.patch"
+    },
+    {
+      "id": "release-recheck-wired",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-27: the node's validation pool asks the release re-check before a replacement worker",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "the re-check that fails writes release-drift with the verified digest, closes the node, and spawns no worker; one that holds replaces the worker"
+      ],
+      "stub": "stubs/release-recheck-wired.patch"
+    },
+    {
+      "id": "release-drift-stops",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-27: a failed re-check writes release-drift, stops the node and refuses the replacement",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "the re-check that fails writes release-drift with the verified digest, closes the node, and spawns no worker; one that holds replaces the worker"
+      ],
+      "stub": "stubs/release-drift-stops.patch"
+    },
+    {
+      "id": "release-pool-asks",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-27: the pool spawns no replacement worker its hook refuses",
+      "touches": [
+        "packages/core/src/transport/schema-pool.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a replacement the hook refuses is never spawned; one it allows is",
+        "the re-check that fails writes release-drift with the verified digest, closes the node, and spawns no worker; one that holds replaces the worker"
+      ],
+      "stub": "stubs/release-pool-asks.patch"
+    },
+    {
+      "id": "release-health",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-22: /health reports the verified digest and commit, the key window's end, or that the check is off",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "an honest signed tree starts: its release-verified row and /health name the digest and the commit, and no key",
+        "RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off",
+        "a signing key whose window ends within 14 days starts with release-key-expiring, and /health says so with the end date"
+      ],
+      "stub": "stubs/release-health.patch"
+    },
+    {
+      "id": "release-refused-row-store",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-21: a refused start writes release-refused to the audit store",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "with the audit store configured, a refused start writes release-refused to the log, and audit verify finds nothing"
+      ],
+      "stub": "stubs/release-refused-row-store.patch"
+    },
+    {
+      "id": "release-refused-row-seam",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-21: under AUDIT_STORE=seam-only a refused start writes its release-refused line",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a handler byte changed after signing is refused",
+        "an unsigned tree is refused as never signed"
+      ],
+      "stub": "stubs/release-refused-row-seam.patch"
+    },
+    {
+      "id": "release-operator-files-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: once the store is open, start refuses an operator file other than the log and the anchor (manifest, window policy, keys, CA file) inside the distribution root",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a manifest inside the distribution root, with the audit log and anchor outside, refuses start with the durable release-refused row"
+      ],
+      "stub": "stubs/release-operator-files-outside-root.patch"
+    },
+    {
+      "id": "release-drift-while-starting",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-27: a drift found before the transport is held refuses the start",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a re-check that fails before the transport is held refuses the start, and the node serves nothing"
+      ],
+      "stub": "stubs/release-drift-while-starting.patch"
+    },
+    {
+      "id": "release-messages-printable",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-28: a release error's message carries every control and format character escaped",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/attach.test.ts"
+      ],
+      "mustFail": [
+        "a release error's message carries every control and format character escaped, and a tree's link with a forged line in its name is refused printably"
+      ],
+      "stub": "stubs/release-messages-printable.patch"
+    },
+    {
+      "id": "release-refusal-printable",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-28: a start refusal's detail carries every control and format character escaped",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/attach.test.ts"
+      ],
+      "mustFail": [
+        "a start refusal's detail is printable, the raw error of a failed step included"
+      ],
+      "stub": "stubs/release-refusal-printable.patch"
+    },
+    {
+      "id": "release-loads-held",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-32: once the check passes, the entry holds every module this thread loads to the listing",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a module changed after the check and then imported is refused, and its code never runs"
+      ],
+      "stub": "stubs/release-loads-held.patch"
+    },
+    {
+      "id": "release-worker-loads-held",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-32: the node's schema workers start from the bootstrap that holds their loads to the listing",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a schema worker module changed after the check never runs in a worker"
+      ],
+      "stub": "stubs/release-worker-loads-held.patch"
+    },
+    {
+      "id": "release-load-compares",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-32: the load hook refuses a module whose bytes are not the listed ones",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts",
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a module changed after the check and then imported is refused, and its code never runs",
+        "a worker started from the verified tree answers; one whose module changed after the check never runs it"
+      ],
+      "stub": "stubs/release-load-compares.patch"
+    },
+    {
+      "id": "release-resolve-listed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-33: the resolve hook refuses every resolution but a node: built-in or a listed file: URL that is not a native addon",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a resolution is refused unless it lands on a node built-in or a listed file that is not a native addon"
+      ],
+      "stub": "stubs/release-resolve-listed.patch"
+    },
+    {
+      "id": "release-no-addons",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-34: the listing refuses a native addon (.node, any case) in a covered package",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "a native addon in a covered package is refused, in any case of its extension"
+      ],
+      "stub": "stubs/release-no-addons.patch"
+    },
+    {
+      "id": "release-worker-no-addons",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-34: the release's schema workers run with --no-addons",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a schema worker runs with addons disabled: its dlopen refuses before it reads a file"
+      ],
+      "stub": "stubs/release-worker-no-addons.patch"
+    },
+    {
+      "id": "release-dlopen-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-34: once the check passes, the node's own process.dlopen refuses by name",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "once the check passes, the node's own dlopen refuses a native addon by name"
+      ],
+      "stub": "stubs/release-dlopen-refused.patch"
+    },
+    {
+      "id": "release-compile-cache-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-35: start refuses with the V8 compile cache on",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a start with the V8 compile cache on is refused by name, before the release check"
+      ],
+      "stub": "stubs/release-compile-cache-refused.patch"
+    },
+    {
+      "id": "release-resolve-no-search",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-33: the resolve hook refuses a listed file's URL that carries a search or a hash, which Node would evaluate as another module",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a resolution is refused unless it lands on a node built-in or a listed file that is not a native addon"
+      ],
+      "stub": "stubs/release-resolve-no-search.patch"
+    },
+    {
+      "id": "release-files-before-store",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: the entry locates the audit store's four files before the snapshot reads its keys, so a refusal for one inside the root reads and writes nothing there",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "AUDIT_LOG inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
+        "AUDIT_ANCHOR inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
+        "an audit key file inside the distribution root is located before it is read: the start is refused, and no store file is made"
+      ],
+      "stub": "stubs/release-files-before-store.patch"
+    },
+    {
+      "id": "release-refusal-record-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: a refusal locates the store's four files against the walked root before reading any, and never writes one inside the root",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root",
+        "a tampered tree whose audit signing key lies inside the root, corrupted, still records its refusal, on stderr"
+      ],
+      "stub": "stubs/release-refusal-record-outside-root.patch"
+    },
+    {
+      "id": "release-openssl-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-34: a verified start refuses each OpenSSL configuration or engine setting by name",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "each OpenSSL setting Node honours refuses start by name, on the command line, in NODE_OPTIONS and in the environment"
+      ],
+      "stub": "stubs/release-openssl-refused.patch"
+    },
+    {
+      "id": "release-inspector-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-36: a verified start refuses every --inspect* and --debug* flag by name",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "every inspector flag refuses a verified start by name; under RELEASE_INTEGRITY=off the debugger stays the operator's choice"
+      ],
+      "stub": "stubs/release-inspector-refused.patch"
+    },
+    {
+      "id": "release-sigusr1-listener",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-36: the entry installs a SIGUSR1 listener before the check, so the signal opens no inspector",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "SIGUSR1 opens no inspector on a verified node"
+      ],
+      "stub": "stubs/release-sigusr1-listener.patch"
+    },
+    {
+      "id": "release-tripwire-worker",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-37: the tripwire fails when a module on the start path other than the pool names worker_threads",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/loads.test.ts"
+      ],
+      "mustFail": [
+        "no module the node loads at start but the pool, the check and the worker's own module names worker_threads, and none names child_process"
+      ],
+      "stub": "stubs/release-tripwire-worker.patch"
+    },
+    {
+      "id": "release-tripwire-child-process",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-37: the tripwire fails when a module on the start path names child_process",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/loads.test.ts"
+      ],
+      "mustFail": [
+        "no module the node loads at start but the pool, the check and the worker's own module names worker_threads, and none names child_process"
+      ],
+      "stub": "stubs/release-tripwire-child-process.patch"
+    },
+    {
+      "id": "release-file-inside-root-durable",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23, D1: an operator file inside the root other than the log or anchor is refused with the durable release-refused row",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a manifest inside the distribution root, with the audit log and anchor outside, refuses start with the durable release-refused row"
+      ],
+      "stub": "stubs/release-file-inside-root-durable.patch"
+    },
+    {
+      "id": "release-inside-by-identity",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15, RI-23: inside the root is decided by the identity of every directory and file under it as well as by path, at start and in every release command",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts",
+        "packages/core/test/release/attach.test.ts",
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "inside the root is decided by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its listed path",
+        "a key set, a private key or a listed manifest named by a hard link outside the root is refused by sign, verify, payload and attach",
+        "a key set named by a second name for a file inside the root, a hard link outside it, is refused as inside the root"
+      ],
+      "stub": "stubs/release-inside-by-identity.patch"
+    },
+    {
+      "id": "release-inspector-open-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-36: a verified start refuses when an inspector is already open",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "an inspector opened before the entry ran, as a SIGUSR1 in the start-up window would, refuses start by name"
+      ],
+      "stub": "stubs/release-inspector-open-refused.patch"
+    },
+    {
+      "id": "release-loader-environment-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: a verified start refuses the dynamic loader's variables",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "each dynamic-loader variable refuses a verified start by name"
+      ],
+      "stub": "stubs/release-loader-environment-refused.patch"
+    },
+    {
+      "id": "release-diagnostic-outputs-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: a verified start refuses Node's diagnostic outputs",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "each diagnostic output refuses a verified start by name: coverage, profiles, reports, trace events, heap snapshots, redirected warnings"
+      ],
+      "stub": "stubs/release-diagnostic-outputs-refused.patch"
+    },
+    {
+      "id": "release-windows-env-names",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: the frozen environment upper-cases names on Windows, so every check reads them case-insensitively",
+      "touches": [
+        "packages/core/src/node/names.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "the frozen copy upper-cases every name on Windows, so a check reads node_options as NODE_OPTIONS; elsewhere names keep their case"
+      ],
+      "stub": "stubs/release-windows-env-names.patch"
+    },
+    {
+      "id": "release-identities-recorded",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: the listing's walk records the identity of every directory and file under the root",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts",
+        "packages/core/test/release/attach.test.ts",
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "inside the root is decided by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its listed path",
+        "a key set, a private key or a listed manifest named by a hard link outside the root is refused by sign, verify, payload and attach",
+        "a key set named by a second name for a file inside the root, a hard link outside it, is refused as inside the root"
+      ],
+      "stub": "stubs/release-identities-recorded.patch"
+    },
+    {
+      "id": "release-refusal-unknown-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-21, RI-23: a refusal made before the root is walked reads no store file, and its row goes to stderr",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a refusal made before the root is known reads no key and writes nothing in the root: its row goes to stderr"
+      ],
+      "stub": "stubs/release-refusal-unknown-root.patch"
+    },
+    {
+      "id": "release-windows-env-collisions",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: environment names that are one name on Windows refuse a verified start",
+      "touches": [
+        "packages/core/src/node/names.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "two names that differ only in case are found on Windows, never elsewhere, and refuse a verified start there by name"
+      ],
+      "stub": "stubs/release-windows-env-collisions.patch"
+    },
+    {
+      "id": "release-mount-tripwire-at-start",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: a verified start reads the host's mountinfo and refuses, by name, a mount that shows part of the release root elsewhere",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped where there is no mountinfo"
+      ],
+      "stub": "stubs/release-mount-tripwire-at-start.patch"
+    },
+    {
+      "id": "release-mount-root-field",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: a mount of the root's own file system whose root field reaches the root, elsewhere than its own path, is found",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "a bind of a directory inside the root, or of the root itself, elsewhere is found by the mount's root field",
+        "a second mount of the root's own file system shows the root again, and is found"
+      ],
+      "stub": "stubs/release-mount-root-field.patch"
+    },
+    {
+      "id": "release-mount-source",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: a mount whose source lies inside the root is found",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "a mount whose source lies inside the root is found"
+      ],
+      "stub": "stubs/release-mount-source.patch"
+    },
+    {
+      "id": "release-mount-overlay-layers",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: an overlay whose lower, upper or work directory lies inside the root is found",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "an overlay whose lower directories, upper directory or work directory lie inside the root is found, each layer named"
+      ],
+      "stub": "stubs/release-mount-overlay-layers.patch"
+    },
+    {
+      "id": "release-mount-escapes",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: mountinfo's octal escapes are decoded before a path is judged",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "escaped characters are decoded, in the mount's fields and in an overlay's layers"
+      ],
+      "stub": "stubs/release-mount-escapes.patch"
+    },
+    {
+      "id": "release-mount-lowerdir-colon",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: an escaped colon in a lower directory's name is not a separator",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "a colon escaped in a lower directory's name is part of the name, not a separator"
+      ],
+      "stub": "stubs/release-mount-lowerdir-colon.patch"
+    },
+    {
+      "id": "release-mount-own-allowed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-39: the root's own mount at its own path is allowed",
+      "touches": [
+        "packages/core/src/release/mounts.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/mounts.test.ts"
+      ],
+      "mustFail": [
+        "the root's own mount is allowed, as the sample unit's read-only path makes it, and so is every mount that reaches nothing inside the root"
+      ],
+      "stub": "stubs/release-mount-own-allowed.patch"
     }
   ]
 }

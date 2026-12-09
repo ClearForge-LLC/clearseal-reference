@@ -42,7 +42,7 @@ before(async () => {
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
-  base = { CLEARSEAL_EDITION: "@clearseal-cli-test/edition", CLEARSEAL_MANIFEST: MANIFEST, AUDIT_STORE: "seam-only", CLI_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal-cli-test/edition", CLEARSEAL_MANIFEST: MANIFEST, AUDIT_STORE: "seam-only", CLI_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
 });
 after(async () => {
   await issuer.close();

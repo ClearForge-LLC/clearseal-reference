@@ -1,7 +1,9 @@
---- a/packages/core/src/node/settings.ts
-+++ b/packages/core/src/node/settings.ts
-@@ -72,7 +72,7 @@ function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
- function editionNameFrom(env: Readonly<Record<string, string>>): string {
+diff --git a/packages/core/src/node/names.ts b/packages/core/src/node/names.ts
+index b9cbe1f..3e2f33f 100644
+--- a/packages/core/src/node/names.ts
++++ b/packages/core/src/node/names.ts
+@@ -33,7 +33,7 @@ export function manifestPathFrom(env: Readonly<Record<string, string>>): string
+ export function editionNameFrom(env: Readonly<Record<string, string>>): string {
    const value = env["CLEARSEAL_EDITION"];
    if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_EDITION is required: the package name of the edition this node serves");
 -  if (!PACKAGE_NAME.test(value)) throw new SettingsError(`CLEARSEAL_EDITION must be a package name, not a path or a URL (got ${JSON.stringify(value)}): the operator's install decides what it resolves to`);

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index f380e51..a30b7b0 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -317,7 +317,6 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
+   audit("release-verified", { digest: release.digest, commit: release.commit, kid: release.kid, keyValidTo: release.keyValidTo });
+   if (keyWindowEndsSoon(release.keyValidTo, now)) {
+     const days = Math.max(0, Math.floor((Date.parse(release.keyValidTo) - now) / 86_400_000));
+-    audit("release-key-expiring", { kid: release.kid, keyValidTo: release.keyValidTo, days });
+     console.error(`clearseal-node: the release signing key's window ends ${release.keyValidTo}, ${String(days)} day(s) from now (within ${String(RELEASE_WARNING_DAYS)}): re-sign under a key enrolled past it before then, or the node refuses to start after it`);
+   }
+   return Object.freeze({ integrity: "verified", digest: release.digest, commit: release.commit, keyValidTo: release.keyValidTo });

@@ -24,19 +24,11 @@ import { tripwireFromEnv, type TripwireSettings } from "../tripwire/tripwire.ts"
 import { approvalFromEnv, type ApprovalSettings } from "../approval/settings.ts";
 import { requestStateKeyFromEnv } from "../transport/request-state.ts";
 import { webhookHostBlocked } from "../approval/webhook-guard.ts";
+import { releaseSettingsFrom, type ReleaseSettings } from "../release/start-check.ts";
+import { editionNameFrom, frozenEnv, manifestPathFrom, pathOrFileUrl, SettingsError } from "./names.ts";
 
-/** A node that refuses to start for its configuration or its edition's shape (N4). */
-export class NodeStartError extends Error {
-  override name = "NodeStartError";
-}
+export { NodeStartError, SettingsError } from "./names.ts";
 
-/** A node that refuses to start for a setting in the snapshot: a NodeStartError, named for its step. */
-export class SettingsError extends NodeStartError {
-  override name = "SettingsError";
-}
-
-/** The edition a node serves: a package name, resolved from the operator's own install. */
-const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
 /**
  * Every setting the node uses, read once and frozen. `env` is the frozen copy the edition's own
@@ -79,40 +71,9 @@ export interface Settings {
   /** APPROVAL_WEBHOOK_ALLOW_PRIVATE (CSR-WO-2003 §1.6.1, approval/RULES.md APR-30): false unless exactly
    *  "true": the webhook may not reach a link-local, metadata, loopback or private address. */
   readonly webhookAllowPrivate: boolean;
-}
-
-/** CLEARSEAL_MANIFEST as a path or a `file:` URL. Required: the operator names the manifest. */
-function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
-  const value = env["CLEARSEAL_MANIFEST"];
-  if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_MANIFEST is required: the operator names the approved manifest (an absolute path or a file: URL); a node without one does not start");
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value) || value.startsWith("file:")) {
-    try {
-      return new URL(value);
-    } catch {
-      throw new SettingsError("CLEARSEAL_MANIFEST is not a valid URL");
-    }
-  }
-  return value;
-}
-
-/** CLEARSEAL_EDITION: a package name, never a path. A path would let the edition choose what loads. */
-function editionNameFrom(env: Readonly<Record<string, string>>): string {
-  const value = env["CLEARSEAL_EDITION"];
-  if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_EDITION is required: the package name of the edition this node serves");
-  if (!PACKAGE_NAME.test(value)) throw new SettingsError(`CLEARSEAL_EDITION must be a package name, not a path or a URL (got ${JSON.stringify(value)}): the operator's install decides what it resolves to`);
-  return value;
-}
-
-/** A path or a `file:` URL, as CLEARSEAL_MANIFEST is read; `name` for the refusal. */
-function pinnedPathFrom(value: string, name: string): string | URL {
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value) || value.startsWith("file:")) {
-    try {
-      return new URL(value);
-    } catch {
-      throw new SettingsError(`${name} is not a valid URL`);
-    }
-  }
-  return value;
+  /** RELEASE_INTEGRITY and CLEARSEAL_RELEASE_KEYS (CSR-WO-2019 §2.2; release/RULES.md RI-20): read by the one reader
+   *  the entry's release check uses, before the snapshot. */
+  readonly release: ReleaseSettings;
 }
 
 /** CLEARSEAL_WINDOW_POLICY and its pinned digest (ceiling/RULES.md WIN-5, WIN-6, WIN-9): both unset, windows
@@ -129,7 +90,7 @@ function windowPolicyFrom(env: Readonly<Record<string, string>>, approval: Reado
   if (approval.backend !== "listener") throw new SettingsError("CLEARSEAL_WINDOW_POLICY needs APPROVAL_BACKEND=listener: a window is opened by a person on the approval listener, and a node without one has none");
   if (!hasDigest) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 is required with CLEARSEAL_WINDOW_POLICY: the SHA-256 of the policy file's bytes, so a policy changed in place refuses start");
   if (!/^[0-9a-f]{64}$/.test(digest)) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 must be exactly 64 lowercase hexadecimal characters: the SHA-256 of the policy file's bytes");
-  return Object.freeze({ path: pinnedPathFrom(value, "CLEARSEAL_WINDOW_POLICY"), sha256: digest });
+  return Object.freeze({ path: pathOrFileUrl(value, "CLEARSEAL_WINDOW_POLICY"), sha256: digest });
 }
 
 /** The default proposal lifetime (WIN-16): long enough for a person to read and decide. */
@@ -161,14 +122,13 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
  */
 export function captureSettings(env: NodeJS.ProcessEnv): Settings {
   // A frozen copy of our own: the caller's object can be written afterwards without changing this.
-  const copy: Record<string, string> = Object.create(null) as Record<string, string>;
-  for (const [k, v] of Object.entries(env)) if (typeof v === "string") copy[k] = v;
-  const frozen = Object.freeze(copy);
+  const frozen = frozenEnv(env);
   const key = requestStateKeyFromEnv(frozen);
   const approval = approvalFromEnv(frozen);
   return Object.freeze({
     env: frozen,
     editionName: editionNameFrom(frozen),
+    release: releaseSettingsFrom(frozen),
     manifestPath: manifestPathFrom(frozen),
     // CSR-WO-2003: the window policy's name, and the webhook's address guard.
     windowPolicy: windowPolicyFrom(frozen, approval),

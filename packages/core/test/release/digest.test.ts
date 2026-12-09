@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
-import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError } from "../../src/release/digest.ts";
+import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError, whereInRoot } from "../../src/release/digest.ts";
 import { cleanup, link, SMALL, smallTree, type Spec, tempDir, writeSpec } from "./tree.ts";
 
 const HASH = "ab".repeat(32);
@@ -109,6 +109,53 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
     const root = smallTree();
     writeSpec(root, { "node_modules/bare/index.js": "module.exports = 1;\n" });
     refusedWith(() => distributionListing(root, "edition"), "RI-3");
+  });
+
+  void it("a package slot named node_modules is refused, since Node's ES module resolver would skip its own node_modules", () => {
+    const root = smallTree();
+    writeSpec(root, { "node_modules/node_modules/package.json": '{"name":"node_modules","version":"1.0.0"}\n', "node_modules/node_modules/index.js": "module.exports = 1;\n" });
+    refusedWith(() => distributionListing(root, "edition"), "RI-3");
+  });
+
+  void it("a native addon in a covered package is refused, in any case of its extension", () => {
+    for (const name of ["build/addon.node", "build/ADDON.NODE"]) {
+      const root = smallTree();
+      writeSpec(root, { [`node_modules/dep/${name}`]: "not loaded" });
+      refusedWith(() => distributionListing(root, "edition"), "RI-34");
+    }
+  });
+
+  void it("inside the root is decided by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its listed path", () => {
+    const root = smallTree();
+    const { identities } = distributionListing(root, "edition");
+    // Directories: names outside the root that report the identity of the root and of a directory inside it, as bind
+    // mounts give without a link (a real mount needs privilege; the code is the same).
+    const asRoot = realpathSync.native(tempDir());
+    const asDep = realpathSync.native(tempDir());
+    const of = (p: string): { dev: bigint; ino: bigint } => {
+      const st = statSync(p, { bigint: true });
+      return { dev: st.dev, ino: st.ino };
+    };
+    const identity = (p: string): { dev: bigint; ino: bigint } | undefined => {
+      if (p === asRoot) return of(root);
+      if (p === asDep) return of(at(root, "node_modules/dep"));
+      try {
+        return of(p);
+      } catch {
+        return undefined;
+      }
+    };
+    assert.equal(whereInRoot(root, join(asRoot, "conf", "keys.json"), identities, identity), "conf/keys.json", "a second name for the root");
+    assert.equal(whereInRoot(root, join(asDep, "lib", "util.js"), identities, identity), "node_modules/dep/lib/util.js", "a second name for a directory inside it");
+    assert.equal(whereInRoot(root, join(asDep, "new.json"), identities, identity), "node_modules/dep/new.json", "a file not yet made, by its directory");
+    // A file: a real second name, a hard link, which needs no privilege on either leg.
+    writeSpec(root, { "conf/keys.json": "[]" });
+    const { identities: withConf } = distributionListing(root, "edition");
+    const outside = join(tempDir(), "keys.json");
+    linkSync(at(root, "conf/keys.json"), outside);
+    assert.equal(whereInRoot(root, outside, withConf), "conf/keys.json", "a hard link to a file inside the root, by the kernel's own identities");
+    assert.equal(whereInRoot(root, join(tempDir(), "elsewhere.json"), withConf), undefined, "an unrelated file lies outside");
+    assert.equal(whereInRoot(root, join(root, "a", "b.json"), withConf), "a/b.json", "by path");
   });
 
   void it("a core or an edition that is not installed is refused", () => {
@@ -216,6 +263,27 @@ void describe("nothing under the root is a link (RI-8)", () => {
 
   void it("a directory link is refused", () => {
     refusesLink(smallTree(), "../../leaf", "node_modules/dep/lib/linked", "dir", "a directory link inside a package");
+  });
+
+  void it("a directory that resolves elsewhere is refused whatever lstat reports: a junction to a volume GUID path on Windows; on every platform an honest tree's directories resolve where they are", () => {
+    // Every directory of an honest tree is where the kernel says it is, so the check refuses none of them.
+    assert.ok(distributionListing(smallTree(), "edition").entries.length > 0);
+    if (process.platform !== "win32") return;
+    // libuv's lstat reports a junction whose target is a volume GUID path (\\?\Volume{...}\) as a directory, since it
+    // reads only drive-letter junction targets as links; the kernel's resolver says where it leads (RI-8).
+    const root = smallTree();
+    const volume = execFileSync("mountvol", [`${root.slice(0, 2)}\\`, "/L"], { encoding: "utf8" }).trim();
+    assert.match(volume, /^\\\\\?\\Volume\{[0-9a-fA-F-]+\}\\$/, `mountvol named the volume: ${volume}`);
+    const junction = at(root, "node_modules/dep/lib/volume");
+    execFileSync(process.env["ComSpec"] ?? "cmd.exe", ["/d", "/c", "mklink", "/J", junction, volume], { stdio: ["ignore", "pipe", "pipe"] });
+    try {
+      console.log(`RI-8 ${process.platform}: a junction to ${volume}: lstat reports ${lstatSync(junction).isSymbolicLink() ? "a link" : "a directory"}`);
+      refusedWith(() => distributionListing(root, "edition"), "RI-8");
+    } finally {
+      // The junction alone, never what it leads to: a recursive removal that took it for a directory would walk the
+      // whole volume. rmdir removes the reparse point itself.
+      rmdirSync(junction);
+    }
   });
 
   void it("a junction is refused: lstat reports it as a link on Windows too", () => {

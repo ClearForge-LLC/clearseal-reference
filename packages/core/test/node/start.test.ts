@@ -47,7 +47,7 @@ before(async () => {
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
   // The audit store's own start tests are in test/audit/; these run with the development seam.
-  Object.assign(process.env, { AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: MANIFEST, SNT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca });
+  Object.assign(process.env, { RELEASE_INTEGRITY: "off", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: MANIFEST, SNT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca });
 });
 after(async () => {
   await issuer.close();

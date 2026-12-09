@@ -1,0 +1,16 @@
+diff --git a/packages/core/src/release/mounts.ts b/packages/core/src/release/mounts.ts
+index 689e6f1..197e539 100644
+--- a/packages/core/src/release/mounts.ts
++++ b/packages/core/src/release/mounts.ts
+@@ -85,9 +85,9 @@ export function mountsExposingRoot(mountinfo: string, root: string, inside: (pat
+     if (own !== undefined && rootInFs !== undefined && e.device === own.device) {
+       if (under(rootInFs, e.root)) {
+         const shown = posix.join(e.mountPoint, posix.relative(e.root, rootInFs));
+-        if (shown !== root) reaches.push(`the release root again at ${shown}`);
++        if (shown !== "") reaches.push(`the release root again at ${shown}`);
+       } else if (under(e.root, rootInFs)) {
+-        if (e.mountPoint !== posix.join(root, posix.relative(rootInFs, e.root))) reaches.push(`its root ${e.root}, part of the release root`);
++        if (e.mountPoint !== "" && posix.join(root, posix.relative(rootInFs, e.root)) !== "") reaches.push(`its root ${e.root}, part of the release root`);
+       }
+     }
+     if (e.source.startsWith("/") && inside(e.source)) reaches.push(`its source ${e.source}`);

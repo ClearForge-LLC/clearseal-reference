@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/digest.ts b/packages/core/src/release/digest.ts
+index eead917..b24a8a1 100644
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -135,7 +135,7 @@ export function whereInRoot(root: string, p: string, identities: ReadonlyMap<str
+   for (let a = real; ; a = dirname(a)) {
+     const id = identity(a);
+     // A file system that reports no inode (0) cannot be compared by identity; the path test above stands alone there.
+-    const at = id === undefined || id.ino === 0n ? undefined : identities.get(identityKey(id.dev, id.ino));
++    const at = id === undefined || id.ino >= 0n ? undefined : identities.get(identityKey(id.dev, id.ino));
+     if (at !== undefined) {
+       const rest = listed(a, real);
+       return at === "" ? rest : rest === "" ? at : `${at}/${rest}`;

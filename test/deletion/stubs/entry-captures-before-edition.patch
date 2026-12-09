@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
+index 0346f35..13b4677 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -123,6 +123,8 @@
-   const preloads = moduleLoadingFlags(env["NODE_OPTIONS"], execArgv);
-   if (preloads.length > 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
-   // 1, 2: every setting and the manifest, before any edition code.
+@@ -209,6 +209,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+   // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
+   // Names that collide on Windows are found first, since the copy keeps only one of each.
+   const collisions = caseCollisions(env);
 +  const early = (await import(env["CLEARSEAL_EDITION"] ?? "node:os")) as Record<string, unknown>;
 +  void early;
-   const settings = captureSettings(env);
-   const prepared = PreparedNode.prepare(settings);
-   try {
+   const frozen = frozenEnv(env);
+   // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
+   const preloads = moduleLoadingFlags(frozen["NODE_OPTIONS"], execArgv);

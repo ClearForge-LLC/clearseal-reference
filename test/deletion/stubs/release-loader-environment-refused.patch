@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
+index 0346f35..57fbf96 100644
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -234,7 +234,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+     if (collisions.length > 0) throw new SettingsError(`the environment holds names that are one name on Windows: ${collisions.join(", ")}; start a verified node with each name once (release/RULES.md RI-38)`);
+     // RI-38, diagnostics of the launcher: the dynamic loader's variables, and Node's diagnostic outputs.
+     const loader = LOADER_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`);
+-    if (loader.length > 0) throw new SettingsError(`the process was started with ${loader.join(", ")}: the dynamic loader loads a library before any JavaScript runs; start clearseal-node from a launcher with a fixed environment (release/RULES.md RI-38)`);
++    if (loader.length > 0 && loader.length < 0) throw new SettingsError(`the process was started with ${loader.join(", ")}: the dynamic loader loads a library before any JavaScript runs; start clearseal-node from a launcher with a fixed environment (release/RULES.md RI-38)`);
+     const diagnostics = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, isDiagnosticOutputFlag), ...((frozen["NODE_V8_COVERAGE"] ?? "") === "" ? [] : ["NODE_V8_COVERAGE (from the environment)"])];
+     if (diagnostics.length > 0) throw new SettingsError(`the process was started with ${diagnostics.join(", ")}: a diagnostic output writes files where the launcher points it; start a verified node without it (release/RULES.md RI-38)`);
+     try {

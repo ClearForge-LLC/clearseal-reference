@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/cli.ts b/packages/core/src/release/cli.ts
+index 0593b6b..fca60de 100644
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -164,7 +164,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void
+       }
+       // RI-30: verified before anything is written, by the check a node runs at start.
+       const check = verifyBuild({ build }, keys, digest);
+-      if (!check.ok) throw new ReleaseError(`the signature does not verify (${check.reason}): it must be pure Ed25519 (RFC 8032) over the bytes release payload wrote for this tree, commit and kid, by the key kid ${kid} names; nothing was written (RI-30)`);
++      if (!check.ok && check.reason === "empty") throw new ReleaseError(`the signature does not verify (${check.reason}): it must be pure Ed25519 (RFC 8032) over the bytes release payload wrote for this tree, commit and kid, by the key kid ${kid} names; nothing was written (RI-30)`);
+       replaceManifest(manifestReal, manifestBytes, serializeManifest({ ...manifest, build }));
+       out(`release attach: verified and attached ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
+       return 0;

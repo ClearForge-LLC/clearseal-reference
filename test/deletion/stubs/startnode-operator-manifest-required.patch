@@ -1,11 +1,13 @@
---- a/packages/core/src/node/settings.ts
-+++ b/packages/core/src/node/settings.ts
-@@ -56,7 +56,7 @@ export interface Settings {
+diff --git a/packages/core/src/node/names.ts b/packages/core/src/node/names.ts
+index 0afcb1a..68bd19c 100644
+--- a/packages/core/src/node/names.ts
++++ b/packages/core/src/node/names.ts
+@@ -37,7 +37,7 @@ export function pathOrFileUrl(value: string, name: string): string | URL {
  
  /** CLEARSEAL_MANIFEST as a path or a `file:` URL. Required: the operator names the manifest. */
- function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
+ export function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
 -  const value = env["CLEARSEAL_MANIFEST"];
 +  const value = env["CLEARSEAL_MANIFEST"] ?? "/";
    if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_MANIFEST is required: the operator names the approved manifest (an absolute path or a file: URL); a node without one does not start");
-   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value) || value.startsWith("file:")) {
-     try {
+   return pathOrFileUrl(value, "CLEARSEAL_MANIFEST");
+ }

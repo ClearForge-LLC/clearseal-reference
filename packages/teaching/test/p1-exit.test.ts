@@ -145,7 +145,7 @@ void describe("P1 exit gate: against a real teaching node", () => {
 
   void it("the H1 re-test's H-1, end to end: each of the four variants, started by clearseal-node against the operator's manifest, is refused", { timeout: 180_000 }, async () => {
     const caFile = caFileFor(issuer.ca);
-    const base = { TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile, CLEARSEAL_MANIFEST: COMMITTED_MANIFEST, AUDIT_STORE: "seam-only" };
+    const base = { RELEASE_INTEGRITY: "off", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile, CLEARSEAL_MANIFEST: COMMITTED_MANIFEST, AUDIT_STORE: "seam-only" };
     const rows: string[] = [];
     for (const route of ROUTES) {
       const h = await install(route);
@@ -335,9 +335,12 @@ void describe("keyed, never bare (CSR-WO-2002)", () => {
     const closing = live();
     node = undefined;
     await closing.close();
+    // One row per 60-second window: a loaded runner can spread the suite over two windows, so the counts are summed
+    // across every burst row, never read from one.
     const burst = closing.lines.filter((l) => l.startsWith("unauthenticated-burst "));
-    assert.equal(burst.length, 1, `one unauthenticated-burst row: ${burst.join(" | ")}`);
-    assert.match(burst[0] ?? "", /origin-not-allowed:\d+/, "the forged Origins are counted by their reason");
+    assert.ok(burst.length >= 1, "the unauthenticated refusals wrote at least one unauthenticated-burst row");
+    const origins = burst.reduce((n, l) => n + Number(/origin-not-allowed:(\d+)/.exec(l)?.[1] ?? "0"), 0);
+    assert.ok(origins >= 1, `the forged Origins are counted by their reason across the burst rows: ${burst.join(" | ")}`);
     let rows = 0;
     const logs: string[] = [];
     for (const kit of kits) {
