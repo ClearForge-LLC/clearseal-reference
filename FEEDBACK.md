@@ -542,3 +542,24 @@ only.
   slot named `node_modules`.
 
 **Rows: 650 + 45 `release-*` = 695**, every release row RED (47 of 47 in one run with the two installed-test rows).
+
+**A narrow fresh pass on the review round's two checks (one subagent, at `a6a9f10`; read-only): no bypass within the
+threat model.**
+- **Demonstrated, and fixed here as part of the ruled K1 work:** the key-set check examined one file and read
+  another when the operator's own `--keys` path had a link followed by `..` (`<dir>/cur/../keys.json`, with `cur`
+  pointing into the root). Node's realpath collapses `x/..` before following `x`; the kernel follows `x` first. So
+  the check saw `<dir>/keys.json`, outside the root, while the read reached a key set planted inside, and a tampered
+  tree verified.
+- **The fix:** the key set, the private key and the manifest are each resolved once, and the resolved path is the
+  one checked, read and written. Row `release-read-what-is-checked`. The test spells the `..` by hand, since
+  `path.join` collapses it. On Windows, Node's fs resolves `..` before the kernel sees the path, so the mismatch
+  cannot arise there.
+- **Recorded, not fixed (no added capability):** a second hard-linked name for the key set inside the root is not
+  refused, unlike the private key's one-name check. Making that link needs write access to the key set, which
+  already lets a writer edit it.
+
+**Reduction questions over the round's source diff:** nothing to remove. Two comments restate RI-15, which are kept
+by the ruling on prose-only proposals.
+
+**Rows: 650 + 46 `release-*` = 696.** Every release row was RED: the full run had 46 of 47, and the one miss
+(`release-read-what-is-checked`, whose test `path.join` had normalised) is RED after the fix.
