@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index ebc2e44..8aa1c2d 100644
+index 2614513..c2f339d 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
 @@ -333,7 +333,6 @@ function refuseOperatorFilesInsideRoot(release: VerifiedRelease, settings: Setti
- 
+  */
  function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, now: number = Date.now()): ReleaseHealth {
    if (release === undefined) {
 -    audit("release-integrity-off", {});
