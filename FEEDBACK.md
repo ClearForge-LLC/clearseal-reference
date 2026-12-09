@@ -399,3 +399,11 @@ Commits after `6b36921` change `FEEDBACK.md` only.
 
 The recipe digest is equal on both legs (it begins `bee4309968ed3145`). The volume-GUID junction is again reported
 as a directory by `lstat` on Windows and refused by RI-8. Commits after `070f547` change `FEEDBACK.md` only.
+
+**Round three: green at `5d264c8`** (PR #142, run 48222667612; the head carries the merge of main, `0984729`):
+- both test legs;
+- all 22 control-deletion shards, 732 of 732 rows;
+- the self-test, `release-recipe`, the leak gate, `audit`, `sbom` and the as-walkthrough.
+
+The recipe digest is equal on both legs (it begins `9f30207be72bf064`). Commits after `5d264c8` change `FEEDBACK.md`
+only.
