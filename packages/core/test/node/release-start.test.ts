@@ -390,6 +390,40 @@ void describe("every file the operator names lies outside the root, and a refuse
     assert.deepEqual(verifyAudit(text, readFileSync(kit.anchor, "utf8"), kit.allowlist).findings, []);
   });
 
+  void it("an audit key file inside the distribution root is located before it is read: the start is refused, and no store file is made", async () => {
+    const t = tree();
+    const files = sign(t);
+    const kit = auditKit();
+    const key = at(t.root, "digest.key");
+    writeFileSync(key, readFileSync(kit.env.AUDIT_DIGEST_KEY_FILE as string));
+    const node = await start(t.root, env(files, { ...kit.env, AUDIT_STORE: "jsonl", AUDIT_DIGEST_KEY_FILE: key }));
+    try {
+      assert.equal(node.url, undefined, node.output);
+      assert.match(node.output, /ReleaseRefused: release integrity: file-inside-root: AUDIT_DIGEST_KEY_FILE/);
+      assert.match(node.output, /\[audit-seam\] release-refused \{"reason":"file-inside-root"\}/);
+    } finally {
+      await node.stop();
+    }
+    assert.ok(!existsSync(kit.log) && !existsSync(kit.anchor), "the store was never opened");
+  });
+
+  void it("a tampered tree whose audit signing key lies inside the root, corrupted, still records its refusal, on stderr", async () => {
+    const t = tree();
+    const files = sign(t);
+    appendFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/write.js"), "\n// changed\n");
+    const kit = auditKit();
+    const key = at(t.root, "signing.pem");
+    writeFileSync(key, "not a key");
+    const node = await start(t.root, env(files, { ...kit.env, AUDIT_STORE: "jsonl", AUDIT_SIGNING_KEY_FILE: key }));
+    try {
+      assert.equal(node.url, undefined, node.output);
+      assert.match(node.output, /\[audit-seam\] release-refused \{"reason":"digest-differs"\}/, "the refusal's row, though the key would not read");
+    } finally {
+      await node.stop();
+    }
+    assert.ok(!existsSync(kit.log), "the store was never opened");
+  });
+
   void it("a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root", async () => {
     const t = tree();
     const files = sign(t);

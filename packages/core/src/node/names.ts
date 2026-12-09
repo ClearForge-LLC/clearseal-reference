@@ -15,10 +15,14 @@ export class SettingsError extends NodeStartError {
 /** The edition a node serves: a package name, resolved from the operator's own install. */
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
-/** A frozen copy of the environment's string values: the caller's object can be written afterwards without changing it. */
-export function frozenEnv(env: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+/**
+ * A frozen copy of the environment's string values: the caller's object can be written afterwards without changing it.
+ * On Windows, where environment names are case-insensitive, every name is upper-cased, so a check for `NODE_OPTIONS`
+ * also reads `node_options` (release/RULES.md RI-38).
+ */
+export function frozenEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Readonly<Record<string, string>> {
   const copy: Record<string, string> = Object.create(null) as Record<string, string>;
-  for (const [k, v] of Object.entries(env)) if (typeof v === "string") copy[k] = v;
+  for (const [k, v] of Object.entries(env)) if (typeof v === "string") copy[platform === "win32" ? k.toUpperCase() : k] = v;
   return Object.freeze(copy);
 }
 

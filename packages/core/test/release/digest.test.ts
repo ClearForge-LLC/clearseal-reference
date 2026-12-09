@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
-import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError } from "../../src/release/digest.ts";
+import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError, whereInRoot } from "../../src/release/digest.ts";
 import { cleanup, link, SMALL, smallTree, type Spec, tempDir, writeSpec } from "./tree.ts";
 
 const HASH = "ab".repeat(32);
@@ -123,6 +123,29 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
       writeSpec(root, { [`node_modules/dep/${name}`]: "not loaded" });
       refusedWith(() => distributionListing(root, "edition"), "RI-34");
     }
+  });
+
+  void it("inside the root is decided by identity too: a path whose ancestor is the root's device and inode, as a bind mount's source is, lies inside", () => {
+    const root = tempDir();
+    const source = tempDir();
+    mkdirSync(join(source, "conf"), { recursive: true });
+    writeFileSync(join(source, "conf", "keys.json"), "[]");
+    // Two names for one directory, as a bind mount gives without a link: the source reports the root's identity.
+    const real = statSync(root, { bigint: true });
+    const realSource = realpathSync.native(source);
+    const identity = (p: string): { dev: bigint; ino: bigint } | undefined => {
+      if (p === realSource) return { dev: real.dev, ino: real.ino };
+      try {
+        const st = statSync(p, { bigint: true });
+        return { dev: st.dev, ino: st.ino };
+      } catch {
+        return undefined;
+      }
+    };
+    assert.equal(whereInRoot(root, join(source, "conf", "keys.json"), identity), "conf/keys.json", "found by identity, as its listed path");
+    assert.equal(whereInRoot(root, join(source, "conf", "new.json"), identity), "conf/new.json", "a file not yet made, by its directory");
+    assert.equal(whereInRoot(root, join(source, "conf", "keys.json")), undefined, "the kernel's own identities: the two directories differ");
+    assert.equal(whereInRoot(root, join(root, "a", "b.json")), "a/b.json", "by path");
   });
 
   void it("a core or an edition that is not installed is refused", () => {

@@ -14,7 +14,7 @@
 // by a verifier outside the node (RULES.md, *The limits*).
 
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, realpathSync, type Stats } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { byIdentity, canonicalJson, parseCanonicalJson } from "../pinning/canonical.ts";
@@ -93,6 +93,46 @@ function resolvedOrNone(p: string): string | undefined {
 export function inside(root: string, p: string): boolean {
   const r = relative(root, p);
   return r === "" || (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r));
+}
+
+/** A file's identity, its device and inode as the kernel reports them, or undefined when it cannot be read. */
+export type Identity = (p: string) => { readonly dev: bigint; readonly ino: bigint } | undefined;
+
+const statIdentity: Identity = (p) => {
+  try {
+    const st = statSync(p, { bigint: true });
+    return { dev: st.dev, ino: st.ino };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Where `p` lies under `root`, as a listed path, or undefined when it lies outside (RI-15, RI-23). Decided by path, after
+ * the one resolver (a file not yet made by its directory's real path), and by identity: each of `p`'s ancestors is
+ * compared with the root by device and inode, so a second name for the root, such as a bind mount's source, is caught
+ * without privilege. `identity` is the kernel's unless a test passes its own.
+ */
+export function whereInRoot(root: string, p: string, identity: Identity = statIdentity): string | undefined {
+  let real: string;
+  try {
+    real = resolved(p);
+  } catch {
+    try {
+      real = join(resolved(dirname(p)), basename(p));
+    } catch {
+      real = p;
+    }
+  }
+  if (inside(root, real)) return listed(root, real);
+  const rootId = identity(root);
+  // A file system that reports no inode (0) cannot be compared by identity; the path test above stands alone there.
+  if (rootId === undefined || rootId.ino === 0n) return undefined;
+  for (let a = real; ; a = dirname(a)) {
+    const id = identity(a);
+    if (id !== undefined && id.dev === rootId.dev && id.ino === rootId.ino) return listed(a, real);
+    if (dirname(a) === a) return undefined;
+  }
 }
 
 /** What is at `p` itself, never following a link, or undefined when nothing is. */

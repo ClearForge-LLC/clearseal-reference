@@ -19,7 +19,8 @@ import { distributionDigest, distributionListing } from "../../src/release/diges
 import { signBuild } from "../../src/release/sign.ts";
 import { checkRelease, heldModules, ReleaseRefused, type VerifiedRelease } from "../../src/release/start-check.ts";
 import { runNode } from "../../src/node/cli.ts";
-import { SettingsError } from "../../src/node/names.ts";
+import { frozenEnv, SettingsError } from "../../src/node/names.ts";
+import inspector from "node:inspector";
 import { ValidationPool } from "../../src/transport/schema-pool.ts";
 import { AUDIENCE, ISSUER } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
@@ -297,5 +298,55 @@ void describe("no inspector on a verified node (RI-36)", () => {
     }
     // Off: the start goes on past the entry's refusals, and fails later for a missing setting, not for the inspector.
     await assert.rejects(runNode({ RELEASE_INTEGRITY: "off" }, ["--inspect-brk=0"]), (err: unknown) => err instanceof Error && !/RI-36/.test(err.message));
+  });
+});
+
+void describe("an inspector already open refuses a verified start (RI-36)", () => {
+  void it("an inspector opened before the entry ran, as a SIGUSR1 in the start-up window would, refuses start by name", async () => {
+    inspector.open(0, "127.0.0.1");
+    try {
+      await assert.rejects(runNode(releaseEnv(), []), (err: unknown) => err instanceof SettingsError && /an inspector is open on this process.*RI-36/.test(err.message));
+    } finally {
+      inspector.close();
+    }
+  });
+});
+
+void describe("the launcher's diagnostics (RI-38)", () => {
+  void it("each dynamic-loader variable refuses a verified start by name", async () => {
+    for (const name of ["LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH"]) {
+      await assert.rejects(runNode(releaseEnv({ [name]: join(DIR, "lib.so") }), []), (err: unknown) => err instanceof SettingsError && err.message.includes(`${name} (from the environment)`) && /RI-38/.test(err.message), name);
+    }
+  });
+
+  void it("each diagnostic output refuses a verified start by name: coverage, profiles, reports, trace events, heap snapshots, redirected warnings", async () => {
+    const cases: [Record<string, string>, string[], string][] = [
+      [{ NODE_V8_COVERAGE: join(DIR, "cov") }, [], "NODE_V8_COVERAGE"],
+      [{}, ["--cpu-prof"], "--cpu-prof"],
+      [{}, [`--heap-prof-dir=${DIR}`], "--heap-prof-dir"],
+      [{}, ["--prof"], "--prof"],
+      [{ NODE_OPTIONS: "--report-on-signal" }, [], "--report-on-signal"],
+      [{}, [`--report-directory=${DIR}`], "--report-directory"],
+      [{}, ["--trace-event-categories=v8"], "--trace-event-categories"],
+      [{}, ["--heapsnapshot-signal=SIGUSR2"], "--heapsnapshot-signal"],
+      [{}, [`--diagnostic-dir=${DIR}`], "--diagnostic-dir"],
+      [{}, [`--redirect-warnings=${join(DIR, "w")}`], "--redirect-warnings"],
+    ];
+    for (const [extra, argv, name] of cases) {
+      await assert.rejects(runNode(releaseEnv(extra), argv), (err: unknown) => err instanceof SettingsError && err.message.includes(name) && /a diagnostic output writes files.*RI-38/.test(err.message), name);
+    }
+  });
+});
+
+void describe("environment names on Windows are case-insensitive (RI-38)", () => {
+  void it("the frozen copy upper-cases every name on Windows, so a check reads node_options as NODE_OPTIONS; elsewhere names keep their case", async () => {
+    const env = { node_options: "--inspect", openssl_conf: "x", Path: "p" };
+    assert.deepEqual({ ...frozenEnv(env, "win32") }, { NODE_OPTIONS: "--inspect", OPENSSL_CONF: "x", PATH: "p" });
+    assert.deepEqual({ ...frozenEnv(env, "linux") }, env);
+    // End to end on this runner: on Windows the lower-case spelling is the variable, and is refused.
+    const cnf = join(DIR, "lower.cnf");
+    writeFileSync(cnf, "# empty\n");
+    if (process.platform === "win32") await assert.rejects(runNode(releaseEnv({ openssl_conf: cnf }), []), (err: unknown) => err instanceof SettingsError && /OPENSSL_CONF/.test(err.message));
+    else await assert.rejects(runNode(releaseEnv({ openssl_conf: cnf }), []), (err: unknown) => !(err instanceof SettingsError && /RI-34/.test(err.message)), "on POSIX openssl_conf is another variable");
   });
 });

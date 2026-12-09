@@ -43,10 +43,11 @@ from a command outside the root. Never `npm start` or `npx`: they read the root'
 A node that does not match its release exits 1 with `ReleaseRefused: release integrity: <reason>: ...` and
 writes a `release-refused` audit row (RI-19, RI-21).
 
-The health route's `release` member carries the verified digest and commit (RI-22). The deploy loop must
-compare them with the release it expects. That comparison is what catches an attacker who also rewrote the
-verifier, and a rollback to an older signed release. The node cannot catch either itself (see the limit in
-[`SECURITY.md`](SECURITY.md)).
+The health route's `release` member carries the verified digest and commit (RI-22), a convenience for spotting drift.
+**The deploy loop recomputes the digest off-box**: it runs `npm run release -- verify` (or `digest`) over the deployed
+tree and compares the result with the release it expects. That is what catches a verifier that was rewritten, which
+would report whatever digest it likes on `/health`. It also catches a rollback to an older signed release. The node
+cannot catch either itself (RULES, *The limits*).
 
 ### Deploy on a read-only root
 
@@ -56,10 +57,48 @@ keeps a tree-writer out while the node runs. Under a writable root, `package.jso
 still steer a specifier to another listed file, and the core's two data reads are outside the hooks (RULES, *The
 limits*, each with its worst case).
 
-Start the node without the V8 compile cache, an inspector, or an OpenSSL configuration: on a verified node,
-`NODE_COMPILE_CACHE` (RI-35), any `--inspect*` or `--debug*` flag (RI-36), and any OpenSSL configuration or engine
-setting (`--openssl-config`, `OPENSSL_CONF` and the rest, RI-34) each refuse start by name. A release holds no native
-addon (RI-34).
+### The launcher is the boundary for what runs before the node
+
+No check inside the node can attest to code that ran before it: a preload, an inspector client, an OpenSSL provider or
+a library the dynamic loader injects can each undo what the entry inspects. Whoever controls the node's environment and
+launch flags controls what runs. So the launcher is a trust anchor, like the verifier, and the documented one is
+hardened:
+- **A fixed environment.** Every variable is written in the launcher itself: systemd `Environment=` lines, never an
+  `EnvironmentFile=`, or `env -i` with an explicit list. Nothing is inherited.
+- **Fixed flags:** `node --disable-sigusr1 <root>/node_modules/@clearseal/core/dist/node/cli.js`, by absolute paths.
+- **The release root read-only**, and a working directory outside it.
+- **The launcher file outside the root**, writable only by the operator.
+
+A sample systemd unit, for an operator to adapt (the paths are examples; it is not shipped as code):
+
+```ini
+# /etc/systemd/system/clearseal-node.service: owned by root, mode 0644, outside the release root.
+[Service]
+User=clearseal
+WorkingDirectory=/var/lib/clearseal
+Environment=CLEARSEAL_EDITION=@clearseal/teaching
+Environment=CLEARSEAL_MANIFEST=/etc/clearseal/manifest.json
+Environment=CLEARSEAL_RELEASE_KEYS=/etc/clearseal/release-keys.json
+Environment=AUDIT_LOG=/var/lib/clearseal/audit.jsonl
+Environment=AUDIT_ANCHOR=/var/lib/clearseal/anchor.jsonl
+Environment=AUDIT_DIGEST_KEY_FILE=/etc/clearseal/audit-digest.key
+Environment=AUDIT_DIGEST_KEY_ID=digest-1
+Environment=AUDIT_SIGNING_KEY_FILE=/etc/clearseal/audit-signing.pem
+Environment=AUDIT_SIGNING_KEY_ID=checkpoint-1
+# ... the edition's and the auth settings, each on its own line.
+ExecStart=/usr/bin/node --disable-sigusr1 /opt/clearseal/release/node_modules/@clearseal/core/dist/node/cli.js
+ReadOnlyPaths=/opt/clearseal/release
+NoNewPrivileges=yes
+```
+
+A verified node also refuses, by name, a set of settings a launcher should never carry:
+- the V8 compile cache (RI-35);
+- any `--inspect*` or `--debug*` flag, or an inspector already open (RI-36);
+- any OpenSSL configuration or engine setting (RI-34);
+- the dynamic loader's variables and Node's diagnostic outputs (RI-38).
+
+These are diagnostics that catch an honest mistake in a launcher, not a defence against whoever controls it. A release
+holds no native addon (RI-34).
 
 ### Signing on a hardware key
 

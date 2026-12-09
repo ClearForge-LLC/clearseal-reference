@@ -215,10 +215,18 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   both legs. The manifest is written to its resolved path, so a manifest named through a link has its target signed
   and the link left in place (the architect's R2, from the record-only check of 202aa32).
 
+  **Inside the root, by path and by identity.** Every inside-root test (`whereInRoot`, `release/digest.ts`) compares
+  the resolved path with the root's. It also compares each of the path's ancestors with the root by device and inode,
+  so a second name for the root is caught without privilege. A bind mount's source is such a name, as is a path a
+  junction reaches on Windows, where `stat` reports the file index without privilege. The red-proof drives the same
+  function with two names that report one identity: a real bind mount needs privilege CI does not take (unprivileged
+  user namespaces are off on its ubuntu runners). On a file system that reports no inode, the path test stands alone.
+
   Red-proofs: "sign refuses a private key inside the distribution root" and "sign refuses a private key under a
   directory inside the root whose name begins with two dots" [release-key-outside-root]; "sign refuses a private key
   with a second name" [release-key-single-link]; "sign and verify refuse a key set inside the distribution root"
-  [release-keys-outside-root]; "the key set read is the one checked: a path with .. after a link that reaches a key
+  [release-keys-outside-root]; "inside the root is decided by identity too: a path whose ancestor is the root's device
+  and inode, as a bind mount's source is, lies inside" [release-inside-by-identity]; "the key set read is the one checked: a path with .. after a link that reaches a key
   set planted inside the root is refused as inside it" [release-read-what-is-checked]; "the manifest signed is the
   file the OS opens at the operator's spelling, a link followed by .. included" [release-one-resolver]; "sign refuses a
   manifest inside the covered set" [release-manifest-outside-set].
@@ -317,12 +325,14 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     writes to a log inside a covered package would change the digest, so the next start, or the next re-check
     (RI-27), would refuse a tree no one else changed. *(Found by the adversarial pass.)*
   - **A refused start never writes into the root, and is otherwise durable (D1).**
-    - The log and the anchor, the two files the store writes, are tested before the store opens. One inside the root
-      is refused with its row on stderr, never written.
+    - The store's four files (the log, the anchor and the two key files) are located by the entry, right after the
+      check and before the settings snapshot reads the keys. One inside the root is refused with its row on stderr,
+      and nothing is read or written there. A key a tree-writer corrupted inside the root therefore cannot suppress
+      the row.
     - Every other operator file is tested once the store is open. Its refusal is the durable `release-refused` row,
       after `manifest-loaded`.
-    - The refusal of a tree that does not verify does the same: when its log or anchor lies inside the root, the row
-      goes to stderr.
+    - The refusal of a tree that does not verify does the same: it locates the four files before the store's
+      configuration reads a key, and when one lies inside the root the row goes to stderr.
 
     The tree therefore digests as signed after any refusal, and a corrected start verifies.
 
@@ -331,6 +341,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   [release-operator-files-outside-root]; "AUDIT_LOG inside the distribution root refuses start before the store
   opens: no file is made and the tree digests as signed", and the same for AUDIT_ANCHOR [release-files-before-store];
   "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root"
+  [release-refusal-record-outside-root]; "an audit key file inside the distribution root is located before it is read:
+  the start is refused, and no store file is made" [release-store-files-located-first]; "a tampered tree whose audit
+  signing key lies inside the root, corrupted, still records its refusal, on stderr"
   [release-refusal-record-outside-root]; "a manifest inside the distribution root, with the audit log and anchor
   outside, refuses start with the durable release-refused row" [release-operator-files-outside-root,
   release-file-inside-root-durable].
@@ -476,14 +489,18 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   only the node's own user.
   - Start refuses every `--inspect*` and `--debug*` flag, on the command line or in `NODE_OPTIONS`, by name.
   - Before the check, the entry installs a `SIGUSR1` listener. Node then opens no inspector on the signal (measured on
-    Node 24.21.0), so no change to the launcher is needed.
+    Node 24.21.0).
+  - A signal in the moment before that listener is installed would still open one. So once the listener is in place,
+    start refuses when an inspector is already open (`inspector.url()`), and the documented launcher carries
+    `--disable-sigusr1`, which closes that moment.
   - Windows has no `SIGUSR1`. There an inspector can be opened only through the process-level debug API, by a process
     with rights over the node's own process, which is outside the threat model.
   - Under `RELEASE_INTEGRITY=off` a debugger stays the operator's choice, as CSR-WO-1007c ruled for development.
 
   Red-proofs: "every inspector flag refuses a verified start by name; under RELEASE_INTEGRITY=off the debugger stays
   the operator's choice" [release-inspector-refused]; "SIGUSR1 opens no inspector on a verified node"
-  [release-sigusr1-listener].
+  [release-sigusr1-listener]; "an inspector opened before the entry ran, as a SIGUSR1 in the start-up window would,
+  refuses start by name" [release-inspector-open-refused].
 - **RI-37** **Workers and child processes outside the pool: stated, with a tripwire.** A `Worker` started by listed
   code other than the pool would get none of the hooks and no `--no-addons`, and a child process gets no hook at all.
   - No shipped module does it. That is held by a CI tripwire over the modules the node loads at start: none but the
@@ -495,16 +512,54 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   worker_threads, and none names child_process", and its rows plant each [release-tripwire-worker,
   release-tripwire-child-process].
 
+- **RI-38** **The launcher's diagnostics** (the limits: the launcher is the boundary). A verified start also refuses, by
+  name:
+  - the dynamic loader's variables `LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES` and
+    `DYLD_LIBRARY_PATH`;
+  - Node's diagnostic outputs: `NODE_V8_COVERAGE`, and the flags for CPU and heap profiles, `--prof`, reports, trace
+    events, heap snapshots, `--diagnostic-dir` and `--redirect-warnings`.
+
+  Every check reads one frozen copy of the environment. On Windows, whose environment names are case-insensitive, that
+  copy upper-cases every name, so `node_options` or `openssl_conf` is read as what it is. Each of these catches an
+  honest mistake in a launcher. None defends against whoever controls it.
+
+  Red-proofs: "each dynamic-loader variable refuses a verified start by name" [release-loader-environment-refused];
+  "each diagnostic output refuses a verified start by name: coverage, profiles, reports, trace events, heap snapshots,
+  redirected warnings" [release-diagnostic-outputs-refused]; "the frozen copy upper-cases every name on Windows, so a
+  check reads node_options as NODE_OPTIONS; elsewhere names keep their case" [release-windows-env-names].
+
 ## The limits, stated
 
-- **The boundary: a read-only root.** Self-attestation checks a tree at rest, at start, and holds every module the node
-  loads to the bytes it hashed (RI-32 to RI-35). It does not keep a tree-writer out while the node runs. A read-only
-  root does: a read-only bind mount, or an image layer. That is the documented deployment (README, *Release and
-  verify*), and with it the remaining limits below need a writer the deployment does not allow.
-- **A process cannot prove its own integrity to itself.** A tree-writer who rewrites the verifier itself (RI-18's
-  closure, the entry included) is answered by the deploy loop's contract: a verifier outside the node compares the
-  digest and commit the health route reports (RI-22) with the release it expects (CSR-WO-2019 §0, the gate's ruling).
-  That comparison catches a tree changed and left changed; a read-only root is what stops one changed and restored.
+- **Two trust anchors outside the node.** No in-process check can attest to code that ran before it, or to a verifier
+  that was rewritten. Two things outside the node answer those, and the reference documents both.
+  - **The launcher is the boundary for what runs before the entry** (the gate's ruling of 2026-12-09: whoever controls
+    the node's environment and launch flags controls its launcher, outside what the in-process check can promise). The node's environment, its launch flags and the unit or script that starts it are a trust anchor,
+    like the verifier itself. Code that runs before the entry can undo what the entry inspects:
+    - a preload in `NODE_OPTIONS`;
+    - an inspector client;
+    - an OpenSSL provider;
+    - a library the dynamic loader injects.
+
+    So the start-time refusals of module-loading flags (CSR-WO-1007c), OpenSSL settings (RI-34), inspector flags
+    (RI-36), the compile cache (RI-35) and the loader's variables and diagnostic outputs (RI-38) are **diagnostics that
+    catch an honest mistake**. They are not a guarantee against whoever controls the environment. What stops that
+    person is a hardened launcher: a fixed environment, fixed flags, `--disable-sigusr1`, the launcher file outside the
+    root and writable only by the operator (README, *Deploy on a read-only root*).
+  - **The deploy loop recomputes the digest off-box.** A rewritten verifier reports whatever digest it likes on
+    `/health`, whether the root is read-only or not. The only answer to it is `npm run release -- verify` (or `digest`)
+    run off-box by the deploy loop, over the deployed tree, and compared with the release. `/health`'s digest is a
+    convenience for spotting drift, never evidence against the verifier.
+- **The boundary at run time: a read-only root.** Self-attestation checks a tree at rest, at start, and holds every
+  module the node loads to the bytes it hashed (RI-32 to RI-35). It does not keep a tree-writer out while the node runs.
+  A read-only root does: a read-only bind mount, or an image layer. It is the documented deployment. A bind mount's
+  source is a second name for the root, and every inside-root test sees through it (RI-23).
+- **`RELEASE_INTEGRITY=off` with `AUDIT_STORE=seam-only`** leaves its rows on stderr only, so only `/health`
+  (`integrity: "off"`) reveals such a start durably. The combination is not refused: it is how the tests and the
+  teaching edition run a development tree.
+- **Node's own diagnostic outputs** write where the launcher points them, including its working directory. A verified
+  start refuses the ones named in RI-38. "A refused start never writes into the root" (RI-23) covers the audit store's
+  files; keeping every other output, a crash report say, out of the root is the launcher's (its working directory
+  outside the root).
 - **Still open under a writable root, each with its worst case** (accepted as stated limits by the architect's ruling on
   PR #142):
   - **Resolution metadata.** A `package.json` swapped in the window and back can steer a specifier to another *listed*

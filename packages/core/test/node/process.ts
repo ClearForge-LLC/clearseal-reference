@@ -41,7 +41,8 @@ export const TEACHING_CONFIG: Readonly<Record<string, string>> = Object.freeze({
 export function cleanEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined || k === "NODE_OPTIONS" || k === "NODE_TEST_CONTEXT" || /^npm_/i.test(k) || /^(CLEARSEAL|AUDIT|AUTH|TEACHING|RELEASE)_/.test(k)) continue;
+    // The runner's own loader and coverage settings are no test's input: a verified node refuses them (RI-38).
+    if (v === undefined || k === "NODE_OPTIONS" || k === "NODE_TEST_CONTEXT" || k === "NODE_V8_COVERAGE" || /^npm_/i.test(k) || /^(CLEARSEAL|AUDIT|AUTH|TEACHING|RELEASE)_/.test(k) || /^(LD|DYLD)_/.test(k)) continue;
     env[k] = v;
   }
   const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";

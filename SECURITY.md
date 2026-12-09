@@ -31,8 +31,12 @@ public issue or pull request for a vulnerability.
   runs (`packages/core/src/release/RULES.md` RI-18…RI-31). A process cannot prove its own integrity to itself.
   The check stops someone who can write the deployed tree and changes a handler, a dependency or the core. It
   does not stop one who also rewrites the verifier. What answers that attacker, and a rollback to an older signed
-  release, is the deploy loop's off-box comparison of the health route's digest and commit with the release it
-  expects. The manifest hash is still an unkeyed SHA-256, and `tool_hash` still covers a tool's definition, not its
+  release, is the deploy loop recomputing the digest off-box: `release verify` over the deployed tree, compared with
+  the release it expects. The health route's digest is a convenience, never evidence against a rewritten verifier.
+  **The launcher is a trust anchor too:** code that runs before the node's entry (a preload, an inspector client, an
+  OpenSSL provider, a library the dynamic loader injects) can undo what the entry inspects. The node's start-time
+  refusals of such settings are diagnostics for an honest mistake. A hardened launcher, with a fixed environment,
+  fixed flags and `--disable-sigusr1`, outside the root, is what stops someone who controls it (README). The manifest hash is still an unkeyed SHA-256, and `tool_hash` still covers a tool's definition, not its
   handler's code: the digest covers the code. See [`docs/architecture.md`](docs/architecture.md) §6 *Release
   integrity* and the §8 row *Manifest `build` block and release-integrity check*. The check was built by
   `CSR-WO-2019` part B. Once it passes, every module the node loads, in its workers too, must resolve to a listed file

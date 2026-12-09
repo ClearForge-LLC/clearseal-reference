@@ -38,6 +38,7 @@
 // refused before its code runs.
 
 import { realpathSync, statSync } from "node:fs";
+import { url as inspectorUrl } from "node:inspector";
 import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -149,6 +150,21 @@ export const OPENSSL_ENVIRONMENT: readonly string[] = ["OPENSSL_CONF", "OPENSSL_
 /** RI-36: an inspector flag, by any of its names (`--inspect`, `--inspect-brk`, `--inspect-port`, `--debug-port`, ...). */
 const isInspectorFlag = (name: string): boolean => name.startsWith("--inspect") || name.startsWith("--debug");
 
+/** RI-38, diagnostics: the dynamic loader's variables, which load a library into the process before any JavaScript. */
+export const LOADER_ENVIRONMENT: readonly string[] = ["LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH"];
+
+/** RI-38, diagnostics: Node's own diagnostic outputs, which write files where the launcher points them (coverage, CPU and
+ *  heap profiles, reports, trace events, heap snapshots, redirected warnings). */
+const isDiagnosticOutputFlag = (name: string): boolean => ["--cpu-prof", "--heap-prof", "--report", "--trace-event", "--heapsnapshot", "--diagnostic-dir", "--redirect-warnings"].some((p) => name.startsWith(p)) || name === "--prof" || name === "--prof-process";
+
+/** RI-23: the files the audit store reads and writes, by setting. */
+const STORE_FILES: readonly string[] = ["AUDIT_LOG", "AUDIT_ANCHOR", "AUDIT_DIGEST_KEY_FILE", "AUDIT_SIGNING_KEY_FILE"];
+
+/** RI-23: the first of the store's files the environment places inside `root`, or undefined. Located before any is read. */
+function storeFileInsideRoot(env: Readonly<Record<string, string>>, root: string): string | undefined {
+  return STORE_FILES.find((k) => (env[k] ?? "") !== "" && insideRoot(root, env[k] as string));
+}
+
 /**
  * RI-21: a refused start's row. It goes to the operator's audit store, by the store's own code, which is part of the
  * verifier's closure; nothing the check refused is loaded to write it. Under AUDIT_STORE=seam-only it is the stderr
@@ -156,9 +172,11 @@ const isInspectorFlag = (name: string): boolean => name.startsWith("--inspect") 
  */
 async function recordRefusal(env: Readonly<Record<string, string>>, reason: string, root: string | undefined): Promise<void> {
   try {
-    const mode = auditFromEnv(env);
-    // RI-23: a log or an anchor inside the release root is never written, or the refusal itself would change the tree.
-    if (mode.mode === "seam-only" || (root !== undefined && (insideRoot(root, mode.log) || insideRoot(root, mode.anchor)))) {
+    // RI-23: the store's files are located before any is read. One inside the release root is never read or written: a
+    // key a tree-writer corrupted there would suppress the row, and a write there would change the tree.
+    const inside = root === undefined ? undefined : storeFileInsideRoot(env, root);
+    const mode = inside === undefined ? auditFromEnv(env) : undefined;
+    if (mode === undefined || mode.mode === "seam-only") {
       console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
       return;
     }
@@ -187,14 +205,14 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
  * command line's flags, before the script: the process's own unless a caller names them.
  */
 export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
+  // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
+  const frozen = frozenEnv(env);
   // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
-  const preloads = moduleLoadingFlags(env["NODE_OPTIONS"], execArgv);
+  const preloads = moduleLoadingFlags(frozen["NODE_OPTIONS"], execArgv);
   if (preloads.length > 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
   // RI-35: the V8 compile cache runs a cached compilation in place of the source the release check holds.
-  const cache = env["NODE_COMPILE_CACHE"];
+  const cache = frozen["NODE_COMPILE_CACHE"];
   if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
-  // One frozen copy of the environment: the release check and the snapshot read the same values.
-  const frozen = frozenEnv(env);
   // The release check (RI-18): before any other covered module is evaluated.
   const release = releaseSettingsFrom(frozen);
   let verified: VerifiedRelease | undefined;
@@ -204,11 +222,22 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     if (process.platform !== "win32") process.on("SIGUSR1", () => undefined);
     const inspector = flagsNamed(frozen["NODE_OPTIONS"], execArgv, isInspectorFlag);
     if (inspector.length > 0) throw new SettingsError(`the process was started with ${inspector.join(", ")}: an inspector lets any local process drive a verified node; start clearseal-node without it (release/RULES.md RI-36)`);
+    // RI-36: an inspector already open (a SIGUSR1 before the listener was installed) refuses start.
+    if (inspectorUrl() !== undefined) throw new SettingsError("an inspector is open on this process (a SIGUSR1 before the entry ran, say): an inspector lets any local process drive a verified node; start clearseal-node with --disable-sigusr1 (release/RULES.md RI-36)");
     // RI-34: no OpenSSL configuration or engine setting, which can load native code.
     const openssl = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => OPENSSL_FLAGS.has(name)), ...OPENSSL_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`)];
     if (openssl.length > 0) throw new SettingsError(`the process was started with ${openssl.join(", ")}: an OpenSSL configuration or engine setting can load native code into a verified node; start clearseal-node without it (release/RULES.md RI-34)`);
+    // RI-38, diagnostics of the launcher: the dynamic loader's variables, and Node's diagnostic outputs.
+    const loader = LOADER_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`);
+    if (loader.length > 0) throw new SettingsError(`the process was started with ${loader.join(", ")}: the dynamic loader loads a library before any JavaScript runs; start clearseal-node from a launcher with a fixed environment (release/RULES.md RI-38)`);
+    const diagnostics = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, isDiagnosticOutputFlag), ...((frozen["NODE_V8_COVERAGE"] ?? "") === "" ? [] : ["NODE_V8_COVERAGE (from the environment)"])];
+    if (diagnostics.length > 0) throw new SettingsError(`the process was started with ${diagnostics.join(", ")}: a diagnostic output writes files where the launcher points it; start a verified node without it (release/RULES.md RI-38)`);
     try {
       verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+      // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
+      // stderr (recordRefusal), and nothing is read or written there.
+      const storeFile = storeFileInsideRoot(frozen, verified.root);
+      if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
       // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
       verified.holdLoads();
     } catch (err) {

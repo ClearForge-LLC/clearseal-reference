@@ -28,7 +28,7 @@ import { pathToFileURL } from "node:url";
 
 import { parseManifest, serializeManifest } from "../pinning/manifest.ts";
 import { signerFromPem, type Signer, validTime } from "../audit/signer.ts";
-import { distributionDigest, distributionListing, inside, listed, listingText, printable, ReleaseError, resolved } from "./digest.ts";
+import { distributionDigest, distributionListing, listingText, printable, ReleaseError, resolved, whereInRoot } from "./digest.ts";
 import { parseReleaseKeys, releaseKeyEntry } from "./keys.ts";
 import { buildPayload, signBuild, verifyBuild } from "./sign.ts";
 
@@ -129,8 +129,8 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
     const manifest = parseManifest(manifestBytes.toString("utf8"));
     const listing = distributionListing(root, get("--edition"));
     // RI-15: a manifest inside the covered set would change what its own signature covers.
-    const manifestListed = listed(root, manifestReal);
-    if (listing.entries.some((e) => e.path === manifestListed)) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
+    const manifestListed = whereInRoot(root, manifestReal);
+    if (manifestListed !== undefined && listing.entries.some((e) => e.path === manifestListed)) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
     const digest = distributionDigest(listing, manifest.manifest_hash);
 
     if (command === "digest") {
@@ -141,11 +141,11 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
 
     // RI-15: the key set is the trust anchor; one a root-writer can edit would let them re-sign under their own key.
     const keysReal = resolved(get("--keys"));
-    if (inside(root, keysReal)) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
+    if (whereInRoot(root, keysReal) !== undefined) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
     const keys = parseReleaseKeys(readInput(keysReal, "the key set").toString("utf8"));
     if (command === "sign") {
       const keyPath = resolved(get("--key"));
-      if (inside(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+      if (whereInRoot(root, keyPath) !== undefined) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
       // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.
       if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
       const signer = signerFromPem(get("--kid"), readInput(keyPath, "the private key").toString("utf8"));
@@ -170,7 +170,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
       const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer: detached, keys });
       if (command === "payload") {
         const outPath = resolvedNew(get("--out"));
-        if (inside(root, outPath)) throw new ReleaseError("the payload file lies inside the distribution root: write it outside the tree it describes (RI-30)");
+        if (whereInRoot(root, outPath) !== undefined) throw new ReleaseError("the payload file lies inside the distribution root: write it outside the tree it describes (RI-30)");
         const bytes = buildPayload(build);
         writeFileSync(outPath, bytes, { flag: "wx" });
         out(`release payload: wrote ${String(bytes.length)} bytes to ${outPath} for ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; sign them as pure Ed25519 with that key, then attach the 64-byte signature`);

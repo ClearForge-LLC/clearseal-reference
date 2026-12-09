@@ -253,7 +253,6 @@ export class PreparedNode {
     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
-    if (release !== undefined) refuseStoreFilesInsideRoot(release, settings);
     // The log and the anchor are never the manifest (nor the key files: the store checks those).
     const manifestStat = statSync(file.path, { bigint: true });
     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
@@ -316,21 +315,6 @@ function insideRootRefusal(f: { setting: string; path: string }): ReleaseRefused
 }
 
 /**
- * RI-23, before the store opens: the two files the store writes, the log and the anchor. One inside the root is refused
- * with its row on stderr, since writing the row there would change the tree. Every other operator file is checked once
- * the store is open, and its refusal is the durable row (releaseStarted).
- */
-function refuseStoreFilesInsideRoot(release: VerifiedRelease, settings: Settings): void {
-  if (settings.audit.mode !== "store") return;
-  for (const f of [{ setting: "AUDIT_LOG", path: settings.audit.log }, { setting: "AUDIT_ANCHOR", path: settings.audit.anchor }]) {
-    if (insideRoot(release.root, f.path)) {
-      console.error(`[audit-seam] release-refused ${JSON.stringify({ reason: "file-inside-root" })}`);
-      throw insideRootRefusal(f);
-    }
-  }
-}
-
-/**
  * RI-21, RI-25, RI-26: the start's release row. A verified tree writes release-verified with its digest, commit, kid
  * and the key window's end, and release-key-expiring when that end is RELEASE_WARNING_DAYS away or less; a key set that
  * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
@@ -350,8 +334,8 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
       throw new ReleaseRefused("keys-shared", "the release key set holds the audit signing key's kid or key: release and audit keys are kept apart (RI-25)");
     }
   }
-  // RI-23: every other file the operator names, refused with the durable row (D1); the log and the anchor were checked
-  // before the store opened.
+  // RI-23: every other file the operator names, refused with the durable row (D1); the store's own files were located by
+  // the entry before the snapshot read them.
   const policy = settings.windowPolicy?.path;
   for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
     if (insideRoot(release.root, f.path)) {

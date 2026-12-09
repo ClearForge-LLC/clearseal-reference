@@ -10,7 +10,7 @@
 // release's (RULES, *The limits*).
 
 import { registerHooks } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
@@ -18,7 +18,7 @@ import type { KeyEntry } from "../audit/signer.ts";
 import { parseJsonStrict } from "../transport/json.ts";
 import { type ManifestFile, readManifestFile } from "../node/manifest-file.ts";
 import { NodeStartError, pathOrFileUrl, SettingsError } from "../node/names.ts";
-import { distributionDigest, distributionListing, HEX64, inside, printable, resolved } from "./digest.ts";
+import { distributionDigest, distributionListing, HEX64, printable, resolved, whereInRoot } from "./digest.ts";
 import { parseReleaseKeys } from "./keys.ts";
 import { type BuildRefusal, verifyBuild } from "./sign.ts";
 
@@ -162,22 +162,9 @@ export function releaseRootOf(entryUrl: string): string | undefined {
   }
 }
 
-/**
- * Does `path` lie inside `root` (RI-23)? By the one resolver: the file's own real path, or, for one not yet made, its
- * directory's with its name, since a log or an anchor may not exist before the store opens.
- */
+/** Does `path` lie inside `root` (RI-23), by path or by identity (`whereInRoot`)? */
 export function insideRoot(root: string, path: string): boolean {
-  let real: string;
-  try {
-    real = resolved(path);
-  } catch {
-    try {
-      real = join(resolved(dirname(path)), basename(path));
-    } catch {
-      real = path;
-    }
-  }
-  return inside(root, real);
+  return whereInRoot(root, path) !== undefined;
 }
 
 /**
@@ -198,7 +185,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
       throw new ReleaseRefused("keys", `CLEARSEAL_RELEASE_KEYS: ${err instanceof Error ? err.message.replaceAll("committed manifest", "key set").replaceAll("manifest", "key set") : "unreadable"}`);
     }
     // RI-23: the trust anchor is outside the tree it judges, by the one resolver.
-    if (inside(root, resolved(keysFile.path))) throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
+    if (insideRoot(root, keysFile.path)) throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
     const keys = parseReleaseKeys(keysFile.bytes.toString("utf8"));
     // The manifest is read for its build block and manifest_hash only: the gate parses it in full, these same bytes,
     // after the check (RI-18). Each is held to its form here (RI-29).
