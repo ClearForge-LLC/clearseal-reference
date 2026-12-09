@@ -476,3 +476,11 @@ only.
 
 The recipe digest is equal on both legs (it begins `878945487b10e069`). Commits after `0274947` change `FEEDBACK.md`
 only.
+
+**Round five: green at `1ff4c99`** (PR #142, run 48239956259):
+- both test legs;
+- all 22 control-deletion shards, 740 of 740 rows;
+- the self-test, `release-recipe`, the leak gate, `audit`, `sbom` and the as-walkthrough.
+
+The recipe digest is equal on both legs (it begins `60ef1f304af19809`). Commits after `1ff4c99` change `FEEDBACK.md`
+only.
