@@ -198,6 +198,8 @@ function searchPath(dir: string, root: string): string[] {
 function take(p: string, root: string, out: string[]): void {
   const st = lstatSync(p);
   if (st.isDirectory()) filesUnder(p, root, out);
+  // RI-34: a release runs no native code, so it holds no native addon; any case, as Windows compares names.
+  else if (st.isFile() && /\.node$/i.test(basename(p))) throw new ReleaseError(`${listed(root, p)} is a native addon: a release holds none, since an addon runs native code no module hook sees (RI-34)`);
   else if (st.isFile()) out.push(p);
   else throw new ReleaseError(`${listed(root, p)} is not a regular file or a directory (a device, a pipe): a covered package holds only those two (RI-7)`);
 }

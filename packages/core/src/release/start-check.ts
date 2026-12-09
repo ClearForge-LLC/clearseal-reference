@@ -17,7 +17,7 @@ import { Worker } from "node:worker_threads";
 import type { KeyEntry } from "../audit/signer.ts";
 import { parseJsonStrict } from "../transport/json.ts";
 import { type ManifestFile, readManifestFile } from "../node/manifest-file.ts";
-import { NodeStartError, SettingsError } from "../node/names.ts";
+import { NodeStartError, pathOrFileUrl, SettingsError } from "../node/names.ts";
 import { distributionDigest, distributionListing, HEX64, inside, printable, resolved } from "./digest.ts";
 import { parseReleaseKeys } from "./keys.ts";
 import { type BuildRefusal, verifyBuild } from "./sign.ts";
@@ -45,18 +45,11 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
   }
   if (value !== undefined && value !== "") throw new SettingsError("RELEASE_INTEGRITY is off, or unset (the release check runs)");
   if (!hasKeys) throw new SettingsError("CLEARSEAL_RELEASE_KEYS is required: the absolute path of the operator's release key set, outside the distribution root (or RELEASE_INTEGRITY=off for an unsigned development tree)");
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(keys) || keys.startsWith("file:")) {
-    try {
-      return Object.freeze({ integrity: "on", keys: new URL(keys) });
-    } catch {
-      throw new SettingsError("CLEARSEAL_RELEASE_KEYS is not a valid URL");
-    }
-  }
-  return Object.freeze({ integrity: "on", keys });
+  return Object.freeze({ integrity: "on", keys: pathOrFileUrl(keys, "CLEARSEAL_RELEASE_KEYS") });
 }
 
 /** Why a start was refused: the step that failed, or the build block's own reason (RI-19). */
-export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | BuildRefusal;
+export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | BuildRefusal;
 
 /** A start the release check refused: the reason, by name, and the detail (paths and rules, never key material). */
 export class ReleaseRefused extends NodeStartError {
@@ -95,32 +88,54 @@ interface LoadResult {
   readonly source?: string | ArrayBuffer | ArrayBufferView | null | undefined;
 }
 type NextLoad = (url: string, context?: object) => LoadResult;
+/** A resolution as Node's synchronous hooks see it. */
+interface ResolveResult {
+  readonly url: string;
+}
+type NextResolve = (specifier: string, context?: object) => ResolveResult;
 
 /**
- * RI-32: the load hook. Every `file:` module Node loads must be a listed path under `root` (spelled as Node's own URLs
- * spell it), and the bytes Node hands its evaluator must have the listed SHA-256: so what runs is what was hashed, not
- * whatever the file holds by then. Anything else throws: a path outside the root or unlisted, a load without source,
- * other bytes. Self-contained, with its built-ins from `process.getBuiltinModule`, so the schema worker's bootstrap
- * carries this same source text into its own thread.
+ * RI-32, RI-33: the two module hooks. Self-contained, with its built-ins from `process.getBuiltinModule`, so the schema
+ * worker's bootstrap carries this same source text into its own thread.
+ * - `resolve` is default-deny (RI-33): every resolution lands on a `node:` built-in or on a listed `file:` URL under
+ *   `root` (spelled as Node's own module URLs spell it) that is not a native addon. Anything else throws by name.
+ * - `load` (RI-32): the bytes Node hands its evaluator have the listed SHA-256, so what runs is what was hashed, not
+ *   whatever the file holds by then.
  */
-export function heldLoad(root: string, entries: readonly (readonly [string, string])[]): (url: string, context: object, nextLoad: NextLoad) => LoadResult {
+export function heldModules(root: string, entries: readonly (readonly [string, string])[]): { resolve: (specifier: string, context: object, nextResolve: NextResolve) => ResolveResult; load: (url: string, context: object, nextLoad: NextLoad) => LoadResult } {
   const { createHash } = process.getBuiltinModule("node:crypto");
   const path = process.getBuiltinModule("node:path");
   const { fileURLToPath: toPath } = process.getBuiltinModule("node:url");
   const files = new Map(entries);
-  return (url, context, nextLoad) => {
-    const loaded = nextLoad(url, context);
-    if (!url.startsWith("file:")) return loaded;
+  /** The listed path of a `file:` URL, or undefined when it lies outside the root. */
+  const listedPath = (url: string): string | undefined => {
     const rel = path.relative(root, toPath(url));
-    const outside = rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
-    const listedPath = rel.split(path.sep).join("/");
-    const expected = outside ? undefined : files.get(listedPath);
-    const s = loaded.source;
-    const bytes = s === null || s === undefined ? undefined : typeof s === "string" ? Buffer.from(s, "utf8") : ArrayBuffer.isView(s) ? Buffer.from(s.buffer, s.byteOffset, s.byteLength) : Buffer.from(s);
-    if (expected === undefined || bytes === undefined || createHash("sha256").update(bytes).digest("hex") !== expected) {
-      throw new Error(`${outside ? "a module outside the distribution root" : listedPath} ${expected === undefined ? "is not a listed file" : "was loaded with bytes that are not the listed ones"}: the node loads only what the release check hashed (RI-32)`);
-    }
-    return loaded;
+    return rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? undefined : rel.split(path.sep).join("/");
+  };
+  return {
+    resolve: (specifier, context, nextResolve) => {
+      const resolved = nextResolve(specifier, context);
+      const { url } = resolved;
+      if (url.startsWith("node:")) return resolved;
+      const listed = url.startsWith("file:") ? listedPath(url) : undefined;
+      if (listed === undefined || !files.has(listed) || /\.node$/i.test(listed)) {
+        const where = !url.startsWith("file:") ? `a ${url.slice(0, url.indexOf(":") + 1) || "schemeless"} URL` : listed === undefined ? "a file outside the distribution root" : /\.node$/i.test(listed) ? `a native addon (${listed})` : `${listed}, which is not a listed file`;
+        throw new Error(`${JSON.stringify(specifier)} resolves to ${where}: only listed files and node built-ins resolve (RI-33)`);
+      }
+      return resolved;
+    },
+    load: (url, context, nextLoad) => {
+      const loaded = nextLoad(url, context);
+      if (!url.startsWith("file:")) return loaded;
+      const listed = listedPath(url);
+      const expected = listed === undefined ? undefined : files.get(listed);
+      const s = loaded.source;
+      const bytes = s === null || s === undefined ? undefined : typeof s === "string" ? Buffer.from(s, "utf8") : ArrayBuffer.isView(s) ? Buffer.from(s.buffer, s.byteOffset, s.byteLength) : Buffer.from(s);
+      if (expected === undefined || bytes === undefined || createHash("sha256").update(bytes).digest("hex") !== expected) {
+        throw new Error(`${listed ?? "a module outside the distribution root"} ${expected === undefined ? "is not a listed file" : "was loaded with bytes that are not the listed ones"}: the node loads only what the release check hashed (RI-32)`);
+      }
+      return loaded;
+    },
   };
 }
 
@@ -182,18 +197,32 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
       manifest,
       keys,
       holdLoads: (): void => {
-        const load = heldLoad(urlRoot, held);
+        const hooks = heldModules(urlRoot, held);
+        const refused = (reason: "resolve-refused" | "load-differs", err: unknown): ReleaseRefused => new ReleaseRefused(reason, err instanceof Error ? err.message : "a module the release check did not list");
         registerHooks({
+          resolve: (specifier, context, nextResolve) => {
+            try {
+              return hooks.resolve(specifier, context, nextResolve);
+            } catch (err) {
+              throw refused("resolve-refused", err);
+            }
+          },
           load: (url, context, nextLoad) => {
             try {
-              return load(url, context, nextLoad) as ReturnType<typeof nextLoad>;
+              return hooks.load(url, context, nextLoad) as ReturnType<typeof nextLoad>;
             } catch (err) {
-              throw new ReleaseRefused("load-differs", err instanceof Error ? err.message : "a load the release check did not hash");
+              throw refused("load-differs", err);
             }
           },
         });
+        // RI-34: no native code after the check. An addon is loaded by dlopen, which no module hook sees.
+        process.dlopen = (): never => {
+          throw new ReleaseRefused("native-code", "a native addon was to be loaded after the release check: a release runs no native code (RI-34)");
+        };
       },
-      spawnWorker: (url: URL): Worker => new Worker(`const { registerHooks } = require("node:module");\nconst { workerData } = require("node:worker_threads");\nregisterHooks({ load: (${heldLoad.toString()})(workerData.root, workerData.entries) });\nimport(workerData.url).catch((err) => { setImmediate(() => { throw err; }); });\n`, { eval: true, workerData: { root: urlRoot, entries: held, url: url.href } }),
+      // RI-32, RI-33, RI-34: the worker registers the same two hooks, from their source text, before it imports its
+      // module, and runs with --no-addons, since its own dlopen is not the main thread's.
+      spawnWorker: (url: URL): Worker => new Worker(`const { registerHooks } = require("node:module");\nconst { workerData } = require("node:worker_threads");\nregisterHooks((${heldModules.toString()})(workerData.root, workerData.entries));\nimport(workerData.url).catch((err) => { setImmediate(() => { throw err; }); });\n`, { eval: true, execArgv: ["--no-addons"], workerData: { root: urlRoot, entries: held, url: url.href } }),
       recheck: (): boolean => {
         try {
           return distributionDigest(distributionListing(root, opts.edition), manifestHash) === check.digest;

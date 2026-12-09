@@ -156,14 +156,15 @@ export class PreparedNode {
   #running: RunningTransport | undefined;
   #stopping = false;
   /** What the release check verified, for /health (RI-22); set once, by prepare. */
-  #release: ReleaseHealth = Object.freeze({ integrity: "off" });
+  readonly #release: ReleaseHealth;
   #recheck: (() => boolean) | undefined;
   #drifted = false;
   #workerUrl: (() => URL) | undefined;
   #spawnWorker: ((url: URL) => Worker) | undefined;
 
-  private constructor(settings: Settings, manifest: Readonly<{ path: string; sha256: string }>, gate: PinGate, store: ReturnType<typeof openAuditStore>, audit: (event: string, fields: AuditFields) => void) {
+  private constructor(settings: Settings, manifest: Readonly<{ path: string; sha256: string }>, gate: PinGate, store: ReturnType<typeof openAuditStore>, audit: (event: string, fields: AuditFields) => void, release: ReleaseHealth) {
     this.settings = settings;
+    this.#release = release;
     this.manifest = manifest;
     this.gate = gate;
     this.#store = store;
@@ -296,8 +297,7 @@ export class PreparedNode {
       audit("manifest-loaded", { path: file.path, sha256 });
       // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
       const health = releaseStarted(release, settings, audit, file.path);
-      const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit);
-      node.#release = health;
+      const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);
       node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
       node.#workerUrl = options.validationWorkerUrl;
       node.#spawnWorker = release === undefined ? undefined : (url: URL): Worker => release.spawnWorker(url);

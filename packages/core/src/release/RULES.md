@@ -421,32 +421,54 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   deterministically, with no race to win. A load refused while the entry imports the rest of the core is recorded the
   same way. It has no deterministic red-proof: nothing runs between the check and that import but the verifier.
 
-  **Open, at a flag-and-stop (FEEDBACK, top): RI-32 does not hold every load path.** The re-test found two it misses:
-  - **A native addon (`.node`) never reaches the load hook.** Node hands it to `process.dlopen`. CommonJS
-    resolution tries `.node` after `.js` and `.json` for an extensionless `require`, so a tree-writer who moves a
-    listed `.js` aside and plants an addon in the window runs native code in a verified node, then restores the tree.
-    It was reproduced by an outside racer against an honest signed tree, 3 of 3, with `/health` reporting `verified`.
-  - **The V8 compile cache** (`NODE_COMPILE_CACHE`, an operator setting) supplies code after the hook has passed the
-    listed source.
+  **The re-test of RI-32 found two paths no load hook sees:** a native addon, which Node hands to `process.dlopen`,
+  and the V8 compile cache. An outside racer got an addon into a verified node at a worker's spawn, 3 of 3. The
+  architect's ruling on PR #142 closed the class at the loader's two doors, RI-33 to RI-35, rather than path by path.
 
-  Until the gate rules, the check at start does not stop a tree-writer who races a worker's spawn with an addon.
+- **RI-33** **Nothing outside the listing resolves: default-deny.** Beside RI-32's load hook, in the node and in its
+  workers, a resolve hook refuses every resolution that does not land on a `node:` built-in or on a listed `file:`
+  URL that is not a native addon. The refused cases are an unlisted file, a file outside the root, a `.node` file and
+  any other scheme (`data:`, `http:`). A refusal is `resolve-refused`, with its row. Red-proofs: "a resolution is
+  refused unless it lands on a node built-in or a listed file that is not a native addon" [release-resolve-listed];
+  "a listed module moved aside for an addon of the same name, after the check, is never loaded: the worker's
+  resolution is refused, and the drift stops the node".
+  - That second red-proof is the re-test's demonstration, made deterministic in a real release tree. Its boundary is
+    layered (RI-33, then RI-34's `--no-addons`, then RI-27's re-check), so no single layer's stub turns it red. Each
+    layer has its own direct red-proof and row.
+- **RI-34** **No native code.**
+  - A release holds no `.node` file, in any case of the extension: the listing refuses one.
+  - The schema workers run with `--no-addons`.
+  - In the node's own thread, once the check passes, `process.dlopen` is replaced by a refusal (`native-code`).
+
+  Red-proofs: "a native addon in a covered package is refused, in any case of its extension" [release-no-addons];
+  "a schema worker runs with addons disabled: its dlopen refuses before it reads a file" [release-worker-no-addons];
+  "once the check passes, the node's own dlopen refuses a native addon by name" [release-dlopen-refused].
+- **RI-35** **No compile cache.** Start refuses, by name, when `NODE_COMPILE_CACHE` is set or the cache is enabled any
+  other way (`module.getCompileCacheDir()`), alongside the module-loading flag refusal. A cached compilation would run
+  in place of the source the hooks hold. Red-proof: "a start with the V8 compile cache on is refused by name, before
+  the release check" [release-compile-cache-refused].
 
 ## The limits, stated
 
-- **A process cannot prove its own integrity to itself.** The check at start stops an attacker who changes a handler,
-  a dependency or the core's other files. It does not stop one who also rewrites the verifier (RI-18's closure, the
-  entry included). What answers that attacker is the deploy loop's contract: a verifier outside the node compares the
+- **The boundary: a read-only root.** Self-attestation checks a tree at rest, at start, and holds every module the node
+  loads to the bytes it hashed (RI-32 to RI-35). It does not keep a tree-writer out while the node runs. A read-only
+  root does: a read-only bind mount, or an image layer. That is the documented deployment (README, *Release and
+  verify*), and with it the remaining limits below need a writer the deployment does not allow.
+- **A process cannot prove its own integrity to itself.** A tree-writer who rewrites the verifier itself (RI-18's
+  closure, the entry included) is answered by the deploy loop's contract: a verifier outside the node compares the
   digest and commit the health route reports (RI-22) with the release it expects (CSR-WO-2019 §0, the gate's ruling).
-- **What the load hook does not see.** RI-32 holds every module's bytes. Node also reads files that are not modules:
-  - Each package's `package.json` is read by the resolver, outside the load hook. A `package.json` swapped in the
-    window and back could change which listed file a specifier resolves to (`exports`, `imports`, `main`), or how a
-    listed file is read (`type`). It cannot run bytes that are not listed: whatever loads is still held to the
-    listing.
-  - The core reads two data files with `fs`: the manifest's schema and its own `package.json` (for its version). The
-    manifest they judge is the operator's, already verified by its signature.
-
-  *decision-needed:* whether to hold resolution to the listing too, by a resolve hook that re-resolves against the
-  hashed `package.json` bytes. That is a second resolver beside Node's, and the gate's call (FEEDBACK §2).
+  That comparison catches a tree changed and left changed; a read-only root is what stops one changed and restored.
+- **Still open under a writable root, each with its worst case** (accepted as stated limits by the architect's ruling on
+  PR #142):
+  - **Resolution metadata.** A `package.json` swapped in the window and back can steer a specifier to another *listed*
+    file (`exports`, `imports`, `main`), or change how a listed file is read (`type`). Unlisted code never runs
+    (RI-33). Worst case, measured by the re-test: a legacy `main` in safe-regex2 that points into validator turns
+    z-schema's ReDoS guard off. Every schema is signed, so the worst it buys is a start-time denial of service.
+  - **The core's two `fs` data reads:** the manifest's schema and the core's own `package.json` (its version). The
+    manifest they judge is the operator's, already verified by its signature. Worst case: a manifest check skipped on
+    a signed manifest, or a wrong version on the health route.
+  - **A worker re-reading metadata at spawn.** Each schema worker re-reads the `package.json` files on its graph, so
+    the metadata window reopens at every replacement, under RI-27's re-check. Worst case: as for resolution metadata.
 - **What is outside the root is outside the digest.** That covers:
   - the command that starts the node (a service unit, a script);
   - `NODE_OPTIONS` and the command line: module-loading flags are refused at start (CSR-WO-1007c), and the rest

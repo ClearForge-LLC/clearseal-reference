@@ -48,6 +48,17 @@ compare them with the release it expects. That comparison is what catches an att
 verifier, and a rollback to an older signed release. The node cannot catch either itself (see the limit in
 [`SECURITY.md`](SECURITY.md)).
 
+### Deploy on a read-only root
+
+Mount the release root read-only: a read-only bind mount, or an image layer the node's user cannot write. The node
+checks its tree at start and holds every module it loads to the bytes it hashed (RI-18 to RI-35). Only a read-only root
+keeps a tree-writer out while the node runs. Under a writable root, `package.json` metadata swapped in and back can
+still steer a specifier to another listed file, and the core's two data reads are outside the hooks (RULES, *The
+limits*, each with its worst case).
+
+Start the node without the V8 compile cache: `NODE_COMPILE_CACHE` set refuses start (RI-35). A release holds no
+native addon (RI-34).
+
 ### Signing on a hardware key
 
 1. `npm run release -- enroll --public <pem> --not-before <t> --not-after <t>` prints a key set entry. Its `kid`

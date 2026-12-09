@@ -223,6 +223,32 @@ void describe("what loads is what was hashed (RI-32)", () => {
   });
 });
 
+void describe("the re-test's native-addon demonstration (RI-33, RI-34)", () => {
+  void it("a listed module moved aside for an addon of the same name, after the check, is never loaded: the worker's resolution is refused, and the drift stops the node", async () => {
+    const t = tree();
+    // The re-test's race, made deterministic: once the check has passed, the signed edition entry moves validator's
+    // assertString.js aside and plants assertString.node, which an extensionless require then reaches in each schema
+    // worker. The planted bytes are no valid addon: what is proven is that resolution never reaches dlopen.
+    const util = at(t.root, "node_modules/validator/lib/util");
+    const entry = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
+    writeFileSync(entry, `import { renameSync as moveAside, writeFileSync as plant } from "node:fs";\nmoveAside(${JSON.stringify(join(util, "assertString.js"))}, ${JSON.stringify(join(t.ops, "assertString.js"))});\nplant(${JSON.stringify(join(util, "assertString.node"))}, "not an addon");\n${readFileSync(entry, "utf8")}`);
+    const files = sign(t);
+    // The row is read from the durable log: the process's output is captured only until it listens.
+    const kit = auditKit();
+    const node = await start(t.root, env(files, { ...kit.env, AUDIT_STORE: "jsonl" }));
+    try {
+      const drifted = (): boolean => existsSync(kit.log) && readFileSync(kit.log, "utf8").includes('"event":"release-drift"');
+      const t0 = Date.now();
+      while (!drifted() && Date.now() - t0 < 10_000) await new Promise((r) => setTimeout(r, 100));
+      assert.ok(drifted() || /release integrity: digest-differs/.test(node.output), `a worker's resolution was refused and the drift stopped the node:\n${node.output}`);
+      if (node.url !== undefined) await assert.rejects(fetch(`${node.url.replace(/\/mcp$/, "")}/health`), "the stopped node serves nothing");
+      pastes.push(`RELEASE-START ${process.platform} the addon demonstration: resolution refused in the worker; the node stopped on the drift`);
+    } finally {
+      await node.stop();
+    }
+  });
+});
+
 void describe("RELEASE_INTEGRITY (RI-20)", () => {
   void it("RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off", async () => {
     const t = tree();

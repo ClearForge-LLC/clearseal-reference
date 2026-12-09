@@ -15,18 +15,31 @@ export class SettingsError extends NodeStartError {
 /** The edition a node serves: a package name, resolved from the operator's own install. */
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
-/** CLEARSEAL_MANIFEST as a path or a `file:` URL. Required: the operator names the manifest. */
-export function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
-  const value = env["CLEARSEAL_MANIFEST"];
-  if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_MANIFEST is required: the operator names the approved manifest (an absolute path or a file: URL); a node without one does not start");
+/** A frozen copy of the environment's string values: the caller's object can be written afterwards without changing it. */
+export function frozenEnv(env: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+  const copy: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const [k, v] of Object.entries(env)) if (typeof v === "string") copy[k] = v;
+  return Object.freeze(copy);
+}
+
+/** An operator's file setting as a path or a URL (a `file:` one is read, any other refused by its reader); `name` for
+ *  the refusal. */
+export function pathOrFileUrl(value: string, name: string): string | URL {
   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value) || value.startsWith("file:")) {
     try {
       return new URL(value);
     } catch {
-      throw new SettingsError("CLEARSEAL_MANIFEST is not a valid URL");
+      throw new SettingsError(`${name} is not a valid URL`);
     }
   }
   return value;
+}
+
+/** CLEARSEAL_MANIFEST as a path or a `file:` URL. Required: the operator names the manifest. */
+export function manifestPathFrom(env: Readonly<Record<string, string>>): string | URL {
+  const value = env["CLEARSEAL_MANIFEST"];
+  if (value === undefined || value === "") throw new SettingsError("CLEARSEAL_MANIFEST is required: the operator names the approved manifest (an absolute path or a file: URL); a node without one does not start");
+  return pathOrFileUrl(value, "CLEARSEAL_MANIFEST");
 }
 
 /** CLEARSEAL_EDITION: a package name, never a path. A path would let the edition choose what loads. */

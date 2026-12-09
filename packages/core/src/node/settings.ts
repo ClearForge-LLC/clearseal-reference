@@ -25,7 +25,7 @@ import { approvalFromEnv, type ApprovalSettings } from "../approval/settings.ts"
 import { requestStateKeyFromEnv } from "../transport/request-state.ts";
 import { webhookHostBlocked } from "../approval/webhook-guard.ts";
 import { releaseSettingsFrom, type ReleaseSettings } from "../release/start-check.ts";
-import { editionNameFrom, manifestPathFrom, SettingsError } from "./names.ts";
+import { editionNameFrom, frozenEnv, manifestPathFrom, pathOrFileUrl, SettingsError } from "./names.ts";
 
 export { NodeStartError, SettingsError } from "./names.ts";
 
@@ -76,18 +76,6 @@ export interface Settings {
   readonly release: ReleaseSettings;
 }
 
-/** A path or a `file:` URL, as CLEARSEAL_MANIFEST is read; `name` for the refusal. */
-function pinnedPathFrom(value: string, name: string): string | URL {
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value) || value.startsWith("file:")) {
-    try {
-      return new URL(value);
-    } catch {
-      throw new SettingsError(`${name} is not a valid URL`);
-    }
-  }
-  return value;
-}
-
 /** CLEARSEAL_WINDOW_POLICY and its pinned digest (ceiling/RULES.md WIN-5, WIN-6, WIN-9): both unset, windows
  *  are off; either alone refuses start; the policy needs the listener backend, since only a person on the
  *  approval listener opens a window. The digest is compared with the bytes read, before they are parsed. */
@@ -102,7 +90,7 @@ function windowPolicyFrom(env: Readonly<Record<string, string>>, approval: Reado
   if (approval.backend !== "listener") throw new SettingsError("CLEARSEAL_WINDOW_POLICY needs APPROVAL_BACKEND=listener: a window is opened by a person on the approval listener, and a node without one has none");
   if (!hasDigest) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 is required with CLEARSEAL_WINDOW_POLICY: the SHA-256 of the policy file's bytes, so a policy changed in place refuses start");
   if (!/^[0-9a-f]{64}$/.test(digest)) throw new SettingsError("CLEARSEAL_WINDOW_POLICY_SHA256 must be exactly 64 lowercase hexadecimal characters: the SHA-256 of the policy file's bytes");
-  return Object.freeze({ path: pinnedPathFrom(value, "CLEARSEAL_WINDOW_POLICY"), sha256: digest });
+  return Object.freeze({ path: pathOrFileUrl(value, "CLEARSEAL_WINDOW_POLICY"), sha256: digest });
 }
 
 /** The default proposal lifetime (WIN-16): long enough for a person to read and decide. */
@@ -134,9 +122,7 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
  */
 export function captureSettings(env: NodeJS.ProcessEnv): Settings {
   // A frozen copy of our own: the caller's object can be written afterwards without changing this.
-  const copy: Record<string, string> = Object.create(null) as Record<string, string>;
-  for (const [k, v] of Object.entries(env)) if (typeof v === "string") copy[k] = v;
-  const frozen = Object.freeze(copy);
+  const frozen = frozenEnv(env);
   const key = requestStateKeyFromEnv(frozen);
   const approval = approvalFromEnv(frozen);
   return Object.freeze({

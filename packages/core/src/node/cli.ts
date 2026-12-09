@@ -38,11 +38,12 @@
 // refused before its code runs.
 
 import { realpathSync, statSync } from "node:fs";
+import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { auditFromEnv, openAuditStore } from "../audit/config.ts";
 import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
-import { editionNameFrom, manifestPathFrom, SettingsError } from "./names.ts";
+import { editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
 
 /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */
 const EDITION_EXPORTS: readonly string[] = ["definitions", "configSchema"];
@@ -172,10 +173,11 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
   const preloads = moduleLoadingFlags(env["NODE_OPTIONS"], execArgv);
   if (preloads.length > 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
+  // RI-35: the V8 compile cache runs a cached compilation in place of the source the release check holds.
+  const cache = env["NODE_COMPILE_CACHE"];
+  if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
   // One frozen copy of the environment: the release check and the snapshot read the same values.
-  const frozen: Record<string, string> = Object.create(null) as Record<string, string>;
-  for (const [k, v] of Object.entries(env)) if (typeof v === "string") frozen[k] = v;
-  Object.freeze(frozen);
+  const frozen = frozenEnv(env);
   // The release check (RI-18): before any other covered module is evaluated.
   const release = releaseSettingsFrom(frozen);
   let verified: VerifiedRelease | undefined;

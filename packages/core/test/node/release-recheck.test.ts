@@ -7,7 +7,8 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
 import { Worker } from "node:worker_threads";
 
 import { signerFromPem } from "../../src/audit/signer.ts";
@@ -16,7 +17,9 @@ import { NodeStartError, PreparedNode, readManifestFile, startNode } from "../..
 import { buildManifest, parseManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
 import { signBuild } from "../../src/release/sign.ts";
-import { checkRelease, ReleaseRefused, type VerifiedRelease } from "../../src/release/start-check.ts";
+import { checkRelease, heldModules, ReleaseRefused, type VerifiedRelease } from "../../src/release/start-check.ts";
+import { runNode } from "../../src/node/cli.ts";
+import { SettingsError } from "../../src/node/names.ts";
 import { ValidationPool } from "../../src/transport/schema-pool.ts";
 import { AUDIENCE, ISSUER } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
@@ -188,5 +191,77 @@ void describe("the schema worker holds its own loads to the listing (RI-32)", ()
     const changed = await ask(v, worker);
     assert.match(changed, /^error: .*transport\/schema-worker\.js was loaded with bytes that are not the listed ones.*RI-32/, changed);
     assert.ok(!existsSync(marker), "the changed worker module never ran");
+  });
+});
+
+/** A signed teaching tree with `extra` files written into the core's dist before it is listed, and its check. */
+function verifiedTree(extra: Readonly<Record<string, string>> = {}): { root: string; core: string; v: VerifiedRelease; check: { entryUrl: string; manifestPath: string; keysPath: string } } {
+  const root = teachingTree();
+  const core = join(root, "node_modules", "@clearseal", "core", "dist");
+  for (const [name, text] of Object.entries(extra)) writeFileSync(join(core, name), text);
+  const ops = tempDir();
+  const k = releaseKeys();
+  const manifest = parseManifest(readFileSync(join(REPO, "pins", "teaching.json"), "utf8"));
+  const digest = distributionDigest(distributionListing(root, "@clearseal/teaching"), manifest.manifest_hash);
+  writeFileSync(join(ops, "manifest.json"), serializeManifest({ ...manifest, build: signBuild({ commit: "7a".repeat(20), distributionDigest: digest, signer: signerFromPem(k.kid, k.pem), keys: k.keys }) }));
+  writeFileSync(join(ops, "keys.json"), JSON.stringify(k.keys));
+  const check = { entryUrl: pathToFileURL(join(core, "node", "cli.js")).href, manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json") };
+  return { root, core, check, v: checkRelease({ ...check, edition: "@clearseal/teaching" }) };
+}
+
+void describe("nothing outside the listing resolves (RI-33)", () => {
+  void it("a resolution is refused unless it lands on a node built-in or a listed file that is not a native addon", () => {
+    const root = tempDir();
+    const listed = join(root, "node_modules", "pkg", "index.js");
+    const hooks = heldModules(root, [["node_modules/pkg/index.js", "ab".repeat(32)], ["node_modules/pkg/addon.node", "cd".repeat(32)]]);
+    const to = (url: string) => () => ({ url });
+    const verdict = (url: string): string => {
+      try {
+        hooks.resolve("x", {}, to(url));
+        return "resolves";
+      } catch (err) {
+        return err instanceof Error && /\(RI-33\)$/.test(err.message) ? "refused" : `threw ${String(err)}`;
+      }
+    };
+    assert.equal(verdict("node:fs"), "resolves", "a node built-in");
+    assert.equal(verdict(pathToFileURL(listed).href), "resolves", "a listed file");
+    assert.equal(verdict(pathToFileURL(join(root, "node_modules", "pkg", "other.js")).href), "refused", "an unlisted file under the root");
+    assert.equal(verdict(pathToFileURL(join(root, "node_modules", "pkg", "addon.node")).href), "refused", "a native addon, even one a listing named");
+    assert.equal(verdict(pathToFileURL(join(tempDir(), "outside.js")).href), "refused", "a file outside the root");
+    assert.equal(verdict("data:text/javascript,export default 1"), "refused", "a data: URL");
+    assert.equal(verdict("https://example.invalid/x.js"), "refused", "another scheme");
+  });
+});
+
+void describe("no native code after the check (RI-34)", () => {
+  /** What a listed probe module reports from inside a worker the release's factory started. */
+  const fromWorker = (v: VerifiedRelease, url: URL): Promise<string> =>
+    new Promise((resolve) => {
+      const w = v.spawnWorker(url);
+      w.on("message", (m: string) => {
+        resolve(m);
+        void w.terminate();
+      });
+      w.on("error", (err: Error) => resolve(`error: ${err.message}`));
+    });
+
+  void it("a schema worker runs with addons disabled: its dlopen refuses before it reads a file", async () => {
+    const probe = `import { parentPort } from "node:worker_threads";\nlet r = "ran";\ntry { process.dlopen({ exports: {} }, "/nonexistent/x.node"); } catch (e) { r = String(e.code); }\nparentPort.postMessage(r);\n`;
+    const t = verifiedTree({ "probe-dlopen.js": probe });
+    assert.equal(await fromWorker(t.v, pathToFileURL(join(t.core, "probe-dlopen.js"))), "ERR_DLOPEN_DISABLED");
+  });
+
+  void it("once the check passes, the node's own dlopen refuses a native addon by name", () => {
+    const t = verifiedTree();
+    // In a child process: the hooks are the process's, and this test runner must not be held to a tree's listing.
+    const script = `import { checkRelease } from ${JSON.stringify(pathToFileURL(fileURLToPath(new URL("../../src/release/start-check.ts", import.meta.url))).href)};\nconst v = checkRelease(${JSON.stringify({ ...t.check, edition: "@clearseal/teaching" })});\nv.holdLoads();\ntry { process.dlopen({ exports: {} }, "/nonexistent/x.node"); console.log("dlopen ran"); } catch (e) { console.log(\`\${e.name}:\${e.reason ?? e.code}\`); }\n`;
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" }).trim();
+    assert.equal(out, "ReleaseRefused:native-code");
+  });
+});
+
+void describe("no compile cache (RI-35)", () => {
+  void it("a start with the V8 compile cache on is refused by name, before the release check", async () => {
+    await assert.rejects(runNode({ NODE_COMPILE_CACHE: join(DIR, "cache") }, []), (err: unknown) => err instanceof SettingsError && /the V8 compile cache is on \(NODE_COMPILE_CACHE\).*RI-35/.test(err.message));
   });
 });

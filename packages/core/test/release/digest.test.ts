@@ -117,6 +117,14 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-3");
   });
 
+  void it("a native addon in a covered package is refused, in any case of its extension", () => {
+    for (const name of ["build/addon.node", "build/ADDON.NODE"]) {
+      const root = smallTree();
+      writeSpec(root, { [`node_modules/dep/${name}`]: "not loaded" });
+      refusedWith(() => distributionListing(root, "edition"), "RI-34");
+    }
+  });
+
   void it("a core or an edition that is not installed is refused", () => {
     const root = smallTree();
     refusedWith(() => distributionListing(root, "absent-edition"), "RI-1");

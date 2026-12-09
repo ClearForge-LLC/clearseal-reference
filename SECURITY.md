@@ -35,9 +35,13 @@ public issue or pull request for a vulnerability.
   expects. The manifest hash is still an unkeyed SHA-256, and `tool_hash` still covers a tool's definition, not its
   handler's code: the digest covers the code. See [`docs/architecture.md`](docs/architecture.md) §6 *Release
   integrity* and the §8 row *Manifest `build` block and release-integrity check*. The check was built by
-  `CSR-WO-2019` part B. **One gap is open:** a native addon swapped into the tree while a node starts or replaces a
-  schema worker is loaded outside the check (RULES RI-32). It is held at a flag-and-stop for the gate's ruling.
-  Reports about the limits are welcome but are not new findings.
+  `CSR-WO-2019` part B. Once it passes, every module the node loads, in its workers too, must resolve to a listed file
+  and carry the listed bytes, and no native code or compile cache runs (RI-32 to RI-35).
+  **The boundary:** self-attestation checks a tree at rest and blocks swapped module code at load. A **read-only root**
+  (a read-only bind mount or an image layer) is what keeps a tree-writer out while the node runs, and it is the
+  documented deployment. Under a writable root, `package.json` metadata swapped and restored can still steer a
+  specifier to another *listed* file. Its measured worst case is a start-time denial of service; RULES, *The limits*,
+  lists each remaining item. Reports about the limits are welcome but are not new findings.
 
 ## Scope
 
