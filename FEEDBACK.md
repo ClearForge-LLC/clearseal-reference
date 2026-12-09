@@ -20,6 +20,12 @@ What changed, and its tests. No other narrative here until the fix merges.
 - **Rows: 732 → 739.** Seven added. Ten stubs regenerated: their context moved, and their controls are unchanged.
   `entry-preloads-from-node-options` now edits the shared `flagsNamed`. All 209 touched stubs build.
 - **Main** has not moved since `7734471`, which round three merged.
+- **Gates:**
+  - typecheck and lint clean;
+  - the full suite green (113 files, 1,644 tests in the main glob, plus the coverage, spike and subset stages);
+  - `npm run tour` passes (13 of 13 steps);
+  - 110 of 110 touched rows red by assertion, every release row and every regenerated non-release row, and the six
+    rows near the moved docblock re-run red after it.
 - **Reduction pass** (a fresh subagent; diff-sized over `e97562d..`). Reduction pass (diff): −19 net (proposed) · 3
   duplicates · 0 dead paths · 0 protected kept · 3 findings.
   - **Applied, as a defect rather than a reduction:** a docblock left above the new function instead of the one it
