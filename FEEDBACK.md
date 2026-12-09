@@ -200,7 +200,7 @@ showed both halves wrong.
 ## 4. Gates
 
 `npm run typecheck` and `npm run lint` clean; the full suite green on the build host (113 files, 1,629 tests before
-RI-32; re-run in §7); `leak-gate --tree` and `--history` clean. A key-format literal in a test (an OpenSSH armour
+RI-32; 1,632 at the parked head); `leak-gate --tree` and `--history` clean. A key-format literal in a test (an OpenSSH armour
 header) tripped the history gate once. The test now has `ssh-keygen` make the key, and the unpushed branch was
 squashed before its first push, so no commit carries the literal.
 
@@ -274,3 +274,21 @@ parked code (part A's practice).
 - **Kept as deliberate, unlabelled:** two derivations of the root (`releaseRoot` by the kernel's resolver, `urlRoot`
   as Node's URLs spell it), for Windows' short names; `resolvedNew` against `realFile` (one throws, one falls back).
   The owner may label them.
+
+## 7. CI
+
+**Green at the parked code head `6b36921`** (PR #142, run 48207367663):
+- both test legs, ubuntu and Windows (`npm run check`);
+- all 22 control-deletion shards, 726 of 726 rows red by assertion;
+- the self-test, `release-recipe`, the leak gate, `audit`, `sbom`, the as-walkthrough and provenance.
+
+The two "dev/as-harness: the audit did not complete" annotations also appear on `main`'s latest run, so they are
+not this branch's.
+- **The recipe digest is equal on both legs:** it begins `ba0321a75a0fd749`.
+- **The volume-GUID junction, carried from part A:** on the windows leg, `lstat` reports a junction to
+  `\\?\Volume{...}\` as *a directory*, as part A reasoned from libuv. RI-8's `lstat` refusal alone would have walked
+  into it. The kernel-resolver check (RI-8) refused it.
+- **The first push (`2e2227e`) had one shard red:** `release-drift-while-starting` timed out under its stub (§3).
+  Fixed in `db4a495` and `48f44f4`.
+
+Commits after `6b36921` change `FEEDBACK.md` only.
