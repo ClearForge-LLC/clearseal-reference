@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index a4938b7..41bca49 100644
+index fc67827..77af7a8 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -177,6 +177,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
-   const cache = env["NODE_COMPILE_CACHE"];
-   if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
-   // One frozen copy of the environment: the release check and the snapshot read the same values.
+@@ -206,6 +206,8 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
+  */
+ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
+   // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
 +  const early = (await import(env["CLEARSEAL_EDITION"] ?? "node:os")) as Record<string, unknown>;
 +  void early;
    const frozen = frozenEnv(env);
-   // The release check (RI-18): before any other covered module is evaluated.
-   const release = releaseSettingsFrom(frozen);
+   // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
+   const preloads = moduleLoadingFlags(frozen["NODE_OPTIONS"], execArgv);

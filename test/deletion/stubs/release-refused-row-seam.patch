@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index 885bcf7..6440bf7 100644
+index fc67827..d6627e5 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -159,7 +159,6 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
-     const mode = auditFromEnv(env);
-     // RI-23: a log or an anchor inside the release root is never written, or the refusal itself would change the tree.
-     if (mode.mode === "seam-only" || (root !== undefined && (insideRoot(root, mode.log) || insideRoot(root, mode.anchor)))) {
+@@ -177,7 +177,6 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
+     const inside = root === undefined ? undefined : storeFileInsideRoot(env, root);
+     const mode = inside === undefined ? auditFromEnv(env) : undefined;
+     if (mode === undefined || mode.mode === "seam-only") {
 -      console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
        return;
      }

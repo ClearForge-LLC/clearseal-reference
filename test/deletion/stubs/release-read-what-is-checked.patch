@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/release/cli.ts b/packages/core/src/release/cli.ts
-index f35accd..e38d54a 100644
+index 0054761..a506f5e 100644
 --- a/packages/core/src/release/cli.ts
 +++ b/packages/core/src/release/cli.ts
 @@ -141,7 +141,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void
  
      // RI-15: the key set is the trust anchor; one a root-writer can edit would let them re-sign under their own key.
      const keysReal = resolved(get("--keys"));
--    if (inside(root, keysReal)) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
-+    if (inside(root, join(get("--keys")))) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
+-    if (whereInRoot(root, keysReal) !== undefined) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
++    if (whereInRoot(root, join(get("--keys"))) !== undefined) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
      const keys = parseReleaseKeys(readInput(keysReal, "the key set").toString("utf8"));
      if (command === "sign") {
        const keyPath = resolved(get("--key"));

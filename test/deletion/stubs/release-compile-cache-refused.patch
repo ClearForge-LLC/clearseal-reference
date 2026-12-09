@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index a4938b7..1722439 100644
+index fc67827..a88c3eb 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -175,7 +175,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+@@ -212,7 +212,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
    if (preloads.length > 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
    // RI-35: the V8 compile cache runs a cached compilation in place of the source the release check holds.
-   const cache = env["NODE_COMPILE_CACHE"];
+   const cache = frozen["NODE_COMPILE_CACHE"];
 -  if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
 +  if (((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) && cache === "never") throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
-   // One frozen copy of the environment: the release check and the snapshot read the same values.
-   const frozen = frozenEnv(env);
    // The release check (RI-18): before any other covered module is evaluated.
+   const release = releaseSettingsFrom(frozen);
+   let verified: VerifiedRelease | undefined;

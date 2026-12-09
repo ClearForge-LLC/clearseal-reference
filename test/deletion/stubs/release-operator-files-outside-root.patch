@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index 05a6f2c..0dc83b2 100644
+index 5980404..3e8b5bf 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -354,7 +354,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
-   // before the store opened.
+@@ -338,7 +338,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
+   // the entry before the snapshot read them.
    const policy = settings.windowPolicy?.path;
    for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
 -    if (insideRoot(release.root, f.path)) {

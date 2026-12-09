@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index 885bcf7..2070a22 100644
+index fc67827..93419f7 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -203,7 +203,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+@@ -221,7 +221,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
      // Node 24); Windows has no SIGUSR1.
      if (process.platform !== "win32") process.on("SIGUSR1", () => undefined);
      const inspector = flagsNamed(frozen["NODE_OPTIONS"], execArgv, isInspectorFlag);
 -    if (inspector.length > 0) throw new SettingsError(`the process was started with ${inspector.join(", ")}: an inspector lets any local process drive a verified node; start clearseal-node without it (release/RULES.md RI-36)`);
 +    if (inspector.length > 0 && inspector.length < 0) throw new SettingsError(`the process was started with ${inspector.join(", ")}: an inspector lets any local process drive a verified node; start clearseal-node without it (release/RULES.md RI-36)`);
+     // RI-36: an inspector already open (a SIGUSR1 before the listener was installed) refuses start.
+     if (inspectorUrl() !== undefined) throw new SettingsError("an inspector is open on this process (a SIGUSR1 before the entry ran, say): an inspector lets any local process drive a verified node; start clearseal-node with --disable-sigusr1 (release/RULES.md RI-36)");
      // RI-34: no OpenSSL configuration or engine setting, which can load native code.
-     const openssl = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => OPENSSL_FLAGS.has(name)), ...OPENSSL_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`)];
-     if (openssl.length > 0) throw new SettingsError(`the process was started with ${openssl.join(", ")}: an OpenSSL configuration or engine setting can load native code into a verified node; start clearseal-node without it (release/RULES.md RI-34)`);

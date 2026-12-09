@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index 885bcf7..a5b6086 100644
+index fc67827..5773dae 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -158,7 +158,7 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
+@@ -174,7 +174,7 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
    try {
-     const mode = auditFromEnv(env);
-     // RI-23: a log or an anchor inside the release root is never written, or the refusal itself would change the tree.
--    if (mode.mode === "seam-only" || (root !== undefined && (insideRoot(root, mode.log) || insideRoot(root, mode.anchor)))) {
-+    if (mode.mode === "seam-only" || (root !== undefined && root === "")) {
+     // RI-23: the store's files are located before any is read. One inside the release root is never read or written: a
+     // key a tree-writer corrupted there would suppress the row, and a write there would change the tree.
+-    const inside = root === undefined ? undefined : storeFileInsideRoot(env, root);
++    const inside: string | undefined = root === undefined ? undefined : undefined;
+     const mode = inside === undefined ? auditFromEnv(env) : undefined;
+     if (mode === undefined || mode.mode === "seam-only") {
        console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
-       return;
-     }

@@ -1,12 +1,13 @@
-diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index 05a6f2c..3a0a9fc 100644
---- a/packages/core/src/node/start.ts
-+++ b/packages/core/src/node/start.ts
-@@ -253,7 +253,6 @@ export class PreparedNode {
-     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
-     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
-     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
--    if (release !== undefined) refuseStoreFilesInsideRoot(release, settings);
-     // The log and the anchor are never the manifest (nor the key files: the store checks those).
-     const manifestStat = statSync(file.path, { bigint: true });
-     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
+diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
+index fc67827..faa9ab3 100644
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -237,7 +237,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+       // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
+       // stderr (recordRefusal), and nothing is read or written there.
+       const storeFile = storeFileInsideRoot(frozen, verified.root);
+-      if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
++      if (storeFile !== undefined && storeFile === "") throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
+       // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
+       verified.holdLoads();
+     } catch (err) {

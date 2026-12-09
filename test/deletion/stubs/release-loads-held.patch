@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
-index 885bcf7..e007169 100644
+index fc67827..aca53f4 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -210,7 +210,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
-     try {
-       verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+@@ -239,7 +239,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+       const storeFile = storeFileInsideRoot(frozen, verified.root);
+       if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
        // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
 -      verified.holdLoads();
      } catch (err) {

@@ -342,7 +342,7 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   opens: no file is made and the tree digests as signed", and the same for AUDIT_ANCHOR [release-files-before-store];
   "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root"
   [release-refusal-record-outside-root]; "an audit key file inside the distribution root is located before it is read:
-  the start is refused, and no store file is made" [release-store-files-located-first]; "a tampered tree whose audit
+  the start is refused, and no store file is made" [release-files-before-store]; "a tampered tree whose audit
   signing key lies inside the root, corrupted, still records its refusal, on stderr"
   [release-refusal-record-outside-root]; "a manifest inside the distribution root, with the audit log and anchor
   outside, refuses start with the durable release-refused row" [release-operator-files-outside-root,

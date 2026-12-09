@@ -742,3 +742,8 @@ release-sigusr1-listener
 release-tripwire-worker
 release-tripwire-child-process
 release-file-inside-root-durable
+release-inside-by-identity
+release-inspector-open-refused
+release-loader-environment-refused
+release-diagnostic-outputs-refused
+release-windows-env-names

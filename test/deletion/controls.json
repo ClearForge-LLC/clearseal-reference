@@ -11579,23 +11579,7 @@
     {
       "id": "release-files-before-store",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-23: the audit log and anchor are tested before the store opens, so a refusal for one inside the root writes nothing into it",
-      "touches": [
-        "packages/core/src/node/start.ts"
-      ],
-      "tests": [
-        "packages/core/test/node/release-start.test.ts"
-      ],
-      "mustFail": [
-        "AUDIT_LOG inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
-        "AUDIT_ANCHOR inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed"
-      ],
-      "stub": "stubs/release-files-before-store.patch"
-    },
-    {
-      "id": "release-refusal-record-outside-root",
-      "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-23: the refusal of a tree that does not verify never writes a log or anchor inside the root",
+      "control": "RI-23: the entry locates the audit store's four files before the snapshot reads its keys, so a refusal for one inside the root reads and writes nothing there",
       "touches": [
         "packages/core/src/node/cli.ts"
       ],
@@ -11603,7 +11587,25 @@
         "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root"
+        "AUDIT_LOG inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
+        "AUDIT_ANCHOR inside the distribution root refuses start before the store opens: no file is made and the tree digests as signed",
+        "an audit key file inside the distribution root is located before it is read: the start is refused, and no store file is made"
+      ],
+      "stub": "stubs/release-files-before-store.patch"
+    },
+    {
+      "id": "release-refusal-record-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-23: the refusal of a tree that does not verify locates the store's four files before reading any, and never writes one inside the root",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root",
+        "a tampered tree whose audit signing key lies inside the root, corrupted, still records its refusal, on stderr"
       ],
       "stub": "stubs/release-refusal-record-outside-root.patch"
     },
@@ -11696,6 +11698,81 @@
         "a manifest inside the distribution root, with the audit log and anchor outside, refuses start with the durable release-refused row"
       ],
       "stub": "stubs/release-file-inside-root-durable.patch"
+    },
+    {
+      "id": "release-inside-by-identity",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-15, RI-23: inside the root is decided by each ancestor's device and inode as well as by path",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts"
+      ],
+      "mustFail": [
+        "inside the root is decided by identity too: a path whose ancestor is the root's device and inode, as a bind mount's source is, lies inside"
+      ],
+      "stub": "stubs/release-inside-by-identity.patch"
+    },
+    {
+      "id": "release-inspector-open-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-36: a verified start refuses when an inspector is already open",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "an inspector opened before the entry ran, as a SIGUSR1 in the start-up window would, refuses start by name"
+      ],
+      "stub": "stubs/release-inspector-open-refused.patch"
+    },
+    {
+      "id": "release-loader-environment-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: a verified start refuses the dynamic loader's variables",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "each dynamic-loader variable refuses a verified start by name"
+      ],
+      "stub": "stubs/release-loader-environment-refused.patch"
+    },
+    {
+      "id": "release-diagnostic-outputs-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: a verified start refuses Node's diagnostic outputs",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "each diagnostic output refuses a verified start by name: coverage, profiles, reports, trace events, heap snapshots, redirected warnings"
+      ],
+      "stub": "stubs/release-diagnostic-outputs-refused.patch"
+    },
+    {
+      "id": "release-windows-env-names",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-38: the frozen environment upper-cases names on Windows, so every check reads them case-insensitively",
+      "touches": [
+        "packages/core/src/node/names.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-recheck.test.ts"
+      ],
+      "mustFail": [
+        "the frozen copy upper-cases every name on Windows, so a check reads node_options as NODE_OPTIONS; elsewhere names keep their case"
+      ],
+      "stub": "stubs/release-windows-env-names.patch"
     }
   ]
 }

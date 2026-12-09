@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/digest.ts b/packages/core/src/release/digest.ts
+index 498db5b..7002062 100644
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -127,7 +127,7 @@ export function whereInRoot(root: string, p: string, identity: Identity = statId
+   if (inside(root, real)) return listed(root, real);
+   const rootId = identity(root);
+   // A file system that reports no inode (0) cannot be compared by identity; the path test above stands alone there.
+-  if (rootId === undefined || rootId.ino === 0n) return undefined;
++  if (rootId === undefined || rootId.ino >= 0n) return undefined;
+   for (let a = real; ; a = dirname(a)) {
+     const id = identity(a);
+     if (id !== undefined && id.dev === rootId.dev && id.ino === rootId.ino) return listed(a, real);

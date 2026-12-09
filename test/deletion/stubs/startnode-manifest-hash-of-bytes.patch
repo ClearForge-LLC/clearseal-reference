@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index 05a6f2c..cb8bee8 100644
+index 5980404..da3389f 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
 @@ -252,7 +252,7 @@ export class PreparedNode {
@@ -8,6 +8,6 @@ index 05a6f2c..cb8bee8 100644
      const file = release?.manifest ?? readManifestFile(settings.manifestPath);
 -    const sha256 = createHash("sha256").update(file.bytes).digest("hex");
 +    const sha256 = createHash("sha256").update(file.path).digest("hex");
-     if (release !== undefined) refuseStoreFilesInsideRoot(release, settings);
      // The log and the anchor are never the manifest (nor the key files: the store checks those).
      const manifestStat = statSync(file.path, { bigint: true });
+     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
