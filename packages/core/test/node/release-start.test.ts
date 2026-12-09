@@ -4,7 +4,7 @@
 // elsewhere digests the same, so one signed manifest serves every copy that is not changed.
 
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -457,6 +457,41 @@ void describe("every file the operator names lies outside the root, and a refuse
       await node.stop();
     }
     assert.ok(!existsSync(kit.log), "the store was never opened");
+  });
+
+  void it("a key set named by a second name for a file inside the root, a hard link outside it, is refused as inside the root", async () => {
+    const t = tree();
+    const files = sign(t);
+    // A key set inside the root but in no covered package, so the tree still verifies; its second name lies outside.
+    mkdirSync(at(t.root, "config"));
+    writeFileSync(at(t.root, "config/keys.json"), readFileSync(files.keys));
+    const outside = join(t.ops, "linked-keys.json");
+    linkSync(at(t.root, "config/keys.json"), outside);
+    await refused("a hard-linked key set", t.root, env({ manifest: files.manifest, keys: outside }), "keys-inside-root");
+  });
+
+  void it("a refusal made before the root is known reads no key and writes nothing in the root: its row goes to stderr", async () => {
+    const t = tree();
+    const files = sign(t);
+    // The core replaced by a link to a copy elsewhere: the entry runs from the copy, whose path is no release root.
+    const core = at(t.root, "node_modules/@clearseal/core");
+    const copy = join(t.ops, "core-copy");
+    cpSync(core, copy, { recursive: true });
+    rmSync(core, { recursive: true });
+    symlinkSync(copy, core, "junction");
+    const kit = auditKit();
+    const log = at(t.root, "audit.jsonl");
+    const key = at(t.root, "signing.pem");
+    writeFileSync(key, "not a key");
+    const node = await start(t.root, env(files, { ...kit.env, AUDIT_STORE: "jsonl", AUDIT_LOG: log, AUDIT_SIGNING_KEY_FILE: key }));
+    try {
+      assert.equal(node.url, undefined, node.output);
+      // Had the key been read, the store's configuration would have thrown, and no row would be written at all.
+      assert.match(node.output, /\[audit-seam\] release-refused \{"reason":"not-a-release"\}/, node.output);
+    } finally {
+      await node.stop();
+    }
+    assert.ok(!existsSync(log) && !existsSync(kit.anchor), "nothing was written, in the root or out of it");
   });
 
   void it("a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root", async () => {

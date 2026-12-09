@@ -19,7 +19,7 @@ import { distributionDigest, distributionListing } from "../../src/release/diges
 import { signBuild } from "../../src/release/sign.ts";
 import { checkRelease, heldModules, ReleaseRefused, type VerifiedRelease } from "../../src/release/start-check.ts";
 import { runNode } from "../../src/node/cli.ts";
-import { frozenEnv, SettingsError } from "../../src/node/names.ts";
+import { caseCollisions, frozenEnv, SettingsError } from "../../src/node/names.ts";
 import inspector from "node:inspector";
 import { ValidationPool } from "../../src/transport/schema-pool.ts";
 import { AUDIENCE, ISSUER } from "../auth/issuer.ts";
@@ -77,7 +77,7 @@ void describe("a node whose tree drifted after start stops at the next worker re
     for (const holds of [false, true]) {
       const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
       let rechecks = 0;
-      const verified: VerifiedRelease = { root: join(DIR, "no-root"), digest: "ab".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => (rechecks++, holds), holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
+      const verified: VerifiedRelease = { contains: () => false, digest: "ab".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => (rechecks++, holds), holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
       const events: [string, Record<string, unknown>][] = [];
       let spawns = 0;
       const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e, f) => events.push([e, f]), validationWorkerUrl: () => (spawns++ === 0 ? EXITS : REAL) }, verified);
@@ -140,7 +140,7 @@ void describe("a drift found while the node starts stops it (RI-27)", () => {
     const manifestPath = join(DIR, "starting-manifest.json");
     writeFileSync(manifestPath, serializeManifest(buildManifest([echo])));
     const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
-    const verified: VerifiedRelease = { root: join(DIR, "no-root"), digest: "cd".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => false, holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
+    const verified: VerifiedRelease = { contains: () => false, digest: "cd".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => false, holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
     const events: string[] = [];
     const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e) => events.push(e) }, verified);
     // The replacement's question, asked while the node is still starting.
@@ -348,5 +348,17 @@ void describe("environment names on Windows are case-insensitive (RI-38)", () =>
     writeFileSync(cnf, "# empty\n");
     if (process.platform === "win32") await assert.rejects(runNode(releaseEnv({ openssl_conf: cnf }), []), (err: unknown) => err instanceof SettingsError && /OPENSSL_CONF/.test(err.message));
     else await assert.rejects(runNode(releaseEnv({ openssl_conf: cnf }), []), (err: unknown) => !(err instanceof SettingsError && /RI-34/.test(err.message)), "on POSIX openssl_conf is another variable");
+  });
+});
+
+void describe("environment names that are one name on Windows are refused (RI-38)", () => {
+  void it("two names that differ only in case are found on Windows, never elsewhere, and refuse a verified start there by name", async () => {
+    const env = { NODE_OPTIONS: "", node_options: "--inspect", Path: "a", PATH: "b", ONLY: "x" };
+    assert.deepEqual(caseCollisions(env, "win32"), ["NODE_OPTIONS/node_options", "Path/PATH"]);
+    assert.deepEqual(caseCollisions(env, "linux"), []);
+    // End to end on this runner: Windows refuses the pair by name; elsewhere they are two variables.
+    const pair = { NODE_V8_COVERAGE_X: "", node_v8_coverage_x: "" };
+    if (process.platform === "win32") await assert.rejects(runNode(releaseEnv(pair), []), (err: unknown) => err instanceof SettingsError && /NODE_V8_COVERAGE_X\/node_v8_coverage_x.*RI-38/.test(err.message));
+    else await assert.rejects(runNode(releaseEnv(pair), []), (err: unknown) => !(err instanceof SettingsError && /one name on Windows/.test(err.message)));
   });
 });

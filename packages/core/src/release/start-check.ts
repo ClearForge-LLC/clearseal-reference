@@ -55,16 +55,21 @@ export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-insid
 export class ReleaseRefused extends NodeStartError {
   override name = "ReleaseRefused";
   readonly reason: ReleaseRefusal;
+  /** Whether a path lies inside the release root (RI-23), once the listing has been walked; undefined for a refusal
+   *  made before it, whose root is not known: its row then goes to stderr, and no store file is read (RI-21). */
+  contains: ((path: string) => boolean) | undefined;
   constructor(reason: ReleaseRefusal, detail: string) {
     super(`release integrity: ${reason}: ${printable(detail)}`);
     this.reason = reason;
+    this.contains = undefined;
   }
 }
 
 /** A tree that verified: what the start row and the health route report, and the manifest's bytes, read once. */
 export interface VerifiedRelease {
-  /** The distribution root, by the one resolver: no operator file may lie inside it (RI-23). */
-  readonly root: string;
+  /** Whether a path lies inside the distribution root, by path or by the identity of anything under it: no operator
+   *  file may (RI-23). */
+  contains(path: string): boolean;
   readonly digest: string;
   readonly commit: string;
   readonly kid: string;
@@ -153,28 +158,20 @@ function releaseRoot(entryUrl: string): string {
   return dirname(nodeModules);
 }
 
-/** The release root of the entry at `entryUrl`, or undefined when it is not a release (RI-23). */
-export function releaseRootOf(entryUrl: string): string | undefined {
-  try {
-    return releaseRoot(entryUrl);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Does `path` lie inside `root` (RI-23), by path or by identity (`whereInRoot`)? */
-export function insideRoot(root: string, path: string): boolean {
-  return whereInRoot(root, path) !== undefined;
-}
-
 /**
  * The check (RI-18, RI-19, RI-23, RI-28). Every failure is a ReleaseRefused naming its step, whatever threw it:
  * a raw ENOTDIR from a path on the walk refuses start by name, never escapes as an error of another kind.
  */
 export function checkRelease(opts: { readonly entryUrl: string; readonly edition: string; readonly manifestPath: string | URL; readonly keysPath: string | URL; readonly now?: Date }): VerifiedRelease {
   let step: ReleaseRefusal = "not-a-release";
+  let contains: ((path: string) => boolean) | undefined;
   try {
     const root = releaseRoot(opts.entryUrl);
+    // RI-23: the listing first, so every inside-root test knows the identity of everything under the root.
+    step = "listing";
+    const listing = distributionListing(root, opts.edition);
+    const inRoot = (path: string): boolean => whereInRoot(root, path, listing.identities) !== undefined;
+    contains = inRoot;
     step = "manifest";
     const manifest = readManifestFile(opts.manifestPath);
     step = "keys";
@@ -185,7 +182,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
       throw new ReleaseRefused("keys", `CLEARSEAL_RELEASE_KEYS: ${err instanceof Error ? err.message.replaceAll("committed manifest", "key set").replaceAll("manifest", "key set") : "unreadable"}`);
     }
     // RI-23: the trust anchor is outside the tree it judges, by the one resolver.
-    if (insideRoot(root, keysFile.path)) throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
+    if (inRoot(keysFile.path)) throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
     const keys = parseReleaseKeys(keysFile.bytes.toString("utf8"));
     // The manifest is read for its build block and manifest_hash only: the gate parses it in full, these same bytes,
     // after the check (RI-18). Each is held to its form here (RI-29).
@@ -194,8 +191,6 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
     const record = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
     const manifestHash = record["manifest_hash"];
     if (typeof manifestHash !== "string" || !HEX64.test(manifestHash)) throw new ReleaseRefused("malformed", "the manifest has no manifest_hash of 64 lower-case hex characters");
-    step = "listing";
-    const listing = distributionListing(root, opts.edition);
     // RI-32: the listing by path, for the load hook, and the root as Node's own module URLs spell it (on Windows the
     // kernel's resolver writes long names where Node's URLs may keep a short one).
     const held = listing.entries.map((e) => [e.path, e.sha256] as const);
@@ -205,7 +200,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
     if (!check.ok) throw new ReleaseRefused(check.reason, check.detail);
     const entry = keys.find((k) => k.kid === check.kid) as KeyEntry;
     return Object.freeze({
-      root,
+      contains: inRoot,
       digest: check.digest,
       commit: check.commit,
       kid: check.kid,
@@ -248,8 +243,9 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
       },
     });
   } catch (err) {
-    if (err instanceof ReleaseRefused) throw err;
-    throw new ReleaseRefused(step, err instanceof Error ? err.message : "the check could not complete");
+    const refused = err instanceof ReleaseRefused ? err : new ReleaseRefused(step, err instanceof Error ? err.message : "the check could not complete");
+    refused.contains ??= contains;
+    throw refused;
   }
 }
 

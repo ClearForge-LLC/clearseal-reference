@@ -97,10 +97,13 @@ A verified node also refuses, by name, a set of settings a launcher should never
 - the V8 compile cache (RI-35);
 - any `--inspect*` or `--debug*` flag, or an inspector already open (RI-36);
 - the OpenSSL configuration and engine settings named in RI-34;
-- the dynamic loader's variables and Node's diagnostic outputs (RI-38).
+- the dynamic loader's variables and Node's diagnostic outputs that RI-38 names, and environment names that are one
+  name on Windows (RI-38).
 
-These are diagnostics that catch an honest mistake in a launcher, not a defence against whoever controls it. A release
-holds no native addon (RI-34).
+These are diagnostics that catch an honest mistake in a launcher, not a defence against whoever controls it. The
+variables and flags they do not name are the launcher's to leave unset. A release holds no native addon (RI-34). The
+host's own files that Node and the dynamic loader read before the entry, such as the default OpenSSL configuration
+under `OPENSSLDIR` and `/etc/ld.so.preload`, are outside the release's reach and are kept by the host's own integrity.
 
 ### Signing on a hardware key
 

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
 
@@ -125,27 +125,37 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
     }
   });
 
-  void it("inside the root is decided by identity too: a path whose ancestor is the root's device and inode, as a bind mount's source is, lies inside", () => {
-    const root = tempDir();
-    const source = tempDir();
-    mkdirSync(join(source, "conf"), { recursive: true });
-    writeFileSync(join(source, "conf", "keys.json"), "[]");
-    // Two names for one directory, as a bind mount gives without a link: the source reports the root's identity.
-    const real = statSync(root, { bigint: true });
-    const realSource = realpathSync.native(source);
+  void it("inside the root is decided by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its listed path", () => {
+    const root = smallTree();
+    const { identities } = distributionListing(root, "edition");
+    // Directories: names outside the root that report the identity of the root and of a directory inside it, as bind
+    // mounts give without a link (a real mount needs privilege; the code is the same).
+    const asRoot = realpathSync.native(tempDir());
+    const asDep = realpathSync.native(tempDir());
+    const of = (p: string): { dev: bigint; ino: bigint } => {
+      const st = statSync(p, { bigint: true });
+      return { dev: st.dev, ino: st.ino };
+    };
     const identity = (p: string): { dev: bigint; ino: bigint } | undefined => {
-      if (p === realSource) return { dev: real.dev, ino: real.ino };
+      if (p === asRoot) return of(root);
+      if (p === asDep) return of(at(root, "node_modules/dep"));
       try {
-        const st = statSync(p, { bigint: true });
-        return { dev: st.dev, ino: st.ino };
+        return of(p);
       } catch {
         return undefined;
       }
     };
-    assert.equal(whereInRoot(root, join(source, "conf", "keys.json"), identity), "conf/keys.json", "found by identity, as its listed path");
-    assert.equal(whereInRoot(root, join(source, "conf", "new.json"), identity), "conf/new.json", "a file not yet made, by its directory");
-    assert.equal(whereInRoot(root, join(source, "conf", "keys.json")), undefined, "the kernel's own identities: the two directories differ");
-    assert.equal(whereInRoot(root, join(root, "a", "b.json")), "a/b.json", "by path");
+    assert.equal(whereInRoot(root, join(asRoot, "conf", "keys.json"), identities, identity), "conf/keys.json", "a second name for the root");
+    assert.equal(whereInRoot(root, join(asDep, "lib", "util.js"), identities, identity), "node_modules/dep/lib/util.js", "a second name for a directory inside it");
+    assert.equal(whereInRoot(root, join(asDep, "new.json"), identities, identity), "node_modules/dep/new.json", "a file not yet made, by its directory");
+    // A file: a real second name, a hard link, which needs no privilege on either leg.
+    writeSpec(root, { "conf/keys.json": "[]" });
+    const { identities: withConf } = distributionListing(root, "edition");
+    const outside = join(tempDir(), "keys.json");
+    linkSync(at(root, "conf/keys.json"), outside);
+    assert.equal(whereInRoot(root, outside, withConf), "conf/keys.json", "a hard link to a file inside the root, by the kernel's own identities");
+    assert.equal(whereInRoot(root, join(tempDir(), "elsewhere.json"), withConf), undefined, "an unrelated file lies outside");
+    assert.equal(whereInRoot(root, join(root, "a", "b.json"), withConf), "a/b.json", "by path");
   });
 
   void it("a core or an edition that is not installed is refused", () => {

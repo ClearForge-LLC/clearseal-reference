@@ -26,6 +26,17 @@ export function frozenEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = pr
   return Object.freeze(copy);
 }
 
+/**
+ * Environment names that are one name on Windows, where names are case-insensitive: each group of two or more, joined by
+ * "/" (release/RULES.md RI-38). An environment block can hold both; the frozen copy would keep one and Node another.
+ */
+export function caseCollisions(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string[] {
+  if (platform !== "win32") return [];
+  const groups = new Map<string, string[]>();
+  for (const k of Object.keys(env)) groups.set(k.toUpperCase(), [...(groups.get(k.toUpperCase()) ?? []), k]);
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => g.join("/"));
+}
+
 /** An operator's file setting as a path or a URL (a `file:` one is read, any other refused by its reader); `name` for
  *  the refusal. */
 export function pathOrFileUrl(value: string, name: string): string | URL {

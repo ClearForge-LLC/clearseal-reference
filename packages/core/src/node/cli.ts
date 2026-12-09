@@ -43,8 +43,8 @@ import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { auditFromEnv, openAuditStore } from "../audit/config.ts";
-import { checkRelease, insideRoot, ReleaseRefused, releaseRootOf, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
-import { editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
+import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
+import { caseCollisions, editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
 
 /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */
 const EDITION_EXPORTS: readonly string[] = ["definitions", "configSchema"];
@@ -160,9 +160,9 @@ const isDiagnosticOutputFlag = (name: string): boolean => ["--cpu-prof", "--heap
 /** RI-23: the files the audit store reads and writes, by setting. */
 const STORE_FILES: readonly string[] = ["AUDIT_LOG", "AUDIT_ANCHOR", "AUDIT_DIGEST_KEY_FILE", "AUDIT_SIGNING_KEY_FILE"];
 
-/** RI-23: the first of the store's files the environment places inside `root`, or undefined. Located before any is read. */
-function storeFileInsideRoot(env: Readonly<Record<string, string>>, root: string): string | undefined {
-  return STORE_FILES.find((k) => (env[k] ?? "") !== "" && insideRoot(root, env[k] as string));
+/** RI-23: the first of the store's files the environment places inside the root, or undefined. Located before any is read. */
+function storeFileInsideRoot(env: Readonly<Record<string, string>>, contains: (path: string) => boolean): string | undefined {
+  return STORE_FILES.find((k) => (env[k] ?? "") !== "" && contains(env[k] as string));
 }
 
 /**
@@ -170,12 +170,13 @@ function storeFileInsideRoot(env: Readonly<Record<string, string>>, root: string
  * verifier's closure; nothing the check refused is loaded to write it. Under AUDIT_STORE=seam-only it is the stderr
  * line. An audit configuration that cannot open leaves the refusal on stderr, where the entry prints it.
  */
-async function recordRefusal(env: Readonly<Record<string, string>>, reason: string, root: string | undefined): Promise<void> {
+async function recordRefusal(env: Readonly<Record<string, string>>, reason: string, contains: ((path: string) => boolean) | undefined): Promise<void> {
   try {
     // RI-23: the store's files are located before any is read. One inside the release root is never read or written: a
-    // key a tree-writer corrupted there would suppress the row, and a write there would change the tree.
-    const inside = root === undefined ? undefined : storeFileInsideRoot(env, root);
-    const mode = inside === undefined ? auditFromEnv(env) : undefined;
+    // key a tree-writer corrupted there would suppress the row, and a write there would change the tree. A refusal made
+    // before the root was walked cannot locate them, so it reads none and its row goes to stderr (RI-21).
+    const unlocated = contains === undefined || storeFileInsideRoot(env, contains) !== undefined;
+    const mode = unlocated ? undefined : auditFromEnv(env);
     if (mode === undefined || mode.mode === "seam-only") {
       console.error(`[audit-seam] release-refused ${JSON.stringify({ reason })}`);
       return;
@@ -206,6 +207,8 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
  */
 export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
   // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
+  // Names that collide on Windows are found first, since the copy keeps only one of each.
+  const collisions = caseCollisions(env);
   const frozen = frozenEnv(env);
   // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
   const preloads = moduleLoadingFlags(frozen["NODE_OPTIONS"], execArgv);
@@ -227,6 +230,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     // RI-34: no OpenSSL configuration or engine setting, which can load native code.
     const openssl = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => OPENSSL_FLAGS.has(name)), ...OPENSSL_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`)];
     if (openssl.length > 0) throw new SettingsError(`the process was started with ${openssl.join(", ")}: an OpenSSL configuration or engine setting can load native code into a verified node; start clearseal-node without it (release/RULES.md RI-34)`);
+    // RI-38: two environment names that are one name on Windows make every check read one and Node another.
+    if (collisions.length > 0) throw new SettingsError(`the environment holds names that are one name on Windows: ${collisions.join(", ")}; start a verified node with each name once (release/RULES.md RI-38)`);
     // RI-38, diagnostics of the launcher: the dynamic loader's variables, and Node's diagnostic outputs.
     const loader = LOADER_ENVIRONMENT.filter((k) => (frozen[k] ?? "") !== "").map((k) => `${k} (from the environment)`);
     if (loader.length > 0) throw new SettingsError(`the process was started with ${loader.join(", ")}: the dynamic loader loads a library before any JavaScript runs; start clearseal-node from a launcher with a fixed environment (release/RULES.md RI-38)`);
@@ -236,12 +241,12 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
       verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
       // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
       // stderr (recordRefusal), and nothing is read or written there.
-      const storeFile = storeFileInsideRoot(frozen, verified.root);
+      const storeFile = storeFileInsideRoot(frozen, (path) => (verified as VerifiedRelease).contains(path));
       if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
       // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
       verified.holdLoads();
     } catch (err) {
-      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, releaseRootOf(import.meta.url));
+      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, err.contains);
       throw err;
     }
   }
@@ -250,7 +255,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   try {
     core = [await import("./settings.ts"), await import("./start.ts")];
   } catch (err) {
-    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, releaseRootOf(import.meta.url));
+    if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified === undefined ? undefined : (path) => verified.contains(path));
     throw err;
   }
   const [{ captureSettings }, { PreparedNode, startNode }] = core;

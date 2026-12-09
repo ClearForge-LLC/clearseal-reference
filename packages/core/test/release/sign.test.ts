@@ -163,7 +163,8 @@ void describe("npm run release (RI-15; §1.3)", () => {
 
   void it("sign refuses a private key with a second name", () => {
     const s = setup();
-    linkSync(s.key, join(s.root, "release.pem"));
+    // Its second name outside the root too: one inside is refused earlier, as inside the root, by identity (RI-15).
+    linkSync(s.key, join(tempDir(), "release.pem"));
     const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", s.keys, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /more than one name.*RI-15/);

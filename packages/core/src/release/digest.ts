@@ -41,7 +41,13 @@ export interface Listing {
   readonly entries: readonly ListingEntry[];
   /** Every covered package's directory, relative to the root, sorted. */
   readonly packages: readonly string[];
+  /** The identity (device and inode) of every directory and file under the root, the root included, with its listed
+   *  path ("" for the root): what a second name for anything inside the root is recognised by (RI-15, RI-23). */
+  readonly identities: ReadonlyMap<string, string>;
 }
+
+/** An identity as the key `identities` holds it. */
+const identityKey = (dev: bigint, ino: bigint): string => `${String(dev)}:${String(ino)}`;
 
 /**
  * `text` with every control and format character written as a `\uXXXX` escape (RI-28): a refusal names paths whose
@@ -109,11 +115,13 @@ const statIdentity: Identity = (p) => {
 
 /**
  * Where `p` lies under `root`, as a listed path, or undefined when it lies outside (RI-15, RI-23). Decided by path, after
- * the one resolver (a file not yet made by its directory's real path), and by identity: each of `p`'s ancestors is
- * compared with the root by device and inode, so a second name for the root, such as a bind mount's source, is caught
- * without privilege. `identity` is the kernel's unless a test passes its own.
+ * the one resolver (a file not yet made by its directory's real path), and by identity: when `p` or any of its ancestors
+ * has the device and inode of a directory or file under the root (`identities`, recorded by the listing's walk), it is
+ * a second name for something inside, such as a bind mount of the root, of a directory inside it, or of a file inside
+ * it, or a hard link. Without `identities`, the root's own identity alone is known. `identity` is the kernel's unless a
+ * test passes its own.
  */
-export function whereInRoot(root: string, p: string, identity: Identity = statIdentity): string | undefined {
+export function whereInRoot(root: string, p: string, identities?: ReadonlyMap<string, string>, identity: Identity = statIdentity): string | undefined {
   let real: string;
   try {
     real = resolved(p);
@@ -125,12 +133,19 @@ export function whereInRoot(root: string, p: string, identity: Identity = statId
     }
   }
   if (inside(root, real)) return listed(root, real);
-  const rootId = identity(root);
-  // A file system that reports no inode (0) cannot be compared by identity; the path test above stands alone there.
-  if (rootId === undefined || rootId.ino === 0n) return undefined;
+  let known = identities;
+  if (known === undefined) {
+    const rootId = identity(root);
+    known = rootId === undefined ? new Map() : new Map([[identityKey(rootId.dev, rootId.ino), ""]]);
+  }
   for (let a = real; ; a = dirname(a)) {
     const id = identity(a);
-    if (id !== undefined && id.dev === rootId.dev && id.ino === rootId.ino) return listed(a, real);
+    // A file system that reports no inode (0) cannot be compared by identity; the path test above stands alone there.
+    const at = id === undefined || id.ino === 0n ? undefined : known.get(identityKey(id.dev, id.ino));
+    if (at !== undefined) {
+      const rest = listed(a, real);
+      return at === "" ? rest : rest === "" ? at : `${at}/${rest}`;
+    }
     if (dirname(a) === a) return undefined;
   }
 }
@@ -150,18 +165,20 @@ function present(p: string): Stats | undefined {
  * Windows junction as a link too, and the first link is refused by its path. Nothing below is followed, so
  * after this the paths the listing walks are the paths Node and the kernel resolve.
  */
-function refuseLinks(dir: string, root: string): void {
+function refuseLinks(dir: string, root: string, identities: Map<string, string>): void {
   for (const raw of readdirSync(dir, { encoding: "buffer" })) {
     // A name that is not UTF-8 would be read back as another name (U+FFFD), so lstat would examine that other entry.
     const name = raw.toString("utf8");
     if (!Buffer.from(name, "utf8").equals(raw)) throw new ReleaseError(`${listed(root, dir) || "."}: an entry whose name is not UTF-8 cannot be examined by its name; it is refused (RI-8)`);
     const p = join(dir, name);
-    const st = lstatSync(p);
+    const st = lstatSync(p, { bigint: true });
     if (st.isSymbolicLink()) throw new ReleaseError(`${listed(root, p)} is a link (a symbolic link or a junction): nothing under a release's root is a link (RI-8)`);
     // A directory is where the kernel says it is: a reparse point lstat reports as a directory (a junction to a volume
     // GUID path, on Windows) resolves elsewhere, and is refused as a link is (RI-8).
     if (st.isDirectory() && resolvedOrNone(p) !== p) throw new ReleaseError(`${listed(root, p)} resolves elsewhere (a mount point or a junction lstat reports as a directory): nothing under a release's root is a link (RI-8)`);
-    if (st.isDirectory()) refuseLinks(p, root);
+    // RI-23: every directory and file is recorded by its identity, so a second name for it outside the root is known.
+    identities.set(identityKey(st.dev, st.ino), listed(root, p));
+    if (st.isDirectory()) refuseLinks(p, root, identities);
   }
 }
 
@@ -358,7 +375,9 @@ export function distributionListing(rootGiven: string, edition: string): Listing
   } catch {
     throw new ReleaseError(`the distribution root ${rootGiven} does not exist`);
   }
-  refuseLinks(root, root);
+  const rootSt = lstatSync(root, { bigint: true });
+  const identities = new Map([[identityKey(rootSt.dev, rootSt.ino), ""]]);
+  refuseLinks(root, root, identities);
   const core = resolvePackage(CORE_PACKAGE, root, root);
   if (core === undefined) throw new ReleaseError(`${CORE_PACKAGE} is not installed under the root's node_modules (RI-1)`);
   const editionDir = resolvePackage(edition, core, root);
@@ -404,6 +423,7 @@ export function distributionListing(rootGiven: string, edition: string): Listing
     edition,
     entries: [...entries.values()].sort((a, b) => byIdentity(a.path, b.path)),
     packages: [...covered].map((d) => listed(root, d)).sort(byIdentity),
+    identities,
   };
 }
 

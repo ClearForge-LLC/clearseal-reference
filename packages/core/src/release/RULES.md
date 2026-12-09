@@ -216,14 +216,24 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   and the link left in place (the architect's R2, from the record-only check of 202aa32).
 
   **Inside the root, by path and by identity.** Every inside-root test (`whereInRoot`, `release/digest.ts`) compares
-  the resolved path with the root's. It also compares each of the path's ancestors with the root by device and inode,
-  so a second name for the root is caught without privilege. A bind mount's source is such a name, as is a path a
-  junction reaches on Windows, where `stat` reports the file index without privilege. The red-proof drives the same
-  function with two names that report one identity: a real bind mount needs privilege CI does not take (unprivileged
-  user namespaces are off on its ubuntu runners). On a file system that reports no inode, the path test stands alone.
+  the resolved path with the root's, and compares the path and each of its ancestors with the identity (device and
+  inode) of every directory and file under the root. The listing's walk records those identities: it already examines
+  every entry under the root (RI-8), uncovered directories included. So a second name for anything inside the root is
+  caught without privilege: a bind mount of the root, of a directory inside it or of a file inside it, a hard link, or
+  a path a junction reaches on Windows, where `stat` reports the file index without privilege.
+  - The cost, measured on the build host with a warm cache: on the teaching tree, 675 identities, about 117 KB, and
+    about 2 ms more per listing; on the large production-shaped tree, 8,763 identities, about 1.7 MB, and 8 to 19 ms
+    more. That is inside the start budget.
+  - The red-proofs use a real hard link for a file. A directory's second name, which needs a mount and so privilege CI
+    does not take, is driven through the same function with an injected identity.
+  - On a file system that reports no inode, the path test stands alone.
 
   Red-proofs: "sign refuses a private key inside the distribution root" and "sign refuses a private key under a
-  directory inside the root whose name begins with two dots" [release-key-outside-root]; "sign refuses a private key
+  directory inside the root whose name begins with two dots" [release-key-outside-root]; "inside the root is decided
+  by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its
+  listed path" [release-inside-by-identity, release-identities-recorded]; "a key set, a private key or a listed
+  manifest named by a hard link outside the root is refused by sign, verify, payload and attach"
+  [release-inside-by-identity]; "sign refuses a private key
   with a second name" [release-key-single-link]; "sign and verify refuse a key set inside the distribution root"
   [release-keys-outside-root]; "inside the root is decided by identity too: a path whose ancestor is the root's device
   and inode, as a bind mount's source is, lies inside" [release-inside-by-identity]; "the key set read is the one checked: a path with .. after a link that reaches a key
@@ -333,6 +343,8 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
       after `manifest-loaded`.
     - The refusal of a tree that does not verify does the same: it locates the four files before the store's
       configuration reads a key, and when one lies inside the root the row goes to stderr.
+    - A refusal made before the root has been walked (`not-a-release`, or a listing that fails) cannot locate them.
+      It reads no store file, and its row goes to stderr.
 
     The tree therefore digests as signed after any refusal, and a corrected start verifies.
 
@@ -474,6 +486,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     OpenSSL configuration names is loaded while the process initialises, before the entry runs (measured on Node
     24.21.0), so the refusal stops the node from serving on such a configuration. It does not unload code that has
     already run, like the module-loading flag refusal. The configuration is the operator's, outside the root.
+  - **The host's own files.** Node and the dynamic loader also read system files before the entry on every start: the
+    default OpenSSL configuration under `OPENSSLDIR`, and `/etc/ld.so.preload`. They are the host's, outside the
+    release's reach and any refusal's, and kept by the host's own integrity.
 
   Red-proofs: "a native addon in a covered package is refused, in any case of its extension" [release-no-addons];
   "a schema worker runs with addons disabled: its dlopen refuses before it reads a file" [release-worker-no-addons];
@@ -487,7 +502,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
 
 - **RI-36** **No inspector on a verified node.** An inspector on loopback lets any local process drive the node, not
   only the node's own user.
-  - Start refuses every `--inspect*` and `--debug*` flag, on the command line or in `NODE_OPTIONS`, by name.
+  - Start refuses every `--inspect*` and `--debug*` flag, on the command line or in `NODE_OPTIONS`, by name. For
+    `--inspect-brk` and `--inspect-wait`, Node waits for a client before any refusal can run, so the refusal is a
+    diagnostic for them too: the launcher is the boundary.
   - Before the check, the entry installs a `SIGUSR1` listener. Node then opens no inspector on the signal (measured on
     Node 24.21.0).
   - A signal in the moment before that listener is installed would still open one. So once the listener is in place,
@@ -520,13 +537,17 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     events, heap snapshots, `--diagnostic-dir` and `--redirect-warnings`.
 
   Every check reads one frozen copy of the environment. On Windows, whose environment names are case-insensitive, that
-  copy upper-cases every name, so `node_options` or `openssl_conf` is read as what it is. Each of these catches an
-  honest mistake in a launcher. None defends against whoever controls it.
+  copy upper-cases every name, so `node_options` or `openssl_conf` is read as what it is. An environment block can
+  hold two names that are one name on Windows, and the copy would keep one where Node keeps the other, so a verified
+  start there refuses the pair, naming both. Each of these catches an honest mistake in a launcher. None defends
+  against whoever controls it, and the variables and flags not named here are the launcher's to leave unset.
 
   Red-proofs: "each dynamic-loader variable refuses a verified start by name" [release-loader-environment-refused];
   "each diagnostic output refuses a verified start by name: coverage, profiles, reports, trace events, heap snapshots,
   redirected warnings" [release-diagnostic-outputs-refused]; "the frozen copy upper-cases every name on Windows, so a
-  check reads node_options as NODE_OPTIONS; elsewhere names keep their case" [release-windows-env-names].
+  check reads node_options as NODE_OPTIONS; elsewhere names keep their case" [release-windows-env-names]; "two names
+  that differ only in case are found on Windows, never elsewhere, and refuse a verified start there by name"
+  [release-windows-env-collisions].
 
 ## The limits, stated
 
@@ -551,9 +572,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     convenience for spotting drift, never evidence against the verifier.
 - **The boundary at run time: a read-only root.** Self-attestation checks a tree at rest, at start, and holds every
   module the node loads to the bytes it hashed (RI-32 to RI-35). It does not keep a tree-writer out while the node runs.
-  A read-only root does: a read-only bind mount, or an image layer. It is the documented deployment. A bind mount's
-  source is a second name for the root, and every inside-root test sees through it, except on a file system that
-  reports no inodes (RI-15, RI-23).
+  A read-only root does: a read-only bind mount, or an image layer. It is the documented deployment. A bind mount of the
+  root, of a directory inside it or of a file inside it gives a second name for it, and every inside-root test
+  recognises it by identity, except on a file system that reports no inodes (RI-15, RI-23).
 - **`RELEASE_INTEGRITY=off` with `AUDIT_STORE=seam-only`** leaves its rows on stderr only, so only `/health`
   (`integrity: "off"`) reveals such a start durably. The combination is not refused: it is how the tests and the
   teaching edition run a development tree.
@@ -588,9 +609,11 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   copy the node cannot. The check runs in the node's process, as its user, so the files it hashes are the ones the
   node can load.
 - **No freshness: rollback is the deploy loop's.** An older release signed under a still-valid key verifies. What
-  catches it is the off-box comparison of the health route's digest with the release the deploy loop expects.
-- **A key set with a second name.** `sign` refuses a private key with more than one name; a hard-linked key set is not
-  refused. Making that link needs write access to the key set, which already lets a writer edit it (part A's record).
+  catches it is the deploy loop recomputing the digest off-box over the deployed tree and comparing it with the
+  release it expects.
+- **A key set with a second name outside the root.** `sign` refuses a private key with more than one name. A key set
+  hard-linked inside the root is refused by identity (RI-15). One with a second name elsewhere outside the root is not
+  refused: making that link needs write access to the key set, which already lets a writer edit it.
 - **`--commit` is asserted, not checked.** The deploy loop compares the commit on the health route with its checkout.
 - **An empty directory is not listed.** One planted on a walk can only make a load fail. It cannot change what loads.
 - **On a case-insensitive macOS volume,** the key-inside-root and manifest-in-set checks compare paths

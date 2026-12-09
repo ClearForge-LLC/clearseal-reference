@@ -45,7 +45,7 @@ import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
 import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
 import { PURPOSE_LABEL, WindowBook } from "../ceiling/windows.ts";
-import { insideRoot, keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
+import { keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
 export { type ManifestFile, manifestPathFault, readManifestFile } from "./manifest-file.ts";
@@ -338,7 +338,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
   // the entry before the snapshot read them.
   const policy = settings.windowPolicy?.path;
   for (const f of operatorFiles(settings, manifestPath, policy instanceof URL ? fileURLToPath(policy) : policy)) {
-    if (insideRoot(release.root, f.path)) {
+    if (release.contains(f.path)) {
       audit("release-refused", { reason: "file-inside-root" });
       throw insideRootRefusal(f);
     }

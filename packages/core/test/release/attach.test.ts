@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
@@ -251,5 +251,40 @@ void describe("a refusal is printable, whatever names the tree-writer chose (RI-
     const refused = new ReleaseRefused("listing", `ENOTDIR: not a directory, lstat '${FORGED}'`);
     assert.doesNotMatch(refused.message, CONTROL, refused.message);
     assert.equal(refused.reason, "listing");
+  });
+});
+
+void describe("a second name for a file inside the root is inside it, in every tool command (RI-15)", () => {
+  void it("a key set, a private key or a listed manifest named by a hard link outside the root is refused by sign, verify, payload and attach", () => {
+    const s = setup();
+    mkdirSync(join(s.root, "config"));
+    const inRoot = join(s.root, "config", "keys.json");
+    writeFileSync(inRoot, readFileSync(join(s.dir, "keys.json")));
+    const keys = join(s.dir, "linked-keys.json");
+    linkSync(inRoot, keys);
+    const tree = ["--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", keys];
+    const sig = join(s.dir, "zero.sig");
+    writeFileSync(sig, Buffer.alloc(64));
+    for (const argv of [["verify", ...tree], ["sign", ...tree, "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT], ["payload", ...tree, "--kid", s.k.kid, "--commit", COMMIT, "--out", join(s.dir, "p.bin")], ["attach", ...tree, "--kid", s.k.kid, "--commit", COMMIT, "--signature", sig]]) {
+      const r = run(argv);
+      assert.equal(r.code, 1, `${argv[0] ?? ""}: ${r.out}`);
+      assert.match(r.out, /key set lies inside the distribution root.*RI-15/, argv[0]);
+    }
+    // The private key: its second name outside is refused as inside the root, before its one-name check.
+    const keyInRoot = join(s.root, "config", "release.pem");
+    writeFileSync(keyInRoot, readFileSync(s.key));
+    const key = join(s.dir, "linked.pem");
+    linkSync(keyInRoot, key);
+    const k = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--keys", join(s.dir, "keys.json"), "--kid", s.k.kid, "--key", key, "--commit", COMMIT]);
+    assert.equal(k.code, 1, k.out);
+    assert.match(k.out, /private key lies inside the distribution root.*RI-15/);
+    // A manifest named by a second name for a listed file is the listed file.
+    const listedFile = join(s.root, "node_modules", "@clearseal", "teaching", "dist", "manifest.json");
+    copyFileSync(s.manifest, listedFile);
+    const m = join(s.dir, "linked-manifest.json");
+    linkSync(listedFile, m);
+    const r = run(["sign", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", m, "--keys", join(s.dir, "keys.json"), "--kid", s.k.kid, "--key", s.key, "--commit", COMMIT]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /manifest node_modules\/@clearseal\/teaching\/dist\/manifest\.json is a listed file.*RI-15/);
   });
 });

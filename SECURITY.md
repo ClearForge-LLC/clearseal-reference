@@ -34,8 +34,9 @@ public issue or pull request for a vulnerability.
   release, is the deploy loop recomputing the digest off-box: `release verify` over the deployed tree, compared with
   the release it expects. The health route's digest is a convenience, never evidence against a rewritten verifier.
   **The launcher is a trust anchor too:** code that runs before the node's entry (a preload, an inspector client, an
-  OpenSSL provider, a library the dynamic loader injects) can undo what the entry inspects. The node's start-time
-  refusals of such settings are diagnostics for an honest mistake. A hardened launcher, with a fixed environment,
+  OpenSSL provider, a library the dynamic loader injects) can undo what the entry inspects. The node refuses at start
+  the settings RI-34 to RI-38 name; those refusals are diagnostics for an honest mistake, and the variables and flags
+  they do not name are the launcher's to leave unset. A hardened launcher, with a fixed environment,
   fixed flags and `--disable-sigusr1`, outside the root, is what stops someone who controls it (README). The manifest hash is still an unkeyed SHA-256, and `tool_hash` still covers a tool's definition, not its
   handler's code: the digest covers the code. See [`docs/architecture.md`](docs/architecture.md) §6 *Release
   integrity* and the §8 row *Manifest `build` block and release-integrity check*. The check was built by
