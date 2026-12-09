@@ -44,6 +44,7 @@ P0 skeleton + gates ──► P1 pinning · reach · auth ──► P2 the rest 
         └── spikes (protocol · approval · envelope) ─────────┘                    P4 Windows edition ┘
                                                                                                     P6 entitlement (trigger-gated)
                                                                                                     P7 conformance suite (intent)
+                                                                                                    P8 mobile edition (intent)
 ```
 
 **Where risk concentrates: P1, and the seam it creates.** Everything in P0 fails loudly — a
@@ -437,6 +438,31 @@ server (auth, `401` shape, audience rejection, rate behaviour) and which need a 
 **Exit gate:** the suite run against the teaching edition reports every externally observable control
 as conformant, and run against a deliberately broken copy reports the break.
 
+### P8 · Mobile edition — *intent*
+**Goal:** a phone-hosted edition of the reference, published here beside the PC editions as the mobile design: the
+same controls (pinning, reach, approval, audit, release integrity) around a tool set a phone can serve.
+**Placed by the gate (2026-12-09):** after release integrity's part B (`CSR-WO-2019`) and the phase gate then
+current. No work order and no builder time until then.
+**Depends on:** P2; release integrity, since the edition ships under the same refuse-start rule.
+**Shape:** intent only. The source is the operator's own private phone node, ported, not linked:
+- **A fresh copy with no history.** Every infrastructure name and all personal data are stripped, and a scrub review
+  passes before anything is published. The edition takes a new name.
+- **Operator-only tools are dropped** (credential minting, merging pull requests).
+- **Device-reach tools** (calls, messages, contacts, location) either ship off by default behind the approval
+  screen, or are left out of the first version. The first work order decides which, by the reach test.
+- **Its own toolchain:** the edition is a Python package, so it gets its own build, its own dependency audit (the
+  same thresholds by what ships), and its own release integrity.
+- **End state:** the operator's phone node runs the public mobile package with a private layer on top: one codebase,
+  no drift between the public edition and the node that uses it.
+**Exit gate:** the published edition passes the scrub review and the leak gate over its whole tree; every tool it
+serves is pinned and tagged; each device-reach tool is either absent or off by default and refused without
+approval, shown by a test; its dependency audit and release check run in CI; and the operator's node runs it with
+only a private layer added.
+
+### Apple platforms (macOS, iOS) — *out of scope, not planned*
+Held off entirely by the gate's word of 2026-12-09. No edition, spike or port for macOS or iOS is planned; this entry
+records the decision so that its absence is not read as an oversight.
+
 ### Downstream — not phases of this roadmap
 The fleet's node upgrades consume this repository from their own private repositories, pinning a
 commit and adding node-specific tools. Their order is theirs to sequence; the expectation recorded
@@ -543,6 +569,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-08 | The full-system red team's clause of P2's exit gate holds: its re-test at `11f9173` found no High open, and `-2017` merged (`de8e2c2`) on the gate's ruling. One further finding from the re-test, present before `-2017`, goes to a follow-up work order, published after its fix. `-2014` part B on or after 2026-12-12, landing by the end of 2026-12-13 UTC. | The gate's rulings of 2026-12-08 (merge; fix first, then publish). |
 | 2026-12-08 | *Release integrity* placed by the gate: after P2's exit, ahead of P6, as `CSR-WO-2019` in two parts (the signed distribution digest, then refuse start). The architect recommends self-attestation at start plus the documented deploy loop, with the limit stated, and an external red team on part B under the cadence ruling's exception 2; both are the gate's to confirm. | The gate's word of 2026-12-08; RT-01 rated it critical. |
 | 2026-12-08 | `-2018` merged (`a5edfbc`): the re-test's further finding (N1, Medium: one durable audit row per refused request, so an unauthenticated flood could fill the disk and stop the node) is fixed and published. `-2019` part A fired. |
+| 2026-12-09 | P8, a mobile edition, added as intent by the gate: a phone-hosted edition ported from the operator's private node with no history, every infrastructure name and all personal data stripped behind a scrub review, operator-only tools dropped, device-reach tools off by default or left out, and its own toolchain, audit and release integrity. Placed after release integrity's part B and the phase gate then current. Apple platforms (macOS, iOS) recorded as out of scope, not planned. | The gate's word of 2026-12-09, relayed with its Allow |
 
 ## Provenance
 
