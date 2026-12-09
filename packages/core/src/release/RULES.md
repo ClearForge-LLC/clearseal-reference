@@ -421,6 +421,16 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   deterministically, with no race to win. A load refused while the entry imports the rest of the core is recorded the
   same way. It has no deterministic red-proof: nothing runs between the check and that import but the verifier.
 
+  **Open, at a flag-and-stop (FEEDBACK, top): RI-32 does not hold every load path.** The re-test found two it misses:
+  - **A native addon (`.node`) never reaches the load hook.** Node hands it to `process.dlopen`. CommonJS
+    resolution tries `.node` after `.js` and `.json` for an extensionless `require`, so a tree-writer who moves a
+    listed `.js` aside and plants an addon in the window runs native code in a verified node, then restores the tree.
+    It was reproduced by an outside racer against an honest signed tree, 3 of 3, with `/health` reporting `verified`.
+  - **The V8 compile cache** (`NODE_COMPILE_CACHE`, an operator setting) supplies code after the hook has passed the
+    listed source.
+
+  Until the gate rules, the check at start does not stop a tree-writer who races a worker's spawn with an addon.
+
 ## The limits, stated
 
 - **A process cannot prove its own integrity to itself.** The check at start stops an attacker who changes a handler,

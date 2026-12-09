@@ -35,7 +35,9 @@ public issue or pull request for a vulnerability.
   expects. The manifest hash is still an unkeyed SHA-256, and `tool_hash` still covers a tool's definition, not its
   handler's code: the digest covers the code. See [`docs/architecture.md`](docs/architecture.md) §6 *Release
   integrity* and the §8 row *Manifest `build` block and release-integrity check*. The check was built by
-  `CSR-WO-2019` part B. Reports about the limits are welcome but are not new findings.
+  `CSR-WO-2019` part B. **One gap is open:** a native addon swapped into the tree while a node starts or replaces a
+  schema worker is loaded outside the check (RULES RI-32). It is held at a flag-and-stop for the gate's ruling.
+  Reports about the limits are welcome but are not new findings.
 
 ## Scope
 
