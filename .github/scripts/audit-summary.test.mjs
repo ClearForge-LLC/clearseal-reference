@@ -127,7 +127,7 @@ const CASES = [
   // §A.3's eight, in its order, with §B.1's thresholds: a High fails in what ships (runtime), and only a
   // Critical fails in the dev tools.
   expect("a runtime High fails", { root: plus(ROOT, "GHSA-0000-0000-0001", "high"), runtime: plus(RUNTIME, "GHSA-0000-0000-0001", "high") }, ["finding-uncovered"]),
-  expect("a Critical fails", { harness: plus(HARNESS, "GHSA-0000-0000-0002", "critical") }, ["finding-uncovered"]),
+  expect("a dev Critical fails (dev/as-harness)", { harness: plus(HARNESS, "GHSA-0000-0000-0002", "critical") }, ["finding-uncovered"]),
   expect("an excepted Critical passes", {}, []),
   expect("an excepted Critical passes on the last day of its expiry (UTC)", { today: "2026-12-13" }, []),
   expect("the same, one day after expiry, fails", { today: "2026-12-14" }, ["entry-expired", "finding-uncovered"]),
@@ -175,7 +175,6 @@ const CASES = [
   // §B.1: thresholds by what ships, decided per advisory from npm's --omit=dev report.
   expect("a dev High passes: the root's dev-only tools", { root: plus(ROOT, "GHSA-0000-0000-0004", "high") }, []),
   expect("a dev High passes: dev/as-harness", { harness: plus(HARNESS, "GHSA-0000-0000-0004", "high") }, []),
-  expect("a dev Critical fails", { root: plus(ROOT, "GHSA-0000-0000-0005", "critical") }, ["finding-uncovered"]),
   expect("an excepted dev Critical passes until its date", { harness: plus(HARNESS, "GHSA-0000-0000-0005", "critical"), exceptions: { exceptions: [...LATER, devEntry("GHSA-0000-0000-0005", "2026-12-20")] }, today: "2026-12-20" }, []),
   expect("an excepted dev Critical fails the day after its date", { harness: plus(HARNESS, "GHSA-0000-0000-0005", "critical"), exceptions: { exceptions: [...LATER, devEntry("GHSA-0000-0000-0005", "2026-12-20")] }, today: "2026-12-21" }, ["entry-expired", "finding-uncovered"]),
   {
@@ -251,11 +250,10 @@ const STUBS = [
   deleteFail("entry-malformed", CASES.map((c) => c.name).filter((n) => n.startsWith("malformed: "))),
   deleteFail("finding-uncovered", [
     "a runtime High fails",
-    "a Critical fails",
     "a same-package, different-advisory finding fails",
     "the same advisory on another package fails",
     "an empty exception list is valid, and excuses nothing",
-    "a dev Critical fails",
+    "a dev Critical fails (dev/as-harness)",
     "a High npm reports in both trees counts as runtime, in each tree",
     "without a --omit=dev report, a High in dev/as-harness counts as runtime",
   ]),
@@ -283,7 +281,7 @@ const STUBS = [
   { guard: "a dev entry is for a Critical", old: 'get(e, "scope") === "dev" && get(e, "severity") === "high"', new: "false", cases: ["malformed: a dev entry for a High (a dev High does not fail)"] },
   { guard: "a runtime High fails", old: 'runtime: ["high", "critical"], dev', new: 'runtime: ["critical"], dev', cases: ["a runtime High fails"] },
   { guard: "a dev High does not fail", old: 'dev: ["critical"] }', new: 'dev: ["high", "critical"] }', cases: ["a dev High passes: the root's dev-only tools", "a dev High passes: dev/as-harness"] },
-  { guard: "a dev Critical fails", old: 'dev: ["critical"] }', new: "dev: [] }", cases: ["a dev Critical fails"] },
+  { guard: "a dev Critical fails", old: 'dev: ["critical"] }', new: "dev: [] }", cases: ["a dev Critical fails (dev/as-harness)"] },
   { guard: "an advisory in the --omit=dev report is runtime", old: "runtime.some((r) => r.advisory === a.advisory)", new: "false", cases: ["a High npm reports in both trees counts as runtime, in each tree"] },
   { guard: "without a runtime report every advisory is runtime", old: "runtime === undefined || runtime.some", new: "runtime !== undefined && runtime.some", cases: ["without a --omit=dev report, a High in dev/as-harness counts as runtime"] },
   { guard: "the runtime report is checked only against a complete root report", old: "if (root !== undefined && !root.some", new: "if (!(root ?? []).some", cases: ["an incomplete report fails: no report for either tree, and no entry is called unused"] },
@@ -404,12 +402,9 @@ void describe("the command line, as CI runs it", () => {
   });
 });
 
-// CSR-WO-2014 D4: the flags on ci.yml's `npm audit` lines are the only thing that stops npm configuration from
-// blinding a report (an `.npmrc` with `offline=true` wrote a complete, clean report without asking the registry;
-// one naming another registry can answer with no advisory), and `--audit-level=info` is what gives the captured
-// status its meaning. npm takes the last of a repeated flag (a trailing `--offline` undoes `--offline=false`), so
-// the lines are held to their exact text: one per report, in TREES order, each writing the report and the status
-// the gate reads. The oracle below is checked against the rule, and the workflow against the oracle.
+// CSR-WO-2014 D4: ci.yml's `npm audit` lines, whose flags its audit job's comment explains, are held to their exact
+// text (npm takes the last of a repeated flag): one per report, in TREES order, each writing the report and the
+// status the gate reads. The oracle below is checked against the rule, and the workflow against the oracle.
 const WORKFLOW = fs.readFileSync(path.join(import.meta.dirname, "..", "workflows", "ci.yml"), "utf8");
 const COMMON = "--json --audit-level=info --offline=false --registry=https://registry.npmjs.org/";
 const EXTRA = "--include=optional --include=peer --workspaces=false";

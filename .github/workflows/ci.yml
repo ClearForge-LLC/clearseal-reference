@@ -226,12 +226,8 @@ jobs:
           path: sbom.cdx.json
           if-no-files-found: error
 
-  # CSR-WO-2014 (the gate's rulings of 2026-12-06 and 2026-12-08): the dependency audit FAILS the build on
-  # an advisory that .github/audit-exceptions.json does not cover with an unexpired entry: a High or
-  # Critical in what the server ships (the root's runtime dependencies), a Critical in the dev tools (the
-  # root's dev-only dependencies, and dev/as-harness). It fails on an exception that is expired, unused or
-  # malformed. It fails closed: an audit that did not complete fails the job, and a re-run is the answer
-  # to a registry outage. Whether it is a required check is a branch-protection setting, and the gate's.
+  # CSR-WO-2014: the dependency audit FAILS the build; its rules are in .github/scripts/audit-summary.mjs.
+  # A re-run is the answer to a registry outage. Whether it is a required check is the gate's call.
   audit:
     runs-on: ubuntu-latest
     permissions:
