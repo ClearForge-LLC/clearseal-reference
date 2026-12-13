@@ -192,6 +192,7 @@ The full suites ran at `3e60811`. The three commits after it (the adversarial fi
 | `npm run leak-gate` (self-test, tree, history), HEAD | each exits 0 |
 | **On the merged tree** (`8d2f794`, `main` at `06ec248` merged in with a merge commit), after `npm ci` of both trees: `npm run check` | exit 0. `npm test`: 21, **1665**, 69 and 8 tests pass; the subset 5 |
 | Merged tree: tour, walkthrough, the gate's tests, the three live audit lines and the gate, the leak gate, `control-deletion --self-test` | 13 of 13; 11 of 11; 125 of 125; statuses 1, 0, 0 and **passed**; each exits 0; passed |
+| **After the second merge** (`0916934`, `main` at `bcf1a9b`, docs only, #148) | the code is identical to `58f4479`. The leak gate (self-test, tree, history) and the gate's 125 tests were re-run and pass |
 | Scope fence | nothing under `packages/`, `pins/`, `test/` or `scripts/` changed. No new dependency. Branch protection not touched |
 
 ## 5. Adversarial pass (a fresh subagent that wrote none of it, at `3e60811`)
@@ -284,5 +285,13 @@ Reduction pass (diff): −9 net · 1 duplicate case merged · 2 restated rules c
   same for GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (high, runtime). The gate's 125 tests in the same job passed.
   The push-event run on the same commit (49067394658) was red the same way.
 - **The revert.** `bca305a` reverted it. The tree is identical to `188845c`.
-- **The green run.** It is on this FEEDBACK commit, the branch's head. It is reported in the PR, not here, because a
-  file cannot name the run of its own commit.
+- **The green runs.**
+  - **After the first merge,** on `58f4479`: run 49068838127 (pull_request) and 49068834660 (push), all green.
+  - **After the second merge,** on `0916934`: run 49069685566 (pull_request) and 49069681140 (push), every job
+    green. That includes `audit`, whose summary reads "Dependency audit: passed. Exception entries applied: none."
+    Also green: `test` on ubuntu and windows, `leak-gate`, `dev-as-walkthrough`, `sbom`, `release-recipe` and all 22
+    control-deletion shards.
+  - The commit that adds this paragraph differs from `0916934` in `FEEDBACK.md` only. Its own run is the branch's
+    final check.
+- **Not done here.** The PR description predates both merges and cites 1594 core tests (1665 after the first merge).
+  The push path cannot edit a PR description, so it needs the architect's hand edit.
