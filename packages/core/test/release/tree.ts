@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { KeyEntry } from "../../src/audit/signer.ts";
+import { releaseKid } from "../../src/release/keys.ts";
 
 /** The repository root. */
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
@@ -146,10 +147,12 @@ export interface ReleaseKeys {
 }
 
 /** An Ed25519 release key, its key set entry valid from a day ago for a year, and an unrelated second key. */
-export function releaseKeys(kid = "release-test-1"): ReleaseKeys & { readonly otherPem: string } {
+export function releaseKeys(): ReleaseKeys & { readonly otherPem: string } {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const other = generateKeyPairSync("ed25519").privateKey;
   const now = Date.now();
+  // RI-24: a release kid is derived from its key.
+  const kid = releaseKid(String(publicKey.export({ format: "jwk" }).x));
   return {
     pem: privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
     otherPem: other.export({ format: "pem", type: "pkcs8" }).toString(),

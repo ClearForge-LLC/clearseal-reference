@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/mounts.ts b/packages/core/src/release/mounts.ts
+index 03f2c86..ddcce6d 100644
+--- a/packages/core/src/release/mounts.ts
++++ b/packages/core/src/release/mounts.ts
+@@ -57,7 +57,7 @@ export function overlayLayers(superOptions: string): string[] {
+     if (eq < 0) continue;
+     const name = option.slice(0, eq);
+     const value = unescapeMount(option.slice(eq + 1));
+-    if (name === "lowerdir") layers.push(...value.split(/(?<!\\):/).map((d) => d.replaceAll("\\:", ":")));
++    if (name === "lowerdir") layers.push(...value.split(":"));
+     else if (name === "upperdir" || name === "workdir" || name === "lowerdir+" || name === "datadir+") layers.push(value);
+   }
+   return layers.filter((d) => d.startsWith("/"));

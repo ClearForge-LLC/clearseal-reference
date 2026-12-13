@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/schema-pool.ts b/packages/core/src/transport/schema-pool.ts
+index ff559e8..297c4d0 100644
+--- a/packages/core/src/transport/schema-pool.ts
++++ b/packages/core/src/transport/schema-pool.ts
+@@ -228,7 +228,7 @@ export class ValidationPool {
+     void slot.worker.terminate();
+     const i = this.#slots.indexOf(slot);
+     if (!this.#closed && i !== -1) {
+-      if (this.#options.beforeReplace?.() === false) this.#slots.splice(i, 1);
++      if (this.#options.beforeReplace?.() === false && false) this.#slots.splice(i, 1);
+       else this.#slots[i] = this.#spawn();
+     }
+     job?.reject(err);

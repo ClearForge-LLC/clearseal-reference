@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/names.ts b/packages/core/src/node/names.ts
+index 9bc8f0f..3e786a6 100644
+--- a/packages/core/src/node/names.ts
++++ b/packages/core/src/node/names.ts
+@@ -22,7 +22,7 @@ const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+  */
+ export function frozenEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Readonly<Record<string, string>> {
+   const copy: Record<string, string> = Object.create(null) as Record<string, string>;
+-  for (const [k, v] of Object.entries(env)) if (typeof v === "string") copy[platform === "win32" ? k.toUpperCase() : k] = v;
++  for (const [k, v] of Object.entries(env)) if (typeof v === "string") copy[platform === "win32" ? k : k] = v;
+   return Object.freeze(copy);
+ }
+ 

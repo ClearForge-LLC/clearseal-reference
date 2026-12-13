@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/digest.ts b/packages/core/src/release/digest.ts
+index d7f27ee..f3f262b 100644
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -56,7 +56,7 @@ export function printable(text: string): string {
+ export class ReleaseError extends Error {
+   override name = "ReleaseError";
+   constructor(message: string) {
+-    super(printable(message));
++    super(message);
+   }
+ }
+ 

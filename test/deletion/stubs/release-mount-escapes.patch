@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/mounts.ts b/packages/core/src/release/mounts.ts
+index 689e6f1..68416b3 100644
+--- a/packages/core/src/release/mounts.ts
++++ b/packages/core/src/release/mounts.ts
+@@ -23,7 +23,7 @@ export interface MountEntry {
+ 
+ /** `\ooo` octal escapes (`\040` a space, `\011` a tab, `\012` a newline, `\134` a backslash) decoded. */
+ export function unescapeMount(field: string): string {
+-  return field.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
++  return field;
+ }
+ 
+ /** The entries of a mountinfo text. A line that does not have its fields is skipped: it describes nothing to refuse. */

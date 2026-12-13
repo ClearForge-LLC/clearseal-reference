@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/release/sign.ts b/packages/core/src/release/sign.ts
+index a96005e..d29928f 100644
+--- a/packages/core/src/release/sign.ts
++++ b/packages/core/src/release/sign.ts
+@@ -70,8 +70,7 @@ function isBuildSlots(b: unknown): b is BuildSlots {
+  */
+ export function verifyBuild(manifest: { readonly build: unknown }, keys: readonly KeyEntry[], recomputedDigest: string, at: Date = new Date()): BuildCheck {
+   // At start the manifest is not yet parsed (RI-18): the block is held to its shape here, never assumed (RI-29).
+-  if (!isBuildSlots(manifest.build)) return refuse("malformed", "the build block is not an object of its six slots, each a string or null");
+-  const b = manifest.build;
++  const b = manifest.build as BuildSlots;
+   const slots = [b.commit, b.distribution_digest, b.signature, b.kid, b.key_valid_from, b.key_valid_to];
+   if (slots.every((s) => s === null)) return refuse("empty", "the build block is empty: this tree was never signed");
+   // Every slot is held to its one spelling before any is compared or named in a refusal: the block is outside

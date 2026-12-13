@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index f380e51..4eb914f 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -309,7 +309,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
+   // RI-25: the release key set and the audit signing key are kept apart, by kid and by key.
+   if (settings.audit.mode === "store") {
+     const signer = settings.audit.signer;
+-    if (release.keys.some((k) => k.kid === signer.kid || (signer.publicKey !== undefined && k.key === signer.publicKey))) {
++    if (release.keys.some((k) => k.kid === signer.kid || (signer.publicKey !== undefined && k.key === signer.publicKey)) && false) {
+       audit("release-refused", { reason: "keys-shared" });
+       throw new ReleaseRefused("keys-shared", "the release key set holds the audit signing key's kid or key: release and audit keys are kept apart (RI-25)");
+     }

@@ -40,6 +40,7 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
+import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
   config?: Parameters<typeof resolveConfig>[0];
@@ -77,6 +78,9 @@ export interface TransportOptions {
    *  the transport refuses to start (approval/RULES.md APR-14). A listener backend gets its own
    *  listener, started here on its own address and port (APR-7). */
   approval?: ApprovalService;
+  /** What the node's release check verified, for /health (CSR-WO-2019 §2.4; release/RULES.md RI-22). A node always
+   *  passes it; a transport started without a node reports none. */
+  release?: ReleaseHealth;
 }
 
 export interface RunningTransport {
@@ -260,6 +264,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
   const servedRegistry: PinnedRegistry = registry;
   const requestStateKey: Uint8Array | undefined = options.requestStateKey === undefined ? undefined : Uint8Array.from(options.requestStateKey);
   const serverInfo: TransportOptions["serverInfo"] = Object.freeze({ ...options.serverInfo });
+  const releaseHealth = options.release === undefined ? undefined : Object.freeze({ ...options.release });
   // CSR-WO-2007: both controls' settings are checked before anything binds (RL-9, TW-10).
   let rateSettings: Readonly<Required<RateLimitSettings>>;
   let tripSettings: Readonly<TripwireSettings>;
@@ -427,7 +432,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
         return;
       }
       // The pinned counts only: the refused tools' names are in the start-up log, never here.
-      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length } });
+      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length }, ...(releaseHealth === undefined ? {} : { release: releaseHealthBody(releaseHealth, now()) }) });
       else send(res, 200, { resource: resourceUrl, authorization_servers: [...issuers], bearer_methods_supported: ["header"], scopes_supported: [] });
       return;
     }

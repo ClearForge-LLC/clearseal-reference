@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index 4e0a67a..1fa53c5 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -38,7 +38,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
+   const keys = env["CLEARSEAL_RELEASE_KEYS"];
+   const hasKeys = keys !== undefined && keys !== "";
+   if (value === "off") {
+-    if (hasKeys) throw new SettingsError("RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set: a key set named is never ignored; unset one of them");
++    if (hasKeys && false) throw new SettingsError("RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set: a key set named is never ignored; unset one of them");
+     return Object.freeze({ integrity: "off", keys: undefined });
+   }
+   if (value !== undefined && value !== "") throw new SettingsError("RELEASE_INTEGRITY is off, or unset (the release check runs)");

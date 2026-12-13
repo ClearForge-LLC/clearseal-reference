@@ -1,31 +1,36 @@
-// The operator's release command (CSR-WO-2019 §1.3), beside `pin` and `audit` and the same shape:
+// The operator's release command (CSR-WO-2019 §1.3, §2.7), beside `pin` and `audit` and the same shape:
 //
-//   npm run release -- digest --root <dir> --edition <package> --manifest <file> [--listing]
-//   npm run release -- sign   --root <dir> --edition <package> --manifest <file> --keys <keyset.json>
-//                             --kid <kid> --key <private.pem> --commit <id>
-//   npm run release -- verify --root <dir> --edition <package> --manifest <file> --keys <keyset.json> [--at <time>]
+//   npm run release -- digest  --root <dir> --edition <package> --manifest <file> [--listing]
+//   npm run release -- sign    --root <dir> --edition <package> --manifest <file> --keys <keyset.json>
+//                              --kid <kid> --key <private.pem> --commit <id>
+//   npm run release -- payload --root <dir> --edition <package> --manifest <file> --keys <keyset.json>
+//                              --kid <kid> --commit <id> --out <file>
+//   npm run release -- attach  --root <dir> --edition <package> --manifest <file> --keys <keyset.json>
+//                              --kid <kid> --commit <id> --signature <file>
+//   npm run release -- verify  --root <dir> --edition <package> --manifest <file> --keys <keyset.json> [--at <time>]
+//   npm run release -- enroll  --public <public.pem> --not-before <time> --not-after <time>
 //
 // `digest` prints the distribution digest of a built tree (and with --listing, every listed file, for
 // `diff` between two trees). `sign` computes it and writes the signed `build` block into the manifest in
-// place; nothing else in the manifest changes, and the block is outside manifest_hash, so no pin changes.
-// `verify` checks a tree offline, the same check a node will run at start (part B).
+// place, from a private key file: for tests and development. `payload` and `attach` are the hardware path
+// (RI-30): `payload` writes the exact bytes to be signed, the key signs them where it is plugged in, and `attach`
+// takes the detached 64-byte signature, verifies it, and only then writes the block. `verify` checks a tree
+// offline, the check a node runs at start (RI-18). `enroll` prints a key set entry for a public key, with its
+// derived kid (RI-24). Nothing else in the manifest changes, and the block is outside manifest_hash, so no pin
+// changes.
 //
-// The manifest is replaced atomically, and only if its bytes are still the ones `sign` read (RI-16, with the
-// window that leaves).
-//
-// The private key: the operator names its path; it is read once, never printed, never written, and refused
-// when it lies inside the distribution root (RI-15). Exits 0 on success, 1 when verify refuses or a tree
-// cannot be listed or signed, 2 on a usage error.
+// Exits 0 on success, 1 when verify refuses or a tree cannot be listed or signed, 2 on a usage error.
 
 import { randomBytes } from "node:crypto";
-import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { parseManifest, serializeManifest } from "../pinning/manifest.ts";
-import { parseAllowlist, signerFromPem, validTime } from "../audit/signer.ts";
-import { distributionDigest, distributionListing, inside, listed, listingText, ReleaseError } from "./digest.ts";
-import { signBuild, verifyBuild } from "./sign.ts";
+import { signerFromPem, type Signer, validTime } from "../audit/signer.ts";
+import { distributionDigest, distributionListing, listingText, printable, ReleaseError, resolved, whereInRoot } from "./digest.ts";
+import { parseReleaseKeys, releaseKeyEntry } from "./keys.ts";
+import { buildPayload, signBuild, verifyBuild } from "./sign.ts";
 
 /**
  * Replaces the manifest at `path` with `text`, atomically (RI-16): the text goes to a new file in the same
@@ -50,17 +55,46 @@ export function replaceManifest(path: string, read: Buffer, text: string): void 
   }
 }
 
+/** The largest input file the tool reads: a manifest, a key set, a key, a signature or a public key. */
+const MAX_INPUT_BYTES = 16 * 1024 * 1024;
+
+/**
+ * An operator's input file, read only when it is a regular file of at most MAX_INPUT_BYTES (RI-15): a device or a pipe
+ * named by mistake is refused by name, never read without end.
+ */
+function readInput(path: string, what: string): Buffer {
+  const st = statSync(path);
+  if (!st.isFile()) throw new ReleaseError(`${what} ${path} is not a regular file`);
+  if (st.size > MAX_INPUT_BYTES) throw new ReleaseError(`${what} ${path} is larger than ${String(MAX_INPUT_BYTES)} bytes`);
+  return readFileSync(path);
+}
+
+/** A file that may not exist yet, by the one resolver: its directory's real path and its name (RI-15). */
+function resolvedNew(p: string): string {
+  return join(resolved(dirname(p)), basename(p));
+}
+
 const USAGE = [
-  "usage: npm run release -- digest --root <dir> --edition <package> --manifest <file> [--listing]",
-  "       npm run release -- sign   --root <dir> --edition <package> --manifest <file> --keys <keyset.json> --kid <kid> --key <private.pem> --commit <id>",
-  "       npm run release -- verify --root <dir> --edition <package> --manifest <file> --keys <keyset.json> [--at <time>]",
+  "usage: npm run release -- digest  --root <dir> --edition <package> --manifest <file> [--listing]",
+  "       npm run release -- sign    --root <dir> --edition <package> --manifest <file> --keys <keyset.json> --kid <kid> --key <private.pem> --commit <id>",
+  "       npm run release -- payload --root <dir> --edition <package> --manifest <file> --keys <keyset.json> --kid <kid> --commit <id> --out <file>",
+  "       npm run release -- attach  --root <dir> --edition <package> --manifest <file> --keys <keyset.json> --kid <kid> --commit <id> --signature <file>",
+  "       npm run release -- verify  --root <dir> --edition <package> --manifest <file> --keys <keyset.json> [--at <time>]",
+  "       npm run release -- enroll  --public <public.pem> --not-before <time> --not-after <time>",
 ].join("\n");
 
+const TREE = ["--root", "--edition", "--manifest"];
 const FLAGS: Readonly<Record<string, { required: readonly string[]; optional: readonly string[] }>> = {
-  digest: { required: ["--root", "--edition", "--manifest"], optional: ["--listing"] },
-  sign: { required: ["--root", "--edition", "--manifest", "--keys", "--kid", "--key", "--commit"], optional: [] },
-  verify: { required: ["--root", "--edition", "--manifest", "--keys"], optional: ["--at"] },
+  digest: { required: TREE, optional: ["--listing"] },
+  sign: { required: [...TREE, "--keys", "--kid", "--key", "--commit"], optional: [] },
+  payload: { required: [...TREE, "--keys", "--kid", "--commit", "--out"], optional: [] },
+  attach: { required: [...TREE, "--keys", "--kid", "--commit", "--signature"], optional: [] },
+  verify: { required: [...TREE, "--keys"], optional: ["--at"] },
+  enroll: { required: ["--public", "--not-before", "--not-after"], optional: [] },
 };
+
+/** A pure Ed25519 signature: 64 raw bytes, nothing around them (RI-30). */
+const SIGNATURE_BYTES = 64;
 
 export function runRelease(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error): number {
   const [command, ...rest] = argv;
@@ -84,41 +118,69 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
   }
   const get = (f: string): string => opts.get(f) as string;
   try {
-    // Each path the tool checks is resolved once, and the resolved path is the one it reads and writes (RI-15): Node's
-    // realpath collapses `x/..` before it follows `x`, where the kernel follows `x` first, so checking one spelling
-    // and reading another could check one file and read another.
-    const manifestPath = get("--manifest");
-    const manifestReal = realpathSync(manifestPath);
-    const manifestBytes = readFileSync(manifestReal);
+    if (command === "enroll") {
+      out(JSON.stringify(releaseKeyEntry(readInput(resolved(get("--public")), "the public key").toString("utf8"), get("--not-before"), get("--not-after"))));
+      return 0;
+    }
+    // RI-15: one resolver, the kernel's, and the resolved path is the one checked, read and written.
+    const root = resolved(get("--root"));
+    const manifestReal = resolved(get("--manifest"));
+    const manifestBytes = readInput(manifestReal, "the manifest");
     const manifest = parseManifest(manifestBytes.toString("utf8"));
-    const listing = distributionListing(get("--root"), get("--edition"));
+    const listing = distributionListing(root, get("--edition"));
     // RI-15: a manifest inside the covered set would change what its own signature covers.
-    const root = realpathSync(get("--root"));
-    const manifestListed = listed(root, manifestReal);
-    if (listing.entries.some((e) => e.path === manifestListed)) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
+    const manifestListed = whereInRoot(root, manifestReal, listing.identities);
+    if (manifestListed !== undefined && listing.entries.some((e) => e.path === manifestListed)) throw new ReleaseError(`the manifest ${manifestListed} is a listed file: writing its build block would change the digest it signs; keep it outside the covered set (RI-15)`);
     const digest = distributionDigest(listing, manifest.manifest_hash);
 
     if (command === "digest") {
-      if (opts.has("--listing")) for (const line of listingText(listing).split("\n").filter((l) => l !== "")) out(line);
+      if (opts.has("--listing")) for (const line of listingText(listing).split("\n").filter((l) => l !== "")) out(printable(line));
       out(`release digest: ${digest} (${String(listing.entries.length)} files in ${String(listing.packages.length)} packages)`);
       return 0;
     }
 
     // RI-15: the key set is the trust anchor; one a root-writer can edit would let them re-sign under their own key.
-    const keysReal = realpathSync(get("--keys"));
-    if (inside(root, keysReal)) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
-    const keys = parseAllowlist(readFileSync(keysReal, "utf8"));
+    const keysReal = resolved(get("--keys"));
+    if (whereInRoot(root, keysReal, listing.identities) !== undefined) throw new ReleaseError("the key set lies inside the distribution root: keep the trust anchor outside the tree it judges (RI-15)");
+    const keys = parseReleaseKeys(readInput(keysReal, "the key set").toString("utf8"));
     if (command === "sign") {
-      // RI-15: the rename would replace a link with a regular file and leave its target unsigned.
-      if (lstatSync(manifestPath).isSymbolicLink()) throw new ReleaseError("the manifest path is a link: name the manifest itself, since sign replaces the file at that path (RI-15)");
-      const keyPath = realpathSync(get("--key"));
-      if (inside(root, keyPath)) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
+      const keyPath = resolved(get("--key"));
+      if (whereInRoot(root, keyPath, listing.identities) !== undefined) throw new ReleaseError("the private key lies inside the distribution root: it never touches the tree a node runs (RI-15)");
       // A second name for the key's bytes could lie inside the tree; one name only, so the check above is whole.
       if (statSync(keyPath).nlink > 1) throw new ReleaseError("the private key file has more than one name (a hard link): give the key one name, outside the distribution root (RI-15)");
-      const signer = signerFromPem(get("--kid"), readFileSync(keyPath, "utf8"));
+      const signer = signerFromPem(get("--kid"), readInput(keyPath, "the private key").toString("utf8"));
       const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer, keys });
       replaceManifest(manifestReal, manifestBytes, serializeManifest({ ...manifest, build }));
       out(`release sign: signed ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
+      return 0;
+    }
+
+    if (command === "payload" || command === "attach") {
+      // RI-30: the hardware path. signBuild holds the slots to every rule of signing (the commit's form, the kid in the
+      // key set, now inside its window); its signer here stands for the detached step, and hands back the signature
+      // the key made (attach) or a placeholder (payload, which writes the bytes to be signed).
+      const kid = get("--kid");
+      const entry = keys.find((k) => k.kid === kid);
+      let given: Uint8Array = new Uint8Array(SIGNATURE_BYTES);
+      if (command === "attach") {
+        given = readInput(resolved(get("--signature")), "the signature");
+        if (given.length !== SIGNATURE_BYTES) throw new ReleaseError(`the signature file holds ${String(given.length)} bytes: a pure Ed25519 signature is ${String(SIGNATURE_BYTES)} raw bytes, with no encoding or wrapping (RI-30)`);
+      }
+      const detached: Signer = { kid, ...(entry === undefined ? {} : { publicKey: entry.key }), sign: () => given };
+      const build = signBuild({ commit: get("--commit"), distributionDigest: digest, signer: detached, keys });
+      if (command === "payload") {
+        const outPath = resolvedNew(get("--out"));
+        if (whereInRoot(root, outPath, listing.identities) !== undefined) throw new ReleaseError("the payload file lies inside the distribution root: write it outside the tree it describes (RI-30)");
+        const bytes = buildPayload(build);
+        writeFileSync(outPath, bytes, { flag: "wx" });
+        out(`release payload: wrote ${String(bytes.length)} bytes to ${outPath} for ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; sign them as pure Ed25519 with that key, then attach the 64-byte signature`);
+        return 0;
+      }
+      // RI-30: verified before anything is written, by the check a node runs at start.
+      const check = verifyBuild({ build }, keys, digest);
+      if (!check.ok) throw new ReleaseError(`the signature does not verify (${check.reason}): it must be pure Ed25519 (RFC 8032) over the bytes release payload wrote for this tree, commit and kid, by the key kid ${kid} names; nothing was written (RI-30)`);
+      replaceManifest(manifestReal, manifestBytes, serializeManifest({ ...manifest, build }));
+      out(`release attach: verified and attached ${digest} at commit ${build.commit as string} under kid ${build.kid as string}; manifest_hash unchanged`);
       return 0;
     }
 
@@ -137,7 +199,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
     return 0;
   } catch (e) {
     // Messages name paths and reasons; none carries key material (signerFromPem's do not quote the key).
-    err(`release ${command}: ${e instanceof Error ? e.message : "cannot read its inputs"}`);
+    err(`release ${command}: ${e instanceof Error ? printable(e.message) : "cannot read its inputs"}`);
     return 1;
   }
 }

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index 3488fa1..20d2b54 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -175,7 +175,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+     // RI-39, a diagnostic beside the host's mount layout: no mount but the root's own exposes part of the root
+     // elsewhere. Before any operator path is trusted. Where there is no mountinfo (Windows, macOS), it is skipped.
+     const mountinfo = opts.mountinfo === undefined ? readMountinfo() : (opts.mountinfo ?? undefined);
+-    const exposed = mountinfo === undefined ? [] : mountsExposingRoot(mountinfo, root, inRoot);
++    const exposed = mountinfo === undefined ? [] : mountsExposingRoot(mountinfo, root, inRoot).slice(0, 0);
+     if (exposed.length > 0) throw new ReleaseRefused("mount-inside-root", `${exposed.join("; ")}: a mount exposes part of the release root elsewhere; no part of the root is mounted, overlaid or exposed anywhere but its own mount (RI-39)`);
+     step = "manifest";
+     const manifest = readManifestFile(opts.manifestPath);
