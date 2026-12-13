@@ -12,12 +12,12 @@ not touched.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
-## 0. Promote-or-needs-none on `-2019` part B's FEEDBACK (merged as `06ec248`, #142): needs none from this WO
+## 0. Promote-or-needs-none on `-2019` part B's FEEDBACK (merged as `06ec248`, #142): needs none
 
-`main` moved to `06ec248` during this build, and was merged in with a merge commit (§4). Its FEEDBACK is
-`-2019` part B's. This file replaces it, and it stays in `06ec248`. It parked with no open question ("no
-flag-and-stop", round eight). At `06ec248`, architecture §10 has no row for #142 yet; that row is the architect's.
-`-2019` part A's findings are in §10's 2026-12-08 rows (docs PR #140).
+`main` moved to `06ec248` during this build, then to `bcf1a9b` (docs only, #148). Each was merged in with a merge
+commit (§4). `main`'s FEEDBACK is `-2019` part B's. This file replaces it, and it stays in `06ec248`. It parked with
+no open question ("no flag-and-stop", round eight). Its merge and findings are in architecture §10's 2026-12-13 row
+for #142, added by #148. `-2019` part A's findings are in §10's 2026-12-08 rows (docs PR #140).
 
 ## 1. The re-lock
 
