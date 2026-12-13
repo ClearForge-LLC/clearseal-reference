@@ -1,7 +1,9 @@
-// CSR-WO-2014 §A.3: the dependency audit gate's rules, from fixture audit reports, with no network. The
-// fixtures under audit-fixtures/ are real `npm audit --json` output: both trees at main 14b8ffe, and npm's
-// report when the registry cannot be reached. Each case asserts the exact set of rules that failed, so one
-// rule cannot stand in for another's deletion. "Today" is an input, never the clock.
+// CSR-WO-2014 §A.3 and §B.1: the dependency audit gate's rules, from fixture audit reports, with no network.
+// The fixtures under audit-fixtures/ are real `npm audit --json` output: both trees at main 14b8ffe (root.json,
+// dev-as-harness.json); the root's `--omit=dev` report at main 2f64be8, before the re-lock (root-runtime.json);
+// the root after the re-lock (root-relocked.json, one Low); a tree with no advisory (clean.json, the harness
+// after the re-lock); and npm's report when the registry cannot be reached. Each case asserts the exact set of
+// rules that failed, so one rule cannot stand in for another's deletion. "Today" is an input, never the clock.
 //
 // The deletion proof (northstar N5; the control-deletion harness does not reach .github/scripts, CSR-WO-2014
 // FEEDBACK §1 Q2): every guard of the gate whose deletion leaves it running has a stub below, an exact
@@ -9,6 +11,9 @@
 // For each, the stubbed source is imported (from a data: URL; nothing is written) and its cases must fail
 // BY ASSERTION. A stub whose text no longer occurs exactly once, a case that stays green, and a case that
 // fails by any other error each fail the run. Every `fail("…",` call in the gate must be deleted by a stub.
+//
+// The last block holds ci.yml's three `npm audit` lines to their text (CSR-WO-2014 D4), and shows that check red
+// on each flag dropped.
 //
 // Run by CI's audit job, before the audit: `node scripts/test.mjs ".github/scripts/audit-summary.test.mjs"`.
 
@@ -39,14 +44,19 @@ function crossSpawnVia(r) {
   return via;
 }
 const ROOT = fixture("root.json");
+const RUNTIME = fixture("root-runtime.json");
 const HARNESS = fixture("dev-as-harness.json");
+const RELOCKED = fixture("root-relocked.json");
+const CLEAN = fixture("clean.json");
 const UNREACHABLE = fixture("registry-unreachable.json");
 
 const REASON =
   "Windows-only; never loaded on any path this repository runs (the MCP SDK's stdio client); the fixed 7.1.1 is under the two-week dependency floor until 2026-12-12.";
 /** @param {string} advisory @param {string} severity */
-const entry = (advisory, severity) => ({ advisory, package: "cross-spawn", severity, reason: REASON, expires: "2026-12-13" });
+const entry = (advisory, severity) => ({ advisory, package: "cross-spawn", severity, scope: "runtime", reason: REASON, expires: "2026-12-13" });
 const THREE = [entry("GHSA-ghv9-86vm-4v8m", "critical"), entry("GHSA-m6qr-m48x-3xhh", "high"), entry("GHSA-w3gc-668g-rf8f", "high")];
+/** The three, valid past the dates the dev cases test. */
+const LATER = THREE.map((e) => ({ ...e, expires: "2026-12-31" }));
 
 /** The three entries with the first one replaced by `first`. @param {unknown} first */
 const firstIs = (first) => ({ exceptions: [first, ...THREE.slice(1)] });
@@ -65,9 +75,9 @@ function withPackage(report, name, pkg) {
 }
 /** @param {string} id @param {string} severity @param {string} name */
 const advisory = (id, severity, name = "example-pkg") => ({ source: 1, name, dependency: name, title: "fixture", url: `https://github.com/advisories/${id}`, severity, range: "<2.0.0" });
-/** A copy of the root report with its cross-spawn advisory `i` changed. @param {number} i @param {Record<string, unknown>} change */
-function rootAdvisoryWith(i, change) {
-  const r = structuredClone(ROOT);
+/** A copy of the harness report with its cross-spawn advisory `i` changed. @param {number} i @param {Record<string, unknown>} change */
+function harnessAdvisoryWith(i, change) {
+  const r = structuredClone(HARNESS);
   const via = crossSpawnVia(r);
   via[i] = Object.fromEntries(Object.entries({ ...via[i], ...change }).filter(([, v]) => v !== undefined));
   return r;
@@ -75,23 +85,38 @@ function rootAdvisoryWith(i, change) {
 
 /** The harness report with GHSA-ghv9 also on a second package, `other-pkg`. */
 const OTHER = withPackage(HARNESS, "other-pkg", { name: "other-pkg", severity: "critical", via: [advisory("GHSA-ghv9-86vm-4v8m", "critical", "other-pkg")] });
+/** `report` with a new `example-pkg` carrying advisory `id` at `severity`. @param {Report} report @param {string} id @param {string} severity */
+const plus = (report, id, severity) => withPackage(report, "example-pkg", { name: "example-pkg", severity, via: [advisory(id, severity)] });
+/** A dev entry for a Critical on example-pkg. @param {string} id @param {string} expires */
+const devEntry = (id, expires) => ({ advisory: id, package: "example-pkg", severity: "critical", scope: "dev", reason: "fixture", expires });
 
 /**
- * The sorted, distinct rules that failed.
- * @param {Gate} gate @param {{ root?: unknown, harness?: unknown, exceptions?: unknown, today?: string }} over
+ * The status npm exits with for a report, by npm's own rule (npm-audit-report's exit-code.js, with
+ * --audit-level=info): 1 when any count is above zero, else 0. An oracle independent of the gate's code.
+ * @param {unknown} report @returns {string}
  */
-function rules(gate, over) {
-  const pick = (/** @type {"root" | "harness" | "exceptions"} */ k, /** @type {unknown} */ d) => (Object.hasOwn(over, k) ? over[k] : d);
-  const { failures } = gate.evaluate({
-    reports: { root: pick("root", ROOT), "dev/as-harness": pick("harness", HARNESS) },
+const npmStatus = (report) => {
+  const counts = /** @type {{ metadata?: { vulnerabilities?: Record<string, unknown> } } | undefined} */ (report)?.metadata?.vulnerabilities ?? {};
+  return Object.values(counts).some((n) => typeof n === "number" && n > 0) ? "1\n" : "0\n";
+};
+
+/** @typedef {{ root?: unknown, runtime?: unknown, harness?: unknown, statuses?: Record<string, unknown>, exceptions?: unknown, today?: string }} Over */
+/** The gate's verdict on a case: today's reports, with `over` applied. @param {Gate} gate @param {Over} over */
+function verdict(gate, over) {
+  const pick = (/** @type {"root" | "runtime" | "harness" | "exceptions"} */ k, /** @type {unknown} */ d) => (Object.hasOwn(over, k) ? over[k] : d);
+  const reports = { root: pick("root", ROOT), "root (runtime)": pick("runtime", RUNTIME), "dev/as-harness": pick("harness", HARNESS) };
+  return gate.evaluate({
+    reports,
+    statuses: { ...Object.fromEntries(Object.entries(reports).map(([k, r]) => [k, npmStatus(r)])), ...over.statuses },
     exceptions: pick("exceptions", { exceptions: THREE }),
     today: over.today ?? "2026-12-06",
   });
-  return [...new Set(failures.map((f) => f.rule))].sort();
 }
+/** The sorted, distinct rules that failed. @param {Gate} gate @param {Over} over */
+const rules = (gate, over) => [...new Set(verdict(gate, over).failures.map((f) => f.rule))].sort();
 
 /** @typedef {{ name: string, run: (gate: Gate) => void }} Case */
-/** @param {string} name @param {Parameters<typeof rules>[1]} over @param {string[]} expected @returns {Case} */
+/** @param {string} name @param {Over} over @param {string[]} expected @returns {Case} */
 const expect = (name, over, expected) => ({ name, run: (gate) => assert.deepEqual(rules(gate, over), [...expected].sort()) });
 const MALFORMED = ["entry-malformed", "finding-uncovered"];
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "audit-gate-"));
@@ -99,9 +124,10 @@ process.on("exit", () => fs.rmSync(TMP, { recursive: true, force: true }));
 
 /** @type {Case[]} */
 const CASES = [
-  // §A.3's eight, in its order.
-  expect("a High fails", { root: withPackage(ROOT, "example-pkg", { name: "example-pkg", severity: "high", via: [advisory("GHSA-0000-0000-0001", "high")] }) }, ["finding-uncovered"]),
-  expect("a Critical fails", { harness: withPackage(HARNESS, "example-pkg", { name: "example-pkg", severity: "critical", via: [advisory("GHSA-0000-0000-0002", "critical")] }) }, ["finding-uncovered"]),
+  // §A.3's eight, in its order, with §B.1's thresholds: a High fails in what ships (runtime), and only a
+  // Critical fails in the dev tools.
+  expect("a runtime High fails", { root: plus(ROOT, "GHSA-0000-0000-0001", "high"), runtime: plus(RUNTIME, "GHSA-0000-0000-0001", "high") }, ["finding-uncovered"]),
+  expect("a Critical fails", { harness: plus(HARNESS, "GHSA-0000-0000-0002", "critical") }, ["finding-uncovered"]),
   expect("an excepted Critical passes", {}, []),
   expect("an excepted Critical passes on the last day of its expiry (UTC)", { today: "2026-12-13" }, []),
   expect("the same, one day after expiry, fails", { today: "2026-12-14" }, ["entry-expired", "finding-uncovered"]),
@@ -125,7 +151,7 @@ const CASES = [
   expect("an entry whose severity differs from its advisory's fails", { exceptions: firstWith({ severity: "high" }) }, ["entry-severity"]),
   expect(
     "a same-package, different-advisory finding fails",
-    { harness: (() => { const r = structuredClone(HARNESS); crossSpawnVia(r).push(advisory("GHSA-0000-0000-0003", "high", "cross-spawn")); return r; })() },
+    { harness: (() => { const r = structuredClone(HARNESS); crossSpawnVia(r).push(advisory("GHSA-0000-0000-0003", "critical", "cross-spawn")); return r; })() },
     ["finding-uncovered"],
   ),
   expect("an incomplete report fails: the registry unreachable", { root: UNREACHABLE }, ["report-incomplete"]),
@@ -134,32 +160,65 @@ const CASES = [
   expect("an incomplete report fails: packages given as a list", { root: { ...ROOT, vulnerabilities: [], metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0 } } } }, ["report-incomplete"]),
   expect("an incomplete report fails: counts missing a level", { root: { ...ROOT, metadata: { vulnerabilities: { critical: 1, low: 1 } } } }, ["report-incomplete"]),
   // Shapes that would otherwise read as clean.
-  expect("a report whose counts disagree with its packages fails", { root: { ...ROOT, vulnerabilities: {} } }, ["report-counts"]),
+  expect("a report whose counts disagree with its packages fails", { root: { ...ROOT, vulnerabilities: {} } }, ["report-counts", "reports-disagree"]),
   expect("a package with an unknown severity fails", { root: (() => { const r = structuredClone(ROOT); r.vulnerabilities["example-pkg"] = { name: "example-pkg", severity: "CRITICAL", via: [] }; return r; })() }, ["report-counts"]),
   expect("a package with no advisory list fails", { root: withPackage(ROOT, "example-pkg", { name: "example-pkg", severity: "low" }) }, ["advisory-unreadable"]),
-  expect("an advisory without a GHSA url fails", { root: rootAdvisoryWith(0, { url: "https://example.invalid/advisory/1" }) }, ["advisory-unreadable"]),
-  expect("an advisory without a package name fails", { root: rootAdvisoryWith(0, { name: undefined }) }, ["advisory-unreadable"]),
-  expect("an advisory with an unknown severity fails", { root: rootAdvisoryWith(1, { severity: "severe" }) }, ["advisory-unreadable"]),
+  expect("an advisory without a GHSA url fails", { harness: harnessAdvisoryWith(0, { url: "https://example.invalid/advisory/1" }) }, ["advisory-unreadable"]),
+  expect("an advisory without a package name fails", { harness: harnessAdvisoryWith(0, { name: undefined }) }, ["advisory-unreadable"]),
+  expect("an advisory with an unknown severity fails", { harness: harnessAdvisoryWith(1, { severity: "severe" }) }, ["advisory-unreadable"]),
   expect("a High package that no advisory explains fails", { root: withPackage(ROOT, "example-pkg", { name: "example-pkg", severity: "high", via: [] }) }, ["severity-unattributed"]),
   expect("a Critical package that no advisory explains fails", { root: withPackage(ROOT, "example-pkg", { name: "example-pkg", severity: "critical", via: [] }) }, ["severity-unattributed"]),
   expect("the exception file missing or unreadable fails", { exceptions: undefined }, ["exceptions-file", "finding-uncovered"]),
   expect("the exception file a bare list fails", { exceptions: THREE }, ["exceptions-file", "finding-uncovered"]),
   expect("the exception file with a second key fails", { exceptions: { exceptions: THREE, scope: "all" } }, ["exceptions-file", "finding-uncovered"]),
   expect("an empty exception list is valid, and excuses nothing", { exceptions: { exceptions: [] } }, ["finding-uncovered"]),
+  // §B.1: thresholds by what ships, decided per advisory from npm's --omit=dev report.
+  expect("a dev High passes: the root's dev-only tools", { root: plus(ROOT, "GHSA-0000-0000-0004", "high") }, []),
+  expect("a dev High passes: dev/as-harness", { harness: plus(HARNESS, "GHSA-0000-0000-0004", "high") }, []),
+  expect("a dev Critical fails", { root: plus(ROOT, "GHSA-0000-0000-0005", "critical") }, ["finding-uncovered"]),
+  expect("an excepted dev Critical passes until its date", { harness: plus(HARNESS, "GHSA-0000-0000-0005", "critical"), exceptions: { exceptions: [...LATER, devEntry("GHSA-0000-0000-0005", "2026-12-20")] }, today: "2026-12-20" }, []),
+  expect("an excepted dev Critical fails the day after its date", { harness: plus(HARNESS, "GHSA-0000-0000-0005", "critical"), exceptions: { exceptions: [...LATER, devEntry("GHSA-0000-0000-0005", "2026-12-20")] }, today: "2026-12-21" }, ["entry-expired", "finding-uncovered"]),
+  {
+    name: "a High npm reports in both trees counts as runtime, in each tree",
+    run: (gate) => {
+      const over = { root: plus(ROOT, "GHSA-0000-0000-0006", "high"), runtime: plus(RUNTIME, "GHSA-0000-0000-0006", "high"), harness: plus(HARNESS, "GHSA-0000-0000-0006", "high") };
+      assert.deepEqual(rules(gate, over), ["finding-uncovered"]);
+      const found = verdict(gate, over).findings.filter((f) => f.finding.advisory === "GHSA-0000-0000-0006").map((f) => `${f.finding.tree} ${f.scope}`);
+      assert.deepEqual(found, ["root runtime", "dev/as-harness runtime"]);
+    },
+  },
+  expect("a missing --omit=dev report fails", { runtime: undefined }, ["report-incomplete"]),
+  expect("without a --omit=dev report, a High in dev/as-harness counts as runtime", { runtime: undefined, harness: plus(HARNESS, "GHSA-0000-0000-0004", "high") }, ["finding-uncovered", "report-incomplete"]),
+  expect("the --omit=dev report listing an advisory the full root report does not fails", { runtime: withPackage(RUNTIME, "example-pkg", { name: "example-pkg", severity: "low", via: [advisory("GHSA-0000-0000-0007", "low")] }) }, ["reports-disagree"]),
+  expect("malformed: a missing scope", { exceptions: firstWith({ scope: undefined }) }, MALFORMED),
+  expect("malformed: a scope that is neither runtime nor dev", { exceptions: firstWith({ scope: "test" }) }, MALFORMED),
+  expect("malformed: a dev entry for a High (a dev High does not fail)", { harness: plus(HARNESS, "GHSA-0000-0000-0004", "high"), exceptions: { exceptions: [...THREE, { ...devEntry("GHSA-0000-0000-0004", "2026-12-20"), severity: "high" }] } }, ["entry-malformed"]),
+  expect("an entry that calls a runtime advisory dev fails", { exceptions: firstWith({ scope: "dev" }) }, ["entry-scope"]),
+  expect("an entry that calls a dev advisory runtime fails", { harness: plus(HARNESS, "GHSA-0000-0000-0005", "critical"), exceptions: { exceptions: [...THREE, { ...devEntry("GHSA-0000-0000-0005", "2026-12-20"), scope: "runtime" }] } }, ["entry-scope"]),
+  expect("scope is not judged without a --omit=dev report", { runtime: undefined, harness: plus(HARNESS, "GHSA-0000-0000-0005", "critical"), exceptions: { exceptions: [...THREE, devEntry("GHSA-0000-0000-0005", "2026-12-20")] } }, ["report-incomplete"]),
+  // §B.1 item 2: npm's exit status, captured in the workflow and handed to the gate.
+  expect("a missing exit status fails", { statuses: { root: undefined } }, ["status-unexplained"]),
+  expect("an exit status of 0 beside a report that counts an advisory fails", { statuses: { "root (runtime)": "0\n" } }, ["status-unexplained"]),
+  expect("an exit status of 1 beside a report that counts none fails", { harness: CLEAN, statuses: { "dev/as-harness": "1\n" } }, ["status-unexplained"]),
+  expect("an exit status npm does not give for a report (130, a signal) fails", { statuses: { "dev/as-harness": "130\n" } }, ["status-unexplained"]),
   {
     name: "main returns 1 on a failure and 0 on a pass, and writes the summary",
     run: (gate) => {
-      const summary = path.join(TMP, `summary-${String(Math.random()).slice(2)}.md`);
-      const reportFiles = { root: path.join(FIXTURES, "root.json"), "dev/as-harness": path.join(FIXTURES, "registry-unreachable.json") };
-      const exceptionsFile = path.join(TMP, "exceptions.json");
+      const dir = fs.mkdtempSync(path.join(TMP, "main-"));
+      const summary = path.join(dir, "summary.md");
+      fs.writeFileSync(path.join(dir, "1.status"), "1\n");
+      /** @param {string} report */
+      const at = (report) => ({ report: path.join(FIXTURES, report), status: path.join(dir, "1.status") });
+      const files = { root: at("root.json"), "root (runtime)": at("root-runtime.json"), "dev/as-harness": at("registry-unreachable.json") };
+      const exceptionsFile = path.join(dir, "exceptions.json");
       fs.writeFileSync(exceptionsFile, JSON.stringify({ exceptions: THREE }));
-      assert.equal(gate.main({ reportFiles, exceptionsFile, summaryFile: summary, today: "2026-12-06" }), 1);
+      assert.equal(gate.main({ files, exceptionsFile, summaryFile: summary, today: "2026-12-06" }), 1);
       const text = fs.readFileSync(summary, "utf8");
       assert.match(text, /^## Dependency audit: \*\*FAILED\*\*/);
       assert.match(text, /`dev\/as-harness`: \*\*the audit did not complete\*\*/);
-      assert.match(text, /- GHSA-ghv9-86vm-4v8m \(`cross-spawn`, critical, expires 2026-12-13\): Windows-only/);
-      reportFiles["dev/as-harness"] = path.join(FIXTURES, "dev-as-harness.json");
-      assert.equal(gate.main({ reportFiles, exceptionsFile, summaryFile: undefined, today: "2026-12-06" }), 0);
+      assert.match(text, /- GHSA-ghv9-86vm-4v8m \(`cross-spawn`, critical, runtime, expires 2026-12-13\): Windows-only/);
+      files["dev/as-harness"] = at("dev-as-harness.json");
+      assert.equal(gate.main({ files, exceptionsFile, summaryFile: undefined, today: "2026-12-06" }), 0);
     },
   },
 ];
@@ -168,20 +227,42 @@ void describe("the audit gate's rules", () => {
   for (const c of CASES) void it(c.name, () => c.run(real));
 });
 
+/**
+ * The gate with `old` (which must occur exactly once) replaced, imported from a data: URL; nothing is written.
+ * @param {string} old @param {string} replacement @returns {Promise<Gate>}
+ */
+async function stubbed(old, replacement) {
+  assert.equal(SOURCE.split(old).length - 1, 1, `the stub's text must occur exactly once in audit-summary.mjs (stale stub): ${old}`);
+  const loaded = /** @type {unknown} */ (await import(`data:text/javascript;base64,${Buffer.from(SOURCE.replace(old, () => replacement)).toString("base64")}`));
+  return /** @type {Gate} */ (loaded);
+}
+
 /** @typedef {{ guard: string, old: string, new: string, cases: string[] }} Stub */
 /** @param {string} rule @param {string[]} cases @returns {Stub} */
 const deleteFail = (rule, cases) => ({ guard: `the ${rule} failure`, old: `fail("${rule}",`, new: `void ("${rule}",`, cases });
 
 /** @type {Stub[]} */
 const STUBS = [
-  deleteFail("report-incomplete", CASES.map((c) => c.name).filter((n) => n.startsWith("an incomplete report fails"))),
+  deleteFail("report-incomplete", [...CASES.map((c) => c.name).filter((n) => n.startsWith("an incomplete report fails")), "a missing --omit=dev report fails"]),
   deleteFail("report-counts", ["a report whose counts disagree with its packages fails", "a package with an unknown severity fails"]),
   deleteFail("advisory-unreadable", ["a package with no advisory list fails", "an advisory without a GHSA url fails", "an advisory without a package name fails", "an advisory with an unknown severity fails"]),
   deleteFail("severity-unattributed", ["a High package that no advisory explains fails", "a Critical package that no advisory explains fails"]),
   deleteFail("exceptions-file", ["the exception file missing or unreadable fails", "the exception file a bare list fails", "the exception file with a second key fails"]),
   deleteFail("entry-malformed", CASES.map((c) => c.name).filter((n) => n.startsWith("malformed: "))),
-  deleteFail("finding-uncovered", ["a High fails", "a Critical fails", "a same-package, different-advisory finding fails", "the same advisory on another package fails", "an empty exception list is valid, and excuses nothing"]),
-  deleteFail("entry-expired", ["the same, one day after expiry, fails", "an expired entry fails when its advisory no longer appears"]),
+  deleteFail("finding-uncovered", [
+    "a runtime High fails",
+    "a Critical fails",
+    "a same-package, different-advisory finding fails",
+    "the same advisory on another package fails",
+    "an empty exception list is valid, and excuses nothing",
+    "a dev Critical fails",
+    "a High npm reports in both trees counts as runtime, in each tree",
+    "without a --omit=dev report, a High in dev/as-harness counts as runtime",
+  ]),
+  deleteFail("entry-expired", ["the same, one day after expiry, fails", "an expired entry fails when its advisory no longer appears", "an excepted dev Critical fails the day after its date"]),
+  deleteFail("status-unexplained", CASES.map((c) => c.name).filter((n) => n.includes("exit status"))),
+  deleteFail("reports-disagree", ["the --omit=dev report listing an advisory the full root report does not fails", "a report whose counts disagree with its packages fails"]),
+  deleteFail("entry-scope", ["an entry that calls a runtime advisory dev fails", "an entry that calls a dev advisory runtime fails"]),
   deleteFail("entry-unused", ["an unused entry fails"]),
   deleteFail("entry-package", ["an entry whose package differs from its advisory's fails"]),
   deleteFail("entry-severity", ["an entry whose severity differs from its advisory's fails", "an advisory reported at two severities fails"]),
@@ -193,11 +274,22 @@ const STUBS = [
   { guard: "an advisory needs a GHSA url", old: "advisory === undefined || typeof pkg", new: "typeof pkg", cases: ["an advisory without a GHSA url fails"] },
   { guard: "an advisory needs a package name", old: 'typeof pkg !== "string" || ', new: "", cases: ["an advisory without a package name fails"] },
   { guard: "an advisory needs a known severity", old: 'typeof severity !== "string" || !LEVELS.includes(severity)', new: "false", cases: ["an advisory with an unknown severity fails"] },
-  { guard: "High is gated as well as Critical", old: 'typeof severity === "string" && GATED.includes(severity) && reach', new: 'severity === "critical" && reach', cases: ["a High package that no advisory explains fails"] },
+  { guard: "High is gated as well as Critical", old: 'typeof severity === "string" && FAILS.runtime.includes(severity) && reach', new: 'severity === "critical" && reach', cases: ["a High package that no advisory explains fails"] },
   { guard: "the exception file has one key", old: " || Object.keys(/** @type {object} */ (doc)).length !== 1", new: "", cases: ["the exception file with a second key fails"] },
   { guard: "advisory is a GHSA id", old: "/^GHSA(?:-[0-9a-z]{4}){3}$/.test(v)", new: "true", cases: ["malformed: an advisory that is not a GHSA id"] },
   { guard: "package is an npm name", old: "/^(?:@[a-z0-9-*~][a-z0-9-*._~]*\\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(v)", new: "true", cases: ["malformed: a package that is not an npm name"] },
-  { guard: "severity is high or critical", old: 'typeof v === "string" && GATED.includes(v)', new: "true", cases: ["malformed: a severity the gate does not gate"] },
+  { guard: "severity is high or critical", old: 'typeof v === "string" && FAILS.runtime.includes(v)', new: "true", cases: ["malformed: a severity the gate does not gate"] },
+  { guard: "scope is runtime or dev", old: 'scope: (v) => v === "runtime" || v === "dev",', new: "scope: () => true,", cases: ["malformed: a missing scope", "malformed: a scope that is neither runtime nor dev"] },
+  { guard: "a dev entry is for a Critical", old: 'get(e, "scope") === "dev" && get(e, "severity") === "high"', new: "false", cases: ["malformed: a dev entry for a High (a dev High does not fail)"] },
+  { guard: "a runtime High fails", old: 'runtime: ["high", "critical"], dev', new: 'runtime: ["critical"], dev', cases: ["a runtime High fails"] },
+  { guard: "a dev High does not fail", old: 'dev: ["critical"] }', new: 'dev: ["high", "critical"] }', cases: ["a dev High passes: the root's dev-only tools", "a dev High passes: dev/as-harness"] },
+  { guard: "a dev Critical fails", old: 'dev: ["critical"] }', new: "dev: [] }", cases: ["a dev Critical fails"] },
+  { guard: "an advisory in the --omit=dev report is runtime", old: "runtime.some((r) => r.advisory === a.advisory)", new: "false", cases: ["a High npm reports in both trees counts as runtime, in each tree"] },
+  { guard: "without a runtime report every advisory is runtime", old: "runtime === undefined || runtime.some", new: "runtime !== undefined && runtime.some", cases: ["without a --omit=dev report, a High in dev/as-harness counts as runtime"] },
+  { guard: "the runtime report is checked only against a complete root report", old: "if (root !== undefined && !root.some", new: "if (!(root ?? []).some", cases: ["an incomplete report fails: no report for either tree, and no entry is called unused"] },
+  { guard: "scope is judged only with a runtime report", old: "if (runtime !== undefined && named.some", new: "if (named.some", cases: ["scope is not judged without a --omit=dev report"] },
+  { guard: "a status of 1 needs an advisory counted", old: "status.trim() !== counted)", new: 'status.trim() !== counted && status.trim() !== "1")', cases: ["an exit status of 1 beside a report that counts none fails"] },
+  { guard: "a status of 0 needs no advisory counted", old: "status.trim() !== counted)", new: 'status.trim() !== counted && status.trim() !== "0")', cases: ["an exit status of 0 beside a report that counts an advisory fails"] },
   { guard: "reason is not blank", old: 'v.trim() !== "" && ', new: "", cases: ["malformed: a blank reason"] },
   { guard: "reason has no control character", old: " && [...v].every((c) => (c.codePointAt(0) ?? 0) >= 0x20 && c !== \"\\x7f\")", new: "", cases: ["malformed: a reason on two lines", "malformed: a reason with a DEL character"] },
   { guard: "reason has no DEL", old: " && c !== \"\\x7f\"", new: "", cases: ["malformed: a reason with a DEL character"] },
@@ -219,15 +311,12 @@ void describe("each guard, deleted, turns its tests red (N5)", () => {
     const deleted = STUBS.filter((s) => s.old.startsWith("fail(")).map((s) => /"([a-z-]+)"/.exec(s.old)?.[1]).sort();
     assert.deepEqual(calls, deleted);
     const named = new Set(STUBS.flatMap((s) => s.cases));
-    const passing = new Set(["an excepted Critical passes", "an excepted Critical passes on the last day of its expiry (UTC)", "an advisory on two packages, with an entry for each, passes"]);
+    const passing = new Set(["an excepted Critical passes", "an excepted Critical passes on the last day of its expiry (UTC)", "an advisory on two packages, with an entry for each, passes", "an excepted dev Critical passes until its date"]);
     assert.deepEqual(CASES.map((c) => c.name).filter((n) => !named.has(n) && !passing.has(n)), []);
   });
   for (const s of STUBS) {
     void it(`deleted: ${s.guard}`, async () => {
-      assert.equal(SOURCE.split(s.old).length - 1, 1, `the stub's text must occur exactly once in audit-summary.mjs (stale stub): ${s.old}`);
-      const stubbed = SOURCE.replace(s.old, () => s.new);
-      const loaded = /** @type {unknown} */ (await import(`data:text/javascript;base64,${Buffer.from(stubbed).toString("base64")}`));
-      const gate = /** @type {Gate} */ (loaded);
+      const gate = await stubbed(s.old, s.new);
       for (const name of s.cases) {
         const c = CASES.find((x) => x.name === name);
         assert.ok(c, `no case named "${name}"`);
@@ -245,6 +334,25 @@ void describe("each guard, deleted, turns its tests red (N5)", () => {
   }
 });
 
+// B.1 item 2: the gate already failed closed after `|| true`, so capturing the status makes the rule visible and
+// changes no outcome. On every report and status npm actually wrote, the verdict is the same with the status rule
+// deleted. The statuses are as measured on 2026-12-13 (npm 11.19.0); an unreachable registry exits 1.
+void describe("the exit status changes no outcome on what npm writes", () => {
+  /** @type {[string, Over, string[]][]} */
+  const RUNS = [
+    ["before the re-lock, with the three entries", { statuses: { root: "1\n", "root (runtime)": "1\n", "dev/as-harness": "1\n" } }, []],
+    ["before the re-lock, with no entry", { exceptions: { exceptions: [] }, statuses: { root: "1\n", "root (runtime)": "1\n", "dev/as-harness": "1\n" } }, ["finding-uncovered"]],
+    ["after the re-lock (the root keeps one Low)", { root: RELOCKED, runtime: CLEAN, harness: CLEAN, exceptions: { exceptions: [] }, statuses: { root: "1\n", "root (runtime)": "0\n", "dev/as-harness": "0\n" } }, []],
+    ["the registry unreachable", { root: UNREACHABLE, runtime: UNREACHABLE, harness: UNREACHABLE, statuses: { root: "1\n", "root (runtime)": "1\n", "dev/as-harness": "1\n" } }, ["report-incomplete"]],
+  ];
+  for (const [name, over, expected] of RUNS)
+    void it(name, async () => {
+      const without = await stubbed('fail("status-unexplained",', 'void ("status-unexplained",');
+      assert.deepEqual(rules(real, over), expected);
+      assert.deepEqual(rules(without, over), expected);
+    });
+});
+
 void describe("the command line, as CI runs it", () => {
   /** @param {Record<string, string>} files @returns {{ status: number | null, out: string, summary: string }} */
   function cli(files) {
@@ -257,21 +365,100 @@ void describe("the command line, as CI runs it", () => {
   }
   // The clock is real here, so the entries expire far ahead.
   const later = (/** @type {unknown[]} */ list) => JSON.stringify({ exceptions: list.map((e) => ({ .../** @type {object} */ (e), expires: "2999-12-31" })) });
-  const reports = { "audit-root.json": JSON.stringify(ROOT), "audit-dev-as-harness.json": JSON.stringify(HARNESS) };
+  /** The three reports and their statuses, as the audit job writes them. @param {unknown} root @param {unknown} runtime @param {unknown} harness */
+  const written = (root, runtime, harness) =>
+    Object.fromEntries(
+      real.TREES.flatMap((t, i) => {
+        const report = [root, runtime, harness][i];
+        return [[t.file, JSON.stringify(report)], [t.status, npmStatus(report)]];
+      }),
+    );
+  const committed = fs.readFileSync(path.join(import.meta.dirname, "..", "audit-exceptions.json"), "utf8");
 
-  void it("exits 0 on today's two reports with the three entries", () => {
-    const r = cli({ ...reports, [real.EXCEPTIONS]: later(THREE) });
+  void it("exits 0 on the re-locked reports with the committed exception file", () => {
+    const r = cli({ ...written(RELOCKED, CLEAN, CLEAN), [real.EXCEPTIONS]: committed });
     assert.equal(r.status, 0, r.out);
     assert.match(r.summary, /^## Dependency audit: passed/);
+    assert.match(r.summary, /Exception entries applied: none\./);
+  });
+  void it("exits 0 on the reports before the re-lock with the three entries", () => {
+    const r = cli({ ...written(ROOT, RUNTIME, HARNESS), [real.EXCEPTIONS]: later(THREE) });
+    assert.equal(r.status, 0, r.out);
   });
   void it("exits 1, with an error annotation, on an unexcepted finding injected into a report", () => {
-    const r = cli({ ...reports, [real.EXCEPTIONS]: later(THREE.slice(1)) });
+    const r = cli({ ...written(plus(RELOCKED, "GHSA-0000-0000-0001", "high"), plus(CLEAN, "GHSA-0000-0000-0001", "high"), CLEAN), [real.EXCEPTIONS]: committed });
     assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /^::error title=Dependency audit::root: GHSA-ghv9-86vm-4v8m \(cross-spawn, critical\) is not covered/m);
+    assert.match(r.out, /^::error title=Dependency audit::root: GHSA-0000-0000-0001 \(example-pkg, high, runtime\) is not covered/m);
+  });
+  void it("exits 1 when a report's status file was not written", () => {
+    const files = written(RELOCKED, CLEAN, CLEAN);
+    delete files["audit-root-runtime.status"];
+    const r = cli({ ...files, [real.EXCEPTIONS]: committed });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /^::error title=Dependency audit::root \(runtime\): npm's exit status \(not captured\)/m);
   });
   void it("exits 1 when no report and no exception file were written", () => {
     const r = cli({});
     assert.equal(r.status, 1, r.out);
     assert.match(r.summary, /`root`: \*\*the audit did not complete\*\*/);
+  });
+});
+
+// CSR-WO-2014 D4: the flags on ci.yml's `npm audit` lines are the only thing that stops npm configuration from
+// blinding a report (an `.npmrc` with `offline=true` wrote a complete, clean report without asking the registry),
+// and `--audit-level=info` is what gives the captured status its meaning. So the workflow's text is checked: one
+// line per report, in TREES order, each with every flag, writing the report and the status the gate reads.
+const WORKFLOW = fs.readFileSync(path.join(import.meta.dirname, "..", "workflows", "ci.yml"), "utf8");
+const EVERY_LINE = ["--json", "--audit-level=info", "--offline=false", "--include=optional", "--include=peer", "--workspaces=false"];
+/** What a workflow's `npm audit` lines break of the rule above; empty when they keep it. @param {string} text @returns {string[]} */
+function auditLineProblems(text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.includes("npm audit") && !l.startsWith("#"));
+  const problems = lines.length === real.TREES.length ? [] : [`${String(lines.length)} npm audit lines, not ${String(real.TREES.length)}`];
+  real.TREES.forEach((t, i) => {
+    const line = lines[i] ?? "";
+    const words = line.split(/\s+/);
+    const runtime = t.name === "root (runtime)";
+    const harness = t.name === "dev/as-harness";
+    for (const flag of [...EVERY_LINE, runtime ? "--omit=dev" : "--include=dev"]) if (!words.includes(flag)) problems.push(`${t.name}: no ${flag}`);
+    // npm lets --include=dev win over --omit=dev, which would make the runtime report the whole tree.
+    if (runtime && words.some((w) => w.startsWith("--include=dev"))) problems.push(`${t.name}: --include=dev`);
+    if (words.includes("--prefix") !== harness || (harness && !line.includes(" --prefix dev/as-harness "))) problems.push(`${t.name}: not the tree's own directory`);
+    if (!line.startsWith("s=0; npm audit ") || !line.endsWith(` > ${t.file} || s=$?; echo "$s" > ${t.status}`)) problems.push(`${t.name}: the report or its exit status is not captured as the gate reads them`);
+  });
+  return problems;
+}
+
+void describe("ci.yml's npm audit lines (D4)", () => {
+  void it("keep every flag, and capture each report and its exit status for the gate", () => {
+    assert.deepEqual(auditLineProblems(WORKFLOW), []);
+  });
+  void it("the check goes red on each flag dropped from each line", () => {
+    const lines = WORKFLOW.split("\n").filter((l) => l.includes("s=0; npm audit"));
+    assert.equal(lines.length, 3);
+    for (const line of lines)
+      for (const flag of line.split(/\s+/).filter((w) => w.startsWith("--"))) {
+        assert.ok(line.includes(` ${flag} `), flag);
+        assert.notDeepEqual(auditLineProblems(WORKFLOW.replace(line, () => line.replace(` ${flag} `, " "))), [], `stayed green with ${flag} dropped from: ${line.trim()}`);
+      }
+  });
+  void it("the check goes red on || true, on --include=dev in the runtime line, on a line moved, and on a fourth audit", () => {
+    /** The workflow with `from` replaced by `to` in the audit line that holds `marker`, and nowhere else. @param {string} marker @param {string} from @param {string} to */
+    const mutate = (marker, from, to) => {
+      const line = WORKFLOW.split("\n").find((l) => l.includes("s=0; npm audit") && l.includes(marker)) ?? "";
+      return WORKFLOW.replace(line, () => line.replace(from, to));
+    };
+    /** @type {[string, string][]} */
+    const mutations = [
+      ["|| true", mutate("> audit-root.json", "|| s=$?", "|| true")],
+      ["the status discarded", mutate("> audit-root.json", 'echo "$s"', 'echo "0"')],
+      ["--include=dev in the runtime line", mutate("--omit=dev", "--omit=dev", "--omit=dev --include=dev")],
+      ["the runtime line written as the root's report", mutate("--omit=dev", "> audit-root-runtime.json", "> audit-root.json")],
+      ["the harness audited at the root", mutate("--prefix", " --prefix dev/as-harness ", " ")],
+      ["a fourth audit", `${WORKFLOW}\n      - run: npm audit --json > other.json || true\n`],
+    ];
+    for (const [what, text] of mutations) {
+      assert.notEqual(text, WORKFLOW, `the mutation changed nothing: ${what}`);
+      assert.notDeepEqual(auditLineProblems(text), [], `stayed green with ${what}`);
+    }
   });
 });
