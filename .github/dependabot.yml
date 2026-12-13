@@ -2,12 +2,16 @@
 # arrive together; a major update arrives alone, because each is a decision with a reason. For
 # GitHub Actions, Dependabot keeps the commit-digest pin and rewrites the trailing version comment,
 # which is the pin style the repository set in CSR-WO-0000.
+# Cooldown: the bot proposes no version younger than 14 days, the repository's dependency age floor
+# (the gate's ruling of 2026-12-13, after Dependabot proposed versions under the floor in PR #146).
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -23,6 +27,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       actions-minor-and-patch:
         update-types: [minor, patch]
