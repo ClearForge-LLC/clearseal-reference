@@ -190,6 +190,8 @@ The full suites ran at `3e60811`. The three commits after it (the adversarial fi
 | `npm --prefix dev/as-harness run walkthrough` (after `npm ci --prefix dev/as-harness`, now with 7.1.1) | **11 of 11** steps held |
 | The three audit lines of `ci.yml`, run as written under `bash -eo pipefail`, then `node .github/scripts/audit-summary.mjs`, HEAD | statuses 1, 0, 0; the gate **passed**, exit 0 |
 | `npm run leak-gate` (self-test, tree, history), HEAD | each exits 0 |
+| **On the merged tree** (`8d2f794`, `main` at `06ec248` merged in with a merge commit), after `npm ci` of both trees: `npm run check` | exit 0. `npm test`: 21, **1665**, 69 and 8 tests pass; the subset 5 |
+| Merged tree: tour, walkthrough, the gate's tests, the three live audit lines and the gate, the leak gate, `control-deletion --self-test` | 13 of 13; 11 of 11; 125 of 125; statuses 1, 0, 0 and **passed**; each exits 0; passed |
 | Scope fence | nothing under `packages/`, `pins/`, `test/` or `scripts/` changed. No new dependency. Branch protection not touched |
 
 ## 5. Adversarial pass (a fresh subagent that wrote none of it, at `3e60811`)
