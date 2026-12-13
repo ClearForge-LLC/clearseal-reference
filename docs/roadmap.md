@@ -421,14 +421,15 @@ it unenforced by design for now and put it on the roadmap. Its state, and the li
 in `architecture.md` §6 and §8 and in `SECURITY.md`.
 **Placement:** placed by the gate on 2026-12-08 ("initiate release integrity now"): after P2's exit, ahead of
 P6, as `CSR-WO-2019` (part A: the digest and its signature; part B: refuse start), part A fired 2026-12-08, once `-2018` was ready to merge.
-**Depends on:** P2. **Shape:** intent only; the open question in `architecture.md` §9 (self-attestation
-at start versus the deploy loop alone) is the spike that shapes it.
+**Depends on:** P2. **Shape:** settled by the gate on 2026-12-08: self-attestation at start plus the off-box deploy loop, with the
+limit stated (`architecture.md` §9, §10).
 **Exit gate:** a manifest whose `build` signature does not verify, and a distribution whose digest
 differs from the manifest's, each refuse start, with deletion rows.
 **Status:** both clauses built, each proven at start in `packages/core/test/node/release-start.test.ts`: a
 signature that does not verify refuses start (deletion row `release-signature-verified`), and a distribution whose
-digest differs from the manifest's refuses start (`release-digest-compared`). Part B (`-2019b`, rules RI-18…RI-31)
-had an external red team before merge (the gate's ruling of 2026-12-08).
+digest differs from the manifest's refuses start (`release-digest-compared`). Part B (`-2019b`, rules RI-18…RI-39)
+had an external red team before merge (the gate's ruling of 2026-12-08). Part B merged `06ec248` on 2026-12-13, on the gate's
+review; its red team's fix rounds are published in `docs/work-orders/CSR-WO-2019b-red-team.md`.
 
 ### P7 · Conformance suite for third parties — *intent*
 **Goal:** black-box checks anyone can point at their own server to see how far it conforms.
@@ -572,6 +573,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-08 | `-2018` merged (`a5edfbc`): the re-test's further finding (N1, Medium: one durable audit row per refused request, so an unauthenticated flood could fill the disk and stop the node) is fixed and published. `-2019` part A fired. |
 | 2026-12-09 | P8, a mobile edition, added as intent by the gate: a phone-hosted edition ported from the operator's private node with no history, every infrastructure name and all personal data stripped behind a scrub review, operator-only tools dropped, device-reach tools off by default or left out, and its own toolchain, audit and release integrity. Placed after release integrity's part B and the phase gate then current. Apple platforms (macOS, iOS) recorded as out of scope, not planned. | The gate's word of 2026-12-09, relayed with its Allow |
 | 2026-12-09 | The gate's schedule: work on this repository pauses once `-2019` part B (PR #142) is parked for the gate's review, and resumes after 2026-12-13 23:00 UTC. `-2014` part B then starts, and must land by 2026-12-16; the `cross-spawn` exception's expiry moved from 2026-12-13 to 2026-12-16 to match, so `audit` does not fail on an expired entry in between. | The gate, 2026-12-09, relayed with its Allow |
+| 2026-12-13 | `-2019` part B merged (`06ec248`, PR #142) on the gate's review, after its external red team's four fix rounds, now published. *Release integrity* is built. `-2014` part B started at 04:15 UTC, landing by the end of 2026-12-16 UTC. A correction to the 2026-12-09 row: the weekly reset was Saturday 2026-12-12 at 23:00 UTC (6 PM Eastern), not 2026-12-13; work resumed on the gate's word once it had passed. | The gate's review, 2026-12-13, relayed with its Allow |
 
 ## Provenance
 
