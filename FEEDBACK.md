@@ -270,3 +270,15 @@ Reduction pass (diff): −9 net · 1 duplicate case merged · 2 restated rules c
 - architecture §10 and the roadmap still describe the exception as live. Older text still calls the audit one that
   "reports": `docs/architecture.md` line 209 and `docs/roadmap.md` line 102, found by the reduction pass. Those are the
   architect's to write at merge.
+
+## 8. CI on the branch (PR #147)
+
+- **The red run.** Commit `a898370` put the root lockfile back to `cross-spawn` 7.0.6 and left the exception file
+  empty. That is a real runtime Critical and two Highs, injected through the lockfile rather than through a fixture.
+- **What failed.** Run 49067398667: the `audit` job is red. Its gate step printed exactly three errors:
+  `root: GHSA-ghv9-86vm-4v8m (cross-spawn, critical, runtime) is not covered by an unexpired exception entry`, and the
+  same for GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (high, runtime). The gate's 125 tests in the same job passed.
+  The push-event run on the same commit (49067394658) was red the same way.
+- **The revert.** `bca305a` reverted it. The tree is identical to `188845c`.
+- **The green run.** It is on this FEEDBACK commit, the branch's head. It is reported in the PR, not here, because a
+  file cannot name the run of its own commit.
