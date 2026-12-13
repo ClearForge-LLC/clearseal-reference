@@ -64,7 +64,7 @@ async function attempt(place: (files: Record<string, string>) => Record<string, 
   const placed = place(files);
   // Each file the case moved is copied to its new place first, so only its place differs.
   for (const [k, v] of Object.entries(placed)) if (v !== files[k as keyof typeof files] && !k.startsWith("AUDIT_LOG") && !k.startsWith("AUDIT_ANCHOR")) copyFileSync(files[k as keyof typeof files], v);
-  const env = { CLEARSEAL_EDITION: "@clearseal-opf/edition", OPF_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...placed };
+  const env = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal-opf/edition", OPF_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...placed };
   const withDigest = { ...env, CLEARSEAL_WINDOW_POLICY_SHA256: createHash("sha256").update(policyText).digest("hex") };
   const prepared = PreparedNode.prepare(captureSettings(withDigest));
   try {

@@ -1,6 +1,8 @@
---- a/packages/core/src/node/start.ts
-+++ b/packages/core/src/node/start.ts
-@@ -95,7 +95,7 @@
+diff --git a/packages/core/src/node/manifest-file.ts b/packages/core/src/node/manifest-file.ts
+index 02c60f6..c4e283f 100644
+--- a/packages/core/src/node/manifest-file.ts
++++ b/packages/core/src/node/manifest-file.ts
+@@ -71,7 +71,7 @@ export function readManifestFile(manifestPath: string | URL): ManifestFile {
      throw new ManifestError(`the manifest cannot be read (${code}): a node without a manifest does not start`, { cause: err });
    }
    try {

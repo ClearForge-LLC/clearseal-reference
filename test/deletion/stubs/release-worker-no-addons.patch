@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index ac8f3fb..52d6af0 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -222,7 +222,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+       },
+       // RI-32, RI-33, RI-34: the worker registers the same two hooks, from their source text, before it imports its
+       // module, and runs with --no-addons, since its own dlopen is not the main thread's.
+-      spawnWorker: (url: URL): Worker => new Worker(`const { registerHooks } = require("node:module");\nconst { workerData } = require("node:worker_threads");\nregisterHooks((${heldModules.toString()})(workerData.root, workerData.entries));\nimport(workerData.url).catch((err) => { setImmediate(() => { throw err; }); });\n`, { eval: true, execArgv: ["--no-addons"], workerData: { root: urlRoot, entries: held, url: url.href } }),
++      spawnWorker: (url: URL): Worker => new Worker(`const { registerHooks } = require("node:module");\nconst { workerData } = require("node:worker_threads");\nregisterHooks((${heldModules.toString()})(workerData.root, workerData.entries));\nimport(workerData.url).catch((err) => { setImmediate(() => { throw err; }); });\n`, { eval: true, workerData: { root: urlRoot, entries: held, url: url.href } }),
+       recheck: (): boolean => {
+         try {
+           return distributionDigest(distributionListing(root, opts.edition), manifestHash) === check.digest;

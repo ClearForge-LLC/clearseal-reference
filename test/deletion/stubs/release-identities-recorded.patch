@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/release/digest.ts b/packages/core/src/release/digest.ts
+index 2366839..2a57234 100644
+--- a/packages/core/src/release/digest.ts
++++ b/packages/core/src/release/digest.ts
+@@ -177,7 +177,6 @@ function refuseLinks(dir: string, root: string, identities: Map<string, string>)
+     // GUID path, on Windows) resolves elsewhere, and is refused as a link is (RI-8).
+     if (st.isDirectory() && resolvedOrNone(p) !== p) throw new ReleaseError(`${listed(root, p)} resolves elsewhere (a mount point or a junction lstat reports as a directory): nothing under a release's root is a link (RI-8)`);
+     // RI-23: every directory and file is recorded by its identity, so a second name for it outside the root is known.
+-    identities.set(identityKey(st.dev, st.ino), listed(root, p));
+     if (st.isDirectory()) refuseLinks(p, root, identities);
+   }
+ }

@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/release/digest.ts b/packages/core/src/release/digest.ts
+index 2366839..900791e 100644
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -324,7 +324,7 @@
+@@ -421,7 +421,7 @@ export function distributionListing(rootGiven: string, edition: string): Listing
    }
    return {
      edition,
 -    entries: [...entries.values()].sort((a, b) => byIdentity(a.path, b.path)),
 +    entries: [...entries.values()],
      packages: [...covered].map((d) => listed(root, d)).sort(byIdentity),
+     identities,
    };
- }

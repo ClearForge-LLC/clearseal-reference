@@ -1,7 +1,9 @@
+diff --git a/packages/core/src/release/sign.ts b/packages/core/src/release/sign.ts
+index a96005e..b5fcde7 100644
 --- a/packages/core/src/release/sign.ts
 +++ b/packages/core/src/release/sign.ts
-@@ -62,7 +62,6 @@
- export function verifyBuild(manifest: Manifest, keys: readonly KeyEntry[], recomputedDigest: string, at: Date = new Date()): BuildCheck {
+@@ -73,7 +73,6 @@ export function verifyBuild(manifest: { readonly build: unknown }, keys: readonl
+   if (!isBuildSlots(manifest.build)) return refuse("malformed", "the build block is not an object of its six slots, each a string or null");
    const b = manifest.build;
    const slots = [b.commit, b.distribution_digest, b.signature, b.kid, b.key_valid_from, b.key_valid_to];
 -  if (slots.every((s) => s === null)) return refuse("empty", "the build block is empty: this tree was never signed");

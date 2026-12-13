@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/node/cli.ts b/packages/core/src/node/cli.ts
+index fc67827..ea6bdd7 100644
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -131,7 +131,7 @@
- export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
+@@ -209,7 +209,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+   const frozen = frozenEnv(env);
    // 0: nothing but the core ran before this line (CSR-WO-1007c §1.2).
-   const preloads = moduleLoadingFlags(env["NODE_OPTIONS"], execArgv);
+   const preloads = moduleLoadingFlags(frozen["NODE_OPTIONS"], execArgv);
 -  if (preloads.length > 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
 +  if (preloads.length > 0 && preloads.length < 0) throw new SettingsError(`the process was started with ${preloads.join(", ")}: a module-loading flag runs code before the node reads its settings; start clearseal-node without it`);
-   // 1, 2: every setting and the manifest, before any edition code.
-   const settings = captureSettings(env);
-   const prepared = PreparedNode.prepare(settings);
+   // RI-35: the V8 compile cache runs a cached compilation in place of the source the release check holds.
+   const cache = frozen["NODE_COMPILE_CACHE"];
+   if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");

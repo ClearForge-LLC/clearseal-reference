@@ -1,0 +1,276 @@
+// The release check at start (CSR-WO-2019 §2; release/RULES.md RI-18…RI-28). The node's entry runs it before it
+// imports the rest of the core: it recomputes the distribution digest of the tree it is running from, and verifies
+// the manifest's `build` block against the operator's key set, outside the root. A tree that does not verify refuses
+// start, by name.
+//
+// This module and its static imports are the verifier, evaluated before the check: node built-ins and first-party
+// code only, never z-schema or the manifest's schema validator (RI-18; the closure is held by a test). What a
+// process cannot do is prove its own integrity to itself: a tree-writer who rewrites this verifier as well as a
+// handler is answered only by a verifier outside the node, comparing the digest the health route reports with the
+// release's (RULES, *The limits*).
+
+import { registerHooks } from "node:module";
+import { basename, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+
+import type { KeyEntry } from "../audit/signer.ts";
+import { parseJsonStrict } from "../transport/json.ts";
+import { type ManifestFile, readManifestFile } from "../node/manifest-file.ts";
+import { NodeStartError, pathOrFileUrl, SettingsError } from "../node/names.ts";
+import { distributionDigest, distributionListing, HEX64, printable, resolved, whereInRoot } from "./digest.ts";
+import { parseReleaseKeys } from "./keys.ts";
+import { mountsExposingRoot, readMountinfo } from "./mounts.ts";
+import { type BuildRefusal, verifyBuild } from "./sign.ts";
+
+/** RELEASE_INTEGRITY and CLEARSEAL_RELEASE_KEYS, as the snapshot holds them (RI-20). */
+export interface ReleaseSettings {
+  /** `on` unless the operator set RELEASE_INTEGRITY=off. */
+  readonly integrity: "on" | "off";
+  /** CLEARSEAL_RELEASE_KEYS: the key set's absolute path or `file:` URL; undefined when integrity is off. */
+  readonly keys: string | URL | undefined;
+}
+
+/**
+ * RELEASE_INTEGRITY: unset (or empty) is on, the default for every start; `off` starts an unsigned tree, with its row.
+ * Any other value refuses start. With it on, CLEARSEAL_RELEASE_KEYS is required; with it off, a key set named is
+ * refused, so a configured check is never silently skipped (RI-20).
+ */
+export function releaseSettingsFrom(env: Readonly<Record<string, string>>): ReleaseSettings {
+  const value = env["RELEASE_INTEGRITY"];
+  const keys = env["CLEARSEAL_RELEASE_KEYS"];
+  const hasKeys = keys !== undefined && keys !== "";
+  if (value === "off") {
+    if (hasKeys) throw new SettingsError("RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set: a key set named is never ignored; unset one of them");
+    return Object.freeze({ integrity: "off", keys: undefined });
+  }
+  if (value !== undefined && value !== "") throw new SettingsError("RELEASE_INTEGRITY is off, or unset (the release check runs)");
+  if (!hasKeys) throw new SettingsError("CLEARSEAL_RELEASE_KEYS is required: the absolute path of the operator's release key set, outside the distribution root (or RELEASE_INTEGRITY=off for an unsigned development tree)");
+  return Object.freeze({ integrity: "on", keys: pathOrFileUrl(keys, "CLEARSEAL_RELEASE_KEYS") });
+}
+
+/** Why a start was refused: the step that failed, or the build block's own reason (RI-19). */
+export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | "mount-inside-root" | BuildRefusal;
+
+/** A start the release check refused: the reason, by name, and the detail (paths and rules, never key material). */
+export class ReleaseRefused extends NodeStartError {
+  override name = "ReleaseRefused";
+  readonly reason: ReleaseRefusal;
+  /** Whether a path lies inside the release root (RI-23), once the listing has been walked; undefined for a refusal
+   *  made before it, whose root is not known: its row then goes to stderr, and no store file is read (RI-21). */
+  contains: ((path: string) => boolean) | undefined;
+  constructor(reason: ReleaseRefusal, detail: string) {
+    super(`release integrity: ${reason}: ${printable(detail)}`);
+    this.reason = reason;
+  }
+}
+
+/** A tree that verified: what the start row and the health route report, and the manifest's bytes, read once. */
+export interface VerifiedRelease {
+  /** Whether a path lies inside the distribution root, by path or by the identity of anything under it: no operator
+   *  file may (RI-23). */
+  readonly contains: (path: string) => boolean;
+  readonly digest: string;
+  readonly commit: string;
+  readonly kid: string;
+  /** The end of the signing key's window (RI-26). */
+  readonly keyValidTo: string;
+  /** The manifest as the check read it: the gate parses these bytes (RI-18). */
+  readonly manifest: ManifestFile;
+  /** The key set, for the separation from the audit keys (RI-25). */
+  readonly keys: readonly KeyEntry[];
+  /** The digest recomputed over the same root, edition and manifest_hash equals the verified one (RI-27). */
+  recheck(): boolean;
+  /** Registers the load hook in this thread: every module loaded from now on is held to the listing (RI-32). */
+  holdLoads(): void;
+  /** A schema worker that holds its own loads to the listing before it imports `url` (RI-32). */
+  spawnWorker(url: URL): Worker;
+}
+
+/** A module load as Node's synchronous hooks see it. */
+interface LoadResult {
+  readonly format?: string | null | undefined;
+  readonly source?: string | ArrayBuffer | ArrayBufferView | null | undefined;
+}
+type NextLoad = (url: string, context?: object) => LoadResult;
+/** A resolution as Node's synchronous hooks see it. */
+interface ResolveResult {
+  readonly url: string;
+}
+type NextResolve = (specifier: string, context?: object) => ResolveResult;
+
+/**
+ * RI-32, RI-33: the two module hooks. Self-contained, with its built-ins from `process.getBuiltinModule`, so the schema
+ * worker's bootstrap carries this same source text into its own thread.
+ * - `resolve` is default-deny (RI-33): every resolution lands on a `node:` built-in or on a listed `file:` URL under
+ *   `root` (spelled as Node's own module URLs spell it) that is not a native addon. Anything else throws by name.
+ * - `load` (RI-32): the bytes Node hands its evaluator have the listed SHA-256, so what runs is what was hashed, not
+ *   whatever the file holds by then.
+ */
+export function heldModules(root: string, entries: readonly (readonly [string, string])[]): { resolve: (specifier: string, context: object, nextResolve: NextResolve) => ResolveResult; load: (url: string, context: object, nextLoad: NextLoad) => LoadResult } {
+  const { createHash } = process.getBuiltinModule("node:crypto");
+  const path = process.getBuiltinModule("node:path");
+  const { fileURLToPath: toPath } = process.getBuiltinModule("node:url");
+  const files = new Map(entries);
+  /** The listed path of a `file:` URL, or undefined when it lies outside the root. */
+  const listedPath = (url: string): string | undefined => {
+    const rel = path.relative(root, toPath(url));
+    return rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? undefined : rel.split(path.sep).join("/");
+  };
+  return {
+    resolve: (specifier, context, nextResolve) => {
+      const resolved = nextResolve(specifier, context);
+      const { url } = resolved;
+      if (url.startsWith("node:")) return resolved;
+      // A search or a hash makes a listed file another module to Node, evaluated again (RI-33).
+      if (url.startsWith("file:") && (new URL(url).search !== "" || new URL(url).hash !== "")) throw new Error(`${JSON.stringify(specifier)} resolves to a file URL with a search or a hash, which would evaluate a listed module again: only listed files and node built-ins resolve (RI-33)`);
+      const listed = url.startsWith("file:") ? listedPath(url) : undefined;
+      if (listed === undefined || !files.has(listed) || /\.node$/i.test(listed)) {
+        const where = !url.startsWith("file:") ? `a ${url.slice(0, url.indexOf(":") + 1) || "schemeless"} URL` : listed === undefined ? "a file outside the distribution root" : /\.node$/i.test(listed) ? `a native addon (${listed})` : `${listed}, which is not a listed file`;
+        throw new Error(`${JSON.stringify(specifier)} resolves to ${where}: only listed files and node built-ins resolve (RI-33)`);
+      }
+      return resolved;
+    },
+    load: (url, context, nextLoad) => {
+      const loaded = nextLoad(url, context);
+      if (!url.startsWith("file:")) return loaded;
+      const listed = listedPath(url);
+      const expected = listed === undefined ? undefined : files.get(listed);
+      const s = loaded.source;
+      const bytes = s === null || s === undefined ? undefined : typeof s === "string" ? Buffer.from(s, "utf8") : ArrayBuffer.isView(s) ? Buffer.from(s.buffer, s.byteOffset, s.byteLength) : Buffer.from(s);
+      if (expected === undefined || bytes === undefined || createHash("sha256").update(bytes).digest("hex") !== expected) {
+        throw new Error(`${listed ?? "a module outside the distribution root"} ${expected === undefined ? "is not a listed file" : "was loaded with bytes that are not the listed ones"}: the node loads only what the release check hashed (RI-32)`);
+      }
+      return loaded;
+    },
+  };
+}
+
+/**
+ * The distribution root of the entry at `entryUrl`: the entry is `<root>/node_modules/@clearseal/core/dist/node/cli.js`,
+ * by the one resolver (RI-18). Anything else is not a release, and is refused.
+ */
+function releaseRoot(entryUrl: string): string {
+  const core = resolved(fileURLToPath(new URL("../../", entryUrl)));
+  const scope = dirname(core);
+  const nodeModules = dirname(scope);
+  if (basename(core) !== "core" || basename(scope) !== "@clearseal" || basename(nodeModules) !== "node_modules") throw new ReleaseRefused("not-a-release", `the node is not running from a release root: its core is at ${core}, not <root>/node_modules/@clearseal/core (start a release by node <root>/node_modules/@clearseal/core/dist/node/cli.js, or set RELEASE_INTEGRITY=off for a development tree)`);
+  return dirname(nodeModules);
+}
+
+/**
+ * The check (RI-18, RI-19, RI-23, RI-28). Every failure is a ReleaseRefused naming its step, whatever threw it:
+ * a raw ENOTDIR from a path on the walk refuses start by name, never escapes as an error of another kind.
+ */
+export function checkRelease(opts: { readonly entryUrl: string; readonly edition: string; readonly manifestPath: string | URL; readonly keysPath: string | URL; readonly now?: Date; readonly mountinfo?: string | null }): VerifiedRelease {
+  let step: ReleaseRefusal = "not-a-release";
+  let contains: ((path: string) => boolean) | undefined;
+  try {
+    const root = releaseRoot(opts.entryUrl);
+    // RI-23: the listing first, so every inside-root test knows the identity of everything under the root.
+    step = "listing";
+    const listing = distributionListing(root, opts.edition);
+    const inRoot = (path: string): boolean => whereInRoot(root, path, listing.identities) !== undefined;
+    contains = inRoot;
+    // RI-39, a diagnostic beside the host's mount layout: no mount but the root's own exposes part of the root
+    // elsewhere. Before any operator path is trusted. Where there is no mountinfo (Windows, macOS), it is skipped.
+    const mountinfo = opts.mountinfo === undefined ? readMountinfo() : (opts.mountinfo ?? undefined);
+    const exposed = mountinfo === undefined ? [] : mountsExposingRoot(mountinfo, root, inRoot);
+    if (exposed.length > 0) throw new ReleaseRefused("mount-inside-root", `${exposed.join("; ")}: a mount exposes part of the release root elsewhere; no part of the root is mounted, overlaid or exposed anywhere but its own mount (RI-39)`);
+    step = "manifest";
+    const manifest = readManifestFile(opts.manifestPath);
+    step = "keys";
+    let keysFile: ManifestFile;
+    try {
+      keysFile = readManifestFile(opts.keysPath);
+    } catch (err) {
+      throw new ReleaseRefused("keys", `CLEARSEAL_RELEASE_KEYS: ${err instanceof Error ? err.message.replaceAll("committed manifest", "key set").replaceAll("manifest", "key set") : "unreadable"}`);
+    }
+    // RI-23: the trust anchor is outside the tree it judges, by the one resolver.
+    if (inRoot(keysFile.path)) throw new ReleaseRefused("keys-inside-root", "the release key set lies inside the distribution root: a root-writer could replace a key and re-sign; keep it outside the tree it judges");
+    const keys = parseReleaseKeys(keysFile.bytes.toString("utf8"));
+    // The manifest is read for its build block and manifest_hash only: the gate parses it in full, these same bytes,
+    // after the check (RI-18). Each is held to its form here (RI-29).
+    step = "malformed";
+    const value = parseJsonStrict(manifest.bytes.toString("utf8"), 64);
+    const record = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    const manifestHash = record["manifest_hash"];
+    if (typeof manifestHash !== "string" || !HEX64.test(manifestHash)) throw new ReleaseRefused("malformed", "the manifest has no manifest_hash of 64 lower-case hex characters");
+    // RI-32: the listing by path, for the load hook, and the root as Node's own module URLs spell it (on Windows the
+    // kernel's resolver writes long names where Node's URLs may keep a short one).
+    const held = listing.entries.map((e) => [e.path, e.sha256] as const);
+    const urlRoot = fileURLToPath(new URL("../../../../../", opts.entryUrl));
+    const digest = distributionDigest(listing, manifestHash);
+    const check = verifyBuild({ build: record["build"] }, keys, digest, opts.now ?? new Date());
+    if (!check.ok) throw new ReleaseRefused(check.reason, check.detail);
+    const entry = keys.find((k) => k.kid === check.kid) as KeyEntry;
+    return Object.freeze({
+      contains: inRoot,
+      digest: check.digest,
+      commit: check.commit,
+      kid: check.kid,
+      keyValidTo: entry.notAfter,
+      manifest,
+      keys,
+      holdLoads: (): void => {
+        const hooks = heldModules(urlRoot, held);
+        const refused = (reason: "resolve-refused" | "load-differs", err: unknown): ReleaseRefused => new ReleaseRefused(reason, err instanceof Error ? err.message : "a module the release check did not list");
+        registerHooks({
+          resolve: (specifier, context, nextResolve) => {
+            try {
+              return hooks.resolve(specifier, context, nextResolve);
+            } catch (err) {
+              throw refused("resolve-refused", err);
+            }
+          },
+          load: (url, context, nextLoad) => {
+            try {
+              return hooks.load(url, context, nextLoad) as ReturnType<typeof nextLoad>;
+            } catch (err) {
+              throw refused("load-differs", err);
+            }
+          },
+        });
+        // RI-34: no native code after the check. An addon is loaded by dlopen, which no module hook sees.
+        process.dlopen = (): never => {
+          throw new ReleaseRefused("native-code", "a native addon was to be loaded after the release check: a release runs no native code (RI-34)");
+        };
+      },
+      // RI-32, RI-33, RI-34: the worker registers the same two hooks, from their source text, before it imports its
+      // module, and runs with --no-addons, since its own dlopen is not the main thread's.
+      spawnWorker: (url: URL): Worker => new Worker(`const { registerHooks } = require("node:module");\nconst { workerData } = require("node:worker_threads");\nregisterHooks((${heldModules.toString()})(workerData.root, workerData.entries));\nimport(workerData.url).catch((err) => { setImmediate(() => { throw err; }); });\n`, { eval: true, execArgv: ["--no-addons"], workerData: { root: urlRoot, entries: held, url: url.href } }),
+      recheck: (): boolean => {
+        try {
+          return distributionDigest(distributionListing(root, opts.edition), manifestHash) === check.digest;
+        } catch {
+          return false;
+        }
+      },
+    });
+  } catch (err) {
+    const refused = err instanceof ReleaseRefused ? err : new ReleaseRefused(step, err instanceof Error ? err.message : "the check could not complete");
+    refused.contains ??= contains;
+    throw refused;
+  }
+}
+
+/** How long before a signing key's window ends that start warns and the health route says so (RI-26). */
+export const RELEASE_WARNING_DAYS = 14;
+
+/** What a node holds of its release check for the health route (RI-22): never a key, never a kid. */
+export type ReleaseHealth = { readonly integrity: "off" } | { readonly integrity: "verified"; readonly digest: string; readonly commit: string; readonly keyValidTo: string };
+
+/** Does the key's window end within RELEASE_WARNING_DAYS of `now` (RI-26)? */
+export function keyWindowEndsSoon(keyValidTo: string, now: number): boolean {
+  return Date.parse(keyValidTo) - now <= RELEASE_WARNING_DAYS * 86_400_000;
+}
+
+/**
+ * The health route's `release` member (RI-22, RI-26): the verified digest and commit, so an off-box verifier can
+ * compare them with the release it expects, and the key window's end, with whether it ends within 14 days, worked
+ * out at the time of the request: a node started 20 days before the end says so once it is 14 days away.
+ */
+export function releaseHealthBody(r: ReleaseHealth, now: number): Record<string, unknown> {
+  if (r.integrity === "off") return { integrity: "off" };
+  return { integrity: "verified", digest: r.digest, commit: r.commit, keyWindowEnds: r.keyValidTo, keyWindowEndsSoon: keyWindowEndsSoon(r.keyValidTo, now) };
+}

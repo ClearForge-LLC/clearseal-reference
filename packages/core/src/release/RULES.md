@@ -1,4 +1,4 @@
-# Release integrity rules (CSR-WO-2019 part A)
+# Release integrity rules (CSR-WO-2019 parts A and B)
 
 This file is written with the module, one rule per line, and each rule names the red-proof that makes it fail.
 Its grounds are:
@@ -6,12 +6,16 @@ Its grounds are:
   §8 (the row *Manifest `build` block and release-integrity check*) and §9 (the self-attestation question);
 - the external red team's RT-01 (2026-11-30, rated critical);
 - the architect's ruling on PR #139 (2026-12-08): no links in a release;
+- the gate's calls of 2026-12-08 on part B: key custody on the operator's offline hardware key, self-attestation at
+  start with the deploy loop's comparison, and the rotation path;
 - northstar N4 and N5.
 
-Tests are in `packages/core/test/release/`; the recipe's is in `packages/core/test/node/installed.test.ts`. Each
-rule's control-deletion row is in `test/deletion/controls.json`, with the id in brackets.
+Tests are in `packages/core/test/release/`; the recipe's is in `packages/core/test/node/installed.test.ts`, and the
+start's in `packages/core/test/node/release-start.test.ts`, `release-recheck.test.ts` and `entry-closure.test.ts`.
+Each rule's control-deletion row is in `test/deletion/controls.json`, with the id in brackets.
 
-**Part A builds the digest, the signature and the tools. Nothing here refuses a node's start yet** (part B).
+Part A built the digest, the signature and the tools (RI-1…RI-17). **Part B enforces them at start** (RI-18…RI-31):
+a node refuses to start on a tree that is not the one released.
 
 ## The release recipe, and the launcher
 
@@ -27,8 +31,8 @@ The root then holds no link, no `.bin` and no hidden lockfile, and the same tarb
 on Windows: the recipe's test runs on both CI legs, and the `release-recipe` job requires the two digests to be
 equal.
 
-A development tree cannot be listed: a workspace is links. Part B's `RELEASE_INTEGRITY=off` is how a development
-tree starts.
+A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=off` is how a development tree starts
+(RI-20).
 
 **Departure from the WO's wording (D1, accepted).** The WO says "production dependencies as installed under
 `node_modules`, resolved from the lockfile". The covered set is instead found the way Node loads (RI-2, RI-3):
@@ -59,6 +63,9 @@ tree starts.
   - A directory installed without a `package.json` is refused.
   - Development dependencies are therefore excluded by the install, never by the listing. A release has none
     (the recipe); where they are installed, this rule covers them.
+  - A package slot named `node_modules` is refused. Node's ES module resolver skips a directory of that name on its
+    walk, so the package's own `node_modules` would be neither listed nor searched. npm installs no package of that
+    name.
   - An entry of a searched `node_modules`, or of a scope in one, whose name begins with `.` is refused. That
     includes npm's `.bin` and its hidden lockfile `.package-lock.json`, which the recipe leaves out.
   - Node never reads the hidden lockfile when loading:
@@ -68,7 +75,9 @@ tree starts.
     - a CommonJS `require` of such a name, the one way to reach it, is refused here by its presence.
 
   Red-proofs: "a changed byte in a production dependency changes the digest, and in its own dependency too" and "an
-  installed package that no covered package declares is covered" [release-covers-installed]; "a directory in
+  installed package that no covered package declares is covered" [release-covers-installed]; "a package slot named
+  node_modules is refused, since Node's ES module resolver would skip its own node_modules"
+  [release-slot-node-modules]; "a directory in
   node_modules without a package.json is refused" [release-package-json-required]; "a dot entry in node_modules is
   refused: npm's .bin and its hidden lockfile included" [release-dot-entry-refused].
 
@@ -97,10 +106,13 @@ tree starts.
   mode at install, and Node runs a module's bytes whatever its mode. Red-proof: "a pipe inside a package is
   refused" [release-non-regular-refused].
 - **RI-8** Nothing under the distribution root is a link.
-  - The root is resolved once, at entry.
+  - The root is resolved once, at entry, by the one resolver (RI-15).
   - Below it, every entry is examined with `lstat`, and any that `lstat` reports as a symbolic link is refused, named
     by its path. That includes a Windows junction, which Node's `lstat` reports as a link; the windows leg proves
     it.
+  - A directory is where the kernel says it is: one that the resolver places elsewhere is refused as a link is. On
+    Windows, libuv's `lstat` reports a junction whose target is a volume GUID path as a directory, since it reads only
+    drive-letter junction targets as links; the resolver follows it.
   - An entry whose name is not UTF-8 is refused. Read as a string, its name would decode to another (U+FFFD), and
     `lstat` would examine that other entry. *(Found by the round-two adversarial pass.)*
   - The listing never follows, resolves or lists a link. So the paths it walks are the paths Node and the kernel
@@ -115,6 +127,10 @@ tree starts.
   - "a root-level link is refused, though nothing listed lies under it";
   - "E1 and E2, as reproduced, are refused: a launcher and a slot whose text runs through e/..";
   - "a dangling link is refused, never skipped".
+
+  And, on the windows leg: "a directory that resolves elsewhere is refused whatever lstat reports: a junction to a
+  volume GUID path on Windows; on every platform an honest tree's directories resolve where they are". It has no row:
+  a Linux deletion runner cannot make such a directory without privilege (`test/deletion/exempt.json`).
 
   And, its own row [release-names-utf8]: "an entry whose name is not UTF-8 is refused, so no link hides behind a
   twin its name decodes to".
@@ -182,23 +198,50 @@ tree starts.
 - **RI-15** `npm run release -- sign` takes the private key from a path the operator names. It reads the key once
   and never prints it. It refuses:
   - a key that lies inside the distribution root;
-  - for `sign` and `verify` both, a key set (`--keys`) that lies inside the root, by realpath: it is the trust
-    anchor, and a root-writer who could edit it could replace a kid's key and re-sign (K1, ruled);
-  - for `sign`, a manifest path that is a link, since the rename would replace the link with a regular file and
-    leave its target unsigned;
-  - each of these paths is resolved once, and the resolved path is the one read and written. Node's realpath
-    collapses `x/..` before it follows `x`, where the kernel follows `x` first, so checking one spelling and reading
-    another could check one file and read another (found by the narrow pass on K1);
+  - for every command that reads one, a key set (`--keys`) that lies inside the root: it is the trust anchor, and a
+    root-writer who could edit it could replace a kid's key and re-sign (K1, ruled);
   - a key file with more than one name (a hard link), since its second name could lie inside;
-  - a manifest that is a listed file, since writing its block would change the digest it signs.
+  - a manifest that is a listed file, since writing its block would change the digest it signs;
+  - an input file that is not a regular file of at most 16 MiB, by name, so a device or a pipe named by mistake is
+    never read without end. That check has no row: without it the read still fails or never returns, and a test
+    cannot go red by assertion on a read that does not end (`test/deletion/exempt.json`).
+
+  **One resolver, the kernel's.** The root and every path the operator names (`--manifest`, `--keys`, `--key`,
+  `--signature`, `--out`, `--public`) are resolved once, by `realpathSync.native`, and the resolved path is the one
+  checked, read and written. Node's own `realpathSync` collapses `x/..` before it follows `x`, where a POSIX kernel
+  follows `x` first, so checking one resolution and reading another could check one file and read another (found by
+  the narrow pass on K1). On Windows the system resolves `..` in a path by its spelling before the file system sees
+  it, so the two meet there; the test asks the OS which file it opens at the spelling and holds the tool to it, on
+  both legs. The manifest is written to its resolved path, so a manifest named through a link has its target signed
+  and the link left in place (the architect's R2, from the record-only check of 202aa32).
+
+  **Inside the root, by path and by identity.** Every inside-root test (`whereInRoot`, `release/digest.ts`) compares
+  the resolved path with the root's, and compares the path and each of its ancestors with the identity (device and
+  inode) of every directory and file under the root. The listing's walk records those identities: it already examines
+  every entry under the root (RI-8), uncovered directories included. So a second name for anything inside the root is
+  caught without privilege: a bind mount of the root, of a directory inside it or of a file inside it, a hard link, or
+  a path a junction reaches on Windows, where `stat` reports the file index without privilege.
+  - The cost, measured on the build host with a warm cache: on the teaching tree, 675 identities, about 117 KB, and
+    about 2 ms more per listing; on the large production-shaped tree, 8,763 identities, about 1.7 MB, and 8 to 19 ms
+    more. That is inside the start budget.
+  - The red-proofs use a real hard link for a file. A directory's second name, which needs a mount and so privilege CI
+    does not take, is driven through the same function with an injected identity.
+  - On a file system that reports no inode, the path test stands alone.
 
   Red-proofs: "sign refuses a private key inside the distribution root" and "sign refuses a private key under a
-  directory inside the root whose name begins with two dots" [release-key-outside-root]; "sign refuses a private key
+  directory inside the root whose name begins with two dots" [release-key-outside-root]; "inside the root is decided
+  by identity too: a second name for the root, for a directory inside it or for a file inside it lies inside, by its
+  listed path" [release-inside-by-identity, release-identities-recorded]; "a key set, a private key or a listed
+  manifest named by a hard link outside the root is refused by sign, verify, payload and attach"
+  [release-inside-by-identity]. By input, the commands test: the key set in `sign`, `verify`, `payload` and `attach`;
+  the private key in `sign`; the manifest against the listed files in every command, `digest` included; the payload's
+  file in `payload`; "sign refuses a private key
   with a second name" [release-key-single-link]; "sign and verify refuse a key set inside the distribution root"
-  [release-keys-outside-root]; "the key set read is the one checked: a path with .. after a link does not reach a key
-  set planted inside the root" [release-read-what-is-checked]; "sign refuses a manifest named through a link, which its rename would replace and
-  leave the target unsigned" [release-manifest-not-link]; "sign refuses a manifest inside the covered set"
-  [release-manifest-outside-set].
+  [release-keys-outside-root]; "inside the root is decided by identity too: a path whose ancestor is the root's device
+  and inode, as a bind mount's source is, lies inside" [release-inside-by-identity]; "the key set read is the one checked: a path with .. after a link that reaches a key
+  set planted inside the root is refused as inside it" [release-read-what-is-checked]; "the manifest signed is the
+  file the OS opens at the operator's spelling, a link followed by .. included" [release-one-resolver]; "sign refuses a
+  manifest inside the covered set" [release-manifest-outside-set].
 - **RI-16** The tool never writes a block that cannot verify, and does not revert a manifest changed since it read it.
   - Signing refuses a private key whose public half is not the one its kid names in the key set, and a time that is
     invalid or outside that kid's window.
@@ -222,24 +265,398 @@ tree starts.
   unchanged", and "signs a teaching tree and verifies it offline; a handler byte changed after signing is refused",
   which holds the signed manifest equal to the original but for `build` [release-sign-build-only].
 
+## The check at start (part B)
+
+- **RI-18** **The node checks its release before any covered module but the verifier is evaluated.** The entry
+  (`node/cli.ts`) runs the check (`release/start-check.ts`) after its module-loading flag refusal, and imports the rest
+  of the core by `import()` only once the check passes.
+  - Its static closure is the verifier: the check, the listing, the signature, the key set, the manifest reader, and
+    the audit store that records a refusal, and the mount tripwire (RI-39). That is 22 first-party modules, with only node built-ins from outside the
+    core. z-schema and the manifest's schema validator are not among them: the check reads `build` and
+    `manifest_hash` with the strict JSON parser, and the gate parses the manifest in full after the check.
+  - The root is the entry's own: `<root>/node_modules/@clearseal/core/dist/node/cli.js`, by the one resolver (RI-15).
+    An entry anywhere else is refused as `not-a-release`.
+  - The manifest is read once, by the node's manifest reader (`node/manifest-file.ts`, unchanged), and those bytes
+    are the ones the gate parses. There is no second read.
+
+  Red-proofs, one row [release-check-before-core]: "the built entry's static import closure is the verifier's list,
+  and nothing outside the core but node built-ins"; "a changed core module, schema worker, dependency or handler is
+  refused before its code runs; under RELEASE_INTEGRITY=off the handler's code does run". The second plants a marker
+  write in five covered modules of a real release tree, and no marker is written.
+- **RI-19** **A tree that does not verify refuses start, by name.** The reasons are RI-12…RI-14's: `empty`,
+  `malformed`, `unknown-kid`, `window-differs`, `out-of-window`, `bad-signature` and `digest-differs`. A failed step
+  before them also has a name: `not-a-release`, `manifest`, `keys`, `keys-inside-root`, `listing`, `mount-inside-root`
+  (RI-39). The refusal is a
+  `ReleaseRefused` whose message names the reason and the detail (paths and rules, never key material), and the node
+  exits 1. Red-proofs in a real release tree, through RI-12…RI-14's rows: "a handler byte changed after signing is
+  refused", "a production dependency changed after signing is refused" and "a file added to the covered set after
+  signing is refused" [release-digest-compared]; "a forged signature is refused at start"
+  [release-signature-verified]; "an unknown kid is refused, and so is an expired one" [release-out-of-window].
+- **RI-20** **`RELEASE_INTEGRITY=off` is explicit.**
+  - Unset, the check runs, and `CLEARSEAL_RELEASE_KEYS` is required.
+  - `off` starts an unsigned tree: a development tree, which is links and cannot be listed. The teaching edition's
+    tests, the core's node tests and the as-harness walkthrough set it (`packages/core/test/node/process.ts`,
+    `packages/teaching/test/node.ts`, `dev/as-harness/walkthrough.ts`).
+  - `off` with `CLEARSEAL_RELEASE_KEYS` set refuses start, so a configured check is never silently skipped. Any
+    other value refuses start.
+  - It is an environment setting, read into the frozen copy before anything else of the core runs. No MCP caller
+    can reach it. An in-process caller of `startNodeFromEnv` passes its own environment: that is code already inside
+    the node (architecture §4, not a sandbox).
+  - Every path that starts a node holds to it: `PreparedNode.prepare` refuses a start that ran no check unless the
+    setting is `off`, so `startNodeFromEnv` and a hand-built start cannot skip the check silently.
+
+  Red-proofs: "the check is on unless RELEASE_INTEGRITY=off: unset, a release without its key set refuses start; any
+  other value refuses" [release-integrity-default-on, release-off-keys-refused, release-integrity-values]; "a start
+  path that ran no release check refuses unless RELEASE_INTEGRITY=off, and the entry run from a source tree refuses
+  as not a release" [release-prepare-requires-verdict].
+- **RI-21** **Every start writes its release row** (audit/RULES.md AU-23, AU-26).
+  - A verified start writes `release-verified { digest, commit, kid, keyValidTo }` after `manifest-loaded`: after
+    the gate has recomputed `manifest_hash` over the verified bytes, never before.
+  - `RELEASE_INTEGRITY=off` writes `release-integrity-off`, and a warning on stderr, at every start.
+  - A refused start writes `release-refused { reason }`, through the audit store's own code. That code is part of the
+    verifier's closure (RI-18), so nothing the check refused is loaded to write it. Under `AUDIT_STORE=seam-only` the
+    row is the stderr line. Its detail stays on stderr: a tree-writer chooses the file names in it (RI-28).
+  - A setting the snapshot refuses (`RELEASE_INTEGRITY` other than `off`, a missing `CLEARSEAL_RELEASE_KEYS`) is a
+    `SettingsError` like any other setting's, on stderr with no row: the audit settings are read in the same snapshot.
+
+  Red-proofs: "an honest signed tree starts: its release-verified row and /health name the digest and the commit, and
+  no key" [release-verified-row]; "RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every
+  start, and /health says off" [release-integrity-off-row]; "with the audit store configured, a refused start writes
+  release-refused to the log, and audit verify finds nothing" [release-refused-row-store]; "a handler byte changed
+  after signing is refused" and "an unsigned tree is refused as never signed", each with its seam line
+  [release-refused-row-seam].
+- **RI-22** **The health route reports what was verified:** `release: { integrity: "verified", digest, commit,
+  keyWindowEnds, keyWindowEndsSoon }`, or `{ integrity: "off" }`. An off-box verifier compares the digest and the
+  commit with the release it expects (the deploy loop's contract, *The limits*). It carries no key and no kid.
+  Red-proofs: the three tests above that read `/health` [release-health].
+- **RI-23** **The node's trust anchor, and every other file the operator names, are outside the tree it judges.**
+  - `CLEARSEAL_RELEASE_KEYS` is an absolute path or a `file:` URL, read by the manifest reader (a regular file, no
+    link on the path, one read). A key set inside the root, by the one resolver, refuses start as `keys-inside-root`
+    (K1's rule for `sign` and `verify`, for the node).
+  - The manifest, the window policy, the audit log and anchor, the audit keys and the issuer's CA file inside the root
+    refuse start as `file-inside-root`. A tree-writer could read a key or rewrite the log there. And the node's own
+    writes to a log inside a covered package would change the digest, so the next start, or the next re-check
+    (RI-27), would refuse a tree no one else changed. *(Found by the adversarial pass.)*
+  - **A refused start never writes into the root, and is otherwise durable (D1).**
+    - The store's four files (the log, the anchor and the two key files) are located by the entry, right after the
+      check and before the settings snapshot reads the keys. One inside the root is refused with its row on stderr,
+      and nothing is read or written there. A key a tree-writer corrupted inside the root therefore cannot suppress
+      the row.
+    - Every other operator file is tested once the store is open. Its refusal is the durable `release-refused` row,
+      after `manifest-loaded`.
+    - The refusal of a tree that does not verify does the same: it locates the four files before the store's
+      configuration reads a key, and when one lies inside the root the row goes to stderr.
+    - A refusal made before the root has been walked (`not-a-release`, or a listing that fails) cannot locate them.
+      It reads no store file, and its row goes to stderr.
+
+    The tree therefore digests as signed after any refusal, and a corrected start verifies.
+
+  Red-proofs: "a key set inside the distribution root is refused" [release-keys-inside-root-at-start]; "an audit log
+  inside the distribution root refuses start, before the node writes a row there that would change the digest"
+  [release-operator-files-outside-root]; "AUDIT_LOG inside the distribution root refuses start before the store
+  opens: no file is made and the tree digests as signed", and the same for AUDIT_ANCHOR [release-files-before-store];
+  "a tampered tree whose audit log is configured inside the root records its refusal on stderr, never in the root"
+  [release-refusal-record-outside-root]; "an audit key file inside the distribution root is located before it is read:
+  the start is refused, and no store file is made" [release-files-before-store]; "a tampered tree whose audit
+  signing key lies inside the root, corrupted, still records its refusal, on stderr"
+  [release-refusal-record-outside-root]; "a manifest inside the distribution root, with the audit log and anchor
+  outside, refuses start with the durable release-refused row" [release-operator-files-outside-root,
+  release-file-inside-root-durable].
+- **RI-24** **A release kid is derived from its key:** the first 16 hex characters of the SHA-256 of the raw 32-byte
+  public key. A release key set refuses an entry whose kid is not its key's, so no entry names one key with another's
+  kid. `npm run release -- enroll --public <pem> --not-before <t> --not-after <t>` prints an entry. The audit
+  allowlist keeps its own kids. Red-proof: "a key set entry whose kid is not its key's is refused, and enroll prints
+  the derived one" [release-kid-derived].
+- **RI-25** **Release and audit keys are kept apart.** Start refuses a release key set that holds the audit signing
+  key's kid (`AUDIT_SIGNING_KEY_ID`) or its public key. That key is the one the node holds; the checkpoint allowlist is
+  `audit verify`'s, off the node. The refusal is `keys-shared`, with its row. Red-proof: "a release key set that holds
+  the audit signing key, by key or by kid, refuses start with its row in the store" [release-keys-apart].
+- **RI-26** **A key's window ending is visible ahead of time.** A start whose signing key's window ends within 14
+  days writes `release-key-expiring { kid, keyValidTo, days }` and warns on stderr. The health route works out
+  `keyWindowEndsSoon` at the time of each request, so a node started earlier says so once the end is 14 days away.
+  After the end, the next start is refused `out-of-window` (D2): re-sign under a key enrolled past it before then.
+  Red-proof: "a signing key whose window ends within 14 days starts with release-key-expiring, and /health says so
+  with the end date" [release-key-expiring].
+- **RI-27** **A schema worker is never replaced from a tree that drifted.** A replacement worker re-reads
+  `schema-worker.js` and z-schema from disk, so the pool asks first. The node's answer recomputes the digest over the
+  same root, edition and `manifest_hash`, with no key set and no clock. A tree that drifted writes `release-drift {
+  digest }`, stops the node, and no worker is spawned. The cost is one digest per replacement, on the event loop:
+  9 to 18 ms on the teaching edition (part A's measure). A replacement follows a validation that overran its deadline,
+  so it is paced by the deadline and the caller's rate limit. The cost grows with the tree, at about 0.35 GB/s measured
+  here: a tree of 100 MB would block the event loop for some 300 ms per replacement. A re-check that cannot read the
+  tree (a file made unreadable) is treated as drift and stops the node: it fails closed, and the row says drift.
+  A drift found while the node is still starting, before its transport is held, refuses the start. *(Both found by the
+  adversarial pass.)* Under `RELEASE_INTEGRITY=off` the worker is replaced unchecked. Red-proofs: "a replacement the hook refuses is never spawned; one it allows is" [release-pool-asks]; "the
+  re-check that fails writes release-drift with the verified digest, closes the node, and spawns no worker; one that
+  holds replaces the worker" [release-recheck-wired, release-drift-stops]; "recheck holds on the verified tree, and
+  fails once a covered file changes" [release-recheck-compares]; "a re-check that fails before the transport is held
+  refuses the start, and the node serves nothing" [release-drift-while-starting].
+- **RI-28** **Refuse, never throw, and say it printably.** Every error of the check, whatever threw it, is a
+  `ReleaseRefused` naming the step that failed, with the error's message as its detail. A raw `ENOTDIR` (a scope that is
+  a file on the edition's resolve path) refuses start as `listing`. Every refusal's message, the tool's and the node's,
+  carries each control and format character as a `\uXXXX` escape: a refusal names paths whose file names a tree-writer
+  chose, and a name holding a newline or an escape sequence would forge a line, or drive the operator's terminal, on
+  stderr. *(Found by the adversarial pass.)* Red-proofs: "a scope that is a file on the edition's resolve path (a raw
+  ENOTDIR) refuses start by name" [release-refuse-never-throw]; "a release error's message carries every control and
+  format character escaped, and a tree's link with a forged line in its name is refused printably"
+  [release-messages-printable]; "a start refusal's detail is printable, the raw error of a failed step included"
+  [release-refusal-printable].
+- **RI-29** **The block is held to its shape before it is read.** At start the manifest is not yet parsed by its
+  schema, so `verifyBuild` refuses a block that is not an object of exactly its six slots, each a string or null, as
+  `malformed`; it never throws. Red-proof: "a missing block, or a slot that is not a string or null, is refused as
+  malformed, never thrown" [release-block-shape].
+- **RI-30** **The hardware signing path: `release payload` and `release attach`.**
+  - `payload` writes the exact bytes a build signature covers (RI-11) for this tree, commit and kid, to a new file
+    outside the root.
+  - The key signs them wherever it is plugged in. The signature must be pure Ed25519 (RFC 8032) over those bytes: 64
+    raw bytes.
+  - `attach` takes the detached signature, rebuilds the payload from its own arguments, refuses any file that is not
+    64 bytes, verifies it by the check a node runs, and only then writes the block (RI-16's atomic replace).
+  - Nothing in the digest, the payload, `attach` or `verify` depends on which device signed. `sign` with a private key
+    file stays, for tests and development.
+  - Which signers produce a verifying signature: OpenSSL's `pkeyutl -sign -rawin`, proven in CI; a YubiKey PIV slot
+    (firmware 5.7.4 or later, Ed25519) through `yubico-piv-tool -a sign -A ED25519`, which by its source signs the raw
+    file with no hash or wrapping. That one is the operator's to confirm on the device, and `attach` is the
+    confirmation. A FIDO2 `sk-ssh-ed25519` key and an OpenPGP card under `gpg` sign a structure that wraps the message,
+    and never verify. The README has the setup.
+
+  Red-proofs: "a signature made the documented way, openssl pkeyutl -sign -rawin over the payload, attaches and
+  verifies" (no row: it is the honest case); "a signature by a key the kid does not name is refused, and nothing is
+  written", "a wrapped signature is refused though it is 64 bytes by the same key: OpenSSH's SSHSIG signs its own
+  structure, not the payload" and "a tree changed after the payload was written does not take the signature"
+  [release-attach-verifies]; "the payload is written outside the root only, and never over an existing file"
+  [release-payload-outside-root]. The length check is a layer over RI-11's signature form, and has no row
+  (`test/deletion/exempt.json`).
+- **RI-31** **Losing the signing key: the rotation path** (the gate's ruling of 2026-12-08).
+  - The order is: enroll the new key's kid; re-sign the current release under it; deploy the new key set and the
+    re-signed block; only then remove the lost kid. Removing it first makes every node that restarts refuse start
+    until the re-signed release arrives.
+  - A key stolen with its PIN: remove its kid at once. Nodes that restart refuse start until the re-signed release
+    arrives. That is the safe failure.
+  - A key-set change never stops a running node: the check runs at start only.
+  - A backup signer is a later enrollment of one more public key, with no code change. A FIDO2-only device cannot be
+    one.
+
+  Red-proof: "a release signed under a removed kid refuses start; re-signed under the new kid it starts; a key set
+  holding both accepts a block signed by either". It has no row of its own: its refusal is RI-12's unknown kid, whose
+  row's stub falls back to another key, and the start is then refused by that key's window or signature.
+
+- **RI-32** **What loads is what was hashed.** *(Found by the adversarial pass: the window between hashing a file and
+  loading it is the whole of `prepare` and the edition's import, 25 to 245 ms under strace. A tree-writer swapped a
+  handler in after the check and back after the load, 3 of 3. The health route, the re-check and the off-box
+  comparison all then saw the signed bytes.)* So, once the check passes, the entry registers a synchronous load hook
+  (`module.registerHooks`, in-process, no flag; "Stability: 1.2 - Release candidate" since Node 24.13.1).
+  - Every `file:` module Node loads from then on must be a listed path under the root, spelled as Node's own module
+    URLs spell it.
+  - The bytes Node hands its evaluator must have the listed SHA-256. A load hook's source is what runs (measured: a
+    hook's changed source runs for an ES module, a CommonJS module imported from one, and a nested `require`).
+  - Anything else refuses start as `load-differs`, with its row: an unlisted path, one outside the root, a load
+    without source, other bytes.
+  - Synchronous hooks are not inherited by worker threads. So the schema worker is started from a bootstrap that
+    registers the same hook, carried as the hook's own source text, before it imports its module. A worker module
+    changed after the check fails to load, and RI-27's re-check then stops the node.
+
+  Red-proofs: "a module changed after the check and then imported is refused, and its code never runs"
+  [release-loads-held, release-load-compares]; "a schema worker module changed after the check never runs in a
+  worker" [release-worker-loads-held]; "a worker started from the verified tree answers; one whose module changed after
+  the check never runs it" [release-load-compares]. Each signs a tree whose own entry rewrites a module after the check,
+  deterministically, with no race to win. A load refused while the entry imports the rest of the core is recorded the
+  same way. It has no deterministic red-proof: nothing runs between the check and that import but the verifier.
+
+  **The re-test of RI-32 found two paths no load hook sees:** a native addon, which Node hands to `process.dlopen`,
+  and the V8 compile cache. An outside racer got an addon into a verified node at a worker's spawn, 3 of 3. The
+  architect's ruling on PR #142 closed the class at the loader's two doors, RI-33 to RI-35, rather than path by path.
+
+- **RI-33** **Nothing outside the listing resolves: default-deny.** Beside RI-32's load hook, in the node and in its
+  workers, a resolve hook refuses every resolution that does not land on a `node:` built-in or on a listed `file:`
+  URL that is not a native addon. The refused cases are an unlisted file, a file outside the root, a `.node` file, any
+  other scheme (`data:`, `http:`), and a listed file's URL with a search or a hash, which Node would evaluate as
+  another module (found by the narrow pass; the architect's review of round two). A refusal is `resolve-refused`, with its row. Red-proofs: "a resolution is
+  refused unless it lands on a node built-in or a listed file that is not a native addon" [release-resolve-listed,
+  release-resolve-no-search];
+  "a listed module moved aside for an addon of the same name, after the check, is never loaded: the worker's
+  resolution is refused, and the drift stops the node".
+  - That second red-proof is the re-test's demonstration, made deterministic in a real release tree. Its boundary is
+    layered (RI-33, then RI-34's `--no-addons`, then RI-27's re-check), so no single layer's stub turns it red. Each
+    layer has its own direct red-proof and row.
+- **RI-34** **No native code.**
+  - A release holds no `.node` file, in any case of the extension: the listing refuses one.
+  - The schema workers run with `--no-addons`.
+  - In the node's own thread, once the check passes, `process.dlopen` is replaced by a refusal (`native-code`).
+  - **No OpenSSL configuration or engine setting** on a verified node: start refuses, by name, `--openssl-config`,
+    `--openssl-shared-config` and `--openssl-legacy-provider` (on the command line or in `NODE_OPTIONS`; `node --help`
+    on Node 24), and `OPENSSL_CONF`, `OPENSSL_MODULES` and `OPENSSL_ENGINES` in the environment. A provider an
+    OpenSSL configuration names is loaded while the process initialises, before the entry runs (measured on Node
+    24.21.0), so the refusal stops the node from serving on such a configuration. It does not unload code that has
+    already run, like the module-loading flag refusal. The configuration is the operator's, outside the root.
+  - **The host's own files.** Node and the dynamic loader also read system files before the entry on every start: the
+    default OpenSSL configuration under `OPENSSLDIR`, and `/etc/ld.so.preload`. They are the host's, outside the
+    release's reach and any refusal's, and kept by the host's own integrity.
+
+  Red-proofs: "a native addon in a covered package is refused, in any case of its extension" [release-no-addons];
+  "a schema worker runs with addons disabled: its dlopen refuses before it reads a file" [release-worker-no-addons];
+  "once the check passes, the node's own dlopen refuses a native addon by name" [release-dlopen-refused]; "each
+  OpenSSL setting Node honours refuses start by name, on the command line, in NODE_OPTIONS and in the environment"
+  [release-openssl-refused].
+- **RI-35** **No compile cache.** Start refuses, by name, when `NODE_COMPILE_CACHE` is set or the cache is enabled any
+  other way (`module.getCompileCacheDir()`), alongside the module-loading flag refusal. A cached compilation would run
+  in place of the source the hooks hold. Red-proof: "a start with the V8 compile cache on is refused by name, before
+  the release check" [release-compile-cache-refused].
+
+- **RI-36** **No inspector on a verified node.** An inspector on loopback lets any local process drive the node, not
+  only the node's own user.
+  - Start refuses every `--inspect*` and `--debug*` flag, on the command line or in `NODE_OPTIONS`, by name. For
+    `--inspect-brk` and `--inspect-wait`, Node waits for a client before any refusal can run, so the refusal is a
+    diagnostic for them too: the launcher is the boundary.
+  - Before the check, the entry installs a `SIGUSR1` listener. Node then opens no inspector on the signal (measured on
+    Node 24.21.0).
+  - A signal in the moment before that listener is installed would still open one. So once the listener is in place,
+    start refuses when an inspector is already open (`inspector.url()`), and the documented launcher carries
+    `--disable-sigusr1`, which closes that moment.
+  - Windows has no `SIGUSR1`. There an inspector can be opened only through the process-level debug API, by a process
+    with rights over the node's own process, which is outside the threat model.
+  - Under `RELEASE_INTEGRITY=off` a debugger stays the operator's choice, as CSR-WO-1007c ruled for development.
+
+  Red-proofs: "every inspector flag refuses a verified start by name; under RELEASE_INTEGRITY=off the debugger stays
+  the operator's choice" [release-inspector-refused]; "SIGUSR1 opens no inspector on a verified node"
+  [release-sigusr1-listener]; "an inspector opened before the entry ran, as a SIGUSR1 in the start-up window would,
+  refuses start by name" [release-inspector-open-refused].
+- **RI-37** **Workers and child processes outside the pool: stated, with a tripwire.** A `Worker` started by listed
+  code other than the pool would get none of the hooks and no `--no-addons`, and a child process gets no hook at all.
+  - No shipped module does it. That is held by a CI tripwire over the modules the node loads at start: none but the
+    pool, the check and the worker's own module names `worker_threads`, and none names `child_process`.
+  - Wrapping `worker_threads.Worker` instead was not built. A faithful wrap would have to rewrite `workerData` and
+    `eval` for workers that no shipped code starts, and a child process cannot be held in-process at all.
+
+  Red-proof: "no module the node loads at start but the pool, the check and the worker's own module names
+  worker_threads, and none names child_process", and its rows plant each [release-tripwire-worker,
+  release-tripwire-child-process].
+
+- **RI-38** **The launcher's diagnostics** (the limits: the launcher is the boundary). A verified start also refuses, by
+  name:
+  - the dynamic loader's variables `LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES` and
+    `DYLD_LIBRARY_PATH`;
+  - Node's diagnostic outputs: `NODE_V8_COVERAGE`, and the flags for CPU and heap profiles, `--prof`, reports, trace
+    events, heap snapshots, `--diagnostic-dir` and `--redirect-warnings`.
+
+  Every check reads one frozen copy of the environment. On Windows, whose environment names are case-insensitive, that
+  copy upper-cases every name, so `node_options` or `openssl_conf` is read as what it is. An environment block can
+  hold two names that are one name on Windows, and the copy would keep one where Node keeps the other, so a verified
+  start there refuses the pair, naming both. That refusal comes after the module-loading, compile-cache, inspector and
+  OpenSSL checks, which read the copy as it is; a start with a collision is refused either way. Each of these catches an honest mistake in a launcher. None defends
+  against whoever controls it, and the variables and flags not named here are the launcher's to leave unset.
+
+  Red-proofs: "each dynamic-loader variable refuses a verified start by name" [release-loader-environment-refused];
+  "each diagnostic output refuses a verified start by name: coverage, profiles, reports, trace events, heap snapshots,
+  redirected warnings" [release-diagnostic-outputs-refused]; "the frozen copy upper-cases every name on Windows, so a
+  check reads node_options as NODE_OPTIONS; elsewhere names keep their case" [release-windows-env-names]; "two names
+  that differ only in case are found on Windows, never elsewhere, and refuse a verified start there by name"
+  [release-windows-env-collisions].
+- **RI-39** **The mount-layout tripwire** (the limits: the host's mount layout). Linux only. At start, once the root is
+  walked and before any operator path is trusted (the key set, the store's files), the node reads `/proc/self/mountinfo`
+  and refuses as `mount-inside-root`, naming each mount, when one shows part of the release root anywhere but at its
+  own path:
+  - a mount of the root's own file system whose root field lies within the root, or holds it, and does not show it at
+    the root's own path: a bind of the root, or of a directory or file inside it, elsewhere, or a second mount of the
+    root's file system;
+  - a mount whose source lies inside the root, such as a loop image;
+  - an overlay whose lower, upper or work directory lies inside the root: each of `lowerdir`'s colon-separated list,
+    and each `lowerdir+` and `datadir+` layer.
+
+  The root's own mount, a read-only bind at its own path as the sample unit's `ReadOnlyPaths=` makes it, is allowed, and
+  so is a bind of a directory inside it at its own path. Sources and overlay layers are tested by the check's own
+  containment, by path and by identity (RI-15). Escapes (`\040` and the rest) are decoded. In `lowerdir`, a `\:`
+  (printed `\134:`) is a colon in a name. Where there is no `/proc/self/mountinfo` (Windows, macOS), the tripwire is
+  skipped. The refusal carries the root's containment, so its row follows RI-23's `recordRefusal`: durable when the
+  store's files lie outside the root (and the store is not seam-only), on stderr otherwise. The tripwire is a diagnostic
+  for an honest mistake in the host's layout, not a defence against whoever controls the host. It reads the mounts
+  once, at start. Measured on the build host, over its 38 mounts, it took 0.1 to 1.1 ms.
+
+  Red-proofs, each over fixture mountinfo text: "a bind of a directory inside the root, or of the root itself,
+  elsewhere is found by the mount's root field" and "a second mount of the root's own file system shows the root again,
+  and is found" [release-mount-root-field]; "a mount whose source lies inside the root is found" [release-mount-source];
+  "an overlay whose lower directories, upper directory or work directory lie inside the root is found, each layer
+  named" [release-mount-overlay-layers]; "escaped characters are decoded, in the mount's fields and in an overlay's
+  layers" [release-mount-escapes]; "a colon escaped in a lower directory's name is part of the name, not a separator"
+  [release-mount-lowerdir-colon]; "the root's own mount is allowed, as the sample unit's read-only path makes it, and so
+  is every mount that reaches nothing inside the root" [release-mount-own-allowed]; and, through `checkRelease` with an
+  injected mountinfo, "a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped
+  where there is no mountinfo" [release-mount-tripwire-at-start].
+
 ## The limits, stated
 
-- **A process cannot prove its own integrity to itself.** When part B checks the digest at start, it will stop an
-  attacker who changes a handler, a dependency or the core's other files. It will not stop one who also rewrites
-  this verifier: what answers that attacker is a verifier outside the node, comparing the digest the node reports
-  with the release's (CSR-WO-2019 §0).
+- **Two trust anchors outside the node.** No in-process check can attest to code that ran before it, or to a verifier
+  that was rewritten. Two things outside the node answer those, and the reference documents both.
+  - **The launcher is the boundary for what runs before the entry** (the gate's ruling of 2026-12-09: whoever controls
+    the node's environment and launch flags controls its launcher, outside what the in-process check can promise). The node's environment, its launch flags and the unit or script that starts it are a trust anchor,
+    like the verifier itself. Code that runs before the entry can undo what the entry inspects:
+    - a preload in `NODE_OPTIONS`;
+    - an inspector client;
+    - an OpenSSL provider;
+    - a library the dynamic loader injects.
+
+    So the start-time refusals of module-loading flags (CSR-WO-1007c), OpenSSL settings (RI-34), inspector flags
+    (RI-36), the compile cache (RI-35), the loader's variables and diagnostic outputs (RI-38) and the mount-layout
+    tripwire (RI-39) are **diagnostics that
+    catch an honest mistake**. They are not a guarantee against whoever controls the environment. What stops that
+    person is a hardened launcher: a fixed environment, fixed flags, `--disable-sigusr1`, the launcher file outside the
+    root and writable only by the operator (README, *Deploy on a read-only root*).
+  - **The deploy loop recomputes the digest off-box.** A rewritten verifier reports whatever digest it likes on
+    `/health`, whether the root is read-only or not. The only answer to it is `npm run release -- verify` (or `digest`)
+    run off-box by the deploy loop, over the deployed tree, and compared with the release. `/health`'s digest is a
+    convenience for spotting drift, never evidence against the verifier.
+- **The boundary at run time: a read-only root.** Self-attestation checks a tree at rest, at start, and holds every
+  module the node loads to the bytes it hashed (RI-32 to RI-35). It does not keep a tree-writer out while the node runs.
+  A read-only root does: a read-only bind mount, or an image layer. It is the documented deployment. A bind mount of the
+  root, of a directory inside it or of a file inside it gives a second name for it, and every inside-root test
+  recognises it by identity, except on a file system that reports no inodes (RI-15, RI-23).
+- **The host's mount layout belongs to the launcher and host trust anchor** (the gate's ruling of 2026-12-09). No part
+  of the release root may be mounted, overlaid or exposed anywhere else, and every operator file sits on a plain path
+  outside the root. The node's identity check catches a bind mount of the root, of a directory or of a file inside it,
+  and a hard link. **It does not claim overlays, FUSE or other stacked mounts:** they are the host's to keep out, like
+  the launcher's environment. On Linux the RI-39 tripwire refuses at start the layouts it can read in
+  `/proc/self/mountinfo`. It is a diagnostic: a mount made after start, one in another mount namespace, or a FUSE file
+  system that serves the root's files under another source is outside it.
+- **`RELEASE_INTEGRITY=off` with `AUDIT_STORE=seam-only`** leaves its rows on stderr only, so only `/health`
+  (`integrity: "off"`) reveals such a start durably. The combination is not refused: it is how the tests and the
+  teaching edition run a development tree.
+- **Node's own diagnostic outputs** write where the launcher points them, including its working directory. A verified
+  start refuses the ones named in RI-38. "A refused start never writes into the root" (RI-23) covers the audit store's
+  files; keeping every other output, a core dump say, out of the root is the launcher's (its working directory
+  outside the root).
+- **Still open under a writable root, each with its worst case** (accepted as stated limits by the architect's ruling on
+  PR #142):
+  - **Resolution metadata.** A `package.json` swapped in the window and back can steer a specifier to another *listed*
+    file (`exports`, `imports`, `main`), or change how a listed file is read (`type`). Unlisted code never runs
+    (RI-33). Worst case, measured by the re-test: a legacy `main` in safe-regex2 that points into validator turns
+    z-schema's ReDoS guard off. Every schema is signed, so the worst it buys is a start-time denial of service.
+  - **The core's two `fs` data reads:** the manifest's schema and the core's own `package.json` (its version). The
+    manifest they judge is the operator's, already verified by its signature. Worst case: a manifest check skipped on
+    a signed manifest, or a wrong version on the health route.
+  - **`node:sqlite`'s extension loader** loads native code past `dlopen` and `--no-addons`, and
+    `process.getBuiltinModule` reaches built-ins without either hook. Only listed code can make that call, and none
+    imports `node:sqlite`. A dependency that did would reopen RI-34, so the digest's review of a new dependency
+    includes it. *(Found by the narrow pass.)*
+  - **A worker re-reading metadata at spawn.** Each schema worker re-reads the `package.json` files on its graph, so
+    the metadata window reopens at every replacement, under RI-27's re-check. Worst case: as for resolution metadata.
 - **What is outside the root is outside the digest.** That covers:
   - the command that starts the node (a service unit, a script);
-  - `NODE_OPTIONS` (`--preserve-symlinks`, conditions);
+  - `NODE_OPTIONS` and the command line: module-loading flags are refused at start (CSR-WO-1007c), and the rest
+    (`--preserve-symlinks`, `--conditions`) cannot reach outside the listing, since a release holds no link and every
+    `exports` target is listed (RI-8, RI-9);
   - `NODE_PATH` and Node's global folders, consulted only after the walk fails;
-  - `npm start` or `npx`, which read the root's `package.json` and `.npmrc`; the recipe's launcher reads neither.
-
-  Part B owns the node's start and decides which of these it refuses.
-- **Part B must check before any covered module runs.** `node/cli.ts`'s static imports evaluate the core, and
-  z-schema with it, before `runNode`'s body.
-- **The digest is of the tree at the time it is computed.** A file changed after a check, and read later (the schema
-  worker is re-read when a worker is replaced), is part B's question.
-- **No freshness.** An older signed release still verifies while its key is valid.
+  - `npm start` and `npx`, which read the root's `package.json` and `.npmrc`. The documented launcher is
+    `node <root>/node_modules/@clearseal/core/dist/node/cli.js`, by its absolute path, which reads neither.
+- **Verify as the node's own user.** RI-7 reads no permissions, so a verifier more privileged than the node could read a
+  copy the node cannot. The check runs in the node's process, as its user, so the files it hashes are the ones the
+  node can load.
+- **No freshness: rollback is the deploy loop's.** An older release signed under a still-valid key verifies. What
+  catches it is the deploy loop recomputing the digest off-box over the deployed tree and comparing it with the
+  release it expects.
+- **A key set with a second name outside the root.** `sign` refuses a private key with more than one name. A key set
+  hard-linked inside the root is refused by identity (RI-15). One with a second name elsewhere outside the root is not
+  refused: making that link needs write access to the key set, which already lets a writer edit it.
+- **`--commit` is asserted, not checked.** The deploy loop compares the commit on the health route with its checkout.
 - **An empty directory is not listed.** One planted on a walk can only make a load fail. It cannot change what loads.
 - **On a case-insensitive macOS volume,** the key-inside-root and manifest-in-set checks compare paths
   case-sensitively. macOS is not a CI platform, and this is not tested.

@@ -1,6 +1,8 @@
---- a/packages/core/src/node/start.ts
-+++ b/packages/core/src/node/start.ts
-@@ -88,7 +88,7 @@
+diff --git a/packages/core/src/node/manifest-file.ts b/packages/core/src/node/manifest-file.ts
+index 02c60f6..f7504b3 100644
+--- a/packages/core/src/node/manifest-file.ts
++++ b/packages/core/src/node/manifest-file.ts
+@@ -65,7 +65,7 @@ export function readManifestFile(manifestPath: string | URL): ManifestFile {
    }
    let fd: number;
    try {

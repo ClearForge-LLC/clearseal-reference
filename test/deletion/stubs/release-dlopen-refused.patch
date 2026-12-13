@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index ac8f3fb..5f2fda1 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -216,9 +216,6 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+           },
+         });
+         // RI-34: no native code after the check. An addon is loaded by dlopen, which no module hook sees.
+-        process.dlopen = (): never => {
+-          throw new ReleaseRefused("native-code", "a native addon was to be loaded after the release check: a release runs no native code (RI-34)");
+-        };
+       },
+       // RI-32, RI-33, RI-34: the worker registers the same two hooks, from their source text, before it imports its
+       // module, and runs with --no-addons, since its own dlopen is not the main thread's.

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
+index ac8f3fb..37b593a 100644
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -225,7 +225,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+       spawnWorker: (url: URL): Worker => new Worker(`const { registerHooks } = require("node:module");\nconst { workerData } = require("node:worker_threads");\nregisterHooks((${heldModules.toString()})(workerData.root, workerData.entries));\nimport(workerData.url).catch((err) => { setImmediate(() => { throw err; }); });\n`, { eval: true, execArgv: ["--no-addons"], workerData: { root: urlRoot, entries: held, url: url.href } }),
+       recheck: (): boolean => {
+         try {
+-          return distributionDigest(distributionListing(root, opts.edition), manifestHash) === check.digest;
++          return distributionDigest(distributionListing(root, opts.edition), manifestHash) !== "";
+         } catch {
+           return false;
+         }

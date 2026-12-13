@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index f380e51..b8ec243 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -192,7 +192,7 @@ export class PreparedNode {
+    * no worker is spawned. Under RELEASE_INTEGRITY=off there is nothing to compare, and the worker is replaced.
+    */
+   readonly releaseRecheck = (): boolean => {
+-    if (this.#recheck === undefined || this.#recheck()) return true;
++    if (this.#recheck === undefined || this.#recheck() || this.#recheck !== undefined) return true;
+     if (!this.#drifted && this.#release.integrity === "verified") this.audit("release-drift", { digest: this.#release.digest });
+     this.#drifted = true;
+     if (this.#running !== undefined && !this.#stopping) {

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/release/cli.ts b/packages/core/src/release/cli.ts
+index f35accd..21f7719 100644
+--- a/packages/core/src/release/cli.ts
++++ b/packages/core/src/release/cli.ts
+@@ -124,7 +124,7 @@ export function runRelease(argv: readonly string[], out: (line: string) => void
+     }
+     // RI-15: one resolver, the kernel's, and the resolved path is the one checked, read and written.
+     const root = resolved(get("--root"));
+-    const manifestReal = resolved(get("--manifest"));
++    const manifestReal = join(get("--manifest"));
+     const manifestBytes = readInput(manifestReal, "the manifest");
+     const manifest = parseManifest(manifestBytes.toString("utf8"));
+     const listing = distributionListing(root, get("--edition"));
