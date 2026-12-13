@@ -250,13 +250,14 @@ jobs:
       # an advisory, and 0 when it counts none; an audit that failed also exits 1, with an incomplete
       # report. The gate fails on a missing or incomplete report, and on a status its report does not
       # explain. The other flags stop npm configuration (an `.npmrc` or the environment setting
-      # `audit-level`, `offline`, `omit`, `include` or `workspace`) from skipping the registry or part of a
-      # tree, where npm would write a complete-looking report of less than the tree; with
-      # `--workspaces=false`, a `workspace` setting makes npm error instead. The runtime report is the
-      # root's with `--omit=dev`, and never `--include=dev`, which npm lets win over `--omit=dev`.
-      # The audit gate's tests hold these three lines to this text.
+      # `audit-level`, `offline`, `registry`, `omit`, `include` or `workspace`) from skipping or replacing
+      # the registry or part of a tree, where npm would write a complete-looking report of less than the
+      # tree; with `--workspaces=false`, a `workspace` setting makes npm error instead. The runtime report
+      # is the root's with `--omit=dev`, and never `--include=dev`, which npm lets win over `--omit=dev`.
+      # The audit gate's tests hold these three lines to this exact text: npm takes the last of a
+      # repeated flag, so one more flag at the end could undo any of these.
       - run: |
-          s=0; npm audit --json --audit-level=info --offline=false --include=dev --include=optional --include=peer --workspaces=false > audit-root.json || s=$?; echo "$s" > audit-root.status
-          s=0; npm audit --json --audit-level=info --offline=false --omit=dev --include=optional --include=peer --workspaces=false > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
-          s=0; npm audit --json --audit-level=info --offline=false --include=dev --include=optional --include=peer --workspaces=false --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false > audit-root.json || s=$?; echo "$s" > audit-root.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --omit=dev --include=optional --include=peer --workspaces=false > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status
       - run: node .github/scripts/audit-summary.mjs

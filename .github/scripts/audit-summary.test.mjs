@@ -405,32 +405,36 @@ void describe("the command line, as CI runs it", () => {
 });
 
 // CSR-WO-2014 D4: the flags on ci.yml's `npm audit` lines are the only thing that stops npm configuration from
-// blinding a report (an `.npmrc` with `offline=true` wrote a complete, clean report without asking the registry),
-// and `--audit-level=info` is what gives the captured status its meaning. So the workflow's text is checked: one
-// line per report, in TREES order, each with every flag, writing the report and the status the gate reads.
+// blinding a report (an `.npmrc` with `offline=true` wrote a complete, clean report without asking the registry;
+// one naming another registry can answer with no advisory), and `--audit-level=info` is what gives the captured
+// status its meaning. npm takes the last of a repeated flag (a trailing `--offline` undoes `--offline=false`), so
+// the lines are held to their exact text: one per report, in TREES order, each writing the report and the status
+// the gate reads. The oracle below is checked against the rule, and the workflow against the oracle.
 const WORKFLOW = fs.readFileSync(path.join(import.meta.dirname, "..", "workflows", "ci.yml"), "utf8");
-const EVERY_LINE = ["--json", "--audit-level=info", "--offline=false", "--include=optional", "--include=peer", "--workspaces=false"];
-/** What a workflow's `npm audit` lines break of the rule above; empty when they keep it. @param {string} text @returns {string[]} */
-function auditLineProblems(text) {
-  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.includes("npm audit") && !l.startsWith("#"));
-  const problems = lines.length === real.TREES.length ? [] : [`${String(lines.length)} npm audit lines, not ${String(real.TREES.length)}`];
-  real.TREES.forEach((t, i) => {
-    const line = lines[i] ?? "";
-    const words = line.split(/\s+/);
-    const runtime = t.name === "root (runtime)";
-    const harness = t.name === "dev/as-harness";
-    for (const flag of [...EVERY_LINE, runtime ? "--omit=dev" : "--include=dev"]) if (!words.includes(flag)) problems.push(`${t.name}: no ${flag}`);
-    // npm lets --include=dev win over --omit=dev, which would make the runtime report the whole tree.
-    if (runtime && words.some((w) => w.startsWith("--include=dev"))) problems.push(`${t.name}: --include=dev`);
-    if (words.includes("--prefix") !== harness || (harness && !line.includes(" --prefix dev/as-harness "))) problems.push(`${t.name}: not the tree's own directory`);
-    if (!line.startsWith("s=0; npm audit ") || !line.endsWith(` > ${t.file} || s=$?; echo "$s" > ${t.status}`)) problems.push(`${t.name}: the report or its exit status is not captured as the gate reads them`);
-  });
-  return problems;
-}
+const COMMON = "--json --audit-level=info --offline=false --registry=https://registry.npmjs.org/";
+const EXTRA = "--include=optional --include=peer --workspaces=false";
+const AUDIT_LINES = [
+  `s=0; npm audit ${COMMON} --include=dev ${EXTRA} > audit-root.json || s=$?; echo "$s" > audit-root.status`,
+  `s=0; npm audit ${COMMON} --omit=dev ${EXTRA} > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status`,
+  `s=0; npm audit ${COMMON} --include=dev ${EXTRA} --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status`,
+];
+/** Every line of a workflow that runs `npm audit`, trimmed; a comment line is not a command. @param {string} text */
+const auditLines = (text) => text.split("\n").map((l) => l.trim()).filter((l) => /\bnpm\s+audit\b/.test(l) && !l.startsWith("#"));
 
 void describe("ci.yml's npm audit lines (D4)", () => {
-  void it("keep every flag, and capture each report and its exit status for the gate", () => {
-    assert.deepEqual(auditLineProblems(WORKFLOW), []);
+  void it("the oracle keeps every flag, and writes each report and its status where the gate reads them", () => {
+    real.TREES.forEach((t, i) => {
+      const line = AUDIT_LINES[i] ?? "";
+      const words = line.split(" ");
+      for (const flag of ["--offline=false", "--registry=https://registry.npmjs.org/", "--audit-level=info", "--include=optional", "--include=peer", "--workspaces=false"]) assert.ok(words.includes(flag), `${t.name}: ${flag}`);
+      // npm lets --include=dev win over --omit=dev, which would make the runtime report the whole tree.
+      assert.deepEqual([words.includes("--include=dev"), words.includes("--omit=dev")], t.name === "root (runtime)" ? [false, true] : [true, false], t.name);
+      assert.equal(words.includes("--prefix"), t.name === "dev/as-harness", t.name);
+      assert.ok(line.endsWith(` > ${t.file} || s=$?; echo "$s" > ${t.status}`), t.name);
+    });
+  });
+  void it("ci.yml runs exactly these three lines", () => {
+    assert.deepEqual(auditLines(WORKFLOW), AUDIT_LINES);
   });
   void it("the check goes red on each flag dropped from each line", () => {
     const lines = WORKFLOW.split("\n").filter((l) => l.includes("s=0; npm audit"));
@@ -438,10 +442,10 @@ void describe("ci.yml's npm audit lines (D4)", () => {
     for (const line of lines)
       for (const flag of line.split(/\s+/).filter((w) => w.startsWith("--"))) {
         assert.ok(line.includes(` ${flag} `), flag);
-        assert.notDeepEqual(auditLineProblems(WORKFLOW.replace(line, () => line.replace(` ${flag} `, " "))), [], `stayed green with ${flag} dropped from: ${line.trim()}`);
+        assert.notDeepEqual(auditLines(WORKFLOW.replace(line, () => line.replace(` ${flag} `, " "))), AUDIT_LINES, `stayed green with ${flag} dropped from: ${line.trim()}`);
       }
   });
-  void it("the check goes red on || true, on --include=dev in the runtime line, on a line moved, and on a fourth audit", () => {
+  void it("the check goes red on || true, on --include=dev in the runtime line, on a line moved, on a repeated flag, and on a fourth audit", () => {
     /** The workflow with `from` replaced by `to` in the audit line that holds `marker`, and nowhere else. @param {string} marker @param {string} from @param {string} to */
     const mutate = (marker, from, to) => {
       const line = WORKFLOW.split("\n").find((l) => l.includes("s=0; npm audit") && l.includes(marker)) ?? "";
@@ -455,10 +459,12 @@ void describe("ci.yml's npm audit lines (D4)", () => {
       ["the runtime line written as the root's report", mutate("--omit=dev", "> audit-root-runtime.json", "> audit-root.json")],
       ["the harness audited at the root", mutate("--prefix", " --prefix dev/as-harness ", " ")],
       ["a fourth audit", `${WORKFLOW}\n      - run: npm audit --json > other.json || true\n`],
+      ["a fourth audit, spelled with two spaces", `${WORKFLOW}\n      - run: npm  audit --json > other.json || true\n`],
+      ["a repeated flag at the end (npm takes the last)", mutate("--omit=dev", "--workspaces=false >", "--workspaces=false --offline >")],
     ];
     for (const [what, text] of mutations) {
       assert.notEqual(text, WORKFLOW, `the mutation changed nothing: ${what}`);
-      assert.notDeepEqual(auditLineProblems(text), [], `stayed green with ${what}`);
+      assert.notDeepEqual(auditLines(text), AUDIT_LINES, `stayed green with ${what}`);
     }
   });
 });
