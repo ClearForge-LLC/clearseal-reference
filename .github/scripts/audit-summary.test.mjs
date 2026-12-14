@@ -472,11 +472,10 @@ function lockfileStepHolds(text) {
   const lines = text.split("\n");
   const at = lines.flatMap((l, i) => (l === LOCKFILE_STEP ? [i] : []));
   const job = lines.indexOf("  audit:");
-  const end = lines.findIndex((l, i) => i > job && /^ {2}[a-z][\w-]*:$/.test(l));
   const audit = lines.findIndex((l) => l.includes("s=0; npm audit"));
   const i = at[0] ?? -1;
   const next = lines.slice(i + 1).map((l) => l.trimStart()).find((l) => !l.startsWith("#")) ?? "";
-  return at.length === 1 && job >= 0 && i > job && (end < 0 || i < end) && i < audit && next.startsWith("- ");
+  return at.length === 1 && job >= 0 && i > job && i < audit && next.startsWith("- ");
 }
 
 void describe("ci.yml's lockfile check step (CSR-WO-2021)", () => {

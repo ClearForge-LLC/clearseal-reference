@@ -34,11 +34,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 /** The two trees the audit covers, by the name the audit gate gives each. */
-export const TREES = [
+const TREES = [
   { name: "root", dir: "." },
   { name: "dev/as-harness", dir: "dev/as-harness" },
 ];
-export const REGISTRY = "https://registry.npmjs.org/";
+const REGISTRY = "https://registry.npmjs.org/";
 const LOCKFILE = "package-lock.json";
 /** The fields of a lockfile entry that record its edges, which npm's flags are computed from. */
 const EDGES = ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"];
@@ -77,11 +77,11 @@ const scrubbed = (env) => Object.fromEntries(Object.entries(env).filter(([k]) =>
 
 /**
  * The lockfile npm writes for the tree at `dir`, from a scratch copy; nothing in `dir` is written.
- * @param {string} dir @param {{ npm?: string, env?: NodeJS.ProcessEnv }} [options] `npm` is the command run
+ * @param {string} committed the committed lockfile's text @param {string} dir
+ * @param {{ npm?: string, env?: NodeJS.ProcessEnv }} [options] `npm` is the command run
  * @returns {{ written: string } | { error: string }}
  */
-export function regenerate(dir, { npm = "npm", env = process.env } = {}) {
-  const committed = readFileSync(path.join(dir, LOCKFILE), "utf8");
+function regenerate(committed, dir, { npm = "npm", env = process.env } = {}) {
   const data = parse(committed);
   if (data === undefined) return { error: `${LOCKFILE} is not JSON` };
   const scratch = mkdtempSync(path.join(tmpdir(), "lockfile-check-"));
@@ -264,7 +264,7 @@ export async function check({ root, docFor, npm, env }) {
       fail(`${LOCKFILE} cannot be read`);
       continue;
     }
-    const r = regenerate(dir, { npm, env });
+    const r = regenerate(committed, dir, { npm, env });
     // npm reads npm-shrinkwrap.json in place of package-lock.json, for the audit as for an install.
     if (existsSync(path.join(dir, "npm-shrinkwrap.json"))) fail("npm-shrinkwrap.json is present: npm would read it in place of package-lock.json, which is the file the check judges");
     if ("error" in r) fail(r.error);

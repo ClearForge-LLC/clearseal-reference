@@ -102,8 +102,8 @@ function tree(edit = {}) {
   }
   return dir;
 }
-/** The texts of the check's failures over `dir`. @param {Check} check @param {string} dir @param {{ npm?: string, env?: NodeJS.ProcessEnv, docs?: (name: string) => Promise<unknown> }} [o] */
-const texts = async (check, dir, o = {}) => (await check.check({ root: dir, docFor: o.docs ?? docFor, npm: o.npm, env: o.env ?? process.env })).map((f) => f.text);
+/** The texts of the check's failures over `dir`. @param {Check} check @param {string} dir @param {{ npm?: string, env?: NodeJS.ProcessEnv }} [o] */
+const texts = async (check, dir, o = {}) => (await check.check({ root: dir, docFor, npm: o.npm, env: o.env })).map((f) => f.text);
 
 /** A lockfile entry. @param {Lock} l @param {string} k @returns {Entry} */
 const entry = (l, k) => {
