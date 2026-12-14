@@ -78,8 +78,8 @@ then removed.
 | D3 | The WO's "under (a), an unreachable registry fails closed" lands on the registry comparison. Regeneration runs `--offline` and never reaches the registry; its own fail-closed cases are an npm that fails, an npm that writes nothing, and `ENOTCACHED` | §3 | note | none | no |
 | D4 | `--ignore-scripts` is load-bearing. Without it, `install --package-lock-only` runs the root's `preinstall`, `install`, `postinstall` and `prepare` (measured), which could write the copy being judged | `lockfile-check.mjs` | note | none: it has a case and a stub | no |
 | D5 | The repository pins Node, not npm; npm is the one Node bundles (11.19.0). The check judges against the npm that runs it, and prints its version in the summary. A lockfile written by another npm that writes differently fails the check, which is fail closed. `main`'s latest Dependabot lockfile (#150) passes | step summary | note | if a Dependabot PR fails the check, regenerate it with the pinned Node's npm | no |
-| D6 | Guards without a deletion stub: `--cache=<scratch>` (on a clean runner the default cache is empty, so its deletion is not observable in CI; it keeps a local run from reading a developer's cache); the `cannot be read` failure for a missing lockfile (without it `check` throws, and the step exits non-zero: the gate's type-narrowing class); the 60 s fetch and 300 s npm timeouts (without them, a hung call runs to the job's timeout, which also fails) | `lockfile-check.mjs` | N5 exemptions, stated | none | no |
-| D7 | The audit job's first step now runs `.github/scripts/*.test.mjs`. A test file a PR adds there runs in the audit job, with the same trust as any code in a PR | `ci.yml` | note | none | no |
+| D6 | Guards without a deletion stub: `--cache=<scratch>` (on a clean runner the default cache is empty, so its deletion is not observable in CI; it keeps a local run from reading a developer's cache); the `cannot be read` failure for a missing lockfile, and `sources()`'s `has no packages` return (without either, the check throws and the step exits non-zero: the gate's type-narrowing class); the 60 s fetch and 300 s npm timeouts (without them, a hung call runs to the job's timeout, which also fails) | `lockfile-check.mjs` | N5 exemptions, stated | none | no |
+| D7 | The audit job's test step now runs `.github/scripts/*.test.mjs`. A test file a PR adds there runs in the audit job, with the same trust as any code in a PR | `ci.yml` | note | none | no |
 
 ## 2. What was built
 
@@ -110,7 +110,7 @@ then removed.
 
 ## 3. Tests
 
-`node scripts/test.mjs ".github/scripts/*.test.mjs"`, the audit job's first step: **204 pass**. The lockfile
+`node scripts/test.mjs ".github/scripts/*.test.mjs"`, the audit job's test step: **204 pass**. The lockfile
 check's file has 77 tests: 36 cases, 39 deletion stubs, the stand-in's own check and the meta-test. The gate's file has
 127 (125 + 2).
 
@@ -148,13 +148,14 @@ check's file has 77 tests: 36 cases, 39 deletion stubs, the stand-in's own check
 
 | Gate | Result |
 |---|---|
-| `node scripts/test.mjs ".github/scripts/*.test.mjs"` (the `audit` job's first step), at `bacf936` | **204 of 204** pass (77 + 127) |
+| `node scripts/test.mjs ".github/scripts/*.test.mjs"` (the `audit` job's test step), at `bacf936` | **204 of 204** pass (77 + 127) |
 | `node .github/scripts/lockfile-check.mjs` on the repository, at `bacf936` | passed, both trees (npm 11.19.0) |
 | The three audit lines as `ci.yml` writes them, under `bash -eo pipefail`, then the gate, at `2cccf86` | statuses 1, 0, 0; the gate **passed** (as before the change) |
 | `npm run check`, at `bacf936` | exit 0. `npm test`: 21, 1669, 69 and 8 tests pass; the subset 5 (as on `main`) |
 | `npm run leak-gate` (self-test, tree, history), at `bacf936` | exit 0 |
 | `npm run typecheck`, `npm run lint` | within `npm run check` |
 | After `a3a770b` (the step moved first; `ci.yml` only): the gate's tests, with the step block | **127 of 127** pass |
+| The lockfile check's 77 tests on the tree of `7a24d4f` (before #150's lockfile bump, 17 lockfile lines different) | **77 of 77** pass: the tests read the committed lockfiles, and name only entries (`accepts`, `body-parser`'s nested `content-type`, `@modelcontextprotocol/sdk`, `@hono/node-server`, `eslint`, `jose`, `oidc-provider`, `z-schema`) whose versions they read from it. A bump that removes one of them would need its case moved |
 | Scope fence | nothing under `packages/`; no dependency added; neither lockfile changed (`git diff 6c6c11f -- '*package-lock.json'` is empty); branch protection not touched |
 
 ## 5. Adversarial pass (a fresh subagent that wrote none of it, at `a944a85`)
@@ -201,8 +202,8 @@ exports, an unused test option, a redundant clause in the step test) · 0 protec
 - **Applied** (`bacf936`): all four proposals. After them: 204 tests pass, and every stub still turns its cases red.
 - **Findings, not cut:**
   - the `cannot be read` failure has no stub (D6);
-  - the step test's `job >= 0` has no mutation of its own. A renamed `audit` job still fails "ci.yml runs exactly
-    these three lines" in spirit, but not this test.
+  - the step test's `job >= 0` has no mutation of its own. A renamed `audit` job fails the step test through it; only
+    the mutation is missing.
 - **Kept, considered:**
   - the test's own `EDGES` list: the stand-in registry stays independent of a stubbed module;
   - the registry reader's per-name cache;
@@ -235,7 +236,8 @@ PR #155.
     audit: passed. Exception entries applied: none."
   - Also green: `test` on ubuntu and on Windows, `leak-gate`, `dev-as-walkthrough`, `sbom`, `release-recipe` and the 22
     control-deletion shards.
-- **The final head.** The commit that adds this paragraph differs from `e9424eb` in `FEEDBACK.md` only. Its own run is
-  the branch's final check.
+- **`73653e9`** (FEEDBACK §8 only after `e9424eb`): run 49251967145 (pull_request) and 49251956365 (push), all green.
+- **The final head.** It differs from `73653e9` in the two registry cases of `lockfile-check.test.mjs`, which now read
+  `accepts`' version from the lockfile, and in `FEEDBACK.md`. Its own run is the branch's final check.
 - **Not done here.** The PR description was written before the step moved first, and before the runs' numbers were
   known. The push path cannot edit a PR description; this section is the record.

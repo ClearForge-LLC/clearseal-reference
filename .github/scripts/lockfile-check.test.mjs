@@ -117,6 +117,8 @@ const withFlag = (e, field, value) => /** @type {Entry} */ (Object.fromEntries(O
 const NOT_NPM = "package-lock.json is not the one npm would write";
 const SDK = "node_modules/@modelcontextprotocol/sdk";
 const HONO = "node_modules/@hono/node-server";
+/** The committed version of accepts, which the registry cases edit. */
+const ACCEPTS = entry(lock(COMMITTED.root), "node_modules/accepts").version;
 /** A dependency the lockfile does not hold, added to the root's package.json. */
 const UNLOCKED = (() => {
   const p = rootManifest();
@@ -216,12 +218,12 @@ const CASES = [
   {
     name: "resolved changed by hand fails, naming the package",
     run: async (c) =>
-      assert.deepEqual(await texts(c, tree({ root: (l) => (entry(l, "node_modules/accepts").resolved = entry(l, "node_modules/bytes").resolved) })), ["root: node_modules/accepts: resolved is not the registry's tarball for accepts@2.0.0"]),
+      assert.deepEqual(await texts(c, tree({ root: (l) => (entry(l, "node_modules/accepts").resolved = entry(l, "node_modules/bytes").resolved) })), [`root: node_modules/accepts: resolved is not the registry's tarball for accepts@${ACCEPTS}`]),
   },
   {
     name: "integrity changed by hand fails, naming the package",
     run: async (c) =>
-      assert.deepEqual(await texts(c, tree({ root: (l) => (entry(l, "node_modules/accepts").integrity = entry(l, "node_modules/bytes").integrity) })), ["root: node_modules/accepts: integrity is not the registry's for accepts@2.0.0"]),
+      assert.deepEqual(await texts(c, tree({ root: (l) => (entry(l, "node_modules/accepts").integrity = entry(l, "node_modules/bytes").integrity) })), [`root: node_modules/accepts: integrity is not the registry's for accepts@${ACCEPTS}`]),
   },
   {
     name: "a version changed by hand fails",
