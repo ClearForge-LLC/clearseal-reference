@@ -16,10 +16,11 @@ installed only by `npm ci --prefix dev/as-harness` (its `.npmrc` sets `ignore-sc
 root lockfile or the SBOM. Its library is there already for another reason: `oidc-provider` 9.15.1 is also a devDependency of
 `@clearseal/core`, for `packages/core/dev/oidc`. This package adds nothing to either. It binds `127.0.0.1` only and refuses any other `--host`. It writes nothing into the repository.
 
-## Known advisories in its dependency tree (architect's ruling D1, 2026-12-06)
+## Advisories in its dependency tree: none today (re-locked by `CSR-WO-2014` part B)
 
-`npm audit --prefix dev/as-harness` reports one Critical: `cross-spawn` 7.0.6, brought in by `@modelcontextprotocol/client`. It
-covers three advisories, each a Windows `cmd.exe` injection:
+`npm audit --prefix dev/as-harness` reports nothing. Before the re-lock below, it reported one Critical (architect's ruling D1,
+2026-12-06): `cross-spawn` 7.0.6, brought in by `@modelcontextprotocol/client`, carrying three advisories, each a Windows
+`cmd.exe` injection:
 
 | Advisory | What it is |
 |---|---|
@@ -27,7 +28,7 @@ covers three advisories, each a Windows `cmd.exe` injection:
 | GHSA-m6qr-m48x-3xhh | Argument injection on Windows via backslashes before a double quote |
 | GHSA-w3gc-668g-rf8f | Command injection on Windows when the command is not a plain program name or path |
 
-Why none is reachable here:
+Why none was reachable here:
 - **Windows only.** Each needs `cmd.exe`. The harness runs on Linux (the build host and CI's ubuntu runner).
 - **Never loaded.** The only files of the client that import `cross-spawn` are its `stdio` entry (`dist/stdio.mjs` and
   `dist/stdio.cjs`). Nothing here imports that entry: the client is imported from its main entry only, and the main entry does
@@ -35,10 +36,12 @@ Why none is reachable here:
   with `cross-spawn` in its path.
 - **Nothing is spawned through it.** The walkthrough starts its two children with `node:child_process` directly.
 
-The two-week age floor excludes the fixed release (`cross-spawn` 7.1.1, 2026-11-28), so the lockfile keeps 7.0.6, the version the
-root lockfile already holds. **Re-lock to `cross-spawn` 7.1.1 on or after 2026-12-13**, with a lock made from an age floor two
-weeks before that day and no override.
+The two-week age floor excluded the fixed release (`cross-spawn` 7.1.1, published 2026-11-28 23:09 UTC) until **2026-12-12**,
+so the lockfile kept 7.0.6. The lock was re-made on 2026-12-13 by the floor, with no override:
+`npm update cross-spawn --before=2026-11-29 --package-lock-only`. Only the `cross-spawn` entry moved (7.0.6 to 7.1.1; 7.1.2,
+published 2026-11-29, is still under the floor). The root lockfile was re-locked the same way.
 
-**CI's `audit` job fails on a High or Critical in this tree or the root** (`CSR-WO-2014`). These three advisories are its only
-written exceptions, in [`.github/audit-exceptions.json`](../../.github/audit-exceptions.json): one entry each, with its reason,
-expiring 2026-12-13 (UTC). After that day the exception itself fails the build. Only the gate extends it.
+**CI's `audit` job fails on what this tree adds** (`CSR-WO-2014`). This tree is a development harness, so its findings are
+dev findings: a Critical fails the build, and a High does not. A dev finding that cannot be fixed yet is written into
+[`.github/audit-exceptions.json`](../../.github/audit-exceptions.json) with a date to look at it again. That file holds
+no entry today. Only the gate extends an entry's date.

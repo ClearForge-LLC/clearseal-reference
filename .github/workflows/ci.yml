@@ -226,11 +226,8 @@ jobs:
           path: sbom.cdx.json
           if-no-files-found: error
 
-  # CSR-WO-2014 (the gate's ruling of 2026-12-06): the dependency audit FAILS the build on a High or
-  # Critical advisory in either lockfile, the root or dev/as-harness, that .github/audit-exceptions.json
-  # does not cover with an unexpired entry, and on an exception that is expired, unused or malformed. It
-  # fails closed: an audit that did not complete fails the job, and a re-run is the answer to a registry
-  # outage. Whether it is a required check is a branch-protection setting, and the gate's.
+  # CSR-WO-2014: the dependency audit FAILS the build; its rules are in .github/scripts/audit-summary.mjs.
+  # A re-run is the answer to a registry outage. Whether it is a required check is the gate's call.
   audit:
     runs-on: ubuntu-latest
     permissions:
@@ -244,11 +241,19 @@ jobs:
           node-version-file: .node-version
       # The gate's own rules first, each with the deletion of its guard (no network).
       - run: node scripts/test.mjs ".github/scripts/audit-summary.test.mjs"
-      # `npm audit` exits 1 both for findings and for an audit that failed, so its exit code is not
-      # read here. The gate reads each report, and fails when one is missing or incomplete. The flags
-      # stop npm configuration (an `.npmrc` or the environment setting `offline`, `omit` or `workspace`)
-      # from skipping the registry or part of a tree, where npm would write a complete-looking report of
-      # less than the tree; with `--workspaces=false`, a `workspace` setting makes npm error instead.
-      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer --workspaces=false > audit-root.json || true
-      - run: npm audit --json --offline=false --include=dev --include=optional --include=peer --workspaces=false --prefix dev/as-harness > audit-dev-as-harness.json || true
+      # Each report's exit status is captured, never discarded, and handed to the gate in a file beside
+      # the report. `--audit-level=info` fixes what it means: npm exits 1 exactly when the report counts
+      # an advisory, and 0 when it counts none; an audit that failed also exits 1, with an incomplete
+      # report. The gate fails on a missing or incomplete report, and on a status its report does not
+      # explain. The other flags stop npm configuration (an `.npmrc` or the environment setting
+      # `audit-level`, `offline`, `registry`, `omit`, `include` or `workspace`) from skipping or replacing
+      # the registry or part of a tree, where npm would write a complete-looking report of less than the
+      # tree; with `--workspaces=false`, a `workspace` setting makes npm error instead. The runtime report
+      # is the root's with `--omit=dev`, and never `--include=dev`, which npm lets win over `--omit=dev`.
+      # The audit gate's tests hold these three lines to this exact text: npm takes the last of a
+      # repeated flag, so one more flag at the end could undo any of these.
+      - run: |
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false > audit-root.json || s=$?; echo "$s" > audit-root.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --omit=dev --include=optional --include=peer --workspaces=false > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status
       - run: node .github/scripts/audit-summary.mjs
