@@ -239,8 +239,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      # The gate's own rules first, each with the deletion of its guard (no network).
-      - run: node scripts/test.mjs ".github/scripts/audit-summary.test.mjs"
+      # CSR-WO-2021: the audit's runtime/dev split trusts the lockfiles' flags, so each audited lockfile must
+      # be the one npm would write; the rules are in .github/scripts/lockfile-check.mjs. First, so that a
+      # lockfile that is not fails here with one message (the tests below start from the committed lockfiles).
+      - run: node .github/scripts/lockfile-check.mjs
+      # The gate's own rules, and the lockfile check's, each with the deletion of its guards.
+      - run: node scripts/test.mjs ".github/scripts/*.test.mjs"
       # Each report's exit status is captured, never discarded, and handed to the gate in a file beside
       # the report. `--audit-level=info` fixes what it means: npm exits 1 exactly when the report counts
       # an advisory, and 0 when it counts none; an audit that failed also exits 1, with an incomplete
@@ -248,12 +252,14 @@ jobs:
       # explain. The other flags stop npm configuration (an `.npmrc` or the environment setting
       # `audit-level`, `offline`, `registry`, `omit`, `include` or `workspace`) from skipping or replacing
       # the registry or part of a tree, where npm would write a complete-looking report of less than the
-      # tree; with `--workspaces=false`, a `workspace` setting makes npm error instead. The runtime report
+      # tree; with `--workspaces=false`, a `workspace` setting makes npm error instead. `--package-lock=true`
+      # stops a `package-lock=false` setting from making npm audit a fresh resolution in place of the lockfile
+      # (CSR-WO-2021, measured: the locked advisory disappears). The runtime report
       # is the root's with `--omit=dev`, and never `--include=dev`, which npm lets win over `--omit=dev`.
       # The audit gate's tests hold these three lines to this exact text: npm takes the last of a
       # repeated flag, so one more flag at the end could undo any of these.
       - run: |
-          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false > audit-root.json || s=$?; echo "$s" > audit-root.status
-          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --omit=dev --include=optional --include=peer --workspaces=false > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
-          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false --package-lock=true > audit-root.json || s=$?; echo "$s" > audit-root.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --omit=dev --include=optional --include=peer --workspaces=false --package-lock=true > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false --package-lock=true --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status
       - run: node .github/scripts/audit-summary.mjs

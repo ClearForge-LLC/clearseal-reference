@@ -13,9 +13,9 @@
 // fails by any other error each fail the run. Every `fail("…",` call in the gate must be deleted by a stub.
 //
 // The last block holds ci.yml's three `npm audit` lines to their text (CSR-WO-2014 D4), and shows that check red
-// on each flag dropped.
+// on each flag dropped; and the lockfile check's step (CSR-WO-2021) to its text and its place before them.
 //
-// Run by CI's audit job, before the audit: `node scripts/test.mjs ".github/scripts/audit-summary.test.mjs"`.
+// Run by CI's audit job, before the audit: `node scripts/test.mjs ".github/scripts/*.test.mjs"`.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -407,7 +407,7 @@ void describe("the command line, as CI runs it", () => {
 // status the gate reads. The oracle below is checked against the rule, and the workflow against the oracle.
 const WORKFLOW = fs.readFileSync(path.join(import.meta.dirname, "..", "workflows", "ci.yml"), "utf8");
 const COMMON = "--json --audit-level=info --offline=false --registry=https://registry.npmjs.org/";
-const EXTRA = "--include=optional --include=peer --workspaces=false";
+const EXTRA = "--include=optional --include=peer --workspaces=false --package-lock=true";
 const AUDIT_LINES = [
   `s=0; npm audit ${COMMON} --include=dev ${EXTRA} > audit-root.json || s=$?; echo "$s" > audit-root.status`,
   `s=0; npm audit ${COMMON} --omit=dev ${EXTRA} > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status`,
@@ -421,7 +421,7 @@ void describe("ci.yml's npm audit lines (D4)", () => {
     real.TREES.forEach((t, i) => {
       const line = AUDIT_LINES[i] ?? "";
       const words = line.split(" ");
-      for (const flag of ["--offline=false", "--registry=https://registry.npmjs.org/", "--audit-level=info", "--include=optional", "--include=peer", "--workspaces=false"]) assert.ok(words.includes(flag), `${t.name}: ${flag}`);
+      for (const flag of ["--offline=false", "--registry=https://registry.npmjs.org/", "--audit-level=info", "--include=optional", "--include=peer", "--workspaces=false", "--package-lock=true"]) assert.ok(words.includes(flag), `${t.name}: ${flag}`);
       // npm lets --include=dev win over --omit=dev, which would make the runtime report the whole tree.
       assert.deepEqual([words.includes("--include=dev"), words.includes("--omit=dev")], t.name === "root (runtime)" ? [false, true] : [true, false], t.name);
       assert.equal(words.includes("--prefix"), t.name === "dev/as-harness", t.name);
@@ -455,11 +455,51 @@ void describe("ci.yml's npm audit lines (D4)", () => {
       ["the harness audited at the root", mutate("--prefix", " --prefix dev/as-harness ", " ")],
       ["a fourth audit", `${WORKFLOW}\n      - run: npm audit --json > other.json || true\n`],
       ["a fourth audit, spelled with two spaces", `${WORKFLOW}\n      - run: npm  audit --json > other.json || true\n`],
-      ["a repeated flag at the end (npm takes the last)", mutate("--omit=dev", "--workspaces=false >", "--workspaces=false --offline >")],
+      ["a repeated flag at the end (npm takes the last)", mutate("--omit=dev", "--package-lock=true >", "--package-lock=true --offline >")],
     ];
     for (const [what, text] of mutations) {
       assert.notEqual(text, WORKFLOW, `the mutation changed nothing: ${what}`);
       assert.notDeepEqual(auditLines(text), AUDIT_LINES, `stayed green with ${what}`);
+    }
+  });
+});
+
+// CSR-WO-2021: the lockfile check runs in the audit job as a step of its own, held to its text, with nothing
+// attached to it (no `if:`, `continue-on-error:` or `env:` after it), before the audit lines.
+const LOCKFILE_STEP = "      - run: node .github/scripts/lockfile-check.mjs";
+/** Whether `text` runs the lockfile check so. @param {string} text */
+function lockfileStepHolds(text) {
+  const lines = text.split("\n");
+  const at = lines.flatMap((l, i) => (l === LOCKFILE_STEP ? [i] : []));
+  const job = lines.indexOf("  audit:");
+  const audit = lines.findIndex((l) => l.includes("s=0; npm audit"));
+  const i = at[0] ?? -1;
+  const next = lines.slice(i + 1).map((l) => l.trimStart()).find((l) => !l.startsWith("#")) ?? "";
+  return at.length === 1 && job >= 0 && i > job && i < audit && next.startsWith("- ");
+}
+
+void describe("ci.yml's lockfile check step (CSR-WO-2021)", () => {
+  void it("the audit job runs the lockfile check as its own step, before the audit lines", () => {
+    assert.ok(lockfileStepHolds(WORKFLOW));
+  });
+  void it("the check goes red on the step removed, moved, given || true, or given a condition", () => {
+    const without = WORKFLOW.replace(`${LOCKFILE_STEP}\n`, "");
+    const gate = "      - run: node .github/scripts/audit-summary.mjs\n";
+    /** @type {[string, string][]} */
+    const mutations = [
+      ["the step removed", without],
+      ["the step after the audit lines", without.replace(gate, () => `${gate}${LOCKFILE_STEP}\n`)],
+      ["the step in another job", without.replace("  audit:\n", () => `    steps:\n${LOCKFILE_STEP}\n  audit:\n`)],
+      ["|| true", WORKFLOW.replace(LOCKFILE_STEP, `${LOCKFILE_STEP} || true`)],
+      ["continue-on-error", WORKFLOW.replace(LOCKFILE_STEP, `${LOCKFILE_STEP}\n        continue-on-error: true`)],
+      ["an if: after it", WORKFLOW.replace(LOCKFILE_STEP, `${LOCKFILE_STEP}\n        if: false`)],
+      ["continue-on-error after a comment", WORKFLOW.replace(LOCKFILE_STEP, `${LOCKFILE_STEP}\n        # a note\n        continue-on-error: true`)],
+      ["an if: before it", WORKFLOW.replace(LOCKFILE_STEP, "      - if: false\n        run: node .github/scripts/lockfile-check.mjs")],
+      ["the step run twice", WORKFLOW.replace(LOCKFILE_STEP, `${LOCKFILE_STEP}\n${LOCKFILE_STEP}`)],
+    ];
+    for (const [what, text] of mutations) {
+      assert.notEqual(text, WORKFLOW, `the mutation changed nothing: ${what}`);
+      assert.ok(!lockfileStepHolds(text), `stayed green with ${what}`);
     }
   });
 });

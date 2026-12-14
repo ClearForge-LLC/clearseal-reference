@@ -1,192 +1,243 @@
-# FEEDBACK: CSR-WO-2020 (the files npm always installs of the core and the edition are in the release digest, RI-9)
+# FEEDBACK: CSR-WO-2021 (each audited lockfile is the one npm would write)
 
-Branch `wo/CSR-WO-2020`, cut from live `main` at `7a24d4f` (#147, CSR-WO-2014 part B). Measured on Node v24.21.0 and
-npm 11.19.0 (its `npm-packlist` 10.0.4) on the build host, 2026-12-14 (UTC), and on CI where named. Every commit's
-author and committer is the project bot's noreply address.
+Branch `wo/CSR-WO-2021`, cut from live `main` at `6c6c11f` (#154, this WO). Measured on Node v24.21.0 and npm 11.19.0
+on the build host, 2026-12-14 (UTC), and on CI where named. Every commit's author and committer is the project bot's
+noreply address.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
-**`main`'s FEEDBACK: needs none.** It was `-2014` part B's (merged as `7a24d4f`, #147), and it stays in that commit.
-Its merge and the architect's rulings on it are in architecture §10's 2026-12-14 row, added by #151 (`dda4b74`). `main`
-moved twice during this build, to `dda4b74` (docs only) and then to `eaa322c` (#150, Dependabot: `@types/node`, `eslint`,
-`z-schema` 12.9.0). Each was merged in with a merge commit (§4).
+**`main`'s FEEDBACK: needs none.** It was `-2020`'s (merged as `e366157`, #152), and it stays in that commit. Its merge
+and the architect's rulings on it are in architecture §10's 2026-12-14 row, added by #153.
 
-## 0. The choice: (a), list them
+## 0. The choice: (a), with a registry comparison beside it (decision-needed: D1)
 
-**Decision: option (a).** RI-9's listing of the core and the edition adds every top-level regular file that npm always
-packs, by npm's own rule, when present. And item 2 is built with it: a top-level entry of the core or the edition that
-no listing names is refused. The recipe is unchanged: it is still npm's own, and it asks the operator to delete
-nothing.
+**The answer in one line.** (a) is built, run offline. On its own it does not meet the WO's goal: npm keeps a
+hand-changed `resolved`, `integrity` or `version` as written. It also keeps a runtime edge moved onto a dev package
+with `dev` set to match. So each registry entry is also compared with the registry's metadata for its exact version.
+No stop applies: (a) moved no lockfile that nobody edited.
 
-**Why (a), not (b).** Under (b), the recipe would gain a step that deletes files npm installed, and RI-9 would refuse a
-tree that skipped it. That is one more manual step on the operator, and one more way an honest tree can be refused.
-Under (a), the digest covers what npm installs. A README changed after signing then changes the digest like any other
-covered byte (`digest-differs`).
+**(a) on the committed lockfiles.** In a scratch copy of each tree (its package.json files and its lockfile only),
+`npm install --package-lock-only --ignore-scripts` wrote back the committed bytes, root and `dev/as-harness`. It did
+so:
+- online and `--offline`;
+- from an empty cache (`--cache` in the scratch directory);
+- with no `.npmrc`, empty user and global configuration files, and no `npm_config_*` variable.
 
-**npm's list, read from its source, is not the WO's list.** The WO names README, LICENSE/LICENCE, NOTICE and
-CHANGELOG. npm 11.19.0 (`npm-packlist` 10.0.4, `lib/index.js`, `processPackage`) force-includes, at the package's top
-level and case-insensitively (`ignore-walk` 8.0.0 matches with `nocase`):
+Every regeneration of an unedited tree in this session gave the same bytes: the measurement scripts, the check's own
+runs and its tests' "the committed lockfiles pass" case each time. The only network call in the online run was npm's own audit, which `--offline` drops. **(a) needs no
+network for these lockfiles.**
 
-```
-/package.json   /readme{,.*[^~$]}   /copying{,.*[^~$]}   /license{,.*[^~$]}   /licence{,.*[^~$]}
-```
+**What (a) catches and misses, measured.** Each row is a hand edit of the committed lockfile, then a regeneration
+(online and offline gave the same results):
 
-So it includes COPYING, which the WO does not name. It does **not** include NOTICE or CHANGELOG: the probe (§3) packs
-both and npm 11.19.0 leaves both out. The rule is built from this source, not from the WO's list. This
-is a correction, not a stop. npm's list *can* be read and pinned: the parity test (§3) packs a probe package with
-`npm pack --dry-run` on both CI legs, so a change in npm's list turns it red.
+| Hand edit | (a) regenerates |
+|---|---|
+| `"dev": true` on a runtime package: top-level (`@modelcontextprotocol/sdk`), nested (`body-parser/node_modules/content-type`), and in `dev/as-harness` (`oidc-provider`) | the committed file: **caught** |
+| `optional`, `peer` or `devOptional` set on a runtime package; `optional` removed (`commander`); `dev` removed (`eslint`) | the committed file: **caught** |
+| an entry deleted; an edge removed; a range added to an entry; a workspace link's `resolved` changed; `lockfileVersion` 2 | a different file: **caught** |
+| key order in an entry; a 4-space indent; a real duplicate key (a second `resolved`) | the committed file: **caught** |
+| `resolved` changed (another host, or another package's tarball) or removed | the edit, kept: **missed** |
+| `integrity` changed (another package's) or removed | the edit, kept: **missed** |
+| `version` changed (`accepts` 2.0.0 → 9.9.9) | the edit, kept: **missed** |
+| `license` changed | the edit, kept: missed (not the WO's) |
+| `@hono/node-server`'s edge moved from `@modelcontextprotocol/sdk` to `eslint` and `"dev": true` set on it, where npm writes it | the edit, kept: **missed**. npm computes flags from the edges the lockfile records |
 
-npm also force-includes `main`, each `bin` target and `browser`, wherever they lie. RI-9 already requires `main` and
-`bin` to lie under a `files` entry. `browser` is not held, and neither package has one. One outside `files` would be
-installed and unlisted, so item 2 refuses it. The adversarial pass found one more such case (§5, F1): npm matches
-`files` and `package.json` case-insensitively, so it packs `Dist/` beside `dist/`, and `Package.json`. Each fails
-closed, and each is recorded, not built.
+**The registry comparison.** Every registry entry of both committed lockfiles was compared with the registry's
+abbreviated metadata for its exact version: 214 root entries (195 names) and 52 harness entries (46 names). `resolved`
+equals `dist.tarball` and `integrity` equals `dist.integrity` in every entry. `dependencies`, `optionalDependencies`,
+`peerDependencies` and `peerDependenciesMeta` also match the registry's in every entry, compared with keys in any
+order. 32 root entries differ only in key order. `license` (absent from the abbreviated metadata), `funding`, `bin`
+and `engines` differ in form, and are not compared. It took about 11 s cold and 7 s for the whole check.
 
-**Item 2 is not wider than the finding needs.** It is what makes the fix hold. The list closes the README.
-Refusing every unlisted top-level entry closes the class: a file npm installs that the list misses (a later npm, a
-`browser` target) is refused instead of silently uncovered. The recipe never produces such a tree, as shown by the
-recipe parity test. It changes one existing test and row: `release-root-files` used to assert that the core's files
-outside `files` (src, test, a README) leave the digest unchanged. They are now refused, or, for the README, covered.
-*The limits* is unchanged.
+**(b), measured by a prototype.** A recomputation of `dev`, `optional` and `devOptional` from the lockfile's own edges
+(root and workspaces down, through `dependencies`, `optionalDependencies` and `peerDependencies`, npm's lookup walking
+up `node_modules`) agrees with all 214 + 52 committed entries. Its flags read the same recorded edges npm's do, so it
+keeps the moved-edge edit that (a) keeps. It cannot see `resolved`, `integrity`, `version`, key order or formatting.
+It is also a second implementation of npm's flag rules, which can drift from npm's own.
+
+| | (a), as built (offline) | (b) |
+|---|---|---|
+| Deterministic across re-runs | yes: the same bytes on every run here. CI: the `audit` job runs on ubuntu only, once per event; the push and pull_request runs are in §8 | yes (a pure function) |
+| Network | none: `--offline`, empty cache. A lockfile that would need a packument fails (`ENOTCACHED`) instead of resolving one | none |
+| Registry unreachable | regeneration does not use it. The registry comparison beside it fails closed (§3) | n/a |
+| Does not catch | `resolved`, `integrity`, `version`, moved edges (hence the comparison); `license`, `funding`, `bin`, `engines`, `os`, `cpu`, `hasInstallScript` | all of (a)'s gaps, plus key order and formatting; any flag rule it gets wrong |
+
+**The age floor, by construction.** Regeneration runs `--offline` from an empty cache, so npm cannot fetch a packument
+and cannot resolve any version. A lockfile that needs one fails with `ENOTCACHED` (measured: `left-pad` added to the
+root's `devDependencies` with no lock entry). The registry comparison only reads, and only the metadata for versions the
+lockfile already names. The committed lockfiles are never written: npm writes a copy in a scratch directory, which is
+then removed.
 
 ## 1. Finding · where · type · recommendation · decision-needed
 
 | # | Finding | Where | Type | Recommendation | Decision-needed |
 |---|---|---|---|---|---|
-| D1 | npm's always-packed list is README, COPYING, LICENSE and LICENCE, not the WO's README, LICENSE/LICENCE, NOTICE and CHANGELOG | §0 | correction of the WO | built from npm's source, and held by the probe | no |
-| D2 | Item 2 (refuse every unlisted top-level entry) is built. It reverses one existing test's assertion (`release-root-files`) | §0, §3 | scope, as the WO allowed | keep: it is what makes a miss in the list fail closed | no, unless the architect reads it as wider |
-| D3 | `.gitattributes` is outside the WO's scope fence, but WO item 5 needs it. The edition's README is the first checked-in prose file in the digest, and on the Windows leg a CRLF checkout would change its bytes | `.gitattributes` | scope note | `packages/*/* text=auto eol=lf` | no |
-| D4 | The existing stub `release-entry-point-inside-files` was regenerated: its trailing context is where the new refusal sits, because item 2 must refuse *after* the entry checks or it would mask them. Same deletion, new line numbers and context | `test/deletion/stubs/` | stub maintenance (the deletion README's rule) | none | no |
-| D5 | The golden fixture was regenerated, as its own comment allows when the listing rule changes. `src` and `test` leave its spec, and the core's README enters its listing | `packages/core/test/fixtures/release-golden.json` | fixture | none | no |
-| D6 | **Every signed release must be re-signed**: the digest of a tree now covers the edition's README. That includes the first production release, re-signed after merge | README *Release and verify*, CHANGELOG | operational | re-sign at merge | no |
-| D7 | WO test 2 ("the same for the core's README if it ships one") is vacuous at start: the core ships no README, LICENSE or COPYING. The listing rule is the same for both packages, and the unit test covers a core README | §3 | note | none | no |
+| **F1** | **The audit lines do not audit what a workspace depends on.** `--workspaces=false` (`-2014`, added so that a `workspace` setting makes npm error) makes `npm audit` leave out advisories on the workspaces' dependencies: most of the runtime tree (`@modelcontextprotocol/sdk`, `z-schema`, `jose`, …). Measured: with `lodash` 4.17.20 (one High) added to `packages/core`'s `dependencies` and the lockfile regenerated, the root line and the `--omit=dev` line as `ci.yml` writes them list **no** `lodash`, and the gate prints "passed". Without the flag, both list it, as a runtime High. **Nothing is hidden today**: on the committed tree, the lines without the flag report the same single Low (`minimatch`, dev) and an empty runtime report. Found by the adversarial pass (B1, §5). Its figure "99 of 214 nodes audited" and its cause (npm's `excludeWorkspacesDependencySet`) are the subagent's, not re-measured | `ci.yml`, the three audit lines; `audit-summary.test.mjs` D4 | **risk, High (pre-existing)** | Replace `--workspaces=false` with `--workspaces=true --include-workspace-root=true` on the three lines, in a WO of its own (gate logic). Measured on the `lodash` tree: it reports the High under no `.npmrc` setting, under `workspace=packages/teaching` and under `workspaces=false`; the full report keeps the root's dev-only `minimatch` Low, and `--omit=dev` leaves it out. Not built: it reverses a flag `-2014` added on purpose, and this WO's goal does not need it | **yes** |
+| D1 | (a) alone does not meet the WO's goal: npm keeps a hand-changed `resolved`, `integrity` or `version`, and an edge moved together with its flag (§0). Built: (a), plus a read-only comparison of each registry entry with the registry's metadata for its exact version. It is a second network step beside the audit's own | `lockfile-check.mjs` | scope | keep: without it, two of the WO's four named edits pass | **yes** (a network step the WO did not name) |
+| D2 | `--package-lock=true` added to the three audit lines (§5, B2). A `package-lock=false` line in the repository's `.npmrc` made `npm audit` audit a fresh resolution instead of the lockfile: the locked `minimatch` advisory disappeared, and the total went from 224 to 223. `npm ci` installs the lockfile all the same. With the flag, `package-lock=false`, `shrinkwrap=false`, `package-lock-only=true` and `lockfile-version=1` in `.npmrc` each leave the report unchanged (measured). The D4 oracle and its flag list hold the flag | `ci.yml`; `audit-summary.test.mjs` | scope note: an additive change to `-2014`'s lines | keep | no, unless the architect reads it as wider |
+| D3 | The WO's "under (a), an unreachable registry fails closed" lands on the registry comparison. Regeneration runs `--offline` and never reaches the registry; its own fail-closed cases are an npm that fails, an npm that writes nothing, and `ENOTCACHED` | §3 | note | none | no |
+| D4 | `--ignore-scripts` is load-bearing. Without it, `install --package-lock-only` runs the root's `preinstall`, `install`, `postinstall` and `prepare` (measured), which could write the copy being judged | `lockfile-check.mjs` | note | none: it has a case and a stub | no |
+| D5 | The repository pins Node, not npm; npm is the one Node bundles (11.19.0). The check judges against the npm that runs it, and prints its version in the summary. A lockfile written by another npm that writes differently fails the check, which is fail closed. `main`'s latest Dependabot lockfile (#150) passes | step summary | note | if a Dependabot PR fails the check, regenerate it with the pinned Node's npm | no |
+| D6 | Guards without a deletion stub: `--cache=<scratch>` (on a clean runner the default cache is empty, so its deletion is not observable in CI; it keeps a local run from reading a developer's cache); the `cannot be read` failure for a missing lockfile, and `sources()`'s `has no packages` return (without either, the check throws and the step exits non-zero: the gate's type-narrowing class); the 60 s fetch and 300 s npm timeouts (without them, a hung call runs to the job's timeout, which also fails) | `lockfile-check.mjs` | N5 exemptions, stated | none | no |
+| D7 | The audit job's test step now runs `.github/scripts/*.test.mjs`. A test file a PR adds there runs in the audit job, with the same trust as any code in a PR | `ci.yml` | note | none | no |
 
 ## 2. What was built
 
-- **`digest.ts`** gains `NPM_ALWAYS_PACKED`, npm's rule as a regular expression, with npm's version and source named in
-  its comment. In `rootPackageFiles`, after the entry checks, each top-level regular file that matches is admitted and
-  listed through `take`, so RI-34's addon refusal still applies to it. Then every top-level entry not admitted (but
-  `node_modules`) is refused by name. Admitting a name and hashing its file are separate statements, so each row's
-  stub deletes exactly one of them.
-- **RULES.md RI-9** says exactly what is listed and what is refused, and names the new red-proofs. *The limits* is
-  unchanged.
-- **README** (*Release and verify*) and **CHANGELOG**: re-sign every release made before this.
-- **`.gitattributes`**: every top-level text file of a package is checked out with LF.
-- **Tests.** `tree.ts`'s `SMALL` loses the core's `src` and `test`, which are now refused, and `teachingTree` copies the
-  always-packed files too. The two entry-point tests now assert their own refusal message, not just `(RI-9)`.
-  Otherwise the new refusal of the unlisted `src/` would pass them under their own stub.
+- **`.github/scripts/lockfile-check.mjs`**, run by the `audit` job as its own step, first (before the tests and the
+  audit lines), over the root and `dev/as-harness`. It fails the job, naming the tree and the first differing package
+  path, when:
+  - **regeneration** differs from the committed lockfile by one byte. npm (`install --package-lock-only
+    --ignore-scripts --offline`, an empty cache, empty user and global configuration, every `npm_config_*` variable
+    removed) writes the lockfile in a scratch copy of the tree's package.json files. The copy's lockfile is written
+    with a 4-space indent, which npm never writes, so an npm that writes nothing fails. The message names the entry and
+    the first differing field (`node_modules/@modelcontextprotocol/sdk: dev is true in the lockfile, absent in
+    npm's`), the order of an entry's fields or of the entries, the top level, or, for text with the same data, the line
+    and the entry it is in;
+  - **the registry comparison** finds an entry under any `node_modules/` whose `resolved`, `integrity`,
+    `dependencies`, `optionalDependencies`, `peerDependencies` or `peerDependenciesMeta` is not the registry's for its
+    exact version, or a version the registry does not hold; or an entry it cannot judge (an alias, a bundled entry, a
+    name that is not a package name, no `resolved` or `integrity`); or an entry outside `node_modules/`, or a link
+    target, that is not a workspace the root declares; or the registry could not be read;
+  - an `npm-shrinkwrap.json` is present in either tree.
+- **`ci.yml`**: the step, first in the job: the tests start from the committed lockfiles, so with the check after
+  them a falsified lockfile failed nineteen test cases and skipped the check (the first red run, §8); the test step
+  runs both test files; `--package-lock=true` on the three audit lines (D2).
+- **`audit-summary.test.mjs`**: the D4 oracle carries `--package-lock=true`. A new block holds the lockfile check's step
+  to its exact text, in the `audit` job, before the audit lines, with no `if:`, `continue-on-error:` or `env:` after it
+  (comments skipped). It goes red on the step removed, moved after the audit lines, put in another job, given
+  `|| true`, given a condition before or after it (or after a comment), or run twice.
+- Nothing under `packages/`. No dependency added. Neither lockfile changed. Branch protection not touched.
 
-## 3. Tests and rows
+## 3. Tests
 
-| Test | File | Rows (`mustFail`) |
-|---|---|---|
-| a top-level entry of the core or the edition in no listing is refused by name: a source directory, a test, a stray file | `test/release/digest.test.ts` | `release-root-files` (updated), `release-root-unlisted-refused` (new) |
-| the files npm packs whatever files says are covered: the core's README, and a LICENSE or COPYING of the edition | `test/release/digest.test.ts` | `release-npm-always-packed` (new) |
-| **a byte changed in the edition's README after signing is refused** (`digest-differs`, a real node started by the launcher) | `test/node/release-start.test.ts` | `release-npm-always-packed` |
-| **the listing holds exactly the files npm pack reports of a package, and refuses each top-level name npm leaves out** (a probe of 25 names and 2 directories, packed with `npm pack --dry-run` on every runner) | `test/release/npm-parity.test.ts` (new) | `release-npm-always-packed`, `release-root-unlisted-refused` |
-| **in the recipe's tree, the listing of the core and of the edition is exactly what npm pack --dry-run reports of each** | `test/node/installed.test.ts` | `release-npm-always-packed` |
+`node scripts/test.mjs ".github/scripts/*.test.mjs"`, the audit job's test step: **204 pass**. The lockfile
+check's file has 77 tests: 36 cases, 39 deletion stubs, the stand-in's own check and the meta-test. The gate's file has
+127 (125 + 2).
 
-The probe holds both directions. If npm starts packing a name, that file is in npm's report and so in the tree, the
-rule does not admit it, and the listing refuses it. If npm stops packing one, the test adds it to the tree and expects
-a refusal that does not come. On the build host npm 11.19.0 packed 14 of the probe's paths: `COPYING`,
-`COPYING.LESSER`, `LICENCE.txt`, `LICENSE.MIT`, `README`, `README.md`, `README.md.orig`, `Readme.txt`, `copying.md`,
-`dist/index.js`, `licence`, `package.json`, `readme.markdown` and `readme.~x`. It left out `README.md~`,
-`README.md$`, `readme.a~`, `README-`, `LICENSE-MIT`, the two non-ASCII folds, `NOTICE`, `NOTICE.md`, `CHANGELOG.md`,
-`HISTORY.md`, `AUTHORS`, `npm-shrinkwrap.json`, `license.d/` and `sub/`.
-
-**Each row, run with `node scripts/control-deletion.mjs --row <id> --show` on the build host:**
-`release-npm-always-packed` RED, 4 of 4 by assertion; `release-root-unlisted-refused` RED, 2 of 2;
-`release-root-files` RED, 1 of 1; `release-entry-point-inside-files` (regenerated) RED, 2 of 2. All 33 stubs that patch
-`digest.ts` apply to it, and each builds (applied one at a time in a scratch worktree, then
-`tsc -p packages/core/tsconfig.build.json --noEmit`).
-
-**Cross-platform digest equality.** The recipe's tree listed 625 files on Linux, up from 624: the edition's README. After
-the merge of `eaa322c` it lists 627, because `z-schema` 12.9.0 ships two more files.
-The `release-recipe` job's comparison of the ubuntu and Windows digests is unchanged, and §8 names its runs.
+- **The WO's §2:**
+  - `"dev": true` hand-set on a runtime package fails, naming it: at the top, on a nested entry, and in
+    `dev/as-harness`, which also names the tree. `dev` removed from a dev package fails too;
+  - the same for `optional` and for `peer`;
+  - a `resolved` changed by hand fails, and so does an `integrity`. Each names the package (`node_modules/accepts:
+    resolved is not the registry's tarball for accepts@2.0.0`);
+  - the committed lockfiles pass;
+  - an unreachable registry (127.0.0.1:9) fails closed, and so does a registry answering HTTP 404 (a listener on
+    127.0.0.1).
+- **Besides those:**
+  - a version changed;
+  - the edge-and-flag edit of §0, which regeneration keeps and the comparison catches (both entries are named);
+  - `optionalDependencies`, `peerDependencies` and `peerDependenciesMeta` each changed;
+  - `lockfileVersion` 2; field order; a duplicate key; whitespace; the placement of three messages;
+  - an entry without `integrity`; an alias; a bundled entry; a name that is not a package name (never fetched);
+  - an entry under a workspace's `node_modules/`; a link to a directory that is not a workspace;
+  - `npm-shrinkwrap.json` in either tree;
+  - a dependency the lockfile does not hold (`ENOTCACHED`, nothing resolved);
+  - an npm that fails, and an npm that writes nothing;
+  - a lockfile that is not JSON;
+  - hostile configuration in the environment, in a tree's `.npmrc`, in the user's and in the global configuration
+    (`lockfile-version=2`, which npm honours when given it);
+  - a package.json script;
+  - `main`'s exit code, and the command line run as a process.
+- **The deletion proof.** Each of the 39 stubs is an exact text replacement in `lockfile-check.mjs`, imported from a
+  data: URL (the command-line case runs the stubbed text as a file). Each case it names must fail by assertion. Every
+  case but "the committed lockfiles pass" is named by a stub. The stub that drops `--offline` may reach the
+  registry; nothing else does.
+- **Not stubbed:** D6.
 
 ## 4. Gates (on the build host)
 
 | Gate | Result |
 |---|---|
-| `npm run check` at `a42cd91` | exit 0. `npm test`: 21, **1669** (`main`: 1665), 69 and 8 tests pass; the subset 5 |
-| `npm run leak-gate` (self-test, tree, history) | each exits 0 |
-| The four touched rows, and the build check of every `digest.ts` stub | §3 |
-| **The merge** of `main` at `dda4b74` (docs only, #151), with a merge commit (`5232a8d`) | no conflict |
-| **The second merge**, of `main` at `eaa322c` (#150, Dependabot), with a merge commit (`ccf6795`), then `npm ci` (z-schema 12.9.0): `npm run check`; the four rows; `control-deletion --self-test`; `npm run leak-gate` | no conflict; exit 0 with 21, **1669**, 69 and 8 tests and the subset 5 (`NPM-PARITY` 150 and 18 files; the recipe lists 627); each row RED by assertion (4/4, 2/2, 1/1, 2/2); passed; each exits 0 |
-| **At `742df81`** (after the merge, the adversarial fixes and the reduction): `npm run check`; the four rows; `npm run leak-gate`; `control-deletion --self-test` | exit 0, with 21, **1669**, 69 and 8 tests and the subset 5; each row RED by assertion (4/4, 2/2, 1/1, 2/2); each exits 0; passed |
+| `node scripts/test.mjs ".github/scripts/*.test.mjs"` (the `audit` job's test step), at `bacf936` | **204 of 204** pass (77 + 127) |
+| `node .github/scripts/lockfile-check.mjs` on the repository, at `bacf936` | passed, both trees (npm 11.19.0) |
+| The three audit lines as `ci.yml` writes them, under `bash -eo pipefail`, then the gate, at `2cccf86` | statuses 1, 0, 0; the gate **passed** (as before the change) |
+| `npm run check`, at `bacf936` | exit 0. `npm test`: 21, 1669, 69 and 8 tests pass; the subset 5 (as on `main`) |
+| `npm run leak-gate` (self-test, tree, history), at `bacf936` | exit 0 |
+| `npm run typecheck`, `npm run lint` | within `npm run check` |
+| After `a3a770b` (the step moved first; `ci.yml` only): the gate's tests, with the step block | **127 of 127** pass |
+| The lockfile check's 77 tests on the tree of `7a24d4f` (before #150's lockfile bump, 17 lockfile lines different) | **77 of 77** pass: the tests read the committed lockfiles, and name only entries (`accepts`, `body-parser`'s nested `content-type`, `@modelcontextprotocol/sdk`, `@hono/node-server`, `eslint`, `jose`, `oidc-provider`, `z-schema`) whose versions they read from it. A bump that removes one of them would need its case moved |
+| Scope fence | nothing under `packages/`; no dependency added; neither lockfile changed (`git diff 6c6c11f -- '*package-lock.json'` is empty); branch protection not touched |
 
-## 5. Adversarial pass (a fresh subagent that wrote none of it, at `a42cd91`)
+## 5. Adversarial pass (a fresh subagent that wrote none of it, at `a944a85`)
 
-It ran the WO's four attacks and more, each through a real `npm pack --dry-run` or an install of a tarball, and then
-`distributionListing`. **It found no way for a file npm installs under the core or the edition to escape the digest.**
-Every name the listing admits is hashed whole, and every other top-level name is refused. Its findings were each
-spot-checked by the builder before being acted on:
+It worked on a copy of the repository and ran the check against falsified trees, with the real npm and the real
+registry. The four attacks the WO names were all caught at `a944a85`:
+- a flag on a nested entry (`…/sdk/node_modules/ajv`, `accepts/node_modules/mime-types` in the harness);
+- whitespace, CRLF, a missing final newline, a BOM, field order, entry order, a duplicate key and a duplicate entry key;
+- environment and configuration: `npm_config_lockfile_version=2`, `Npm_Config_Install_Strategy=nested`,
+  `NPM_CONFIG_LEGACY_PEER_DEPS=true`, a `.npmrc` in `HOME`, `PREFIX/etc/npmrc`, `NODE_ENV=production` and a tree's
+  `.npmrc` each changed nothing. The same `.npmrc` given to npm directly does change its output;
+- a dependency moved from `dependencies` to `devDependencies` in both workspaces and regenerated honestly passes. That
+  is a real change: install and audit agree, and the published package loses the dependency.
 
-| # | Finding | Type | What was done |
+What got through, and what was done. The builder re-measured A1, A2, A3, B1 and B2 before acting on them:
+
+| # | Attack | Severity | Disposition |
 |---|---|---|---|
-| F1 | RI-9 said npm installs no other top-level entry. It does: npm matches `files` and `package.json` with `nocase`, so it packs `Dist/` beside `dist/`, and `Package.json` (reproduced by the builder) | doc claim; fails closed (each is refused) | **Fixed** (`59e93a4`). RULES and the code comment now say "refused whether or not npm packs it", and name these cases. The probe cannot hold them: Windows cannot hold `dist` and `Dist` side by side |
-| F2 | A top-level name with `: \| < > ? \` packs on Linux. Under node-tar's Windows path handling it extracts as another name (`README.md:x` becomes `README.mdx`, with `:` remapped), or as a directory (`README.md\x`), so the same tarballs can digest differently, or be refused on one platform only | cross-platform drift; no escape | **Not built: outside this WO, and pre-existing.** Names under `dist/` and in every dependency already have it. **Recommendation:** a listing-wide rule, in RI-5 or a new rule, refusing any segment with `\ : * ? " < > \|`, a control character, or a trailing `.` or space. Backlog, for the architect |
-| F3 | `README.*` matches `NPM_ALWAYS_PACKED`, but npm never packs a name with `*` (`nameIsBadForWindows`). The only disagreement in 45 near-miss names run through real `npm pack` | superset, so no escape: such a file is listed, not refused | Not built; F2's rule would close it |
-| F4 | `packages/*/* text eol=lf` forced `text` on any future binary top-level file (`git check-attr`, reproduced) | latent corruption | **Fixed** (`59e93a4`): `text=auto eol=lf` |
+| A1 | An `npm-shrinkwrap.json` beside an honest lockfile. npm reads it in place of the lockfile, for the audit as for `npm ci`; the check never read it | High | **Fixed** (`2cccf86`): its presence fails, in either tree. Re-measured: passed at `a944a85`, fails now |
+| A2 | A registry entry under a workspace's `node_modules/` (`packages/core/node_modules/z-schema`) with a forged `resolved` and `integrity`: regeneration keeps it, and the comparison skipped any key not starting `node_modules/` | High | **Fixed** (`2cccf86`): every entry under any `node_modules/` is compared. Re-measured as for A1 |
+| A3 | A registry dependency turned into a link to a planted `vendor/jose` directory, with its own entry: the comparison skipped links and non-`node_modules` entries | Medium (needs a planted directory, visible in review) | **Fixed** (`2cccf86`): every entry outside `node_modules/`, and every link target, must be a workspace the root declares. Re-measured as for A1 |
+| B1 | `--workspaces=false` on the audit lines leaves out the workspaces' dependencies | High (pre-existing, `-2014`) | **Not fixed: F1, decision-needed** |
+| B2 | `package-lock=false` in `.npmrc` makes `npm audit` read a fresh resolution, not the lockfile | High (pre-existing, `-2014`) | **Fixed** (`2cccf86`): `--package-lock=true` on each line (D2) |
+| A4 | An existing older version in range, with the registry's own `resolved` and `integrity` | Medium as stated | Kept: npm's own answer. Install and audit agree, and it is visible in the diff. The age floor binds the check, which resolves nothing; a version a PR commits is review's |
+| A5 | `bin`, `engines`, `license`, `hasInstallScript`, `deprecated` or `funding` changed by hand | Low | Kept: none touches the runtime/dev split or what is audited. `npm ci` honours `bin`. Backlog if wanted |
+| A6 | A name added to `devDependencies` while it stays in `dependencies`: npm lets dev win, and its subtree becomes dev | Medium | Kept: npm's own answer, and the diff reads "added a devDependency". A rule that no manifest lists a name twice is a backlog candidate |
+| C1 | A key with a backslash sent the metadata fetch to another host before npm's own name check failed | Medium | **Fixed** (`2cccf86`): a name must be a package name before it is fetched |
+| C2 | `if (import.meta.main)` deleted left every test green | Low | **Fixed** (`2cccf86`): the command line is run as a process, with a stub |
+| C3 | The step test accepted a comment followed by `continue-on-error:` | Low | **Fixed** (`2cccf86`), with that mutation |
+| C4 | Three messages misplaced: "line 0" with no final newline; the previous entry named when an entry's line ends in a space; no entry named for reordered entries | cosmetic | **Fixed** (`2cccf86`), each in one case, with a stub |
+| C5 | `--cache` has no stub | Low | Kept, with the reason (D6) |
+| — | Edits to `ci.yml` itself: a job-level `continue-on-error` or `env:`, an earlier step writing `$GITHUB_PATH` or `$GITHUB_ENV` | as `-2014` F3 | Backlog, as ruled for `-2014` F3 |
 
-Held, reproduced:
-- every case and extension variant, including `README.`, `README..`, a trailing `~` or `$`, `LICENSE-MIT`, `UNLICENSE`,
-  `LICENSES` and `README-1.md`;
-- the Unicode folds `LİCENSE`, `lıcense` and `licenſe`, which neither npm nor the rule packs;
-- a trailing newline, CR or space;
-- glob characters in names, and the 8.3 spelling `README~1.MD`;
-- directories named `README/`, `LICENSE/` and `readme.md/`, which are refused;
-- `sub/LICENSE`, which is refused;
-- `dist/sub/LICENSE`, listed through `dist`;
-- a case collision, which RI-5 refuses;
-- a root `.npmignore` or `.gitignore` naming README or LICENSE: npm's strict rules win, and the listing matches;
-- bundled dependencies, listed whole;
-- `LICENSE.node`, which RI-34 refuses.
-
-Windows-only spellings were reasoned on Linux: 8.3 aliases reach a file `readdir` lists, and node-tar remaps `:`, so a
-tarball cannot make an alternate data stream. A trailing dot or space is F2. The recipe test passed 5 of 5 on its run.
+**The subagent's disclosures.**
+- It moved its own file into an existing directory under `/tmp` by mistake, and moved it straight back. That
+  directory's contents were untouched; its mtime changed.
+- A few of its early npm runs used the default npm cache.
+- Nothing was published, no token was used, and its only listener was the test's own, on 127.0.0.1.
 
 ## 6. Reduction pass (a fresh subagent proposed; the builder applied, then re-ran)
 
-Reduction pass (diff): −3 net (−2 in `digest.ts`, −1 in `.gitattributes`) · 1 duplicate removed · 0 dead paths removed · 0 protected kept · 3 findings below.
-- **Applied** (`abdabd3`):
-  - the two loops over the top-level entries are one. Each entry is skipped, refused or taken in one pass, and the
-    `top` binding and a `names.add` go. The three stubs with context there were regenerated (`742df81`, the
-    same deletions), re-run RED and build-checked;
-  - `.gitattributes` keeps one line for packages' top-level files (`packages/*/package.json` was a copy that the
-    new line covers).
-- **Declined:** trimming `NPM_ALWAYS_PACKED`'s comment to point at RULES. The WO requires npm's rule and version named in
-  a comment.
+Reduction pass (diff): −1 net · 1 duplicate removed (the lockfile read twice) · 3 dead paths removed (two unused
+exports, an unused test option, a redundant clause in the step test) · 0 protected kept · 2 findings below.
+- **Applied** (`bacf936`): all four proposals. After them: 204 tests pass, and every stub still turns its cases red.
 - **Findings, not cut:**
-  - `release-root-unlisted-refused` and `release-root-files` share a named test. Their stubs differ: the older one
-    disables the whole `files`-based listing, the new one only the refusal. Rows are protected.
-  - The two parity tests overlap in shape: one runs on the real packages, the other on a probe.
-  - The entry-point check is partly shadowed by the new refusal, but still catches `..` and `.` segments. It stays with
-    its row.
+  - the `cannot be read` failure has no stub (D6);
+  - the step test's `job >= 0` has no mutation of its own. A renamed `audit` job fails the step test through it; only
+    the mutation is missing.
+- **Kept, considered:**
+  - the test's own `EDGES` list: the stand-in registry stays independent of a stubbed module;
+  - the registry reader's per-name cache;
+  - the `optional` and `peer` cases, which take the same path but are rules the WO names.
 
 ## 7. Deliberately not built
 
-- F2's portable-name rule, and F3 (§5).
-- Holding `browser`, or the case variants of `files` entries and of `package.json`, as listed files. Refusing them is
-  closed, and no package here has one.
-- Re-signing the production release. That is the operator's, after merge (D6).
+- F1, the audit lines' `--workspaces=false`. Measured and recommended, not changed.
+- A4, A5 and A6 (§5).
+- `spikes/2010-interop`'s lockfile: the next item in the gate's order.
+- `-2014`'s F3, the audit job's whole text.
 
 ## 8. CI on the branch
 
-PR #152.
-- **The red run.** Commit `46a0f71` applied `release-npm-always-packed`'s stub to the source: the files npm always packs
-  were admitted but not hashed.
-  - Run 49199921794 (pull_request; the push run 49199895531 was red the same way): `test` failed on ubuntu and on
-    Windows, on the same five tests. They are the row's four named tests (the README start test, the probe, the recipe
-    parity test and the unit test) and the golden tree, whose fixture digest now covers the core's README.
-  - Every control-deletion shard failed too, because its unpatched baseline failed. `release-recipe` was skipped.
-- **The revert.** `b60fef0` reverted it. Its tree is identical to `d643022`.
-- **The green run.** On `b60fef0`: run 49199971943 (pull_request) and 49199963931 (push), all 32 jobs green.
-  - `release-recipe`: "equal on both legs", digest `8188f5ee25c5e298…`, 625 files in 8 packages on each.
-  - The Windows `test` leg printed `NPM-PARITY win32` for both packages (150 and 18 files) and `RELEASE-START win32 the
-    edition's README changed: refused, digest-differs`.
-  - The 22 control-deletion shards judged **757 rows RED** (755 + 2), with no MISS.
-- **The final head before the second merge**, `0ff8c74` (FEEDBACK only after `b60fef0`): run 49201150866
-  (pull_request) and 49201143344 (push), all 32 jobs green.
-- **After the second merge** (`ccf6795`, `main` at `eaa322c`): the commit that adds this line differs from `ccf6795`
-  in `FEEDBACK.md` only. Its own run is the branch's final check.
+PR #155.
+- **The first red run.** Commit `79c9143` hand-set `"dev": true` on `@modelcontextprotocol/sdk` in the root lockfile.
+  - Run 49245654595 (pull_request; the push run 49245615736 was red the same way): `audit` is the only red job of 32.
+  - It failed in its test step, which then ran before the check. The tests start from the committed lockfiles, so 19
+    cases failed. Each failure carried the check's message: `root: package-lock.json is not the one npm would write:
+    node_modules/@modelcontextprotocol/sdk: dev is true in the lockfile, absent in npm's`. The check step was skipped.
+  - `72c9f59` reverted it. Then `a3a770b` moved the check first in the job.
+- **The second red run.** `07bc8e2` is the same edit with the check first.
+  - Run 49249861590 (pull_request) and 49249854068 (push): `audit` failed at `node
+    .github/scripts/lockfile-check.mjs`, and the tests and the audit lines were skipped.
+  - Its summary read "Lockfile check: **FAILED**", with npm 11.19.0 on the runner, and exactly one error: the message
+    above.
+- **The revert.** `e9424eb` reverted it. Its tree is identical to `a3a770b`.
+- **The green run.** On `e9424eb`: run 49250058691 (pull_request) and 49250047683 (push), all 32 jobs green.
+  - In `audit`: "Lockfile check: passed" for both trees (npm 11.19.0); the test step ran 204 of 204; "Dependency
+    audit: passed. Exception entries applied: none."
+  - Also green: `test` on ubuntu and on Windows, `leak-gate`, `dev-as-walkthrough`, `sbom`, `release-recipe` and the 22
+    control-deletion shards.
+- **`73653e9`** (FEEDBACK §8 only after `e9424eb`): run 49251967145 (pull_request) and 49251956365 (push), all green.
+- **The final head.** It differs from `73653e9` in the two registry cases of `lockfile-check.test.mjs`, which now read
+  `accepts`' version from the lockfile, and in `FEEDBACK.md`. Its own run is the branch's final check.
+- **Not done here.** The PR description was written before the step moved first, and before the runs' numbers were
+  known. The push path cannot edit a PR description; this section is the record.
