@@ -274,6 +274,10 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
 
 ### Changed
 
+- **CSR-WO-2020:** the release digest covers the files npm packs of the core and the edition whatever their `files`
+  say: a top-level README, LICENSE, LICENCE or COPYING, by npm's own rule (RI-9). Any other top-level entry of either
+  package is refused by name. **The digest of a tree changes, so every release signed before this must be re-signed.**
+  An npm-parity test packs a probe package and both packages with `npm pack --dry-run` on every runner.
 - **CSR-WO-2017:** `audit verify` exits **4** when nothing is wrong but rows lie past the last checkpoint, or
   no checkpoint covers any row, and the exported `verifyAudit()` report's **`ok` changed meaning**: it is now
   `false` for such a log, which every live log is between checkpoints. A caller that read `ok` as

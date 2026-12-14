@@ -28,6 +28,18 @@ export function npm(args: readonly string[], cwd: string): string {
   return execFileSync(process.execPath, [npmCli(), ...args, "--cache", CACHE, "--no-audit", "--no-fund", "--ignore-scripts"], { cwd, env: cleanEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+/**
+ * The paths `npm pack --dry-run` reports it would pack of the package directory `dir`, with `/`, sorted: what npm installs
+ * of it (release/RULES.md RI-9). `cache` is a private npm cache directory, which it creates.
+ */
+export function packedPaths(dir: string, cache: string): string[] {
+  mkdirSync(cache, { recursive: true });
+  const out = execFileSync(process.execPath, [npmCli(), "pack", "--dry-run", "--json", dir, "--cache", cache, "--ignore-scripts"], { cwd: cache, env: cleanEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const [report] = JSON.parse(out) as { files: { path: string }[] }[];
+  assert.ok(report !== undefined, `npm pack --dry-run reported nothing for ${dir}`);
+  return report.files.map((f) => f.path.split("\\").join("/")).sort();
+}
+
 interface LockEntry {
   version?: string;
   resolved?: string;

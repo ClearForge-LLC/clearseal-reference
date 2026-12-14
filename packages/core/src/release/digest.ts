@@ -272,6 +272,16 @@ function filesEntry(entry: unknown, where: string): string {
   return name;
 }
 
+/**
+ * The top-level files npm packs of every package, whatever its `files` says (RI-9): a `readme`, `copying`, `license` or
+ * `licence`, alone or followed by `.` and a suffix whose last character is not `~` or `$`, in any ASCII case. This is
+ * npm 11.19.0's rule: `npm-packlist` 10.0.4 (`lib/index.js`, `processPackage`) force-includes `/readme{,.*[^~$]}` and
+ * the other three, matched by `ignore-walk` 8.0.0 with `nocase`, for which `minimatch` 10.2.5 builds this same
+ * expression with the `i` flag and no Unicode folding. npm packs a regular file by it, never a directory. The parity
+ * test packs a probe package with `npm pack --dry-run` on every runner, so a change in npm's rule turns it red.
+ */
+export const NPM_ALWAYS_PACKED = /^(?:readme|copying|license|licence)(?:\.[^/]*[^~$])?$/i;
+
 /** Every path the package's own maps name: `main`, `bin`, each `exports` target and each relative `imports` target (RI-9). */
 function entryPoints(pkg: Record<string, unknown>): string[] {
   const out: string[] = [];
@@ -316,9 +326,10 @@ function entryHeld(dir: string, pkg: Record<string, unknown>, listedFiles: Reado
 }
 
 /**
- * The core's or the edition's files (RI-9): `package.json` and the paths its `files` names, which is what npm
- * installs of it, and every entry point and relative import under one of them. Without `files`, the whole
- * directory but its own node_modules, as for any package.
+ * The core's or the edition's files (RI-9), as npm installs them: `package.json`, the paths its `files` names, and the
+ * top-level files npm packs whatever `files` says (`NPM_ALWAYS_PACKED`); every entry point and relative import lies
+ * under a `files` entry; and any other top-level entry but its own node_modules is refused, whether or not npm packs it.
+ * Without `files`, the whole directory but its own node_modules, as for any package.
  */
 function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown>): string[] {
   const where = listed(root, join(dir, "package.json"));
@@ -344,6 +355,11 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
     const segments = target.replace(/^\.\//, "").split("/");
     const first = segments[0] ?? "";
     if (!names.has(first) || segments.some((s) => s === ".." || s === ".")) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
+  }
+  for (const name of readdirSync(dir).sort(byIdentity)) {
+    if (names.has(name) || name === "node_modules") continue;
+    if (!NPM_ALWAYS_PACKED.test(name) || present(join(dir, name))?.isFile() !== true) throw new ReleaseError(`${listed(root, join(dir, name))} is in no listing: the core and the edition hold package.json, their files entries and the files npm always packs, and nothing else (RI-9)`);
+    take(join(dir, name), root, out);
   }
   return out;
 }

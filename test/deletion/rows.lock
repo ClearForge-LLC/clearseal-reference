@@ -671,6 +671,8 @@ release-non-regular-refused
 release-no-links
 release-names-utf8
 release-root-files
+release-npm-always-packed
+release-root-unlisted-refused
 release-entry-point-inside-files
 release-files-pattern-refused
 release-files-single-segment

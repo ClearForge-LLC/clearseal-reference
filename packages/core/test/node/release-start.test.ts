@@ -136,6 +136,16 @@ void describe("a tree that is not the one released refuses start, by name (RI-19
     await refused("a file added", t.root, env(files), "digest-differs");
   });
 
+  void it("a byte changed in the edition's README after signing is refused", async () => {
+    const t = tree();
+    const files = sign(t);
+    const readme = at(t.root, "node_modules/@clearseal/teaching/README.md");
+    const bytes = readFileSync(readme);
+    bytes[0] = (bytes[0] ?? 0) ^ 1;
+    writeFileSync(readme, bytes);
+    await refused("the edition's README changed", t.root, env(files), "digest-differs");
+  });
+
   void it("a forged signature is refused at start", async () => {
     const t = tree();
     const files = sign(t);

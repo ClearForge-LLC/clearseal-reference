@@ -134,8 +134,16 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
 
   And, its own row [release-names-utf8]: "an entry whose name is not UTF-8 is refused, so no link hides behind a
   twin its name decodes to".
-- **RI-9** The core and the edition are listed as npm installs them: `package.json` and the paths its `files`
-  names. Without `files`, the whole directory but its own `node_modules`, as for any package.
+- **RI-9** The core and the edition are listed as npm installs them. That is `package.json`, the paths its `files`
+  names, and each top-level regular file that npm packs whatever `files` says. Without `files`, the whole directory
+  but its own `node_modules`, as for any package.
+  - npm's rule (npm 11.19.0, `npm-packlist` 10.0.4) packs a `readme`, `copying`, `license` or `licence`, either alone
+    or followed by `.` and a suffix whose last character is not `~` or `$`. It matches in any ASCII case, with no
+    Unicode folding. It packs no NOTICE or CHANGELOG, and no directory by these names.
+  - Any other top-level entry of the core or the edition but its own `node_modules` is refused by name, whether or not
+    npm packs it. So a file npm installs that this rule misses is refused, never silently uncovered. npm also packs a
+    `browser` target outside `files`, and a case variant of a `files` entry or of `package.json` (`Dist/`,
+    `Package.json`).
   - A `files` entry is one path segment, a top-level file or directory, with no pattern, negation or backslash. So
     no directory lies between a listed file and its package root without being listed whole.
   - Every `main`, `bin` and `exports` target, and every relative `imports` target, must lie under a `files` entry.
@@ -151,7 +159,15 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
     The load-recording test holds every module the core and the teaching edition load to the listing.
 
   Red-proofs:
-  - "the core's files outside files (src, test, docs) leave the digest unchanged" [release-root-files];
+  - "a top-level entry of the core or the edition in no listing is refused by name: a source directory, a test, a
+    stray file" [release-root-files], [release-root-unlisted-refused];
+  - "the files npm packs whatever files says are covered: the core's README, and a LICENSE or COPYING of the
+    edition" [release-npm-always-packed], and, at start, "a byte changed in the edition's README after signing is
+    refused" [release-npm-always-packed];
+  - npm parity, on both CI legs: "the listing holds exactly the files npm pack reports of a package, and refuses
+    each top-level name npm leaves out" (a probe package) [release-npm-always-packed], [release-root-unlisted-refused];
+    and "in the recipe's tree, the listing of the core and of the edition is exactly what npm pack --dry-run reports
+    of each" [release-npm-always-packed];
   - "an entry point outside files is refused" and "an imports target, or an exports wildcard, outside files is
     refused" [release-entry-point-inside-files];
   - "a files pattern is refused" [release-files-pattern-refused];

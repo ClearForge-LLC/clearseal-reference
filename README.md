@@ -40,6 +40,11 @@ from a command outside the root. Never `npm start` or `npx`: they read the root'
 | `CLEARSEAL_RELEASE_KEYS` | The absolute path of the operator's key set, outside the root (RI-23). Required unless integrity is off. |
 | `RELEASE_INTEGRITY=off` | Starts an unsigned development tree, with a warning and a `release-integrity-off` audit row at every start. Never for a release. With a key set also named, start is refused (RI-20). |
 
+**Re-sign every release made before CSR-WO-2020.** The digest now covers the files npm packs of the core and the
+edition whatever their `files` say, such as the edition's README (RI-9). So the same tree digests differently, and a
+build block signed before then refuses start with `digest-differs`. An edit to the edition's README also needs a new
+signature, like any covered byte.
+
 A node that does not match its release exits 1 with `ReleaseRefused: release integrity: <reason>: ...` and
 writes a `release-refused` audit row (RI-19, RI-21).
 

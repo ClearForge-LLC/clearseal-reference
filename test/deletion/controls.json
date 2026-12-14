@@ -10599,7 +10599,7 @@
     {
       "id": "release-root-files",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-9: the core and the edition are listed as npm installs them, package.json and files, not their whole directory",
+      "control": "RI-9: the core and the edition are listed as npm installs them, not as their whole directory, so a top-level entry in no listing is refused",
       "touches": [
         "packages/core/src/release/digest.ts"
       ],
@@ -10607,9 +10607,47 @@
         "packages/core/test/release/digest.test.ts"
       ],
       "mustFail": [
-        "the core's files outside files (src, test, docs) leave the digest unchanged"
+        "a top-level entry of the core or the edition in no listing is refused by name: a source directory, a test, a stray file"
       ],
       "stub": "stubs/release-root-files.patch"
+    },
+    {
+      "id": "release-npm-always-packed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-9: the top-level files npm packs whatever files says (a README, LICENSE, LICENCE or COPYING, by npm's rule) are listed and hashed",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts",
+        "packages/core/test/release/npm-parity.test.ts",
+        "packages/core/test/node/release-start.test.ts",
+        "packages/core/test/node/installed.test.ts"
+      ],
+      "mustFail": [
+        "the files npm packs whatever files says are covered: the core's README, and a LICENSE or COPYING of the edition",
+        "the listing holds exactly the files npm pack reports of a package, and refuses each top-level name npm leaves out",
+        "a byte changed in the edition's README after signing is refused",
+        "in the recipe's tree, the listing of the core and of the edition is exactly what npm pack --dry-run reports of each"
+      ],
+      "stub": "stubs/release-npm-always-packed.patch"
+    },
+    {
+      "id": "release-root-unlisted-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-9: a top-level entry of the core or the edition that is in no listing is refused by name",
+      "touches": [
+        "packages/core/src/release/digest.ts"
+      ],
+      "tests": [
+        "packages/core/test/release/digest.test.ts",
+        "packages/core/test/release/npm-parity.test.ts"
+      ],
+      "mustFail": [
+        "a top-level entry of the core or the edition in no listing is refused by name: a source directory, a test, a stray file",
+        "the listing holds exactly the files npm pack reports of a package, and refuses each top-level name npm leaves out"
+      ],
+      "stub": "stubs/release-root-unlisted-refused.patch"
     },
     {
       "id": "release-entry-point-inside-files",
