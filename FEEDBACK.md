@@ -8,7 +8,8 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
 
 **`main`'s FEEDBACK: needs none.** It was `-2014` part B's (merged as `7a24d4f`, #147), and it stays in that commit.
 Its merge and the architect's rulings on it are in architecture §10's 2026-12-14 row, added by #151 (`dda4b74`). `main`
-moved to `dda4b74` during this build (docs only). It was merged in with a merge commit (§4).
+moved twice during this build, to `dda4b74` (docs only) and then to `eaa322c` (#150, Dependabot: `@types/node`, `eslint`,
+`z-schema` 12.9.0). Each was merged in with a merge commit (§4).
 
 ## 0. The choice: (a), list them
 
@@ -99,7 +100,8 @@ a refusal that does not come. On the build host npm 11.19.0 packed 14 of the pro
 `digest.ts` apply to it, and each builds (applied one at a time in a scratch worktree, then
 `tsc -p packages/core/tsconfig.build.json --noEmit`).
 
-**Cross-platform digest equality.** The recipe's tree now lists 625 files on Linux, up from 624: the edition's README.
+**Cross-platform digest equality.** The recipe's tree listed 625 files on Linux, up from 624: the edition's README. After
+the merge of `eaa322c` it lists 627, because `z-schema` 12.9.0 ships two more files.
 The `release-recipe` job's comparison of the ubuntu and Windows digests is unchanged, and §8 names its runs.
 
 ## 4. Gates (on the build host)
@@ -110,6 +112,7 @@ The `release-recipe` job's comparison of the ubuntu and Windows digests is uncha
 | `npm run leak-gate` (self-test, tree, history) | each exits 0 |
 | The four touched rows, and the build check of every `digest.ts` stub | §3 |
 | **The merge** of `main` at `dda4b74` (docs only, #151), with a merge commit (`5232a8d`) | no conflict |
+| **The second merge**, of `main` at `eaa322c` (#150, Dependabot), with a merge commit (`ccf6795`), then `npm ci` (z-schema 12.9.0): `npm run check`; the four rows; `control-deletion --self-test`; `npm run leak-gate` | no conflict; exit 0 with 21, **1669**, 69 and 8 tests and the subset 5 (`NPM-PARITY` 150 and 18 files; the recipe lists 627); each row RED by assertion (4/4, 2/2, 1/1, 2/2); passed; each exits 0 |
 | **At `742df81`** (after the merge, the adversarial fixes and the reduction): `npm run check`; the four rows; `npm run leak-gate`; `control-deletion --self-test` | exit 0, with 21, **1669**, 69 and 8 tests and the subset 5; each row RED by assertion (4/4, 2/2, 1/1, 2/2); each exits 0; passed |
 
 ## 5. Adversarial pass (a fresh subagent that wrote none of it, at `a42cd91`)
@@ -183,5 +186,7 @@ PR #152.
   - The Windows `test` leg printed `NPM-PARITY win32` for both packages (150 and 18 files) and `RELEASE-START win32 the
     edition's README changed: refused, digest-differs`.
   - The 22 control-deletion shards judged **757 rows RED** (755 + 2), with no MISS.
-- The commit that adds this section differs from `b60fef0` in `FEEDBACK.md` only. Its own run is the branch's final
-  check.
+- **The final head before the second merge**, `0ff8c74` (FEEDBACK only after `b60fef0`): run 49201150866
+  (pull_request) and 49201143344 (push), all 32 jobs green.
+- **After the second merge** (`ccf6795`, `main` at `eaa322c`): the commit that adds this line differs from `ccf6795`
+  in `FEEDBACK.md` only. Its own run is the branch's final check.
