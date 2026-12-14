@@ -430,7 +430,9 @@ differs from the manifest's, each refuse start, with deletion rows.
 signature that does not verify refuses start (deletion row `release-signature-verified`), and a distribution whose
 digest differs from the manifest's refuses start (`release-digest-compared`). Part B (`-2019b`, rules RI-18…RI-39)
 had an external red team before merge (the gate's ruling of 2026-12-08). Part B merged `06ec248` on 2026-12-13, on the gate's
-review; its red team's fix rounds are published in `docs/work-orders/CSR-WO-2019b-red-team.md`.
+review; its red team's fix rounds are published in `docs/work-orders/CSR-WO-2019b-red-team.md`. `CSR-WO-2020` (merged
+`e366157` 2026-12-14) adds to the digest the files npm packs whatever `files` says; every release signed before it is
+re-signed.
 
 ### P7 · Conformance suite for third parties — *intent*
 **Goal:** black-box checks anyone can point at their own server to see how far it conforms.
@@ -536,6 +538,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2015` | The structural approval view: the node states each argument's name, type and length | Not planned; added 2026-12-07 because code-point lists cannot close forgeries that depend on a font |
 | `CSR-WO-2016` | Check before destroy (truncate after the cage's checks) and the approved call as the executed call | Not planned; added 2026-12-07 from `-2015`'s FEEDBACK D5 and §8 |
 | `CSR-WO-2017` | The P2 exit fix round from the full-system red team | Not planned; added 2026-12-08 when the gate's red team found one High (audit) where controls compose |
+| `CSR-WO-2020` | The files npm always packs of the core and the edition are in the release digest (RI-9) | Not planned; added 2026-12-14 when the first signed production release showed the edition's README installed by npm but outside the digest |
 | `CSR-WO-2018` | Refusals counted per window, so a flood cannot grow the audit log without bound | Not planned; added 2026-12-08 from the full-system red team's re-test (N1, Medium) |
 | `CSR-WO-2014` | The audit gate (fails on High and Critical, one expiring exception) and the `cross-spawn` re-lock | Not planned; added 2026-12-06 when `-2006`'s audit surfaced Critical advisories the root lockfile already carried, behind an audit job that reports and never fails |
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
@@ -576,6 +579,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-09 | The gate's schedule: work on this repository pauses once `-2019` part B (PR #142) is parked for the gate's review, and resumes after 2026-12-13 23:00 UTC. `-2014` part B then starts, and must land by 2026-12-16; the `cross-spawn` exception's expiry moved from 2026-12-13 to 2026-12-16 to match, so `audit` does not fail on an expired entry in between. | The gate, 2026-12-09, relayed with its Allow |
 | 2026-12-13 | `-2019` part B merged (`06ec248`, PR #142) on the gate's review, after its external red team's four fix rounds, now published. *Release integrity* is built. `-2014` part B started at 04:15 UTC, landing by the end of 2026-12-16 UTC. A correction to the 2026-12-09 row: the weekly reset was Saturday 2026-12-12 at 23:00 UTC (6 PM Eastern), not 2026-12-13; work resumed on the gate's word once it had passed. | The gate's review, 2026-12-13, relayed with its Allow |
 | 2026-12-14 | `-2014` part B merged (`7a24d4f`, PR #147): `cross-spawn` re-locked, the exception file empty, and the audit's thresholds by what ships. Dependabot proposes no version under the 14-day floor (`b69bce0`, PR #149). The next work order fired to the builder. Backlog from part B: a check that each lockfile is the one npm would write, the interop spike's lockfile, and holding the whole `audit` job's text in a test. | `-2014` part B's FEEDBACK; the gate's rulings of 2026-12-13 |
+| 2026-12-14 | `-2020` merged (`e366157`, PR #152) and published: the release digest covers the files npm packs of the core and the edition whatever their `files` say (README, LICENSE, LICENCE, COPYING), and any other top-level entry of either is refused. Every release signed before it is re-signed. Backlog: a portable-name rule for the listing, and a Windows timing flake in the one-writer test. | `-2020`'s FEEDBACK; the gate's ruling of 2026-12-14 ("Next work order") |
 
 ## Provenance
 
