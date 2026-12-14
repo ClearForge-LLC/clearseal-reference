@@ -14,19 +14,22 @@
 //      nothing fails instead of passing. Catches: a flag set or removed by hand, on any entry; an entry added
 //      or removed; an edge removed; field or key order; whitespace; a duplicate key.
 //   2. The registry. Regeneration keeps a lockfile's `version`, `resolved`, `integrity` and recorded edges as
-//      they stand (measured, FEEDBACK §0). So each registry entry is compared with the registry's metadata for
-//      that exact version: `resolved` must be its tarball, `integrity` its integrity, and the entry's
-//      `dependencies`, `optionalDependencies`, `peerDependencies` and `peerDependenciesMeta` its own (in any
-//      key order). It reads only, and only the exact version. An unreachable registry, an unreadable answer,
-//      a version the registry does not hold, and an entry the check cannot judge (an alias, a bundled entry,
-//      one with no `resolved` or `integrity`) each fail.
+//      they stand (measured, FEEDBACK §0). So each entry under a `node_modules/` (at the top or under a
+//      workspace) is compared with the registry's metadata for that exact version: `resolved` must be its
+//      tarball, `integrity` its integrity, and the entry's `dependencies`, `optionalDependencies`,
+//      `peerDependencies` and `peerDependenciesMeta` its own (in any key order). It reads only, and only the
+//      exact version. Every other entry, and every link's target, must be a workspace the root declares. An
+//      unreachable registry, an unreadable answer, a version the registry does not hold, and an entry the check
+//      cannot judge (an alias, a bundled entry, a name that is not a package name, one with no `resolved` or
+//      `integrity`) each fail.
+//   An npm-shrinkwrap.json in either tree fails: npm would read it in place of the lockfile judged here.
 //
 // Every guard whose deletion leaves the check running has a deletion stub in lockfile-check.test.mjs (N5).
 //
 // Usage (from the repository root): node .github/scripts/lockfile-check.mjs   (appends to $GITHUB_STEP_SUMMARY)
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -134,12 +137,23 @@ export function difference(committed, written) {
     const y = get(pb, k);
     if (JSON.stringify(x) !== JSON.stringify(y)) return field(x, y, k === "" ? "the root entry" : k);
   }
+  const ka = Object.keys(isRecord(pa) ? pa : {});
+  const kb = Object.keys(isRecord(pb) ? pb : {});
+  const moved = ka.findIndex((k, i) => k !== kb[i]);
+  if (moved >= 0) return `${ka[moved] || "the root entry"}: the order of the entries, from here`;
   if (JSON.stringify(a) !== JSON.stringify(b)) return field(a, b, "the lockfile's top level");
   // The same data in other text: whitespace, key order the parse kept, or a duplicate key it dropped.
   const lines = committed.split("\n");
   const other = written.split("\n");
-  const n = lines.findIndex((l, i) => l !== other[i]);
-  const entry = lines.slice(0, n + 1).reverse().map((l) => /^ {4}"([^"]*)": \{$/.exec(l)?.[1]).find((k) => k !== undefined);
+  const at = lines.findIndex((l, i) => l !== other[i]);
+  const n = at < 0 ? lines.length - 1 : at; // the lockfile is all of npm's text but its end
+  /** @type {string | undefined} */
+  let entry;
+  for (const l of lines.slice(0, n + 1).reverse()) {
+    if (/^ {0,2}\}/.test(l)) break; // after the packages: in no entry
+    entry = /^ {4}"([^"]*)": \{\s*$/.exec(l)?.[1];
+    if (entry !== undefined) break;
+  }
   return `line ${String(n + 1)}${entry === undefined ? "" : `, in ${entry === "" ? "the root entry" : entry}`}: the text is not npm's where the data is (whitespace, key order or a duplicate key)`;
 }
 
@@ -155,13 +169,30 @@ export async function sources(committed, docFor) {
   const problems = [];
   /** @type {Map<string, string>} */
   const unread = new Map();
+  const workspaces = get(get(packages, ""), "workspaces");
+  /** Whether the root declares `p` a workspace. @param {unknown} p */
+  const declared = (p) => typeof p === "string" && Array.isArray(workspaces) && workspaces.some((w) => typeof w === "string" && path.posix.matchesGlob(p, w));
   for (const [k, e] of Object.entries(packages)) {
-    if (!k.startsWith("node_modules/") || get(e, "link") === true) continue; // the root and the workspaces are npm's to regenerate
+    // The root, and each workspace's own entry, are npm's to regenerate from the package.json files.
+    if (k === "") continue;
+    if (!k.includes("node_modules/")) {
+      if (!declared(k)) problems.push(`${k}: not a workspace the root declares, which the check cannot judge`);
+      continue;
+    }
+    if (get(e, "link") === true) {
+      if (!declared(get(e, "resolved"))) problems.push(`${k}: a link to ${show(get(e, "resolved"))}, which is not a workspace the root declares`);
+      continue;
+    }
     if (get(e, "name") !== undefined || get(e, "inBundle") !== undefined) {
       problems.push(`${k}: an aliased or bundled entry, which the check cannot judge`);
       continue;
     }
     const name = k.slice(k.lastIndexOf("node_modules/") + "node_modules/".length);
+    // It goes into the registry's URL: nothing that could change the URL's host or path.
+    if (!/^(?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*$/i.test(name)) {
+      problems.push(`${k}: ${show(name)} is not a package name`);
+      continue;
+    }
     const [version, resolved, integrity] = ["version", "resolved", "integrity"].map((f) => get(e, f));
     if (typeof version !== "string" || typeof resolved !== "string" || typeof integrity !== "string") {
       problems.push(`${k}: no version, resolved or integrity, which npm writes for a registry entry`);
@@ -234,6 +265,8 @@ export async function check({ root, docFor, npm, env }) {
       continue;
     }
     const r = regenerate(dir, { npm, env });
+    // npm reads npm-shrinkwrap.json in place of package-lock.json, for the audit as for an install.
+    if (existsSync(path.join(dir, "npm-shrinkwrap.json"))) fail("npm-shrinkwrap.json is present: npm would read it in place of package-lock.json, which is the file the check judges");
     if ("error" in r) fail(r.error);
     else {
       const d = difference(committed, r.written);

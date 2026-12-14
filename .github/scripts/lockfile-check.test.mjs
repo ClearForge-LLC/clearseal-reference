@@ -14,6 +14,7 @@
 // Run by CI's audit job, before the audit: `node scripts/test.mjs ".github/scripts/*.test.mjs"`.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -146,7 +147,7 @@ after(() => {
   server.close();
 });
 
-/** @typedef {{ name: string, run: (check: Check) => Promise<void> }} Case */
+/** @typedef {{ name: string, run: (check: Check, source: string) => Promise<void> }} Case */
 /** @type {Case[]} */
 const CASES = [
   // The committed lockfiles pass.
@@ -367,20 +368,94 @@ const CASES = [
       assert.match(fs.readFileSync(summary, "utf8"), /^## Lockfile check: \*\*FAILED\*\*\n[^]*the registry could not be read/);
     },
   },
+
+  // The adversarial pass (FEEDBACK §5): what npm reads besides the lockfile, and entries outside the top node_modules.
+  {
+    name: "an npm-shrinkwrap.json in either tree fails",
+    run: async (c) => {
+      const why = "npm-shrinkwrap.json is present: npm would read it in place of package-lock.json, which is the file the check judges";
+      assert.deepEqual(await texts(c, tree({ files: { "npm-shrinkwrap.json": COMMITTED.root, "dev/as-harness/npm-shrinkwrap.json": COMMITTED.harness } })), [`root: ${why}`, `dev/as-harness: ${why}`]);
+    },
+  },
+  {
+    name: "an entry under a workspace's node_modules is judged against the registry",
+    run: async (c) => {
+      const l = lock(COMMITTED.root);
+      l.packages["packages/core/node_modules/z-schema"] = { ...entry(l, "node_modules/z-schema"), resolved: "https://registry.example.invalid/z-schema.tgz" };
+      assert.deepEqual(await c.sources(npmText(l), docFor), ["packages/core/node_modules/z-schema: resolved is not the registry's tarball for z-schema@" + entry(l, "node_modules/z-schema").version]);
+    },
+  },
+  {
+    name: "a link to a directory the root does not declare a workspace fails, and so does its entry",
+    run: async (c) => {
+      const l = lock(COMMITTED.root);
+      const target = { ...entry(l, "node_modules/jose") };
+      delete target.resolved;
+      delete target.integrity;
+      l.packages["node_modules/jose"] = /** @type {Entry} */ ({ resolved: "vendor/jose", link: true });
+      l.packages["vendor/jose"] = target;
+      assert.deepEqual(await c.sources(npmText(l), docFor), ['node_modules/jose: a link to "vendor/jose", which is not a workspace the root declares', "vendor/jose: not a workspace the root declares, which the check cannot judge"]);
+    },
+  },
+  {
+    name: "a name that is not a package name fails, and is never fetched",
+    run: async (c) => {
+      const l = lock(COMMITTED.root);
+      l.packages["node_modules/\\evil.example\\x"] = entry(l, "node_modules/accepts");
+      /** @type {string[]} */
+      const asked = [];
+      /** @param {string} name */
+      const recording = (name) => {
+        asked.push(name);
+        return docFor(name);
+      };
+      assert.deepEqual(await c.sources(npmText(l), recording), ['node_modules/\\evil.example\\x: "\\\\evil.example\\\\x" is not a package name']);
+      assert.ok(!asked.some((n) => n.includes("evil")), asked.join(", "));
+    },
+  },
+  {
+    name: "a difference is placed at the entry it is in",
+    run: async (c) => {
+      await Promise.resolve();
+      const end = COMMITTED.root.split("\n").length - 1;
+      assert.equal(c.difference(COMMITTED.root.slice(0, -1), COMMITTED.root), `line ${String(end)}: the text is not npm's where the data is (whitespace, key order or a duplicate key)`);
+      const header = '    "node_modules/accepts": {';
+      const at = COMMITTED.root.split("\n").indexOf(header) + 1;
+      assert.equal(c.difference(COMMITTED.root.replace(header, `${header} `), COMMITTED.root), `line ${String(at)}, in node_modules/accepts: the text is not npm's where the data is (whitespace, key order or a duplicate key)`);
+      const l = lock(COMMITTED.root);
+      const keys = Object.keys(l.packages);
+      const i = keys.indexOf("node_modules/accepts");
+      [keys[i], keys[i + 1]] = [keys[i + 1] ?? "", keys[i] ?? ""];
+      l.packages = Object.fromEntries(keys.map((k) => [k, entry(lock(COMMITTED.root), k)]));
+      assert.equal(c.difference(npmText(l), COMMITTED.root), `${keys[i] ?? ""}: the order of the entries, from here`);
+    },
+  },
+  {
+    name: "the command line exits 1 on a failure",
+    run: async (_, source) => {
+      await Promise.resolve();
+      const script = path.join(TMP, `cli-${String(Math.random()).slice(2)}.mjs`);
+      fs.writeFileSync(script, source);
+      const r = spawnSync(process.execPath, [script], { cwd: tree({ files: { "package-lock.json": "{", "dev/as-harness/package-lock.json": "{" } }), encoding: "utf8", env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "GITHUB_STEP_SUMMARY")) });
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout, /^## Lockfile check: \*\*FAILED\*\*$/m);
+    },
+  },
 ];
 
 void describe("the lockfile check's rules", () => {
   void it("the stand-in lockfile text is npm's text", () => {
     for (const text of Object.values(COMMITTED)) assert.equal(npmText(lock(text)), text);
   });
-  for (const c of CASES) void it(c.name, () => c.run(real));
+  for (const c of CASES) void it(c.name, () => c.run(real, SOURCE));
 });
 
-/** The check with `old` (which must occur exactly once) replaced, imported from a data: URL. @param {string} old @param {string} replacement @returns {Promise<Check>} */
+/** The check with `old` (which must occur exactly once) replaced, imported from a data: URL, and its text. @param {string} old @param {string} replacement @returns {Promise<{ check: Check, text: string }>} */
 async function stubbed(old, replacement) {
+  const text = SOURCE.replace(old, () => replacement);
   assert.equal(SOURCE.split(old).length - 1, 1, `the stub's text must occur exactly once in lockfile-check.mjs (stale stub): ${old}`);
-  const loaded = /** @type {unknown} */ (await import(`data:text/javascript;base64,${Buffer.from(SOURCE.replace(old, () => replacement)).toString("base64")}`));
-  return /** @type {Check} */ (loaded);
+  const loaded = /** @type {unknown} */ (await import(`data:text/javascript;base64,${Buffer.from(text).toString("base64")}`));
+  return { check: /** @type {Check} */ (loaded), text };
 }
 
 /** @typedef {{ guard: string, old: string, new: string, cases: string[] }} Stub */
@@ -425,7 +500,17 @@ const STUBS = [
   { guard: "a bundled entry is not judged", old: ' || get(e, "inBundle") !== undefined', new: "", cases: ["a bundled entry fails"] },
   { guard: "an unread registry fails", old: "if (unread.size > 0) {", new: "if (false) {", cases: ["an unreachable registry fails closed", "a registry error fails closed"] },
   { guard: "a registry error is not an answer", old: "if (!r.ok) throw", new: "if (false) throw", cases: ["a registry error fails closed"] },
-  { guard: "the exit code", old: "return failures.length === 0 ? 0 : 1;", new: "return 0;", cases: ["main returns 1 on a failure, and writes the summary"] },
+  { guard: "the exit code", old: "return failures.length === 0 ? 0 : 1;", new: "return 0;", cases: ["main returns 1 on a failure, and writes the summary", "the command line exits 1 on a failure"] },
+  { guard: "the command line runs the check", old: "if (import.meta.main) {", new: "if (false) {", cases: ["the command line exits 1 on a failure"] },
+  { guard: "an npm-shrinkwrap.json fails", old: 'if (existsSync(path.join(dir, "npm-shrinkwrap.json"))) fail(', new: 'if (existsSync(path.join(dir, "npm-shrinkwrap.json"))) void (', cases: ["an npm-shrinkwrap.json in either tree fails"] },
+  { guard: "every entry under a node_modules is judged", old: 'if (!k.includes("node_modules/")) {', new: 'if (!k.startsWith("node_modules/")) {', cases: ["an entry under a workspace's node_modules is judged against the registry"] },
+  { guard: "an entry outside node_modules must be a declared workspace", old: "if (!declared(k)) problems.push(", new: "if (false) problems.push(", cases: ["a link to a directory the root does not declare a workspace fails, and so does its entry"] },
+  { guard: "a link must be to a declared workspace", old: 'if (!declared(get(e, "resolved"))) problems.push(', new: "if (false) problems.push(", cases: ["a link to a directory the root does not declare a workspace fails, and so does its entry"] },
+  { guard: "declared means matched by the root's workspaces", old: "path.posix.matchesGlob(p, w)", new: "true", cases: ["a link to a directory the root does not declare a workspace fails, and so does its entry"] },
+  { guard: "a name is a package name before it is fetched", old: "if (!/^(?:@[a-z0-9][\\w.~-]*\\/)?[a-z0-9][\\w.~-]*$/i.test(name)) {", new: "if (false) {", cases: ["a name that is not a package name fails, and is never fetched"] },
+  { guard: "a lockfile short of npm's end is placed at its last line", old: "at < 0 ? lines.length - 1 : at", new: "at", cases: ["a difference is placed at the entry it is in"] },
+  { guard: "an entry's line may end in whitespace", old: '{\\s*$/.exec(l)', new: '{$/.exec(l)', cases: ["a difference is placed at the entry it is in"] },
+  { guard: "the order of the entries is named", old: "if (moved >= 0) return", new: "if (false) return", cases: ["a difference is placed at the entry it is in"] },
 ];
 
 void describe("each guard, deleted, turns its tests red (N5)", () => {
@@ -436,14 +521,14 @@ void describe("each guard, deleted, turns its tests red (N5)", () => {
   });
   for (const s of STUBS) {
     void it(`deleted: ${s.guard}`, async () => {
-      const check = await stubbed(s.old, s.new);
+      const { check, text } = await stubbed(s.old, s.new);
       for (const name of s.cases) {
         const c = CASES.find((x) => x.name === name);
         assert.ok(c, `no case named "${name}"`);
         /** @type {unknown} */
         let error;
         try {
-          await c.run(check);
+          await c.run(check, text);
         } catch (e) {
           error = e;
         }
