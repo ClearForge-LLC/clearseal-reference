@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { KeyEntry } from "../../src/audit/signer.ts";
+import { NPM_ALWAYS_PACKED } from "../../src/release/digest.ts";
 import { releaseKid } from "../../src/release/keys.ts";
 
 /** The repository root. */
@@ -43,8 +44,8 @@ export function writeSpec(root: string, spec: Spec): void {
 const pkg = (name: string, extra: Record<string, unknown> = {}): string => `${JSON.stringify({ name, version: "1.0.0", ...extra }, null, 2)}\n`;
 
 /**
- * A small distribution: a core with `files`, an edition with a handler, one production dependency with a
- * dependency of its own, and the core's files outside `files` (src, test, a README) that are not covered.
+ * A small distribution: a core with `files` and a README (which npm packs whatever `files` says), an edition with a
+ * handler, and one production dependency with a dependency of its own.
  */
 export const SMALL: Spec = {
   "package.json": pkg("app", { private: true }),
@@ -52,8 +53,6 @@ export const SMALL: Spec = {
   "node_modules/@clearseal/core/dist/index.js": "export const core = 1;\n",
   "node_modules/@clearseal/core/dist/node/cli.js": "#!/usr/bin/env node\nimport '../index.js';\n",
   "node_modules/@clearseal/core/schemas/manifest.schema.json": "{}\n",
-  "node_modules/@clearseal/core/src/index.ts": "export const core = 1;\n",
-  "node_modules/@clearseal/core/test/core.test.ts": "// a test\n",
   "node_modules/@clearseal/core/README.md": "# core\n",
   "node_modules/edition/package.json": pkg("edition", { type: "module", exports: "./dist/index.js", files: ["dist"], peerDependencies: { "@clearseal/core": "1.0.0" } }),
   "node_modules/edition/dist/index.js": "export const definitions = [];\nexport const configSchema = {};\n",
@@ -74,8 +73,8 @@ export function smallTree(spec: Spec = SMALL): string {
 
 /**
  * The teaching edition as a production install lays it out: the core and the edition as npm installs
- * them (`package.json` and their `files`), and the core's dependency closure from the repository's own
- * install, hoisted, as real copies. Both packages must be built first.
+ * them (`package.json`, their `files` and the top-level files npm always packs), and the core's dependency
+ * closure from the repository's own install, hoisted, as real copies. Both packages must be built first.
  */
 export function teachingTree(): string {
   const root = tempDir("clearseal-release-teaching-");
@@ -88,6 +87,7 @@ export function teachingTree(): string {
     mkdirSync(to, { recursive: true });
     cpSync(join(from, "package.json"), join(to, "package.json"));
     for (const f of manifest.files) cpSync(join(from, f), join(to, f), { recursive: true, dereference: true });
+    for (const f of readdirSync(from)) if (NPM_ALWAYS_PACKED.test(f) && lstatSync(join(from, f)).isFile()) cpSync(join(from, f), join(to, f));
   }
   // The core's production closure, by its declared dependencies, from the repository's node_modules.
   const queue = ["z-schema"];

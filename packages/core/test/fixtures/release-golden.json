@@ -6,8 +6,6 @@
     "node_modules/@clearseal/core/dist/index.js": "export const core = 1;\n",
     "node_modules/@clearseal/core/dist/node/cli.js": "#!/usr/bin/env node\nimport '../index.js';\n",
     "node_modules/@clearseal/core/schemas/manifest.schema.json": "{}\n",
-    "node_modules/@clearseal/core/src/index.ts": "export const core = 1;\n",
-    "node_modules/@clearseal/core/test/core.test.ts": "// a test\n",
     "node_modules/@clearseal/core/README.md": "# core\n",
     "node_modules/edition/package.json": "{\n  \"name\": \"edition\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"exports\": \"./dist/index.js\",\n  \"files\": [\n    \"dist\"\n  ],\n  \"peerDependencies\": {\n    \"@clearseal/core\": \"1.0.0\"\n  }\n}\n",
     "node_modules/edition/dist/index.js": "export const definitions = [];\nexport const configSchema = {};\n",
@@ -26,6 +24,7 @@
   },
   "manifest_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "paths": [
+    "node_modules/@clearseal/core/README.md",
     "node_modules/@clearseal/core/dist/index.js",
     "node_modules/@clearseal/core/dist/node/cli.js",
     "node_modules/@clearseal/core/package.json",
@@ -45,5 +44,5 @@
     "node_modules/leaf/index.js",
     "node_modules/leaf/package.json"
   ],
-  "digest": "73151c56408a00a3dae3294b4e022efa5970093242239d144e8088a63c254c63"
+  "digest": "7d561683566ae7d28cb47221bbd55f970e9251bdff900efef41ad667755214de"
 }

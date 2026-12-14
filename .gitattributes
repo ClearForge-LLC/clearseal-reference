@@ -2,5 +2,8 @@
 # platform, so one commit builds the same bytes, and so the same distribution digest, on ubuntu and on Windows. The
 # rest of the tree keeps the runner's default.
 packages/*/package.json text eol=lf
+# CSR-WO-2020 (RI-9): npm packs a top-level README, LICENSE, LICENCE or COPYING whatever `files` says, so the digest
+# covers it. Every top-level file of a package is checked out with LF.
+packages/*/* text eol=lf
 packages/*/src/** text eol=lf
 packages/*/schemas/** text eol=lf

@@ -20,7 +20,7 @@ import { after, before, describe, it } from "node:test";
 
 import { distributionDigest, distributionListing, listingText } from "../../src/release/digest.ts";
 import { cleanEnv, REPO, startProcess, TEACHING_CONFIG, unauthenticatedStatus } from "./process.ts";
-import { installPrefix, recipeRoot } from "./release-root.ts";
+import { installPrefix, packedPaths, recipeRoot } from "./release-root.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-installed-"));
 const pastes: string[] = [];
@@ -65,6 +65,21 @@ void describe("CSR-WO-2019a: the release recipe (release/RULES.md), run on every
       writeFileSync(`${out}.listing`, listingText(listing));
     }
     await listens("by the recipe's launcher, node <root>/node_modules/@clearseal/core/dist/node/cli.js", process.execPath, [join(root, "node_modules", "@clearseal", "core", "dist", "node", "cli.js")]);
+  });
+});
+
+void describe("CSR-WO-2020: the core and the edition are listed as npm installs them (release/RULES.md RI-9)", () => {
+  void it("in the recipe's tree, the listing of the core and of the edition is exactly what npm pack --dry-run reports of each", () => {
+    const root = recipeRoot(PREFIX, join(DIR, "release-parity"));
+    const listing = distributionListing(root, "@clearseal/teaching").entries.map((e) => e.path);
+    for (const [name, dir] of [["@clearseal/core", "packages/core"], ["@clearseal/teaching", "packages/teaching"]] as const) {
+      const at = `node_modules/${name}/`;
+      const packed = packedPaths(join(REPO, dir), join(DIR, "pack-cache")).map((p) => `${at}${p}`);
+      const own = listing.filter((p) => p.startsWith(at) && !p.slice(at.length).includes("node_modules/")).sort();
+      assert.deepEqual(own, packed, `${name}: the listing is what npm packs`);
+      pastes.push(`NPM-PARITY ${process.platform} ${name}: ${String(packed.length)} files, as npm packs them`);
+    }
+    assert.ok(listing.includes("node_modules/@clearseal/teaching/README.md"), "the edition's README, which npm packs whatever files says, is listed");
   });
 });
 

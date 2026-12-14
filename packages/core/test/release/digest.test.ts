@@ -23,6 +23,8 @@ const flip = (root: string, path: string): void => {
   bytes[0] = (bytes[0] ?? 0) ^ 1;
   writeFileSync(at(root, path), bytes);
 };
+/** The entry-point refusal itself, not the refusal of the unlisted directory the target lies in. */
+const OUTSIDE_FILES = /does not lie under a files entry.*\(RI-9\)/;
 const refusedWith = (fn: () => unknown, rule: string): void => assert.throws(fn, (e: unknown) => e instanceof ReleaseError && e.message.includes(`(${rule})`), `refused under ${rule}`);
 
 after(cleanup);
@@ -167,14 +169,29 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
 });
 
 void describe("the core's and the edition's own files (RI-9)", () => {
-  void it("the core's files outside files (src, test, docs) leave the digest unchanged", () => {
+  void it("a top-level entry of the core or the edition in no listing is refused by name: a source directory, a test, a stray file", () => {
+    for (const [path, name] of [
+      ["node_modules/@clearseal/core/src/index.ts", "node_modules/@clearseal/core/src"],
+      ["node_modules/@clearseal/core/test/core.test.ts", "node_modules/@clearseal/core/test"],
+      ["node_modules/edition/index.js", "node_modules/edition/index.js"],
+      ["node_modules/edition/NOTICE", "node_modules/edition/NOTICE"],
+    ] as const) {
+      const root = smallTree();
+      writeSpec(root, { [path]: "export {};\n" });
+      assert.throws(() => distributionListing(root, "edition"), (e: unknown) => e instanceof ReleaseError && e.message.startsWith(`${name} is in no listing`) && e.message.endsWith("(RI-9)"), path);
+    }
+  });
+
+  void it("the files npm packs whatever files says are covered: the core's README, and a LICENSE or COPYING of the edition", () => {
     const root = smallTree();
-    const before = digestOf(root);
-    append(root, "node_modules/@clearseal/core/src/index.ts");
-    append(root, "node_modules/@clearseal/core/test/core.test.ts");
-    append(root, "node_modules/@clearseal/core/README.md");
-    assert.equal(digestOf(root), before);
-    assert.ok(!paths(root).some((p) => p.startsWith("node_modules/@clearseal/core/src/")));
+    writeSpec(root, { "node_modules/edition/LICENSE": "license\n", "node_modules/edition/copying.txt": "copying\n" });
+    const listedPaths = paths(root);
+    for (const p of ["node_modules/@clearseal/core/README.md", "node_modules/edition/LICENSE", "node_modules/edition/copying.txt"]) {
+      assert.ok(listedPaths.includes(p), `${p} is listed`);
+      const before = digestOf(root);
+      flip(root, p);
+      assert.notEqual(digestOf(root), before, `a byte changed in ${p} changes the digest`);
+    }
   });
 
   void it("an entry point outside files is refused", () => {
@@ -182,7 +199,7 @@ void describe("the core's and the edition's own files (RI-9)", () => {
     const p = at(root, "node_modules/edition/package.json");
     writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, "utf8")), exports: "./src/index.js" }));
     writeSpec(root, { "node_modules/edition/src/index.js": "export {};\n" });
-    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+    assert.throws(() => distributionListing(root, "edition"), OUTSIDE_FILES);
   });
 
   void it("a files entry deeper than one segment is refused, so no unlisted directory lies between a listed file and its package root", () => {
@@ -198,11 +215,11 @@ void describe("the core's and the edition's own files (RI-9)", () => {
     const base = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
     writeSpec(root, { "node_modules/edition/src/h.js": "export {};\n" });
     writeFileSync(p, JSON.stringify({ ...base, imports: { "#h": "./src/h.js" } }));
-    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+    assert.throws(() => distributionListing(root, "edition"), OUTSIDE_FILES);
     writeFileSync(p, JSON.stringify({ ...base, exports: { ".": "./dist/index.js", "./*": "./*" } }));
-    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+    assert.throws(() => distributionListing(root, "edition"), OUTSIDE_FILES);
     writeFileSync(p, JSON.stringify({ ...base, exports: { ".": "./dist/index.js", "./x/*": "./d*" } }));
-    refusedWith(() => distributionListing(root, "edition"), "RI-9");
+    assert.throws(() => distributionListing(root, "edition"), OUTSIDE_FILES);
   });
 
   void it("a core or an edition with files but neither exports nor main is refused, since Node would load its unlisted root index.js", () => {
