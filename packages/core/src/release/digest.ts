@@ -328,7 +328,7 @@ function entryHeld(dir: string, pkg: Record<string, unknown>, listedFiles: Reado
 /**
  * The core's or the edition's files (RI-9), as npm installs them: `package.json`, the paths its `files` names, and the
  * top-level files npm packs whatever `files` says (`NPM_ALWAYS_PACKED`); every entry point and relative import lies
- * under a `files` entry; and any other top-level entry but its own node_modules is refused, as npm installs none.
+ * under a `files` entry; and any other top-level entry but its own node_modules is refused, whether or not npm packs it.
  * Without `files`, the whole directory but its own node_modules, as for any package.
  */
 function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown>): string[] {

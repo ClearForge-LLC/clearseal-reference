@@ -140,9 +140,10 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   - npm's rule (npm 11.19.0, `npm-packlist` 10.0.4) packs a `readme`, `copying`, `license` or `licence`, either alone
     or followed by `.` and a suffix whose last character is not `~` or `$`. It matches in any ASCII case, with no
     Unicode folding. It packs no NOTICE or CHANGELOG, and no directory by these names.
-  - Any other top-level entry of the core or the edition but its own `node_modules` is refused by name, because npm
-    installs none. So a file npm installs that this rule misses is refused, never silently uncovered. That includes a
-    `browser` target outside `files`, which npm also packs.
+  - Any other top-level entry of the core or the edition but its own `node_modules` is refused by name, whether or not
+    npm packs it. So a file npm installs that this rule misses is refused, never silently uncovered. npm also packs a
+    `browser` target outside `files`, and a case variant of a `files` entry or of `package.json` (`Dist/`,
+    `Package.json`).
   - A `files` entry is one path segment, a top-level file or directory, with no pattern, negation or backslash. So
     no directory lies between a listed file and its package root without being listed whole.
   - Every `main`, `bin` and `exports` target, and every relative `imports` target, must lie under a `files` entry.

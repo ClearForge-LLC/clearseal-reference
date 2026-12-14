@@ -6,10 +6,9 @@ author and committer is the project bot's noreply address.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
-**`main`'s FEEDBACK** was `-2014` part B's (merged as `7a24d4f`, #147); it stays in that commit. Architecture §10 has no
-row for #147 yet, so its open items are not yet recorded there: its §7 (making `audit` a required check; the two stale
-"reports" sentences in `docs/architecture.md` and `docs/roadmap.md`) and its §8 (the PR description's counts, which
-predate its merges). **Promote**: those are the architect's at the §10 row.
+**`main`'s FEEDBACK: needs none.** It was `-2014` part B's (merged as `7a24d4f`, #147), and it stays in that commit.
+Its merge and the architect's rulings on it are in architecture §10's 2026-12-14 row, added by #151 (`dda4b74`). `main`
+moved to `dda4b74` during this build (docs only). It was merged in with a merge commit (§4).
 
 ## 0. The choice: (a), list them
 

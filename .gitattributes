@@ -3,7 +3,7 @@
 # rest of the tree keeps the runner's default.
 packages/*/package.json text eol=lf
 # CSR-WO-2020 (RI-9): npm packs a top-level README, LICENSE, LICENCE or COPYING whatever `files` says, so the digest
-# covers it. Every top-level file of a package is checked out with LF.
-packages/*/* text eol=lf
+# covers it. Every top-level text file of a package is checked out with LF; git leaves a binary one as it is.
+packages/*/* text=auto eol=lf
 packages/*/src/** text eol=lf
 packages/*/schemas/** text eol=lf
