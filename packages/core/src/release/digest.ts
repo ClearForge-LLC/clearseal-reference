@@ -359,6 +359,7 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
   for (const name of readdirSync(dir).sort(byIdentity)) {
     if (names.has(name) || name === "node_modules") continue;
     if (!NPM_ALWAYS_PACKED.test(name) || present(join(dir, name))?.isFile() !== true) throw new ReleaseError(`${listed(root, join(dir, name))} is in no listing: the core and the edition hold package.json, their files entries and the files npm always packs, and nothing else (RI-9)`);
+    take(join(dir, name), root, out);
   }
   return out;
 }
