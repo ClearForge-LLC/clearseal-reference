@@ -30,14 +30,16 @@ level and case-insensitively (`ignore-walk` 8.0.0 matches with `nocase`):
 /package.json   /readme{,.*[^~$]}   /copying{,.*[^~$]}   /license{,.*[^~$]}   /licence{,.*[^~$]}
 ```
 
-So it includes COPYING, which the WO does not name. It does **not** include NOTICE or CHANGELOG. Older npm versions
-did, which is likely where the WO's list came from. The rule is built from this source, not from the WO's list. This
+So it includes COPYING, which the WO does not name. It does **not** include NOTICE or CHANGELOG: the probe (§3) packs
+both and npm 11.19.0 leaves both out. The rule is built from this source, not from the WO's list. This
 is a correction, not a stop. npm's list *can* be read and pinned: the parity test (§3) packs a probe package with
 `npm pack --dry-run` on both CI legs, so a change in npm's list turns it red.
 
 npm also force-includes `main`, each `bin` target and `browser`, wherever they lie. RI-9 already requires `main` and
 `bin` to lie under a `files` entry. `browser` is not held, and neither package has one. One outside `files` would be
-installed and unlisted, so item 2 refuses it. That fails closed, and it is recorded, not built.
+installed and unlisted, so item 2 refuses it. The adversarial pass found one more such case (§5, F1): npm matches
+`files` and `package.json` case-insensitively, so it packs `Dist/` beside `dist/`, and `Package.json`. Each fails
+closed, and each is recorded, not built.
 
 **Item 2 is not wider than the finding needs.** It is what makes the fix hold. The list closes the README.
 Refusing every unlisted top-level entry closes the class: a file npm installs that the list misses (a later npm, a
@@ -45,3 +47,66 @@ Refusing every unlisted top-level entry closes the class: a file npm installs th
 recipe parity test. It changes one existing test and row: `release-root-files` used to assert that the core's files
 outside `files` (src, test, a README) leave the digest unchanged. They are now refused, or, for the README, covered.
 *The limits* is unchanged.
+
+## 1. Finding · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| D1 | npm's always-packed list is README, COPYING, LICENSE and LICENCE, not the WO's README, LICENSE/LICENCE, NOTICE and CHANGELOG | §0 | correction of the WO | built from npm's source, and held by the probe | no |
+| D2 | Item 2 (refuse every unlisted top-level entry) is built. It reverses one existing test's assertion (`release-root-files`) | §0, §3 | scope, as the WO allowed | keep: it is what makes a miss in the list fail closed | no, unless the architect reads it as wider |
+| D3 | `.gitattributes` is outside the WO's scope fence, but WO item 5 needs it. The edition's README is the first checked-in prose file in the digest, and on the Windows leg a CRLF checkout would change its bytes | `.gitattributes` | scope note | `packages/*/* text=auto eol=lf` | no |
+| D4 | The existing stub `release-entry-point-inside-files` was regenerated: its trailing context is where the new refusal sits, because item 2 must refuse *after* the entry checks or it would mask them. Same deletion, new line numbers and context | `test/deletion/stubs/` | stub maintenance (the deletion README's rule) | none | no |
+| D5 | The golden fixture was regenerated, as its own comment allows when the listing rule changes. `src` and `test` leave its spec, and the core's README enters its listing | `packages/core/test/fixtures/release-golden.json` | fixture | none | no |
+| D6 | **Every signed release must be re-signed**: the digest of a tree now covers the edition's README. That includes the first production release, re-signed after merge | README *Release and verify*, CHANGELOG | operational | re-sign at merge | no |
+| D7 | WO test 2 ("the same for the core's README if it ships one") is vacuous at start: the core ships no README, LICENSE or COPYING. The listing rule is the same for both packages, and the unit test covers a core README | §3 | note | none | no |
+
+## 2. What was built
+
+- **`digest.ts`** gains `NPM_ALWAYS_PACKED`, npm's rule as a regular expression, with npm's version and source named in
+  its comment. In `rootPackageFiles`, after the entry checks, each top-level regular file that matches is admitted and
+  listed through `take`, so RI-34's addon refusal still applies to it. Then every top-level entry not admitted (but
+  `node_modules`) is refused by name. Admitting a name and hashing its file are separate statements, so each row's
+  stub deletes exactly one of them.
+- **RULES.md RI-9** says exactly what is listed and what is refused, and names the new red-proofs. *The limits* is
+  unchanged.
+- **README** (*Release and verify*) and **CHANGELOG**: re-sign every release made before this.
+- **`.gitattributes`**: every top-level text file of a package is checked out with LF.
+- **Tests.** `tree.ts`'s `SMALL` loses the core's `src` and `test`, which are now refused, and `teachingTree` copies the
+  always-packed files too. The two entry-point tests now assert their own refusal message, not just `(RI-9)`.
+  Otherwise the new refusal of the unlisted `src/` would pass them under their own stub.
+
+## 3. Tests and rows
+
+| Test | File | Rows (`mustFail`) |
+|---|---|---|
+| a top-level entry of the core or the edition in no listing is refused by name: a source directory, a test, a stray file | `test/release/digest.test.ts` | `release-root-files` (updated), `release-root-unlisted-refused` (new) |
+| the files npm packs whatever files says are covered: the core's README, and a LICENSE or COPYING of the edition | `test/release/digest.test.ts` | `release-npm-always-packed` (new) |
+| **a byte changed in the edition's README after signing is refused** (`digest-differs`, a real node started by the launcher) | `test/node/release-start.test.ts` | `release-npm-always-packed` |
+| **the listing holds exactly the files npm pack reports of a package, and refuses each top-level name npm leaves out** (a probe of 25 names and 2 directories, packed with `npm pack --dry-run` on every runner) | `test/release/npm-parity.test.ts` (new) | `release-npm-always-packed`, `release-root-unlisted-refused` |
+| **in the recipe's tree, the listing of the core and of the edition is exactly what npm pack --dry-run reports of each** | `test/node/installed.test.ts` | `release-npm-always-packed` |
+
+The probe holds both directions. If npm starts packing a name, that file is in npm's report and so in the tree, the
+rule does not admit it, and the listing refuses it. If npm stops packing one, the test adds it to the tree and expects
+a refusal that does not come. On the build host npm 11.19.0 packed 14 of the probe's paths: `COPYING`,
+`COPYING.LESSER`, `LICENCE.txt`, `LICENSE.MIT`, `README`, `README.md`, `README.md.orig`, `Readme.txt`, `copying.md`,
+`dist/index.js`, `licence`, `package.json`, `readme.markdown` and `readme.~x`. It left out `README.md~`,
+`README.md$`, `readme.a~`, `README-`, `LICENSE-MIT`, the two non-ASCII folds, `NOTICE`, `NOTICE.md`, `CHANGELOG.md`,
+`HISTORY.md`, `AUTHORS`, `npm-shrinkwrap.json`, `license.d/` and `sub/`.
+
+**Each row, run with `node scripts/control-deletion.mjs --row <id> --show` on the build host:**
+`release-npm-always-packed` RED, 4 of 4 by assertion; `release-root-unlisted-refused` RED, 2 of 2;
+`release-root-files` RED, 1 of 1; `release-entry-point-inside-files` (regenerated) RED, 2 of 2. All 33 stubs that patch
+`digest.ts` apply to it, and each builds (applied one at a time in a scratch worktree, then
+`tsc -p packages/core/tsconfig.build.json --noEmit`).
+
+**Cross-platform digest equality.** The recipe's tree now lists 625 files on Linux, up from 624: the edition's README.
+The `release-recipe` job's comparison of the ubuntu and Windows digests is unchanged, and §8 names its runs.
+
+## 4. Gates (on the build host)
+
+| Gate | Result |
+|---|---|
+| `npm run check` at `a42cd91` | exit 0. `npm test`: 21, **1669** (`main`: 1665), 69 and 8 tests pass; the subset 5 |
+| `npm run leak-gate` (self-test, tree, history) | each exits 0 |
+| The four touched rows, and the build check of every `digest.ts` stub | §3 |
+| **The merge** of `main` at `dda4b74` (docs only, #151), with a merge commit (`5232a8d`) | no conflict |

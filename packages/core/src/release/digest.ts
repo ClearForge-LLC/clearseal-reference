@@ -356,13 +356,11 @@ function rootPackageFiles(dir: string, root: string, pkg: Record<string, unknown
     const first = segments[0] ?? "";
     if (!names.has(first) || segments.some((s) => s === ".." || s === ".")) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
   }
-  const top = readdirSync(dir).sort(byIdentity);
-  for (const name of top) {
-    if (names.has(name) || !NPM_ALWAYS_PACKED.test(name) || present(join(dir, name))?.isFile() !== true) continue;
-    names.add(name);
+  for (const name of readdirSync(dir).sort(byIdentity)) {
+    if (names.has(name) || name === "node_modules") continue;
+    if (!NPM_ALWAYS_PACKED.test(name) || present(join(dir, name))?.isFile() !== true) throw new ReleaseError(`${listed(root, join(dir, name))} is in no listing: the core and the edition hold package.json, their files entries and the files npm always packs, and nothing else (RI-9)`);
     take(join(dir, name), root, out);
   }
-  for (const name of top) if (name !== "node_modules" && !names.has(name)) throw new ReleaseError(`${listed(root, join(dir, name))} is in no listing: the core and the edition hold package.json, their files entries and the files npm always packs, and nothing else (RI-9)`);
   return out;
 }
 
