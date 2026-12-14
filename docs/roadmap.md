@@ -318,7 +318,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   repeated `rate-limited` refusals aggregated, the tracked principals capped; pre-decision window rows by the actor;
   the window purpose a keyed digest; and, by the architect's ruling in place of a connection bound, `Connection: close`
   on every response no verified principal stands behind.
-- `CSR-WO-2014` — (part A built, merged `ea0895a` 2026-12-07; the gate's ruling of 2026-12-06) part A: the dependency audit fails the build on
+- `CSR-WO-2014` — (built: part A merged `ea0895a` 2026-12-07, part B merged `7a24d4f` 2026-12-14, before the exception's expiry; the gate's rulings of 2026-12-06 and 2026-12-08) part A: the dependency audit fails the build on
   High and Critical in the root and `dev/as-harness` lockfiles, fails closed when it cannot complete, and allows one
   written exception: the three Windows-only `cross-spawn` advisories, one Critical and two High (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
   GHSA-w3gc-668g-rf8f), each with its reason, expiring 2026-12-13, after which the entry fails the build. Fireable once
@@ -327,7 +327,8 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   2026-12-08 (B.1): runtime dependencies fail on High or Critical, dev dependencies on Critical only, dated
   exceptions with a scope, and `audit` added as a required check after merge. Rescheduled by the gate on
   2026-12-09: it starts after work resumes at 2026-12-13 23:00 UTC and must land by the end of 2026-12-16 UTC, the
-  exception's expiry moved to match; only the gate extends the expiry. Off the critical path.
+  exception's expiry moved to match; only the gate extends the expiry. Off the critical path. Part B landed with the
+  exception file empty; `audit` becomes a required check by the gate in Settings.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
 red-proof named; the control-deletion job is green, meaning every stub made the suite fail; the northstar §3 walkthrough reproduces step for step on a fresh clone; an
 unapproved `elevated` call is proven not to execute; a window opened for one principal is proven not
@@ -574,6 +575,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-09 | P8, a mobile edition, added as intent by the gate: a phone-hosted edition ported from the operator's private node with no history, every infrastructure name and all personal data stripped behind a scrub review, operator-only tools dropped, device-reach tools off by default or left out, and its own toolchain, audit and release integrity. Placed after release integrity's part B and the phase gate then current. Apple platforms (macOS, iOS) recorded as out of scope, not planned. | The gate's word of 2026-12-09, relayed with its Allow |
 | 2026-12-09 | The gate's schedule: work on this repository pauses once `-2019` part B (PR #142) is parked for the gate's review, and resumes after 2026-12-13 23:00 UTC. `-2014` part B then starts, and must land by 2026-12-16; the `cross-spawn` exception's expiry moved from 2026-12-13 to 2026-12-16 to match, so `audit` does not fail on an expired entry in between. | The gate, 2026-12-09, relayed with its Allow |
 | 2026-12-13 | `-2019` part B merged (`06ec248`, PR #142) on the gate's review, after its external red team's four fix rounds, now published. *Release integrity* is built. `-2014` part B started at 04:15 UTC, landing by the end of 2026-12-16 UTC. A correction to the 2026-12-09 row: the weekly reset was Saturday 2026-12-12 at 23:00 UTC (6 PM Eastern), not 2026-12-13; work resumed on the gate's word once it had passed. | The gate's review, 2026-12-13, relayed with its Allow |
+| 2026-12-14 | `-2014` part B merged (`7a24d4f`, PR #147): `cross-spawn` re-locked, the exception file empty, and the audit's thresholds by what ships. Dependabot proposes no version under the 14-day floor (`b69bce0`, PR #149). The next work order fired to the builder. Backlog from part B: a check that each lockfile is the one npm would write, the interop spike's lockfile, and holding the whole `audit` job's text in a test. | `-2014` part B's FEEDBACK; the gate's rulings of 2026-12-13 |
 
 ## Provenance
 
