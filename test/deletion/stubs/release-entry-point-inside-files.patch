@@ -7,5 +7,5 @@
 -    if (!names.has(first) || segments.some((s) => s === ".." || s === ".")) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
 +    if (false) throw new ReleaseError(`${where}: the target ${target} does not lie under a files entry, so the listing would not cover what Node loads by it (RI-9)`);
    }
-   const top = readdirSync(dir).sort(byIdentity);
-   for (const name of top) {
+   for (const name of readdirSync(dir).sort(byIdentity)) {
+     if (names.has(name) || name === "node_modules") continue;

@@ -1,10 +1,11 @@
 --- a/packages/core/src/release/digest.ts
 +++ b/packages/core/src/release/digest.ts
-@@ -362,7 +362,6 @@
-     names.add(name);
+@@ -358,7 +358,7 @@
+   }
+   for (const name of readdirSync(dir).sort(byIdentity)) {
+     if (names.has(name) || name === "node_modules") continue;
+-    if (!NPM_ALWAYS_PACKED.test(name) || present(join(dir, name))?.isFile() !== true) throw new ReleaseError(`${listed(root, join(dir, name))} is in no listing: the core and the edition hold package.json, their files entries and the files npm always packs, and nothing else (RI-9)`);
++    if (false) throw new ReleaseError(`${listed(root, join(dir, name))} is in no listing: the core and the edition hold package.json, their files entries and the files npm always packs, and nothing else (RI-9)`);
      take(join(dir, name), root, out);
    }
--  for (const name of top) if (name !== "node_modules" && !names.has(name)) throw new ReleaseError(`${listed(root, join(dir, name))} is in no listing: the core and the edition hold package.json, their files entries and the files npm always packs, and nothing else (RI-9)`);
    return out;
- }
- 
