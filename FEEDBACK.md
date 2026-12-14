@@ -83,8 +83,8 @@ then removed.
 
 ## 2. What was built
 
-- **`.github/scripts/lockfile-check.mjs`**, run by the `audit` job as its own step, after the tests and before the
-  audit lines, over the root and `dev/as-harness`. It fails the job, naming the tree and the first differing package
+- **`.github/scripts/lockfile-check.mjs`**, run by the `audit` job as its own step, first (before the tests and the
+  audit lines), over the root and `dev/as-harness`. It fails the job, naming the tree and the first differing package
   path, when:
   - **regeneration** differs from the committed lockfile by one byte. npm (`install --package-lock-only
     --ignore-scripts --offline`, an empty cache, empty user and global configuration, every `npm_config_*` variable
@@ -99,7 +99,9 @@ then removed.
     name that is not a package name, no `resolved` or `integrity`); or an entry outside `node_modules/`, or a link
     target, that is not a workspace the root declares; or the registry could not be read;
   - an `npm-shrinkwrap.json` is present in either tree.
-- **`ci.yml`**: the step; the first step runs both test files; `--package-lock=true` on the three audit lines (D2).
+- **`ci.yml`**: the step, first in the job: the tests start from the committed lockfiles, so with the check after
+  them a falsified lockfile failed nineteen test cases and skipped the check (the first red run, §8); the test step
+  runs both test files; `--package-lock=true` on the three audit lines (D2).
 - **`audit-summary.test.mjs`**: the D4 oracle carries `--package-lock=true`. A new block holds the lockfile check's step
   to its exact text, in the `audit` job, before the audit lines, with no `if:`, `continue-on-error:` or `env:` after it
   (comments skipped). It goes red on the step removed, moved after the audit lines, put in another job, given
@@ -152,6 +154,7 @@ check's file has 77 tests: 36 cases, 39 deletion stubs, the stand-in's own check
 | `npm run check`, at `bacf936` | exit 0. `npm test`: 21, 1669, 69 and 8 tests pass; the subset 5 (as on `main`) |
 | `npm run leak-gate` (self-test, tree, history), at `bacf936` | exit 0 |
 | `npm run typecheck`, `npm run lint` | within `npm run check` |
+| After `a3a770b` (the step moved first; `ci.yml` only): the gate's tests, with the step block | **127 of 127** pass |
 | Scope fence | nothing under `packages/`; no dependency added; neither lockfile changed (`git diff 6c6c11f -- '*package-lock.json'` is empty); branch protection not touched |
 
 ## 5. Adversarial pass (a fresh subagent that wrote none of it, at `a944a85`)
@@ -214,4 +217,25 @@ exports, an unused test option, a redundant clause in the step test) · 0 protec
 
 ## 8. CI on the branch
 
-CI-PLACEHOLDER
+PR #155.
+- **The first red run.** Commit `79c9143` hand-set `"dev": true` on `@modelcontextprotocol/sdk` in the root lockfile.
+  - Run 49245654595 (pull_request; the push run 49245615736 was red the same way): `audit` is the only red job of 32.
+  - It failed in its test step, which then ran before the check. The tests start from the committed lockfiles, so 19
+    cases failed. Each failure carried the check's message: `root: package-lock.json is not the one npm would write:
+    node_modules/@modelcontextprotocol/sdk: dev is true in the lockfile, absent in npm's`. The check step was skipped.
+  - `72c9f59` reverted it. Then `a3a770b` moved the check first in the job.
+- **The second red run.** `07bc8e2` is the same edit with the check first.
+  - Run 49249861590 (pull_request) and 49249854068 (push): `audit` failed at `node
+    .github/scripts/lockfile-check.mjs`, and the tests and the audit lines were skipped.
+  - Its summary read "Lockfile check: **FAILED**", with npm 11.19.0 on the runner, and exactly one error: the message
+    above.
+- **The revert.** `e9424eb` reverted it. Its tree is identical to `a3a770b`.
+- **The green run.** On `e9424eb`: run 49250058691 (pull_request) and 49250047683 (push), all 32 jobs green.
+  - In `audit`: "Lockfile check: passed" for both trees (npm 11.19.0); the test step ran 204 of 204; "Dependency
+    audit: passed. Exception entries applied: none."
+  - Also green: `test` on ubuntu and on Windows, `leak-gate`, `dev-as-walkthrough`, `sbom`, `release-recipe` and the 22
+    control-deletion shards.
+- **The final head.** The commit that adds this paragraph differs from `e9424eb` in `FEEDBACK.md` only. Its own run is
+  the branch's final check.
+- **Not done here.** The PR description was written before the step moved first, and before the runs' numbers were
+  known. The push path cannot edit a PR description; this section is the record.
