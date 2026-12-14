@@ -110,3 +110,62 @@ The `release-recipe` job's comparison of the ubuntu and Windows digests is uncha
 | `npm run leak-gate` (self-test, tree, history) | each exits 0 |
 | The four touched rows, and the build check of every `digest.ts` stub | §3 |
 | **The merge** of `main` at `dda4b74` (docs only, #151), with a merge commit (`5232a8d`) | no conflict |
+| **At `742df81`** (after the merge, the adversarial fixes and the reduction): `npm run check`; the four rows; `npm run leak-gate`; `control-deletion --self-test` | exit 0, with 21, **1669**, 69 and 8 tests and the subset 5; each row RED by assertion (4/4, 2/2, 1/1, 2/2); each exits 0; passed |
+
+## 5. Adversarial pass (a fresh subagent that wrote none of it, at `a42cd91`)
+
+It ran the WO's four attacks and more, each through a real `npm pack --dry-run` or an install of a tarball, and then
+`distributionListing`. **It found no way for a file npm installs under the core or the edition to escape the digest.**
+Every name the listing admits is hashed whole, and every other top-level name is refused. Its findings were each
+spot-checked by the builder before being acted on:
+
+| # | Finding | Type | What was done |
+|---|---|---|---|
+| F1 | RI-9 said npm installs no other top-level entry. It does: npm matches `files` and `package.json` with `nocase`, so it packs `Dist/` beside `dist/`, and `Package.json` (reproduced by the builder) | doc claim; fails closed (each is refused) | **Fixed** (`59e93a4`). RULES and the code comment now say "refused whether or not npm packs it", and name these cases. The probe cannot hold them: Windows cannot hold `dist` and `Dist` side by side |
+| F2 | A top-level name with `: \| < > ? \` packs on Linux. Under node-tar's Windows path handling it extracts as another name (`README.md:x` becomes `README.mdx`, with `:` remapped), or as a directory (`README.md\x`), so the same tarballs can digest differently, or be refused on one platform only | cross-platform drift; no escape | **Not built: outside this WO, and pre-existing.** Names under `dist/` and in every dependency already have it. **Recommendation:** a listing-wide rule, in RI-5 or a new rule, refusing any segment with `\ : * ? " < > \|`, a control character, or a trailing `.` or space. Backlog, for the architect |
+| F3 | `README.*` matches `NPM_ALWAYS_PACKED`, but npm never packs a name with `*` (`nameIsBadForWindows`). The only disagreement in 45 near-miss names run through real `npm pack` | superset, so no escape: such a file is listed, not refused | Not built; F2's rule would close it |
+| F4 | `packages/*/* text eol=lf` forced `text` on any future binary top-level file (`git check-attr`, reproduced) | latent corruption | **Fixed** (`59e93a4`): `text=auto eol=lf` |
+
+Held, reproduced:
+- every case and extension variant, including `README.`, `README..`, a trailing `~` or `$`, `LICENSE-MIT`, `UNLICENSE`,
+  `LICENSES` and `README-1.md`;
+- the Unicode folds `LİCENSE`, `lıcense` and `licenſe`, which neither npm nor the rule packs;
+- a trailing newline, CR or space;
+- glob characters in names, and the 8.3 spelling `README~1.MD`;
+- directories named `README/`, `LICENSE/` and `readme.md/`, which are refused;
+- `sub/LICENSE`, which is refused;
+- `dist/sub/LICENSE`, listed through `dist`;
+- a case collision, which RI-5 refuses;
+- a root `.npmignore` or `.gitignore` naming README or LICENSE: npm's strict rules win, and the listing matches;
+- bundled dependencies, listed whole;
+- `LICENSE.node`, which RI-34 refuses.
+
+Windows-only spellings were reasoned on Linux: 8.3 aliases reach a file `readdir` lists, and node-tar remaps `:`, so a
+tarball cannot make an alternate data stream. A trailing dot or space is F2. The recipe test passed 5 of 5 on its run.
+
+## 6. Reduction pass (a fresh subagent proposed; the builder applied, then re-ran)
+
+Reduction pass (diff): −3 net (−2 in `digest.ts`, −1 in `.gitattributes`) · 1 duplicate removed · 0 dead paths removed · 0 protected kept · 3 findings below.
+- **Applied** (`abdabd3`):
+  - the two loops over the top-level entries are one. Each entry is skipped, refused or taken in one pass, and the
+    `top` binding and a `names.add` go. The three stubs with context there were regenerated (`742df81`, the
+    same deletions), re-run RED and build-checked;
+  - `.gitattributes` keeps one line for packages' top-level files (`packages/*/package.json` was a copy that the
+    new line covers).
+- **Declined:** trimming `NPM_ALWAYS_PACKED`'s comment to point at RULES. The WO requires npm's rule and version named in
+  a comment.
+- **Findings, not cut:**
+  - `release-root-unlisted-refused` and `release-root-files` share a named test. Their stubs differ: the older one
+    disables the whole `files`-based listing, the new one only the refusal. Rows are protected.
+  - The two parity tests overlap in shape: one runs on the real packages, the other on a probe.
+  - The entry-point check is partly shadowed by the new refusal, but still catches `..` and `.` segments. It stays with
+    its row.
+
+## 7. Deliberately not built
+
+- F2's portable-name rule, and F3 (§5).
+- Holding `browser`, or the case variants of `files` entries and of `package.json`, as listed files. Refusing them is
+  closed, and no package here has one.
+- Re-signing the production release. That is the operator's, after merge (D6).
+
+## 8. CI on the branch
