@@ -169,3 +169,19 @@ Reduction pass (diff): −3 net (−2 in `digest.ts`, −1 in `.gitattributes`) 
 - Re-signing the production release. That is the operator's, after merge (D6).
 
 ## 8. CI on the branch
+
+PR #152.
+- **The red run.** Commit `46a0f71` applied `release-npm-always-packed`'s stub to the source: the files npm always packs
+  were admitted but not hashed.
+  - Run 49199921794 (pull_request; the push run 49199895531 was red the same way): `test` failed on ubuntu and on
+    Windows, on the same five tests. They are the row's four named tests (the README start test, the probe, the recipe
+    parity test and the unit test) and the golden tree, whose fixture digest now covers the core's README.
+  - Every control-deletion shard failed too, because its unpatched baseline failed. `release-recipe` was skipped.
+- **The revert.** `b60fef0` reverted it. Its tree is identical to `d643022`.
+- **The green run.** On `b60fef0`: run 49199971943 (pull_request) and 49199963931 (push), all 32 jobs green.
+  - `release-recipe`: "equal on both legs", digest `8188f5ee25c5e298…`, 625 files in 8 packages on each.
+  - The Windows `test` leg printed `NPM-PARITY win32` for both packages (150 and 18 files) and `RELEASE-START win32 the
+    edition's README changed: refused, digest-differs`.
+  - The 22 control-deletion shards judged **757 rows RED** (755 + 2), with no MISS.
+- The commit that adds this section differs from `b60fef0` in `FEEDBACK.md` only. Its own run is the branch's final
+  check.
