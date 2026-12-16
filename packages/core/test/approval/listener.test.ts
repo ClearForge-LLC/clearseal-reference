@@ -4,7 +4,7 @@
 // approval audience only; and without a backend nothing that needs approval is served.
 
 import assert from "node:assert/strict";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { after, describe, it } from "node:test";
 
 import { JwtVerifier } from "../../src/auth/verifier.ts";
@@ -27,14 +27,58 @@ after(() => {
 
 const tokenOf = (link: string): string => link.split("/").pop() ?? "";
 
-/** A free local port. */
-async function freePort(): Promise<number> {
+/** A local port that was free a moment ago: bound on port 0, read, and released. Any process on the host
+ *  can take it before the caller binds it, so it is used only through onReleasedPort. */
+async function releasedPort(): Promise<number> {
   return new Promise((resolve) => {
     const s = createServer().listen(0, "127.0.0.1", () => {
       const port = (s.address() as { port: number }).port;
       s.close(() => resolve(port));
     });
   });
+}
+
+/** How many released ports a test tries before it reports the last one taken (CSR-WO-2023 item 2). Under
+ *  loopback port churn, 19 of 300 runs needed a second port and one a fourth (FEEDBACK §0). */
+const PORT_ATTEMPTS = 10;
+
+const inUse = (outcome: unknown): boolean => (outcome as { code?: unknown } | undefined)?.code === "EADDRINUSE";
+
+/** Runs `attempt` on a released port, and again on a fresh one while its outcome is EADDRINUSE: the port
+ *  was taken between its release and the bind (CSR-WO-2023 item 2, measured in FEEDBACK §0). After
+ *  PORT_ATTEMPTS it returns that outcome, so the test's own assertion fails on it, naming it. */
+async function onReleasedPort<T>(attempt: (port: number) => Promise<T>, port: () => Promise<number> = releasedPort): Promise<{ outcome: T; attempts: number }> {
+  for (let attempts = 1; ; attempts++) {
+    const outcome = await attempt(await port());
+    if (!inUse(outcome) || attempts === PORT_ATTEMPTS) return { outcome, attempts };
+  }
+}
+
+/** Starts an approval listener asked for the main listener's address and port; what starting threw, if
+ *  anything. */
+async function startOnOnePort(port: number): Promise<unknown> {
+  let caught: unknown;
+  try {
+    const r = await rig({ settings: { port } });
+    await r.close();
+  } catch (err) {
+    caught = err;
+  }
+  // The rig's transport binds the main listener on a random port, so name the port explicitly: start
+  // one whose main listener is on `port`, and whose approval listener is asked for the same.
+  if (caught === undefined) {
+    const { ApprovalService } = await import("../../src/approval/service.ts");
+    const { MemoryNotifier } = await import("../../src/approval/notifier.ts");
+    const { DEFAULT_APPROVAL } = await import("../../src/approval/settings.ts");
+    const service = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", port }, notifier: new MemoryNotifier(), clock: () => 0, audit: () => undefined, listens: true });
+    try {
+      const t = await startTransport({ registry: pinForTest([{ name: "deploy", description: "d", inputSchema: { type: "object" }, capability: tag("deploy", { capability_class: "state_change", elevated: true }), handler: () => Promise.resolve({ content: [] }) }], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), config: { port }, approval: service, audit: () => undefined });
+      await t.close();
+    } catch (err) {
+      caught = err;
+    }
+  }
+  return caught;
 }
 
 void describe("CSR-WO-2001 approval: channel separation (APR-7)", () => {
@@ -71,31 +115,49 @@ void describe("CSR-WO-2001 approval: channel separation (APR-7)", () => {
   });
 
   void it("the approval listener on the main listener's address and port → start refused", async () => {
-    const port = await freePort();
-    let caught: unknown;
-    try {
-      const r = await rig({ settings: { port } });
-      await r.close();
-    } catch (err) {
-      caught = err;
-    }
-    // The rig's transport binds the main listener on a random port, so name the port explicitly: start
-    // one whose main listener is on `port`, and whose approval listener is asked for the same.
-    if (caught === undefined) {
-      const { ApprovalService } = await import("../../src/approval/service.ts");
-      const { MemoryNotifier } = await import("../../src/approval/notifier.ts");
-      const { DEFAULT_APPROVAL } = await import("../../src/approval/settings.ts");
-      const service = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", port }, notifier: new MemoryNotifier(), clock: () => 0, audit: () => undefined, listens: true });
-      try {
-        const t = await startTransport({ registry: pinForTest([{ name: "deploy", description: "d", inputSchema: { type: "object" }, capability: tag("deploy", { capability_class: "state_change", elevated: true }), handler: () => Promise.resolve({ content: [] }) }], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), config: { port }, approval: service, audit: () => undefined });
-        await t.close();
-      } catch (err) {
-        caught = err;
-      }
-    }
+    const { outcome: caught, attempts } = await onReleasedPort(startOnOnePort);
     assert.ok(caught instanceof ApprovalListenerError, String(caught));
     assert.match(caught.message, /cannot share the main listener's address and port/);
-    pastes.push(`LISTENER same address and port → ${caught.name}: ${caught.message}`);
+    pastes.push(`LISTENER same address and port → ${caught.name}: ${caught.message} (attempt ${String(attempts)})`);
+  });
+});
+
+void describe("CSR-WO-2023 item 2: a port taken between its release and the bind", () => {
+  /** For the first `times` calls, hands out a port another listener holds, as when another process takes
+   *  a released port before the bind; then released ports, as onReleasedPort's default. */
+  const takenFirst = (times: number, holders: Server[]) => async (): Promise<number> => {
+    if (holders.length >= times) return releasedPort();
+    const holder = createServer();
+    holders.push(holder);
+    await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
+    return (holder.address() as { port: number }).port;
+  };
+  const release = (holders: Server[]): Promise<unknown> => Promise.all(holders.map((h) => new Promise((resolve) => h.close(resolve))));
+
+  void it("the old helper's port, taken before the bind, fails the same-port test with EADDRINUSE; onReleasedPort tries a fresh port and the refusal is proven", async () => {
+    const holders: Server[] = [];
+    try {
+      const old = await startOnOnePort(await takenFirst(1, holders)());
+      assert.ok(inUse(old), `the old shape, on a taken port: ${String(old)}`);
+      const { outcome, attempts } = await onReleasedPort(startOnOnePort, takenFirst(3, holders));
+      // Two taken ports, then released ones; one of those can itself be taken, as in §0's measurement.
+      assert.ok(attempts >= 3 && attempts <= PORT_ATTEMPTS, `attempts: ${String(attempts)}`);
+      assert.ok(outcome instanceof ApprovalListenerError, String(outcome));
+      pastes.push(`LISTENER port taken before the bind: old shape → ${String(old)}; with retries → ${outcome.name} on attempt ${String(attempts)}`);
+    } finally {
+      await release(holders);
+    }
+  });
+
+  void it("a port taken on every attempt: onReleasedPort stops after its bound and reports EADDRINUSE, never a pass", async () => {
+    const holders: Server[] = [];
+    try {
+      const { outcome, attempts } = await onReleasedPort(startOnOnePort, takenFirst(PORT_ATTEMPTS, holders));
+      assert.equal(attempts, PORT_ATTEMPTS);
+      assert.ok(inUse(outcome) && !(outcome instanceof ApprovalListenerError), String(outcome));
+    } finally {
+      await release(holders);
+    }
   });
 });
 
