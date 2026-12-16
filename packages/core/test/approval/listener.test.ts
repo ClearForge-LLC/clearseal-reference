@@ -9,7 +9,7 @@ import { after, describe, it } from "node:test";
 
 import { JwtVerifier } from "../../src/auth/verifier.ts";
 import { ObligationError } from "../../src/capability/ladder.ts";
-import { ApprovalListenerError } from "../../src/approval/listener.ts";
+import { ApprovalListenerError, startApprovalListener } from "../../src/approval/listener.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
 import { startTransport } from "../../src/transport/server.ts";
@@ -115,8 +115,32 @@ void describe("CSR-WO-2001 approval: channel separation (APR-7)", () => {
   });
 
   void it("the approval listener on the main listener's address and port → start refused", async () => {
+    // The refusal itself, with no port released (CSR-WO-2023 adversarial pass, A1): a transport's main
+    // listener holds its port for the whole check, and the approval listener is asked for the same. No retry
+    // here, so a refusal that holds only some of the time fails here as often as it is missing.
+    const r = await rig();
+    try {
+      const main = new URL(r.t.url);
+      const port = Number(main.port);
+      const { ApprovalService } = await import("../../src/approval/service.ts");
+      const { MemoryNotifier } = await import("../../src/approval/notifier.ts");
+      const { DEFAULT_APPROVAL } = await import("../../src/approval/settings.ts");
+      const service = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", host: main.hostname, port }, notifier: new MemoryNotifier(), clock: () => 0, audit: () => undefined, listens: true });
+      let held: unknown;
+      try {
+        const listener = await startApprovalListener(service, { host: main.hostname, port });
+        await listener.close();
+      } catch (err) {
+        held = err;
+      }
+      assert.ok(held instanceof ApprovalListenerError, `on a held port: ${String(held)}`);
+    } finally {
+      await r.close();
+    }
+    // The transport passes its main listener's address and port to the approval listener: started whole, on
+    // a released port, again on a fresh one if another process took it first.
     const { outcome: caught, attempts } = await onReleasedPort(startOnOnePort);
-    assert.ok(caught instanceof ApprovalListenerError, String(caught));
+    assert.ok(caught instanceof ApprovalListenerError, `${String(caught)} (attempt ${String(attempts)} of ${String(PORT_ATTEMPTS)})`);
     assert.match(caught.message, /cannot share the main listener's address and port/);
     pastes.push(`LISTENER same address and port → ${caught.name}: ${caught.message} (attempt ${String(attempts)})`);
   });
@@ -147,6 +171,13 @@ void describe("CSR-WO-2023 item 2: a port taken between its release and the bind
     } finally {
       await release(holders);
     }
+  });
+
+  void it("onReleasedPort runs an attempt once when its outcome is anything but EADDRINUSE, and passes on what it throws", async () => {
+    let calls = 0;
+    assert.deepEqual(await onReleasedPort(() => Promise.resolve(`outcome ${String(++calls)}`)), { outcome: "outcome 1", attempts: 1 });
+    await assert.rejects(onReleasedPort(() => Promise.reject(new Error(`thrown ${String(++calls)}`))), /^Error: thrown 2$/);
+    assert.equal(calls, 2);
   });
 
   void it("a port taken on every attempt: onReleasedPort stops after its bound and reports EADDRINUSE, never a pass", async () => {
