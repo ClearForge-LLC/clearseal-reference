@@ -10,6 +10,10 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
 **No stop.** Each flake's cause is in its test, measured below; no fix touches a core limit or default; the re-lock
 needs no version under the floor; nothing names a key, host or fleet.
 
+**The architect's review of PR #158 at `2b68612`:** items 1 to 4 accepted as built; the adversarial fixes B1, V5, A1
+and A1b, and the reduction, accepted. F5: the spike's `results/` stay the dated record of 2026-11-28. F6 goes to the
+gate as the recommendation, with no build. F4, F7, F8, F9, F10 and F11 go to the backlog as written.
+
 **`main`'s FEEDBACK: needs none.** It was `-2022`'s, and it stays in `ef24ab2`.
 
 ## 0. Measured first
@@ -158,7 +162,8 @@ teaching node bind `127.0.0.1`), `npm ci --ignore-scripts` from each lockfile in
 - probe: the same 21 exchanges, every outcome identical apart from the PKCE `code_challenge`, random per run.
 
 The re-lock changes nothing the spike measures. The committed `results/` (2026-11-28: 140 passed, 45 failed) differ
-from both runs alike: that is the core's work since `-2010`, not the lockfile. They are not re-recorded here (F5).
+from both runs alike: that is the core's work since `-2010`, not the lockfile. By the architect's ruling (F5) they stay
+as the dated record of 2026-11-28 and are not re-recorded.
 
 ### 0.5 Item 4: which proof the row stubs
 
@@ -180,7 +185,32 @@ self-test line `fired  url-token `, its padding included, so a longer rule name 
 
 ### 0.6 N, and the loaded runs on CI
 
-PENDING
+**N = 20.** A temporary job (`d561db6`, reverted in `dee1349`; run 49904466856) ran each fixed file, and its copy as it
+was at `ef24ab2`, 20 times in a row on each of `ubuntu-latest` and `windows-latest`, with one busy loop per CPU beside
+it. It was chosen as the most the job's two-hour cap holds on Windows. It was not chosen to separate a fix from luck
+from a natural rate alone: at the history's 1 in 505, no affordable N can. What it can show is whether load reaches the
+cause, and whether each new file holds where its old copy does not.
+
+**The job failed on Windows, and passed on Ubuntu.** The Windows failure is the script's own rule (any red run of a new
+file), and every red run is in one test, not one of the WO's three:
+
+| File | Ubuntu, new / old (red of 20) | Windows, new / old (red of 20) | What the runs printed |
+|---|---|---|---|
+| `one-writer.test.ts` | 0 / 0 | 0 / 0 | **no round lost to the deadline in any run** (`rounds run again …: 0`, `approval requests asked again …: 0`, 40 of 40); Windows runs took 147 s on average, the slowest 204 s, against about 10 s unloaded |
+| `listener.test.ts` | 0 / 0 | 0 / 0 | every same-port run on its first port (`attempt 1`, 40 of 40) |
+| `schema-pool.test.ts` | 0 / 0 | **11 / 6** | the readiness and late-schema tests **green in all 80 runs**; on Windows the old copy's replacement answered at 521–586 ms of its 600 ms, the new one's at 2.23–2.31 s of 4 s. **Every red run, new and old, is "at a 40 ms deadline, a call straight after a timeout is validated and answered, 3 of 3"** (F7): `round N: the call after the timeout answered 400`, or its unlabelled warm-up `assert.equal` (`… strictly equal`, line 29: the only bare one that ran) |
+
+So, plainly:
+- **Item 1:** under this load the deadline was never reached, on either runner, by the new file or the old. The loaded
+  runs do not tell the fix from luck. The deterministic test does (§0.1): the old assertion fails on a round with a
+  refusal at the deadline, and the new loop runs it again within its bound and keeps the round's claim.
+- **Item 2a:** the CI runners gave no churn: every run held its first port. The proof is the build host's churn
+  measurement (§0.2) and the held-port tests.
+- **Item 2b:** the readiness test, red once in the history, was green in every loaded run, and on Windows the old
+  copy's margin was 14–79 ms.
+- **F7 is now seen on CI under load:** the 40 ms test, unchanged by this WO, failed 11 and 6 of 20 on loaded Windows
+  (new and old files alike; the difference is within noise for one test of unchanged code), and never in the history's
+  505 Windows attempts or 504 baselines without a busy loop.
 
 ## 1. Finding · where · type · recommendation · decision-needed
 
@@ -190,9 +220,9 @@ PENDING
 | F2 | The approval listener test handed on a released port (§0.2) | `listener.test.ts` | test race, fixed | Fixed in the test, bounded | No |
 | F3 | Two schema-pool tests gave a real worker a 300 ms readiness bound, under what one needs under load; one also assumed readiness after a fixed 100 ms (§0.3) | `schema-pool.test.ts` | test timing, fixed | Fixed in the test | No |
 | F4 | Two development harnesses hand a released port to a child process (§0.2) | `dev/as-harness/walkthrough.ts`, `packages/core/dev/oidc/harness.ts` | same shape, out of scope | Backlog: relaunch the child on a fresh port on `EADDRINUSE`, within a bound. Never seen failing | No |
-| F5 | The spike's committed `results/` describe the core of 2026-11-28 | `spikes/2010-interop/results/` | stale record | Leave as the spike's record, or re-record with a dated note: the architect's call | Yes, minor |
-| F6 | A Critical sat in the spike's lockfile from 2026-12-14 (when `-2014` fixed it elsewhere) to now, unseen by any job | `spikes/2010-interop` | process gap | **Recommendation (the WO asks for one):** audit the spike's lockfile in the `audit` job as dev scope (a Critical fails, a High does not), since it is installed only by hand; or delete the spike's lockfile and `node_modules` once its record is final | Yes (the gate's) |
-| F7 | "the 40 ms deadline" test in `schema-pool.test.ts` failed 11 of 64 at 16 at a time with 16 busy loops on 4 CPUs (`round 1: the call after the timeout answered 400`); 0 of 48 at 8 and 8. Never in the CI history | `schema-pool.test.ts` | load sensitivity, not a seen flake | None now: a 40 ms deadline on a 4× oversubscribed host is outside what any runner gives; watch | No |
+| F5 | The spike's committed `results/` describe the core of 2026-11-28 | `spikes/2010-interop/results/` | stale record | **Ruled (architect, review of PR #158 at `2b68612`): left as the dated record of 2026-11-28, not re-recorded** | Ruled |
+| F6 | A Critical sat in the spike's lockfile from 2026-12-14 (when `-2014` fixed it elsewhere) to now, unseen by any job | `spikes/2010-interop` | process gap | **Recommendation (the WO asks for one):** audit the spike's lockfile in the `audit` job as dev scope (a Critical fails, a High does not), since it is installed only by hand; or delete the spike's lockfile and `node_modules` once its record is final | Yes: the gate's. The architect sends it to the gate as this recommendation; nothing built |
+| F7 | "at a 40 ms deadline, a call straight after a timeout is validated and answered, 3 of 3" in `schema-pool.test.ts` failed 11 of 64 on the build host at 16 at a time with 16 busy loops on 4 CPUs (`round 1: the call after the timeout answered 400`), 0 of 48 at 8 and 8; and on CI's loaded Windows runner 11 of 20 (new file) and 6 of 20 (`ef24ab2`'s), same messages (§0.6). Never in the history's runs without a busy loop. Its 40 ms deadline is itself the test's, and an echo answered within 40 ms is a timing assumption | `schema-pool.test.ts` | load sensitivity, the same class as this WO's three; not a flake the history shows | Backlog (ruled): measure it as §0.3 did, and give the echo after a timeout a bound a loaded runner meets, or tag the assertion `[wall-clock]` | No |
 | F8 | A baseline flake outside this WO: `p1-exit.test.ts` "keyed, never bare: no audit row carries a planted value", `one unauthenticated-burst row: … "count":4`, run 48188237235 shard 15, green on re-run. Untraced | `packages/teaching/test/p1-exit.test.ts` | flake, out of scope | Backlog: measure it as this WO measured its three | No |
 
 | F9 | The leak gate's self-test plants five `url-token` shapes (`access_token`, `accessToken`, `token`, `key`, `sig`); a rule narrowed to those passes it and misses `?password=`, `?client_secret=`, `?api_key=`, `?refresh_token=` (adversarial A2) | `scripts/leak-gate.mjs`, PLANTED | the row proves the rule's decision, not its breadth; a limit of `-0001`'s plants | Backlog: plant one URL per parameter name and prefix the rule lists | No |
@@ -331,8 +361,13 @@ applied (above)
 - No change to the `audit` job: the spike stays outside it (F6 is the recommendation).
 - No version moves in the root or `dev/as-harness` lockfiles.
 - The two development harnesses (F4), and the flakes outside the three named tests (F7, F8).
-- The spike's `results/` are not re-recorded (F5).
+- The spike's `results/` are not re-recorded: they stay the dated record of 2026-11-28 (F5, ruled).
 
 ## 8. CI on the branch
 
-PENDING
+- **`d561db6`** (the items, with the temporary load job), run 49904466856: every job green (both `test` legs, the 22
+  control-deletion shards and the aggregate, `audit`, `leak-gate`, `sbom`, `dev-as-walkthrough`, `release-recipe`) but
+  `wo2023-load (windows-latest)`, red on F7 as §0.6 says. `wo2023-load (ubuntu-latest)` green.
+- **`2b68612`** (the final code; the load job reverted), the head the architect reviewed: `ci` on push 49908465354
+  **success**; `ci` on the pull request 49908473023 **success**; `provenance` 49908472657 **success**.
+- This commit changes only FEEDBACK; its run is reported in the PR.
