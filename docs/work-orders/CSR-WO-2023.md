@@ -29,6 +29,11 @@
    `freePort()` helper in `packages/core/test/approval/listener.test.ts`: it binds port 0, reads the port, closes,
    and hands the number on, so another process on the runner can take the port in between. That is a suspicion, not
    a finding: measure it.
+   **Seen again on 2026-12-16** in the same baseline, a third flake of the same class: on docs PR #157 (no code
+   change), shard 1's baseline failed `packages/core/test/transport/schema-pool.test.ts`, "a worker that never
+   becomes ready is replaced and audited, and the queued call is still validated and answered", with
+   `ValidationTimeout: no validation worker became ready within 600 ms`. It is in this item's scope: measure it
+   with the others, and fix it at its cause in the test. The pool's readiness timeout in the core does not change.
 3. **`spikes/2010-interop`'s lockfile.** It is not a workspace and is not audited. It still records the versions the
    spike ran with. Re-lock it by the age-floor procedure so that `npm audit` over it reports no High or Critical, and
    record what moved.
@@ -102,7 +107,7 @@ a listener that never binds. Then a reduction pass sized to the diff. Report bot
 ## Kickoff prompt
 
 `/goal`:
-> The one-writer test and the approval listener tests pass reliably on every runner under load, each fixed at its measured cause in the test and without weakening what it proves; spikes/2010-interop is re-locked by the age-floor procedure with no High or Critical in its audit; and the architecture section 8 row No URL credential path has its own deletion row and reads built. Parked as one unmerged PR from wo/CSR-WO-2023 with CI green, or stopped at a flag-and-stop with the question in FEEDBACK.
+> The one-writer test, the approval listener tests and the schema-pool readiness test pass reliably on every runner under load, each fixed at its measured cause in the test and without weakening what it proves; spikes/2010-interop is re-locked by the age-floor procedure with no High or Critical in its audit; and the architecture section 8 row No URL credential path has its own deletion row and reads built. Parked as one unmerged PR from wo/CSR-WO-2023 with CI green, or stopped at a flag-and-stop with the question in FEEDBACK.
 
 Kickoff:
 - Sync from live `main` and branch `wo/CSR-WO-2023`.

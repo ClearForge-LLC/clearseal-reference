@@ -337,7 +337,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   what the workspaces depend on: the root's audit lines select every workspace (`'--workspace=**'`) from the checkout
   itself (`--prefix .`), and the lockfile check refuses a workspace the selection or npm would miss (rule W).
 - `CSR-WO-2023` — (fireable) the two test flakes, each fixed at its measured cause in the test (the one-writer test's
-  Windows timing, the approval listener's `EADDRINUSE` baseline), the interop spike's lockfile re-locked, and §8's
+  Windows timing, the approval listener's `EADDRINUSE` baseline, the schema pool's readiness baseline), the interop spike's lockfile re-locked, and §8's
   *No URL credential path* row given its own deletion row, then marked *built*.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
 red-proof named; the control-deletion job is green, meaning every stub made the suite fail; the northstar §3 walkthrough reproduces step for step on a fresh clone; an
