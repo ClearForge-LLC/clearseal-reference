@@ -2,13 +2,16 @@
 
 Branch `wo/CSR-WO-2022`, cut from live `main` at `a1bec93` (#155). Measured on Node v24.21.0 and npm 11.19.0 on the
 build host, 2026-12-16 (UTC), on scratch copies of the tree (`git archive`, no `node_modules`, as the audit job has
-none), against the real registry with a scratch npm cache. Every commit's author and committer is the project bot's
-noreply address.
+none), against the real registry with a scratch npm cache, and on CI where named. Every commit's author and committer
+is the project bot's noreply address.
 
-**Stopped at the WO's first flag-and-stop.** With `--workspaces=true --include-workspace-root=true` in place of
-`--workspaces=false`, a `workspace` setting in `.npmrc` or the environment that names one workspace makes both root
-lines audit less than the tree, with complete-looking reports (§0.2). Nothing was built. `ci.yml`, the D4 oracle and
-every test are as on `main`. The question is §1.
+Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
+
+**The build stopped once, and went on under a ruling.** Item 2, measured first, hit the WO's first flag-and-stop: the
+WO's flags let a `workspace` setting narrow the root lines (§0.2). The stop was committed as `643d4b5` and `bd9c40b`.
+The architect's ruling of 2026-12-16 adopted shape (a) of the stop's question (`bd9c40b`, §1): `'--workspace=**'`, quoted, on the two root lines, held
+by the D4 oracle; a new rule W in the lockfile check, for a workspace at a dot-leading path or outside the root (the
+stop's note N1, folded in); the harness line keeps `--workspaces=false` (Q2). Then red runs R-a to R-e, and a green run.
 
 **`main`'s FEEDBACK: needs none.** It was `-2021`'s, and it stays in `a1bec93`.
 
@@ -23,7 +26,7 @@ Two trees:
 Three flag sets, each on the three lines as `ci.yml` writes them, `--workspaces=…` aside:
 - **main**: `--workspaces=false`;
 - **WO**: `--workspaces=true --include-workspace-root=true`;
-- **WO + `**`**: the WO's two, then `--workspace=**` (one argument, not shell-expanded); a candidate, §1.
+- **WO + `**`**: the WO's two, then `--workspace=**` (one argument, not shell-expanded): the shape the ruling adopted.
 
 Each setting was written into both the root's and `dev/as-harness`'s `.npmrc` for the `.npmrc` cases, or set as
 `npm_config_*` for the environment cases. "Complete" means the report has every count and a `vulnerabilities` object:
@@ -97,7 +100,7 @@ npm replaces the lower layers' value or adds to it is not measured: either readi
   the bare WO lines and **absent with `**`**, complete-looking. `get-workspaces.js` calls `minimatch` without
   `dot: true`. It takes a committed `package.json` change, visible in review, but it is a narrowing.
 - **A workspace outside the root** (`../outside-ws`, with `axios` 0.21.0): npm locks none of its dependencies (no
-  `node_modules/axios` entry), and no flag set, not even none, audits it. That is not these flags' doing (§1, note).
+  `node_modules/axios` entry), and no flag set, not even none, audits it. That is not these flags' doing; rule W2 now refuses such a workspace (§2).
 - **Quoting (reasoned, not measured):** in a `run:` line, an unquoted `--workspace=**` is a shell glob. A committed
   file named, say, `--workspace=toolsws` would replace the word, and the filter would narrow again. The line would have
   to quote it, and the D4 oracle hold the quotes.
@@ -106,25 +109,131 @@ npm replaces the lower layers' value or adds to it is not measured: either readi
 
 | # | Finding | Where | Type | Recommendation | Decision-needed |
 |---|---|---|---|---|---|
-| **Q1** | **The WO's flags let a `workspace` setting narrow the root lines, with complete-looking reports** (§0.2). With the setting in the root `.npmrc` only, the whole job passes with a runtime High hidden (measured). The WO names this as a stop. | `ci.yml`, the two root audit lines | **stop (WO flag-and-stop 1)** | Choose a shape (below). Recommended: (a). | **yes** |
-| Q2 | The harness line errors with the WO's flags. It keeps `--workspaces=false` (§0.3), so "every line" means the two root lines. | `ci.yml`, harness line; D4 oracle | scope note | Confirm with Q1. | yes, with Q1 |
-| N1 | A workspace outside the root has none of its dependencies locked or audited, under any flags. | npm's behaviour | note | Backlog: `lockfile-check.mjs` could refuse a declared workspace outside the root. | no |
+| Q1 | The WO's flags let a `workspace` setting narrow the root lines, with complete-looking reports (§0.2). | `ci.yml`, the root lines | stop (WO flag-and-stop 1) | **Ruled**: shape (a), built (§2) | no (ruled) |
+| Q2 | The harness line errors with the WO's flags. It keeps `--workspaces=false` (§0.3). "Every line" and "fails if `--workspaces=false` comes back" apply to the two root lines | `ci.yml`, harness line; D4 oracle | scope note | **Ruled**: confirmed | no (ruled) |
+| D1 | Rule W reads the workspaces **from the root lockfile**, not by expanding the patterns. An entry whose key is outside a `node_modules/` is a workspace's own entry, keyed by its path from the root: npm writes one for each workspace it resolves from the root's patterns (`mapWorkspaces`, the function `npm audit`'s `--workspace` filter also starts from). Check 1 already holds the lockfile to the bytes npm writes from the committed `package.json` files, so the keys are npm's own list. Measured: `.dot/ws1`, `toolsws` and `../outside-ws`, each declared, each got its entry; `packages/.hidden`, under `packages/*`, got none (npm's patterns skip dot directories, as `**` does) | `lockfile-check.mjs` | choice, as the ruling asked | keep | no |
+| **A1** | **The `**` filter is matched relative to npm's working directory** (`base-cmd.js`, `relativeFrom`). A `cd packages` line added to the audit step, before the root lines, drops `spikes/*`'s dependencies, and the job passes with a Critical hidden. The D4 oracle holds the `npm audit` lines, not the other lines of their step. New with this WO: the old root lines' scope did not depend on the directory | `ci.yml`, the audit step | risk, Medium (a visible `ci.yml` edit) | `--prefix .` on the two root lines: npm then takes the prefix as given and walks nowhere (`@npmcli/config`, `loadLocalPrefix`). Measured: from `packages/` the line fails closed (`Could not read package.json`); from the root the report is unchanged. Or hold the audit step's whole text in D4. Not built: the ruling fixed the root lines' text | **yes** |
+| **A2** | **A `package.json` with workspaces in the directory above the checkout becomes npm's workspace root.** With `--workspaces=true`, npm's prefix walk goes on past the repository looking for one; `--workspaces=false` stopped it. Measured: with an ancestor declaring the checkout and `packages/core`, both root reports were empty and the job passed with `lodash`'s High hidden. No file in the repository can put it there. It takes code that a PR runs in an earlier step of the job (the tests, `-2021` D7) writing outside the checkout | `ci.yml`, root lines | risk, Low–Medium, new with this WO | the same `--prefix .`: measured, the ancestor case reports the full tree | **yes**, with A1 |
+| A3 | `legacy-peer-deps=true` in the environment (or an `export` line in the audit step) removes peer edges, so a dependency declared only in a workspace's `peerDependencies` drops out of both reports, while `npm ci` without the setting installs it. **Pre-existing**: the same at `a1bec93` with a root peer dependency. In the repository's `.npmrc` it also changes what `npm ci` installs, so install and audit agree | `ci.yml` (job or step env) | risk, Medium, pre-existing | backlog, with `-2014` F3 (the audit job's whole text, its env) | no |
+| A4 | A symlinked workspace directory. `lockfile-check.mjs`'s `manifests()` skips symlinks, so its regenerated lockfile omits the workspace npm would write, and a lockfile written without it passes. Every `npm ci` then fails (`EUSAGE`, missing from the lock file), so nothing is installed. **Pre-existing** (`-2021`) | `lockfile-check.mjs` | risk, Low | backlog: refuse a symlink among the copied directories | no |
 
-**The shapes for Q1:**
-- **(a) Recommended.** The two root lines carry `--workspaces=true --include-workspace-root=true '--workspace=**'`,
-  quoted. The harness keeps `--workspaces=false`. Measured: the full tree under every setting in §0.2, and nothing new
-  today. It needs, beside it, a rule that every workspace the root declares is matched by `**`: no path segment that
-  starts with a dot. That could be a case in `lockfile-check.mjs`, which already reads the declared workspaces, or a
-  D4-block test over `package.json`. The rule and its deletion stub would be new scope.
-- **(b)** The WO's flags, plus a step before the audit lines that runs `npm config list --json` and requires exit 0
-  and `"workspace": []`. Measured: with no setting it exits 0 and prints `"workspace": []`. With
-  `workspace=spikes/0102-envelope` in the root `.npmrc` or in the environment, it exits 1 with `ENOWORKSPACES` ("This
-  command does not support workspaces"). It would be a detector, not a fix: it trusts npm's config read to match the
-  audit's. That has not been measured beyond these two placements. It also adds a step and its tests.
-- **(c)** Keep `main`'s lines, and add one audit per workspace. This changes the gate's three reports (`TREES`), so
-  `audit-summary.mjs`'s rules would change, which the WO fences off.
+## 2. What was built
 
-## 2. Not done, because of the stop
+- `ci.yml`: the two root lines carry `--workspaces=true --include-workspace-root=true '--workspace=**'` in place of
+  `--workspaces=false`, in that order, the `**` in single quotes. Every other flag stays, `--package-lock=true` and
+  `--registry` among them. The harness line is as on `main`. The job's comment says why.
+- `lockfile-check.mjs`, rule W, in `sources()`, on each lockfile entry outside a `node_modules/`:
+  - W2: its key is `..` or starts with `../`: "a workspace outside the repository root, whose dependencies npm neither
+    locks nor audits";
+  - W1, otherwise: a segment of its key starts with a dot: "a workspace with a path segment that starts with a dot,
+    which the audit's --workspace=** does not select".
+  An absolute key is not tested for: npm keys every entry by its path from the root, so it never writes one.
+  Today's declared set (`packages/*` and the three `spikes/…`) passes unchanged.
+- No change to `audit-summary.mjs`, under `packages/`, or to either lockfile.
 
-The build (WO items 1, 3 and 4), the fixture tests and their stubs, the red run, the green run, the adversarial pass
-and the reduction pass. Nothing was pushed. No token was minted.
+## 3. Tests
+
+- `lockfile-check.test.mjs`:
+  - W1 and W2 from the committed lockfile with a workspace entered as npm enters one (`.dot/ws1` and
+    `tools/.cache/ws`; `../outside-ws` and `..`);
+  - W1 and W2 end to end, from a tree whose lockfile npm wrote (offline, empty cache). The dot-path workspace fails
+    on W1 alone. The workspace outside the root fails on W2 and on regeneration, whose scratch copy holds only the
+    tree's own `package.json` files;
+  - five stubs: each rule deleted, W1 reading only the first segment, `..` dropped from W2, and W2 also called W1.
+- `audit-summary.test.mjs`:
+  - from three new fixtures, npm's real reports by the new root lines of `a1bec93` with `lodash` 4.17.20 added to
+    `packages/core`: as a dependency, the High is in both reports and fails as runtime; as a devDependency, it is in
+    the full report only (the `--omit=dev` report is empty, as `clean.json` is), and passes. Each case is named by the existing stubs that delete what it proves;
+  - D4: the oracle holds the new lines verbatim, quotes included. It goes red on `--workspaces=false` back in a root
+    line or after the workspace flags, on each flag dropped from each line (`'--workspace=**'` included), `**` unquoted
+    or in double quotes, one workspace named in place of `**`, and the harness line given the root's flags. Run
+    against `main`'s `ci.yml`, the block fails (2 tests).
+
+## 4. Gates (on the build host)
+
+- `npm run check` at `89ae948`: exit 0 (1669 tests in the main suite; every suite green). The reduction after it
+  changed one test file and removed a fixture: `tsc -p tsconfig.json` and `eslint --max-warnings 0 .github/scripts`
+  pass at the head.
+- `node scripts/test.mjs ".github/scripts/*.test.mjs"` at the head: 215 tests, 0 failed, every stub red.
+- `node .github/scripts/lockfile-check.mjs` on the tree: passed.
+- `npm run leak-gate`: clean.
+
+## 5. The red runs and the green run
+
+Red-run commits never land on the branch, so each red run was a scratch copy of the branch head with the red edit
+made and the lockfile written by npm (`install --package-lock-only --ignore-scripts`). The audit job's `run:` steps
+were taken verbatim from the copy's own `ci.yml` and run in order under `bash --noprofile --norc -eo pipefail`, as
+Actions runs them, stopping at the first that failed. The red package is `lodash` 4.17.20, published 2020, far past
+the two-week age floor; it carries two High advisories.
+
+| Run | Edit | Step that failed (exit) | Reason line |
+|---|---|---|---|
+| R-a | `lodash` 4.17.20 in `packages/core`'s `dependencies`; no setting | the gate (1) | `root: GHSA-35jh-r3h4-6jhm (lodash, high, runtime) is not covered by an unexpired exception entry`, and the same for GHSA-r5fr-rjxr-66jc. Reports: root `lodash` high, `minimatch` low (status 1); runtime `lodash` high (1) |
+| R-b | R-a, and `workspace=spikes/0102-envelope` in the root `.npmrc` only | the gate (1) | as R-a: the reports are R-a's. Without `**`, this placement passed the gate (§0.2) |
+| R-c | R-a, and `npm_config_workspace=spikes/0102-envelope` in the job's environment | the gate (1) | as R-a, and `dev/as-harness: the audit did not complete` (npm: `Cannot use --no-workspaces and --workspace at the same time`) |
+| R-d | `.dot/ws1` declared, a workspace with no dependencies | the lockfile check (1) | `root: .dot/ws1: a workspace with a path segment that starts with a dot, which the audit's --workspace=** does not select (W1)` |
+| R-e | `../outside-ws` declared | the lockfile check (1) | `root: package-lock.json is not the one npm would write: ../outside-ws: the lockfile has it, and npm does not write it`, and `root: ../outside-ws: a workspace outside the repository root, whose dependencies npm neither locks nor audits (W2)` |
+| Green | the branch head | none: the job passes | root `minimatch` low (status 1); runtime none (0); harness none (0); the gate passed |
+
+In R-a to R-c the lockfile check and the tests passed: the red tree's lockfile is the one npm writes.
+
+## 6. Adversarial pass (a fresh subagent that wrote none of it, at `89ae948`)
+
+It worked on `git archive` copies, ran the job by the same runner, and planted `lodash` 4.17.20, `minimist` 1.2.5,
+`shell-quote` 1.7.2 and `json5` 1.0.1. The builder re-ran A1 and A2 before recording them.
+
+**What held.** No `.npmrc` or environment setting narrowed a root line:
+- `workspace` (one value, two values, an empty value, any letter case), `workspaces=false`,
+  `include-workspace-root=false`, in the root's `.npmrc` or the environment: every plant reported. In the harness's
+  `.npmrc` or the environment, a `workspace` value makes the harness line error, and the gate fails closed;
+- `global=true` or `location=global`: npm errors (`EAUDITGLOBAL`), closed;
+- `omit`, `production`, `only`, `optional=false`, `prefix`, `audit=false`, `dry-run`, `lockfile-version`, `before`,
+  `install-links`, `install-strategy`, `shrinkwrap=false`, `package-lock-only`, `legacy-bundling`, `global-style`,
+  `strict-peer-deps`: no effect;
+- a flag appended after the fixed flags: the D4 test fails;
+- workspace patterns: `packages/.*` fails W1. `**`, a one-segment workspace, a workspace named like a registry
+  package, and one with the root's name are all audited. Twenty odd directory names against npm's own
+  `get-workspaces`: every workspace npm maps is selected by `**`, and the dot-leading ones fail W1;
+- a negation, a workspace inside a `node_modules` directory, and a nested workspace: npm neither locks nor installs
+  their dependencies, so audit and install agree;
+- a dependency only in a workspace's `optionalDependencies` or `peerDependencies`: in the full report and in the
+  `--omit=dev` report.
+
+**What got through:** A1 to A4 in §1. A1 and A2 are new with this WO's lines; A3 and A4 were there at `a1bec93`.
+Case tricks were reasoned, not run (paths and npm's matcher are case-sensitive on Linux).
+
+**The subagent's disclosures.**
+- With `TMPDIR` unset, the lockfile check and its tests made and removed their scratch directories under `/tmp`;
+  none were left.
+- npm wrote debug logs to the default log directory, from the check's scrubbed npm runs and one `npm --version`
+  before the scratch cache was set.
+- One real `npm ci`, in a scratch tree; the rest were `--dry-run`.
+- Network: the public registry only. No listener, no push, no token, nothing published, no edit to the worktree.
+
+## 7. Reduction pass (a fresh subagent proposed; the builder applied, then re-ran)
+
+Reduction pass (diff): −24 net · 1 duplicate removed · 2 dead paths removed · 6 protected kept · 3 findings below.
+- **Applied** (`9da2012`):
+  - the dev case's empty `--omit=dev` fixture removed for `clean.json`. They differ only in
+    `metadata.dependencies`, which the gate never reads;
+  - two D4 mutation rows (`--workspaces=true` and `--include-workspace-root=true` dropped), which the
+    each-flag-dropped test already makes.
+  After them: 215 tests pass, every stub still turns its cases red, and typecheck and lint pass.
+- **Declined:** deriving the oracle's root flags from `WORKSPACE_FLAGS`. The oracle's own check asserts those flags
+  against the line, and would then read them from the same list.
+- **Kept, considered:** the hand-built and npm-written W cases (they prove the rule and the key form npm writes); the
+  five W stubs; the remaining D4 mutations (each a different way to break the line); the three comments (flags,
+  rule, fixtures).
+- **Findings, not cut:**
+  - W2 adds mostly a clearer message: regeneration already fails a workspace outside the root (R-e). Ruled in.
+  - The test files repeat long case names between `CASES` and `STUBS`.
+  - `audit-summary.test.mjs`'s header lists its fixtures in prose, and grows with each WO.
+
+## 8. Deliberately not built
+
+- A1 and A2's `--prefix .`: measured and recommended (§1), not built, because the ruling fixed the root lines' text.
+- A3 and A4: backlog (§1).
+- Red-run commits: the red runs ran on scratch copies (§5), not on the branch.
+
+## 9. CI on the branch
+
