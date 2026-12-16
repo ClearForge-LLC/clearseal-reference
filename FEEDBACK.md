@@ -237,3 +237,10 @@ Reduction pass (diff): −24 net · 1 duplicate removed · 2 dead paths removed 
 
 ## 9. CI on the branch
 
+PR #156, opened at `04476a9`.
+- **The green run**: run 49872897556 (pull_request) and 49872874730 (push), both green, 32 jobs of 32.
+  - In `audit`, the lockfile check passed; the gate's tests passed, 215 of 215.
+  - The root lines ran as `ci.yml` writes them, `'--workspace=**'` included.
+  - The gate passed, all three trees audited, with no exception entry applied.
+- The red runs are in §5: on scratch copies, so that no red-run commit lands on the branch.
+- This section's own commit is FEEDBACK only; its run is reported in the PR.
