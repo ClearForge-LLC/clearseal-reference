@@ -23,6 +23,13 @@
 //      cannot judge (an alias, a bundled entry, a name that is not a package name, one with no `resolved` or
 //      `integrity`) each fail.
 //   An npm-shrinkwrap.json in either tree fails: npm would read it in place of the lockfile judged here.
+//   Rule W (CSR-WO-2022): the audit's root lines select the workspaces with `--workspace=**`. Every workspace
+//   must be one that it selects and that npm audits, so a workspace fails when its path (its entry's key in
+//   the lockfile) is outside the repository root (W2: npm neither locks nor audits its dependencies), or has a
+//   segment that starts with a dot (W1: `**` does not match it). The lockfile's entries outside a
+//   `node_modules/` are npm's own list of the root's workspaces. npm writes one entry for each workspace it
+//   resolves from the patterns, keyed by its path from the root, and check 1 holds the lockfile to what npm
+//   writes.
 //
 // Every guard whose deletion leaves the check running has a deletion stub in lockfile-check.test.mjs (N5).
 //
@@ -177,6 +184,8 @@ export async function sources(committed, docFor) {
     if (k === "") continue;
     if (!k.includes("node_modules/")) {
       if (!declared(k)) problems.push(`${k}: not a workspace the root declares, which the check cannot judge`);
+      if (k === ".." || k.startsWith("../")) problems.push(`${k}: a workspace outside the repository root, whose dependencies npm neither locks nor audits (W2)`);
+      else if (k.split("/").some((s) => s.startsWith("."))) problems.push(`${k}: a workspace with a path segment that starts with a dot, which the audit's --workspace=** does not select (W1)`);
       continue;
     }
     if (get(e, "link") === true) {
