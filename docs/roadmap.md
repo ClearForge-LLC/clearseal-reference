@@ -71,6 +71,7 @@ at code.**
 | Ruling on the approval-transport and envelope spikes | The gate | P2 (their modules only) |
 | Authorization-server configuration values for any test against the real hosted client — held outside this repository (N8) | The gate | Spike `CSR-WO-0101`; the local test issuer needs none |
 | A disposable Linux host or container for P3 acceptance (the fleet's production nodes are not proving grounds) | The gate | P3's exit gate |
+| Which authorization server a deployment uses, from the recipes `-6000` measures: the hosted issuer that works today, or the self-hosted path | The gate, at `-3001` | `-3001`'s issuer recipe |
 | Operator presence at the Windows proving ground for P4 acceptance | The gate | P4's exit gate |
 | The client half of `-0101` (**deferred with `-2001a`, 2026-09-28**): expose the harness by a means never written here, run `OPERATOR-PROTOCOL.md` against the hosted client, fill the table, tear it down | The gate | `-2001`'s ruling on the transport tier |
 | Carrying the canonical-form amendment to the reference node's repository and proposing it for the standard's next version | The gate ratifies; the architect authors | P5's exit gate |
@@ -329,6 +330,15 @@ red-proof, and the teaching edition demonstrates every rung except exec.
   2026-12-09: it starts after work resumes at 2026-12-13 23:00 UTC and must land by the end of 2026-12-16 UTC, the
   exception's expiry moved to match; only the gate extends the expiry. Off the critical path. Part B landed with the
   exception file empty; `audit` becomes a required check by the gate in Settings.
+- `CSR-WO-2021` — (built, merged `a1bec93` 2026-12-14) each audited lockfile is the one npm would write: the root and
+  `dev/as-harness` lockfiles are regenerated offline and compared byte for byte, and each registry entry is compared
+  with the registry's metadata for its exact version, so a hand-set flag, `resolved`, `integrity` or `version` fails.
+- `CSR-WO-2022` — (built, merged `51bba58` 2026-12-16 on the gate's ruling; published after the merge) the audit covers
+  what the workspaces depend on: the root's audit lines select every workspace (`'--workspace=**'`) from the checkout
+  itself (`--prefix .`), and the lockfile check refuses a workspace the selection or npm would miss (rule W).
+- `CSR-WO-2023` — (fireable) the two test flakes, each fixed at its measured cause in the test (the one-writer test's
+  Windows timing, the approval listener's `EADDRINUSE` baseline, the schema pool's readiness baseline), the interop spike's lockfile re-locked, and §8's
+  *No URL credential path* row given its own deletion row, then marked *built*.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
 red-proof named; the control-deletion job is green, meaning every stub made the suite fail; the northstar §3 walkthrough reproduces step for step on a fresh clone; an
 unapproved `elevated` call is proven not to execute; a window opened for one principal is proven not
@@ -340,20 +350,54 @@ Mythos- or Fable-class reviewer that built none of it, given the code rather tha
 conclusions, across every P2 control together (approval, provenance, ceiling, tripwire, rate limit,
 resources and prompts), with no High open. The per-PR red teams on security-critical work orders do
 not stand in for it: they look at one diff, and this one looks at how the controls compose.
+**Exit record** (2026-12-16, at `main` `51bba58`), clause by clause, for the gate's declaration. A fresh clone means a
+clone of the repository at that commit and `npm ci`, nothing else.
+
+| Clause | Evidence | Holds |
+|---|---|---|
+| §8 through *rate limit* reads *built* with its red-proof | Every P2 control in the span reads *built*. Two rows do not: *No URL credential path* reads *planned* although both its proofs are built (the leak gate's `url-token` rule, `-0001`; the transport's refusal of a query-string token, `-1003`, whose deletion row sits under the `401` row). It turns *built* once it has a deletion row of its own, which the coverage detector requires (`-2023` item 4); *Linux per-process cage* reads *planned — P3* and sits inside the span by table order only. P3's own exit gate names it | yes for every P2 control; **the gate's reading asked for the cage row** |
+| The control-deletion job is green | `control-deletion` succeeded on `51bba58`: 757 of 757 rows, each stub failing its named tests by assertion, in 22 shards | yes |
+| The northstar §3 walkthrough reproduces on a fresh clone | `npm run tour`: exit 0, 13 of 13 steps refused as expected, no leftovers: an edited description (drift), an undeclared sink (reach names it), an unsigned message and an unlisted author, a call without approval (not run, the file unchanged), a wrong-audience token (`401`). The suite (`npm run check`) is green on both CI legs; on the measuring sandbox it passed 1667 of 1669, the two failures being the sandbox's (no IPv6 loopback; no `ssh-keygen`) | yes; the suite on CI |
+| An unapproved `elevated` call does not execute | `test/approval/flow.test.ts` APR-1; the teaching edition's `writing.test.ts`; row `approval-gate-before-handler` | yes |
+| A window for one principal does not authorise another | `test/ceiling/flow.test.ts` WIN-19; row `window-binds-principal` | yes |
+| An unsigned message and an unlisted author are rejected | `test/provenance/provenance.test.ts` (`unsigned`, `unknown-key`, `not-listed`); rows `provenance-unsigned`, `provenance-unknown-key`, `provenance-author-listed` | yes |
+| The harness walkthrough completes with an audience-bound token | `dev-as-walkthrough` succeeded on `51bba58`, and re-run on a fresh clone: 11 of 11 steps, including the token's audience and the refusal of a token for another resource. The job is an optional check | yes |
+| A grant redeemed twice is refused the second time | `test/approval/flow.test.ts` APR-3; row `approval-redeemed-once` | yes |
+| `audit verify` reports a truncated chain | `test/audit/verify.test.ts`; tour step 12 (`truncated-behind-checkpoint`); row `audit-verify-truncation` | yes |
+| The full-system red team, no High open | The re-test at `11f9173` found no High open; `-2017` (`de8e2c2`) and `-2018` (`a5edfbc`) merged (Amendments, 2026-12-08; `architecture.md` §10) | yes, on the record |
+
+Notes for the gate, none of them a failing clause: running `npm test` before anything is built cancels the tests that
+need a built edition, which say so (`npm run check` builds first, as `CONTRIBUTING.md` says); and the harness
+walkthrough's job is optional, so it does not block a merge.
 
 ### P3 · Linux host edition
 **Goal:** a generic Linux host server an operator can install in minutes, with the cage a port
 would need proven as a fixture.
-**Depends on:** P2.
+**Depends on:** P2; `-3001` also on release integrity (built) and P6's `-6001` (the entitlement map's file).
+**Order** (the gate, 2026-12-16): `-6000` → `-3000` → `-6001` → `-3002` → `-3001`, after `-2023`.
 **Invariants in play:** N1, N6, N7, N8.
 **Work orders:**
 - `CSR-WO-3000` — the tool set: status, journal, processes, disk and network summaries, file
   operations fenced to a configured root (real-path resolution, beneath-only, no final symlink
   follow — a symlink escape is a required negative test), service restarts bounded to a declared
   allowlist; each tagged, each with its containment domain; the edition's manifest; the system-journal
-  `AuditStore` backend.
-- `CSR-WO-3001` — the deploy scaffold: the service unit template, the dedicated non-root user, the
-  `0600` environment file, the idempotent install script, `.env.example`.
+  `AuditStore` backend. Tools are fine-grained (one action each, never a mode argument that widens a tool), so that
+  P6's map can grant a caller one action without another.
+- `CSR-WO-3001` — the deploy scaffold: the service unit template, the dedicated non-root user, the idempotent
+  install script, `.env.example`. **Amended 2026-12-16:**
+  - the unit template is release integrity's hardened launcher (`architecture.md` §6; RI-34…RI-39): fixed
+    environment lines in the unit, no environment file the service reads at start, the signal that opens the
+    inspector disabled, and a read-only root. This replaces the `0600` environment file; secrets stay in operator
+    files outside every root, as `-2017` placed them;
+  - the install deploys a signed release: it installs the release tree, enrolls the operator's public key, and
+    refuses to finish unless the release verifies (`release verify`), so the first start already runs under
+    refuse-start;
+  - a slot for P6's entitlement map: an operator file outside every root, named by a fixed setting and pinned by
+    digest like the window policy, with an example that grants nothing;
+  - authorization-server recipes, documentation only (the node stays issuer-agnostic, N8): the hosted issuer that
+    works today, and the self-hosted path the gate named (below, P6), each with the one-audience-per-node rule: every
+    node has its own audience, and accepts no token minted for another node. **The issuer a deployment uses is the
+    gate's call at `-3001`.**
   The install script installs from the lockfile only, refuses on an extraneous or missing package,
   and prints the installed bill-of-materials digest; `/health` reports it (`architecture.md` §5,
   *Dependencies*).
@@ -408,8 +452,35 @@ canonicalization amendment, or this table records the reason it does not.
 **Met 2026-11-29** by the gate's statement that the reference serves per-caller curated tool sets
 (*"Some users can get the full suite of tools, some may only be allowed a certain set of tools"*):
 sequenced after P2's exit; its spike comes first.
-**Shape:** intent only. The spike that shapes it: whether the map is keyed on subject, client, or
-both, given that the fleet's hosted authorization server strips custom scopes.
+**Placed** (the gate, 2026-12-16) inside P3's order: `-6000` first, `-6001` after `-3000`, so the map is built
+against real fine-grained tools and the deploy scaffold (`-3001`) ships its file.
+**The rule that does not move:** what a caller may call lives in the node's pinned map, never in the authorization
+server. Scopes and roles an issuer puts in a token may be logged; they are never obeyed. Measured in an earlier spike
+on two issuers: a hosted issuer dropped a custom scope from user tokens without an error (machine tokens kept it), and
+a self-hosted one carried roles, not scopes; neither bound the token's audience to the server it was requested for.
+Both carried a stable subject and a client identifier.
+**Work orders:**
+- `CSR-WO-6000` — spike, then STOP: the map's key and the issuers it runs against. Starting point: the key is
+  (subject, client), both read from the verified token. The issuers: the hosted one that works today, and the
+  self-hosted one the gate named as the planned path if and when the reference leaves a third-party issuer, provided
+  it fits without anyone building or maintaining a provider. An OIDC provider library is the fallback only if neither
+  fits. Any other serious issuer can be documented through standard OIDC; the test is the least work for the
+  highest return. Each identity is tested with a fresh login. What it measures, in order:
+  - **T1, client registration:** does a stock MCP client connect without a hand-made client (dynamic client
+    registration, client metadata documents), and what does each issuer publish in discovery;
+  - **T2, audience binding:** a token requested for a registered resource carries that server as its audience; an
+    unregistered resource is refused; a refresh keeps the binding and cannot move it to another resource; the same
+    holds for machine tokens; the node refuses a token bound to a sibling node. Verified live, not assumed from an
+    issuer's documentation. The one-audience-per-node rule stands whatever T2 finds;
+  - **T3, agent identity:** one machine client per agent, each with its own subject and client;
+  - **T4, claim stability:** subject and client unchanged across refresh and a new login;
+  - **T5, token exchange** (RFC 8693), where an agent acts for a user;
+  - **T6, lifetime and revocation:** how long a token lives, and whether the node can learn of a revocation;
+  - **T7, end to end:** the node's `401` and resource metadata lead a client through each issuer, and a signing-key
+    rotation is survived.
+- `CSR-WO-6001` — the build: the map as a second pinned artifact, checked at load (drift refuses start, as the window
+  policy's digest does), enforced at the gate before approval and windows, refusing a tool outside the caller's map
+  with its own audited event and a deletion row.
 **Exit gate:** a principal calling a tool outside its map is refused; editing the map without
 re-approval is reported as drift at load.
 
@@ -543,6 +614,9 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2018` | Refusals counted per window, so a flood cannot grow the audit log without bound | Not planned; added 2026-12-08 from the full-system red team's re-test (N1, Medium) |
 | `CSR-WO-2014` | The audit gate (fails on High and Critical, one expiring exception) and the `cross-spawn` re-lock | Not planned; added 2026-12-06 when `-2006`'s audit surfaced Critical advisories the root lockfile already carried, behind an audit job that reports and never fails |
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
+| `CSR-WO-2022` | The audit covers what the workspaces depend on | Not planned; added 2026-12-14 from `-2021`'s FEEDBACK F1 (every audit line carried `--workspaces=false`); put first in the backlog by the gate on 2026-12-16 |
+| `CSR-WO-2023` | The two test flakes and the interop spike's lockfile | Not planned; the gate's backlog of 2026-12-14, two of its items in one work order |
+| `CSR-WO-6000`, `-6001` | P6's spike and build, placed inside P3's order | Planned as intent at genesis; numbered 2026-12-16 when the gate placed them |
 
 ## Amendments
 
@@ -582,6 +656,8 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-14 | `-2014` part B merged (`7a24d4f`, PR #147): `cross-spawn` re-locked, the exception file empty, and the audit's thresholds by what ships. Dependabot proposes no version under the 14-day floor (`b69bce0`, PR #149). The next work order fired to the builder. Backlog from part B: a check that each lockfile is the one npm would write, the interop spike's lockfile, and holding the whole `audit` job's text in a test. | `-2014` part B's FEEDBACK; the gate's rulings of 2026-12-13 |
 | 2026-12-14 | `-2020` merged (`e366157`, PR #152) and published: the release digest covers the files npm packs of the core and the edition whatever their `files` say (README, LICENSE, LICENCE, COPYING), and any other top-level entry of either is refused. Every release signed before it is re-signed. Backlog: a portable-name rule for the listing, and a Windows timing flake in the one-writer test. | `-2020`'s FEEDBACK; the gate's ruling of 2026-12-14 ("Next work order") |
 | 2026-12-14 | The gate's order for the backlog: `-2021` (each audited lockfile is the one npm would write), then the test flakes (the Windows validation timing in `one-writer.test.ts`, the approval listener's `EADDRINUSE` baseline), then a portable-name rule for the release listing, then the interop spike's lockfile. One builder, one at a time. `-2021` fired. | The gate, 2026-12-14, relayed with its Allow |
+| 2026-12-16 | `-2021` merged (`a1bec93`, PR #155). `-2022` (the audit covers the workspaces' dependencies) put first by the gate, built under two architect rulings, merged (`51bba58`, PR #156) on the gate's ruling, and published. P2's exit recorded clause by clause (below the exit gate), for the gate's declaration; one reading asked of the gate (the cage row inside §8's span); §8's *No URL credential path* row gets its own deletion row in `-2023`. | `-2021`'s FEEDBACK F1; the gate, 2026-12-16, relayed with its Allow |
+| 2026-12-16 | The order from here, by the gate: `-2023` (the two flakes and the interop spike's lockfile) → `-6000` (entitlement spike) → `-3000` → `-6001` (entitlement build) → `-3002` → `-3001` (amended). The portable-name rule for the release listing moves to P4. `-3001` is amended: the hardened launcher, a signed release at install, a slot for the entitlement map's file, and issuer recipes with one audience per node; the issuer a deployment uses is the gate's call at `-3001`. Installing the finished server on an operator's own machine is a deployment, tracked outside this repository, not a phase of it. | The gate, 2026-12-16, relayed with its Allow |
 
 ## Provenance
 
