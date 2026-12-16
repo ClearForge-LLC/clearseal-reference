@@ -53,3 +53,12 @@ void describe("CSR-WO-2012 §1.16 the leak gate's history-until allow entry", ()
     assert.equal(run.status, 0, out.split("\n").filter((l) => l.includes("FAIL")).join("\n"));
   });
 });
+
+// CSR-WO-2023 item 4: architecture §8, "No URL credential path". Its red-proof is a scan of the whole tree
+// for a query-string token path: the gate's url-token rule. The self-test plants five URLs, each with a
+// credential in its query, and requires the rule to fire on every one.
+void describe("No URL credential path: the leak gate's url-token rule", () => {
+  void it("the url-token rule fires on every planted query-string credential", () => {
+    fired("url-token ");
+  });
+});
