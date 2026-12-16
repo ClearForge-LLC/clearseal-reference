@@ -49,9 +49,20 @@ nothing on today's tree.
 "npm errors" is `Cannot use --no-workspaces and --workspace at the same time`: no complete report, which the gate
 fails. A mixed-case `Npm_Config_Workspace=spikes/0102-envelope` narrows the WO's full line the same way (measured).
 
-**The WO's lines fail item 2.** Under `workspace=spikes/0102-envelope`, the gate would read a complete root report
-whose one Low explains status 1, and a complete, empty `--omit=dev` report that explains status 0. It would pass,
-with the High hidden.
+**The WO's lines fail item 2, line by line.** Under `workspace=spikes/0102-envelope`, each root line writes a complete
+report that explains its status: one Low with status 1, and an empty `--omit=dev` report with status 0.
+
+**The whole job, run end to end on the High tree.** The two root lines had the WO's flags, and the harness line
+`main`'s (§0.3). The three reports and statuses were written as `ci.yml` writes them, then `audit-summary.mjs` was run
+with the committed exception file:
+
+| Where `workspace=spikes/0102-envelope` is set | Gate | Why |
+|---|---|---|
+| nowhere (control) | **FAILED**, exit 1 | `lodash`'s two High advisories, runtime, uncovered |
+| **the root's `.npmrc` only** | **passed, exit 0: the High hidden** | the harness line reads `dev/as-harness/.npmrc` (`--prefix`), not the root's |
+| the environment | FAILED, exit 1 | the harness line sees it, and errors under `--workspaces=false`: `report-incomplete` on `dev/as-harness` |
+
+The `.npmrc` case is a one-line change to a committed file.
 
 **Why `packages/teaching` did not show it.** The WO's and `-2021` F1's measurements used only
 `workspace=packages/teaching`. Teaching has no dependencies of its own, but it peer-depends on `@clearseal/core`
@@ -76,8 +87,8 @@ setting makes npm error there as on `main` (measured). That is a clear cause, no
 
 ### 0.4 The `--workspace=**` candidate, probed
 
-On the command line, `--workspace=**` replaces any `.npmrc` or environment `workspace` value. npm's layers do not
-merge. It matches every workspace whose path relative to the root matches `**/*`. Measured:
+On the command line, `--workspace=**` wins over any `.npmrc` or environment `workspace` value (measured). Whether
+npm replaces the lower layers' value or adds to it is not measured: either reading gives the same rows. It matches every workspace whose path relative to the root matches `**/*`. Measured:
 - **Settings:** the full tree under every setting in §0.2, on both root lines (table). Today's tree: the same single
   Low, and an empty `--omit=dev` report.
 - **A workspace at the top level** (`toolsws`, one path segment, with `minimist` 1.2.5): matched, a Critical in both
@@ -87,15 +98,15 @@ merge. It matches every workspace whose path relative to the root matches `**/*`
   `dot: true`. It takes a committed `package.json` change, visible in review, but it is a narrowing.
 - **A workspace outside the root** (`../outside-ws`, with `axios` 0.21.0): npm locks none of its dependencies (no
   `node_modules/axios` entry), and no flag set, not even none, audits it. That is not these flags' doing (§1, note).
-- **Quoting:** in a `run:` line, an unquoted `--workspace=**` is a shell glob. A committed file named, say,
-  `--workspace=toolsws` would replace the word, and the filter would narrow again. The line would have to quote it,
-  and the D4 oracle hold the quotes.
+- **Quoting (reasoned, not measured):** in a `run:` line, an unquoted `--workspace=**` is a shell glob. A committed
+  file named, say, `--workspace=toolsws` would replace the word, and the filter would narrow again. The line would have
+  to quote it, and the D4 oracle hold the quotes.
 
 ## 1. Finding · where · type · recommendation · decision-needed
 
 | # | Finding | Where | Type | Recommendation | Decision-needed |
 |---|---|---|---|---|---|
-| **Q1** | **The WO's flags let a `workspace` setting narrow the root lines, with complete-looking reports** (§0.2). The WO names this as a stop. | `ci.yml`, the two root audit lines | **stop (WO flag-and-stop 1)** | Choose a shape (below). Recommended: (a). | **yes** |
+| **Q1** | **The WO's flags let a `workspace` setting narrow the root lines, with complete-looking reports** (§0.2). With the setting in the root `.npmrc` only, the whole job passes with a runtime High hidden (measured). The WO names this as a stop. | `ci.yml`, the two root audit lines | **stop (WO flag-and-stop 1)** | Choose a shape (below). Recommended: (a). | **yes** |
 | Q2 | The harness line errors with the WO's flags. It keeps `--workspaces=false` (§0.3), so "every line" means the two root lines. | `ci.yml`, harness line; D4 oracle | scope note | Confirm with Q1. | yes, with Q1 |
 | N1 | A workspace outside the root has none of its dependencies locked or audited, under any flags. | npm's behaviour | note | Backlog: `lockfile-check.mjs` could refuse a declared workspace outside the root. | no |
 
@@ -105,8 +116,11 @@ merge. It matches every workspace whose path relative to the root matches `**/*`
   today. It needs, beside it, a rule that every workspace the root declares is matched by `**`: no path segment that
   starts with a dot. That could be a case in `lockfile-check.mjs`, which already reads the declared workspaces, or a
   D4-block test over `package.json`. The rule and its deletion stub would be new scope.
-- **(b)** The WO's flags, plus a step that fails when npm's effective `workspace` setting is non-empty. Not measured
-  to work: a first probe of `npm config list --json` did not show an environment `npm_config_workspace`.
+- **(b)** The WO's flags, plus a step before the audit lines that runs `npm config list --json` and requires exit 0
+  and `"workspace": []`. Measured: with no setting it exits 0 and prints `"workspace": []`. With
+  `workspace=spikes/0102-envelope` in the root `.npmrc` or in the environment, it exits 1 with `ENOWORKSPACES` ("This
+  command does not support workspaces"). It would be a detector, not a fix: it trusts npm's config read to match the
+  audit's. That has not been measured beyond these two placements. It also adds a step and its tests.
 - **(c)** Keep `main`'s lines, and add one audit per workspace. This changes the gate's three reports (`TREES`), so
   `audit-summary.mjs`'s rules would change, which the WO fences off.
 
