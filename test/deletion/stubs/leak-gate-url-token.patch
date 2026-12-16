@@ -1,0 +1,13 @@
+diff --git a/scripts/leak-gate.mjs b/scripts/leak-gate.mjs
+index 00087a5..89badea 100644
+--- a/scripts/leak-gate.mjs
++++ b/scripts/leak-gate.mjs
+@@ -265,7 +265,7 @@ const RULES = [
+   {
+     name: "url-token",
+     pattern:
+-      /(?:\b[a-z][\w+.-]{0,31}:\/\/|(?<![\w"'`?&=])\/)[^\s"'<>]{0,2048}[?&](?:(?:access|refresh|id|auth|client)[_-]?)?(?:token|secret|api[_-]?key|key|sig|signature|password|passwd|pwd)=[^&\s"'<>]+/gi,
++      /(?!)(?:\b[a-z][\w+.-]{0,31}:\/\/|(?<![\w"'`?&=])\/)[^\s"'<>]{0,2048}[?&](?:(?:access|refresh|id|auth|client)[_-]?)?(?:token|secret|api[_-]?key|key|sig|signature|password|passwd|pwd)=[^&\s"'<>]+/gi,
+     reason: "a credential in a query string lands in every proxy, log and referrer on the path",
+   },
+   {

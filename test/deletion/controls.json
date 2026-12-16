@@ -8443,6 +8443,21 @@
       ]
     },
     {
+      "id": "leak-gate-url-token",
+      "section8": "No URL credential path",
+      "control": "CSR-WO-2023 item 4: the leak gate's url-token rule finds a credential in a URL's query string anywhere in the tree and its history (the stub makes the rule match nothing)",
+      "touches": [
+        "scripts/leak-gate.mjs"
+      ],
+      "stub": "stubs/leak-gate-url-token.patch",
+      "tests": [
+        "packages/core/test/tooling/leak-gate.test.ts"
+      ],
+      "mustFail": [
+        "the url-token rule fires on every planted query-string credential"
+      ]
+    },
+    {
       "id": "primitive-read-only",
       "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
       "control": "CSR-WO-2009 §1.1, §1.11: a resource, template or prompt whose class is not read_only refuses the node at construction, naming it (the stub deletes the check)",
