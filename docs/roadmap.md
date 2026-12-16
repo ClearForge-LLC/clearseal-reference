@@ -377,7 +377,7 @@ would need proven as a fixture.
 **Order** (the gate, 2026-12-16): `-6000` → `-3000` → `-6001` → `-3002` → `-3001`, after `-2023`.
 **Invariants in play:** N1, N6, N7, N8.
 **Work orders:**
-- `CSR-WO-3000` — the tool set: status, journal, processes, disk and network summaries, file
+- `CSR-WO-3000` — (written 2026-12-16) the tool set: status, journal, processes, disk and network summaries, file
   operations fenced to a configured root (real-path resolution, beneath-only, no final symlink
   follow — a symlink escape is a required negative test), service restarts bounded to a declared
   allowlist; each tagged, each with its containment domain; the edition's manifest; the system-journal
