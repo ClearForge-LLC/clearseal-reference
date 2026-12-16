@@ -131,6 +131,39 @@ const fakeNpm = (code) => {
   fs.writeFileSync(f, `#!/bin/sh\nexit ${String(code)}\n`, { mode: 0o755 });
   return f;
 };
+/**
+ * The root lockfile with a workspace at `at`, declared by the root and entered as npm enters one: a link under
+ * node_modules/ and the workspace's own entry, keyed by its path.
+ * @param {string} at @param {string} name
+ */
+const withWorkspace = (at, name) => {
+  const l = lock(COMMITTED.root);
+  const root = /** @type {Entry & { workspaces: string[] }} */ (entry(l, ""));
+  root.workspaces = [...root.workspaces, at];
+  l.packages[`node_modules/${name}`] = /** @type {Entry} */ ({ resolved: at, link: true });
+  l.packages[at] = /** @type {Entry} */ (/** @type {unknown} */ ({ name, version: "0.0.0" }));
+  return npmText(l);
+};
+/**
+ * A scratch tree whose root declares one more workspace, at `at` (from the tree), with its lockfile written by
+ * npm as the check regenerates one: offline, from an empty cache, running no script.
+ * @param {(dir: string) => string} at @param {string} name @returns {{ dir: string, at: string }}
+ */
+function declaring(at, name) {
+  const dir = tree();
+  const where = at(dir);
+  const p = rootManifest();
+  p.workspaces = [.../** @type {string[]} */ (p.workspaces), where];
+  fs.writeFileSync(path.join(dir, "package.json"), npmText(p));
+  fs.mkdirSync(path.join(dir, where), { recursive: true });
+  fs.writeFileSync(path.join(dir, where, "package.json"), npmText({ name, version: "0.0.0", private: true }));
+  const r = spawnSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--offline", `--cache=${fs.mkdtempSync(path.join(TMP, "cache-"))}`], { cwd: dir, encoding: "utf8", env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^npm_config_/i.test(k))) });
+  assert.equal(r.status, 0, r.stderr);
+  return { dir, at: where };
+}
+const W1 = "a workspace with a path segment that starts with a dot, which the audit's --workspace=** does not select (W1)";
+const W2 = "a workspace outside the repository root, whose dependencies npm neither locks nor audits (W2)";
+
 /** npm configuration that changes what npm writes (measured: it writes a version-2 lockfile). */
 const HOSTILE = "lockfile-version=2\n";
 
@@ -432,6 +465,37 @@ const CASES = [
       assert.equal(c.difference(npmText(l), COMMITTED.root), `${keys[i] ?? ""}: the order of the entries, from here`);
     },
   },
+
+  // Rule W (CSR-WO-2022): every workspace is one the audit's --workspace=** selects and npm audits.
+  {
+    name: "a workspace at a path with a segment that starts with a dot fails (W1)",
+    run: async (c) => {
+      assert.deepEqual(await c.sources(withWorkspace(".dot/ws1", "@probe/dot"), docFor), [`.dot/ws1: ${W1}`]);
+      assert.deepEqual(await c.sources(withWorkspace("tools/.cache/ws", "@probe/deep"), docFor), [`tools/.cache/ws: ${W1}`]);
+    },
+  },
+  {
+    name: "a workspace outside the repository root fails (W2)",
+    run: async (c) => {
+      assert.deepEqual(await c.sources(withWorkspace("../outside-ws", "@probe/outside"), docFor), [`../outside-ws: ${W2}`]);
+      assert.deepEqual(await c.sources(withWorkspace("..", "@probe/parent"), docFor), [`..: ${W2}`]);
+    },
+  },
+  {
+    name: "a dot-path workspace, with the lockfile npm writes, fails on W1 alone",
+    run: async (c) => {
+      const { dir, at } = declaring(() => ".dot/ws1", "@probe/dot");
+      assert.deepEqual(await texts(c, dir), [`root: ${at}: ${W1}`]);
+    },
+  },
+  {
+    // Regeneration fails as well: the scratch copy holds the tree's package.json files, and this one is outside it.
+    name: "a workspace outside the root, with the lockfile npm writes, fails on W2",
+    run: async (c) => {
+      const { dir, at } = declaring((d) => `../outside-${path.basename(d)}`, "@probe/outside");
+      assert.deepEqual(await texts(c, dir), [`root: ${NOT_NPM}: ${at}: the lockfile has it, and npm does not write it`, `root: ${at}: ${W2}`]);
+    },
+  },
   {
     name: "the command line exits 1 on a failure",
     run: async (_, source) => {
@@ -510,6 +574,11 @@ const STUBS = [
   { guard: "a link must be to a declared workspace", old: 'if (!declared(get(e, "resolved"))) problems.push(', new: "if (false) problems.push(", cases: ["a link to a directory the root does not declare a workspace fails, and so does its entry"] },
   { guard: "declared means matched by the root's workspaces", old: "path.posix.matchesGlob(p, w)", new: "true", cases: ["a link to a directory the root does not declare a workspace fails, and so does its entry"] },
   { guard: "a name is a package name before it is fetched", old: "if (!/^(?:@[a-z0-9][\\w.~-]*\\/)?[a-z0-9][\\w.~-]*$/i.test(name)) {", new: "if (false) {", cases: ["a name that is not a package name fails, and is never fetched"] },
+  { guard: "W1: a dot-path workspace fails", old: 'else if (k.split("/").some((s) => s.startsWith("."))) problems.push(', new: "else if (false) problems.push(", cases: ["a workspace at a path with a segment that starts with a dot fails (W1)", "a dot-path workspace, with the lockfile npm writes, fails on W1 alone"] },
+  { guard: "W1: every segment is read", old: 'k.split("/").some((s) => s.startsWith("."))', new: 'k.startsWith(".")', cases: ["a workspace at a path with a segment that starts with a dot fails (W1)"] },
+  { guard: "W2: a workspace outside the root fails", old: 'if (k === ".." || k.startsWith("../")) problems.push(', new: "if (false) problems.push(", cases: ["a workspace outside the repository root fails (W2)", "a workspace outside the root, with the lockfile npm writes, fails on W2"] },
+  { guard: "W2: the root's parent itself is outside", old: 'k === ".." || ', new: "", cases: ["a workspace outside the repository root fails (W2)"] },
+  { guard: "W2 is not also called W1", old: "else if (k.split", new: "if (k.split", cases: ["a workspace outside the repository root fails (W2)"] },
   { guard: "a lockfile short of npm's end is placed at its last line", old: "at < 0 ? lines.length - 1 : at", new: "at", cases: ["a difference is placed at the entry it is in"] },
   { guard: "an entry's line may end in whitespace", old: '{\\s*$/.exec(l)', new: '{$/.exec(l)', cases: ["a difference is placed at the entry it is in"] },
   { guard: "the order of the entries is named", old: "if (moved >= 0) return", new: "if (false) return", cases: ["a difference is placed at the entry it is in"] },
