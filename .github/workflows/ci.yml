@@ -256,7 +256,9 @@ jobs:
       # --include-workspace-root=true` takes in the workspaces and the root's own dependencies, and
       # `'--workspace=**'` selects every workspace, in place of any `workspace` setting, which would select
       # only those it names. It is quoted so that the shell never expands it, and the lockfile check holds
-      # every workspace to a path it matches (its rule W). dev/as-harness has no workspaces, where
+      # every workspace to a path it matches (its rule W). `--prefix .` makes npm take the checkout as given
+      # and walk nowhere: with `--workspaces=true`, npm would otherwise match `**` from the directory it runs in,
+      # and take a workspace root above the checkout for its own. dev/as-harness has no workspaces, where
       # `--workspaces=true` makes npm error; its line keeps `--workspaces=false`, under which a `workspace`
       # setting makes npm error. `--package-lock=true`
       # stops a `package-lock=false` setting from making npm audit a fresh resolution in place of the lockfile
@@ -265,7 +267,7 @@ jobs:
       # The audit gate's tests hold these three lines to this exact text: npm takes the last of a
       # repeated flag, so one more flag at the end could undo any of these.
       - run: |
-          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=true --include-workspace-root=true '--workspace=**' --package-lock=true > audit-root.json || s=$?; echo "$s" > audit-root.status
-          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --omit=dev --include=optional --include=peer --workspaces=true --include-workspace-root=true '--workspace=**' --package-lock=true > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=true --include-workspace-root=true '--workspace=**' --package-lock=true --prefix . > audit-root.json || s=$?; echo "$s" > audit-root.status
+          s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --omit=dev --include=optional --include=peer --workspaces=true --include-workspace-root=true '--workspace=**' --package-lock=true --prefix . > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
           s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false --package-lock=true --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status
       - run: node .github/scripts/audit-summary.mjs

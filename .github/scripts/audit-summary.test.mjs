@@ -423,12 +423,13 @@ void describe("the command line, as CI runs it", () => {
 const WORKFLOW = fs.readFileSync(path.join(import.meta.dirname, "..", "workflows", "ci.yml"), "utf8");
 const COMMON = "--json --audit-level=info --offline=false --registry=https://registry.npmjs.org/";
 // The root's lines take in every workspace (CSR-WO-2022); dev/as-harness has none, and keeps --workspaces=false.
+// Every line ends its flags with --prefix and its tree's directory, so npm walks nowhere (ruling R2).
 const ROOT_EXTRA = "--include=optional --include=peer --workspaces=true --include-workspace-root=true '--workspace=**' --package-lock=true";
 const HARNESS_EXTRA = "--include=optional --include=peer --workspaces=false --package-lock=true";
 const WORKSPACE_FLAGS = ["--workspaces=true", "--include-workspace-root=true", "'--workspace=**'"];
 const AUDIT_LINES = [
-  `s=0; npm audit ${COMMON} --include=dev ${ROOT_EXTRA} > audit-root.json || s=$?; echo "$s" > audit-root.status`,
-  `s=0; npm audit ${COMMON} --omit=dev ${ROOT_EXTRA} > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status`,
+  `s=0; npm audit ${COMMON} --include=dev ${ROOT_EXTRA} --prefix . > audit-root.json || s=$?; echo "$s" > audit-root.status`,
+  `s=0; npm audit ${COMMON} --omit=dev ${ROOT_EXTRA} --prefix . > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status`,
   `s=0; npm audit ${COMMON} --include=dev ${HARNESS_EXTRA} --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status`,
 ];
 /** Every line of a workflow that runs `npm audit`, trimmed; a comment line is not a command. @param {string} text */
@@ -446,7 +447,8 @@ void describe("ci.yml's npm audit lines (D4)", () => {
       assert.equal(words.includes("--workspaces=false"), harness, `${t.name}: --workspaces=false`);
       // npm lets --include=dev win over --omit=dev, which would make the runtime report the whole tree.
       assert.deepEqual([words.includes("--include=dev"), words.includes("--omit=dev")], t.name === "root (runtime)" ? [false, true] : [true, false], t.name);
-      assert.equal(words.includes("--prefix"), t.name === "dev/as-harness", t.name);
+      // Every line names its tree's directory, so npm walks nowhere: the checkout itself, or dev/as-harness.
+      assert.equal(words[words.indexOf("--prefix") + 1], t.name === "dev/as-harness" ? "dev/as-harness" : ".", t.name);
       assert.ok(line.endsWith(` > ${t.file} || s=$?; echo "$s" > ${t.status}`), t.name);
     });
   });
@@ -474,17 +476,19 @@ void describe("ci.yml's npm audit lines (D4)", () => {
       ["the status discarded", mutate("> audit-root.json", 'echo "$s"', 'echo "0"')],
       ["--include=dev in the runtime line", mutate("--omit=dev", "--omit=dev", "--omit=dev --include=dev")],
       ["the runtime line written as the root's report", mutate("--omit=dev", "> audit-root-runtime.json", "> audit-root.json")],
-      ["the harness audited at the root", mutate("--prefix", " --prefix dev/as-harness ", " ")],
+      ["the harness audited at the root", mutate("> audit-dev-as-harness.json", " --prefix dev/as-harness ", " ")],
+      ["the root's --prefix dropped", mutate("> audit-root.json", " --prefix . ", " ")],
+      ["the runtime line's --prefix another directory", mutate("--omit=dev", " --prefix . ", " --prefix packages ")],
       ["a fourth audit", `${WORKFLOW}\n      - run: npm audit --json > other.json || true\n`],
       ["a fourth audit, spelled with two spaces", `${WORKFLOW}\n      - run: npm  audit --json > other.json || true\n`],
-      ["a repeated flag at the end (npm takes the last)", mutate("--omit=dev", "--package-lock=true >", "--package-lock=true --offline >")],
+      ["a repeated flag at the end (npm takes the last)", mutate("--omit=dev", "--prefix . >", "--prefix . --offline >")],
       // CSR-WO-2022: the root's lines take in every workspace.
       ["--workspaces=false back in the root line", mutate("> audit-root.json", "--workspaces=true", "--workspaces=false")],
       ["--workspaces=false after the workspace flags", mutate("--omit=dev", "'--workspace=**' ", "'--workspace=**' --workspaces=false ")],
       ["'--workspace=**' unquoted, where the shell would expand it", mutate("> audit-root.json", "'--workspace=**'", "--workspace=**")],
       ["'--workspace=**' in double quotes", mutate("--omit=dev", "'--workspace=**'", '"--workspace=**"')],
       ["one workspace named in place of **", mutate("> audit-root.json", "'--workspace=**'", "'--workspace=packages/core'")],
-      ["the harness line given the root's workspace flags", mutate("--prefix", "--workspaces=false", WORKSPACE_FLAGS.join(" "))],
+      ["the harness line given the root's workspace flags", mutate("> audit-dev-as-harness.json", "--workspaces=false", WORKSPACE_FLAGS.join(" "))],
     ];
     for (const [what, text] of mutations) {
       assert.notEqual(text, WORKFLOW, `the mutation changed nothing: ${what}`);
