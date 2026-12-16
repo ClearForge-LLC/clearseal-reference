@@ -54,31 +54,20 @@ async function onReleasedPort<T>(attempt: (port: number) => Promise<T>, port: ()
   }
 }
 
-/** Starts an approval listener asked for the main listener's address and port; what starting threw, if
- *  anything. */
+/** Starts a transport whose main listener is on `port` and whose approval listener is asked for the same;
+ *  what starting threw, if anything. */
 async function startOnOnePort(port: number): Promise<unknown> {
-  let caught: unknown;
+  const { ApprovalService } = await import("../../src/approval/service.ts");
+  const { MemoryNotifier } = await import("../../src/approval/notifier.ts");
+  const { DEFAULT_APPROVAL } = await import("../../src/approval/settings.ts");
+  const service = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", port }, notifier: new MemoryNotifier(), clock: () => 0, audit: () => undefined, listens: true });
   try {
-    const r = await rig({ settings: { port } });
-    await r.close();
+    const t = await startTransport({ registry: pinForTest([{ name: "deploy", description: "d", inputSchema: { type: "object" }, capability: tag("deploy", { capability_class: "state_change", elevated: true }), handler: () => Promise.resolve({ content: [] }) }], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), config: { port }, approval: service, audit: () => undefined });
+    await t.close();
+    return undefined;
   } catch (err) {
-    caught = err;
+    return err;
   }
-  // The rig's transport binds the main listener on a random port, so name the port explicitly: start
-  // one whose main listener is on `port`, and whose approval listener is asked for the same.
-  if (caught === undefined) {
-    const { ApprovalService } = await import("../../src/approval/service.ts");
-    const { MemoryNotifier } = await import("../../src/approval/notifier.ts");
-    const { DEFAULT_APPROVAL } = await import("../../src/approval/settings.ts");
-    const service = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", port }, notifier: new MemoryNotifier(), clock: () => 0, audit: () => undefined, listens: true });
-    try {
-      const t = await startTransport({ registry: pinForTest([{ name: "deploy", description: "d", inputSchema: { type: "object" }, capability: tag("deploy", { capability_class: "state_change", elevated: true }), handler: () => Promise.resolve({ content: [] }) }], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), config: { port }, approval: service, audit: () => undefined });
-      await t.close();
-    } catch (err) {
-      caught = err;
-    }
-  }
-  return caught;
 }
 
 void describe("CSR-WO-2001 approval: channel separation (APR-7)", () => {
