@@ -16,6 +16,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { open as openFile, rename as renameFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { cagePolicy, type CageEffects, parseDomain, type Cage, type PinnableTool, recordingCageFactory } from "@clearseal/core";
@@ -29,6 +30,18 @@ type Result = Awaited<ReturnType<PinnableTool["handler"]>>;
 /** How long a gate waits for the other call's moment before it lets its own call go on. Only a call the
  *  lock holds back is waited on this long; an interleaving the code allows arrives in milliseconds. */
 const PATIENCE_MS = 1_000;
+
+/** The core's refusal of a call whose arguments were not validated within its deadline (the core's
+ *  validationTimeoutMs, 2 s): refused before the handler, so the call wrote nothing. On a loaded Windows
+ *  runner one call of one round met it (CSR-WO-2023 item 1; FEEDBACK §0.1). */
+const VALIDATION_TIMEOUT = { code: -32602, message: "The arguments could not be validated within the time limit" };
+const timedOut = (r: Reply): boolean => {
+  const error = (r.json as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  return error?.code === VALIDATION_TIMEOUT.code && error.message === VALIDATION_TIMEOUT.message;
+};
+/** How many rounds a concurrent test may lose to that refusal. A lost round is run again, so ROUNDS rounds
+ *  still have both calls write; past this bound the test fails, naming the count. */
+const MAX_TIMED_OUT = 10;
 
 /** Two approved texts, different lengths. */
 const A = `${"Approved text A, the longer one. ".repeat(30)}\n`;
@@ -217,18 +230,36 @@ void describe("F1, deterministic: the gates force the interleaving wherever the 
   });
 });
 
+type Call = (name: string, args: Record<string, unknown>, sub: string, requestId?: string) => Promise<Reply>;
+// The longest text a call may carry, and a short one, different in every round.
+const long = (i: number): string => `${String(i).padStart(4, "0")} ${"L".repeat(APPROVABLE_TEXT - 5)}`;
+const short = (i: number): string => `${String(i).padStart(4, "0")} short\n`;
+
+/** One round: two replaces of one note at once, by `sub`. Every call is answered replaced, or refused at
+ *  the validation deadline (which writes nothing); any other answer fails the round. The note is then
+ *  exactly the text of a call that replaced it, or, when neither did, what it held before. `both` is true
+ *  when both calls replaced it: only such a round tests two writers. */
+async function replaceRound(call: Call, note: string, i: number, sub = "agent-a"): Promise<{ both: boolean; text: string }> {
+  const before = readFileSync(note, "utf8");
+  const texts = [long(i), short(i)];
+  const name = basename(note);
+  const replies = await Promise.all(texts.map((text) => call("notes.replace", { name, text }, sub)));
+  const replaced = texts.filter((_, k) => !timedOut(replies[k] as Reply));
+  for (const r of replies) if (!timedOut(r)) assert.equal(textOf(r), `Replaced the text of ${name}.`, r.text.slice(0, 200));
+  const text = readFileSync(note, "utf8");
+  assert.ok(replaced.includes(text) || (replaced.length === 0 && text === before), `round ${String(i)}: the note holds ${JSON.stringify(text.slice(0, 40))}… (${String(text.length)} characters); replaced by ${String(replaced.length)} of 2 calls`);
+  return { both: replaced.length === 2, text };
+}
+
 void describe("F1, concurrent: two calls at once on a real node, over HTTP", () => {
   let issuer: TestIssuer;
   let node: Node | undefined;
   const ROUNDS = 400;
   const now = (): number => Math.floor(Date.now() / 1000);
-  const call = (name: string, args: Record<string, unknown>, sub: string, requestId?: string): Promise<Reply> => {
+  const call: Call = (name, args, sub, requestId) => {
     if (node === undefined) throw new Error("the node did not start");
     return mcp(node.t, "tools/call", { name, arguments: args }, { name, token: issuer.mint(TestIssuer.claims(now(), { sub })), ...(requestId === undefined ? {} : { meta: redeeming(requestId) }) });
   };
-  // The longest text a call may carry, and a short one, different in every round.
-  const long = (i: number): string => `${String(i).padStart(4, "0")} ${"L".repeat(APPROVABLE_TEXT - 5)}`;
-  const short = (i: number): string => `${String(i).padStart(4, "0")} short\n`;
 
   before(async () => {
     issuer = await TestIssuer.start();
@@ -250,24 +281,33 @@ void describe("F1, concurrent: two calls at once on a real node, over HTTP", () 
   void it(`notes.replace: ${String(ROUNDS)} rounds of two replaces of one note at once; the note is always exactly one of the two texts`, async () => {
     const note = `${root}/concurrent-replace.md`;
     writeFileSync(note, "Before the rounds.\n");
-    const seen = { long: 0, short: 0 };
-    for (let i = 0; i < ROUNDS; i++) {
-      const replies = await Promise.all([call("notes.replace", { name: "concurrent-replace.md", text: long(i) }, "agent-a"), call("notes.replace", { name: "concurrent-replace.md", text: short(i) }, "agent-a")]);
-      for (const r of replies) assert.match(textOf(r), /^Replaced the text of concurrent-replace\.md\.$/, r.text.slice(0, 200));
-      const text = readFileSync(note, "utf8");
-      assert.ok(text === long(i) || text === short(i), `round ${String(i)}: the note holds ${JSON.stringify(text.slice(0, 40))}… (${String(text.length)} characters), neither text whole`);
+    const seen = { long: 0, short: 0, timedOut: 0 };
+    for (let i = 0, rounds = 0; rounds < ROUNDS; i++) {
+      const { both, text } = await replaceRound(call, note, i);
+      if (!both) {
+        seen.timedOut++;
+        assert.ok(seen.timedOut <= MAX_TIMED_OUT, `round ${String(i)}: ${String(seen.timedOut)} rounds refused at the validation deadline, past ${String(MAX_TIMED_OUT)}`);
+        continue;
+      }
+      rounds++;
       seen[text === long(i) ? "long" : "short"]++;
     }
-    console.log(`CONCURRENT notes.replace: ${String(ROUNDS)} rounds, every note exactly one text (the long one last ${String(seen.long)} times, the short one ${String(seen.short)})`);
+    console.log(`CONCURRENT notes.replace: ${String(ROUNDS)} rounds, every note exactly one text (the long one last ${String(seen.long)} times, the short one ${String(seen.short)}); rounds run again after a call met the validation deadline: ${String(seen.timedOut)}`);
   });
 
   void it(`notes.publish: ${String(ROUNDS)} rounds of two approved publishes at once, the note swapped while both are in flight; the copy is always exactly an approved text that was published`, async () => {
     const note = `${root}/concurrent-publish.md`;
     const copy = `${published}/concurrent-publish.md`;
     let principal = 0;
+    let timedOutCalls = 0;
     const approve = async (text: string): Promise<{ sub: string; requestId: string }> => {
       const sub = `publisher-${String(++principal)}`;
-      const first = await call("notes.publish", { name: "concurrent-publish.md", text }, sub);
+      let first = await call("notes.publish", { name: "concurrent-publish.md", text }, sub);
+      // Refused at the validation deadline, the call asked for nothing: it is asked again, within the bound.
+      while (timedOut(first)) {
+        assert.ok(++timedOutCalls <= MAX_TIMED_OUT, `${String(timedOutCalls)} approval requests refused at the validation deadline, past ${String(MAX_TIMED_OUT)}`);
+        first = await call("notes.publish", { name: "concurrent-publish.md", text }, sub);
+      }
       const requestId = approvalOf(first)?.requestId ?? "";
       assert.equal(approvalOf(first)?.status, "pending", first.text.slice(0, 200));
       assert.equal((await decideByLink(requestId)).status, 200);
@@ -290,6 +330,49 @@ void describe("F1, concurrent: two calls at once on a real node, over HTTP", () 
       const text = readFileSync(copy, "utf8");
       assert.ok(publishedTexts.includes(text) || (publishedTexts.length === 0 && text === earlier), `round ${String(i)}: the copy holds ${JSON.stringify(text.slice(0, 40))}… (${String(text.length)} characters); published: ${String(publishedTexts.length)}`);
     }
-    console.log(`CONCURRENT notes.publish: ${String(ROUNDS)} rounds, every copy exactly an approved text that was published; both publishes ran in ${String(both)} rounds`);
+    console.log(`CONCURRENT notes.publish: ${String(ROUNDS)} rounds, every copy exactly an approved text that was published; both publishes ran in ${String(both)} rounds; approval requests asked again after meeting the validation deadline: ${String(timedOutCalls)}`);
+  });
+});
+
+void describe("CSR-WO-2023 item 1: a call refused at the validation deadline, in a concurrent round", () => {
+  // The node's first validation worker is ready and answers no validation; the next is the core's own. The
+  // first round's first job goes to it and is refused at the core's deadline, as the round on the loaded
+  // Windows runner was (FEEDBACK §0.1); the other call is validated by the second worker and replaces.
+  const HANG = new URL("../../core/test/fixtures/hang-on-validate-worker.ts", import.meta.url);
+  const REAL = new URL("../../core/src/transport/schema-worker.ts", import.meta.url);
+  let issuer: TestIssuer;
+  let node: Node | undefined;
+  const now = (): number => Math.floor(Date.now() / 1000);
+  const call: Call = (name, args, sub) => {
+    if (node === undefined) throw new Error("the node did not start");
+    return mcp(node.t, "tools/call", { name, arguments: args }, { name, token: issuer.mint(TestIssuer.claims(now(), { sub })) });
+  };
+
+  before(async () => {
+    issuer = await TestIssuer.start();
+    const manifest = pin(definitionsFor(root), root, "one-writer-deadline-manifest");
+    let spawns = 0;
+    node = await startNode(issuer, root, manifest, { ...windowPolicy(root, ["notes.replace"]), RATE_LIMIT_BURST: "1000000", RATE_LIMIT_REFILL_PER_MINUTE: "6000000" }, definitionsFor(root), () => (spawns++ === 0 ? HANG : REAL));
+    // Its own principal: the window's notification is found by principal and tool, and an earlier node's
+    // window for agent-a points at a listener that is closed.
+    const { proposed, opened } = await openWindow(node.t, "agent-b", "notes.replace");
+    assert.deepEqual([proposed.status, opened.status], [202, 200], `${proposed.text} ${opened.text}`);
+  });
+  after(async () => {
+    try {
+      await node?.close();
+    } finally {
+      await issuer.close();
+    }
+  });
+
+  void it("the round is not counted: the note is exactly the other call's text, and the rounds after it run whole", async () => {
+    const note = `${root}/deadline-replace.md`;
+    writeFileSync(note, "Before the rounds.\n");
+    const replaceIn = (i: number): ReturnType<typeof replaceRound> => replaceRound(call, note, i, "agent-b");
+    const first = await replaceIn(0);
+    assert.equal(first.both, false, "one call of the first round met the deadline");
+    assert.ok(first.text === long(0) || first.text === short(0), "the note is the text of the call that replaced it");
+    for (let i = 1; i <= 5; i++) assert.equal((await replaceIn(i)).both, true, `round ${String(i)}: both calls replaced the note`);
   });
 });

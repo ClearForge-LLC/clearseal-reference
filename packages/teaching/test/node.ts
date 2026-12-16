@@ -76,7 +76,7 @@ export function authEnv(issuer: TestIssuer): Record<string, string> {
  *  `clearseal-node`, which captures the settings before it imports the edition (CSR-WO-1007b); this
  *  harness holds the definitions already, so it captures and starts in one step. The entry's ordering is
  *  proven by the H-1 clause in p1-exit.test.ts and by core/test/node/cli.test.ts. */
-export async function startNode(issuer: TestIssuer, root: string, manifest: string, extra: Record<string, string | undefined> = {}, definitions: PinnableTool[] = definitionsFor(root)): Promise<Node> {
+export async function startNode(issuer: TestIssuer, root: string, manifest: string, extra: Record<string, string | undefined> = {}, definitions: PinnableTool[] = definitionsFor(root), validationWorkerUrl?: () => URL): Promise<Node> {
   // Each node its own store: two nodes appending one log would interleave two chains.
   const kit = auditKit();
   temporaries.push(kit.dir);
@@ -102,7 +102,7 @@ export async function startNode(issuer: TestIssuer, root: string, manifest: stri
   for (const [k, v] of Object.entries(vars)) if (v !== undefined) env[k] = v;
   const lines: string[] = [];
   kits.push(kit);
-  const t = await coreStartNode({ definitions, configSchema }, env, { audit: (e, f) => lines.push(`${e} ${JSON.stringify(f)}`) });
+  const t = await coreStartNode({ definitions, configSchema }, env, { audit: (e, f) => lines.push(`${e} ${JSON.stringify(f)}`), ...(validationWorkerUrl === undefined ? {} : { validationWorkerUrl }) });
   return { t, lines, kit, close: () => t.close() };
 }
 
