@@ -1,4 +1,4 @@
-# CSR-WO-2023 — The two test flakes, and the interop spike's lockfile
+# CSR-WO-2023 — The two test flakes, the interop spike's lockfile, and the URL-credential row's deletion proof
 
 > **Status: fireable.** The next item of the backlog, in the order the gate ruled on 2026-12-14 and confirmed on
 > 2026-12-16: the test flakes (the Windows validation timing in `one-writer.test.ts`, the approval listener's
@@ -18,7 +18,7 @@
   later work order") and for `-2020` (the Windows timing flake in the one-writer test).
 - `docs/roadmap.md`, Amendments, 2026-12-14 (the gate's backlog order) and 2026-12-16.
 
-## The three items
+## The four items
 
 1. **The one-writer test on Windows.** `packages/teaching/test/one-writer.test.ts` runs 400 rounds of two
    concurrent `notes.replace` calls. On a loaded Windows runner a round has exceeded the validation deadline, and the
@@ -32,6 +32,13 @@
 3. **`spikes/2010-interop`'s lockfile.** It is not a workspace and is not audited. It still records the versions the
    spike ran with. Re-lock it by the age-floor procedure so that `npm audit` over it reports no High or Critical, and
    record what moved.
+4. **§8's *No URL credential path* row.** Both its proofs are built: the leak gate's `url-token` rule (`-0001`) and
+   the transport's refusal of a query-string token (`-1003`, deletion row `auth-h3a-token-elsewhere`, filed under the
+   `401` row). The row still reads *planned*, and the deletion-coverage detector (rightly) refuses to let it read
+   *built* until a deletion row names it in `section8`. Add that row (the stub disables the transport's
+   query-string refusal, or the leak gate's `url-token` rule, whichever the detector and the leak gate's self-test
+   make honest; say which in FEEDBACK and why), then set the §8 status to *built* with the row named. Found while
+   recording P2's exit (roadmap, P2's exit record).
 
 ## Build
 
@@ -66,11 +73,14 @@ past the two-week age floor.
 - Item 2: a test that holds a port between the helper and the bind now fails closed or retries, by design. Show the
   old helper failing under the same test.
 - Item 3: `npm audit` over the spike's lockfile before and after.
+- Item 4: the coverage detector passes with the row marked *built*, and the new deletion row turns its named tests
+  red under its stub.
 - The control-deletion job stays green, and every stub still turns its rows red.
 
 ## Scope fence
 
-- No change to any control's behaviour, and no change to the core's limits or defaults.
+- No change to any control's behaviour, and no change to the core's limits or defaults. Item 4 adds a deletion row
+  and its stub; it changes no control.
 - No version moves in the root or `dev/as-harness` lockfiles.
 - No change to the audit job: the spike stays outside it. Whether the spike should be audited is a FEEDBACK
   recommendation, not part of this build.
@@ -92,7 +102,7 @@ a listener that never binds. Then a reduction pass sized to the diff. Report bot
 ## Kickoff prompt
 
 `/goal`:
-> The one-writer test and the approval listener tests pass reliably on every runner under load, each fixed at its measured cause in the test and without weakening what it proves, and spikes/2010-interop is re-locked by the age-floor procedure with no High or Critical in its audit. Parked as one unmerged PR from wo/CSR-WO-2023 with CI green, or stopped at a flag-and-stop with the question in FEEDBACK.
+> The one-writer test and the approval listener tests pass reliably on every runner under load, each fixed at its measured cause in the test and without weakening what it proves; spikes/2010-interop is re-locked by the age-floor procedure with no High or Critical in its audit; and the architecture section 8 row No URL credential path has its own deletion row and reads built. Parked as one unmerged PR from wo/CSR-WO-2023 with CI green, or stopped at a flag-and-stop with the question in FEEDBACK.
 
 Kickoff:
 - Sync from live `main` and branch `wo/CSR-WO-2023`.
