@@ -12,6 +12,8 @@ WO's flags let a `workspace` setting narrow the root lines (§0.2). The stop was
 The architect's ruling of 2026-12-16 adopted shape (a) of the stop's question (`bd9c40b`, §1): `'--workspace=**'`, quoted, on the two root lines, held
 by the D4 oracle; a new rule W in the lockfile check, for a workspace at a dot-leading path or outside the root (the
 stop's note N1, folded in); the harness line keeps `--workspaces=false` (Q2). Then red runs R-a to R-e, and a green run.
+The review of PR #156 at `ba51ffd` accepted that round, and its ruling R2 adopted the fix §1 recommended for the
+adversarial pass's A1 and A2: `--prefix .` on the two root lines (`e6185a2`), with red runs R-f and R-g (§5).
 
 **`main`'s FEEDBACK: needs none.** It was `-2021`'s, and it stays in `a1bec93`.
 
@@ -112,16 +114,20 @@ npm replaces the lower layers' value or adds to it is not measured: either readi
 | Q1 | The WO's flags let a `workspace` setting narrow the root lines, with complete-looking reports (§0.2). | `ci.yml`, the root lines | stop (WO flag-and-stop 1) | **Ruled**: shape (a), built (§2) | no (ruled) |
 | Q2 | The harness line errors with the WO's flags. It keeps `--workspaces=false` (§0.3). "Every line" and "fails if `--workspaces=false` comes back" apply to the two root lines | `ci.yml`, harness line; D4 oracle | scope note | **Ruled**: confirmed | no (ruled) |
 | D1 | Rule W reads the workspaces **from the root lockfile**, not by expanding the patterns. An entry whose key is outside a `node_modules/` is a workspace's own entry, keyed by its path from the root: npm writes one for each workspace it resolves from the root's patterns (`mapWorkspaces`, the function `npm audit`'s `--workspace` filter also starts from). Check 1 already holds the lockfile to the bytes npm writes from the committed `package.json` files, so the keys are npm's own list. Measured: `.dot/ws1`, `toolsws` and `../outside-ws`, each declared, each got its entry; `packages/.hidden`, under `packages/*`, got none (npm's patterns skip dot directories, as `**` does) | `lockfile-check.mjs` | choice, as the ruling asked | keep | no |
-| **A1** | **The `**` filter is matched relative to npm's working directory** (`base-cmd.js`, `relativeFrom`). A `cd packages` line added to the audit step, before the root lines, drops `spikes/*`'s dependencies, and the job passes with a Critical hidden. The D4 oracle holds the `npm audit` lines, not the other lines of their step. New with this WO: the old root lines' scope did not depend on the directory | `ci.yml`, the audit step | risk, Medium (a visible `ci.yml` edit) | `--prefix .` on the two root lines: npm then takes the prefix as given and walks nowhere (`@npmcli/config`, `loadLocalPrefix`). Measured: from `packages/` the line fails closed (`Could not read package.json`); from the root the report is unchanged. Or hold the audit step's whole text in D4. Not built: the ruling fixed the root lines' text | **yes** |
-| **A2** | **A `package.json` with workspaces in the directory above the checkout becomes npm's workspace root.** With `--workspaces=true`, npm's prefix walk goes on past the repository looking for one; `--workspaces=false` stopped it. Measured: with an ancestor declaring the checkout and `packages/core`, both root reports were empty and the job passed with `lodash`'s High hidden. No file in the repository can put it there. It takes code that a PR runs in an earlier step of the job (the tests, `-2021` D7) writing outside the checkout | `ci.yml`, root lines | risk, Low–Medium, new with this WO | the same `--prefix .`: measured, the ancestor case reports the full tree | **yes**, with A1 |
-| A3 | `legacy-peer-deps=true` in the environment (or an `export` line in the audit step) removes peer edges, so a dependency declared only in a workspace's `peerDependencies` drops out of both reports, while `npm ci` without the setting installs it. **Pre-existing**: the same at `a1bec93` with a root peer dependency. In the repository's `.npmrc` it also changes what `npm ci` installs, so install and audit agree | `ci.yml` (job or step env) | risk, Medium, pre-existing | backlog, with `-2014` F3 (the audit job's whole text, its env) | no |
-| A4 | A symlinked workspace directory. `lockfile-check.mjs`'s `manifests()` skips symlinks, so its regenerated lockfile omits the workspace npm would write, and a lockfile written without it passes. Every `npm ci` then fails (`EUSAGE`, missing from the lock file), so nothing is installed. **Pre-existing** (`-2021`) | `lockfile-check.mjs` | risk, Low | backlog: refuse a symlink among the copied directories | no |
+| **A1** | **The `**` filter is matched relative to npm's working directory** (`base-cmd.js`, `relativeFrom`). A `cd packages` line added to the audit step, before the root lines, drops `spikes/*`'s dependencies, and the job passes with a Critical hidden. The D4 oracle holds the `npm audit` lines, not the other lines of their step. New with this WO: the old root lines' scope did not depend on the directory | `ci.yml`, the audit step | risk, Medium (a visible `ci.yml` edit) | `--prefix .` on the two root lines: npm then takes the prefix as given and walks nowhere (`@npmcli/config`, `loadLocalPrefix`). Measured: from `packages/` the line fails closed (`Could not read package.json`); from the root the report is unchanged. Or hold the audit step's whole text in D4. **Ruled (R2): `--prefix .`, built** (§2); red run R-f | no (ruled) |
+| **A2** | **A `package.json` with workspaces in the directory above the checkout becomes npm's workspace root.** With `--workspaces=true`, npm's prefix walk goes on past the repository looking for one; `--workspaces=false` stopped it. Measured: with an ancestor declaring the checkout and `packages/core`, both root reports were empty and the job passed with `lodash`'s High hidden. No file in the repository can put it there. It takes code that a PR runs in an earlier step of the job (the tests, `-2021` D7) writing outside the checkout | `ci.yml`, root lines | risk, Low–Medium, new with this WO | the same `--prefix .`: measured, the ancestor case reports the full tree. **Ruled (R2): built with A1**; red run R-g | no (ruled) |
+| A3 | `legacy-peer-deps=true` in the environment (or an `export` line in the audit step) removes peer edges, so a dependency declared only in a workspace's `peerDependencies` drops out of both reports, while `npm ci` without the setting installs it. **Pre-existing**: the same at `a1bec93` with a root peer dependency. In the repository's `.npmrc` it also changes what `npm ci` installs, so install and audit agree | `ci.yml` (job or step env) | risk, Medium, pre-existing | backlog, with `-2014` F3 (the audit job's whole text, its env). **Ruled (R2): agreed**, it rides with that item | no |
+| A4 | A symlinked workspace directory. `lockfile-check.mjs`'s `manifests()` skips symlinks, so its regenerated lockfile omits the workspace npm would write, and a lockfile written without it passes. Every `npm ci` then fails (`EUSAGE`, missing from the lock file), so nothing is installed. **Pre-existing** (`-2021`) | `lockfile-check.mjs` | risk, Low | backlog: refuse a symlink among the copied directories. **Ruled (R2): agreed** | no |
 
 ## 2. What was built
 
 - `ci.yml`: the two root lines carry `--workspaces=true --include-workspace-root=true '--workspace=**'` in place of
   `--workspaces=false`, in that order, the `**` in single quotes. Every other flag stays, `--package-lock=true` and
   `--registry` among them. The harness line is as on `main`. The job's comment says why.
+- `ci.yml` (ruling R2, A1 and A2): the two root lines end their flags with `--prefix .`, right after
+  `--package-lock=true`, as the harness line ends with `--prefix dev/as-harness`. npm then takes the checkout as its
+  prefix and walks nowhere (`@npmcli/config`, `loadLocalPrefix`): it matches `'--workspace=**'` from the checkout,
+  whatever directory the step runs in, and takes no workspace root above the checkout for its own.
 - `lockfile-check.mjs`, rule W, in `sources()`, on each lockfile entry outside a `node_modules/`:
   - W2: its key is `..` or starts with `../`: "a workspace outside the repository root, whose dependencies npm neither
     locks nor audits";
@@ -147,7 +153,11 @@ npm replaces the lower layers' value or adds to it is not measured: either readi
   - D4: the oracle holds the new lines verbatim, quotes included. It goes red on `--workspaces=false` back in a root
     line or after the workspace flags, on each flag dropped from each line (`'--workspace=**'` included), `**` unquoted
     or in double quotes, one workspace named in place of `**`, and the harness line given the root's flags. Run
-    against `main`'s `ci.yml`, the block fails (2 tests).
+    against `main`'s `ci.yml`, the block fails (2 tests);
+  - D4 after R2: every line has `--prefix`, its value `.` on the root's lines and `dev/as-harness` on the harness
+    line. It goes red on the root's `--prefix .` dropped, and on the runtime line's `--prefix packages`. The
+    repeated-flag mutation now appends after `--prefix .`, the lines' new last flag. Run against `ci.yml` before R2
+    (`ba51ffd`), the block fails (2 tests).
 
 ## 4. Gates (on the build host)
 
@@ -157,6 +167,9 @@ npm replaces the lower layers' value or adds to it is not measured: either readi
 - `node scripts/test.mjs ".github/scripts/*.test.mjs"` at the head: 215 tests, 0 failed, every stub red.
 - `node .github/scripts/lockfile-check.mjs` on the tree: passed.
 - `npm run leak-gate`: clean.
+- Re-run at `e6185a2`, after ruling R2: `npm run check` exit 0 (1669 tests in the main suite, every suite green);
+  `.github/scripts` 215 tests, 0 failed, every stub red; the lockfile check passed; `tsc` and `eslint` pass; the leak
+  gate is clean.
 
 ## 5. The red runs and the green run
 
@@ -173,9 +186,19 @@ the two-week age floor; it carries two High advisories.
 | R-c | R-a, and `npm_config_workspace=spikes/0102-envelope` in the job's environment | the gate (1) | as R-a, and `dev/as-harness: the audit did not complete` (npm: `Cannot use --no-workspaces and --workspace at the same time`) |
 | R-d | `.dot/ws1` declared, a workspace with no dependencies | the lockfile check (1) | `root: .dot/ws1: a workspace with a path segment that starts with a dot, which the audit's --workspace=** does not select (W1)` |
 | R-e | `../outside-ws` declared | the lockfile check (1) | `root: package-lock.json is not the one npm would write: ../outside-ws: the lockfile has it, and npm does not write it`, and `root: ../outside-ws: a workspace outside the repository root, whose dependencies npm neither locks nor audits (W2)` |
-| Green | the branch head | none: the job passes | root `minimatch` low (status 1); runtime none (0); harness none (0); the gate passed |
+| Green | the branch head before R2 (`ba51ffd`) | none: the job passes | root `minimatch` low (status 1); runtime none (0); harness none (0); the gate passed |
 
 In R-a to R-c the lockfile check and the tests passed: the red tree's lockfile is the one npm writes.
+
+**After ruling R2 (`--prefix .`), at `e6185a2`, by the same runner.** In each red run the red package is `lodash`
+4.17.20 in `packages/core`'s `dependencies`, the lockfile written by npm; the lockfile check and the tests passed.
+
+| Run | Edit | Step that failed (exit) | Reason line |
+|---|---|---|---|
+| R-b, re-run | `workspace=spikes/0102-envelope` in the root `.npmrc` only | the gate (1) | lodash's two Highs, runtime, uncovered, as R-a. Reports: root `lodash` high, `minimatch` low (status 1); runtime `lodash` high (1) |
+| R-f | the audit step's ci.yml text gains `cd packages` before the root lines, and `cd .. && mv packages/audit-root* .` before the harness line (A1's reproduction); no `npm audit` line changes, and the tests pass | the gate (1), **closed** | npm exits 254 on both root lines (`Could not read package.json`, in `packages/`); `root: the audit did not complete (no complete report)`, and the same for `root (runtime)`. Before R2 this job passed with a Critical hidden |
+| R-g | the copy at `P/repo`, and `P/package.json` declaring the workspaces `repo` and `repo/packages/core`, with its own lockfile (A2's reproduction) | the gate (1) | lodash's two Highs, runtime, uncovered: root `lodash` high, `minimatch` low (1); runtime `lodash` high (1). Before R2 both root reports were empty and the job passed |
+| Green | the head with R2 | none: the job passes | root `minimatch` low (status 1); runtime none (0); harness none (0); the gate passed |
 
 ## 6. Adversarial pass (a fresh subagent that wrote none of it, at `89ae948`)
 
@@ -231,8 +254,9 @@ Reduction pass (diff): −24 net · 1 duplicate removed · 2 dead paths removed 
 
 ## 8. Deliberately not built
 
-- A1 and A2's `--prefix .`: measured and recommended (§1), not built, because the ruling fixed the root lines' text.
-- A3 and A4: backlog (§1).
+- A1 and A2's `--prefix .`: not built in the first round, because the ruling fixed the root lines' text; built
+  under ruling R2 (§2).
+- A3 and A4: backlog, agreed in R2; A3 rides with `-2014` F3, the audit job's whole text.
 - Red-run commits: the red runs ran on scratch copies (§5), not on the branch.
 
 ## 9. CI on the branch
@@ -243,4 +267,5 @@ PR #156, opened at `04476a9`.
   - The root lines ran as `ci.yml` writes them, `'--workspace=**'` included.
   - The gate passed, all three trees audited, with no exception entry applied.
 - The red runs are in §5: on scratch copies, so that no red-run commit lands on the branch.
-- This section's own commit is FEEDBACK only; its run is reported in the PR.
+- That section's own commit, `ba51ffd`, FEEDBACK only: runs 49874846545 (pull_request) and 49874832397 (push), green.
+- **After ruling R2:** the runs on this round's head are reported in the PR.
