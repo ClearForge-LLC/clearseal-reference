@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { Worker } from "node:worker_threads";
 
 import { ValidationPool, ValidationTimeout } from "../../src/transport/schema-pool.ts";
 import { costlyArguments } from "../fixtures/tools.ts";
@@ -13,6 +14,12 @@ import { withinBound } from "../fixtures/wall-clock.ts";
 
 const SILENT = new URL("../fixtures/silent-worker.ts", import.meta.url);
 const SCHEMA = { type: "object", properties: { t: { type: "string" } }, unevaluatedProperties: false };
+/** The readiness bound for a pool whose replacement worker must become ready (CSR-WO-2023 item 2). A job
+ *  waits twice the bound for a ready worker, and the replacement is spawned when the first bound runs out,
+ *  so the replacement has about one bound to come online and prime. A real worker took 52 ms idle and up
+ *  to 647 ms with 16 test processes and 16 busy loops on 4 CPUs (FEEDBACK §0); the old 300 ms left it less
+ *  than that. The core's own bound (READY_TIMEOUT_MS, 5 s) is unchanged. */
+const READY_MS = 2_000;
 
 void describe("CSR-WO-1005c the validation deadline starts when a worker is ready", () => {
   void it("at a 40 ms deadline, a call straight after a timeout is validated and answered, 3 of 3", async () => {
@@ -36,7 +43,7 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
     const events: string[] = [];
     let spawns = 0;
     const real = new URL("../../src/transport/schema-worker.ts", import.meta.url);
-    const pool = new ValidationPool({ workers: 1, timeoutMs: 2_000, readyTimeoutMs: 300, workerUrl: () => (spawns++ === 0 ? SILENT : real), onEvent: (e) => events.push(e) });
+    const pool = new ValidationPool({ workers: 1, timeoutMs: 2_000, readyTimeoutMs: READY_MS, workerUrl: () => (spawns++ === 0 ? SILENT : real), onEvent: (e) => events.push(e) });
     try {
       const validate = pool.compile(SCHEMA);
       const t0 = Date.now();
@@ -45,7 +52,7 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
       console.log(`NOT-READY replaced after ${String(ms)} ms; valid=${JSON.stringify(valid)}; events=${events.join(",")}`);
       assert.equal(valid, true);
       assert.deepEqual(events, ["validation-worker-not-ready"]);
-      withinBound(ms < 2 * 300 + 2_000, `answered at ${String(ms)} ms, past twice the readiness bound plus the deadline`);
+      withinBound(ms < 2 * READY_MS + 2_000, `answered at ${String(ms)} ms, past twice the readiness bound plus the deadline`);
     } finally {
       await pool.close();
     }
@@ -66,10 +73,19 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
     let spawns = 0;
     const real = new URL("../../src/transport/schema-worker.ts", import.meta.url);
     const once = new URL("../fixtures/ack-once-worker.ts", import.meta.url);
-    const pool = new ValidationPool({ workers: 1, timeoutMs: 2_000, readyTimeoutMs: 300, workerUrl: () => (spawns++ === 0 ? once : real), onEvent: (e) => events.push(e) });
+    // The first worker is ready once it has acknowledged SCHEMA: waited for, not assumed after a fixed
+    // pause, which a loaded runner can outlast (the late schema would then reach a worker never ready).
+    let acknowledged = (): void => undefined;
+    const ready = new Promise<void>((resolve) => (acknowledged = resolve));
+    const workerFactory = (url: URL): Worker => {
+      const worker = new Worker(url);
+      if (url === once) worker.once("message", () => acknowledged());
+      return worker;
+    };
+    const pool = new ValidationPool({ workers: 1, timeoutMs: 2_000, readyTimeoutMs: READY_MS, workerUrl: () => (spawns++ === 0 ? once : real), onEvent: (e) => events.push(e), workerFactory });
     try {
       pool.compile(SCHEMA);
-      await new Promise((r) => setTimeout(r, 100)); // the first worker acknowledges SCHEMA and is ready
+      await ready; // the first worker acknowledged SCHEMA and is ready
       const late = pool.compile({ type: "object", properties: { n: { type: "integer" } }, unevaluatedProperties: false });
       const outcome = await Promise.resolve(late({ n: 1 })).catch((err: unknown) => String(err));
       assert.equal(outcome, true, `the late schema's call answered ${JSON.stringify(outcome)}`);
