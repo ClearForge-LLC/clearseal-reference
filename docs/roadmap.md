@@ -336,7 +336,7 @@ red-proof, and the teaching edition demonstrates every rung except exec.
 - `CSR-WO-2022` — (built, merged `51bba58` 2026-12-16 on the gate's ruling; published after the merge) the audit covers
   what the workspaces depend on: the root's audit lines select every workspace (`'--workspace=**'`) from the checkout
   itself (`--prefix .`), and the lockfile check refuses a workspace the selection or npm would miss (rule W).
-- `CSR-WO-2023` — (fireable) the two test flakes, each fixed at its measured cause in the test (the one-writer test's
+- `CSR-WO-2023` — (built, merged `2160d99` 2026-12-16) the two test flakes, each fixed at its measured cause in the test (the one-writer test's
   Windows timing, the approval listener's `EADDRINUSE` baseline, the schema pool's readiness baseline), the interop spike's lockfile re-locked, and §8's
   *No URL credential path* row given its own deletion row, then marked *built*.
 **Exit gate:** every row of `architecture.md` §8 through *rate limit* reads *built* with its
@@ -460,7 +460,8 @@ on two issuers: a hosted issuer dropped a custom scope from user tokens without 
 a self-hosted one carried roles, not scopes; neither bound the token's audience to the server it was requested for.
 Both carried a stable subject and a client identifier.
 **Work orders:**
-- `CSR-WO-6000` — spike, then STOP: the map's key and the issuers it runs against. Starting point: the key is
+- `CSR-WO-6000` — (written; fireable once the gate's inputs are in place: a spike-only environment of the hosted
+  issuer, and the self-hosted issuer run on the build host or the disposable P3 host) spike, then STOP: the map's key and the issuers it runs against. Starting point: the key is
   (subject, client), both read from the verified token. The issuers: the hosted one that works today, and the
   self-hosted one the gate named as the planned path if and when the reference leaves a third-party issuer, provided
   it fits without anyone building or maintaining a provider. An OIDC provider library is the fallback only if neither
@@ -658,6 +659,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-14 | The gate's order for the backlog: `-2021` (each audited lockfile is the one npm would write), then the test flakes (the Windows validation timing in `one-writer.test.ts`, the approval listener's `EADDRINUSE` baseline), then a portable-name rule for the release listing, then the interop spike's lockfile. One builder, one at a time. `-2021` fired. | The gate, 2026-12-14, relayed with its Allow |
 | 2026-12-16 | `-2021` merged (`a1bec93`, PR #155). `-2022` (the audit covers the workspaces' dependencies) put first by the gate, built under two architect rulings, merged (`51bba58`, PR #156) on the gate's ruling, and published. P2's exit recorded clause by clause (below the exit gate), for the gate's declaration; one reading asked of the gate (the cage row inside §8's span); §8's *No URL credential path* row gets its own deletion row in `-2023`. | `-2021`'s FEEDBACK F1; the gate, 2026-12-16, relayed with its Allow |
 | 2026-12-16 | The order from here, by the gate: `-2023` (the two flakes and the interop spike's lockfile) → `-6000` (entitlement spike) → `-3000` → `-6001` (entitlement build) → `-3002` → `-3001` (amended). The portable-name rule for the release listing moves to P4. `-3001` is amended: the hardened launcher, a signed release at install, a slot for the entitlement map's file, and issuer recipes with one audience per node; the issuer a deployment uses is the gate's call at `-3001`. Installing the finished server on an operator's own machine is a deployment, tracked outside this repository, not a phase of it. | The gate, 2026-12-16, relayed with its Allow |
+| 2026-12-16 | `-2023` merged (`2160d99`, PR #158): three test flakes fixed at their measured causes in the tests, the interop spike re-locked (one Critical cleared), and §8's *No URL credential path* built with its own deletion row. `-6000` written; it waits on the gate's inputs. Backlog from `-2023`: a 40 ms deadline test that load on Windows breaks (F7), a baseline flake in `p1-exit.test.ts` (F8), two development harnesses that hand on a released port (F4), and three test-strength items (F9–F11). For the gate: audit the spike lockfiles in the `audit` job as dev scope, or delete a spike's lockfile once its record is final (F6). | `-2023`'s FEEDBACK |
 
 ## Provenance
 
