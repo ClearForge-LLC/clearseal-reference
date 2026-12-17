@@ -28,6 +28,8 @@ export type FindingKind =
   | "key-out-of-window"
   | "bad-signature"
   | "checkpoint-replayed"
+  /** A journal export's checkpoint missing (AU-32): AU-12's window widened, not tampering. */
+  | "checkpoint-dropped"
   | "truncated-behind-checkpoint"
   | "head-mismatch";
 

@@ -116,6 +116,7 @@ void describe("CSR-WO-1007b §1.2: the snapshot is the only environment the core
       "auth/verifier.ts": { count: 1, why: "jwtVerifierFromEnv's default parameter; the capture step passes the snapshot" },
       "transport/request-state.ts": { count: 1, why: "requestStateKeyFromEnv's default parameter; the capture step passes the snapshot" },
       "pinning/registry.ts": { count: 2, why: "pinStrictFromEnv's and execToolsForbiddenFromEnv's default parameters; the capture step passes the snapshot" },
+      "pinning/cli.ts": { count: 1, why: "runPin's default parameter: the operator's pin command, never a node, builds an edition's definitions(settings) from the environment it is run in (CSR-WO-3003 §5, NODE-1)" },
     };
     /** A reader called with no argument reads process.env through its default: the indirect reads. */
     const READERS = ["captureSettings", "auditFromEnv", "jwtVerifierFromEnv", "requestStateKeyFromEnv", "pinStrictFromEnv", "execToolsForbiddenFromEnv"];
@@ -341,7 +342,7 @@ void describe("CSR-WO-2001 §1.6, §1.7: the approval backend comes from the sna
 });
 
 void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => {
-  const contained: PinnableTool = { name: "contained", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue.service"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) };
+  const contained: PinnableTool = { name: "contained", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["host:queue.example.invalid:443"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) };
 
   void it("one approval-delegation-contained row per listed tool, naming its hash and domain; a stale hash refuses start", async () => {
     const manifest = join(DIR, "delegation-manifest.json");
@@ -352,7 +353,7 @@ void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => 
     const rows: string[] = [];
     const t = await startNode({ definitions: [contained], configSchema }, PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${hash}` }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
     await t.close();
-    assert.deepEqual(rows.filter((r) => r.startsWith("approval-delegation-contained ")), [`approval-delegation-contained ${JSON.stringify({ tool: "contained", hash, domain: "svc:fixture-queue.service" })}`]);
+    assert.deepEqual(rows.filter((r) => r.startsWith("approval-delegation-contained ")), [`approval-delegation-contained ${JSON.stringify({ tool: "contained", hash, domain: "host:queue.example.invalid:443" })}`]);
     const stale = PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${"0".repeat(64)}` }));
     let caught: unknown;
     try {
@@ -367,7 +368,7 @@ void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => 
 });
 
 void describe("CSR-WO-2001b M5b: an untrusted-input state change always needs approval (CAP-2, stricter than the standard)", () => {
-  const writer = (elevated: boolean): PinnableTool => ({ name: "queue-writer", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("queue-writer", { capability_class: "state_change", untrusted_input_facing: true, elevated, containment_domain: ["svc:fixture-queue.service"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) });
+  const writer = (elevated: boolean): PinnableTool => ({ name: "queue-writer", description: "Writes a queue.", inputSchema: { type: "object", properties: { target: { type: "string" } } }, capability: tag("queue-writer", { capability_class: "state_change", untrusted_input_facing: true, elevated, containment_domain: ["host:queue.example.invalid:443"] }), handler: () => Promise.resolve({ content: [{ type: "text", text: "written" }] }) });
 
   void it("M5b: a non-elevated untrusted-input state_change tool with a containment domain refuses start, naming the tool and the fix", async () => {
     const manifest = join(DIR, "m5b-manifest.json");

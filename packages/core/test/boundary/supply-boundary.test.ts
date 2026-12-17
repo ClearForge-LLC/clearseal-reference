@@ -271,3 +271,19 @@ void describe("CSR-WO-3003 §6: the supply boundary's cage kind is the Cage inte
     assert.match(show(four), /kind-mismatch: export OsCage: declared cage, but it is not exactly Cage's methods \(connect, list, open, reached, replace, service\), not connect, open, reached, service/);
   });
 });
+
+// CSR-WO-3003 §5 (F4): an edition may export its definitions as a function of its settings.
+void describe("CSR-WO-3003 §5: definitions(settings) is a tool-definitions export (F4)", () => {
+  const kindFindings = (dir: string): Finding[] => checkEdition(dir).filter((f) => f.rule === "kind-mismatch");
+
+  void it("a function that builds the list is the kind; the list it builds with no variable set is checked as a list is", () => {
+    const ok = kindFindings(plant("defs-fn", { definitions: "tool-definitions" }, { "src/index.ts": `export function definitions(settings: Record<string, string>) { return [{ ...${TOOL}, description: settings["X_NOTE"] ?? "d" }]; }\n` }));
+    console.log(`DEFS-FN a function: ${ok.length === 0 ? "the kind" : show(ok)}`);
+    assert.deepEqual(ok, [], show(ok));
+    const exec = kindFindings(plant("defs-fn-exec", { definitions: "tool-definitions" }, { "src/index.ts": `export function definitions() { return [{ ...${TOOL}, capability: { ...${TOOL}.capability, capability_class: "arbitrary_exec" } }]; }\n` }));
+    console.log(`DEFS-FN an exec build: ${show(exec)}`);
+    assert.match(show(exec), /kind-mismatch: export definitions: declared tool-definitions, but it is not t: not an arbitrary_exec tool/);
+    const throws = kindFindings(plant("defs-fn-throws", { definitions: "tool-definitions" }, { "src/index.ts": `export function definitions(): never { throw new Error("needs a variable"); }\n` }));
+    assert.match(show(throws), /definitions\(settings\) builds with no variable set/);
+  });
+});

@@ -43,7 +43,7 @@ export function tools(entered: Entries): Tool[] {
     make("read", tag("read")),
     // CSR-WO-2001b: CAP-2 with containment pinned. A human only, unless the operator lists it by its
     // exact pinned hash in APPROVAL_DELEGATE_CONTAINED (APR-6).
-    make("contain", tag("contain", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue.service"] })),
+    make("contain", tag("contain", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["host:queue.example.invalid:443"] })),
   ];
 }
 

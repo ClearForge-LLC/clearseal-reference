@@ -40,7 +40,11 @@ void describe("construction refusals (WO §3.2)", () => {
     refusedAt("host in upper case", { containment_domain: ["host:Example.invalid"] }, /lower-case name/);
     refusedAt("host as an address", { containment_domain: ["host:127.0.0.1"] }, /never an address/);
     refusedAt("port with a leading zero", { containment_domain: ["host:example.invalid:0443"] }, /leading zero/);
-    refusedAt("service outside the name pattern", { containment_domain: ["svc:Mail Queue"] }, /service name/);
+  });
+
+  void it("CSR-WO-3003 §3: a service outside the unit-name grammar cannot be pinned (A14), and the domain parser refuses it too", () => {
+    assert.throws(() => build({ containment_domain: ["svc:Mail Queue"] }), /A14: an svc: entry outside the unit-name grammar/);
+    assert.throws(() => parseDomain(["svc:Mail Queue"]), (err: unknown) => err instanceof DomainError && /a service name is one systemd unit by the canonical form's grammar \(A14\)/.test(err.message));
   });
 
   void it("arbitrary_exec is refused a domain, and refused outright under the default flag (N7)", () => {

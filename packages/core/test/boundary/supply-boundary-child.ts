@@ -63,7 +63,19 @@ const TAG_FIELDS = ["capability_class", "untrusted_input_facing", "scope", "priv
 
 /** Each kind's structural check: undefined when the value is that kind, else what it should be. */
 const CHECKS: Record<string, (v: unknown) => string | undefined> = {
-  "tool-definitions": (v) => {
+  "tool-definitions": (given) => {
+    // NODE-1 (CSR-WO-3003 §5, F4): definitions may be a function of the edition's settings. The check reads the list
+    // it builds with no variable set; what it builds under other settings is held at start by the core's own gates
+    // (the pin gate, and the registry's exec refusal, N7), which judge every build.
+    let v = given;
+    if (typeof given === "function") {
+      if (isClass(given)) return "a list of tool definitions, or a function of the edition's settings that builds one (not a class)";
+      try {
+        v = Reflect.apply(given as (settings: object) => unknown, undefined, [Object.freeze({})]);
+      } catch {
+        return "definitions(settings) builds with no variable set: the check reads that build";
+      }
+    }
     if (!Array.isArray(v) || v.length === 0) return "a non-empty array of tool definitions";
     for (const t of v as unknown[]) {
       if (!isObject(t)) return "every element is an object";

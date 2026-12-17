@@ -58,6 +58,21 @@ export interface Edition {
   readonly configSchema: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * F4 (CSR-WO-3003 §5; node/RULES.md NODE-1): an edition whose definitions depend on its settings gives them as a
+ * function of those settings. The core calls it once at start, with the edition's own variables after its schema
+ * validated them, before the pin gate hashes anything; what it returns is frozen and is the only list the node reads.
+ * So the pinned definition is the one the settings built, and a settings change that changes a definition is drift.
+ */
+export interface ConfiguredEdition {
+  readonly definitions: (settings: EditionSettings) => readonly PinnableTool[];
+  readonly configSchema: Readonly<Record<string, unknown>>;
+}
+
+/** The edition's own variables (its prefix), as the operator set them and its schema validated them: frozen, and
+ *  never the core's (the core's settings stay the core's capture). A schema default is the edition's to apply. */
+export type EditionSettings = Readonly<Record<string, string>>;
+
 /** The two keys an edition passes. Any other key, a manifest path above all, refuses start. */
 const EDITION_KEYS: readonly string[] = ["definitions", "configSchema"];
 
@@ -115,6 +130,24 @@ export function readEditionConfig(schema: Readonly<Record<string, unknown>>, env
   const port = Number(value("port") ?? "0");
   if (!Number.isSafeInteger(port) || port < 0 || port > 65535) throw new NodeStartError(`${roles.get("port") ?? "the port"} must be 0 to 65535`);
   return { host: value("host") ?? "127.0.0.1", port, resourceUrl: value("resource-url") ?? "" };
+}
+
+/** NODE-1: the edition's validated variables, as `definitions(settings)` receives them. Call after readEditionConfig
+ *  validated the same schema and environment: this reads exactly the variables it validated. */
+export function editionSettings(schema: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv): EditionSettings {
+  const prefix = schema["x-clearseal-env-prefix"] as string;
+  const vars: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (k.startsWith(prefix) && v !== undefined && v !== "") vars[k] = v;
+  return Object.freeze(vars);
+}
+
+/** NODE-1: an edition with its definitions built, once: a static list as given, a function called with the settings.
+ *  Either way the list is copied and frozen, so nothing the edition keeps can change what the gate hashed. */
+export function builtEdition(edition: Edition | ConfiguredEdition, settings: EditionSettings): Edition {
+  const given = edition.definitions;
+  const definitions: unknown = typeof given === "function" ? given(settings) : given;
+  if (!Array.isArray(definitions)) throw new NodeStartError("the edition's definitions(settings) returned no list of tools");
+  return Object.freeze({ definitions: Object.freeze([...(definitions as readonly PinnableTool[])]), configSchema: edition.configSchema });
 }
 
 /**
@@ -370,7 +403,9 @@ function loadWindowPolicy(file: ManifestFile, expected: string, gate: PinGate, a
   let policy: Readonly<WindowPolicy>;
   try {
     // The policy is never the manifest, the audit log or its anchor: one file, one role.
-    const identity = (path: string): string => {
+    const identity = (path: string | undefined): string => {
+      // A journal anchor (AU-28) is no file: nothing for the policy to be.
+      if (path === undefined) return "";
       const st = statSync(path, { bigint: true });
       return `${String(st.dev)}:${String(st.ino)}`;
     };
@@ -426,7 +461,7 @@ function realFile(path: string): string {
 function operatorFiles(settings: Settings, manifestPath: string, windowPolicyPath: string | undefined): { setting: string; path: string }[] {
   const files: { setting: string; path: string }[] = [{ setting: "CLEARSEAL_MANIFEST", path: manifestPath }];
   if (windowPolicyPath !== undefined) files.push({ setting: "CLEARSEAL_WINDOW_POLICY", path: windowPolicyPath });
-  if (settings.audit.mode === "store") files.push({ setting: "AUDIT_LOG", path: settings.audit.log }, { setting: "AUDIT_ANCHOR", path: settings.audit.anchor });
+  if (settings.audit.mode === "store") files.push({ setting: "AUDIT_LOG", path: settings.audit.log }, ...(settings.audit.anchor === undefined ? [] : [{ setting: "AUDIT_ANCHOR", path: settings.audit.anchor }]));
   for (const setting of ["AUDIT_DIGEST_KEY_FILE", "AUDIT_SIGNING_KEY_FILE", "AUTH_JWKS_CA_FILE"]) {
     const value = settings.env[setting];
     if (value !== undefined && value !== "") files.push({ setting, path: value });
@@ -458,8 +493,8 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
  * settings, the manifest already read and parsed. Refuses to start (throws) on a configuration outside
  * the edition's schema, or a drifted, unpinned or removed tool under the strict default.
  */
-export async function startNode(edition: Edition, prepared: PreparedNode): Promise<RunningTransport> {
-  if (typeof edition !== "object" || edition === null || !Array.isArray(edition.definitions) || typeof edition.configSchema !== "object" || edition.configSchema === null) {
+export async function startNode(edition: Edition | ConfiguredEdition, prepared: PreparedNode): Promise<RunningTransport> {
+  if (typeof edition !== "object" || edition === null || !(Array.isArray(edition.definitions) || typeof edition.definitions === "function") || typeof edition.configSchema !== "object" || edition.configSchema === null) {
     throw new NodeStartError("startNode takes an edition's definitions and configSchema");
   }
   const extra = Reflect.ownKeys(edition).filter((k) => typeof k !== "string" || !EDITION_KEYS.includes(k));
@@ -472,6 +507,14 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
   // CSR-WO-2001: the approval backend, when the operator configured one in the snapshot. Without it the
   // registry refuses every elevated tool, exactly as before (APR-14).
   let approval: ApprovalService | undefined;
+  // NODE-1 (F4): the definitions, built once from the validated settings, before the gate hashes them. Every later
+  // read below (the window book, the admission) reads this one frozen list.
+  try {
+    edition = builtEdition(edition, editionSettings(edition.configSchema, settings.env));
+  } catch (err) {
+    await pool.close();
+    throw err;
+  }
   if (settings.approval.backend === "listener") {
     // CSR-WO-2003 §1.6.1 (APR-30): the webhook is reached only past the address guard, unless the operator allows.
     const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new GuardedWebhookNotifier(settings.approval.webhookUrl);

@@ -104,8 +104,10 @@ export interface UnitHandle {
   /** Refused for a read_only tool (SYS-10). */
   restart(): Promise<void>;
   /** At most `lines` lines (1 to JOURNAL_MAX_LINES) logged in the last `sinceSeconds` seconds (1 to
-   *  JOURNAL_MAX_SINCE_SECONDS). Only what the node's user may read: a journal it may not read answers no lines
-   *  (measured: journalctl exits 0), a stated limit. */
+   *  JOURNAL_MAX_SINCE_SECONDS). Only what the node's user may read: where it may read no system journal file,
+   *  journalctl exits 1 ("No journal files were opened due to insufficient permissions", measured on systemd 259)
+   *  and the call is refused for `exit`; where it may read some files and not others, it answers what it can, a
+   *  stated limit. */
   journal(request: { lines: number; sinceSeconds: number }): Promise<readonly string[]>;
 }
 
@@ -320,7 +322,9 @@ export class SystemdBinding {
     return new Promise((resolve, reject) => {
       let child;
       try {
-        child = spawnOwn(program.path, [...args], { cwd: "/", env: { ...CHILD_ENV }, shell: false, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, [MARK]: token } as Parameters<typeof spawnChild>[2]);
+        // detached: the child leads its own process group, so a limit stops it and anything it started (a
+        // grandchild holding the pipes would otherwise keep the call open past its limit).
+        child = spawnOwn(program.path, [...args], { cwd: "/", env: { ...CHILD_ENV }, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, [MARK]: token } as Parameters<typeof spawnChild>[2]);
       } catch (err) {
         reject(new ServiceRefusal(op, unit, "spawn-failed", err instanceof Error ? err.message : "spawn failed"));
         return;
@@ -331,7 +335,11 @@ export class SystemdBinding {
       let refusal: ServiceRefusal | undefined;
       const stop = (r: ServiceRefusal): void => {
         refusal ??= r;
-        child.kill("SIGKILL");
+        try {
+          if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
       };
       const timer = setTimeout(() => {
         stop(new ServiceRefusal(op, unit, "timeout", `${posix.basename(program.path)} did not finish within ${String(this.#timeouts[op])} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
@@ -346,6 +354,11 @@ export class SystemdBinding {
       child.stderr?.on("data", take(errText));
       child.once("error", (err) => {
         refusal ??= new ServiceRefusal(op, unit, "spawn-failed", err.message);
+        // A program that never started may emit no close: settle here.
+        if (child.pid === undefined) {
+          clearTimeout(timer);
+          reject(refusal);
+        }
       });
       child.once("close", (code, signal) => {
         clearTimeout(timer);

@@ -320,12 +320,12 @@ export type { PinRefusal };
  * every such entry: a node never serves a tool whose units it cannot reach, and never fakes them. With no unit
  * named, nothing is opened and the cage's service effect stays the default refusal.
  */
-function defaultCageFor(admission: Admission): (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage {
+export function defaultCageFor(admission: Admission, openBinding: () => SystemdBinding = () => SystemdBinding.open()): (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage {
   const naming = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts].filter((e) => (e.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((e) => e.name);
   let binding: SystemdBinding | undefined;
   if (naming.length > 0) {
     try {
-      binding = SystemdBinding.open();
+      binding = openBinding();
     } catch (err) {
       if (!(err instanceof SystemdUnavailable)) throw err;
       throw new ContainmentConstructionError(naming.join(", "), `names an svc: unit, and the systemd binding cannot open: ${err.message}`);

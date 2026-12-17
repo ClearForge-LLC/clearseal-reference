@@ -73,7 +73,7 @@ void describe("the RecordingCage (WO §1.2, §5)", () => {
     const c = cage([`fs:${NOTES}`, "host:status.example.invalid:443", "svc:mail-queue.service"]);
     await (await c.open(`${NOTES}/today.txt`)).close();
     await c.connect("Status.Example.Invalid", 443);
-    await c.service("mail-queue");
+    await c.service("mail-queue.service");
     await assert.rejects(c.connect("status.example.invalid", 80), ContainmentRefusal);
     await assert.rejects(c.service("other"), ContainmentRefusal);
     assert.deepEqual(c.reached().map((r) => [r.kind, r.allowed]), [["fs", true], ["net", true], ["svc", true], ["net", false], ["svc", false]]);

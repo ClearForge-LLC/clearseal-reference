@@ -2152,7 +2152,7 @@
       "rule": "A14",
       "kind": "domain",
       "input": [
-        "svc:mail-queue.service"
+        "svc:mail-queue"
       ],
       "expect": "refuse",
       "note": "A version-2 name with no type suffix is refused: systemd would add .service to it."
@@ -2359,7 +2359,7 @@
         "recoverability_basis": null,
         "elevated": false,
         "containment_domain": [
-          "svc:fixture-queue.service"
+          "svc:fixture-queue"
         ]
       },
       "expect": "refuse",

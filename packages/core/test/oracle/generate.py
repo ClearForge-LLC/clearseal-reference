@@ -230,7 +230,7 @@ case("A14-6", "A14", "domain", ["svc:" + "a" * 248 + ".service"], "256 character
 case("A14-7", "A14", "domain", ["svc:-x.service"], "A name beginning with - is refused, whatever systemd accepts: it is never spelled as an option.")
 case("A14-8", "A14", "domain", ["svc:--help.service"], "The same, spelled as a long option.")
 case("A14-9", "A14", "domain", ["svc:foo@.service"], "A bare template is refused: it names no unit the binding can operate on (systemctl show refuses it).")
-case("A14-10", "A14", "domain", ["svc:mail-queue.service"], "A version-2 name with no type suffix is refused: systemd would add .service to it.")
+case("A14-10", "A14", "domain", ["svc:mail-queue"], "A version-2 name with no type suffix is refused: systemd would add .service to it.")
 case("A14-11", "A14", "domain", ["svc:x.bogus"], "An unknown type suffix is refused: systemd would add .service to it.")
 case("A14-12", "A14", "domain", ["svc:x*.service"], "A glob character is refused: systemctl and journalctl would read the name as a pattern.")
 case("A14-13", "A14", "domain", ["svc:x y.service"], "A space is refused.")
@@ -244,7 +244,7 @@ case("A14-20", "A14", "domain", ["svc:x.service", "notes-file", "fs:/srv/notes",
 case("A14-21", "A14", "domain", ["svc:X.service", "svc:x.service"], "Case is kept, so these are two entries.")
 case("A14-22", "A14", "domain", ["svc:.x.service"], "A prefix may begin with a dot (systemd takes it verbatim).")
 case("A14-23", "A14", "tool", with_(ECHO, capability_class="state_change", containment_domain=["svc:fixture-queue.service"]), "A tool pinning one unit; sha256 is its tool_hash.")
-case("A14-24", "A14", "tool", with_(ECHO, containment_domain=["svc:fixture-queue.service"]), "The same tool with a version-2 name: refused.")
+case("A14-24", "A14", "tool", with_(ECHO, containment_domain=["svc:fixture-queue"]), "The same tool with a version-2 name: refused.")
 case("A14-25", "A14", "resource", with_(RES_TEXT, containment_domain=["svc:-x.service"]), "A resource's domain is judged by the same rule.")
 
 

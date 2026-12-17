@@ -213,6 +213,11 @@ export class JsonLinesStore implements AuditStore {
     fsyncSync(this.#fd);
   }
 
+  /** The log's descriptor, read-only use: the row mirror reads back what one append wrote (AU-29). */
+  get logFd(): number {
+    return this.#fd;
+  }
+
   #checkpointIfPending(): void {
     if (!this.#closed && this.#seq > this.#checkpointedCount) this.#checkpoint();
   }

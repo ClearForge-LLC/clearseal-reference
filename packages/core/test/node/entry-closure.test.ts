@@ -21,6 +21,9 @@ const VERIFIER: readonly string[] = [
   "audit/config.js",
   "audit/digest.js",
   "audit/files.js",
+  // CSR-WO-3003 §2: the journal anchor and the row mirror (AU-28, AU-29): a refusal's row goes through them under
+  // AUDIT_ANCHOR_SINK=stdout-journal. node:fs only.
+  "audit/journal.js",
   "audit/policy.js",
   "audit/signer.js",
   "audit/store.js",
