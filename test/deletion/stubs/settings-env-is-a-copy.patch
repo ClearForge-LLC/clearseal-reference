@@ -1,3 +1,5 @@
+diff --git a/packages/core/src/node/settings.ts b/packages/core/src/node/settings.ts
+index 13221d1..485d81f 100644
 --- a/packages/core/src/node/settings.ts
 +++ b/packages/core/src/node/settings.ts
 @@ -123,7 +123,7 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
@@ -6,6 +8,6 @@
    // A frozen copy of our own: the caller's object can be written afterwards without changing this.
 -  const frozen = frozenEnv(env);
 +  const frozen = env as Readonly<Record<string, string>>;
-   const read = requestStateKeyFromEnv(frozen);
-   const key = read === undefined ? undefined : Uint8Array.from(read);
+   // A fresh encoding, held by nothing else; each read below hands out a copy of it (R1).
+   const key = requestStateKeyFromEnv(frozen);
    const approval = approvalFromEnv(frozen);

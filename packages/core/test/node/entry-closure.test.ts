@@ -29,6 +29,9 @@ const VERIFIER: readonly string[] = [
   "audit/store.js",
   "audit/verify.js",
   "capability/fields.js",
+  // CSR-WO-3003 R1: the built-ins captured at load (SYS-13), for canonical.js's unit-name check. It imports nothing
+  // and only reads built-ins, so evaluating it before the check loads nothing the check covers.
+  "containment/own.js",
   "node/cli.js",
   "node/manifest-file.js",
   "node/names.js",

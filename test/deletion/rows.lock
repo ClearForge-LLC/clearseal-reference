@@ -832,3 +832,4 @@ settings-state-key-copied
 audit-verify-journal-linear
 audit-verify-journal-run-closed
 audit-stdout-nonblocking
+cage-class-frozen

@@ -13109,6 +13109,21 @@
       "mustFail": [
         "AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses; a non-blocking one or a file passes"
       ]
+    },
+    {
+      "id": "cage-class-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, SYS-14: the RecordingCage class is frozen, so its static revoke, called when a call settles, cannot be replaced by tool code (the stub leaves the class writable)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-class-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): a handler cannot replace the cage's revoke: the class is frozen, and its kept handle still ends with its call"
+      ]
     }
   ]
 }

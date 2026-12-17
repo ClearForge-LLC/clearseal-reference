@@ -251,3 +251,172 @@ Also not built: a health field for the mirror (F5), and a start-time read-back o
   - Two journal-anchored node runs verified: clean exit 0, a dropped checkpoint exit 4, a truncation exit 1.
 - **The Windows leg** printed `SYSTEMD-REAL binding: not run (win32)` and `SYSTEMD-REAL anchor: not run (win32)`.
 - **The parked head is this FEEDBACK commit on top**; its run is the one the PR shows.
+
+## 9. R1: the red team's fix round
+
+Two independent reviewers tested `a3be738` and reported fourteen items (RT-1 to RT-14). Every must-fix item is fixed
+on this branch. Each fix has a committed test that fails on `a3be738` by its own assertion and passes here, and a
+deletion row (§9.3). The reviewers' reproductions were rebuilt as tests in the repository's layout. No real service
+was touched: every binding test runs stub programs.
+
+### 9.1 Item · fix · test · row
+
+| RT | Fix | Test (red on `a3be738`, green here) | Deletion row |
+|---|---|---|---|
+| RT-1 | A call's cage and its facade end when the call settles. The core's `RecordingCage` has a private flag; each operation and each service handle it gave checks it. Dispatch's facade has a flag of its own, so a cage from a factory's own `cageFor` ends too. A late use throws `CageRevoked` and is the node's `cage-revoked` row, naming the operation and no tool or caller. A restart checks again after its show, just before its spawn, so one the handler did not await never spawns; its outcome row says `revoked`. The reach harness ends each run's cage before its shim comes off (SYS-14) | "SYS-14 (R1): a handle or facade kept past its call…" (a handle's show, restart and journal; the facade's service, open, replace, list and connect), "…a restart its handler did not await…", "…the facade a handler held ends with its call…", "…the reach harness ends each run's cage…", "…a handler cannot replace the cage's revoke…", and the two late-reach tests in `transport.test.ts` | `cage-revoke-handles`, `dispatch-revokes-cage`, `dispatch-facade-revoked`, `harness-revokes-cage`, `cage-revoked-audited`, `systemd-restart-live-at-spawn`, `systemd-revoked-reason`, `cage-class-frozen` |
+| RT-2 | `containment/own.ts` captures every built-in the binding's path uses, at load. Lists are walked by index and compared with `===`. The vector is built from literals and checked again, element by element, just before the spawn (SYS-13; the check is labelled `belt-and-suspenders:`). The cage's record of reaches, its `reached()` copy and dispatch's check after the call use the same discipline | "SYS-13 (R1): replaced includes, iterator, join, startsWith and RegExp test…" (with `RegExp.prototype.exec` too), "SYS-13 (R1): from a pinned name to a settled show, journal and restart, the binding's own code calls no replaceable built-in method" (a sweep through a refusal and a timeout), "A8 (R1): a hider that replaced Array's push, filter and iterator…" | `systemd-service-pinned`, `systemd-pinned-check-captured`, `canonical-unit-name-captured`, `cage-record-captured`, `cage-reached-copy-captured`, `dispatch-check-captured`; the vector check is exempt as a labelled layer |
+| RT-3 | An `svc:` entry is a `.service` unit only, in both runtimes (TypeScript and the Python oracle). Canonical form version 3 is amended in place (`docs/canonical-form.md`), with A14-19 changed and A14-26 to A14-35 added. The pattern is module-private | "A14 (R1): an svc: entry names exactly one .service unit: each of the ten other unit types is refused…", vectors A14-19 and A14-26 to A14-35 | `canonical-svc-service-only`, `canonical-unit-name-private` |
+| RT-4 | `audit verify --anchor-journal` reads and checks the log once (`checkLog`), then checks each run's checkpoints against that one reading (`checkAnchor`). A junk line costs a line and is reported | "AU-31 (R1): an export of hundreds of junk runs, at its end or between genuine checkpoints, reads and checks the log once…" (counts decodes and line splits of the log, for 30 and 300 junk lines) | `audit-verify-journal-linear` |
+| RT-5 | A later run's `audit-resumed` row with no checkpoint covering exactly the rows before it is `checkpoint-dropped` at that run's start, exit 4. AU-32 now states exactly that rule and its limits | "AU-32 (R1): a run's closing checkpoints, or a whole middle run's, missing from the export…" | `audit-verify-journal-run-closed` |
+| RT-6 | `list` takes trailing slashes off before it judges the leaf (CNT-14) | "CNT-14 (R1): a final link spelled with trailing slashes is refused…" | `cage-list-trailing-slash` |
+| RT-7 | At its limit a call kills the group, lets go of its pipes and settles, even when a process in a session of its own holds them open (SYS-7) | "SYS-7 (R1): a call that reaches its limit settles at the limit…" | `systemd-settle-at-limit` |
+| RT-8 | Measured and bounded (§9.2) | "AU-28 (R1): a journal that stops reading fails an anchor write at its budget…", "AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses…" | `audit-stdout-nonblocking`; the start wiring and the off-Linux refusal are exempt (§9.3) |
+| RT-9 | The request-state key is held as a private copy, and each read is a fresh copy; nothing freezes a typed array | "a CLEARSEAL_REQUEST_STATE_KEY is captured without throwing, and each read of it is a fresh copy…" (on `a3be738` it throws `Cannot freeze array buffer views with elements`) | `settings-state-key-copied` |
+| RT-10 | The spawn's options are a null-prototype object with `envPairs: ["LANG=C"]` | "SYS-5 (R1): a property added to Object.prototype never reaches the child…" (`LD_PRELOAD`, `NODE_OPTIONS`, `SYSTEMD_LOG_LEVEL`, `PATH`, and `uid`, which Node's native spawn reads) | `systemd-options-null-prototype` |
+| RT-11 | `EMPTY_DOMAIN` and every parsed domain are frozen to their leaves | "R1: the empty domain and every parsed domain are frozen to their leaves…" | `domain-frozen-to-leaves` |
+| RT-12 | The mark is a captured `WeakMap` keyed by the binding's own options object, so a copy is unmarked; it is deleted once its spawn is made. SYS-11 states the limit of a captured-prototype spawn | "SYS-11 (R1): the mark is the binding's own options object for its one spawn…" | `systemd-mark-one-spawn` |
+| RT-13 | The outcome row is written outside the work, so a hook that throws on a success is the call's own error, never a recorded refusal. A restart writes a `started` row before it spawns and its outcome after | "SYS-9 (R1): a restart writes its started row before it spawns and its outcome after…", and the store test for the new row shapes | `systemd-restart-started-row`, `systemd-outcome-hook-outside` |
+| RT-14 | Stated in SYS's limits: `journal` can return more lines than asked, and where `fs.protected_hardlinks` is 0 every call fails closed (`program-changed`) | (note only) | (none) |
+
+### 9.2 Measured
+
+- **RT-4, the cost of verify** (a 20,000-row log, a checkpoint every 50 rows, junk anchor lines added to a genuine
+  export; build host):
+  - On `a3be738`: 0.26 s clean, 2.8 s with 20 junk lines, 24.6 s with 200. That is about 120 ms per junk line.
+  - Here: 0.18 s clean, 0.17 s with 200 junk lines, 0.18 s with 2,000.
+- **RT-8, a blocking standard output.**
+  - A socket pair on fd 1 that nobody reads, left blocking, held `JournalAnchor` writes past 25 s.
+  - Once the node touches `process.stdout`, Node makes a socket on fd 1 non-blocking. The write then fails with
+    `EAGAIN` at its 5 s budget, and the store's append throws, as AU-28 requires.
+  - Bounded as follows. At start, under `stdout-journal`, a socket or FIFO on standard output that is still blocking,
+    or whose flags cannot be read back, refuses the start (`blockingStdoutRefusal`). The setting is refused off Linux.
+  - The new test drives a child whose journal stops reading, and asserts the write fails within its budget.
+- **RT-10:** on Node 24, a property added to `Object.prototype` reached the child's environment through a plain options
+  object. With a null-prototype one, the environment is exactly `LANG=C`.
+- **RT-3, a frozen pattern:** `Object.freeze` does not protect a `RegExp`. On Node 24, `compile` on a frozen pattern
+  replaced its source before it threw, and the pattern then matched anything. The pattern is module-private for that
+  reason.
+
+### 9.3 Deletion rows
+
+- **27 new rows**, one for each new control (§9.1). Each stub was generated from the committed tree, and each turns
+  its named tests red by assertion.
+- **The run.** `control-deletion.mjs --row` over all 73 changed and new rows turned 70 red by assertion. The other
+  three went red, but not by an assertion of the test's own:
+  - Under the null-prototype stub, the polluted `uid` made the spawn fail (EPERM), and the test met the refusal before
+    its assertion. The test now asserts that the show ran.
+  - The sweep test recorded caller frames as file URLs inside its own message, and the job read one as the error's
+    origin. The test now records file and line alone.
+  - After those fixes, the change review's fix and the reduction pass, a second run of 10 rows was 10 of 10 red by
+    assertion. Those were the rows the fixes touched, and the new `cage-class-frozen`.
+- **Every other row over a file this round changed** (its `touches` or its `tests`) was run as well, so that a renamed
+  test or a new layer masking an older control would show. All 207 went red by assertion. The job's self-test and its
+  own tests pass.
+- **47 existing stubs regenerated with the same deletion**, because the code they edit moved.
+  - Four subagents regenerated 46 of them in parallel, one per file group, each in its own scratch worktree. Each stub
+    was checked to apply, to build, and to turn its named tests red.
+  - The builder generated the 47th, `systemd-group-kill` (below).
+  - The 73-row run confirms all 47.
+  - Two of them (`cage-frozen`, `settings-env-is-a-copy`) moved again with the review's fix and the reduction pass,
+    and so did two of the new R1 stubs (`systemd-service-pinned`, `systemd-pinned-check-captured`). All four were
+    regenerated the same way and are in the 10-row run.
+- **`systemd-group-kill` was masked.** Once a call settles at its limit (RT-7), killing the child alone no longer kept
+  any test red: nothing asserted that the group died. A new test leaves a grandchild in the child's process group and
+  asserts that it is gone after the timeout. With the stub (kill the child alone), the test is red; it is green here.
+  It is green on `a3be738` too, which killed the group: it guards the masking, not a red-team item.
+- **Three exemptions**, each with its reason in `exempt.json`:
+  - SYS-13's vector check before the spawn is a labelled layer: `argvFor` builds each vector from literals.
+  - The start wiring of AU-28's blocking-stdout refusal is a layer. `journalStreamRefusal` admits only a socket, and
+    Node makes a socket on fd 1 non-blocking (above), so no start reaches it. The check itself has its row.
+  - The off-Linux refusal runs only off Linux. The deletion job runs on Linux, and CI's Windows leg asserts it.
+
+### 9.4 The built-ins the binding's path still touches (RT-2's question)
+
+The binding's own code calls no replaceable built-in from a pinned name to a settled call. The sweep test replaces
+every function-valued property of `Array.prototype`, `String.prototype`, `RegExp.prototype`, `Object`,
+`Function.prototype`, the `WeakMap` and `Promise` prototypes, `Reflect` and the typed-array prototype, counts the calls
+made from the binding's frames, and finds none. What is still looked up at a call:
+- **`spawn` on the child** (`ChildProcess.prototype`), on purpose: the reach harness's shim must see the spawn (SYS-11).
+  A replaced `spawn` gets only the binding's null-prototype options, which carry a fixed vector and environment.
+- **`destroy` on the child's two output streams, at a limit.** A replaced `destroy` can only leave a pipe open. The
+  call settles at its limit anyway.
+- **`process.kill`'s own `process._kill`, inside Node.** A replaced `_kill` can only leave a process running; the call
+  has settled.
+- **`Function.prototype.call` and `.apply`, inside Node's events and streams; `Array.prototype.pop`, inside
+  `async_hooks`.** The binding cannot capture what Node calls.
+  - Code that replaces them sees the binding's child and its data, and could falsify what a call reports.
+  - In `ChildProcess`'s constructor, the replaced `call` receives the child as `this`, and from it reaches
+    `ChildProcess.prototype.spawn`: an arbitrary spawn.
+  - Code in the node's process can reach `child_process` directly anyway. The reach harness's shim is what sees
+    such a spawn.
+  - This is architecture §7's open item (code that patches built-ins, the P2 hardening work order). It is stated as a
+    SYS limit, and flagged below as F20.
+
+### 9.5 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F20 | Node's internals call `Function.prototype.call` and `.apply` at each use. A replacement can see the binding's child and its data, and reach `ChildProcess.prototype.spawn` | `containment/RULES.md`, stated limits (SYS-13) | limit, measured by the sweep | The P2 hardening work order (§7): freeze the built-ins before any edition loads, or run editions out of process | Gate: confirm it stays a stated limit until then |
+| F21 | The fs and net cage's own checks (`some` over the roots and the hosts, `includes`, `split`, `join`) still call replaceable built-ins. A handler that replaced `Array.prototype.some` would turn a refused reach into an allowed one. This predates R1, whose RT-2 named the binding's path | `containment/cage.ts` (`#within`, `connect`, the path parse) | pre-existing, the same class as RT-2 | Extend SYS-13's discipline to the fs and net checks in a follow-up, with a sweep like the binding's | Gate: in scope for a follow-up, or §7's limit |
+| F22 | A late use's row (`cage-revoked`) names the operation, and the unit for a service, but no tool, principal or sink. Whoever made the late use is not the call's caller, so naming that caller would misattribute it | `transport/dispatch.ts` `onRevoked`, `audit/policy.ts` | decision | Keep it as the node's row | Gate: confirm |
+| F23 | A cage from a factory's own `cageFor` ends at the facade. What that cage handed out (a handle of its own) is the factory's to end | `transport/dispatch.ts` `cageFacade`, SYS-14's limits | limit | State it, as done | No |
+| F24 | `EMPTY_DOMAIN` is still exported. It is now frozen to its leaves | `containment/domain.ts` | note | Keep: tests and the registry use it | No |
+| F25 | One unclean stop of the node (no closing checkpoint) leaves every later `verify` at exit 4 for that run boundary. That is the intended reading of AU-32: the rows before the boundary were anchored only by a later run's checkpoints | AU-32 | consequence, stated | Keep | Gate: confirm |
+
+### 9.5a Gates (on the build host, in a capped scope)
+
+- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 119 files and 1,780 tests, and the
+  rest. The first full run caught F28.
+- The deletion rows: 73 changed and new rows, then the 10 the later fixes touched (§9.3). The coverage detector is
+  green over the real repository.
+- The canonical vectors regenerate with no diff.
+- The red proof: the new tests were run against `a3be738`'s source. One stand-in export was added for the run, and
+  each R1 test failed by its own assertion (RT-9's by the `TypeError` that is the defect). The one exception is the
+  group-kill test (§9.3).
+- The leak gate passes its self-test, the tree and the history.
+  - One commit of this round was rewritten before its first push: a test named an instance unit the way the gate
+    reads as an email address.
+
+### 9.6 Adversarial pass: an independent change review of the fixes
+
+A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `a3be738`. It used the earlier review's
+attacker model (A1 to A3) and its invariants, and it was given the claimed fix for each item.
+- **One finding, medium, fixed.** `RecordingCage` is a public export, and its class was not frozen. Dispatch and the
+  reach harness call its static `revoke` when a call settles, so a handler could replace `revoke` and keep its service
+  handles live after the call. The class is now frozen. A test has a handler try the replacement: the write throws, and
+  its kept handle still refuses (row `cage-class-frozen`).
+- **What it checked and found to hold:**
+  - The restart's re-check and its spawn happen in one synchronous step.
+  - Revocation runs on a result, a throw and a timeout, and for resources, templates and prompts as well as tools.
+  - A throwing success hook records no refusal.
+  - AU-32's run-start rule is right.
+  - The spawn options, the mark and the vector check are as claimed.
+- **Two hardening items, for the backlog (F26, F27):**
+  - A handle's end rests on one path: the cage's private flag, now behind a frozen class. The facade could also wrap
+    the handles it passes on with a flag of its own.
+  - `cage-revoked` rows are the node's, so no caller's burst count covers them. A handler that loops late uses grows
+    the log. `containment-refused` rows after a handler returned were uncapped before R1 too.
+
+### 9.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): −2 lines net · 1 duplicate removed · 1 dead field removed · 4 protected kept · 1 labelled.
+- **Removed:**
+  - `CageRevoked.use`, which nothing read.
+  - The second copy of the request-state key: `requestStateKeyFromEnv` returns a fresh encoding, held by nothing else.
+    The `settings-env-is-a-copy` stub's context moved with it.
+- **Labelled `belt-and-suspenders:`:** the binding's own pinned-name check in `systemdService`. The cage refused the
+  name already. The check stays for a caller that is not the core's cage, and has its own row.
+- **Kept as separate layers, each checked against the code:**
+  - The cage's flag and the facade's. The harness hands the cage straight to a handler, and the facade covers a
+    factory's own cage.
+  - The restart's re-check after its show.
+  - The grammar check in both `canonical.ts` and the binding.
+  - `vectorIsFixed`, which is labelled.
+- **A doc comment that R1 left above the wrong declaration** is back above `ContainmentRefusal`.
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F26 | A handle's end rests on the cage's one flag | `transport/dispatch.ts` `cageFacade` | hardening | Let the facade wrap the handles it passes on | Backlog |
+| F28 | The release entry's pre-check closure (RI-18) gains `containment/own.js`: `canonical.js`, in the verifier, now matches unit names with a captured `exec`. `own.js` imports nothing and only reads built-ins, so it loads nothing the release check covers, and it captures them earlier still | `test/node/entry-closure.test.ts` `VERIFIER` | change to a control's list, found by the full check | Keep: the list names it, with that reason | Gate: confirm |
+| F27 | `cage-revoked` rows are not rate-counted | `transport/server.ts` `auditNode` | hardening | Count them per node, as bursts count a caller's rows | Backlog |
+
