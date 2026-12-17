@@ -218,7 +218,7 @@ void describe("the harness (A4–A7, A11 #33 #37 #38)", () => {
 void describe("dispatch (A8, A9, A11 #25 #26)", () => {
   const reacher = (name: string, domain: string[] | null, run: PinnableTool["handler"]): PinnableTool => ({ name, description: "", inputSchema: { type: "object" }, capability: tag(name, { containment_domain: domain }), handler: run });
 
-  void it("#25 one cage per call; #26 a declared fs tool reaching outside its root is refused; A8 a hider still fails; A9 a late refusal is audited", async () => {
+  void it("#25 one cage per call; #26 a declared fs tool reaching outside its root is refused; A8 a hider still fails; A9 a late reach is refused and audited as the node's (SYS-14)", async () => {
     let built = 0;
     const audits: string[] = [];
     const registry = pinForTest([
@@ -247,9 +247,9 @@ void describe("dispatch (A8, A9, A11 #25 #26)", () => {
       }),
     ], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => {
       const make = recordingCageFactory(d, p, effects);
-      return (onRefused) => {
+      return (onRefused, onService, onRevoked) => {
         built++;
-        return make(onRefused);
+        return make(onRefused, onService, onRevoked);
       };
     } });
     const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
@@ -260,7 +260,8 @@ void describe("dispatch (A8, A9, A11 #25 #26)", () => {
       assert.equal((await modern(t, "tools/call", { name: "late", arguments: {} })).status, 200, "the late reach happens after the response");
       await new Promise((r) => setTimeout(r, 30));
       assert.equal(built, 6, "one cage per call");
-      assert.ok(audits.some((a) => a.startsWith('containment-refused {"tool":"late"')), "the late refusal is audited");
+      assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"open"}'), "the late reach is refused, as the node's row");
+      assert.ok(!audits.some((a) => a.startsWith('containment-refused {"tool":"late"')), "and never as the late tool's");
       assert.ok(audits.some((a) => a.startsWith('containment-refused {"tool":"fs_out"')));
     } finally {
       await t.close();

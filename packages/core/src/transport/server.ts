@@ -550,6 +550,11 @@ export async function startTransport(options: TransportOptions): Promise<Running
         audit: (event, fields) => {
           bursts.audit(event, { ...fields, principal: principal.id });
         },
+        // The node's row (SYS-14): straight to the writer, since bursts would count a row without a principal as an
+        // unverified refusal.
+        auditNode: (event, fields) => {
+          audit(event, fields);
+        },
         digestArgs,
         // The tripwire (TW-1, TW-6): counted synchronously, and nothing it does, its audit write
         // included, can refuse, delay or alter the call.

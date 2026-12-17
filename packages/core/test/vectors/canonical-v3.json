@@ -1,7 +1,7 @@
 {
   "canonical_form_version": 3,
   "specification": "docs/canonical-form.md",
-  "status": "Version 3, 2026-12-17 (CSR-WO-3003, the gate's G3: A14 judges svc: entries by systemd's unit-name set; A10 refuses version 2). Version 2, 2026-12-03 (CSR-WO-2009: resources, resource templates and prompts added; A9 and A10 rewritten). Version 1 was ratified 2026-09-26 (CSR-WO-1000 stage A). canonical-v1.json and canonical-v2.json are frozen baselines and are never regenerated. This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
+  "status": "Version 3, 2026-12-17 (CSR-WO-3003, the gate's G3: A14 judges svc: entries by systemd's unit-name set, a .service unit only by the R1 ruling; A10 refuses version 2). Version 2, 2026-12-03 (CSR-WO-2009: resources, resource templates and prompts added; A9 and A10 rewritten). Version 1 was ratified 2026-09-26 (CSR-WO-1000 stage A). canonical-v1.json and canonical-v2.json are frozen baselines and are never regenerated. This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
   "format": {
     "canonical_hex": "the canonical bytes as lower-case hex",
     "sha256": "SHA-256 of the canonical bytes as lower-case hex",
@@ -2254,10 +2254,8 @@
         "svc:x.slice",
         "svc:x.scope"
       ],
-      "expect": "canonical",
-      "canonical_hex": "5b227376633a782e6175746f6d6f756e74222c227376633a782e646576696365222c227376633a782e6d6f756e74222c227376633a782e70617468222c227376633a782e73636f7065222c227376633a782e73657276696365222c227376633a782e736c696365222c227376633a782e736f636b6574222c227376633a782e73776170222c227376633a782e746172676574222c227376633a782e74696d6572225d",
-      "sha256": "dc09493b315d6f64b344ee68fd8c807a041e6cb993b9c63373277848f00db2c7",
-      "note": "Each of the eleven unit-type suffixes is accepted; the set is sorted as A7 sorts."
+      "expect": "refuse",
+      "note": "The eleven unit-type suffixes in one set: refused, since only .service is an svc: entry (A14-26 to A14-35 refuse the other ten one by one)."
     },
     {
       "id": "A14-20",
@@ -2386,6 +2384,106 @@
       },
       "expect": "refuse",
       "note": "A resource's domain is judged by the same rule."
+    },
+    {
+      "id": "A14-26",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.socket"
+      ],
+      "expect": "refuse",
+      "note": "A .socket unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-27",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.device"
+      ],
+      "expect": "refuse",
+      "note": "A .device unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-28",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.mount"
+      ],
+      "expect": "refuse",
+      "note": "A .mount unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-29",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.automount"
+      ],
+      "expect": "refuse",
+      "note": "A .automount unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-30",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.swap"
+      ],
+      "expect": "refuse",
+      "note": "A .swap unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-31",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.target"
+      ],
+      "expect": "refuse",
+      "note": "A .target unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-32",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.path"
+      ],
+      "expect": "refuse",
+      "note": "A .path unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-33",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.timer"
+      ],
+      "expect": "refuse",
+      "note": "A .timer unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-34",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.slice"
+      ],
+      "expect": "refuse",
+      "note": "A .slice unit is refused: an svc: entry names exactly one service."
+    },
+    {
+      "id": "A14-35",
+      "rule": "A14",
+      "kind": "domain",
+      "input": [
+        "svc:x.scope"
+      ],
+      "expect": "refuse",
+      "note": "A .scope unit is refused: an svc: entry names exactly one service."
     }
   ]
 }

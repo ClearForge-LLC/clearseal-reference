@@ -24,7 +24,7 @@ import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArg
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
-import { type Cage, type CageFactory, type Reach, RecordingCage } from "../containment/cage.ts";
+import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -62,6 +62,8 @@ export interface DispatchContext {
   signal: AbortSignal;
   now: () => number;
   audit: (event: string, fields: Record<string, string | number | readonly string[]>) => void;
+  /** An event that is the node's, not this caller's (SYS-14's cage-revoked): written without the caller's principal. */
+  auditNode: (event: string, fields: Record<string, string | number>) => void;
   /** The keyed digest of a call's arguments, for the tool-call row (CSR-WO-2002 §1.2): arguments
    *  never reach the audit seam, only this digest. */
   digestArgs: (args: unknown) => string;
@@ -537,11 +539,16 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   // SYS-9 (CSR-WO-3003 §1): each operation a service handle runs for this call is a service-call row, by the
   // caller, naming the subject, the operation, the unit and its outcome.
   const onService = (call: ServiceCall): void => {
-    ctx.audit("service-call", { ...target.subject, op: call.op, unit: call.unit, outcome: call.outcome, ...(call.reason === undefined ? {} : { reason: call.reason }) });
+    ctx.audit("service-call", { ...target.subject, op: call.op, unit: call.unit, phase: call.phase, ...(call.phase === "started" ? {} : { outcome: call.outcome, ...(call.reason === undefined ? {} : { reason: call.reason }) }) });
+  };
+  // SYS-14 (R1): a use of this call's cage, or of a handle it gave, after the call settled. The row is the node's,
+  // naming the operation, never this call's tool or principal: whoever made the late use is not this caller.
+  const onRevoked = (use: RevokedUse): void => {
+    ctx.auditNode("cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
   };
   const factory = target.newCage;
-  target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService) };
-  const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
+  target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService, onRevoked) };
+  const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused, undefined, undefined, onRevoked);
   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
   const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: caps, cage };
@@ -597,7 +604,15 @@ function refusedArguments(era: Era, name: string, verdict: ValidationVerdict, ct
 async function runHandler(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext): Promise<unknown> {
   const outcome = { value: "error" };
   try {
-    const result = await runHandlerOnce(target, args, callCtx, ctx, outcome);
+    let result: unknown;
+    try {
+      result = await runHandlerOnce(target, args, callCtx, ctx, outcome);
+    } finally {
+      // SYS-14 (R1): the call has settled (a result, a refusal, a throw or its timeout), and its containment was read:
+      // its cage ends, and with it the facade over it and every service handle it gave. A later use is refused and
+      // audited as the node's (cage-revoked), never as this call's.
+      RecordingCage.revoke(callCtx.cage);
+    }
     outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
     return result;
   } finally {
@@ -632,9 +647,12 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // Captured before the handler runs, so a handler cannot replace what dispatch reads.
   const reached = callCtx.cage.reached.bind(callCtx.cage);
   const containment = (): Refusal | undefined => {
-    const refused = reached().filter((r) => !r.allowed);
-    if (refused.length === 0) return undefined;
-    const kind = (refused[0] as Reach).kind;
+    // By index (SYS-13): a replaced Array.prototype.filter must not hide a refused reach from this check (A8).
+    const all = reached();
+    let first: Reach | undefined;
+    for (let i = 0; i < all.length && first === undefined; i++) if (!(all[i] as Reach).allowed) first = all[i];
+    if (first === undefined) return undefined;
+    const kind = first.kind;
     // Each refused reach already wrote its containment-refused line.
     return audited(new Refusal(500, INTERNAL_ERROR, `The tool reached outside its containment domain (${REACH_KIND[kind]})`));
   };

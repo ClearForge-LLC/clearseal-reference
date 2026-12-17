@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { DomainError, parseDomain } from "../../src/containment/domain.ts";
+import { DomainError, EMPTY_DOMAIN, parseDomain } from "../../src/containment/domain.ts";
 import type { CapabilityTag, PinnableTool } from "../../src/pinning/manifest.ts";
 import { ContainmentConstructionError, execToolsForbiddenFromEnv } from "../../src/pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
@@ -44,7 +44,7 @@ void describe("construction refusals (WO §3.2)", () => {
 
   void it("CSR-WO-3003 §3: a service outside the unit-name grammar cannot be pinned (A14), and the domain parser refuses it too", () => {
     assert.throws(() => build({ containment_domain: ["svc:Mail Queue"] }), /A14: an svc: entry outside the unit-name grammar/);
-    assert.throws(() => parseDomain(["svc:Mail Queue"]), (err: unknown) => err instanceof DomainError && /a service name is one systemd unit by the canonical form's grammar \(A14\)/.test(err.message));
+    assert.throws(() => parseDomain(["svc:Mail Queue"]), (err: unknown) => err instanceof DomainError && /a service name is one systemd service by the canonical form's grammar \(A14\)/.test(err.message));
   });
 
   void it("arbitrary_exec is refused a domain, and refused outright under the default flag (N7)", () => {
@@ -75,5 +75,35 @@ void describe("construction refusals (WO §3.2)", () => {
       assert.ok(build({ containment_domain: domains }).get("t") !== undefined);
     }
     console.log(`CONSTRUCTION-REFUSALS\n| Case | Domain | Refusal |\n|---|---|---|\n${rows.join("\n")}`);
+  });
+});
+
+void describe("CSR-WO-3003 R1: an svc: entry is one service; a domain is frozen to its leaves", () => {
+  void it("A14 (R1): an svc: entry names exactly one .service unit: each of the ten other unit types is refused by the canonical form and by the domain parser", () => {
+    const others = ["slice", "target", "scope", "socket", "timer", "mount", "path", "device", "swap", "automount"];
+    for (const type of others) {
+      const entry = `svc:x.${type}`;
+      assert.throws(() => build({ containment_domain: [entry] }), /A14: an svc: entry outside the unit-name grammar/, entry);
+      assert.throws(() => parseDomain([entry]), (err: unknown) => err instanceof DomainError && /exactly one systemd service|one systemd service by the canonical form's grammar/.test(err.message), entry);
+    }
+    assert.deepEqual(parseDomain(["svc:x.service"]).services, ["x.service"]);
+    assert.doesNotThrow(() => build({ capability_class: "state_change", containment_domain: ["svc:x@inst_1.service"] }));
+  });
+
+  void it("R1: the empty domain and every parsed domain are frozen to their leaves: a push into services, fs, hosts or entries throws, and a host entry cannot be rewritten", () => {
+    const parsed = parseDomain(["fs:/srv/notes", "host:status.example.invalid:443", "svc:web.service"]);
+    for (const [label, d] of [["EMPTY_DOMAIN", EMPTY_DOMAIN], ["parsed", parsed]] as const) {
+      for (const field of ["services", "fs", "hosts", "entries"] as const) {
+        const list = d[field] as unknown[];
+        assert.ok(Object.isFrozen(list), `${label}.${field} is frozen`);
+        assert.throws(() => list.push("svc:evil.service"), TypeError, `${label}.${field}`);
+      }
+    }
+    assert.deepEqual([EMPTY_DOMAIN.services, EMPTY_DOMAIN.fs, EMPTY_DOMAIN.hosts, EMPTY_DOMAIN.entries], [[], [], [], []]);
+    const host = parsed.hosts[0] as { host: string; port: number | undefined };
+    assert.ok(Object.isFrozen(host));
+    assert.throws(() => {
+      host.host = "evil.example.invalid";
+    }, TypeError);
   });
 });

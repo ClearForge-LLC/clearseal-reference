@@ -17,6 +17,7 @@
 import { createHash } from "node:crypto";
 
 import { CAPABILITY_CLASSES, GATE_READ_FIELDS, PINNED_FIELDS } from "../capability/fields.ts";
+import { matchesOwn } from "../containment/own.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 
 export const CANONICAL_FORM_VERSION = 3;
@@ -225,22 +226,26 @@ export function canonicalSet(value: unknown): string[] | null {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A14 (version 3) — an svc: entry names one systemd unit: a prefix, an optional @instance, and one of the
-// eleven unit-type suffixes, in systemd's unit-name characters (ASCII letters of either case, digits, `:`,
-// `_`, `.`, `\`, `-`, and `@` only to open and inside an instance), at most 255 characters, and never
-// beginning with `-`. A bare template (`x@.service`) names no unit and is refused. No glob character, white
-// space, slash or non-ASCII character can pass, so systemctl and journalctl take the name verbatim
-// (measured on systemd 259: each accepted spelling is its own Id; 256 characters, an unknown suffix or no
-// suffix is rewritten, never refused).
+// A14 (version 3) — an svc: entry names exactly one systemd service: a prefix, an optional @instance, and the
+// `.service` suffix, in systemd's unit-name characters (ASCII letters of either case, digits, `:`, `_`, `.`,
+// `\`, `-`, and `@` only to open and inside an instance), at most 255 characters, and never beginning with `-`.
+// Every other unit type is refused: a slice's journal is every member's (journalctl matches _SYSTEMD_SLICE), and
+// restarting a target, slice or socket acts on other units by systemd's own semantics (the R1 ruling, within G3).
+// A bare template (`x@.service`) names no unit and is refused. No glob character, white space, slash or
+// non-ASCII character can pass, so systemctl and journalctl take the name verbatim (measured on systemd 259:
+// each accepted spelling is its own Id; 256 characters, an unknown suffix or no suffix is rewritten, never
+// refused).
 
-/** The unit-name grammar (A14), the one copy: the containment domain's parser imports it. */
-export const UNIT_NAME = /^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.(?:service|socket|device|mount|automount|swap|target|path|timer|slice|scope)$/;
+/** The unit-name grammar (A14), the one copy: the containment domain's parser imports it. Frozen, so no code
+ *  that can reach it may recompile it (RegExp.prototype.compile writes lastIndex, which freezing refuses). */
+export const UNIT_NAME = Object.freeze(/^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.service$/);
 /** The longest unit name systemd takes verbatim (A14; measured). */
 export const UNIT_NAME_MAX = 255;
 
-/** Does `name` satisfy A14? */
+/** Does `name` satisfy A14? Matched through RegExp.prototype.exec as captured at load, never a replaced `test` or
+ *  `exec`, since the systemd binding checks a name with it right before a spawn (SYS-1, SYS-13). */
 export function isUnitName(name: string): boolean {
-  return name.length <= UNIT_NAME_MAX && UNIT_NAME.test(name);
+  return typeof name === "string" && name.length <= UNIT_NAME_MAX && matchesOwn(UNIT_NAME, name);
 }
 
 /** A14: a containment_domain is a set (A7) whose every svc: entry names one unit. */

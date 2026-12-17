@@ -7,7 +7,7 @@
 // which the start test below proves for every platform).
 
 import assert from "node:assert/strict";
-import { spawn as spawnLive } from "node:child_process";
+import { ChildProcess, spawn as spawnLive } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -18,7 +18,7 @@ import { type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFacto
 import { parseDomain } from "../../src/containment/domain.ts";
 import { runReachHarness } from "../../src/containment/harness.ts";
 import { cagePolicy } from "../../src/containment/cage.ts";
-import { JOURNAL_MAX_LINES, JOURNAL_MAX_SINCE_SECONDS, type ServiceCall, ServiceRefusal, SystemdBinding, systemdService, SystemdUnavailable, type UnitHandle, vectorFor } from "../../src/containment/systemd.ts";
+import { JOURNAL_MAX_LINES, JOURNAL_MAX_SINCE_SECONDS, type ServiceCall, ServiceRefusal, spawnMarkOf, SystemdBinding, systemdService, SystemdUnavailable, type UnitHandle, vectorFor } from "../../src/containment/systemd.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
 import { ContainmentConstructionError, defaultCageFor } from "../../src/pinning/registry.ts";
 import { PinGate } from "../../src/pinning/gate.ts";
@@ -48,6 +48,7 @@ show)
   case "$last" in
     alias.service) printf 'Id=other.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
     slow.service) /bin/sleep 5 ;;
+    setsid.service) /usr/bin/setsid /bin/sleep 6 & exec /bin/sleep 30 ;;
     loud.service) i=0; while [ $i -lt 2000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exit 0 ;;
     fail.service) printf 'Failed to show\\n' >&2; exit 1 ;;
     dup.service) printf 'Id=dup.service\\nId=dup.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
@@ -106,7 +107,10 @@ const policy = cagePolicy("state_change");
 const readOnly = cagePolicy("read_only");
 const open = (programs: { systemctl: string; journalctl: string }, timeoutMs?: Partial<Record<"show" | "restart" | "journal", number>>): SystemdBinding => SystemdBinding.open({ programs, owner: UID, now: () => 1_800_000_000_000, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 /** A cage over `domain` whose service effect is the binding, as a node's is; `calls` hears each call (SYS-9). */
-const cageOver = (binding: SystemdBinding, domain: string[], calls: ServiceCall[] = [], p = policy): RecordingCage => new RecordingCage(parseDomain(domain), withService(systemdService(binding, p)), undefined, undefined, p, (c) => calls.push(c));
+const cageOver = (binding: SystemdBinding, domain: string[], calls: ServiceCall[] = [], p = policy): RecordingCage => {
+  const d = parseDomain(domain);
+  return new RecordingCage(d, withService(systemdService(binding, p, d.services)), undefined, undefined, p, (c) => calls.push(c));
+};
 const refusedWith = async (p: Promise<unknown>, reason: string): Promise<ServiceRefusal> => {
   let caught: unknown;
   try {
@@ -173,7 +177,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
       const env = s.env().filter((l) => !/^(PWD|SHLVL|_)=/.test(l));
       console.log(`SYSTEMD child environment: ${s.env().join(" ")}`);
       assert.deepEqual(env, ["LANG=C"], "nothing of the node's environment reaches the child");
-      assert.deepEqual(calls, [{ op: "show", unit: "web.service", outcome: "ok" }]);
+      assert.deepEqual(calls, [{ op: "show", unit: "web.service", phase: "ended", outcome: "ok" }]);
     } finally {
       delete process.env["CLEARSEAL_LEAK_SENTINEL"];
     }
@@ -189,7 +193,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     await assert.rejects(cage.service("--help.service"), ContainmentRefusal);
     assert.throws(() => parseDomain(["svc:--help.service"]), /never beginning with -/);
     // The binding's own grammar check, for any cage that would hand it a name: refused before a spawn.
-    for (const name of ["-x.service", "--help", "web", "web.service --help", "a/b.service"]) await refusedWith(systemdService(binding, policy)(name), "not-a-unit");
+    for (const name of ["-x.service", "--help", "web", "web.service --help", "a/b.service"]) await refusedWith(systemdService(binding, policy, [name])(name), "not-a-unit");
     assert.deepEqual(s.argv(), [], "nothing was spawned");
   });
 
@@ -233,7 +237,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     await refusedWith(h.show(), "unit-differs");
     await refusedWith(h.restart(), "unit-differs");
     assert.deepEqual(s.argv().map((a) => a[0]), ["show", "show"], "the restart vector was never spawned");
-    assert.deepEqual(calls, [{ op: "show", unit: "alias.service", outcome: "refused", reason: "unit-differs" }, { op: "restart", unit: "alias.service", outcome: "refused", reason: "unit-differs" }]);
+    assert.deepEqual(calls, [{ op: "show", unit: "alias.service", phase: "ended", outcome: "refused", reason: "unit-differs" }, { op: "restart", unit: "alias.service", phase: "ended", outcome: "refused", reason: "unit-differs" }]);
   });
 
   void it("SYS-10: restart runs show then restart for a state-changing tool, and is refused a read_only one with nothing spawned", async () => {
@@ -296,7 +300,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
       return { content: [] };
     } };
     const audits: string[] = [];
-    const registry = pinForTest([restarter], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p))) });
+    const registry = pinForTest([restarter], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
     const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
     try {
       const r = await modern(t, "tools/call", { name: "restarter", arguments: {} });
@@ -306,7 +310,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     }
     const rows = audits.filter((a) => a.startsWith("service-call "));
     console.log(`SYSTEMD audit ${rows.join(" | ")}`);
-    assert.deepEqual(rows.map((a) => JSON.parse(a.slice("service-call ".length)) as Record<string, unknown>).map((f) => [f["tool"], f["op"], f["unit"], f["outcome"], f["reason"]]), [["restarter", "show", "web.service", "ok", undefined], ["restarter", "journal", "web.service", "refused", "argument"]]);
+    assert.deepEqual(rows.map((a) => JSON.parse(a.slice("service-call ".length)) as Record<string, unknown>).map((f) => [f["tool"], f["op"], f["unit"], f["phase"], f["outcome"], f["reason"]]), [["restarter", "show", "web.service", "ended", "ok", undefined], ["restarter", "journal", "web.service", "ended", "refused", "argument"]]);
   });
 });
 
@@ -382,5 +386,236 @@ void describe("CSR-WO-3003 §1: the fixed vectors (SYS-5)", () => {
     const effectsFree: CageEffects | undefined = undefined;
     const c = new RecordingCage(parseDomain(["svc:web.service"]), effectsFree);
     await assert.rejects(c.service("web.service"));
+  });
+});
+
+// R1: the red team's findings on the binding. Each test replaces what it replaces inside a try and puts it back in
+// the finally, so no later test sees it.
+
+/** Replaces `key` on `target` for the length of `run`, then restores the original descriptor. */
+async function replaced<T>(target: object, key: PropertyKey, value: unknown, run: () => Promise<T>): Promise<T> {
+  const original = Object.getOwnPropertyDescriptor(target, key);
+  Object.defineProperty(target, key, { value, writable: true, configurable: true, enumerable: false });
+  try {
+    return await run();
+  } finally {
+    if (original === undefined) Reflect.deleteProperty(target, key);
+    else Object.defineProperty(target, key, original);
+  }
+}
+
+const SHOW_VECTOR = ["show", "--system", "--property=Id,LoadState,ActiveState,SubState,MainPID", "--", "web.service"];
+
+void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SYS-5, SYS-13)", () => {
+  void it("SYS-5 (R1): a property added to Object.prototype never reaches the child: its environment is LANG=C alone", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const polluted = ["LD_PRELOAD", "NODE_OPTIONS", "SYSTEMD_LOG_LEVEL", "PATH"];
+    const proto = Object.prototype as Record<string, unknown>;
+    for (const k of polluted) Object.defineProperty(proto, k, { value: k === "PATH" ? "/clearseal-polluted/bin" : "/clearseal-polluted/x.so", enumerable: true, configurable: true, writable: true });
+    try {
+      const h = (await cageOver(open(s.programs), ["svc:web.service"]).service("web.service")) as UnitHandle;
+      await h.show();
+    } finally {
+      for (const k of polluted) Reflect.deleteProperty(proto, k);
+    }
+    console.log(`SYSTEMD polluted child environment: ${s.env().join(" ")}`);
+    assert.deepEqual(s.env().filter((l) => !/^(PWD|SHLVL|_)=/.test(l)), ["LANG=C"], "no inherited property reached the child; PWD, SHLVL and _ are the shell's own");
+    assert.deepEqual(s.argv(), [SHOW_VECTOR]);
+  });
+
+  void it("SYS-13 (R1): replaced includes, iterator, join, startsWith and RegExp test neither admit an unpinned or out-of-grammar unit nor change the vector", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs);
+    const yes = (): boolean => true;
+    await replaced(Array.prototype, "includes", yes, async () => {
+      await assert.rejects(cageOver(binding, ["svc:web.service"]).service("db.service"), ContainmentRefusal, "the cage's own check");
+      await refusedWith(systemdService(binding, policy, ["web.service"])("db.service"), "not-pinned");
+    });
+    await replaced(RegExp.prototype, "test", yes, async () => {
+      await refusedWith(systemdService(binding, policy, ["not a unit"])("not a unit"), "not-a-unit");
+    });
+    await replaced(String.prototype, "startsWith", yes, async () => {
+      await refusedWith(systemdService(binding, policy, ["web.service"])("db.service"), "not-pinned");
+    });
+    assert.deepEqual(s.argv(), [], "nothing was spawned");
+    const extra = function* (this: unknown[]): Generator<unknown> {
+      for (let i = 0; i < this.length; i++) yield this[i];
+      yield "--help";
+    };
+    await replaced(Array.prototype, Symbol.iterator, extra, async () => {
+      await replaced(Array.prototype, "join", () => "show --help", async () => {
+        await (binding.unit("web.service", policy)).show();
+      });
+    });
+    assert.deepEqual(s.argv(), [SHOW_VECTOR], "the vector is the fixed one, element for element");
+  });
+
+  void it("SYS-13 (R1): from a pinned name to a settled show, journal and restart, the binding's own code calls no replaceable built-in method", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs);
+    const cage = cageOver(binding, ["svc:web.service"]);
+    // Every function-valued property of the built-ins a caller can replace, wrapped to note its immediate caller.
+    const applyOwn = Reflect.apply;
+    const define = Object.defineProperty;
+    const add = Reflect.get(Set.prototype as { add: (this: Set<string>, v: string) => Set<string> }, "add");
+    const callers = new Set<string>();
+    let on = false;
+    const restores: (() => void)[] = [];
+    const targets: [string, object][] = [["Array.prototype", Array.prototype], ["String.prototype", String.prototype], ["RegExp.prototype", RegExp.prototype], ["Map.prototype", Map.prototype], ["Set.prototype", Set.prototype], ["WeakMap.prototype", WeakMap.prototype], ["Object", Object], ["Object.prototype", Object.prototype], ["Promise.prototype", Promise.prototype], ["Number.prototype", Number.prototype], ["Number", Number], ["Math", Math], ["JSON", JSON], ["Reflect", Reflect], ["TypedArray.prototype", Object.getPrototypeOf(Uint8Array.prototype) as object]];
+    for (const [label, target] of targets) {
+      for (const key of Reflect.ownKeys(target)) {
+        const desc = Object.getOwnPropertyDescriptor(target, key);
+        if (desc === undefined || typeof desc.value !== "function" || key === "constructor" || desc.configurable !== true) continue;
+        const original = desc.value as (...a: unknown[]) => unknown;
+        const name = `${label}.${String(key)}`;
+        const wrapper = function (this: unknown, ...args: unknown[]): unknown {
+          if (on) {
+            on = false;
+            const frame = (new Error().stack ?? "").split("\n")[2] ?? "";
+            if (/[\\/]src[\\/](containment|pinning)[\\/]/.test(frame)) applyOwn(add, callers, [`${name} from ${frame.trim()}`]);
+            on = true;
+          }
+          return applyOwn(original, this, args);
+        };
+        define(target, key, { ...desc, value: wrapper });
+        restores.push(() => define(target, key, desc));
+      }
+    }
+    on = true;
+    try {
+      const h = (await cage.service("web.service")) as UnitHandle;
+      await h.show();
+      await h.journal({ lines: 2, sinceSeconds: 60 });
+      await h.restart();
+    } finally {
+      on = false;
+      for (let i = restores.length - 1; i >= 0; i--) (restores[i] as () => void)();
+    }
+    console.log(`SYSTEMD built-ins the binding's own code called: ${[...callers].join(" | ") || "none"}`);
+    assert.deepEqual([...callers], [], "every built-in on the path is one captured at load");
+    assert.equal(s.argv().length, 4, "show, journal, show, restart");
+  });
+});
+
+void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SYS-9, SYS-11)", () => {
+  void it("SYS-11 (R1): the mark is the binding's own options object for its one spawn: a copy is unmarked, the mark is gone after the spawn, and a replaced WeakMap get changes neither", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const proto = ChildProcess.prototype as unknown as { spawn: (this: ChildProcess, o: unknown) => unknown };
+    const realSpawn = Reflect.get(proto, "spawn");
+    const seen: { options: unknown; marked: boolean; copyMarked: boolean }[] = [];
+    proto.spawn = function (this: ChildProcess, o: unknown): unknown {
+      seen.push({ options: o, marked: spawnMarkOf(o) !== undefined, copyMarked: spawnMarkOf(Object.assign(Object.create(null) as object, o)) !== undefined });
+      return Reflect.apply(realSpawn, this, [o]);
+    };
+    try {
+      await open(s.programs).unit("web.service", policy).show();
+    } finally {
+      proto.spawn = realSpawn;
+    }
+    assert.equal(seen.length, 1);
+    const first = seen[0] as { options: unknown; marked: boolean; copyMarked: boolean };
+    assert.equal(first.marked, true, "the binding's own options are marked at the spawn");
+    assert.equal(first.copyMarked, false, "a copy of them, field for field, is not");
+    assert.equal(spawnMarkOf(first.options), undefined, "the mark is gone once the spawn returned");
+    await replaced(WeakMap.prototype, "get", () => ({ unit: "web.service", op: "restart" }), () => {
+      assert.equal(spawnMarkOf({ file: "/bin/sh", args: ["/bin/sh"] }), undefined, "a replaced WeakMap get marks nothing");
+      return Promise.resolve();
+    });
+  });
+
+  void it("SYS-7 (R1): a call that reaches its limit settles at the limit, though a grandchild in a session of its own keeps the output open", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const started = Date.now();
+    await refusedWith(open(s.programs, { show: 300 }).unit("setsid.service", policy).show(), "timeout");
+    const took = Date.now() - started;
+    console.log(`SYSTEMD setsid grandchild: settled after ${String(took)} ms (limit 300)`);
+    withinBound(took < 3000, `settled ${String(took)} ms after a 300 ms limit: the grandchild's open pipe held it`);
+  });
+
+  void it("SYS-9 (R1): a restart writes its started row before it spawns and its outcome after; a throwing outcome hook records no refusal; a throwing started hook spawns nothing", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs);
+    const calls: ServiceCall[] = [];
+    let argvAtStart = -1;
+    await binding.unit("web.service", policy, (c) => {
+      if (c.phase === "started") argvAtStart = s.argv().length;
+      calls.push(c);
+    }).restart();
+    // The restart's own show (SYS-8) is part of the restart, not a call of its own.
+    assert.deepEqual(calls, [{ op: "restart", unit: "web.service", phase: "started" }, { op: "restart", unit: "web.service", phase: "ended", outcome: "ok" }]);
+    assert.equal(argvAtStart, 1, "the started row came after the restart's show and before its restart spawn");
+    // An outcome hook that throws: the call fails, and nothing records a refusal for a restart that ran.
+    const heard: ServiceCall[] = [];
+    await assert.rejects(binding.unit("web.service", policy, (c) => {
+      heard.push(c);
+      if (c.phase === "ended" && c.op === "restart") throw new Error("the audit writer failed");
+    }).restart(), /the audit writer failed/);
+    assert.deepEqual(heard.map((c) => [c.op, c.phase, c.phase === "ended" ? c.outcome : undefined]), [["restart", "started", undefined], ["restart", "ended", "ok"]], "no refused row");
+    // A started row that cannot be written: no restart.
+    const before = s.argv().length;
+    await assert.rejects(binding.unit("web.service", policy, (c) => {
+      if (c.phase === "started") throw new Error("the audit writer failed");
+    }).restart(), /the audit writer failed/);
+    assert.deepEqual(s.argv().slice(before).map((a) => a[0]), ["show"], "the restart was never spawned");
+  });
+
+  void it("SYS-14 (R1): a handle or facade kept past its call refuses every operation from a later call, spawns nothing, and its rows name no tool", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs);
+    const dir = mkdtempSync(join(homedir(), ".clearseal-systemd-kept-"));
+    made.push(dir);
+    let keptHandle: UnitHandle | undefined;
+    let keptCage: { service: (n: string) => Promise<unknown>; open: (p: string, m?: string) => Promise<unknown>; replace: (p: string, b: Uint8Array) => Promise<unknown>; list: (p: string) => Promise<unknown> } | undefined;
+    const web: PinnableTool = { name: "a_web", description: "Shows web.", inputSchema: { type: "object" }, capability: tag("a_web", { capability_class: "state_change", containment_domain: ["svc:web.service", `fs:${dir}`] }), handler: async (_a, ctx) => {
+      keptHandle = (await ctx.cage.service("web.service")) as UnitHandle;
+      keptCage = ctx.cage;
+      await keptHandle.show();
+      return { content: [] };
+    } };
+    const failures: string[] = [];
+    const reader: PinnableTool = { name: "b_reader", description: "Reads nothing.", inputSchema: { type: "object" }, capability: tag("b_reader"), handler: async () => {
+      const attempts: [string, () => Promise<unknown>][] = [
+        ["restart", () => (keptHandle as UnitHandle).restart()],
+        ["show", () => (keptHandle as UnitHandle).show()],
+        ["journal", () => (keptHandle as UnitHandle).journal({ lines: 1, sinceSeconds: 1 })],
+        ["service", () => keptCage!.service("web.service")],
+        ["open", () => keptCage!.open(join(dir, "x.txt"), "w")],
+        ["replace", () => keptCage!.replace(join(dir, "y.txt"), new Uint8Array([1]))],
+        ["list", () => keptCage!.list(dir)],
+      ];
+      for (const [label, attempt] of attempts) {
+        try {
+          await attempt();
+          failures.push(`${label} ran`);
+        } catch (err) {
+          if ((err as Error).name !== "CageRevoked") failures.push(`${label}: ${(err as Error).name}`);
+        }
+      }
+      return { content: [] };
+    } };
+    const audits: string[] = [];
+    const registry = pinForTest([web, reader], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "a_web", arguments: {} })).status, 200);
+      assert.equal((await modern(t, "tools/call", { name: "b_reader", arguments: {} })).status, 200);
+    } finally {
+      await t.close();
+    }
+    console.log(`SYSTEMD kept handle: ${audits.filter((a) => /^(cage-revoked|service-call|containment-refused) /.test(a)).join(" | ")}`);
+    assert.deepEqual(failures, [], "every kept operation was refused as revoked");
+    assert.deepEqual(s.argv(), [SHOW_VECTOR], "only a_web's own show was spawned");
+    assert.equal(existsSync(join(dir, "x.txt")) || existsSync(join(dir, "y.txt")), false, "nothing was written");
+    assert.ok(!audits.some((a) => a.startsWith("service-call ") && (a.includes('"b_reader"') || a.includes('"restart"'))), "no service-call row for the late use");
+    assert.ok(!audits.some((a) => a.startsWith("containment-refused ")), "no refusal attributed to either tool");
+    const late = audits.filter((a) => a.startsWith("cage-revoked "));
+    assert.deepEqual(late, ['cage-revoked {"kind":"svc","op":"restart","unit":"web.service"}', 'cage-revoked {"kind":"svc","op":"show","unit":"web.service"}', 'cage-revoked {"kind":"svc","op":"journal","unit":"web.service"}', 'cage-revoked {"kind":"svc","op":"service"}', 'cage-revoked {"kind":"fs","op":"open"}', 'cage-revoked {"kind":"fs","op":"replace"}', 'cage-revoked {"kind":"fs","op":"list"}'], "each late use is the node's row, naming no tool and no principal");
   });
 });

@@ -1,7 +1,10 @@
 # The canonical form, version 3
 
 **Version 3, 2026-12-17** (`CSR-WO-3003` §3, the gate's ruling G3 of that day, architecture §10). An `svc:` entry is
-one systemd unit, by systemd's own unit-name grammar. **`canonical_form_version: 3`.**
+one systemd service, by systemd's own unit-name grammar. **`canonical_form_version: 3`.**
+- **Amended in place before release** (the R1 ruling of 2026-12-17, within G3): an `svc:` entry names exactly one
+  `.service` unit; the ten other unit types are refused (A14-19, A14-26 to A14-35). Version 3 had not been released,
+  so it keeps its number.
 - **Added:** A14, the `svc:` entry's grammar, applied where a containment domain is canonicalized (A7). A tool,
   resource, template or prompt whose domain holds an `svc:` entry outside it is refused, so it can never be pinned.
 - **Changed:** A10 makes this version 3 and refuses version 2 as well as version 1 (A10-3), with a re-pin message.
@@ -2497,14 +2500,15 @@ SHA-256: `1c46a9b6a89f04c3ed9e8e31134bc1608da77c21f5571e792f11d98d6ff6f6ba`
 
 ---
 
-## A14 — The `svc:` entry: one systemd unit
+## A14 — The `svc:` entry: one systemd service
 
 **Rule.**
-- An entry of a containment domain that begins `svc:` names one systemd unit. What follows `svc:` must match, whole:
+- An entry of a containment domain that begins `svc:` names exactly one systemd service. What follows `svc:` must
+  match, whole:
   - a prefix of ASCII letters of either case, digits and `:`, `_`, `.`, `\`, `-`, not beginning with `-`;
   - optionally `@` and an instance of one or more of the same characters or `@`;
-  - `.` and one of the eleven unit types: `service`, `socket`, `device`, `mount`, `automount`, `swap`, `target`,
-    `path`, `timer`, `slice`, `scope`.
+  - `.service`. The ten other unit types (`socket`, `device`, `mount`, `automount`, `swap`, `target`, `path`, `timer`,
+    `slice`, `scope`) are refused (A14-19, A14-26 to A14-35).
 - At most 255 characters after `svc:`.
 - An entry outside the rule is refused where the domain is canonicalized (A7), so a definition holding one cannot be
   hashed or pinned. Other schemes are judged at registration, as in version 2 (A14-20).
@@ -2513,6 +2517,9 @@ SHA-256: `1c46a9b6a89f04c3ed9e8e31134bc1608da77c21f5571e792f11d98d6ff6f6ba`
 **Reason.**
 - **systemd's own set** (`systemd.unit(5)`): the gate's G3 widened version 2's lower-case pattern to the names a unit
   really has, so a pinned entry names the unit the operator approved and no other.
+- **One service, no other type** (the R1 ruling, within G3). Every operation the binding has must touch one unit and
+  no other. A slice's journal is every member unit's (journalctl matches `_SYSTEMD_SLICE=` for one), and restarting a
+  target, slice or socket acts on other units by systemd's own semantics.
 - **A type suffix is required.** systemd adds `.service` to a name without one (measured: `x.bogus` is shown as
   `x.bogus.service`), so a name without a suffix would name a unit other than the one pinned (A14-10, A14-11).
 - **Never a leading `-`** (A14-7, A14-8): the name reaches `systemctl` and `journalctl` argument vectors. The binding
@@ -2780,7 +2787,7 @@ Input:
 
 Result: **refused**.
 
-**A14-19** (domain). Each of the eleven unit-type suffixes is accepted; the set is sorted as A7 sorts.
+**A14-19** (domain). The eleven unit-type suffixes in one set: refused, since only .service is an svc: entry (A14-26 to A14-35 refuse the other ten one by one).
 
 Input:
 
@@ -2800,18 +2807,7 @@ Input:
 ]
 ```
 
-Canonical bytes (162 bytes):
-
-```
-5b227376633a782e6175746f6d6f756e74222c227376633a782e646576696365
-222c227376633a782e6d6f756e74222c227376633a782e70617468222c227376
-633a782e73636f7065222c227376633a782e73657276696365222c227376633a
-782e736c696365222c227376633a782e736f636b6574222c227376633a782e73
-776170222c227376633a782e746172676574222c227376633a782e74696d6572
-225d
-```
-
-SHA-256: `dc09493b315d6f64b344ee68fd8c807a041e6cb993b9c63373277848f00db2c7`
+Result: **refused**.
 
 **A14-20** (domain). Only svc: entries are judged here; the others are judged at registration, as in version 2.
 
@@ -2979,6 +2975,126 @@ Input:
     "svc:-x.service"
   ]
 }
+```
+
+Result: **refused**.
+
+**A14-26** (domain). A .socket unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.socket"
+]
+```
+
+Result: **refused**.
+
+**A14-27** (domain). A .device unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.device"
+]
+```
+
+Result: **refused**.
+
+**A14-28** (domain). A .mount unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.mount"
+]
+```
+
+Result: **refused**.
+
+**A14-29** (domain). A .automount unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.automount"
+]
+```
+
+Result: **refused**.
+
+**A14-30** (domain). A .swap unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.swap"
+]
+```
+
+Result: **refused**.
+
+**A14-31** (domain). A .target unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.target"
+]
+```
+
+Result: **refused**.
+
+**A14-32** (domain). A .path unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.path"
+]
+```
+
+Result: **refused**.
+
+**A14-33** (domain). A .timer unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.timer"
+]
+```
+
+Result: **refused**.
+
+**A14-34** (domain). A .slice unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.slice"
+]
+```
+
+Result: **refused**.
+
+**A14-35** (domain). A .scope unit is refused: an svc: entry names exactly one service.
+
+Input:
+
+```json
+[
+  "svc:x.scope"
+]
 ```
 
 Result: **refused**.

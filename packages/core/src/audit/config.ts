@@ -7,7 +7,7 @@ import { closeSync, readFileSync } from "node:fs";
 import { type Digester, ephemeralDigester, KID, keyedDigester } from "./digest.ts";
 import { AuditConfigError, fileIdentity, openOperatorFile } from "./files.ts";
 import { type Signer, signerFromPem } from "./signer.ts";
-import { JournalAnchor, journalStreamRefusal, MirroredStore } from "./journal.ts";
+import { blockingStdoutRefusal, JournalAnchor, journalStreamRefusal, MirroredStore } from "./journal.ts";
 import { type AnchorSink, type AuditStore, FileAnchor, JsonLinesStore } from "./store.ts";
 
 export { AuditConfigError };
@@ -63,7 +63,7 @@ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journa
     return { sink: "file", mirror: false };
   }
   if ((env["AUDIT_ANCHOR"] ?? "") !== "") throw new AuditConfigError("AUDIT_ANCHOR is set with AUDIT_ANCHOR_SINK=stdout-journal: choose one anchor; a configured file is never silently ignored");
-  const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]);
+  const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]) ?? blockingStdoutRefusal();
   if (refusal !== undefined) throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
   return { sink: "stdout-journal", mirror: mirror === "on" };
 }

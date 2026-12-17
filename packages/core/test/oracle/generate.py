@@ -239,13 +239,17 @@ case("A14-15", "A14", "domain", ["svc:@x.service"], "An empty prefix before @ is
 case("A14-16", "A14", "domain", ["svc:x.service\n"], "A trailing newline is refused: the name is matched whole.")
 case("A14-17", "A14", "domain", ["svc:f\u00f6\u00f6.service"], "A character outside ASCII is refused.")
 case("A14-18", "A14", "domain", ["svc:x/y.service"], "A slash is refused: a name, never a path.")
-case("A14-19", "A14", "domain", ["svc:x." + t for t in SVC_TYPES], "Each of the eleven unit-type suffixes is accepted; the set is sorted as A7 sorts.")
+case("A14-19", "A14", "domain", ["svc:x." + t for t in SVC_TYPES], "The eleven unit-type suffixes in one set: refused, since only .service is an svc: entry (A14-26 to A14-35 refuse the other ten one by one).")
 case("A14-20", "A14", "domain", ["svc:x.service", "notes-file", "fs:/srv/notes", "host:status.example.invalid:443"], "Only svc: entries are judged here; the others are judged at registration, as in version 2.")
 case("A14-21", "A14", "domain", ["svc:X.service", "svc:x.service"], "Case is kept, so these are two entries.")
 case("A14-22", "A14", "domain", ["svc:.x.service"], "A prefix may begin with a dot (systemd takes it verbatim).")
 case("A14-23", "A14", "tool", with_(ECHO, capability_class="state_change", containment_domain=["svc:fixture-queue.service"]), "A tool pinning one unit; sha256 is its tool_hash.")
 case("A14-24", "A14", "tool", with_(ECHO, containment_domain=["svc:fixture-queue"]), "The same tool with a version-2 name: refused.")
 case("A14-25", "A14", "resource", with_(RES_TEXT, containment_domain=["svc:-x.service"]), "A resource's domain is judged by the same rule.")
+# The R1 ruling (within G3): an svc: entry is exactly one .service unit. Each other type is refused: a slice's journal
+# is every member unit's, and restarting a target, slice or socket acts on other units.
+for n, t in enumerate([t for t in SVC_TYPES if t != "service"], start=26):
+    case(f"A14-{n}", "A14", "domain", [f"svc:x.{t}"], f"A .{t} unit is refused: an svc: entry names exactly one service.")
 
 
 def build():
@@ -267,7 +271,7 @@ def build():
     return {
         "canonical_form_version": oracle.CANONICAL_FORM_VERSION,
         "specification": "docs/canonical-form.md",
-        "status": "Version 3, 2026-12-17 (CSR-WO-3003, the gate's G3: A14 judges svc: entries by systemd's unit-name set; A10 refuses version 2). Version 2, 2026-12-03 (CSR-WO-2009: resources, resource templates and prompts added; A9 and A10 rewritten). Version 1 was ratified 2026-09-26 (CSR-WO-1000 stage A). canonical-v1.json and canonical-v2.json are frozen baselines and are never regenerated. This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
+        "status": "Version 3, 2026-12-17 (CSR-WO-3003, the gate's G3: A14 judges svc: entries by systemd's unit-name set, a .service unit only by the R1 ruling; A10 refuses version 2). Version 2, 2026-12-03 (CSR-WO-2009: resources, resource templates and prompts added; A9 and A10 rewritten). Version 1 was ratified 2026-09-26 (CSR-WO-1000 stage A). canonical-v1.json and canonical-v2.json are frozen baselines and are never regenerated. This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
         "format": {
             "canonical_hex": "the canonical bytes as lower-case hex",
             "sha256": "SHA-256 of the canonical bytes as lower-case hex",

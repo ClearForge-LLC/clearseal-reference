@@ -10,7 +10,8 @@ import { connect as netConnect, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
-import type { ServiceCall } from "./systemd.ts";
+import { appendOwn, freezeOwn, holdsOwn } from "./own.ts";
+import type { ServiceCall, ServiceOperation } from "./systemd.ts";
 import { within } from "./within.ts";
 
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
@@ -81,6 +82,24 @@ export const READ_ONLY_MODES: ReadonlySet<string> = new Set(["r"]);
 
 /** An undeclared reach. It names the sink (and, for a file, the mode); the transport passes the full
  *  reach to the audit seam and puts only the sink's kind in the response. */
+/** A use of a cage, or of a service handle it gave, after its call settled (SYS-14). */
+export interface RevokedUse {
+  readonly kind: "fs" | "net" | "svc";
+  readonly op: string;
+  /** For a service handle: its unit. */
+  readonly unit?: string;
+}
+
+/** SYS-14 (R1): a cage, or a handle it gave, used after the call that held it settled. Nothing was reached. */
+export class CageRevoked extends Error {
+  override name = "CageRevoked";
+  readonly use: RevokedUse;
+  constructor(use: RevokedUse) {
+    super(`the cage of a call that has ended was used (${use.op}): a cage and its handles live for their call alone`);
+    this.use = use;
+  }
+}
+
 export class ContainmentRefusal extends Error {
   override name = "ContainmentRefusal";
   readonly reach: Reach;
@@ -112,8 +131,10 @@ export interface CageEffects {
    *  that truncates is truncated by the cage, through the returned handle's `truncate`, after its checks (CNT-11). */
   open(path: string, flags: number): Promise<FileHandle>;
   connect(host: string, port: number): Promise<Socket>;
-  /** `onCall` hears each operation the service handle runs, for its audit row (the systemd binding's SYS-9). */
-  service(name: string, onCall?: (call: ServiceCall) => void): Promise<unknown>;
+  /** `onCall` hears each operation the service handle runs, for its audit row (the systemd binding's SYS-9). `live`
+   *  is the cage's: the handle calls it before each operation, and it throws once the call that took the handle has
+   *  settled (SYS-14). */
+  service(name: string, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void): Promise<unknown>;
   /** Renames `from` over `to`, for `replace`. Optional: Node's own rename when absent. */
   rename?(from: string, to: string): Promise<void>;
 }
@@ -290,22 +311,42 @@ export class RecordingCage implements Cage {
   readonly #realRoots: readonly string[];
   readonly #onRefused: ((reach: Reach) => void) | undefined;
   readonly #readOnly: boolean;
+  readonly #onService: ((call: ServiceCall) => void) | undefined;
+  readonly #onRevoked: ((use: RevokedUse) => void) | undefined;
+  #revoked = false;
 
   /** `realRoots`, when given, are the domain's roots already resolved (see recordingCageFactory);
-   *  `onRefused` hears every refusal as it happens, including one after the handler returned.
-   *  `policy` carries the tool's class: a read_only tool's cage opens files for reading only. */
-  constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy, onService?: (call: ServiceCall) => void) {
+   *  `onRefused` hears every refusal as it happens. `policy` carries the tool's class: a read_only tool's cage opens
+   *  files for reading only. `onService` is the call's service-call hook (SYS-9); `onRevoked` hears a use of the cage
+   *  or of a handle it gave after RecordingCage.revoke (SYS-14), which no other hook of the call hears. */
+  constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) {
     this.#domain = domain;
-    // The service handle's audit hook (SYS-9) is this call's, as `onRefused` is.
-    this.#effects = onService === undefined ? effects : { ...effects, service: (name: string) => effects.service(name, onService) };
+    this.#effects = effects;
     this.#realRoots = realRoots ?? domain.fs.map(resolveReal);
     this.#onRefused = onRefused;
     this.#readOnly = policy?.capabilityClass === "read_only";
-    Object.freeze(this);
+    this.#onService = onService;
+    this.#onRevoked = onRevoked;
+    freezeOwn(this);
+  }
+
+  /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every service handle it
+   *  gave, refuses (CageRevoked) with nothing reached or spawned, heard by `onRevoked` alone. Dispatch calls this for
+   *  its own cage; on any other object it does nothing. */
+  static revoke(cage: unknown): void {
+    if (typeof cage === "object" && cage !== null && #revoked in cage) cage.#revoked = true;
+  }
+
+  /** SYS-14: throws CageRevoked, heard by `onRevoked`, once the cage is revoked. */
+  #live(use: RevokedUse): void {
+    if (!this.#revoked) return;
+    this.#onRevoked?.(use);
+    throw new CageRevoked(use);
   }
 
   #record(reach: Reach): void {
-    this.#reached.push(Object.freeze(reach));
+    // Captured at load (SYS-13): the record dispatch reads after the call is never a replaced push or freeze.
+    appendOwn(this.#reached, freezeOwn(reach));
     if (!reach.allowed) {
       this.#onRefused?.(reach);
       throw new ContainmentRefusal(reach);
@@ -402,6 +443,7 @@ export class RecordingCage implements Cage {
    * in between the check and the open is followed. That race is the edition OS cage's job.
    */
   async open(path: string, mode = "r"): Promise<FileHandle> {
+    this.#live({ kind: "fs", op: "open" });
     const { normalized, flags } = this.#admit(path, mode);
     // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
     // any check below, so a file the checks refuse would already have lost its contents. Truncated at the end instead.
@@ -512,6 +554,7 @@ export class RecordingCage implements Cage {
    *    name now resolves outside every root: then it is left where it is (CNT-8).
    */
   async replace(path: string, bytes: Uint8Array): Promise<void> {
+    this.#live({ kind: "fs", op: "replace" });
     // CNT-9 (CSR-WO-2013a R7): the temporary file goes in `path`'s directory, so that directory must lie in a
     // root. A root that is a single file is refused here, naming `path`, before anything is created, and before
     // #admit records the path, so the refusal is the only reach recorded (CSR-WO-2013c item 5, N7). A path #admit
@@ -559,6 +602,7 @@ export class RecordingCage implements Cage {
 
   connect(host: string, port: number): Promise<Socket> {
     try {
+      this.#live({ kind: "net", op: "connect" });
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
       }
@@ -573,15 +617,21 @@ export class RecordingCage implements Cage {
 
   service(name: string): Promise<unknown> {
     try {
-      this.#record({ kind: "svc", sink: name, allowed: this.#domain.services.includes(name) });
-      return this.#effects.service(name);
+      this.#live({ kind: "svc", op: "service" });
+      // By index and ===, never Array.prototype.includes (SYS-13): an edition may have replaced it.
+      this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
+      // The handle's operations hear this call's hook (SYS-9), and are live while this cage is (SYS-14).
+      return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }));
     } catch (err) {
       return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
   }
 
   reached(): readonly Reach[] {
-    return [...this.#reached];
+    // A copy by index (SYS-13), never a spread through a replaceable iterator.
+    const copy: Reach[] = [];
+    for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
+    return copy;
   }
 
   /**
@@ -598,7 +648,10 @@ export class RecordingCage implements Cage {
    * Names only, sorted by UTF-16 code units; `.` and `..` are never names.
    */
   async list(path: string): Promise<readonly string[]> {
-    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
+    this.#live({ kind: "fs", op: "list" });
+    // CNT-13 (R1): trailing slashes go before the final-link check. `l/` would make lstat, and the open below, follow
+    // the link l, so a final link spelled with one would be listed through (measured: open and replace refuse it).
+    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? withoutTrailingSlash(posix.normalize(path)) : undefined;
     let leafIsLink = false;
     let leafType: FileType | undefined;
     if (normalized !== undefined) {
@@ -653,18 +706,26 @@ Object.freeze(RecordingCage.prototype);
 /** A cage factory for one tool's domain and policy: the roots' real paths are resolved once, here,
  *  not per call. A root that is a symlink is followed once, at registration; the resolved bound
  *  then holds. The policy is required, so a factory cannot forget the tool's class. */
-/** What a registered entry holds: a fresh cage per call, hearing refusals and, for the audit row, service calls (SYS-9). */
-export type CageFactory = (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage;
+/** What a registered entry holds: a fresh cage per call, hearing refusals, service calls for the audit row (SYS-9), and
+ *  any use after it is revoked (SYS-14). */
+export type CageFactory = (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) => Cage;
 
 export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): CageFactory {
   const realRoots = Object.freeze(domain.fs.map(resolveReal));
-  return (onRefused, onService) => new RecordingCage(domain, effects, realRoots, onRefused, policy, onService);
+  return (onRefused, onService, onRevoked) => new RecordingCage(domain, effects, realRoots, onRefused, policy, onService, onRevoked);
 }
 
 /** The node's default effects with another service effect: the systemd binding's, for a tool whose domain names
  *  units (CSR-WO-3003 §1). */
 export function withService(service: CageEffects["service"], base: CageEffects = DEFAULT_EFFECTS): CageEffects {
   return { ...base, service };
+}
+
+/** A normalized absolute path without its trailing slashes; the root stays "/" (CNT-13). */
+function withoutTrailingSlash(path: string): string {
+  let end = path.length;
+  while (end > 1 && path[end - 1] === "/") end--;
+  return path.slice(0, end);
 }
 
 /** The most names `list` returns (CNT-15): past it, a refusal, never a truncated list. */

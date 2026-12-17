@@ -46,7 +46,8 @@ export interface Settings {
   readonly pinStrict: boolean;
   /** EXEC_TOOLS_FORBIDDEN. */
   readonly execToolsForbidden: boolean;
-  /** CLEARSEAL_REQUEST_STATE_KEY, as copied bytes; undefined when unset. */
+  /** CLEARSEAL_REQUEST_STATE_KEY, as copied bytes: each read is a fresh copy of the settings' own (R1: a typed array
+   *  with elements cannot be frozen, and Object.freeze on one throws); undefined when unset. */
   readonly requestStateKey: Uint8Array | undefined;
   /** The AUDIT_* configuration, with its key files already read and checked. */
   readonly audit: AuditMode;
@@ -123,7 +124,8 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
 export function captureSettings(env: NodeJS.ProcessEnv): Settings {
   // A frozen copy of our own: the caller's object can be written afterwards without changing this.
   const frozen = frozenEnv(env);
-  const key = requestStateKeyFromEnv(frozen);
+  const read = requestStateKeyFromEnv(frozen);
+  const key = read === undefined ? undefined : Uint8Array.from(read);
   const approval = approvalFromEnv(frozen);
   return Object.freeze({
     env: frozen,
@@ -136,7 +138,9 @@ export function captureSettings(env: NodeJS.ProcessEnv): Settings {
     webhookAllowPrivate: webhookAllowPrivateFrom(frozen, approval),
     pinStrict: pinStrictFromEnv(frozen),
     execToolsForbidden: execToolsForbiddenFromEnv(frozen),
-    requestStateKey: key === undefined ? undefined : Object.freeze(Uint8Array.from(key)),
+    get requestStateKey(): Uint8Array | undefined {
+      return key === undefined ? undefined : Uint8Array.from(key);
+    },
     audit: auditFromEnv(frozen),
     verifier: jwtVerifierFromEnv(frozen),
     // Read from the frozen copy only: neither reader has a process.env default (CSR-WO-2007 §1.4).

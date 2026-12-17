@@ -331,5 +331,5 @@ export function defaultCageFor(admission: Admission, openBinding: () => SystemdB
       throw new ContainmentConstructionError(naming.join(", "), `names an svc: unit, and the systemd binding cannot open: ${err.message}`);
     }
   }
-  return (domain, policy) => recordingCageFactory(domain, policy, binding === undefined || domain.services.length === 0 ? undefined : withService(systemdService(binding, policy)));
+  return (domain, policy) => recordingCageFactory(domain, policy, binding === undefined || domain.services.length === 0 ? undefined : withService(systemdService(binding, policy, domain.services)));
 }

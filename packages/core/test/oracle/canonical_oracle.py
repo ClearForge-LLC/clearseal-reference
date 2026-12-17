@@ -48,10 +48,10 @@ RESOURCE_URI = re.compile(r"[a-z][a-z0-9+.-]{0,31}:[!-z|~]{1,2048}")
 URI_TEMPLATE = re.compile(r"[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}")
 # A11: a lower-case type and subtype, no parameters.
 MEDIA_TYPE = re.compile(r"[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}")
-# A14 (version 3): the unit name of an svc: entry, systemd's unit-name set less the bare template, never
-# beginning with "-": a prefix, an optional @instance, and one of the eleven unit-type suffixes; at most
-# 255 characters, the longest systemd takes verbatim.
-UNIT_NAME = re.compile(r"(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.(?:service|socket|device|mount|automount|swap|target|path|timer|slice|scope)")
+# A14 (version 3): the unit name of an svc: entry, exactly one systemd service: systemd's unit-name set less the
+# bare template, never beginning with "-": a prefix, an optional @instance, and the .service suffix (every other
+# unit type is refused); at most 255 characters, the longest systemd takes verbatim.
+UNIT_NAME = re.compile(r"(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.service")
 UNIT_NAME_MAX = 255
 # A12 variable names and A13 argument names.
 IDENTIFIER = re.compile(r"[A-Za-z0-9_]{1,64}")

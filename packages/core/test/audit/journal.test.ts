@@ -5,8 +5,10 @@
 // the unit wrote, in order, with whatever else the process printed between them.
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { fstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
 import { runAudit } from "../../src/audit/cli.ts";
@@ -15,6 +17,7 @@ import { keyedDigester } from "../../src/audit/digest.ts";
 import { ANCHOR_PREFIX, anchorLinesOfExport, JournalAnchor, journalStreamRefusal, MirroredStore, ROW_PREFIX, verifyJournalAudit } from "../../src/audit/journal.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { JsonLinesStore } from "../../src/audit/store.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
 /** What one run writes to standard output: anchor and mirror lines, as the journal would hold them. */
@@ -246,5 +249,94 @@ void describe("CSR-WO-3003 §2: audit verify on a journal export (AU-31, AU-32)"
     assert.equal(runAudit(["verify", "--log", kit.log, "--anchor", exported, "--anchor-journal", exported, "--keys", kit.keysFile], () => undefined, () => undefined), 2, "one anchor, never both");
     // The file anchor's own form: a journal export handed to --anchor is not a file anchor.
     assert.equal(runAudit(["verify", "--log", kit.log, "--anchor", exported, "--keys", kit.keysFile], () => undefined, () => undefined), 1);
+  });
+});
+
+/** Three runs of a node over one log, each run's anchor lines kept apart. */
+async function threeRuns(): Promise<{ kit: AuditKit; runs: string[][] }> {
+  const kit = auditKit();
+  const runs: string[][] = [];
+  for (let r = 0; r < 3; r++) {
+    const out = new Captured();
+    const s = store(kit, out);
+    if (r === 0) s.append("manifest-loaded", { path: "/srv/pins/teaching.json", sha256: "b".repeat(64) });
+    rowsOf(s, 6, r * 6);
+    await s.close();
+    runs.push(out.out);
+  }
+  return { kit, runs };
+}
+
+void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and complete (AU-31, AU-32)", () => {
+  void it("AU-31 (R1): an export of hundreds of junk runs reads the log once, and every junk line is reported", async () => {
+    const kit = auditKit();
+    const out = new Captured();
+    const s = store(kit, out, 50);
+    rowsOf(s, 2000);
+    await s.close();
+    const log = readFileSync(kit.log);
+    const junk = 300;
+    const forged = out.out.join("") + `${ANCHOR_PREFIX}{"seq":0}\n`.repeat(junk);
+    // The work count: how many times the log's bytes are decoded. Each reading of the log starts with one.
+    type Decode = (this: unknown, input?: unknown, options?: unknown) => string;
+    const proto = TextDecoder.prototype as unknown as { decode: Decode };
+    const decode = Reflect.get(proto, "decode");
+    let logReads = 0;
+    proto.decode = function (this: unknown, input?: unknown, options?: unknown): string {
+      if (input === log) logReads++;
+      return Reflect.apply(decode, this, [input, options]);
+    };
+    let r: ReturnType<typeof verifyJournalAudit>;
+    try {
+      r = verifyJournalAudit(log, forged, kit.allowlist);
+    } finally {
+      proto.decode = decode;
+    }
+    console.log(`JOURNAL ${String(junk)} junk lines: the log read ${String(logReads)} time(s), exit ${String(r.exitCode)}, ${String(r.findings.length)} findings`);
+    assert.equal(logReads, 1, "one reading of the log, whatever the number of runs");
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.findings.filter((f) => f.kind === "malformed-checkpoint").length, junk, "each junk line is a finding");
+  });
+
+  void it("AU-32 (R1): a run's closing checkpoints, or a whole middle run's, missing from the export is checkpoint-dropped at the next run's start, exit 4; three clean runs stay exit 0", async () => {
+    const { kit, runs } = await threeRuns();
+    const log = readFileSync(kit.log);
+    const [one, two, three] = runs as [string[], string[], string[]];
+    const clean = verifyJournalAudit(log, [...one, ...two, ...three].join(""), kit.allowlist);
+    assert.deepEqual([clean.exitCode, clean.findings], [0, []]);
+    const starts = readFileSync(kit.log, "utf8").trimEnd().split("\n").flatMap((l, i) => ((JSON.parse(l) as { event: string }).event === "audit-resumed" ? [i + 1] : []));
+    assert.equal(starts.length, 2, "each later run begins with audit-resumed");
+    const middleGone = verifyJournalAudit(log, [...one, ...three].join(""), kit.allowlist);
+    console.log(`JOURNAL middle run dropped → exit ${String(middleGone.exitCode)}; ${middleGone.findings.map((f) => `${f.kind} at ${f.where}`).join(" | ")}`);
+    assert.deepEqual([middleGone.exitCode, middleGone.findings.map((f) => [f.kind, f.where])], [4, [["checkpoint-dropped", `log line ${String(starts[1])}`]]]);
+    const closingGone = verifyJournalAudit(log, [...one.slice(0, -1), ...two, ...three].join(""), kit.allowlist);
+    console.log(`JOURNAL a run's closing checkpoint dropped → exit ${String(closingGone.exitCode)}; ${closingGone.findings.map((f) => `${f.kind} at ${f.where}`).join(" | ")}`);
+    assert.deepEqual([closingGone.exitCode, closingGone.findings.map((f) => [f.kind, f.where])], [4, [["checkpoint-dropped", `log line ${String(starts[0])}`]]]);
+  });
+
+  void it("AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks", async () => {
+    if (process.platform !== "linux") {
+      assert.notEqual(process.platform, "linux");
+      return;
+    }
+    const child = spawn(process.execPath, [fileURLToPath(new URL("./stalled-journal.ts", import.meta.url))], { stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.pause();
+    let said = "";
+    child.stderr.on("data", (d: Buffer) => {
+      said += d.toString("utf8");
+    });
+    const exited = await new Promise<boolean>((resolve) => {
+      const limit = setTimeout(() => {
+        child.kill("SIGKILL");
+        resolve(false);
+      }, 20_000);
+      child.on("exit", () => {
+        clearTimeout(limit);
+        resolve(true);
+      });
+    });
+    console.log(`JOURNAL a reader that stopped: ${said.trim() || "(the write blocked)"}`);
+    withinBound(exited, "the anchor write blocked on a journal that stopped reading");
+    assert.match(said, /STALLED threw EAGAIN/);
   });
 });

@@ -432,3 +432,17 @@ void describe("CSR-WO-2001 APR-9: the delegated approvers' verifier is the core'
     assert.equal(captureSettings(base).approvalVerifier, undefined, "no approval audience, no delegated approvers");
   });
 });
+
+void describe("CSR-WO-3003 R1: the request-state key in the snapshot", () => {
+  void it("a CLEARSEAL_REQUEST_STATE_KEY is captured without throwing, and each read of it is a fresh copy no reader can rewrite", () => {
+    const key = "k".repeat(40);
+    const settings = captureSettings({ ...base, CLEARSEAL_REQUEST_STATE_KEY: key });
+    const first = settings.requestStateKey;
+    assert.ok(first instanceof Uint8Array);
+    assert.deepEqual(Buffer.from(first).toString("utf8"), key);
+    first.fill(0);
+    assert.deepEqual(Buffer.from(settings.requestStateKey ?? new Uint8Array()).toString("utf8"), key, "writing a copy changes nothing in the snapshot");
+    assert.notEqual(settings.requestStateKey, settings.requestStateKey, "each read is its own copy");
+    assert.equal(captureSettings(base).requestStateKey, undefined);
+  });
+});

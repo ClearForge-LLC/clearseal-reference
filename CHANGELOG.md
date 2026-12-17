@@ -289,6 +289,21 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
   - An edition's `definitions` may be a function of its validated settings, called once before the pin gate
     hashes; `pin approve` builds it the same way (NODE-1).
   - The supply boundary's `cage` kind is the `Cage` interface's method list, and a test fails on drift (F7).
+  - Red-team fix round R1:
+    - a cage, its facade and its service handles end with their call; a later use is refused as the node's
+      `cage-revoked` row (SYS-14);
+    - the child's environment and spawn options have no prototype (SYS-5);
+    - the binding's path uses built-ins captured at load, and the pinned list and vector are checked again before
+      the spawn (SYS-13);
+    - the spawn mark is the options object's identity (SYS-11);
+    - a timed-out call settles at its limit (SYS-7);
+    - a restart writes a `started` row before it spawns (SYS-9);
+    - domains are frozen to their leaves;
+    - an `svc:` entry is one `.service` unit, amending version 3 in place (A14);
+    - `list` refuses a final link written with a trailing slash (CNT-14);
+    - `verify --anchor-journal` is linear in its input and reports a run's missing closing checkpoints (AU-31, AU-32);
+    - a journal anchor's write is bounded on a blocking stream (AU-28);
+    - a request-state key no longer crashes the settings snapshot.
 
 ### Changed
 

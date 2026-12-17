@@ -17,12 +17,12 @@
 // 0 is a dropped checkpoint (the journal lost a line, or rate-limited the unit): reported, as AU-12's window widened
 // to the next checkpoint that arrived, never as tampering.
 
-import { fstatSync, readSync, writeSync } from "node:fs";
+import { fstatSync, readFileSync, readSync, writeSync } from "node:fs";
 
 import type { Digester } from "./digest.ts";
 import type { AuditFields, AnchorSink, AuditStore } from "./store.ts";
 import type { KeyEntry } from "./signer.ts";
-import { decodeStrict, type Finding, verifyAudit, type VerifyReport } from "./verify.ts";
+import { checkAnchor, checkLog, decodeStrict, type Finding, keysOf, sortFindings, verifyAudit, type VerifyReport } from "./verify.ts";
 
 /** The line prefixes on standard output: a checkpoint, and a mirrored row. Never the one for the other. */
 export const ANCHOR_PREFIX = "clearseal-anchor ";
@@ -85,6 +85,27 @@ export class JournalAnchor implements AnchorSink {
   close(): void {
     // Standard output is the process's own; nothing to release.
   }
+}
+
+/** O_NONBLOCK, as /proc/self/fdinfo prints a descriptor's flags (octal). */
+const O_NONBLOCK = 0o4000;
+
+/**
+ * AU-28, at start (R1): a write to standard output must be bounded by its budget. StdoutWriter retries a full stream
+ * until the budget is spent, which bounds it only when a full stream refuses with EAGAIN: a blocking descriptor waits
+ * for the reader instead, and a journal that stops reading would hold the node in that write for as long as it stalls
+ * (measured: a socketpair nobody reads held the write past 25 s). Opening process.stdout makes libuv put a socket or
+ * FIFO on fd 1 in non-blocking mode (measured, Node 24); the flags are then read back, and a socket or FIFO still
+ * blocking refuses start. A regular file or a terminal is left as it is: neither is a journal stream, and
+ * journalStreamRefusal refuses them first. Returns the refusal, or undefined.
+ */
+export function blockingStdoutRefusal(fdinfo: () => string = () => readFileSync("/proc/self/fdinfo/1", "utf8"), stat: () => { isSocket(): boolean; isFIFO(): boolean } = () => fstatSync(STDOUT)): string | undefined {
+  const st = stat();
+  if (!st.isSocket() && !st.isFIFO()) return undefined;
+  void process.stdout;
+  const flags = /^flags:\s*([0-7]+)$/m.exec(fdinfo())?.[1];
+  if (flags === undefined) return "standard output's flags cannot be read back, so a write to it cannot be shown to be bounded";
+  return (parseInt(flags, 8) & O_NONBLOCK) === 0 ? "standard output is still a blocking stream after the node opened it, so a stalled journal would hold a write past its budget" : undefined;
 }
 
 /**
@@ -220,24 +241,36 @@ export function anchorLinesOfExport(exportText: string): { lines: ExportLine[]; 
 }
 
 /**
- * AU-31, AU-32: `audit verify` on a journal export. The log is checked as always; the export's checkpoints are cut
- * into runs of consecutive `seq`, and each run is checked by verifyAudit itself (form, key, window, signature, head,
- * truncation), so the journal reading adds no check of its own to those. Across the export, the signed `count` must
- * grow strictly: a count that does not is a replayed, duplicated or reordered checkpoint (tampering). A run that
- * starts at a `seq` other than 0 follows a dropped checkpoint: `checkpoint-dropped`, exit 4 when nothing else is
- * found, the window AU-12 bounds widened to the checkpoint that did arrive.
+ * AU-31, AU-32: `audit verify` on a journal export. The log is read and checked once; the export's checkpoints are
+ * cut into runs of consecutive `seq`, and each run's checkpoints are checked against that one reading by the anchor
+ * pass verifyAudit uses (form, key, window, signature, head, truncation), so the journal reading adds no check of its
+ * own to those, and the work is linear in the log and the export together (R1: a line of junk costs one line, never a
+ * second reading of the log). Across the export, the signed `count` must grow strictly: a count that does not is a
+ * replayed, duplicated or reordered checkpoint (tampering). `checkpoint-dropped` (exit 4 when nothing else is found,
+ * the window AU-12 bounds widened) is reported where the log shows a checkpoint missing:
+ * - a run of the export that starts at a `seq` other than 0 follows a dropped checkpoint;
+ * - every later run of the store begins with an `audit-resumed` row, and the run before it closed with a checkpoint
+ *   covering exactly the rows before that row. No such checkpoint in the export: the closing checkpoints of that run
+ *   were dropped, or the whole run's were, or the node stopped without closing (a crash reads the same).
+ * What it cannot see: a log cut back to the end of a run together with every checkpoint of the runs after it. That
+ * pair reads as a node that never ran them.
  */
 export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: string | Uint8Array, allowlist: readonly KeyEntry[]): VerifyReport {
-  const logOnly = verifyAudit(logInput, "", allowlist);
-  const findings: Finding[] = logOnly.findings.filter((f) => f.where.startsWith("log"));
+  const logText = decodeStrict(logInput);
+  if (logText === undefined) return verifyAudit(logInput, "", allowlist);
+  const log = checkLog(logText);
+  const findings: Finding[] = [...log.findings];
   const exportText = decodeStrict(exportInput);
   if (exportText === undefined) {
     findings.push({ kind: "malformed-checkpoint", where: "anchor line 1", detail: "the journal export is not valid UTF-8" });
-    return { ...logOnly, ok: false, findings, exitCode: 1 };
+    return { ok: false, findings, rows: log.lines.length, checkpoints: 0, unanchored: log.lines.length, exitCode: 1 };
   }
+  const keys = keysOf(allowlist);
   const { lines, torn } = anchorLinesOfExport(exportText);
-  // Runs of consecutive seq. A line whose seq cannot be read stays in the run it falls in, where verifyAudit names it.
+  // Runs of consecutive seq. A line whose seq cannot be read stays in the run it falls in, where the anchor pass names it.
   const runs: ExportLine[][] = [];
+  const replayed = new Set<number>();
+  const counts = new Set<number>();
   let prev: ExportLine | undefined;
   let lastCount = 0;
   for (const l of lines) {
@@ -245,40 +278,50 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
     if (startsRun) runs.push([]);
     (runs[runs.length - 1] as ExportLine[]).push(l);
     if (l.count !== undefined) {
-      if (l.count <= lastCount) findings.push({ kind: "checkpoint-replayed", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} covers ${String(l.count)} rows, not more than the ${String(lastCount)} an earlier checkpoint covered: a checkpoint was replayed, duplicated or reordered` });
-      else if (startsRun && l.seq !== 0 && l.seq !== undefined) findings.push({ kind: "checkpoint-dropped", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} follows ${prev?.seq === undefined ? "no checkpoint" : `seq ${String(prev.seq)}`}: ${prev === undefined ? "the run's earlier checkpoints are" : "a checkpoint is"} missing from the export, so rows after count ${String(lastCount)} were anchored only at count ${String(l.count)} (AU-12's window, widened)` });
+      counts.add(l.count);
+      if (l.count <= lastCount) {
+        replayed.add(l.line);
+        findings.push({ kind: "checkpoint-replayed", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} covers ${String(l.count)} rows, not more than the ${String(lastCount)} an earlier checkpoint covered: a checkpoint was replayed, duplicated or reordered` });
+      } else if (startsRun && l.seq !== 0 && l.seq !== undefined) findings.push({ kind: "checkpoint-dropped", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} follows ${prev?.seq === undefined ? "no checkpoint" : `seq ${String(prev.seq)}`}: ${prev === undefined ? "the run's earlier checkpoints are" : "a checkpoint is"} missing from the export, so rows after count ${String(lastCount)} were anchored only at count ${String(l.count)} (AU-12's window, widened)` });
       lastCount = Math.max(lastCount, l.count);
     }
     if (l.seq !== undefined || prev === undefined) prev = l;
   }
+  // AU-32 (R1): each later run of the store begins with its audit-resumed row; the run before it closed with a
+  // checkpoint covering exactly the rows before that row.
+  // A run start past every checkpoint is not here: its rows are unanchored, and counted as such.
+  for (const at of log.resumedAt) {
+    if (at < lastCount && !counts.has(at)) findings.push({ kind: "checkpoint-dropped", where: `log line ${String(at + 1)}`, detail: `a run of the node began here (audit-resumed), and no checkpoint in the export covers exactly the ${String(at)} rows before it: the earlier run's closing checkpoints are missing (dropped, or the node stopped without closing), so its last rows are anchored only by a later run's checkpoints (AU-12's window, widened)` });
+  }
   let lastCovered = 0;
-  for (const run of runs) {
+  for (let r = 0; r < runs.length; r++) {
+    const run = runs[r] as ExportLine[];
     const first = run[0] as ExportLine;
-    const isLastRun = run === runs[runs.length - 1];
-    const text = run.map((l) => l.text).join("\n") + (isLastRun && torn ? "" : "\n");
-    const report = verifyAudit(logInput, text, allowlist);
+    let text = "";
+    for (const l of run) text += `${l.text}\n`;
+    if (r === runs.length - 1 && torn) text = text.slice(0, -1);
+    const report = checkAnchor(log.lines, text, keys);
     for (const f of report.findings) {
-      if (!f.where.startsWith("anchor")) continue;
       const at = run[Number(/\d+$/.exec(f.where)?.[0] ?? 1) - 1] ?? first;
-      // A run that does not start at 0 is the dropped-checkpoint case, reported above: verifyAudit's
+      // A run that does not start at 0 is the dropped-checkpoint case, reported above: the anchor pass's
       // expectation of seq 0 at its first line is not a second finding.
       if (f.kind === "checkpoint-replayed" && at === first && first.seq !== 0) continue;
-      if (f.kind === "checkpoint-replayed" && findings.some((g) => g.kind === "checkpoint-replayed" && g.where === `anchor line ${String(at.line)}`)) continue;
+      if (f.kind === "checkpoint-replayed" && replayed.has(at.line)) continue;
+      if (f.kind === "checkpoint-replayed") replayed.add(at.line);
       findings.push({ kind: f.kind, where: `anchor line ${String(at.line)}`, detail: f.detail });
     }
-    lastCovered = Math.max(lastCovered, report.rows - report.unanchored);
+    lastCovered = Math.max(lastCovered, report.lastCovered);
   }
-  const position = (f: Finding): number => (f.where.startsWith("log") ? 0 : 1e12) + Number(/\d+$/.exec(f.where)?.[0] ?? 0);
-  findings.sort((a, b) => position(a) - position(b));
+  sortFindings(findings);
   const tamper = findings.some((f) => f.kind !== "torn-final-line" && f.kind !== "checkpoint-dropped");
   const isTorn = findings.some((f) => f.kind === "torn-final-line");
-  const unanchored = Math.max(0, logOnly.rows - lastCovered);
-  const unsigned = unanchored > 0 || (logOnly.rows === 0 && lines.length === 0);
+  const unanchored = Math.max(0, log.lines.length - lastCovered);
+  const unsigned = unanchored > 0 || (log.lines.length === 0 && lines.length === 0);
   const dropped = findings.some((f) => f.kind === "checkpoint-dropped");
   return {
     ok: findings.length === 0 && !unsigned,
     findings,
-    rows: logOnly.rows,
+    rows: log.lines.length,
     checkpoints: lines.length,
     unanchored,
     exitCode: tamper ? 1 : isTorn ? 3 : unsigned || dropped ? 4 : 0,

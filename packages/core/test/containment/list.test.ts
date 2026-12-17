@@ -68,6 +68,19 @@ void describe("CSR-WO-3003 §4: Cage.list (CNT-13 to CNT-15)", () => {
     assert.ok(!(await c.list(ROOT)).includes("secret.txt"));
   });
 
+  void it("CNT-14 (R1): a final link spelled with trailing slashes is refused as it is without them; a directory spelled with them still lists", async () => {
+    if (!POSIX_LINKS) {
+      assert.equal(process.platform, "win32");
+      return;
+    }
+    symlinkSync(join(ROOT, "sub"), join(ROOT, "slash-in"));
+    symlinkSync(OUTSIDE, join(ROOT, "slash-out"));
+    const c = cage();
+    for (const p of [`${join(ROOT, "slash-in")}/`, `${join(ROOT, "slash-in")}//`, `${join(ROOT, "slash-out")}/`]) await refused(c, p);
+    assert.deepEqual(await c.list(`${join(ROOT, "sub")}/`), ["deeper"]);
+    assert.deepEqual(await c.list(`${join(ROOT, "sub")}//`), ["deeper"]);
+  });
+
   void it("CNT-15: a directory of LIST_MAX_ENTRIES names lists whole; one more name fails the call, never a truncated list", async () => {
     const big = join(ROOT, "big");
     mkdirSync(big);

@@ -235,6 +235,11 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   - At start, standard output must be the stream the service manager named in `JOURNAL_STREAM` (device and inode,
     compared with `fstat(1)`). A node whose output was redirected refuses to start rather than anchor where no
     journal reads.
+  - **Every write is bounded (R1).** A write to a full stream is retried until its budget (5 s for a checkpoint) and
+    then throws, which bounds it only on a non-blocking descriptor: a blocking one waits for the reader. At start the
+    node opens `process.stdout`, which puts a socket or FIFO on fd 1 in non-blocking mode (measured, Node 24), and
+    reads the flags back from `/proc/self/fdinfo/1`. A socket or FIFO still blocking refuses start. Measured: with a
+    socket nobody reads, the write blocked past 25 s before; it now throws `EAGAIN` at its budget.
   - **Stated limit:** a journal anchor is never read back, so AU-24's start check is a file anchor's alone.
   - Each run's checkpoints start at `seq` 0, and the run's `audit-resumed` row reports every earlier row as
     unanchored (AU-25). Its next checkpoint covers them.
@@ -243,6 +248,7 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     - "a write that fails throws out of append…"
     - "at start, standard output must be the stream JOURNAL_STREAM names…"
     - "a journal-anchored store opens with no anchor file…"
+    - "AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks"
 - **AU-29** **The row mirror is best effort, and counted.** With `AUDIT_JOURNAL_MIRROR=on`, each row is mirrored to
   standard output as `clearseal-row <row>`, after the log write:
   - The rows one append wrote are read back from the log, so the mirror is the log's own bytes.
@@ -269,8 +275,13 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   `journalctl _SYSTEMD_UNIT=<unit>.service --output=cat --no-pager > anchor-export.txt`.
   - Only lines that begin with the anchor prefix are checkpoints. Mirrored rows and anything else the process
     printed are ignored.
-  - The checkpoints are cut into runs of consecutive `seq`. Each run is checked by `verifyAudit` itself (form, key,
-    window, signature, head, truncation), so journal mode adds no second copy of those checks.
+  - The checkpoints are cut into runs of consecutive `seq`. Each run is checked by the anchor pass `verifyAudit` uses
+    (form, key, window, signature, head, truncation), so journal mode adds no second copy of those checks.
+  - **The work is linear in the log and the export together (R1).** The log is read and checked once
+    (`checkLog`); each run's checkpoints are checked against that one reading (`checkAnchor`), at the cost of one row
+    hash and one signature check per well-formed checkpoint. A junk line costs one line and is reported
+    (`malformed-checkpoint`), never accepted. Before R1 each run re-read the whole log, so a line of junk cost a
+    reading of the log (the red team measured 42 s for 200 junk lines on a 20,000-row log).
   - Across the export, the signed `count` must grow strictly. A count that does not is `checkpoint-replayed`
     (tampering), so an exact duplicate of a genuine line is refused too: the node never writes one.
   - The exporting user needs no new trust. `_SYSTEMD_UNIT` is set by the journal, not by the writer, and every
@@ -280,16 +291,28 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     - "a truncated log is tampering…"
     - "a duplicated, a reordered and a forged checkpoint line are tampering…"
     - "npm run audit -- verify --anchor-journal reads the export…"
-- **AU-32** **A dropped checkpoint widens AU-12's window, and says so.** A run whose first line is not `seq` 0, or a
-  `seq` that skips, is `checkpoint-dropped`. It exits 4 when nothing else is found, and the report names the counts
-  between which rows were anchored only by the later checkpoint.
+    - "AU-31 (R1): an export of hundreds of junk runs reads the log once, and every junk line is reported"
+- **AU-32** **A dropped checkpoint widens AU-12's window, and says so.** It exits 4 when nothing else is found. It is
+  `checkpoint-dropped` where:
+  - a run of the export starts at a `seq` other than 0, or a `seq` skips; the report names the counts between which
+    rows were anchored only by the later checkpoint;
+  - **(R1)** a later run of the node begins in the log (its `audit-resumed` row) and no checkpoint in the export covers
+    exactly the rows before that row. A run that closed wrote that checkpoint, so its absence means the run's closing
+    checkpoints were dropped, or the whole run's were, or the node stopped without closing: a crash reads the same,
+    and is reported the same. A run start past every checkpoint is not reported here: its rows are unanchored, and
+    counted.
 
   **Stated limits:**
-  - A dropped tail of a run, or a whole run, leaves no gap in what remains. That is AU-12's window for those rows:
-    the log's own chain still holds them, and the next checkpoint that arrived covers them.
+  - A log cut back to the end of a run, together with every checkpoint of the runs after it, reads as a node that
+    never ran them. The journal is the evidence of those runs, not the log: the export is taken from the journal, which
+    the log's writer cannot edit.
+  - A log begun under the file anchor and continued under the journal reads its earlier runs' starts as
+    `checkpoint-dropped` (exit 4): their checkpoints are in the anchor file, not the journal.
   - Code running in the node's process can write to its standard output. Lines it forges fail their signatures and
     read as tampering, and so a false alarm is possible. That code could equally write to a file anchor.
 
-  Red-proof: "a dropped checkpoint is checkpoint-dropped, exit 4: AU-12's window widened, not tampering".
+  Red-proofs: "a dropped checkpoint is checkpoint-dropped, exit 4: AU-12's window widened, not tampering", "AU-32 (R1): a
+  run's closing checkpoints, or a whole middle run's, missing from the export is checkpoint-dropped at the next run's
+  start, exit 4; three clean runs stay exit 0".
   On the CI runner, through a real unit and the real journal: "two runs anchor to the journal; the export verifies
   clean, a dropped checkpoint is exit 4, a truncation exit 1" (`test/containment/systemd-real.test.ts`).

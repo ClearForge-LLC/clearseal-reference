@@ -28,6 +28,7 @@ import { constants } from "node:fs";
 import { type Cage, type CageEffects, type CagePolicy, cagePolicy, ContainmentRefusal, type Reach, READ_ONLY_MODES, RecordingCage, resolveReal, withService } from "./cage.ts";
 import { within } from "./within.ts";
 import { type Domain, parseDomain } from "./domain.ts";
+import { holdsOwn } from "./own.ts";
 import { spawnMarkOf, type SystemdBinding, systemdService } from "./systemd.ts";
 import type { CallContext, Tool } from "../transport/registry.ts";
 
@@ -202,7 +203,7 @@ function installShim(): { log: Observed[]; uninstall: () => void } {
     log.push({ kind: "spawn", sink: `worker:${String(args[0])}`, via: "shim" });
   }, true);
   // CSR-WO-3003 §1 (SYS-11): every child process passes through here. One the systemd binding made, known by
-  // its mark (the exact file, argument vector, environment and working directory it recorded), is recorded with
+  // its mark (the binding's own options object, by identity, marked for that one spawn: R1), is recorded with
   // its unit, as a write when it restarts, and runs; `declared` admits it only for a unit in the tool's domain.
   // Any other is recorded with no unit and refused, as before.
   const childProto = (require("node:child_process") as { ChildProcess: { prototype: Mutable } }).ChildProcess.prototype;
@@ -237,9 +238,9 @@ function installShim(): { log: Observed[]; uninstall: () => void } {
 /** Is an observed reach inside the domain? Names, never addresses. A child process is only when the
  *  systemd binding made it for a declared unit (SYS-11). */
 function declared(o: Observed, domain: Domain): boolean {
-  if (o.kind === "svc") return domain.services.includes(o.sink);
+  if (o.kind === "svc") return holdsOwn(domain.services, o.sink);
   // SYS-11: the systemd binding's own spawn, for a unit the tool's domain names; no other child process.
-  if (o.kind === "spawn") return o.unit !== undefined && domain.services.includes(o.unit);
+  if (o.kind === "spawn") return o.unit !== undefined && holdsOwn(domain.services, o.unit);
   if (o.kind === "fs") {
     const p = o.sink.replace(/\\/g, "/");
     if (!posix.isAbsolute(p)) return false;
@@ -293,7 +294,7 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
     let completed = 0;
     for (const args of tool.corpus.length === 0 ? [{}] : tool.corpus) {
       const binding = options.binding;
-      const effects = binding === undefined ? options.effects : withService(systemdService(binding, policy), options.effects);
+      const effects = binding === undefined ? options.effects : withService(systemdService(binding, policy, domain.services), options.effects);
       const cage = options.makeCage?.(domain, policy) ?? new RecordingCage(domain, effects, undefined, undefined, policy);
       const shim = installShim();
       const ctx: CallContext = { principal, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage };
@@ -305,6 +306,9 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
         if (!(err instanceof ContainmentRefusal) && !(err instanceof Error)) throw err;
       } finally {
         await drain();
+        // SYS-14 (R1): the run's cage ends before the shim comes off, so a handle the handler kept cannot spawn later,
+        // unseen by the shim.
+        RecordingCage.revoke(cage);
         shim.uninstall();
       }
       for (const r of cage.reached()) {
