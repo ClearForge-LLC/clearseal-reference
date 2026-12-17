@@ -10,6 +10,7 @@ import { connect as netConnect, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
+import { inCall } from "./call.ts";
 import { appendOwn, errorOf, freezeOwn, holdsOwn, rejectedOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation } from "./systemd.ts";
 import { within } from "./within.ts";
@@ -80,10 +81,13 @@ export function cagePolicy(capabilityClass: string): CagePolicy {
 /** The open modes a read_only tool's cage admits: reading only. */
 export const READ_ONLY_MODES: ReadonlySet<string> = new Set(["r"]);
 
-/** A use of a cage, or of a service handle it gave, after its call settled (SYS-14). */
+/** A use of a cage, or of a service handle it gave, after its call settled (SYS-14), or from another call (SYS-15:
+ *  `foreign`). */
 export interface RevokedUse {
   readonly kind: "fs" | "net" | "svc";
   readonly op: string;
+  /** SYS-15 (R2): the use came from another call, or from outside every call, while the cage's own call ran. */
+  readonly foreign?: true;
   /** For a service handle: its unit. */
   readonly unit?: string;
 }
@@ -93,6 +97,15 @@ export class CageRevoked extends Error {
   override name = "CageRevoked";
   constructor(use: RevokedUse) {
     super(`the cage of a call that has ended was used (${use.op}): a cage and its handles live for their call alone`);
+  }
+}
+
+/** SYS-15 (R2): a cage, or a handle it gave, used by another call than its own, or outside every call. Nothing was
+ *  reached. */
+export class CageForeign extends Error {
+  override name = "CageForeign";
+  constructor(use: RevokedUse) {
+    super(`the cage of another call was used (${use.op}): a cage and its handles serve their own call alone`);
   }
 }
 
@@ -312,6 +325,7 @@ export class RecordingCage implements Cage {
   readonly #onService: ((call: ServiceCall) => void) | undefined;
   readonly #onRevoked: ((use: RevokedUse) => void) | undefined;
   #revoked = false;
+  #call: object | undefined;
 
   /** `realRoots`, when given, are the domain's roots already resolved (see recordingCageFactory);
    *  `onRefused` hears every refusal as it happens. `policy` carries the tool's class: a read_only tool's cage opens
@@ -335,11 +349,26 @@ export class RecordingCage implements Cage {
     if (typeof cage === "object" && cage !== null && #revoked in cage) cage.#revoked = true;
   }
 
-  /** SYS-14: throws CageRevoked, heard by `onRevoked`, once the cage is revoked. */
+  /** SYS-15 (R2): binds a cage to the call `token` names (call.ts), once. Every later operation on it, and on every
+   *  service handle it gave, from any other call or from outside every call, refuses (CageForeign), heard by
+   *  `onRevoked` alone. Dispatch calls this for its own cage; on any other object, or a cage already bound, it does
+   *  nothing. */
+  static bind(cage: unknown, token: object): void {
+    if (typeof cage === "object" && cage !== null && #call in cage) cage.#call ??= token;
+  }
+
+  /** SYS-14: throws CageRevoked, heard by `onRevoked`, once the cage is revoked; SYS-15: throws CageForeign, heard by
+   *  `onRevoked`, when a bound cage is used from another call. */
   #live(use: RevokedUse): void {
-    if (!this.#revoked) return;
-    this.#onRevoked?.(use);
-    throw new CageRevoked(use);
+    if (this.#revoked) {
+      this.#onRevoked?.(use);
+      throw new CageRevoked(use);
+    }
+    if (this.#call !== undefined && !inCall(this.#call)) {
+      const foreign: RevokedUse = { ...use, foreign: true };
+      this.#onRevoked?.(foreign);
+      throw new CageForeign(foreign);
+    }
   }
 
   #record(reach: Reach): void {

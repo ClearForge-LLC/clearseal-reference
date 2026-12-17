@@ -218,8 +218,11 @@ export class JsonLinesStore implements AuditStore {
     return this.#fd;
   }
 
+  /** AU-33 (R2): only rows this run's audit-resumed row has recorded are anchored. A run that wrote no row signs nothing:
+   *  under the journal anchor, whose runs each start at seq 0 knowing no earlier checkpoint, its close would otherwise
+   *  sign the last run's count again, which verify rightly reads as a replay. */
   #checkpointIfPending(): void {
-    if (!this.#closed && this.#seq > this.#checkpointedCount) this.#checkpoint();
+    if (!this.#closed && this.#resumed === undefined && this.#seq > this.#checkpointedCount) this.#checkpoint();
   }
 
   /** Signs and anchors the head (AU-9, AU-10). The log is fsync-ed first, so a checkpoint never

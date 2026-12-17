@@ -87,6 +87,8 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   // unit is the operator's pinned svc: entry (A14 admits `\`, `@` and `:`, so it is written as config).
   // SYS-14 (R1): a cage, or a handle it gave, used after its call settled. The node's row: the late user is no caller.
   "cage-revoked": { principal: "node", fields: { kind: "code", op: "code", unit: "config" } },
+  // SYS-15 (R2): a cage, or a handle it gave, used from another call while its own ran. The node's row, as above.
+  "cage-foreign": { principal: "node", fields: { kind: "code", op: "code", unit: "config" } },
   "service-call": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, op: "code", unit: "config", phase: "code", outcome: "code", reason: "code" } },
   // CSR-WO-3003 §2 (audit/RULES.md AU-29): the rows whose journal mirror failed since the last checkpoint.
   "audit-mirror-failed": { principal: "node", fields: { count: "int" } },

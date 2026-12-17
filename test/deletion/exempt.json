@@ -173,7 +173,7 @@
   },
   {
     "control": "AU-28's blocking-stdout refusal at start (audit/config.ts, anchorSinkFrom)",
-    "reason": "a layer: journalStreamRefusal admits only a socket, and Node makes a socket on standard output non-blocking when the node first touches process.stdout (measured on Node 24), so no start reaches the refusal; the check itself is the audit-stdout-nonblocking row, proven through its seams"
+    "reason": "a layer: journalStreamRefusal admits only a socket (R2: by fstat's file type; before R2 it compared device and inode alone, which also admitted a FIFO or a regular file JOURNAL_STREAM named, so this reason overstated it), and Node makes a socket on standard output non-blocking when the node first touches process.stdout (measured on Node 24), so no start reaches the refusal; the check itself is the audit-stdout-nonblocking row, proven through its seams"
   },
   {
     "control": "stdout-journal refused off Linux (audit/config.ts, anchorSinkFrom)",

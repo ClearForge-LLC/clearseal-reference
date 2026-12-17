@@ -232,9 +232,10 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   `AUDIT_ANCHOR`, is the default. Under `stdout-journal`:
   - Each checkpoint is one synchronous write of one line, `clearseal-anchor <checkpoint>`. No spawn and no socket.
     A write that fails throws out of `append`, as a file anchor's does.
-  - At start, standard output must be the stream the service manager named in `JOURNAL_STREAM` (device and inode,
-    compared with `fstat(1)`). A node whose output was redirected refuses to start rather than anchor where no
-    journal reads.
+  - At start, standard output must be the stream the service manager named in `JOURNAL_STREAM`: a socket, as the
+    journal's stream is (R2, by `fstat(1)`'s file type), with the device and inode `JOURNAL_STREAM` gives. A node whose
+    output was redirected refuses to start rather than anchor where no journal reads. Before R2 the device and inode
+    alone were compared, which admitted a FIFO or a regular file that `JOURNAL_STREAM` was set to name.
   - **Every write is bounded (R1).** A write to a full stream is retried until its budget (5 s for a checkpoint) and
     then throws, which bounds it only on a non-blocking descriptor: a blocking one waits for the reader. At start the
     node opens `process.stdout`, which puts a socket or FIFO on fd 1 in non-blocking mode (measured, Node 24), and
@@ -251,6 +252,8 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     - "AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks"
     - "AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read,
       refuses…"
+    - "AU-28 (R2): standard output must be a socket: a FIFO or a regular file whose device and inode JOURNAL_STREAM
+      names is refused, by fstat"
 - **AU-29** **The row mirror is best effort, and counted.** With `AUDIT_JOURNAL_MIRROR=on`, each row is mirrored to
   standard output as `clearseal-row <row>`, after the log write:
   - The rows one append wrote are read back from the log, so the mirror is the log's own bytes.
@@ -320,3 +323,14 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   start, exit 4; three clean runs stay exit 0".
   On the CI runner, through a real unit and the real journal: "two runs anchor to the journal; the export verifies
   clean, a dropped checkpoint is exit 4, a truncation exit 1" (`test/containment/systemd-real.test.ts`).
+- **AU-33** **A run anchors only rows it has recorded adopting (R2).** A run of a store that already holds rows writes
+  its `audit-resumed` row before its first row of its own (AU-25). Until then it signs no checkpoint, at close or on
+  its timer. So a run that opens the store and closes before its first row signs nothing. Under the journal anchor,
+  where each run starts at `seq` 0 knowing no earlier checkpoint, such a run's close would otherwise sign the last
+  run's count again, and verify rightly reads that as `checkpoint-replayed` (exit 1). Under the file anchor, the
+  same rule stops an empty run from signing rows that a crashed run left unanchored without first recording that it
+  adopted them. Those rows stay unanchored, and are counted, until a run writes its `audit-resumed` row. A replayed
+  checkpoint is still tampering.
+  Red-proof: "AU-33 (R2): a run that opens the store and closes before its first row signs nothing; one such run, or
+  two in a row, between runs with rows verifies clean, and a replayed checkpoint is still tampering"
+  (`test/audit/journal.test.ts`).

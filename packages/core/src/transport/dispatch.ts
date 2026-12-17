@@ -24,7 +24,8 @@ import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArg
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
-import { type Cage, type CageFactory, CageRevoked, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
+import { type Cage, type CageFactory, CageForeign, CageRevoked, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
+import { inCall, runInCall } from "../containment/call.ts";
 import { abortOwn, AbortControllerOwn, anySignalOwn, applyOwn, clearTimeoutOwn, errorOf, onceOwn, PromiseOwn, raceOwn, resolvedOwn, setTimeoutOwn, thenOwn } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
@@ -544,12 +545,16 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   };
   // SYS-14 (R1): a use of this call's cage, or of a handle it gave, after the call settled. The row is the node's,
   // naming the operation, never this call's tool or principal: whoever made the late use is not this caller.
+  // SYS-15 (R2): the same for a use from another call while this one runs (cage-foreign), naming neither call's tool.
   const onRevoked = (use: RevokedUse): void => {
-    ctx.auditNode("cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
+    ctx.auditNode(use.foreign === true ? "cage-foreign" : "cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
   };
   const factory = target.newCage;
   target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService, onRevoked) };
   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused, undefined, undefined, onRevoked);
+  // SYS-15 (R2): this call's token. The handler runs inside it, and the cage and its handles serve it alone.
+  const call = {};
+  RecordingCage.bind(cage, call);
   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
   const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: caps, cage };
@@ -573,7 +578,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
     const answered = await target.approve(callCtx);
     if (answered !== undefined) return answered;
   }
-  const result = await runHandler(target, args, callCtx, ctx, cageFacade(cage, onRevoked));
+  const result = await runHandler(target, args, callCtx, ctx, cageFacade(cage, onRevoked, call));
   return shapeResult(era, binding, result, caps, ctx, target);
 }
 
@@ -614,7 +619,7 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
       RecordingCage.revoke(callCtx.cage);
     };
     try {
-      result = await runHandlerOnce(target, args, callCtx, ctx, outcome, facade.cage, end);
+      result = await runHandlerOnce(target, args, callCtx, ctx, outcome, facade, end);
     } finally {
       end();
     }
@@ -625,7 +630,7 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
   }
 }
 
-async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Cage, end: () => void): Promise<unknown> {
+async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Facade, end: () => void): Promise<unknown> {
   // R2: the clock, the race and the signals are captured at load (containment/own.ts), so a handler that replaced
   // setTimeout, Promise.race or AbortSignal.any in an earlier call cannot hold this one past its limit.
   const timeout = new AbortControllerOwn();
@@ -658,7 +663,8 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
       resolvedOwn(),
       () => {
         try {
-          resolve(applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade }]));
+          // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts.
+          resolve(facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }])));
         } catch (err) {
           reject(errorOf(err));
         }
@@ -851,14 +857,21 @@ export type { JsonValue };
 
 /** What a handler holds as its cage: a frozen plain object whose six methods call dispatch's own
  *  cage. It has no constructor of its own and no path back to the cage object. */
-function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void): Facade {
+function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, call: object): Facade {
   let revoked = false;
-  // SYS-14 (R1): once revoked, each operation refuses before it reaches the cage, as the node's row.
+  // SYS-14 (R1): once revoked, each operation refuses before it reaches the cage, as the node's row. SYS-15 (R2): so
+  // does a use from another call, or from outside every call, while this one runs.
   const live = (kind: RevokedUse["kind"], op: string): void => {
-    if (!revoked) return;
-    const use: RevokedUse = { kind, op };
-    onRevoked(use);
-    throw new CageRevoked(use);
+    if (revoked) {
+      const use: RevokedUse = { kind, op };
+      onRevoked(use);
+      throw new CageRevoked(use);
+    }
+    if (!inCall(call)) {
+      const use: RevokedUse = { kind, op, foreign: true };
+      onRevoked(use);
+      throw new CageForeign(use);
+    }
   };
   return {
     cage: Object.freeze({
@@ -887,6 +900,7 @@ function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void): Facade {
     revoke: () => {
       revoked = true;
     },
+    run: (fn) => runInCall(call, fn),
   };
 }
 
@@ -894,4 +908,6 @@ function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void): Facade {
 interface Facade {
   readonly cage: Cage;
   readonly revoke: () => void;
+  /** Runs `fn` inside the call's token (SYS-15). */
+  readonly run: <T>(fn: () => T) => T;
 }

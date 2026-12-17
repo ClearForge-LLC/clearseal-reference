@@ -116,19 +116,21 @@ export function blockingStdoutRefusal(fdinfo: () => string = () => readFileSync(
 
 /**
  * AU-28, at start: under stdout-journal, standard output must be the journal stream the host's service manager
- * connected, which it names in JOURNAL_STREAM as the stream's device and inode. Checked against fd 1 itself, so a
- * node whose output was redirected (to a file, a terminal, a pipe) refuses rather than anchor where nobody reads.
- * Returns the refusal, or undefined.
+ * connected: a socket (the journal's stream is one; R2: by fstat, so a FIFO or a file is refused whatever JOURNAL_STREAM
+ * says), and the one it names in JOURNAL_STREAM as its device and inode. Checked against fd 1 itself, so a node whose
+ * output was redirected (to a file, a terminal, a pipe) refuses rather than anchor where nobody reads. Returns the
+ * refusal, or undefined.
  */
-export function journalStreamRefusal(journalStream: string | undefined, stat: () => { dev: bigint; ino: bigint } = () => fstatSync(STDOUT, { bigint: true })): string | undefined {
+export function journalStreamRefusal(journalStream: string | undefined, stat: () => { dev: bigint; ino: bigint; isSocket(): boolean } = () => fstatSync(STDOUT, { bigint: true })): string | undefined {
   if (journalStream === undefined || journalStream === "") return "JOURNAL_STREAM is not set: standard output is not the journal (the host's unit sets StandardOutput=journal)";
   if (!/^[0-9]{1,20}:[0-9]{1,20}$/.test(journalStream)) return "JOURNAL_STREAM is not device:inode";
-  let st: { dev: bigint; ino: bigint };
+  let st: { dev: bigint; ino: bigint; isSocket(): boolean };
   try {
     st = stat();
   } catch {
     return "standard output cannot be read: it is closed";
   }
+  if (!st.isSocket()) return "standard output is not a socket: the journal's stream is one, so this is no journal, whatever JOURNAL_STREAM names";
   return journalStream === `${String(st.dev)}:${String(st.ino)}` ? undefined : "standard output is not the stream JOURNAL_STREAM names: it was redirected, so a checkpoint there would reach no journal";
 }
 

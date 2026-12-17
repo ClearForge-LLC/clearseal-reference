@@ -5,8 +5,11 @@
 // the unit wrote, in order, with whatever else the process printed between them.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { fstatSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { fstatSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
@@ -72,7 +75,7 @@ void describe("CSR-WO-3003 §2: the journal anchor writes each checkpoint once, 
   });
 
   void it("at start, standard output must be the stream JOURNAL_STREAM names: unset, malformed, another stream and a closed descriptor are refused", () => {
-    const st = { dev: 64769n, ino: 5541n };
+    const st = { dev: 64769n, ino: 5541n, isSocket: () => true };
     assert.equal(journalStreamRefusal("64769:5541", () => st), undefined);
     assert.match(journalStreamRefusal(undefined, () => st) ?? "", /JOURNAL_STREAM is not set/);
     assert.match(journalStreamRefusal("x:1", () => st) ?? "", /not device:inode/);
@@ -80,6 +83,41 @@ void describe("CSR-WO-3003 §2: the journal anchor writes each checkpoint once, 
     assert.match(journalStreamRefusal("64769:5541", () => {
       throw new Error("EBADF");
     }) ?? "", /closed/);
+  });
+
+  void it("AU-28 (R2): standard output must be a socket: a FIFO or a regular file whose device and inode JOURNAL_STREAM names is refused, by fstat", async () => {
+    // By the seam on every platform: the right device and inode on anything but a socket is refused.
+    assert.match(journalStreamRefusal("64769:5541", () => ({ dev: 64769n, ino: 5541n, isSocket: () => false })) ?? "accepted", /not a socket/);
+    // By fstat, where the journal anchor is (Linux): a real FIFO, file and Unix socket in a fresh directory.
+    if (process.platform !== "linux") return;
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-au28-"));
+    const server = createServer();
+    try {
+      const fifo = join(dir, "fifo");
+      execFileSync("mkfifo", [fifo]);
+      const file = join(dir, "file");
+      writeFileSync(file, "");
+      const named = (path: string): string => {
+        const st = statSync(path, { bigint: true });
+        return `${String(st.dev)}:${String(st.ino)}`;
+      };
+      for (const path of [fifo, file]) {
+        const refusal = journalStreamRefusal(named(path), () => statSync(path, { bigint: true }));
+        assert.match(refusal ?? "accepted", /not a socket/, path);
+      }
+      // A connected Unix stream socket JOURNAL_STREAM names is accepted, as systemd connects one.
+      const path = join(dir, "journal.sock");
+      await new Promise<void>((r) => server.listen(path, r));
+      const client = connect(path);
+      await once(client, "connect");
+      const fd = (client as unknown as { _handle: { fd: number } })._handle.fd;
+      const st = fstatSync(fd, { bigint: true });
+      assert.equal(journalStreamRefusal(`${String(st.dev)}:${String(st.ino)}`, () => fstatSync(fd, { bigint: true })), undefined);
+      client.destroy();
+    } finally {
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -355,6 +393,33 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     const closingGone = verifyJournalAudit(log, [...one.slice(0, -1), ...two, ...three].join(""), kit.allowlist);
     console.log(`JOURNAL a run's closing checkpoint dropped → exit ${String(closingGone.exitCode)}; ${closingGone.findings.map((f) => `${f.kind} at ${f.where}`).join(" | ")}`);
     assert.deepEqual([closingGone.exitCode, closingGone.findings.map((f) => [f.kind, f.where])], [4, [["checkpoint-dropped", `log line ${String(starts[0])}`]]]);
+  });
+
+  void it("AU-33 (R2): a run that opens the store and closes before its first row signs nothing; one such run, or two in a row, between runs with rows verifies clean, and a replayed checkpoint is still tampering", async () => {
+    const kit = auditKit();
+    const runs: string[][] = [];
+    const logs: Buffer[] = [];
+    for (const n of [6, 0, 0, 4]) {
+      const out = new Captured();
+      const s = store(kit, out);
+      if (runs.length === 0) s.append("manifest-loaded", { path: "/srv/pins/teaching.json", sha256: "b".repeat(64) });
+      rowsOf(s, n, runs.length * 6);
+      await s.close();
+      runs.push(out.out);
+      logs.push(readFileSync(kit.log));
+    }
+    const [one, empty, again, last] = runs as [string[], string[], string[], string[]];
+    const log = logs[3] as Buffer;
+    console.log(`JOURNAL empty runs wrote ${String(empty.length)} and ${String(again.length)} anchor lines`);
+    assert.deepEqual([empty, again], [[], []], "an empty run writes nothing to the anchor");
+    const afterOne = verifyJournalAudit(logs[1] as Buffer, [...one, ...empty].join(""), kit.allowlist);
+    const afterTwo = verifyJournalAudit(log, [...one, ...empty, ...again, ...last].join(""), kit.allowlist);
+    assert.deepEqual([afterOne.exitCode, afterOne.findings], [0, []], "one empty run after a run with rows verifies clean");
+    assert.deepEqual([afterTwo.exitCode, afterTwo.findings], [0, []], "two empty runs between runs with rows verify clean");
+    // A genuine replay is still found: the first run's closing checkpoint repeated after the last run's.
+    const replay = verifyJournalAudit(log, [...one, ...last, one[one.length - 1] as string].join(""), kit.allowlist);
+    assert.ok(replay.findings.some((f) => f.kind === "checkpoint-replayed"), JSON.stringify(replay.findings));
+    assert.equal(replay.exitCode, 1);
   });
 
   void it("AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses; a non-blocking one or a file passes", () => {

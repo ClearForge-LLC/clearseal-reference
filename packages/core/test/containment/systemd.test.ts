@@ -3,8 +3,8 @@
 // directory under the home directory, because the binding refuses a program in a directory another user may write
 // (the checkout's umask may leave it group-writable, and /tmp is everyone's). Option-injection names also run against
 // the real systemctl's read-only `show` where systemd runs. Real restarts are in systemd-real.test.ts, on the CI
-// runner only. Linux only: on any other platform each test asserts that and returns (the binding refuses there,
-// which the start test below proves for every platform).
+// runner only. Where the binding cannot open (another platform, or Linux without systemd running), each test that
+// needs it asserts SYS-2's refusal and returns, never skips silently (R2).
 
 import assert from "node:assert/strict";
 import { ChildProcess, spawn as spawnLive } from "node:child_process";
@@ -32,7 +32,35 @@ import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 
-const LINUX = process.platform === "linux";
+// SYS-2's refusal: no service manager the binding knows (another platform), or systemd not running.
+const SYS2 = /no service manager the binding knows on|systemd is not the running service manager/;
+// Whether the binding serves here, by the binding's own start checks: it checks the platform and the manager before
+// any program, so a program refused for its path means both passed (R2: no second copy of those checks).
+const SERVES = ((): boolean => {
+  try {
+    SystemdBinding.open({ programs: { systemctl: "systemctl", journalctl: "journalctl" } });
+  } catch (err) {
+    if (err instanceof SystemdUnavailable && SYS2.test(err.message)) return false;
+    if (err instanceof SystemdUnavailable && /not an absolute, normalized path/.test(err.message)) return true;
+    throw err;
+  }
+  throw new Error("the binding opened relative program paths");
+})();
+// Whether the real binding, with the real programs, opens here.
+const OPENS = ((): boolean => {
+  try {
+    SystemdBinding.open();
+    return true;
+  } catch (err) {
+    if (err instanceof SystemdUnavailable) return false;
+    throw err;
+  }
+})();
+/** Where the binding cannot serve, what each test asserts instead (R2): SYS-2's refusal. */
+const refusedHere = (): void => {
+  assert.throws(() => SystemdBinding.open(), (e: unknown) => e instanceof SystemdUnavailable && SYS2.test(e.message));
+  console.log(`SYSTEMD here: the binding refuses (SYS-2) on ${process.platform}`);
+};
 // A reference to spawn taken now, before any harness run patches the module, as a module loaded earlier would hold.
 const capturedSpawn = spawnLive;
 const UID = typeof process.getuid === "function" ? process.getuid() : -1;
@@ -127,10 +155,7 @@ const refusedWith = async (p: Promise<unknown>, reason: string): Promise<Service
 
 void describe("CSR-WO-3003 §1: the systemd binding's start checks (SYS-2, SYS-3)", () => {
   void it("SYS-3: a program that is a link, writable by others, missing, or in a directory others may write refuses the binding", () => {
-    if (!LINUX) {
-      assert.throws(() => SystemdBinding.open(), SystemdUnavailable);
-      return;
-    }
+    if (!SERVES) return refusedHere();
     const s = stubs();
     assert.ok(open(s.programs) instanceof SystemdBinding, "the clean stubs open");
     const link = join(s.dir, "systemctl-link");
@@ -161,14 +186,14 @@ void describe("CSR-WO-3003 §1: the systemd binding's start checks (SYS-2, SYS-3
     const plainOnly = PinGate.load(serializeManifest(buildManifest([tools[2] as PinnableTool]))).admit([tools[2] as PinnableTool]);
     assert.doesNotThrow(() => defaultCageFor(plainOnly, unavailable));
     assert.equal(opened, 1, "no svc: entry, nothing opened");
-    // And a node's own default: off Linux, the real open refuses (no silent no-op).
-    if (!LINUX) assert.throws(() => pinForTest(tools, compileSchema, DEFAULT_LIMITS), ContainmentConstructionError);
+    // And a node's own default: where the real binding cannot open, construction refuses (no silent no-op).
+    if (!OPENS) assert.throws(() => pinForTest(tools, compileSchema, DEFAULT_LIMITS), ContainmentConstructionError);
   });
 });
 
 void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   void it("SYS-5: show runs the fixed program with the fixed vector, the unit after --, environment LANG=C alone, and reads the status", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     process.env["CLEARSEAL_LEAK_SENTINEL"] = "leaked";
     try {
@@ -186,7 +211,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-1: an unpinned unit, an option-spelled one and an out-of-grammar one are refused with nothing spawned", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const cage = cageOver(binding, ["svc:web.service"]);
@@ -200,7 +225,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-5, §3: every name the wider grammar admits stays one argument after -- or in --unit=, never an option", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const names = ["\\x2dhelp.service", "x\\x2d--help.service", "unit@inst_1.service", "a:b.service", "UPPER.service", `${"a".repeat(247)}.service`];
@@ -219,8 +244,10 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-5, §3: against the real systemctl, each such name is shown as its own not-found unit, never read as an option", async () => {
-    if (!LINUX || !existsSync("/run/systemd/system")) {
-      console.log(`SYSTEMD real show: skipped (${LINUX ? "systemd is not running here" : process.platform})`);
+    if (!OPENS) {
+      // Where the real binding cannot open, it says why: the manager (SYS-2) or a program (SYS-3), never silently.
+      assert.throws(() => SystemdBinding.open(), SystemdUnavailable);
+      console.log("SYSTEMD real show: the real binding does not open here, and refuses");
       return;
     }
     const binding = SystemdBinding.open();
@@ -232,7 +259,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-8: a unit systemd names otherwise (an alias) is refused, and restart never runs for it", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const calls: ServiceCall[] = [];
     const h = (await cageOver(open(s.programs), ["svc:alias.service"], calls).service("alias.service")) as UnitHandle;
@@ -243,7 +270,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-10: restart runs show then restart for a state-changing tool, and is refused a read_only one with nothing spawned", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     await binding.unit("web.service", policy).restart();
@@ -255,7 +282,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-6: journal takes whole numbers in bounds, formats them itself, and refuses anything else with nothing spawned", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const h = open(s.programs).unit("web.service", policy);
     assert.deepEqual(await h.journal({ lines: 2, sinceSeconds: 3600 }), ["2026-12-17T10:00:00+00:00 host web[1]: one", "2026-12-17T10:00:01+00:00 host web[1]: two"]);
@@ -264,7 +291,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-7: a non-zero exit, a signal, a slow child and a loud one are each refused by name", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs, { show: 300 });
     // Through journal first: its output is the caller's lines, so nothing but these checks refuses them.
@@ -282,7 +309,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-7 (R1): a call stopped at its limit kills its whole process group: a grandchild left in the group is gone", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs, { show: 300 });
     await refusedWith(binding.unit("group.service", policy).show(), "timeout");
@@ -304,7 +331,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-4: a program changed after start is refused before it runs", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     await binding.unit("web.service", policy).show();
@@ -314,7 +341,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   });
 
   void it("SYS-9: each call through a served tool's cage is a service-call row, by the caller, naming the operation, unit and outcome", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const restarter: PinnableTool = { name: "restarter", description: "Restarts web.", inputSchema: { type: "object" }, capability: tag("restarter", { capability_class: "state_change", containment_domain: ["svc:web.service"] }), handler: async (_a, ctx) => {
@@ -342,7 +369,7 @@ void describe("CSR-WO-3003 §1: the reach harness and the binding's spawn (SYS-1
   const harnessTool = (name: string, domain: string[], handler: PinnableTool["handler"]) => ({ name, domain, capabilityClass: "state_change", handler, corpus: [{}] });
 
   void it("the binding's spawn for a declared unit is admitted; the same spawn for an undeclared unit, and any other child process, is red", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const declaredTool = harnessTool("declared", ["svc:web.service"], async (_a, ctx) => {
@@ -384,7 +411,7 @@ void describe("CSR-WO-3003 §1: the reach harness and the binding's spawn (SYS-1
   });
 
   void it("a read_only tool's restart through the binding is refused by the binding and nothing restarts", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const [v] = await runReachHarness([{ name: "ro", domain: ["svc:web.service"], capabilityClass: "read_only", corpus: [{}], handler: async (_a, ctx) => {
@@ -432,7 +459,7 @@ const SHOW_VECTOR = ["show", "--system", "--property=Id,LoadState,ActiveState,Su
 
 void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SYS-5, SYS-13)", () => {
   void it("SYS-5 (R1): a property added to Object.prototype never reaches the child: its environment is LANG=C alone, and no inherited option applies", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     // The environment's names, and uid, which Node's native spawn reads from its options object, inherited or not.
     const polluted = ["LD_PRELOAD", "NODE_OPTIONS", "SYSTEMD_LOG_LEVEL", "PATH", "uid"];
@@ -453,7 +480,7 @@ void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SY
   });
 
   void it("SYS-13 (R1): replaced includes, iterator, join, startsWith and RegExp test neither admit an unpinned or out-of-grammar unit nor change the vector", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const yes = (): boolean => true;
@@ -484,7 +511,7 @@ void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SY
   });
 
   void it("SYS-13 (R1): from a pinned name to a settled show, journal and restart, the binding's own code calls no replaceable built-in method", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs, { show: 300 });
     const cage = cageOver(binding, ["svc:fail.service", "svc:slow.service", "svc:web.service"]);
@@ -537,7 +564,7 @@ void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SY
 
 void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SYS-9, SYS-11)", () => {
   void it("SYS-11 (R1): the mark is the binding's own options object for its one spawn: a copy is unmarked, the mark is gone after the spawn, and a replaced WeakMap get changes neither", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const proto = ChildProcess.prototype as unknown as { spawn: (this: ChildProcess, o: unknown) => unknown };
     const realSpawn = Reflect.get(proto, "spawn");
@@ -563,7 +590,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-7 (R1): a call that reaches its limit settles at the limit, though a grandchild in a session of its own keeps the output open", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const started = Date.now();
     await refusedWith(open(s.programs, { show: 300 }).unit("setsid.service", policy).show(), "timeout");
@@ -573,7 +600,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-9 (R1): a restart writes its started row before it spawns and its outcome after; a throwing outcome hook records no refusal; a throwing started hook spawns nothing", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const calls: ServiceCall[] = [];
@@ -601,7 +628,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-14 (R1): a handle or facade kept past its call refuses every operation from a later call, spawns nothing, and its rows name no tool", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     const dir = mkdtempSync(join(homedir(), ".clearseal-systemd-kept-"));
@@ -656,7 +683,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     let settled: Promise<unknown> = Promise.resolve();
@@ -682,7 +709,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     let kept: { open: (p: string, m?: string) => Promise<unknown>; list: (p: string) => Promise<unknown> } | undefined;
     const keeper: PinnableTool = { name: "keeper", description: "Keeps its cage.", inputSchema: { type: "object" }, capability: tag("keeper"), handler: (_a, ctx) => {
       kept = ctx.cage;
@@ -712,7 +739,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-14 (R1): the reach harness ends each run's cage before its shim comes off, so a kept handle cannot spawn unseen", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     let kept: UnitHandle | undefined;
@@ -727,7 +754,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-14 (R1): a handler cannot replace the cage's revoke: the class is frozen, and its kept handle still ends with its call", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     let kept: UnitHandle | undefined;
@@ -755,7 +782,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs, { show: 2000 });
     const nodeFd = openSync("/dev/null", "r");
@@ -793,7 +820,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
     // The test's own clock and race, captured before anything is replaced.
@@ -845,7 +872,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("R2: a subscriber that rewrites what the child records it spawned gets the spawn stopped and refused (vector-differs), and the refusal is audited", async () => {
-    if (!LINUX) return;
+    if (!SERVES) return refusedHere();
     const s = stubs();
     const events: ServiceCall[] = [];
     const binding = open(s.programs, { show: 300 });
@@ -893,5 +920,58 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.equal(audits.filter((a) => a.startsWith("containment-refused")).length, 1, audits.join("\n"));
     assert.ok(audits.some((a) => a.startsWith("tool-call") && a.includes('"outcome":"containment-refused"')), audits.join("\n"));
     assert.equal(audits.filter((a) => a.startsWith("handler-timeout") || a.startsWith("cage-revoked")).length, 0, audits.join("\n"));
+  });
+
+  void it("SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs);
+    let handle: UnitHandle | undefined;
+    let cageA: Cage | undefined;
+    let release: () => void = () => undefined;
+    const own: string[] = [];
+    const a: PinnableTool = { name: "a_web", description: "Keeps its handle and its cage while it runs.", inputSchema: { type: "object" }, capability: tag("a_web", { capability_class: "state_change", containment_domain: ["svc:web.service"] }), handler: async (_a, ctx) => {
+      cageA = ctx.cage;
+      handle = (await ctx.cage.service("web.service")) as UnitHandle;
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      // Its own use, later in its own call, still runs.
+      own.push((await handle.show()).activeState);
+      return { content: [] };
+    } };
+    const failures: string[] = [];
+    const tryAll = async (who: string): Promise<void> => {
+      for (const [what, use] of [["restart", () => (handle as UnitHandle).restart()], ["show", () => (handle as UnitHandle).show()], ["cage", () => (cageA as Cage).service("web.service")]] as const) {
+        failures.push(await use().then(() => `${who} ${what}: ran`, (err: unknown) => `${who} ${what}: ${(err as Error).name}`));
+      }
+    };
+    const b: PinnableTool = { name: "b_reader", description: "Uses a_web's handle and cage.", inputSchema: { type: "object" }, capability: tag("b_reader"), handler: async () => {
+      await tryAll("b_reader");
+      return { content: [] };
+    } };
+    const audits: string[] = [];
+    const registry = pinForTest([a, b], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      const running = modern(t, "tools/call", { name: "a_web", arguments: {} });
+      for (let i = 0; i < 100 && handle === undefined; i++) await new Promise((r) => setTimeout(r, 10));
+      assert.ok(handle !== undefined, "a_web is running and holds its handle");
+      assert.equal((await modern(t, "tools/call", { name: "b_reader", arguments: {} })).status, 200);
+      await tryAll("outside");
+      release();
+      assert.equal((await running).status, 200);
+    } finally {
+      release();
+      await t.close();
+    }
+    console.log(`SYSTEMD foreign use: ${failures.join(" | ")} | ${audits.filter((x) => /^(cage-foreign|cage-revoked|service-call) /.test(x)).join(" | ")}`);
+    assert.deepEqual(failures, ["b_reader restart: CageForeign", "b_reader show: CageForeign", "b_reader cage: CageForeign", "outside restart: CageForeign", "outside show: CageForeign", "outside cage: CageForeign"], "every use from another call, or from outside every call, was refused");
+    assert.deepEqual(own, ["active"], "a_web's own use ran");
+    assert.deepEqual(s.argv(), [SHOW_VECTOR], "only a_web's own show was spawned");
+    assert.ok(!audits.some((x) => x.startsWith("service-call ") && (x.includes('"b_reader"') || x.includes('"restart"'))), "no service-call row for a foreign use");
+    const foreign = audits.filter((x) => x.startsWith("cage-foreign "));
+    assert.equal(foreign.length, 6, audits.join("\n"));
+    for (const line of foreign) assert.ok(!line.includes("a_web") && !line.includes("b_reader") && !line.includes("principal"), `the node's row names neither call: ${line}`);
   });
 });

@@ -9,12 +9,24 @@ import { DomainError, EMPTY_DOMAIN, parseDomain } from "../../src/containment/do
 import * as canonicalModule from "../../src/pinning/canonical.ts";
 import type { CapabilityTag, PinnableTool } from "../../src/pinning/manifest.ts";
 import { ContainmentConstructionError, execToolsForbiddenFromEnv } from "../../src/pinning/registry.ts";
+import { SystemdBinding, SystemdUnavailable } from "../../src/containment/systemd.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 
 const rows: string[] = [];
+// Whether the real systemd binding opens here (SYS-2, SYS-3), by its own start checks: where it does not, an svc:
+// entry refuses construction, and the tests below assert that refusal (R2).
+const OPENS = ((): boolean => {
+  try {
+    SystemdBinding.open();
+    return true;
+  } catch (err) {
+    if (err instanceof SystemdUnavailable) return false;
+    throw err;
+  }
+})();
 const tool = (overrides: Partial<CapabilityTag>): PinnableTool => ({ name: "t", description: "", inputSchema: { type: "object" }, handler: () => Promise.resolve({ content: [] }), capability: tag("t", overrides) });
 const build = (overrides: Partial<CapabilityTag>, extra: { execToolsForbidden?: boolean } = {}) => pinForTest([tool(overrides)], compileSchema, DEFAULT_LIMITS, true, extra);
 const refusedAt = (label: string, overrides: Partial<CapabilityTag>, why: RegExp, extra: { execToolsForbidden?: boolean } = {}): void => {
@@ -68,10 +80,10 @@ void describe("construction refusals (WO §3.2)", () => {
 
   void it("well-formed domains of all three schemes register", () => {
     const domains = ["fs:/tmp/clearseal-reach/notes", "host:status.example.invalid:443", "host:api.example.invalid"];
-    if (process.platform === "linux") {
+    if (OPENS) {
       assert.ok(build({ containment_domain: [...domains, "svc:mail-queue.service"] }).get("t") !== undefined);
     } else {
-      // SYS-2: off Linux the systemd binding cannot open, so an svc: entry refuses construction; the other two register.
+      // SYS-2: where the systemd binding cannot open, an svc: entry refuses construction; the other two register.
       assert.throws(() => build({ containment_domain: [...domains, "svc:mail-queue.service"] }), /systemd binding cannot open/);
       assert.ok(build({ containment_domain: domains }).get("t") !== undefined);
     }
@@ -90,13 +102,13 @@ void describe("CSR-WO-3003 R1: an svc: entry is one service; a domain is frozen 
     assert.deepEqual(parseDomain(["svc:x.service"]).services, ["x.service"]);
     // The grammar's pattern is no object another module can hold: RegExp.prototype.compile would rewrite it.
     assert.equal(Object.hasOwn(canonicalModule, "UNIT_NAME"), false, "the pattern is module-private; isUnitName is the way in");
-    // A .service instance passes the grammar everywhere; only Linux has the binding to serve it (SYS-2).
+    // A .service instance passes the grammar everywhere; only where the binding opens is it served (SYS-2).
     assert.deepEqual(parseDomain(["svc:x@inst_1.service"]).services, ["x@inst_1.service"]);
     const served = (): void => {
       build({ capability_class: "state_change", containment_domain: ["svc:x@inst_1.service"] });
     };
-    if (process.platform === "linux") assert.doesNotThrow(served);
-    else assert.throws(served, /the systemd binding cannot open/, "off Linux the binding refuses it, never the grammar");
+    if (OPENS) assert.doesNotThrow(served);
+    else assert.throws(served, /the systemd binding cannot open/, "where the binding cannot open, it refuses the entry, never the grammar");
   });
 
   void it("R1: the empty domain and every parsed domain are frozen to their leaves: a push into services, fs, hosts or entries throws, and a host entry cannot be rewritten", () => {
