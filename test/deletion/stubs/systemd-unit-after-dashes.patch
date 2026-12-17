@@ -1,22 +1,24 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 7127f4e..a360f07 100644
+index 7127f4e..622ab54 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -215,7 +215,7 @@ const SHOW_ARG = `--property=${SHOW_PROPERTIES.join(",")}`;
- export function vectorFor(op: ServiceOperation, unit: string, journal?: { lines: number; since: number }): readonly string[] {
-   const argv = argvFor(op, "", unit, journal);
-   const vector: string[] = [];
--  for (let i = 1; i < argv.length; i++) appendOwn(vector, argv[i] as string);
-+  for (let i = 1; i < argv.length; i++) if (argv[i] !== "--") appendOwn(vector, argv[i] as string);
-   return freezeOwn(vector);
+@@ -238,15 +238,15 @@ function settleStdio(entries: unknown): unknown {
+  *  vector altered between the two is refused, never spawned). */
+ function vectorIsFixed(op: ServiceOperation, unit: string, argv: readonly string[], file: string, journal: { lines: number; since: number } | undefined): boolean {
+   if (argv[0] !== file) return false;
+-  if (op === "show") return argv.length === 6 && argv[1] === "show" && argv[2] === "--system" && argv[3] === SHOW_ARG && argv[4] === "--" && argv[5] === unit;
+-  if (op === "restart") return argv.length === 6 && argv[1] === "restart" && argv[2] === "--system" && argv[3] === "--no-ask-password" && argv[4] === "--" && argv[5] === unit;
++  if (op === "show") return argv.length === 5 && argv[1] === "show" && argv[2] === "--system" && argv[3] === SHOW_ARG && argv[4] === unit;
++  if (op === "restart") return argv.length === 5 && argv[1] === "restart" && argv[2] === "--system" && argv[3] === "--no-ask-password" && argv[4] === unit;
+   return journal !== undefined && argv.length === 7 && argv[1] === "--unit=" + unit && argv[2] === "--lines=" + StringOwn(journal.lines) && argv[3] === "--since=@" + StringOwn(journal.since) && argv[4] === "--output=short-iso" && argv[5] === "--no-pager" && argv[6] === "--quiet";
  }
  
-@@ -455,7 +455,7 @@ export class SystemdBinding {
-       // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
-       const options = nullObject<Record<string, unknown>>();
-       fixOwn(options, "file", program.path);
--      fixOwn(options, "args", freezeOwn(args));
-+      fixOwn(options, "args", freezeOwn(args.filter((a) => a !== "--")));
-       fixOwn(options, "envPairs", freezeOwn([CHILD_ENV_PAIR]));
-       fixOwn(options, "cwd", "/");
-       fixOwn(options, "detached", true);
+ /** The argument vector handed to Node, the program first (Node's argv[0]): one literal per operation (SYS-13). */
+ function argvFor(op: ServiceOperation, file: string, unit: string, journal: { lines: number; since: number } | undefined): readonly string[] {
+-  if (op === "show") return [file, "show", "--system", SHOW_ARG, "--", unit];
+-  if (op === "restart") return [file, "restart", "--system", "--no-ask-password", "--", unit];
++  if (op === "show") return [file, "show", "--system", SHOW_ARG, unit];
++  if (op === "restart") return [file, "restart", "--system", "--no-ask-password", unit];
+   // No --system: journald files a unit's lines by the uid that wrote them (SplitMode=uid, the default), so a unit
+   // run as a regular user logs to that user's file, which --system never opens (measured on CI, CSR-WO-3003 F11).
+   // --unit= matches only fields journald sets (_SYSTEMD_UNIT, or UNIT from PID 1), so no file adds a forgery.
