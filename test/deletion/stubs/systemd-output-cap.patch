@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index f524b86..7c97892 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -346,7 +346,7 @@ export class SystemdBinding {
+       }, this.#timeouts[op]);
+       const take = (into: Buffer[]) => (chunk: Buffer): void => {
+         size += chunk.length;
+-        if (size > cap) stop(new ServiceRefusal(op, unit, "output-cap", `${posix.basename(program.path)} wrote more than ${String(cap)} bytes`));
++        if (size > cap && cap < 0) stop(new ServiceRefusal(op, unit, "output-cap", `${posix.basename(program.path)} wrote more than ${String(cap)} bytes`));
+         else into.push(chunk);
+       };
+       // stdio is ["ignore", "pipe", "pipe"], so both streams exist.

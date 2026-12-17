@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/config.ts b/packages/core/src/audit/config.ts
+index dde59fd..1f491b1 100644
+--- a/packages/core/src/audit/config.ts
++++ b/packages/core/src/audit/config.ts
+@@ -58,8 +58,6 @@ const JOURNAL_SETTINGS = ["AUDIT_ANCHOR_SINK", "AUDIT_JOURNAL_MIRROR"];
+ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journal"; mirror: boolean } {
+   const sink = env["AUDIT_ANCHOR_SINK"] ?? "";
+   const mirror = env["AUDIT_JOURNAL_MIRROR"] ?? "";
+-  if (sink !== "" && sink !== "file" && sink !== "stdout-journal") throw new AuditConfigError(`AUDIT_ANCHOR_SINK is "file" (the default) or "stdout-journal", not ${JSON.stringify(sink)}`);
+-  if (mirror !== "" && mirror !== "on" && mirror !== "off") throw new AuditConfigError(`AUDIT_JOURNAL_MIRROR is "on" or "off", not ${JSON.stringify(mirror)}`);
+   if (sink !== "stdout-journal") {
+     if (mirror !== "") throw new AuditConfigError("AUDIT_JOURNAL_MIRROR is set without AUDIT_ANCHOR_SINK=stdout-journal: the mirror writes to the journal the anchor uses, and there is none");
+     return { sink: "file", mirror: false };

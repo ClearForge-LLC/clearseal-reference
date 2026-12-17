@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index f524b86..4313b70 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -300,7 +300,7 @@ export class SystemdBinding {
+     }
+     if (values.size !== SHOW_PROPERTIES.length) throw new ServiceRefusal(op, unit, "malformed-output", "systemctl show left out a property");
+     const id = values.get("Id") as string;
+-    if (id !== unit) throw new ServiceRefusal(op, unit, "unit-differs", `systemd names this unit ${JSON.stringify(id.slice(0, 300))}: the pinned name is an alias, or was rewritten`);
++    if (id !== unit && id === "") throw new ServiceRefusal(op, unit, "unit-differs", `systemd names this unit ${JSON.stringify(id.slice(0, 300))}: the pinned name is an alias, or was rewritten`);
+     const pid = values.get("MainPID") as string;
+     if (!/^(0|[1-9][0-9]{0,9})$/.test(pid)) throw new ServiceRefusal(op, unit, "malformed-output", "MainPID is not a process id");
+     return Object.freeze({ id, loadState: values.get("LoadState") as string, activeState: values.get("ActiveState") as string, subState: values.get("SubState") as string, mainPid: pid === "0" ? null : Number(pid) });

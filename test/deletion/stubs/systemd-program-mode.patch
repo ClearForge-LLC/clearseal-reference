@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index f524b86..4e43f0b 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -142,7 +142,6 @@ export function checkProgram(path: string, owner: number): CheckedProgram {
+   if (st.isSymbolicLink()) throw new SystemdUnavailable(`${path} is a symbolic link: the binding runs the file it checked, never a link`);
+   if (!st.isFile()) throw new SystemdUnavailable(`${path} is not a regular file`);
+   if (st.uid !== owner) throw new SystemdUnavailable(`${path} is owned by uid ${String(st.uid)}, not ${String(owner)}`);
+-  if ((st.mode & 0o022) !== 0) throw new SystemdUnavailable(`${path} is writable by its group or by others`);
+   if ((st.mode & 0o100) === 0) throw new SystemdUnavailable(`${path} is not executable by its owner`);
+   for (let dir = posix.dirname(path); ; dir = posix.dirname(dir)) {
+     const d = lstatOwn(dir);

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
+index f02fd53..b2d4c7f 100644
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -182,7 +182,6 @@ export class MirroredStore implements AuditStore {
+       if (rows.length === 0) throw new Error("the log's new bytes are not whole rows");
+       this.#write(rows.map((r) => `${ROW_PREFIX}${r}\n`).join(""), MIRROR_WRITE_MS);
+     } catch {
+-      this.#failed += 1;
+     }
+   }
+ }

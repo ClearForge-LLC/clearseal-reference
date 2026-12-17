@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index f524b86..8763053 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -148,7 +148,6 @@ export function checkProgram(path: string, owner: number): CheckedProgram {
+     const d = lstatOwn(dir);
+     if (!d.isDirectory()) throw new SystemdUnavailable(`${dir}, above ${path}, is not a directory (a link on the way is refused)`);
+     if (d.uid !== 0 && d.uid !== owner) throw new SystemdUnavailable(`${dir}, above ${path}, is owned by uid ${String(d.uid)}`);
+-    if ((d.mode & 0o022) !== 0) throw new SystemdUnavailable(`${dir}, above ${path}, is writable by its group or by others`);
+     if (dir === "/") break;
+   }
+   return Object.freeze({ path, identity: identityOf(path) });

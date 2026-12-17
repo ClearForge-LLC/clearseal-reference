@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/pinning/canonical.ts b/packages/core/src/pinning/canonical.ts
+index 84d3b8d..091160f 100644
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -234,7 +234,7 @@ export function canonicalSet(value: unknown): string[] | null {
+ // suffix is rewritten, never refused).
+ 
+ /** The unit-name grammar (A14), the one copy: the containment domain's parser imports it. */
+-export const UNIT_NAME = /^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.(?:service|socket|device|mount|automount|swap|target|path|timer|slice|scope)$/;
++export const UNIT_NAME = /^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?(?:\.(?:service|socket|device|mount|automount|swap|target|path|timer|slice|scope))?$/;
+ /** The longest unit name systemd takes verbatim (A14; measured). */
+ export const UNIT_NAME_MAX = 255;
+ 

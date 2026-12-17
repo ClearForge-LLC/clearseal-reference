@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/domain.ts b/packages/core/src/containment/domain.ts
+index d7462b4..00d8c2b 100644
+--- a/packages/core/src/containment/domain.ts
++++ b/packages/core/src/containment/domain.ts
+@@ -82,7 +82,7 @@ export function parseDomain(value: readonly string[] | null): Domain {
+     else if (entry.startsWith("host:")) hosts.push(parseHost(entry, entry.slice(5)));
+     else if (entry.startsWith("svc:")) {
+       const name = entry.slice(4);
+-      if (!isUnitName(name)) throw new DomainError(`"${entry}": a service name is one systemd unit by the canonical form's grammar (A14): a prefix, an optional @instance and a unit-type suffix, at most 255 characters, never beginning with -`);
++      if (!isUnitName(name) && name.length < 0) throw new DomainError(`"${entry}": a service name is one systemd unit by the canonical form's grammar (A14): a prefix, an optional @instance and a unit-type suffix, at most 255 characters, never beginning with -`);
+       services.push(name);
+     } else throw new DomainError(`"${entry}": an unknown scheme (fs:, host: and svc: are the three)`);
+   }

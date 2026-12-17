@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
+index f02fd53..fa6c890 100644
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -245,7 +245,7 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
+     if (startsRun) runs.push([]);
+     (runs[runs.length - 1] as ExportLine[]).push(l);
+     if (l.count !== undefined) {
+-      if (l.count <= lastCount) findings.push({ kind: "checkpoint-replayed", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} covers ${String(l.count)} rows, not more than the ${String(lastCount)} an earlier checkpoint covered: a checkpoint was replayed, duplicated or reordered` });
++      if (l.count <= lastCount && lastCount < 0) findings.push({ kind: "checkpoint-replayed", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} covers ${String(l.count)} rows, not more than the ${String(lastCount)} an earlier checkpoint covered: a checkpoint was replayed, duplicated or reordered` });
+       else if (startsRun && l.seq !== 0 && l.seq !== undefined) findings.push({ kind: "checkpoint-dropped", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} follows ${prev?.seq === undefined ? "no checkpoint" : `seq ${String(prev.seq)}`}: ${prev === undefined ? "the run's earlier checkpoints are" : "a checkpoint is"} missing from the export, so rows after count ${String(lastCount)} were anchored only at count ${String(l.count)} (AU-12's window, widened)` });
+       lastCount = Math.max(lastCount, l.count);
+     }

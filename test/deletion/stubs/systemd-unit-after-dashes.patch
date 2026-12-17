@@ -1,0 +1,16 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index f524b86..c5c0637 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -197,9 +197,9 @@ function bounded(op: ServiceOperation, unit: string, name: string, value: unknow
+ export function vectorFor(op: ServiceOperation, unit: string, journal?: { lines: number; since: number }): readonly string[] {
+   switch (op) {
+     case "show":
+-      return ["show", "--system", `--property=${SHOW_PROPERTIES.join(",")}`, "--", unit];
++      return ["show", "--system", `--property=${SHOW_PROPERTIES.join(",")}`, unit];
+     case "restart":
+-      return ["restart", "--system", "--no-ask-password", "--", unit];
++      return ["restart", "--system", "--no-ask-password", unit];
+     case "journal":
+       return ["--system", `--unit=${unit}`, `--lines=${String(journal?.lines ?? 1)}`, `--since=@${String(journal?.since ?? 0)}`, "--output=short-iso", "--no-pager", "--quiet"];
+   }

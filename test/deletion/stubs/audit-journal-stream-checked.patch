@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/config.ts b/packages/core/src/audit/config.ts
+index dde59fd..babc318 100644
+--- a/packages/core/src/audit/config.ts
++++ b/packages/core/src/audit/config.ts
+@@ -66,7 +66,7 @@ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journa
+   }
+   if ((env["AUDIT_ANCHOR"] ?? "") !== "") throw new AuditConfigError("AUDIT_ANCHOR is set with AUDIT_ANCHOR_SINK=stdout-journal: choose one anchor; a configured file is never silently ignored");
+   const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]);
+-  if (refusal !== undefined) throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
++  if (refusal !== undefined && refusal === "") throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
+   return { sink: "stdout-journal", mirror: mirror === "on" };
+ }
+ 

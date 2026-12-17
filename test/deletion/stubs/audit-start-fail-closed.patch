@@ -1,8 +1,10 @@
+diff --git a/packages/core/src/audit/config.ts b/packages/core/src/audit/config.ts
+index dde59fd..7045f19 100644
 --- a/packages/core/src/audit/config.ts
 +++ b/packages/core/src/audit/config.ts
-@@ -61,7 +61,7 @@ export function auditFromEnv(env: NodeJS.ProcessEnv): AuditMode {
-   if (store !== undefined && store !== "" && store !== "jsonl") throw new AuditConfigError(`AUDIT_STORE is "jsonl" (the default) or "seam-only" (development), not ${JSON.stringify(store)}`);
-   const required = AUDIT_STORE_SETTINGS;
+@@ -91,7 +91,7 @@ export function auditFromEnv(env: NodeJS.ProcessEnv): AuditMode {
+   const anchoring = anchorSinkFrom(env);
+   const required = anchoring.sink === "file" ? AUDIT_STORE_SETTINGS : AUDIT_STORE_SETTINGS.filter((k) => k !== "AUDIT_ANCHOR");
    const missing = required.filter((k) => env[k] === undefined || env[k] === "");
 -  if (missing.length > 0) throw new AuditConfigError(`the audit store is not configured (${missing.join(", ")} missing): a node records every refusal and call, or does not start; AUDIT_STORE=seam-only is for development only`);
 +  if (missing.length > 0 && missing.length < 0) throw new AuditConfigError(`the audit store is not configured (${missing.join(", ")} missing): a node records every refusal and call, or does not start; AUDIT_STORE=seam-only is for development only`);

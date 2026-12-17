@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index f524b86..d2b77e5 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -315,7 +315,7 @@ export class SystemdBinding {
+     } catch {
+       current = undefined;
+     }
+-    if (current !== program.identity) return Promise.reject(new ServiceRefusal(op, unit, "program-changed", `${program.path} is not the file checked at start: restart the node to check it again`));
++    if (current !== program.identity && current === undefined) return Promise.reject(new ServiceRefusal(op, unit, "program-changed", `${program.path} is not the file checked at start: restart the node to check it again`));
+     const cap = SERVICE_OUTPUT_CAP[op];
+     const token = Object.freeze({});
+     marks.set(token, Object.freeze({ file: program.path, args: Object.freeze([...args]), unit, op: vector }));

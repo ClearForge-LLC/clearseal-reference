@@ -150,5 +150,21 @@
   {
     "control": "RI-15: the release tool reads an input file only when it is a regular file of at most 16 MiB (release/cli.ts, readInput)",
     "reason": "without it a directory still fails to read (a raw EISDIR, still a refusal) and a device or a pipe is read without end, so no test can go red by assertion; the check names the cause"
+  },
+  {
+    "control": "SYS-3's link and owner refusals (containment/systemd.ts, checkProgram)",
+    "reason": "layers: a symbolic link's own mode is 0777 on Linux, so the writable-by-others check refuses one too; and an unprivileged test cannot give a program a root-owned directory, so the directory-owner check refuses another owner first. Each keeps its own message; systemd.test.ts SYS-3 asserts both messages"
+  },
+  {
+    "control": "SYS-7's signal refusal (containment/systemd.ts, #run)",
+    "reason": "a layer: a child ended by a signal has no exit code, so the exit check refuses it too (as exit); systemd.test.ts SYS-7 asserts the signal reason"
+  },
+  {
+    "control": "CNT-13's regular-file refusal (containment/cage.ts, list)",
+    "reason": "a layer: with the leaf-type check deleted, O_DIRECTORY and the directory read refuse a regular file too; list.test.ts CNT-13 asserts the refusal names the type"
+  },
+  {
+    "control": "CAGE_METHODS covers the Cage interface (containment/cage.ts, CAGE_METHODS_COVER_THE_INTERFACE)",
+    "reason": "a compile-time check: a stub that leaves a method out of CAGE_METHODS fails the build, which is its proof. supply-boundary.test.ts compares the list with the core cage's prototype at run time"
   }
 ]

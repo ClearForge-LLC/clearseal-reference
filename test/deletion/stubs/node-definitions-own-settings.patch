@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
+index 0ef7406..2a8d99d 100644
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -137,7 +137,7 @@ export function readEditionConfig(schema: Readonly<Record<string, unknown>>, env
+ export function editionSettings(schema: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv): EditionSettings {
+   const prefix = schema["x-clearseal-env-prefix"] as string;
+   const vars: Record<string, string> = {};
+-  for (const [k, v] of Object.entries(env)) if (k.startsWith(prefix) && v !== undefined && v !== "") vars[k] = v;
++  for (const [k, v] of Object.entries(env)) if (v !== undefined && v !== "") vars[k] = v;
+   return Object.freeze(vars);
+ }
+ 

@@ -5654,7 +5654,7 @@
     {
       "id": "manifest-versions",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-2008c §5; CSR-WO-2009 §1.2: a manifest_version or canonical_form_version this implementation does not implement is refused at load, version 1 with the command that regenerates it (made twice, by the explicit checks and by the schema; the stub deletes all of them)",
+      "control": "CSR-WO-2008c §5; CSR-WO-2009 §1.2; CSR-WO-3003 §3: a manifest_version or canonical_form_version this implementation does not implement is refused at load, versions 1 and 2 each with the command that regenerates them (made twice, by the explicit checks and by the schema; the stub deletes all of them)",
       "touches": [
         "packages/core/src/pinning/manifest.ts"
       ],
@@ -5663,8 +5663,9 @@
         "packages/core/test/pinning/manifest.test.ts"
       ],
       "mustFail": [
-        "canonical_form_version 3, or manifest_version 3, is refused",
-        "CSR-WO-2009 §1.2: a version-1 manifest is refused (A10-1), and the refusal names how to regenerate the pins"
+        "canonical_form_version 4, or manifest_version 3, is refused",
+        "CSR-WO-2009 §1.2: a version-1 manifest is refused (A10-1), and the refusal names how to regenerate the pins",
+        "CSR-WO-3003 §3: a version-2 manifest is refused (A10-3), whatever its tools, and the refusal names how to re-pin"
       ]
     },
     {
@@ -11985,6 +11986,704 @@
         "the root's own mount is allowed, as the sample unit's read-only path makes it, and so is every mount that reaches nothing inside the root"
       ],
       "stub": "stubs/release-mount-own-allowed.patch"
+    },
+    {
+      "id": "canonical-svc-grammar",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 §3, A14: an svc: entry outside the unit-name grammar is refused where a domain is canonicalized, so it is never hashed or pinned (the stub disables the refusal)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-svc-grammar.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts",
+        "packages/core/test/containment/construction.test.ts"
+      ],
+      "mustFail": [
+        "A14-12 (A14, domain): refuse",
+        "A14-13 (A14, domain): refuse",
+        "A14-18 (A14, domain): refuse",
+        "A14-24 (A14, tool): refuse",
+        "A14-25 (A14, resource): refuse",
+        "CSR-WO-3003 §3: a service outside the unit-name grammar cannot be pinned (A14), and the domain parser refuses it too"
+      ]
+    },
+    {
+      "id": "canonical-svc-no-leading-dash",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 §3, A14: a unit name beginning with - is refused, so no pinned name is spelled as an option (the stub drops the lookahead)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-svc-no-leading-dash.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "A14-7 (A14, domain): refuse",
+        "A14-8 (A14, domain): refuse",
+        "SYS-1: an unpinned unit, an option-spelled one and an out-of-grammar one are refused with nothing spawned"
+      ]
+    },
+    {
+      "id": "canonical-svc-length",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 §3, A14: a unit name is at most 255 characters, the longest systemd takes as given (the stub drops the bound)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-svc-length.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "A14-6 (A14, domain): refuse",
+        "SYS-5, §3: every name the wider grammar admits stays one argument after -- or in --unit=, never an option"
+      ]
+    },
+    {
+      "id": "canonical-svc-type-suffix",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 §3, A14: a unit-type suffix is required, so systemd never adds .service to a pinned name and acts on another unit (the stub makes the suffix optional)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-svc-type-suffix.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A14-10 (A14, domain): refuse",
+        "A14-11 (A14, domain): refuse",
+        "A14-24 (A14, tool): refuse"
+      ]
+    },
+    {
+      "id": "canonical-svc-no-bare-template",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 §3, A14: a bare template (name@.type), which names no unit, is refused (the stub allows an empty instance)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-svc-no-bare-template.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "A14-9 (A14, domain): refuse"
+      ]
+    },
+    {
+      "id": "domain-svc-unit-grammar",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §3, A14: the domain parser refuses an svc: entry outside the unit-name grammar, for every cage built from a domain (the stub disables the refusal)",
+      "touches": [
+        "packages/core/src/containment/domain.ts"
+      ],
+      "stub": "stubs/domain-svc-unit-grammar.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/containment/construction.test.ts"
+      ],
+      "mustFail": [
+        "SYS-1: an unpinned unit, an option-spelled one and an out-of-grammar one are refused with nothing spawned",
+        "CSR-WO-3003 §3: a service outside the unit-name grammar cannot be pinned (A14), and the domain parser refuses it too"
+      ]
+    },
+    {
+      "id": "systemd-unit-grammar",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-1: the binding's service effect refuses a name outside the unit-name grammar before any spawn, whatever cage hands it one (the stub disables the refusal)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-unit-grammar.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-1: an unpinned unit, an option-spelled one and an out-of-grammar one are refused with nothing spawned"
+      ]
+    },
+    {
+      "id": "systemd-unavailable-refuses-start",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-2: a registry serving an svc: unit refuses construction where the binding cannot open, naming every such entry, never a silent no-op (the stub swallows the failure)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/systemd-unavailable-refuses-start.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-2: a served entry naming an svc: unit refuses construction where the binding cannot open, naming every such entry; with none named, nothing opens"
+      ]
+    },
+    {
+      "id": "systemd-program-mode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-3: a program writable by its group or by others refuses the binding (the stub drops the check)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-program-mode.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-3: a program that is a link, writable by others, missing, or in a directory others may write refuses the binding"
+      ]
+    },
+    {
+      "id": "systemd-program-dirs",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-3: a directory above a program that its group or others may write refuses the binding (the stub drops the check)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-program-dirs.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-3: a program that is a link, writable by others, missing, or in a directory others may write refuses the binding"
+      ]
+    },
+    {
+      "id": "systemd-program-unchanged",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-4: before every spawn the program's identity is compared with the one checked at start; a program changed since is refused and never runs (the stub refuses only a missing one)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-program-unchanged.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-4: a program changed after start is refused before it runs"
+      ]
+    },
+    {
+      "id": "systemd-child-env",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-5: the child's environment is LANG=C alone, so nothing of the node's reaches it (the stub passes the node's environment)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-child-env.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-5: show runs the fixed program with the fixed vector, the unit after --, environment LANG=C alone, and reads the status"
+      ]
+    },
+    {
+      "id": "systemd-unit-after-dashes",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-5: show and restart put the unit after --, so no spelling of it can be an option even past the grammar (the stub drops --)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-unit-after-dashes.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "each operation's vector puts the unit where no spelling of it is an option",
+        "SYS-5: show runs the fixed program with the fixed vector, the unit after --, environment LANG=C alone, and reads the status"
+      ]
+    },
+    {
+      "id": "systemd-journal-bounds",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-6: journal's lines and sinceSeconds are whole numbers in bounds, refused otherwise before a spawn (the stub checks only the type)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-journal-bounds.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-6: journal takes whole numbers in bounds, formats them itself, and refuses anything else with nothing spawned"
+      ]
+    },
+    {
+      "id": "systemd-timeout",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-7: a call past its timeout is stopped and refused (the stub never stops it)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-timeout.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-7: a non-zero exit, a signal, a slow child and a loud one are each refused by name"
+      ]
+    },
+    {
+      "id": "systemd-output-cap",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-7: output past the cap stops the call and refuses it (the stub keeps reading)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-output-cap.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-7: a non-zero exit, a signal, a slow child and a loud one are each refused by name"
+      ]
+    },
+    {
+      "id": "systemd-exit-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-7: a non-zero exit refuses the call, and a failed restart is never reported done (the stub reads it as success)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-exit-refused.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-7: a non-zero exit, a signal, a slow child and a loud one are each refused by name",
+        "SYS-10: restart runs show then restart for a state-changing tool, and is refused a read_only one with nothing spawned"
+      ]
+    },
+    {
+      "id": "systemd-group-kill",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-7: at a limit the child's whole process group is killed, so a grandchild holding its pipes cannot hold the call past the limit (the stub kills the child alone; the named test's bound is asserted with withinBound)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-group-kill.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-7: a non-zero exit, a signal, a slow child and a loud one are each refused by name"
+      ]
+    },
+    {
+      "id": "systemd-no-alias",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-8: show requires systemd's Id to equal the pinned unit, so an alias is refused (the stub accepts any Id)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-no-alias.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-8: a unit systemd names otherwise (an alias) is refused, and restart never runs for it"
+      ]
+    },
+    {
+      "id": "systemd-restart-shows-first",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-8: restart runs show first, so an alias is never restarted (the stub restarts directly)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-shows-first.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-8: a unit systemd names otherwise (an alias) is refused, and restart never runs for it"
+      ]
+    },
+    {
+      "id": "systemd-read-only-restart",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §1, SYS-10: a read_only tool may show and read the journal, never restart (the stub drops the refusal)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-read-only-restart.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-10: restart runs show then restart for a state-changing tool, and is refused a read_only one with nothing spawned",
+        "a read_only tool's restart through the binding is refused by the binding and nothing restarts"
+      ]
+    },
+    {
+      "id": "service-call-audited",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §1, SYS-9: each binding call through a served tool's cage is a service-call audit row by the caller, naming the operation, unit, outcome and reason (the stub drops the row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/service-call-audited.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-9: each call through a served tool's cage is a service-call row, by the caller, naming the operation, unit and outcome"
+      ]
+    },
+    {
+      "id": "harness-spawn-unit-declared",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 §1, SYS-11: the binding's own spawn is declared only for a unit in the tool's domain, so the binding reached around the cage is red (the stub declares any marked spawn)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-spawn-unit-declared.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "the binding's spawn for a declared unit is admitted; the same spawn for an undeclared unit, and any other child process, is red"
+      ]
+    },
+    {
+      "id": "harness-spawn-unmarked-refused",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 §1, SYS-11: an unmarked child process on the prototype path, through a spawn reference taken before the run, is refused before it runs (the stub lets it run)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-spawn-unmarked-refused.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "the binding's spawn for a declared unit is admitted; the same spawn for an undeclared unit, and any other child process, is red"
+      ]
+    },
+    {
+      "id": "cage-list-beneath-root",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §4, CNT-13: list's real path must lie beneath a root, checked before the open and on the held descriptor (the stub drops both)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-list-beneath-root.patch",
+      "tests": [
+        "packages/core/test/containment/list.test.ts"
+      ],
+      "mustFail": [
+        "CNT-13: outside every root, a climb with .., a relative path and a regular file are refused, recorded",
+        "CNT-14: a link at the leaf is refused, even to a directory inside the root; a link above it to a directory outside is refused"
+      ]
+    },
+    {
+      "id": "cage-list-leaf-link",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §4, CNT-14: list never follows a link at the leaf, refused before the open and by O_NOFOLLOW (the stub drops both)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-list-leaf-link.patch",
+      "tests": [
+        "packages/core/test/containment/list.test.ts"
+      ],
+      "mustFail": [
+        "CNT-14: a link at the leaf is refused, even to a directory inside the root; a link above it to a directory outside is refused"
+      ]
+    },
+    {
+      "id": "cage-list-bounded",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 §4, CNT-15: a directory of more than LIST_MAX_ENTRIES names fails the call, never a truncated list (the stub drops the bound)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-list-bounded.patch",
+      "tests": [
+        "packages/core/test/containment/list.test.ts"
+      ],
+      "mustFail": [
+        "CNT-15: a directory of LIST_MAX_ENTRIES names lists whole; one more name fails the call, never a truncated list"
+      ]
+    },
+    {
+      "id": "audit-journal-anchor-writes",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-28: each checkpoint is written synchronously to standard output, and a failed write throws out of append (the stub writes nothing)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-journal-anchor-writes.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "each checkpoint is one write of one prefixed line, and nothing else goes to the anchor",
+        "a write that fails throws out of append, as a file anchor's does: the node does not go on unanchored"
+      ]
+    },
+    {
+      "id": "audit-journal-stream-match",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-28: standard output must be the stream JOURNAL_STREAM names, by device and inode (the stub accepts any)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-journal-stream-match.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "at start, standard output must be the stream JOURNAL_STREAM names: unset, malformed, another stream and a closed descriptor are refused",
+        "stdout-journal needs no AUDIT_ANCHOR, refuses one set beside it, and the mirror is on or off"
+      ]
+    },
+    {
+      "id": "audit-journal-stream-checked",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-28: start is refused under stdout-journal when standard output is not the journal's stream (the stub ignores the finding)",
+      "touches": [
+        "packages/core/src/audit/config.ts"
+      ],
+      "stub": "stubs/audit-journal-stream-checked.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "stdout-journal needs no AUDIT_ANCHOR, refuses one set beside it, and the mirror is on or off"
+      ]
+    },
+    {
+      "id": "audit-journal-settings-values",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-30: AUDIT_ANCHOR_SINK and AUDIT_JOURNAL_MIRROR take only the values named; any other refuses start (the stub drops both checks)",
+      "touches": [
+        "packages/core/src/audit/config.ts"
+      ],
+      "stub": "stubs/audit-journal-settings-values.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "stdout-journal needs no AUDIT_ANCHOR, refuses one set beside it, and the mirror is on or off"
+      ]
+    },
+    {
+      "id": "audit-journal-anchor-not-both",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-30: AUDIT_ANCHOR set beside stdout-journal refuses start, never silently ignored (the stub drops the check)",
+      "touches": [
+        "packages/core/src/audit/config.ts"
+      ],
+      "stub": "stubs/audit-journal-anchor-not-both.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "stdout-journal needs no AUDIT_ANCHOR, refuses one set beside it, and the mirror is on or off"
+      ]
+    },
+    {
+      "id": "audit-journal-mirror-needs-sink",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-30: the mirror without the journal anchor refuses start (the stub drops the check)",
+      "touches": [
+        "packages/core/src/audit/config.ts"
+      ],
+      "stub": "stubs/audit-journal-mirror-needs-sink.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "the file anchor is the default and still needs AUDIT_ANCHOR; the mirror without the journal, and either under seam-only, is refused"
+      ]
+    },
+    {
+      "id": "audit-journal-seam-only",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-30: either journal setting under AUDIT_STORE=seam-only refuses start (the stub leaves them out of the conflict check)",
+      "touches": [
+        "packages/core/src/audit/config.ts"
+      ],
+      "stub": "stubs/audit-journal-seam-only.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "the file anchor is the default and still needs AUDIT_ANCHOR; the mirror without the journal, and either under seam-only, is refused"
+      ]
+    },
+    {
+      "id": "audit-mirror-wired",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-29: AUDIT_JOURNAL_MIRROR=on opens the mirrored store, never a setting read and ignored (the stub opens the plain store)",
+      "touches": [
+        "packages/core/src/audit/config.ts"
+      ],
+      "stub": "stubs/audit-mirror-wired.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "a journal-anchored store opens with no anchor file, and starts its checkpoints at 0 with every earlier row reported unanchored"
+      ]
+    },
+    {
+      "id": "audit-mirror-counted",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-29: a failed mirror is counted, and the count is a signed audit-mirror-failed row (the stub never counts)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-mirror-counted.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "a failed mirror never throws and leaves append's result unchanged; the count is the next row, chained and signed"
+      ]
+    },
+    {
+      "id": "audit-mirror-writes",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-29: each row is mirrored as the log's own bytes, prefixed (the stub mirrors nothing)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-mirror-writes.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "each row is mirrored after its log write, prefixed, and the mirror's lines are the log's bytes"
+      ]
+    },
+    {
+      "id": "audit-verify-journal-replayed",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-31: across a journal export the signed count must grow strictly, so a duplicated or replayed checkpoint is tampering (the stub drops the check)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-verify-journal-replayed.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "a duplicated, a reordered and a forged checkpoint line are tampering; so is an edited row behind a checkpoint"
+      ]
+    },
+    {
+      "id": "audit-verify-journal-runs-checked",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-31: each run of the export is verified by verifyAudit and its findings reported (the stub drops them)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-verify-journal-runs-checked.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "a truncated log is tampering, named by the checkpoint that covers more rows than the log holds",
+        "a duplicated, a reordered and a forged checkpoint line are tampering; so is an edited row behind a checkpoint"
+      ]
+    },
+    {
+      "id": "audit-verify-journal-dropped",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-32: a run that begins past seq 0, or a seq that skips, is checkpoint-dropped, exit 4, never clean (the stub drops the finding)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-verify-journal-dropped.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "a dropped checkpoint is checkpoint-dropped, exit 4: AU-12's window widened, not tampering",
+        "npm run audit -- verify --anchor-journal reads the export, and the file mode is unchanged"
+      ]
+    },
+    {
+      "id": "audit-verify-journal-unanchored",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 §2, AU-31: rows no exported checkpoint covers are unanchored, exit 4 (the stub counts none)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-verify-journal-unanchored.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "an export with no checkpoint leaves the log unanchored (exit 4), and one with no prefix line at all is not read as clean"
+      ]
+    },
+    {
+      "id": "node-definitions-own-settings",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3003 §5, NODE-1: definitions(settings) receives only the edition's own prefixed variables, never the core's (the stub passes the whole environment)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-definitions-own-settings.patch",
+      "tests": [
+        "packages/core/test/node/start.test.ts"
+      ],
+      "mustFail": [
+        "called once, with the edition's own variables after its schema validated them, frozen; the node serves what it built"
+      ]
+    },
+    {
+      "id": "pin-definitions-validated",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3003 §5, NODE-1: pin approve validates the edition's settings by its schema before building, as the node does (the stub builds unvalidated)",
+      "touches": [
+        "packages/core/src/pinning/cli.ts"
+      ],
+      "stub": "stubs/pin-definitions-validated.patch",
+      "tests": [
+        "packages/core/test/node/start.test.ts"
+      ],
+      "mustFail": [
+        "pin approve builds the same list from the same environment, so the manifest it writes is the one the node admits"
+      ]
+    },
+    {
+      "id": "boundary-cage-kind",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3003 §6, F7: the supply boundary's cage kind requires exactly the Cage interface's methods, read from CAGE_METHODS (its checker is test code; the stub checks the old list)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary-child.ts"
+      ],
+      "stub": "stubs/boundary-cage-kind.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "an edition's class with every Cage method is a cage; one with the old four is refused, naming the list"
+      ]
+    },
+    {
+      "id": "boundary-definitions-fn-checked",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3003 §5, F4: an edition's definitions function is checked by the list it builds with no variable set (its checker is test code; the stub accepts any function)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary-child.ts"
+      ],
+      "stub": "stubs/boundary-definitions-fn-checked.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "a function that builds the list is the kind; the list it builds with no variable set is checked as a list is"
+      ]
     }
   ]
 }

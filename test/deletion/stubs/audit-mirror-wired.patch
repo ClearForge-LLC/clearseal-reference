@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/config.ts b/packages/core/src/audit/config.ts
+index dde59fd..e48913d 100644
+--- a/packages/core/src/audit/config.ts
++++ b/packages/core/src/audit/config.ts
+@@ -138,7 +138,7 @@ export function openAuditStore(config: AuditMode, now?: () => number, forbidden:
+   const anchor: AnchorSink = file ?? new JournalAnchor();
+   try {
+     const store = new JsonLinesStore({ log: config.log, anchor, anchorText: file?.existing ?? "", digester: config.digester, signer: config.signer, checkpointRows: config.checkpointRows, checkpointMs: config.checkpointMs, forbidden: [...config.keyFiles, ...forbidden], ...(now === undefined ? {} : { now }) });
+-    return config.mirror ? new MirroredStore(store, store.logFd) : store;
++    return store;
+   } catch (err) {
+     anchor.close();
+     throw err;
