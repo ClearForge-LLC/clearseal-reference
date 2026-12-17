@@ -7,6 +7,7 @@
 // which the start test below proves for every platform).
 
 import assert from "node:assert/strict";
+import { spawn as spawnLive } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -31,6 +32,8 @@ import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 
 const LINUX = process.platform === "linux";
+// A reference to spawn taken now, before any harness run patches the module, as a module loaded earlier would hold.
+const capturedSpawn = spawnLive;
 const UID = typeof process.getuid === "function" ? process.getuid() : -1;
 
 // The stub systemctl: logs its argument vector and environment beside itself, then answers by the unit (its last
@@ -60,6 +63,11 @@ esac
 const JOURNALCTL = `#!/bin/sh
 d=\${0%/*}
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' '--end--'; } >> "$d/argv.log"
+case "$2" in
+  --unit=fail.service) printf 'No journal files were opened\\n' >&2; exit 1 ;;
+  --unit=signal.service) kill -9 $$ ;;
+  --unit=loud.service) exec /usr/bin/head -c 2000000 /dev/zero ;;
+esac
 printf '2026-12-17T10:00:00+00:00 host web[1]: one\\n2026-12-17T10:00:01+00:00 host web[1]: two\\n'
 `;
 
@@ -253,6 +261,11 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     if (!LINUX) return;
     const s = stubs();
     const binding = open(s.programs, { show: 300 });
+    // Through journal first: its output is the caller's lines, so nothing but these checks refuses them.
+    const read = { lines: 10, sinceSeconds: 60 };
+    await refusedWith(binding.unit("fail.service", policy).journal(read), "exit");
+    await refusedWith(binding.unit("signal.service", policy).journal(read), "signal");
+    await refusedWith(binding.unit("loud.service", policy).journal(read), "output-cap");
     await refusedWith(binding.unit("fail.service", policy).show(), "exit");
     await refusedWith(binding.unit("signal.service", policy).show(), "signal");
     const t0 = performance.now();
@@ -319,7 +332,17 @@ void describe("CSR-WO-3003 §1: the reach harness and the binding's spawn (SYS-1
       cp.spawn(s.programs.systemctl, ["show", "--", "web.service"], { cwd: "/", env: { LANG: "C" } });
       return { content: [] };
     });
-    const [ok, smug, spawned] = await runReachHarness([declaredTool, smuggled, plain], { binding });
+    // A spawn through a reference taken before the run: the module's shim never sees it, the prototype's does.
+    let earlyRefused = false;
+    const early = harnessTool("early-spawn", ["svc:web.service"], () => {
+      try {
+        capturedSpawn(s.programs.systemctl, ["show", "--", "early.service"], { cwd: "/", env: { LANG: "C" } });
+      } catch {
+        earlyRefused = true;
+      }
+      return Promise.resolve({ content: [] });
+    });
+    const [ok, smug, spawned, earlyVerdict] = await runReachHarness([declaredTool, smuggled, plain, early], { binding });
     console.log(`SYSTEMD harness declared: ${JSON.stringify(ok?.reaches)}\nSYSTEMD harness smuggled: ${JSON.stringify(smug?.undeclared)}\nSYSTEMD harness plain: ${JSON.stringify(spawned?.undeclared)}`);
     assert.equal(ok?.pass, true, JSON.stringify(ok?.undeclared));
     assert.deepEqual(ok?.reaches.filter((r) => r.kind === "spawn").map((r) => [r.unit, r.write === true]), [["web.service", false], ["web.service", true]]);
@@ -327,6 +350,8 @@ void describe("CSR-WO-3003 §1: the reach harness and the binding's spawn (SYS-1
     assert.deepEqual(smug?.undeclared.map((r) => [r.kind, r.unit]), [["spawn", "db.service"]]);
     assert.equal(spawned?.pass, false);
     assert.ok(spawned?.undeclared.some((r) => r.kind === "spawn" && r.unit === undefined), "an unmarked spawn is undeclared");
+    assert.equal(earlyVerdict?.pass, false);
+    assert.equal(earlyRefused, true, "an unmarked spawn through a reference taken before the run is refused before it runs");
     assert.ok(!s.argv().some((a) => a.includes("db.service") === false && a[0] === "show" && a.length === 3), "the unmarked spawn never ran");
   });
 

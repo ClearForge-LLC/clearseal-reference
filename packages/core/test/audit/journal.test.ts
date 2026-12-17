@@ -129,6 +129,10 @@ void describe("CSR-WO-3003 §2: the settings (AU-28, AU-29)", () => {
     const rows = readFileSync(kit.log, "utf8").trimEnd().split("\n").map((l) => JSON.parse(l) as { event: string; fields: Record<string, unknown> });
     assert.deepEqual(rows.map((r) => r.event), ["manifest-loaded", "audit-resumed", "manifest-loaded"]);
     assert.deepEqual(rows[1]?.fields, { fromSeq: 1, unanchored: 1 });
+    // AUDIT_JOURNAL_MIRROR=on is the mirrored store, never a setting read and ignored.
+    const s3 = openAuditStore(auditFromEnv(journalEnv(kit, { AUDIT_JOURNAL_MIRROR: "on" })));
+    assert.ok(s3 instanceof MirroredStore, "the mirror setting wraps the store");
+    await s3.close();
   });
 });
 
