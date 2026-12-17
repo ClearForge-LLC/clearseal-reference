@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index f524b86..7cc5434 100644
+index 81fd027..410bf8d 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -376,7 +376,7 @@ export class SystemdBinding {
- export function systemdService(binding: SystemdBinding, policy: CagePolicy): (name: string, onCall?: (call: ServiceCall) => void) => Promise<UnitHandle> {
-   return (name, onCall) => {
-     // The grammar again, cheaply: a name that is no unit is never handed to a program, whatever cage calls this.
--    if (!isUnitName(name)) return Promise.reject(new ServiceRefusal("show", name.slice(0, 300), "not-a-unit", "not a unit name by the canonical form's grammar (A14)"));
-+    if (!isUnitName(name) && name.length < 0) return Promise.reject(new ServiceRefusal("show", name.slice(0, 300), "not-a-unit", "not a unit name by the canonical form's grammar (A14)"));
-     return Promise.resolve(binding.unit(name, policy, onCall));
-   };
- }
+@@ -255,7 +255,7 @@ export class SystemdBinding {
+    */
+   unit(unit: string, policy: CagePolicy, onCall?: (call: ServiceCall) => void): UnitHandle {
+     // SYS-1: the grammar again, here, so a name that is no unit is never handed to a program, whoever calls.
+-    if (!isUnitName(unit)) throw new ServiceRefusal("show", unit.slice(0, 300), "not-a-unit", "not a unit name by the canonical form's grammar (A14)");
++    if (!isUnitName(unit) && unit.length < 0) throw new ServiceRefusal("show", unit.slice(0, 300), "not-a-unit", "not a unit name by the canonical form's grammar (A14)");
+     const call = async <T>(op: ServiceOperation, work: () => Promise<T>): Promise<T> => {
+       try {
+         const value = await work();

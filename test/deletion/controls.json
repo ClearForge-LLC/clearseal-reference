@@ -12095,7 +12095,7 @@
     {
       "id": "systemd-unit-grammar",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3003 §1, SYS-1: the binding's service effect refuses a name outside the unit-name grammar before any spawn, whatever cage hands it one (the stub disables the refusal)",
+      "control": "CSR-WO-3003 §1, SYS-1: the binding's unit() refuses a name outside the unit-name grammar before any spawn, for every caller (the stub disables the refusal)",
       "touches": [
         "packages/core/src/containment/systemd.ts"
       ],
@@ -12683,6 +12683,22 @@
       ],
       "mustFail": [
         "a function that builds the list is the kind; the list it builds with no variable set is checked as a list is"
+      ]
+    },
+    {
+      "id": "startnode-core-prefixes-complete",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3003 §5 (change review): every prefix of a variable the core reads is reserved, so an edition's definitions(settings) never receives the core's settings (the stub unreserves AUDIT_ and JOURNAL_)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/startnode-core-prefixes-complete.patch",
+      "tests": [
+        "packages/core/test/node/start.test.ts"
+      ],
+      "mustFail": [
+        "an edition's schema may not claim the core's own variables' prefix",
+        "CSR-WO-3003: the reserved prefixes cover every upper-case variable name the core's source quotes"
       ]
     }
   ]
