@@ -271,3 +271,40 @@ jobs:
           s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --omit=dev --include=optional --include=peer --workspaces=true --include-workspace-root=true '--workspace=**' --package-lock=true --prefix . > audit-root-runtime.json || s=$?; echo "$s" > audit-root-runtime.status
           s=0; npm audit --json --audit-level=info --offline=false --registry=https://registry.npmjs.org/ --include=dev --include=optional --include=peer --workspaces=false --package-lock=true --prefix dev/as-harness > audit-dev-as-harness.json || s=$?; echo "$s" > audit-dev-as-harness.status
       - run: node .github/scripts/audit-summary.mjs
+
+  # TEMPORARY (CSR-WO-3003 measurements): what the Linux runner's service manager lets an unprivileged
+  # user do to a transient unit, with and without a polkit rule naming it, and the stdout-to-journal
+  # round trip of a system unit. Reverted before parking; its run is recorded in FEEDBACK.
+  wo3003-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.21.0
+      - name: probe
+        shell: bash
+        run: |
+          set +e
+          id; ls -l /usr/bin/systemctl /usr/bin/journalctl; ls -ld /run/systemd/system /usr/bin /usr
+          systemctl --version | head -1
+          dpkg -l | grep -i polkit | awk '{print $2, $3}'
+          U=csr-wo3003-probe.service
+          sudo -n systemd-run --unit=$U --quiet /usr/bin/sleep 600; echo "create-root $?"
+          env -i LANG=C /usr/bin/systemctl show --property=Id,LoadState,ActiveState,SubState,MainPID -- $U
+          env -i LANG=C /usr/bin/systemctl restart --no-ask-password -- $U; echo "restart-before-rule $?"
+          printf '%s\n' 'polkit.addRule(function(action, subject) {' \
+            '  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "runner" && /^csr-wo3003-[a-z0-9-]+\.service$/.test(action.lookup("unit") || "")) { return polkit.Result.YES; }' \
+            '});' | sudo -n tee /etc/polkit-1/rules.d/50-csr-wo3003-probe.rules
+          sleep 3
+          env -i LANG=C /usr/bin/systemctl restart --no-ask-password -- $U; echo "restart-after-rule $?"
+          env -i LANG=C /usr/bin/systemctl show --property=Id,ActiveState,MainPID -- $U
+          sudo -n systemd-run --unit=other-wo3003-probe.service --quiet /usr/bin/sleep 600
+          env -i LANG=C /usr/bin/systemctl restart --no-ask-password -- other-wo3003-probe.service; echo "restart-unit-outside-rule $?"
+          /usr/bin/systemd-run --system --no-ask-password --unit=csr-wo3003-probe2.service --quiet /usr/bin/sleep 60; echo "create-unprivileged-after-rule $?"
+          env -i LANG=C /usr/bin/journalctl --system --unit=$U --lines=5 --output=short-iso --no-pager --quiet; echo "journal $?"
+          NODE=$(command -v node)
+          sudo -n systemd-run --unit=csr-wo3003-anchor.service -p StandardOutput=journal --wait --quiet "$NODE" -e 'const fs=require("fs");const s=fs.fstatSync(1);for(let i=0;i<3;i++)fs.writeSync(1,"clearseal-anchor "+i+" "+process.env.JOURNAL_STREAM+" "+s.dev+":"+s.ino+" "+fs.fstatSync(1).isSocket()+"\n")'; echo "anchor-unit $?"
+          sleep 1
+          journalctl _SYSTEMD_UNIT=csr-wo3003-anchor.service --output=cat --no-pager; echo "export $?"
+          sudo -n systemctl stop $U csr-wo3003-probe2.service other-wo3003-probe.service; sudo -n rm -f /etc/polkit-1/rules.d/50-csr-wo3003-probe.rules
+          sudo -n systemctl reset-failed 2>/dev/null; systemctl show -p LoadState -- $U
