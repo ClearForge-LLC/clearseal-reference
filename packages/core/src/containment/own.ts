@@ -140,11 +140,6 @@ export function thenOwn<T>(promise: Promise<T>, onFulfilled: (value: T) => void,
   void applyOwn(promiseThen, promise, [onFulfilled, onRejected]);
 }
 
-const promiseResolve = methodOf<(this: PromiseConstructor, value: undefined) => Promise<undefined>>(Promise, "resolve");
-/** A promise already fulfilled with undefined, made by the captured constructor and resolve (R2). */
-export function resolvedOwn(): Promise<undefined> {
-  return applyOwn(promiseResolve, PromiseOwn, [undefined]);
-}
 /** The first of two promises to settle, through the captured `then`: never Promise.race, which iterates its argument
  *  and looks up `resolve` and `then` at call time (R2). */
 export function raceOwn<T>(a: Promise<T>, b: Promise<T>): Promise<T> {
@@ -153,24 +148,11 @@ export function raceOwn<T>(a: Promise<T>, b: Promise<T>): Promise<T> {
     thenOwn(b, resolve, reject);
   });
 }
-export const AbortControllerOwn = AbortController;
 const abortSignalAny = methodOf<(this: typeof AbortSignal, signals: AbortSignal[]) => AbortSignal>(AbortSignal, "any");
 const AbortSignalOwn = AbortSignal;
 /** AbortSignal.any of two signals, captured (R2). */
 export function anySignalOwn(a: AbortSignal, b: AbortSignal): AbortSignal {
   return applyOwn(abortSignalAny, AbortSignalOwn, [[a, b]]);
-}
-const abortMethod = methodOf<(this: AbortController, reason?: unknown) => void>(AbortController.prototype, "abort");
-/** controller.abort(reason), captured (R2). */
-export function abortOwn(controller: AbortController, reason: unknown): void {
-  applyOwn(abortMethod, controller, [reason]);
-}
-const addListener = methodOf<(this: EventTarget, type: string, listener: () => void, options: { once: boolean }) => void>(EventTarget.prototype, "addEventListener");
-/** target.addEventListener(type, listener, { once: true }), captured (R2). */
-export function onceOwn(target: EventTarget, type: string, listener: () => void): void {
-  const options = nullObject<{ once: boolean }>();
-  options.once = true;
-  applyOwn(addListener, target, [type, listener, options]);
 }
 
 const ErrorOwn = Error;

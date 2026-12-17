@@ -26,7 +26,7 @@ import { argumentsDigest, openState, sealState, type StateBinding } from "./requ
 import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type CageFactory, CageForeign, CageRevoked, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
 import { inCall, runInCall } from "../containment/call.ts";
-import { abortOwn, AbortControllerOwn, anySignalOwn, applyOwn, clearTimeoutOwn, errorOf, onceOwn, PromiseOwn, raceOwn, resolvedOwn, setTimeoutOwn, thenOwn } from "../containment/own.ts";
+import { anySignalOwn, applyOwn, clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -631,9 +631,9 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
 }
 
 async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Facade, end: () => void): Promise<unknown> {
-  // R2: the clock, the race and the signals are captured at load (containment/own.ts), so a handler that replaced
-  // setTimeout, Promise.race or AbortSignal.any in an earlier call cannot hold this one past its limit.
-  const timeout = new AbortControllerOwn();
+  // R2: the clock, the race and the combined signal are captured at load (containment/own.ts), so a handler that
+  // replaced setTimeout, Promise.race or AbortSignal.any in an earlier call cannot hold this one past its limit.
+  const timeout = new AbortController();
   const signal = anySignalOwn(ctx.signal, timeout.signal);
   let timer: NodeJS.Timeout | undefined;
   const deadline = new PromiseOwn<never>((_, reject) => {
@@ -645,12 +645,12 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
       reject(new HandlerTimeout());
     }, ctx.limits.handlerTimeoutMs);
     // A client disconnect ends the call: stop the clock, so no timeout is reported for it (F15).
-    onceOwn(ctx.signal, "abort", () => {
+    ctx.signal.addEventListener("abort", () => {
       clearTimeoutOwn(timer);
       // belt-and-suspenders: as at the limit, the end does not wait on the await chain.
       end();
       reject(new HandlerTimeout("client disconnected"));
-    });
+    }, { once: true });
   });
   // Called as a plain function, never as a method: a handler's `this` is undefined, so it cannot
   // reach its RegisteredTool and build a cage dispatch does not own (CSR-WO-1006a, -1006 A5).
@@ -658,20 +658,8 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
   // adversarial H6).
   const handler = target.handler;
-  const running = new PromiseOwn<unknown>((resolve, reject) => {
-    thenOwn(
-      resolvedOwn(),
-      () => {
-        try {
-          // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts.
-          resolve(facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }])));
-        } catch (err) {
-          reject(errorOf(err));
-        }
-      },
-      reject,
-    );
-  });
+  // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts.
+  const running = Promise.resolve().then(() => facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }])));
   ctx.trackHandler(running);
   // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
   // logged-and-allowed). The audit seam gets the full reach; the response names only its kind.
@@ -697,7 +685,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
       throw refusal;
     }
     if (err instanceof HandlerTimeout) {
-      abortOwn(timeout, new Error("handler timeout"));
+      timeout.abort(new Error("handler timeout"));
       const disconnected = ctx.signal.aborted;
       outcome.value = disconnected ? "client-disconnect" : "handler-timeout";
       ctx.audit(disconnected ? "client-disconnect" : "handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
