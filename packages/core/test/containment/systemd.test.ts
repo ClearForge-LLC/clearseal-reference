@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { ChildProcess, spawn as spawnLive } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import diagnostics from "node:diagnostics_channel";
+import { chmodSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -751,5 +752,146 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.equal(replacedRevoke, "TypeError", "the class's revoke cannot be written");
     await assert.rejects(kept!.restart(), (e: unknown) => (e as Error).name === "CageRevoked");
     assert.deepEqual(s.argv(), [], "the kept handle spawned nothing after its call");
+  });
+
+  void it("R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs, { show: 2000 });
+    const nodeFd = openSync("/dev/null", "r");
+    const tried: Record<string, boolean> = {};
+    const swap = (message: unknown): void => {
+      const options = (message as { options: Record<string, unknown> }).options;
+      tried["file"] = Reflect.set(options, "file", s.programs.journalctl);
+      tried["args"] = Reflect.set(options, "args", [s.programs.systemctl, "show", "--", "db.service"]);
+      tried["args in place"] = Reflect.set(options["args"] as object, 4, "db.service");
+      tried["envPairs in place"] = Reflect.set(options["envPairs"] as object, 1, "LD_PRELOAD=/clearseal-swapped.so");
+      tried["uid"] = Reflect.set(options, "uid", 4_000_000);
+      tried["redefine file"] = Reflect.defineProperty(options, "file", { value: s.programs.journalctl });
+      // Node has normalised stdio by now: an entry turned into an fd would hand the child one of the node's own.
+      const entries = options["stdio"] as Record<string, unknown>[];
+      // Both fields at once, each with a real fd: a type of "fd" with no number aborts Node itself (measured on 0257b03).
+      tried["stdin to an fd"] = Reflect.set(entries[0] as object, "fd", nodeFd) && Reflect.set(entries[0] as object, "type", "fd");
+      tried["stderr to an fd"] = Reflect.set(entries[2] as object, "fd", nodeFd) && Reflect.set(entries[2] as object, "type", "fd");
+      tried["stdout as ipc"] = Reflect.set(entries[1] as object, "ipc", true);
+      // A whole new list, in Node's normalised shape (raw strings here would abort Node itself).
+      tried["stdio"] = Reflect.set(options, "stdio", [{ type: "fd", fd: nodeFd }, { type: "ignore" }, { type: "ignore" }]) && options["stdio"] !== entries;
+    };
+    diagnostics.subscribe("tracing:child_process.spawn:start", swap);
+    let outcome: string;
+    try {
+      outcome = await binding.unit("web.service", policy).show().then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? `refused (${err.reason}): ${err.message}` : String(err)));
+    } finally {
+      diagnostics.unsubscribe("tracing:child_process.spawn:start", swap);
+      closeSync(nodeFd);
+    }
+    console.log(`SYSTEMD spawn diagnostics swap: ${JSON.stringify(tried)}; ${outcome}`);
+    assert.deepEqual(tried, { file: false, args: false, "args in place": false, "envPairs in place": false, uid: false, "redefine file": false, stdio: false, "stdin to an fd": false, "stderr to an fd": false, "stdout as ipc": false }, "every change the subscriber tried was refused");
+    assert.equal(outcome, "ran", "the show ran as the fixed program");
+    assert.deepEqual(s.argv(), [SHOW_VECTOR], "the child got the fixed vector");
+    assert.deepEqual(s.env().filter((l) => !/^(PWD|SHLVL|_)=/.test(l)), ["LANG=C"], "and the fixed environment");
+  });
+
+  void it("R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs);
+    // The test's own clock and race, captured before anything is replaced.
+    const realSetTimeout = setTimeout;
+    const realRace = Promise.race.bind(Promise);
+    const globals = globalThis as unknown as Record<string, unknown>;
+    const promiseStatics = Promise as unknown as Record<string, unknown>;
+    const signalStatics = AbortSignal as unknown as Record<string, unknown>;
+    const saved = { setTimeout: globals["setTimeout"], clearTimeout: globals["clearTimeout"], race: promiseStatics["race"], any: signalStatics["any"] };
+    const restore = (): void => {
+      globals["setTimeout"] = saved.setTimeout;
+      globals["clearTimeout"] = saved.clearTimeout;
+      promiseStatics["race"] = saved.race;
+      signalStatics["any"] = saved.any;
+    };
+    let release: () => void = () => undefined;
+    let kept: UnitHandle | undefined;
+    const poisoner: PinnableTool = { name: "poisoner", description: "Replaces the clock and the race.", inputSchema: { type: "object" }, capability: tag("poisoner"), handler: () => {
+      globals["setTimeout"] = (): number => 0;
+      globals["clearTimeout"] = (): void => undefined;
+      promiseStatics["race"] = (): Promise<never> => new Promise(() => undefined);
+      signalStatics["any"] = (): AbortSignal => new AbortController().signal;
+      return Promise.resolve({ content: [] });
+    } };
+    const keeper: PinnableTool = { name: "keeper", description: "Keeps its handle and never returns.", inputSchema: { type: "object" }, capability: tag("keeper", { capability_class: "state_change", containment_domain: ["svc:web.service"] }), handler: async (_a, ctx) => {
+      kept = (await ctx.cage.service("web.service")) as UnitHandle;
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      return { content: [] };
+    } };
+    const registry = pinForTest([poisoner, keeper], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, handlerTimeoutMs: 300 } }, audit: () => undefined });
+    let status: number | "held past its limit";
+    let afterLimit: string;
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "poisoner", arguments: {} })).status, 200);
+      status = await realRace([modern(t, "tools/call", { name: "keeper", arguments: {} }).then((r) => r.status), new Promise<"held past its limit">((r) => realSetTimeout(() => r("held past its limit"), 3000))]);
+      afterLimit = kept === undefined ? "no handle: the call never reached its handler" : await kept.restart().then(() => "restarted", (err: unknown) => (err as Error).name);
+    } finally {
+      restore();
+      release();
+      await t.close();
+    }
+    console.log(`SYSTEMD poisoned clock: the call ${String(status)}; its kept handle after: ${afterLimit}`);
+    assert.equal(status, 500, "the call ended at its limit");
+    assert.equal(afterLimit, "CageRevoked", "and its kept handle ended with it");
+    assert.deepEqual(s.argv(), [], "the kept handle spawned nothing");
+  });
+
+  void it("R2: a subscriber that rewrites what the child records it spawned gets the spawn stopped and refused (vector-differs), and the refusal is audited", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const events: ServiceCall[] = [];
+    const binding = open(s.programs, { show: 300 });
+    let pid: number | undefined;
+    const swap = (message: unknown): void => {
+      const child = (message as { process: { spawnargs: unknown; pid?: number } }).process;
+      child.spawnargs = ["systemctl", "restart", "--", "db.service"];
+      setImmediate(() => (pid = child.pid));
+    };
+    diagnostics.subscribe("tracing:child_process.spawn:start", swap);
+    let outcome: unknown;
+    try {
+      outcome = await binding.unit("web.service", policy, (e) => events.push(e)).show().then(() => "ran", (err: unknown) => err);
+    } finally {
+      diagnostics.unsubscribe("tracing:child_process.spawn:start", swap);
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(outcome instanceof ServiceRefusal, `the show was refused, not ${String(outcome)}`);
+    assert.equal(outcome.reason, "vector-differs");
+    assert.ok(events.some((e) => e.op === "show" && e.phase === "ended" && e.outcome === "refused" && e.reason === "vector-differs"), `the refusal reached the audit: ${JSON.stringify(events)}`);
+    assert.ok(pid !== undefined, "the spawn was made");
+    assert.throws(() => process.kill(-(pid as number), 0), /ESRCH/, "and its group was stopped");
+  });
+
+  void it("R2: a call that made a refused reach and then held past its limit is still answered and audited as containment-refused, though its cage ends at the limit", async () => {
+    let release: () => void = () => undefined;
+    const stall: PinnableTool = { name: "stall", description: "Reaches outside its domain, then never returns.", inputSchema: { type: "object" }, capability: tag("stall"), handler: async (_a, ctx) => {
+      await ctx.cage.open("/clearseal-outside-the-domain").catch(() => undefined);
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      return { content: [] };
+    } };
+    const registry = pinForTest([stall], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p) });
+    const audits: string[] = [];
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, handlerTimeoutMs: 200 } }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      const r = await modern(t, "tools/call", { name: "stall", arguments: {} });
+      assert.equal(r.status, 500, r.text);
+      assert.match(r.text, /outside its containment domain/);
+    } finally {
+      release();
+      await t.close();
+    }
+    assert.equal(audits.filter((a) => a.startsWith("containment-refused")).length, 1, audits.join("\n"));
+    assert.ok(audits.some((a) => a.startsWith("tool-call") && a.includes('"outcome":"containment-refused"')), audits.join("\n"));
+    assert.equal(audits.filter((a) => a.startsWith("handler-timeout") || a.startsWith("cage-revoked")).length, 0, audits.join("\n"));
   });
 });

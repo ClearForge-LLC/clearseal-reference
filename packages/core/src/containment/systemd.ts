@@ -32,7 +32,7 @@ import { Readable } from "node:stream";
 
 import { type CagePolicy, CageRevoked } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";
-import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn } from "./own.ts";
+import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn } from "./own.ts";
 
 // Captured at load (SYS-13). The spawn itself is ChildProcess.prototype.spawn, looked up on the child at call time:
 // the reach harness replaces it to judge every spawn, and an edition cannot reach ChildProcess (it may not reference
@@ -217,6 +217,20 @@ export function vectorFor(op: ServiceOperation, unit: string, journal?: { lines:
   const vector: string[] = [];
   for (let i = 1; i < argv.length; i++) appendOwn(vector, argv[i] as string);
   return freezeOwn(vector);
+}
+
+/** Node's one write of the spawn's stdio, its normalised entries (R2): each entry's fields are fixed, so no subscriber
+ *  to the spawn channel turns an entry into an fd of the node's own, the one field Node adds after the spawn
+ *  (`socket`) takes one write, no other can be added (no `ipc`), and the list is frozen. */
+function settleStdio(entries: unknown): unknown {
+  const list = entries as object[];
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i] as object;
+    fixAllOwn(entry);
+    writeOnceOwn(entry, "socket", undefined, (socket) => socket);
+    sealOwn(entry);
+  }
+  return freezeOwn(list);
 }
 
 /** belt-and-suspenders: SYS-13's last check, immediately before the spawn: the vector handed to Node is, element by
@@ -436,14 +450,18 @@ export class SystemdBinding {
       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,
       // so no inherited property is an option and no for…in builds the environment (SYS-5, R1). detached: the child
       // leads its own process group, so a limit stops it and anything it started.
+      // R2: Node publishes the options on its child_process.spawn diagnostics channel before it reads them, so each
+      // field it reads is fixed (no write, no redefinition), the lists are frozen, and the object takes no new
+      // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
       const options = nullObject<Record<string, unknown>>();
-      options["file"] = program.path;
-      options["args"] = args;
-      options["envPairs"] = [CHILD_ENV_PAIR];
-      options["cwd"] = "/";
-      options["detached"] = true;
-      options["windowsHide"] = true;
-      options["stdio"] = ["ignore", "pipe", "pipe"];
+      fixOwn(options, "file", program.path);
+      fixOwn(options, "args", freezeOwn(args));
+      fixOwn(options, "envPairs", freezeOwn([CHILD_ENV_PAIR]));
+      fixOwn(options, "cwd", "/");
+      fixOwn(options, "detached", true);
+      fixOwn(options, "windowsHide", true);
+      writeOnceOwn(options, "stdio", ["ignore", "pipe", "pipe"], settleStdio);
+      sealOwn(options);
       const child = new ChildProcessOwn();
       marks.set(options, freezeOwn({ unit, op: vector }));
       try {
@@ -455,6 +473,24 @@ export class SystemdBinding {
       } finally {
         // One spawn per mark: once made (or refused), the options name nothing (SYS-11, R1).
         marks.delete(options);
+      }
+      // belt-and-suspenders: what Node records it spawned (spawnfile, spawnargs), read back by ===. Node sets both from
+      // the options before it publishes them, so this cannot see a later write to the options (the fixed fields above
+      // are what stop that); it sees a subscriber that rewrote the record, and then the group is killed, the pipes let
+      // go of and the call refused (R2).
+      const spawned = child as unknown as { spawnfile?: unknown; spawnargs?: unknown; pid?: number };
+      if (spawned.spawnfile !== program.path || spawned.spawnargs !== args) {
+        const pid = spawned.pid;
+        try {
+          if (pid !== undefined) applyOwn(processKill, processRef, [-pid, "SIGKILL"]);
+        } catch {
+          // Already gone.
+        }
+        const pipes = child as { stdout?: Readable | null; stderr?: Readable | null };
+        pipes.stdout?.destroy();
+        pipes.stderr?.destroy();
+        reject(new ServiceRefusal(op, unit, "vector-differs", "the child Node spawned is not the operation's fixed vector: stopped and refused"));
+        return;
       }
       const out = new TextDecoderOwn("utf-8");
       const errText = new TextDecoderOwn("utf-8");

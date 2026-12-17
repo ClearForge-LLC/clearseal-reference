@@ -40,6 +40,7 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
+import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn } from "../containment/own.ts";
 import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
@@ -351,16 +352,18 @@ export async function startTransport(options: TransportOptions): Promise<Running
    *  id; anything else never dispatches (F4). */
   const authenticate = async (req: IncomingMessage): Promise<Principal> => {
     let timer: NodeJS.Timeout | undefined;
-    const deadline = new Promise<"timeout">((resolve) => {
-      timer = setTimeout(() => {
+    // R2: the clock and the race are captured at load, as dispatch's are: a handler that replaced setTimeout or
+    // Promise.race would otherwise hold every later request here, before it reaches dispatch's own limit.
+    const deadline = new PromiseOwn<"timeout">((resolve) => {
+      timer = setTimeoutOwn(() => {
         resolve("timeout");
       }, limits.verifierTimeoutMs);
     });
     let verdict: Verdict | "timeout";
     try {
-      verdict = await Promise.race([verifier.verify(req.headers), deadline]);
+      verdict = await raceOwn<Verdict | "timeout">(verifier.verify(req.headers), deadline);
     } finally {
-      clearTimeout(timer);
+      clearTimeoutOwn(timer);
     }
     if (verdict === "timeout") {
       bursts.audit("verifier-timeout", { limitMs: limits.verifierTimeoutMs });

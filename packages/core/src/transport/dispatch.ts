@@ -25,6 +25,7 @@ import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, Resou
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type CageFactory, CageRevoked, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
+import { abortOwn, AbortControllerOwn, anySignalOwn, applyOwn, clearTimeoutOwn, errorOf, onceOwn, PromiseOwn, raceOwn, resolvedOwn, setTimeoutOwn, thenOwn } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -605,14 +606,17 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
   const outcome = { value: "error" };
   try {
     let result: unknown;
-    try {
-      result = await runHandlerOnce(target, args, callCtx, ctx, outcome, facade.cage);
-    } finally {
-      // SYS-14 (R1): the call has settled (a result, a refusal, a throw or its timeout), and its containment was read:
-      // the facade the handler held ends, whatever cage is behind it, and so does the core's own cage, with every
-      // service handle it gave. A later use is refused and audited as the node's (cage-revoked), never as this call's.
+    // SYS-14 (R1): the call has settled (a result, a refusal, a throw or its timeout), and its containment was read:
+    // the facade the handler held ends, whatever cage is behind it, and so does the core's own cage, with every
+    // service handle it gave. A later use is refused and audited as the node's (cage-revoked), never as this call's.
+    const end = (): void => {
       facade.revoke();
       RecordingCage.revoke(callCtx.cage);
+    };
+    try {
+      result = await runHandlerOnce(target, args, callCtx, ctx, outcome, facade.cage, end);
+    } finally {
+      end();
     }
     outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
     return result;
@@ -621,19 +625,27 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
   }
 }
 
-async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Cage): Promise<unknown> {
-  const timeout = new AbortController();
-  const signal = AbortSignal.any([ctx.signal, timeout.signal]);
+async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Cage, end: () => void): Promise<unknown> {
+  // R2: the clock, the race and the signals are captured at load (containment/own.ts), so a handler that replaced
+  // setTimeout, Promise.race or AbortSignal.any in an earlier call cannot hold this one past its limit.
+  const timeout = new AbortControllerOwn();
+  const signal = anySignalOwn(ctx.signal, timeout.signal);
   let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+  const deadline = new PromiseOwn<never>((_, reject) => {
+    timer = setTimeoutOwn(() => {
+      // belt-and-suspenders: runHandler's finally ends the cage once this rejection reaches it; this ends it at the
+      // limit itself, so the end does not ride on the await chain, which reads Promise.prototype.then at call time
+      // (RULES.md, SYS-13's stated limits).
+      end();
       reject(new HandlerTimeout());
     }, ctx.limits.handlerTimeoutMs);
     // A client disconnect ends the call: stop the clock, so no timeout is reported for it (F15).
-    ctx.signal.addEventListener("abort", () => {
-      clearTimeout(timer);
+    onceOwn(ctx.signal, "abort", () => {
+      clearTimeoutOwn(timer);
+      // belt-and-suspenders: as at the limit, the end does not wait on the await chain.
+      end();
       reject(new HandlerTimeout("client disconnected"));
-    }, { once: true });
+    });
   });
   // Called as a plain function, never as a method: a handler's `this` is undefined, so it cannot
   // reach its RegisteredTool and build a cage dispatch does not own (CSR-WO-1006a, -1006 A5).
@@ -641,7 +653,19 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
   // adversarial H6).
   const handler = target.handler;
-  const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal, cage: facade }]));
+  const running = new PromiseOwn<unknown>((resolve, reject) => {
+    thenOwn(
+      resolvedOwn(),
+      () => {
+        try {
+          resolve(applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade }]));
+        } catch (err) {
+          reject(errorOf(err));
+        }
+      },
+      reject,
+    );
+  });
   ctx.trackHandler(running);
   // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
   // logged-and-allowed). The audit seam gets the full reach; the response names only its kind.
@@ -659,7 +683,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   };
   let result: unknown;
   try {
-    result = await Promise.race([running, deadline]);
+    result = await raceOwn(running, deadline);
   } catch (err) {
     const refusal = containment();
     if (refusal !== undefined) {
@@ -667,7 +691,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
       throw refusal;
     }
     if (err instanceof HandlerTimeout) {
-      timeout.abort(new Error("handler timeout"));
+      abortOwn(timeout, new Error("handler timeout"));
       const disconnected = ctx.signal.aborted;
       outcome.value = disconnected ? "client-disconnect" : "handler-timeout";
       ctx.audit(disconnected ? "client-disconnect" : "handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
@@ -678,7 +702,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     ctx.audit("handler-error", { ...target.subject });
     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call failed"));
   } finally {
-    clearTimeout(timer);
+    clearTimeoutOwn(timer);
   }
   const refusal = containment();
   if (refusal !== undefined) {

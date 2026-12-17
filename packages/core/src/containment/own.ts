@@ -29,6 +29,50 @@ export function methodOf<F extends (...args: never[]) => unknown>(owner: object,
 }
 const defineProperty = Object.defineProperty;
 
+const preventExtensions = Object.preventExtensions;
+
+/** Defines `key` on `target` as an enumerable data property no one can write, delete or redefine (R2). */
+export function fixOwn(target: object, key: string, value: unknown): void {
+  const descriptor = nullObject<PropertyDescriptor>();
+  descriptor.value = value;
+  descriptor.writable = false;
+  descriptor.enumerable = true;
+  descriptor.configurable = false;
+  defineProperty(target, key, descriptor);
+}
+
+/** Defines `key` on `target` as a property that takes one write (the first, passed through `settle`) and ignores every
+ *  later one. */
+export function writeOnceOwn(target: object, key: string, initial: unknown, settle: (next: unknown) => unknown): void {
+  let value = initial;
+  let written = false;
+  const descriptor = nullObject<PropertyDescriptor>();
+  descriptor.get = () => value;
+  descriptor.set = (next: unknown) => {
+    if (written) return;
+    written = true;
+    value = settle(next);
+  };
+  descriptor.enumerable = true;
+  descriptor.configurable = false;
+  defineProperty(target, key, descriptor);
+}
+
+const ownKeys = Reflect.ownKeys;
+/** Fixes every own property `target` has now (each keeps its value), as fixOwn does. */
+export function fixAllOwn(target: object): void {
+  const keys = ownKeys(target);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i] as string;
+    fixOwn(target, key, reflectGet(target, key));
+  }
+}
+
+/** Object.preventExtensions, captured: no property can be added afterwards. */
+export function sealOwn(target: object): void {
+  preventExtensions(target);
+}
+
 /** An object with no prototype: nothing is inherited, and no setter runs on assignment. */
 export function nullObject<T extends object>(): T {
   return objectCreate(null) as T;
@@ -94,6 +138,44 @@ const promiseThen = methodOf<(this: Promise<unknown>, ok: (value: never) => void
  *  itself, whatever its `then` or `constructor` has been made to be. */
 export function thenOwn<T>(promise: Promise<T>, onFulfilled: (value: T) => void, onRejected: (reason: unknown) => void): void {
   void applyOwn(promiseThen, promise, [onFulfilled, onRejected]);
+}
+
+const promiseResolve = methodOf<(this: PromiseConstructor, value: undefined) => Promise<undefined>>(Promise, "resolve");
+/** A promise already fulfilled with undefined, made by the captured constructor and resolve (R2). */
+export function resolvedOwn(): Promise<undefined> {
+  return applyOwn(promiseResolve, PromiseOwn, [undefined]);
+}
+const promiseReject = methodOf<(this: PromiseConstructor, reason: Error) => Promise<never>>(Promise, "reject");
+/** A promise rejected with `reason`, by the captured constructor and reject (R2). */
+export function rejectedOwn(reason: Error): Promise<never> {
+  return applyOwn(promiseReject, PromiseOwn, [reason]);
+}
+/** The first of two promises to settle, through the captured `then`: never Promise.race, which iterates its argument
+ *  and looks up `resolve` and `then` at call time (R2). */
+export function raceOwn<T>(a: Promise<T>, b: Promise<T>): Promise<T> {
+  return new PromiseOwn<T>((resolve, reject) => {
+    thenOwn(a, resolve, reject);
+    thenOwn(b, resolve, reject);
+  });
+}
+export const AbortControllerOwn = AbortController;
+const abortSignalAny = methodOf<(this: typeof AbortSignal, signals: AbortSignal[]) => AbortSignal>(AbortSignal, "any");
+const AbortSignalOwn = AbortSignal;
+/** AbortSignal.any of two signals, captured (R2). */
+export function anySignalOwn(a: AbortSignal, b: AbortSignal): AbortSignal {
+  return applyOwn(abortSignalAny, AbortSignalOwn, [[a, b]]);
+}
+const abortMethod = methodOf<(this: AbortController, reason?: unknown) => void>(AbortController.prototype, "abort");
+/** controller.abort(reason), captured (R2). */
+export function abortOwn(controller: AbortController, reason: unknown): void {
+  applyOwn(abortMethod, controller, [reason]);
+}
+const addListener = methodOf<(this: EventTarget, type: string, listener: () => void, options: { once: boolean }) => void>(EventTarget.prototype, "addEventListener");
+/** target.addEventListener(type, listener, { once: true }), captured (R2). */
+export function onceOwn(target: EventTarget, type: string, listener: () => void): void {
+  const options = nullObject<{ once: boolean }>();
+  options.once = true;
+  applyOwn(addListener, target, [type, listener, options]);
 }
 
 const ErrorOwn = Error;
