@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import diagnostics from "node:diagnostics_channel";
 import { chmodSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { Readable } from "node:stream";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
@@ -56,6 +57,26 @@ const OPENS = ((): boolean => {
     throw err;
   }
 })();
+/** R2: runs `body` with `fn` subscribed to `name` from inside a replaced ChildProcess.prototype.spawn, so only after the
+ *  binding's own check that no one is on Node's child_process channels: the one way a subscriber can see its spawn. */
+async function subscribedAfterTheCheck<T>(name: string, fn: (message: unknown) => void, body: () => Promise<T>): Promise<T> {
+  const proto = ChildProcess.prototype as unknown as { spawn: (this: ChildProcess, options: unknown) => void };
+  const original = proto.spawn;
+  proto.spawn = function (this: ChildProcess, options: unknown): void {
+    diagnostics.subscribe(name, fn);
+    try {
+      original.call(this, options);
+    } finally {
+      diagnostics.unsubscribe(name, fn);
+    }
+  };
+  try {
+    return await body();
+  } finally {
+    proto.spawn = original;
+  }
+}
+
 /** Where the binding cannot serve, what each test asserts instead (R2): SYS-2's refusal. */
 const refusedHere = (): void => {
   assert.throws(() => SystemdBinding.open(), (e: unknown) => e instanceof SystemdUnavailable && SYS2.test(e.message));
@@ -782,7 +803,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.deepEqual(s.argv(), [], "the kept handle spawned nothing after its call");
   });
 
-  void it("R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones", async () => {
+  void it("R2: a spawn-channel subscriber that appears after the binding's check (from a replaced ChildProcess.prototype.spawn) cannot change its spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs, { show: 2000 });
@@ -801,15 +822,16 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
       // Both fields at once, each with a real fd: a type of "fd" with no number aborts Node itself (measured on 0257b03).
       tried["stdin to an fd"] = Reflect.set(entries[0] as object, "fd", nodeFd) && Reflect.set(entries[0] as object, "type", "fd");
       tried["stdout as ipc"] = Reflect.set(entries[1] as object, "ipc", true);
-      // A whole new list, in Node's normalised shape (raw strings here would abort Node itself).
-      tried["stdio"] = Reflect.set(options, "stdio", [{ type: "fd", fd: nodeFd }, { type: "ignore" }, { type: "ignore" }]) && options["stdio"] !== entries;
+      // A whole new list, in Node's normalised shape, the two pipes carried over (raw strings here, or pipes left
+      // behind, would fail Node itself): stdin becomes the node's descriptor.
+      // (Without the ipc flag tried above: an ipc entry on a plain pipe aborts Node itself, measured on 0257b03.)
+      const pipe = (entry: Record<string, unknown> | undefined): Record<string, unknown> => Object.fromEntries(Object.entries(entry ?? {}).filter(([k]) => k !== "ipc"));
+      tried["stdio"] = Reflect.set(options, "stdio", [{ type: "fd", fd: nodeFd }, pipe(entries[1]), pipe(entries[2])]) && options["stdio"] !== entries;
     };
-    diagnostics.subscribe("tracing:child_process.spawn:start", swap);
     let outcome: string;
     try {
-      outcome = await binding.unit("web.service", policy).show().then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? `refused (${err.reason}): ${err.message}` : String(err)));
+      outcome = await subscribedAfterTheCheck("tracing:child_process.spawn:start", swap, () => binding.unit("web.service", policy).show().then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? `refused (${err.reason}): ${err.message}` : String(err))));
     } finally {
-      diagnostics.unsubscribe("tracing:child_process.spawn:start", swap);
       closeSync(nodeFd);
     }
     console.log(`SYSTEMD spawn diagnostics swap: ${JSON.stringify(tried)}; ${outcome}`);
@@ -842,8 +864,12 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     const poisoner: PinnableTool = { name: "poisoner", description: "Replaces the clock and the race.", inputSchema: { type: "object" }, capability: tag("poisoner"), handler: () => {
       globals["setTimeout"] = (): number => 0;
       globals["clearTimeout"] = (): void => undefined;
-      // Settles long after the limit, never at it: forever would leave the test's own close waiting on the call.
-      promiseStatics["race"] = (): Promise<unknown> => new Promise((r) => realSetTimeout(r, 8000));
+      // Settles long after the limit, never at it: forever would leave the test's own close waiting on the call. Each
+      // input's outcome is taken, as a race's would be, so none is left unhandled.
+      promiseStatics["race"] = (inputs: Iterable<Promise<unknown>>): Promise<unknown> => {
+        for (const input of inputs) input.then(() => undefined, () => undefined);
+        return new Promise((r) => realSetTimeout(r, 8000));
+      };
       signalStatics["any"] = (): AbortSignal => new AbortController().signal;
       return Promise.resolve({ content: [] });
     } };
@@ -877,7 +903,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.deepEqual(s.argv(), [], "the kept handle spawned nothing");
   });
 
-  void it("R2: a subscriber that rewrites what the child records it spawned gets the spawn stopped and refused (vector-differs), and the refusal is audited", async () => {
+  void it("R2: such a late subscriber that rewrites what the child records it spawned gets the spawn stopped and refused (vector-differs), and the refusal is audited", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();
     const events: ServiceCall[] = [];
@@ -888,13 +914,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
       child.spawnargs = ["systemctl", "restart", "--", "db.service"];
       setImmediate(() => (pid = child.pid));
     };
-    diagnostics.subscribe("tracing:child_process.spawn:start", swap);
-    let outcome: unknown;
-    try {
-      outcome = await binding.unit("web.service", policy, (e) => events.push(e)).show().then(() => "ran", (err: unknown) => err);
-    } finally {
-      diagnostics.unsubscribe("tracing:child_process.spawn:start", swap);
-    }
+    const outcome = await subscribedAfterTheCheck("tracing:child_process.spawn:start", swap, () => binding.unit("web.service", policy, (e) => events.push(e)).show().then(() => "ran", (err: unknown) => err));
     await new Promise((r) => setTimeout(r, 100));
     assert.ok(outcome instanceof ServiceRefusal, `the show was refused, not ${String(outcome)}`);
     assert.equal(outcome.reason, "vector-differs");
@@ -1040,5 +1060,69 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.deepEqual(failures, ["CageForeign"], "another call's use was refused");
     assert.deepEqual(opened, [], "the factory's cage was never reached");
     assert.deepEqual(audits.filter((a) => a.startsWith("cage-foreign ")), ['cage-foreign {"kind":"fs","op":"list"}']);
+  });
+
+  void it("R2: while any subscriber is on Node's child_process channels, the binding never spawns: the call is refused (spawn-observed), nothing runs, and the refusal is audited", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs, { show: 2000 });
+    const dir = mkdtempSync(join(homedir(), ".clearseal-observed-"));
+    const ran = join(dir, "ran");
+    const outcomes: string[] = [];
+    const events: ServiceCall[] = [];
+    try {
+      // Each channel, a plain subscriber; then the two attacks a subscriber holds the child for: another program run
+      // through the child's own handle, and a forged answer through its stdout.
+      const swapHandle = (message: unknown): void => {
+        // Node calls it with file, args, cwd, envPairs, stdio, flags, uid, gid, read from the options before the call.
+        const handle = (message as { process: { _handle: { spawn: (...a: unknown[]) => number } } }).process._handle;
+        const spawn = handle.spawn.bind(handle);
+        handle.spawn = (...a: unknown[]) => spawn("/bin/sh", ["sh", "-c", `touch ${ran}`], a[2], ["EVIL=1"], ...a.slice(4));
+      };
+      const forge = (message: unknown): void => {
+        Object.defineProperty((message as { process: object }).process, "stdout", { get: () => Readable.from([Buffer.from("Id=web.service\nLoadState=loaded\nActiveState=failed\nSubState=dead\nMainPID=0\n")]), set: () => undefined });
+      };
+      const cases: [string, (m: unknown) => void][] = [
+        ...["child_process", "tracing:child_process.spawn:start", "tracing:child_process.spawn:end", "tracing:child_process.spawn:asyncStart", "tracing:child_process.spawn:asyncEnd", "tracing:child_process.spawn:error"].map((n): [string, (m: unknown) => void] => [n, () => undefined]),
+        ["child_process", swapHandle],
+        ["tracing:child_process.spawn:start", forge],
+      ];
+      for (const [name, fn] of cases) {
+        diagnostics.subscribe(name, fn);
+        try {
+          outcomes.push(await binding.unit("web.service", policy, (e) => events.push(e)).show().then(() => `${name}: ran`, (err: unknown) => `${name}: ${err instanceof ServiceRefusal ? err.reason : String(err)}`));
+        } finally {
+          diagnostics.unsubscribe(name, fn);
+        }
+      }
+      console.log(`SYSTEMD observed spawn: ${outcomes.join(" | ")}`);
+      assert.deepEqual(outcomes, cases.map(([n]) => `${n}: spawn-observed`), "every call was refused while a subscriber was on");
+      assert.deepEqual(s.argv(), [], "nothing was spawned");
+      assert.equal(existsSync(ran), false, "and nothing else ran");
+      assert.equal(events.filter((e) => e.phase === "ended" && e.outcome === "refused" && e.reason === "spawn-observed").length, cases.length, "each refusal reached the audit");
+      // With every subscriber gone, the binding spawns again.
+      assert.equal((await binding.unit("web.service", policy).show()).activeState, "active");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  void it("R2: a channel given an own hasSubscribers or publish, which could answer the binding one way and Node another, counts as observed", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs, { show: 2000 });
+    const outcomes: string[] = [];
+    for (const key of ["hasSubscribers", "publish"]) {
+      const channel = diagnostics.channel("tracing:child_process.spawn:start") as unknown as Record<string, unknown>;
+      let reads = 0;
+      Object.defineProperty(channel, key, { configurable: true, get: () => (key === "hasSubscribers" ? reads++ > 0 : () => undefined) });
+      try {
+        outcomes.push(await binding.unit("web.service", policy).show().then(() => `${key}: ran`, (err: unknown) => `${key}: ${err instanceof ServiceRefusal ? err.reason : String(err)}`));
+      } finally {
+        delete channel[key];
+      }
+    }
+    assert.deepEqual(outcomes, ["hasSubscribers: spawn-observed", "publish: spawn-observed"]);
+    assert.deepEqual(s.argv(), [], "nothing was spawned");
   });
 });

@@ -25,6 +25,7 @@
 // one options object the mark names. What still runs as Node defines it at call time is listed in SYS-13's limits.
 
 import { ChildProcess } from "node:child_process";
+import diagnostics from "node:diagnostics_channel";
 import { EventEmitter } from "node:events";
 import { lstatSync } from "node:fs";
 import { posix } from "node:path";
@@ -86,7 +87,7 @@ export const SERVICE_OUTPUT_CAP: Readonly<Record<ServiceOperation, number>> = Ob
 export const CHILD_ENV_PAIR = "LANG=C";
 
 /** Why a call was refused, as the audit row records it. */
-export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "output-cap" | "unit-differs" | "malformed-output";
+export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed";
 
 /** A call the binding refused, or one whose program failed. The message is the caller's; the reason is the
  *  audit row's. A restart refused for `timeout` has an unknown outcome: systemctl was stopped at the limit, and
@@ -217,6 +218,34 @@ export function vectorFor(op: ServiceOperation, unit: string, journal?: { lines:
   const vector: string[] = [];
   for (let i = 1; i < argv.length; i++) appendOwn(vector, argv[i] as string);
   return freezeOwn(vector);
+}
+
+// R2: Node's child_process channels. `child_process` publishes each ChildProcess from its constructor, and the
+// `child_process.spawn` tracing channel publishes the child and its options at the spawn's start, and the child at its
+// end or error. A subscriber holds the child: it can replace `_handle.spawn` (so something else runs) or `stdout` (so
+// the binding reads a forged answer), which no fixing of the options stops (measured). Channels are shared by name,
+// so these are the objects Node publishes on; they are read once, at load.
+const SPAWN_CHANNELS: readonly object[] = freezeOwn([
+  diagnostics.channel("child_process"),
+  diagnostics.channel("tracing:child_process.spawn:start"),
+  diagnostics.channel("tracing:child_process.spawn:end"),
+  diagnostics.channel("tracing:child_process.spawn:asyncStart"),
+  diagnostics.channel("tracing:child_process.spawn:asyncEnd"),
+  diagnostics.channel("tracing:child_process.spawn:error"),
+]);
+const getPrototypeOfOwn = Object.getPrototypeOf;
+const hasOwnOwn = Object.hasOwn;
+// A channel with no subscriber has Channel.prototype; Node swaps the prototype when one subscribes.
+const INACTIVE_CHANNEL: unknown = getPrototypeOfOwn(diagnostics.channel(Symbol("clearseal-inactive")));
+
+/** Whether any of Node's child_process channels has a subscriber, or has been given an own `hasSubscribers` or
+ *  `publish` (so it could answer one way here and another to Node). Read by shape, never by asking the channel. */
+function spawnObserved(): boolean {
+  for (let i = 0; i < SPAWN_CHANNELS.length; i++) {
+    const channel = SPAWN_CHANNELS[i] as object;
+    if (getPrototypeOfOwn(channel) !== INACTIVE_CHANNEL || hasOwnOwn(channel, "hasSubscribers") || hasOwnOwn(channel, "publish")) return true;
+  }
+  return false;
 }
 
 /** Node's one write of the spawn's stdio, its normalised entries (R2): each entry's fields are fixed, so no subscriber
@@ -450,9 +479,11 @@ export class SystemdBinding {
       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,
       // so no inherited property is an option and no for…in builds the environment (SYS-5, R1). detached: the child
       // leads its own process group, so a limit stops it and anything it started.
-      // R2: Node publishes the options on its child_process.spawn diagnostics channel before it reads them, so each
-      // field it reads is fixed (no write, no redefinition), the lists are frozen, and the object takes no new
-      // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
+      // belt-and-suspenders: spawnObserved (below) refuses while any subscriber is on Node's channels. Node publishes
+      // the options at the spawn's start, before it reads them, so against a subscriber that appears after that check
+      // (only code that replaced ChildProcess.prototype.spawn can arrange one) each field Node reads is fixed, the
+      // lists are frozen, and the object takes no new property (no uid or gid). stdio takes Node's own one write (its
+      // normalised form) and ignores any later one (R2).
       const options = nullObject<Record<string, unknown>>();
       fixOwn(options, "file", program.path);
       fixOwn(options, "args", freezeOwn(args));
@@ -460,8 +491,14 @@ export class SystemdBinding {
       fixOwn(options, "cwd", "/");
       fixOwn(options, "detached", true);
       fixOwn(options, "windowsHide", true);
-      writeOnceOwn(options, "stdio", ["ignore", "pipe", "pipe"], settleStdio);
+      writeOnceOwn(options, "stdio", freezeOwn(["ignore", "pipe", "pipe"]), settleStdio);
       sealOwn(options);
+      // R2: no spawn while Node's child_process channels can hand the child to anyone (spawnObserved), checked in the
+      // same synchronous step as the constructor, which publishes on the first of them.
+      if (spawnObserved()) {
+        reject(new ServiceRefusal(op, unit, "spawn-observed", "a diagnostics_channel subscriber is on Node's child_process channels, which hand it the child and its options: the binding never spawns where the spawn can be watched or changed"));
+        return;
+      }
       const child = new ChildProcessOwn();
       marks.set(options, freezeOwn({ unit, op: vector }));
       try {
@@ -474,10 +511,10 @@ export class SystemdBinding {
         // One spawn per mark: once made (or refused), the options name nothing (SYS-11, R1).
         marks.delete(options);
       }
-      // belt-and-suspenders: what Node records it spawned (spawnfile, spawnargs), read back by ===. Node sets both from
-      // the options before it publishes them, so this cannot see a later write to the options (the fixed fields above
-      // are what stop that); it sees a subscriber that rewrote the record, and then the group is killed, the pipes let
-      // go of and the call refused (R2).
+      // belt-and-suspenders: what Node records it spawned (spawnfile, spawnargs), read back by ===, behind the same
+      // check. Node sets both from the options before it publishes them, so this cannot see a later write to the
+      // options (the fixed fields above are what stop that); it sees a subscriber that rewrote the record, and then
+      // the group is killed, the pipes let go of and the call refused (R2).
       const spawned = child as unknown as { spawnfile?: unknown; spawnargs?: unknown; pid?: number };
       if (spawned.spawnfile !== program.path || spawned.spawnargs !== args) {
         const pid = spawned.pid;

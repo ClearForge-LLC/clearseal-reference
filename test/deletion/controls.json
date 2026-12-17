@@ -13128,7 +13128,7 @@
     {
       "id": "systemd-options-fixed",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3003 R2, SYS-5: every spawn option Node reads after it publishes them on its child_process.spawn diagnostics channel is a fixed field, and the vector and environment are frozen (the stub assigns them as plain, writable fields)",
+      "control": "CSR-WO-3003 R2, SYS-5 (belt-and-suspenders behind spawn-observed, tested by a subscriber that appears after that check): every spawn option Node reads after it publishes them on its child_process.spawn diagnostics channel is a fixed field, and the vector and environment are frozen (the stub assigns them as plain, writable fields)",
       "touches": [
         "packages/core/src/containment/systemd.ts"
       ],
@@ -13137,13 +13137,13 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+        "R2: a spawn-channel subscriber that appears after the binding's check (from a replaced ChildProcess.prototype.spawn) cannot change its spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
       ]
     },
     {
       "id": "systemd-options-sealed",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3003 R2, SYS-5: the spawn options take no new property after they are built, so a diagnostics-channel subscriber adds no uid, gid or shell (the stub leaves the object extensible)",
+      "control": "CSR-WO-3003 R2, SYS-5 (belt-and-suspenders behind spawn-observed, tested by a subscriber that appears after that check): the spawn options take no new property after they are built, so a diagnostics-channel subscriber adds no uid, gid or shell (the stub leaves the object extensible)",
       "touches": [
         "packages/core/src/containment/systemd.ts"
       ],
@@ -13152,13 +13152,13 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+        "R2: a spawn-channel subscriber that appears after the binding's check (from a replaced ChildProcess.prototype.spawn) cannot change its spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
       ]
     },
     {
       "id": "systemd-stdio-entries-fixed",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3003 R2, SYS-5: each normalised stdio entry's fields are fixed and the entry sealed, so a subscriber cannot turn one into a descriptor of the node's own or into ipc (the stub leaves the entries as Node made them)",
+      "control": "CSR-WO-3003 R2, SYS-5 (belt-and-suspenders behind spawn-observed, tested by a subscriber that appears after that check): each normalised stdio entry's fields are fixed and the entry sealed, so a subscriber cannot turn one into a descriptor of the node's own or into ipc (the stub leaves the entries as Node made them)",
       "touches": [
         "packages/core/src/containment/systemd.ts"
       ],
@@ -13167,13 +13167,13 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+        "R2: a spawn-channel subscriber that appears after the binding's check (from a replaced ChildProcess.prototype.spawn) cannot change its spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
       ]
     },
     {
       "id": "own-write-once",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3003 R2, SYS-5: the spawn's stdio takes Node's one normalised write and ignores every later one (the stub lets every write through)",
+      "control": "CSR-WO-3003 R2, SYS-5 (belt-and-suspenders behind spawn-observed, tested by a subscriber that appears after that check): the spawn's stdio takes Node's one normalised write and ignores every later one (the stub lets every write through)",
       "touches": [
         "packages/core/src/containment/own.ts"
       ],
@@ -13182,13 +13182,13 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+        "R2: a spawn-channel subscriber that appears after the binding's check (from a replaced ChildProcess.prototype.spawn) cannot change its spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
       ]
     },
     {
       "id": "systemd-spawn-readback",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3003 R2, SYS-5: what Node records it spawned (spawnfile, spawnargs) is read back by ===, and a difference kills the group and refuses the call, audited (the stub never refuses)",
+      "control": "CSR-WO-3003 R2, SYS-5 (belt-and-suspenders behind spawn-observed, tested by a subscriber that appears after that check): what Node records it spawned (spawnfile, spawnargs) is read back by ===, and a difference kills the group and refuses the call, audited (the stub never refuses)",
       "touches": [
         "packages/core/src/containment/systemd.ts"
       ],
@@ -13197,7 +13197,7 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R2: a subscriber that rewrites what the child records it spawned gets the spawn stopped and refused (vector-differs), and the refusal is audited"
+        "R2: such a late subscriber that rewrites what the child records it spawned gets the spawn stopped and refused (vector-differs), and the refusal is audited"
       ]
     },
     {
@@ -13378,6 +13378,51 @@
       ],
       "mustFail": [
         "AU-28 (R2): standard output must be a socket: a FIFO or a regular file whose device and inode JOURNAL_STREAM names is refused, by fstat"
+      ]
+    },
+    {
+      "id": "systemd-spawn-observed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: no spawn while a diagnostics_channel subscriber is on Node's child_process channels, which hand it the child (its handle, its stdout) and the options: refused as spawn-observed, audited (the stub never refuses)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-spawn-observed.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: while any subscriber is on Node's child_process channels, the binding never spawns: the call is refused (spawn-observed), nothing runs, and the refusal is audited"
+      ]
+    },
+    {
+      "id": "systemd-spawn-channels",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: the check covers the child_process channel, which publishes the child from its constructor, as well as the spawn's tracing channels (the stub leaves child_process out)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-spawn-channels.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: while any subscriber is on Node's child_process channels, the binding never spawns: the call is refused (spawn-observed), nothing runs, and the refusal is audited"
+      ]
+    },
+    {
+      "id": "systemd-spawn-observed-shape",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: a channel given an own hasSubscribers or publish counts as observed, so the check reads the channel's shape, never its answer (the stub reads the prototype alone)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-spawn-observed-shape.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a channel given an own hasSubscribers or publish, which could answer the binding one way and Node another, counts as observed"
       ]
     }
   ]
