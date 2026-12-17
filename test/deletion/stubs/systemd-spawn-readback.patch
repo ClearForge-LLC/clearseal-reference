@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 7127f4e..b6a85f4 100644
+index 57b5f7b..e6dcbb9 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -479,7 +479,7 @@ export class SystemdBinding {
-       // are what stop that); it sees a subscriber that rewrote the record, and then the group is killed, the pipes let
-       // go of and the call refused (R2).
+@@ -516,7 +516,7 @@ export class SystemdBinding {
+       // options (the fixed fields above are what stop that); it sees a subscriber that rewrote the record, and then
+       // the group is killed, the pipes let go of and the call refused (R2).
        const spawned = child as unknown as { spawnfile?: unknown; spawnargs?: unknown; pid?: number };
 -      if (spawned.spawnfile !== program.path || spawned.spawnargs !== args) {
 +      if ((spawned.spawnfile !== program.path || spawned.spawnargs !== args) && unit === "") {

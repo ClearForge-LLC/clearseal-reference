@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 57b5f7b..00547df 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -495,7 +495,7 @@ export class SystemdBinding {
+       sealOwn(options);
+       // R2: no spawn while Node's child_process channels can hand the child to anyone (spawnObserved), checked in the
+       // same synchronous step as the constructor, which publishes on the first of them.
+-      if (spawnObserved()) {
++      if (spawnObserved() && unit === "") {
+         reject(new ServiceRefusal(op, unit, "spawn-observed", "a diagnostics_channel subscriber is on Node's child_process channels, which hand it the child and its options: the binding never spawns where the spawn can be watched or changed"));
+         return;
+       }

@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 7127f4e..0c5124b 100644
+index 57b5f7b..21bfd6c 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -454,12 +454,12 @@ export class SystemdBinding {
-       // field it reads is fixed (no write, no redefinition), the lists are frozen, and the object takes no new
-       // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
+@@ -485,12 +485,12 @@ export class SystemdBinding {
+       // lists are frozen, and the object takes no new property (no uid or gid). stdio takes Node's own one write (its
+       // normalised form) and ignores any later one (R2).
        const options = nullObject<Record<string, unknown>>();
 -      fixOwn(options, "file", program.path);
 -      fixOwn(options, "args", freezeOwn(args));
@@ -18,6 +18,6 @@ index 7127f4e..0c5124b 100644
 +      options["cwd"] = "/";
 +      options["detached"] = true;
 +      options["windowsHide"] = true;
-       writeOnceOwn(options, "stdio", ["ignore", "pipe", "pipe"], settleStdio);
+       writeOnceOwn(options, "stdio", freezeOwn(["ignore", "pipe", "pipe"]), settleStdio);
        sealOwn(options);
-       const child = new ChildProcessOwn();
+       // R2: no spawn while Node's child_process channels can hand the child to anyone (spawnObserved), checked in the

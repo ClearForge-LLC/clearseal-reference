@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 7127f4e..fe748e9 100644
+index 57b5f7b..8ae4443 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -453,7 +453,7 @@ export class SystemdBinding {
-       // R2: Node publishes the options on its child_process.spawn diagnostics channel before it reads them, so each
-       // field it reads is fixed (no write, no redefinition), the lists are frozen, and the object takes no new
-       // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
+@@ -484,7 +484,7 @@ export class SystemdBinding {
+       // (only code that replaced ChildProcess.prototype.spawn can arrange one) each field Node reads is fixed, the
+       // lists are frozen, and the object takes no new property (no uid or gid). stdio takes Node's own one write (its
+       // normalised form) and ignores any later one (R2).
 -      const options = nullObject<Record<string, unknown>>();
 +      const options: Record<string, unknown> = {};
        fixOwn(options, "file", program.path);
