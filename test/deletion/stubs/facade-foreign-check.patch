@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 147c093..4c1cad4 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -855,7 +855,7 @@ function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, call: obje
+       onRevoked(use);
+       throw new CageRevoked(use);
+     }
+-    if (!inCall(call)) {
++    if (!inCall(call) && op === "") {
+       const use: RevokedUse = { kind, op, foreign: true };
+       onRevoked(use);
+       throw new CageForeign(use);

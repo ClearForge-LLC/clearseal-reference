@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 147c093..9cb86a4 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -637,7 +637,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   const signal = anySignalOwn(ctx.signal, timeout.signal);
+   let timer: NodeJS.Timeout | undefined;
+   const deadline = new PromiseOwn<never>((_, reject) => {
+-    timer = setTimeoutOwn(() => {
++    timer = setTimeout(() => {
+       // belt-and-suspenders: runHandler's finally ends the cage once this rejection reaches it; this ends it at the
+       // limit itself, so the end does not ride on the await chain, which reads Promise.prototype.then at call time
+       // (RULES.md, SYS-13's stated limits).

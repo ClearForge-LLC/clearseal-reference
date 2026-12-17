@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index d8e53c1..a676f12 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -355,7 +355,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     // R2: the clock and the race are captured at load, as dispatch's are: a handler that replaced setTimeout or
+     // Promise.race would otherwise hold every later request here, before it reaches dispatch's own limit.
+     const deadline = new PromiseOwn<"timeout">((resolve) => {
+-      timer = setTimeoutOwn(() => {
++      timer = setTimeout(() => {
+         resolve("timeout");
+       }, limits.verifierTimeoutMs);
+     });

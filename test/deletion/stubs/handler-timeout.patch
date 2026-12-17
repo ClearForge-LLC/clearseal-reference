@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 147c093..33bc80e 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -297,7 +297,7 @@
-   const deadline = new Promise<never>((_, reject) => {
-     timer = setTimeout(() => {
+@@ -643,7 +643,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+       // (RULES.md, SYS-13's stated limits).
+       end();
        reject(new HandlerTimeout());
 -    }, ctx.limits.handlerTimeoutMs);
 +    }, ctx.limits.handlerTimeoutMs * 30);
      // A client disconnect ends the call: stop the clock, so no timeout is reported for it (F15).
      ctx.signal.addEventListener("abort", () => {
-       clearTimeout(timer);
+       clearTimeoutOwn(timer);

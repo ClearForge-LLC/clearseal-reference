@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 4ba9657..e95e427 100644
+index 147c093..7c34fa8 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -544,7 +544,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
-   // SYS-14 (R1): a use of this call's cage, or of a handle it gave, after the call settled. The row is the node's,
+@@ -547,7 +547,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
    // naming the operation, never this call's tool or principal: whoever made the late use is not this caller.
+   // SYS-15 (R2): the same for a use from another call while this one runs (cage-foreign), naming neither call's tool.
    const onRevoked = (use: RevokedUse): void => {
--    ctx.auditNode("cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
+-    ctx.auditNode(use.foreign === true ? "cage-foreign" : "cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
 +    void use;
    };
    const factory = target.newCage;

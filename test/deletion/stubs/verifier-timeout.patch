@@ -1,8 +1,10 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index d8e53c1..00bfb02 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -263,7 +263,7 @@
-     const deadline = new Promise<"timeout">((resolve) => {
-       timer = setTimeout(() => {
+@@ -357,7 +357,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     const deadline = new PromiseOwn<"timeout">((resolve) => {
+       timer = setTimeoutOwn(() => {
          resolve("timeout");
 -      }, limits.verifierTimeoutMs);
 +      }, limits.verifierTimeoutMs * 30);

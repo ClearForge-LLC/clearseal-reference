@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 7127f4e..3f22f9d 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -461,7 +461,6 @@ export class SystemdBinding {
+       fixOwn(options, "detached", true);
+       fixOwn(options, "windowsHide", true);
+       writeOnceOwn(options, "stdio", ["ignore", "pipe", "pipe"], settleStdio);
+-      sealOwn(options);
+       const child = new ChildProcessOwn();
+       marks.set(options, freezeOwn({ unit, op: vector }));
+       try {

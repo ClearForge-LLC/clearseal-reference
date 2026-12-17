@@ -13124,6 +13124,261 @@
       "mustFail": [
         "SYS-14 (R1): a handler cannot replace the cage's revoke: the class is frozen, and its kept handle still ends with its call"
       ]
+    },
+    {
+      "id": "systemd-options-fixed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: every spawn option Node reads after it publishes them on its child_process.spawn diagnostics channel is a fixed field, and the vector and environment are frozen (the stub assigns them as plain, writable fields)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-options-fixed.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+      ]
+    },
+    {
+      "id": "systemd-options-sealed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: the spawn options take no new property after they are built, so a diagnostics-channel subscriber adds no uid, gid or shell (the stub leaves the object extensible)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-options-sealed.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+      ]
+    },
+    {
+      "id": "systemd-stdio-entries-fixed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: each normalised stdio entry's fields are fixed and the entry sealed, so a subscriber cannot turn one into a descriptor of the node's own or into ipc (the stub leaves the entries as Node made them)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-stdio-entries-fixed.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+      ]
+    },
+    {
+      "id": "own-write-once",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: the spawn's stdio takes Node's one normalised write and ignores every later one (the stub lets every write through)",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/own-write-once.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a subscriber to Node's spawn diagnostics channel cannot change the binding's spawn: file, args, environment, uid and stdio (each entry) stay the fixed ones"
+      ]
+    },
+    {
+      "id": "systemd-spawn-readback",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R2, SYS-5: what Node records it spawned (spawnfile, spawnargs) is read back by ===, and a difference kills the group and refuses the call, audited (the stub never refuses)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-spawn-readback.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a subscriber that rewrites what the child records it spawned gets the spawn stopped and refused (vector-differs), and the refusal is audited"
+      ]
+    },
+    {
+      "id": "dispatch-captured-clock",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R2, SYS-14: dispatch's limit timer is setTimeout as captured at load, so a handler that replaced it cannot hold a later call past its limit (the stub reads the global at call time)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-captured-clock.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
+      ]
+    },
+    {
+      "id": "dispatch-captured-race",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R2, SYS-14: the race between the handler and its limit uses the captured then, never Promise.race (the stub calls Promise.race)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-captured-race.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
+      ]
+    },
+    {
+      "id": "dispatch-captured-signal",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R2, SYS-14: the handler's signal combines the client's and the limit's by AbortSignal.any as captured at load, so the handler still hears its limit (the stub reads AbortSignal.any at call time)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-captured-signal.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
+      ]
+    },
+    {
+      "id": "server-captured-race",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R2, SYS-14: the server's verifier deadline races by the captured then, never Promise.race, so a replaced Promise.race holds no request before dispatch (the stub calls Promise.race)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-captured-race.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
+      ]
+    },
+    {
+      "id": "server-captured-clock",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R2, SYS-14: the server's verifier deadline is setTimeout as captured at load, so a verifier that never answers is timed out though setTimeout was replaced (the stub reads the global at call time)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-captured-clock.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a verifier that never answers is still timed out at its limit, though setTimeout and clearTimeout were replaced"
+      ]
+    },
+    {
+      "id": "cage-foreign-check",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R2, SYS-15: the core's cage, and every service handle it gave, refuse a use from another call, or from outside every call, while their own call runs (the stub never refuses)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-foreign-check.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row"
+      ]
+    },
+    {
+      "id": "facade-foreign-check",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R2, SYS-15: the facade a handler holds refuses another call's use while its own call runs, whatever cage is behind it (the stub never refuses)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/facade-foreign-check.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-15 (R2): the facade refuses another call's use while its own call runs, whatever cage is behind it, a cage factory's own included"
+      ]
+    },
+    {
+      "id": "dispatch-runs-in-call",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R2, SYS-15: dispatch runs each handler inside its call's token, so the call's own uses of its cage and handles are its own (the stub runs the handler outside it)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-runs-in-call.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row"
+      ]
+    },
+    {
+      "id": "dispatch-binds-cage",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R2, SYS-15: dispatch binds the core's cage, and so its handles, to the call's token (the stub leaves the cage unbound)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-binds-cage.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row"
+      ]
+    },
+    {
+      "id": "dispatch-foreign-row",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R2, SYS-15: a foreign use is the node's cage-foreign row, distinct from a late use's cage-revoked (the stub writes cage-revoked for both)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-foreign-row.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row"
+      ]
+    },
+    {
+      "id": "store-empty-run-signs-nothing",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R2, AU-33: a run anchors only rows its audit-resumed row has recorded, so a run that writes no row signs no checkpoint (the stub signs at close regardless)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/store-empty-run-signs-nothing.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-33 (R2): a run that opens the store and closes before its first row signs nothing; one such run, or two in a row, between runs with rows verifies clean, and a replayed checkpoint is still tampering"
+      ]
+    },
+    {
+      "id": "journal-stream-socket",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R2, AU-28: standard output must be a socket by fstat's file type before its device and inode are compared with JOURNAL_STREAM (the stub compares device and inode alone)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/journal-stream-socket.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-28 (R2): standard output must be a socket: a FIFO or a regular file whose device and inode JOURNAL_STREAM names is refused, by fstat"
+      ]
     }
   ]
 }

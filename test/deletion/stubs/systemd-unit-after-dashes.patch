@@ -1,3 +1,5 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 7127f4e..a360f07 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
 @@ -215,7 +215,7 @@ const SHOW_ARG = `--property=${SHOW_PROPERTIES.join(",")}`;
@@ -9,12 +11,12 @@
    return freezeOwn(vector);
  }
  
-@@ -438,7 +438,7 @@ export class SystemdBinding {
-       // leads its own process group, so a limit stops it and anything it started.
+@@ -455,7 +455,7 @@ export class SystemdBinding {
+       // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
        const options = nullObject<Record<string, unknown>>();
-       options["file"] = program.path;
--      options["args"] = args;
-+      options["args"] = args.filter((a) => a !== "--");
-       options["envPairs"] = [CHILD_ENV_PAIR];
-       options["cwd"] = "/";
-       options["detached"] = true;
+       fixOwn(options, "file", program.path);
+-      fixOwn(options, "args", freezeOwn(args));
++      fixOwn(options, "args", freezeOwn(args.filter((a) => a !== "--")));
+       fixOwn(options, "envPairs", freezeOwn([CHILD_ENV_PAIR]));
+       fixOwn(options, "cwd", "/");
+       fixOwn(options, "detached", true);

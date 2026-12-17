@@ -1,0 +1,23 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 7127f4e..0c5124b 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -454,12 +454,12 @@ export class SystemdBinding {
+       // field it reads is fixed (no write, no redefinition), the lists are frozen, and the object takes no new
+       // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
+       const options = nullObject<Record<string, unknown>>();
+-      fixOwn(options, "file", program.path);
+-      fixOwn(options, "args", freezeOwn(args));
+-      fixOwn(options, "envPairs", freezeOwn([CHILD_ENV_PAIR]));
+-      fixOwn(options, "cwd", "/");
+-      fixOwn(options, "detached", true);
+-      fixOwn(options, "windowsHide", true);
++      options["file"] = program.path;
++      options["args"] = args;
++      options["envPairs"] = [CHILD_ENV_PAIR];
++      options["cwd"] = "/";
++      options["detached"] = true;
++      options["windowsHide"] = true;
+       writeOnceOwn(options, "stdio", ["ignore", "pipe", "pipe"], settleStdio);
+       sealOwn(options);
+       const child = new ChildProcessOwn();

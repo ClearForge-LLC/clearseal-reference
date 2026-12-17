@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 3d98d41..4253c1e 100644
+index 7127f4e..fe748e9 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -436,7 +436,7 @@ export class SystemdBinding {
-       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,
-       // so no inherited property is an option and no for…in builds the environment (SYS-5, R1). detached: the child
-       // leads its own process group, so a limit stops it and anything it started.
+@@ -453,7 +453,7 @@ export class SystemdBinding {
+       // R2: Node publishes the options on its child_process.spawn diagnostics channel before it reads them, so each
+       // field it reads is fixed (no write, no redefinition), the lists are frozen, and the object takes no new
+       // property (no uid or gid). stdio takes Node's own one write (its normalised form) and ignores any later one.
 -      const options = nullObject<Record<string, unknown>>();
 +      const options: Record<string, unknown> = {};
-       options["file"] = program.path;
-       options["args"] = args;
-       options["envPairs"] = [CHILD_ENV_PAIR];
+       fixOwn(options, "file", program.path);
+       fixOwn(options, "args", freezeOwn(args));
+       fixOwn(options, "envPairs", freezeOwn([CHILD_ENV_PAIR]));

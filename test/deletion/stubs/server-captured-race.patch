@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index d8e53c1..b375d59 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -361,7 +361,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     });
+     let verdict: Verdict | "timeout";
+     try {
+-      verdict = await raceOwn<Verdict | "timeout">(verifier.verify(req.headers), deadline);
++      verdict = await Promise.race([verifier.verify(req.headers), deadline]);
+     } finally {
+       clearTimeoutOwn(timer);
+     }

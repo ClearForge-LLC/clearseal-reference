@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 147c093..711fa59 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -634,7 +634,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   // R2: the clock, the race and the combined signal are captured at load (containment/own.ts), so a handler that
+   // replaced setTimeout, Promise.race or AbortSignal.any in an earlier call cannot hold this one past its limit.
+   const timeout = new AbortController();
+-  const signal = anySignalOwn(ctx.signal, timeout.signal);
++  const signal = AbortSignal.any([ctx.signal, timeout.signal]);
+   let timer: NodeJS.Timeout | undefined;
+   const deadline = new PromiseOwn<never>((_, reject) => {
+     timer = setTimeoutOwn(() => {

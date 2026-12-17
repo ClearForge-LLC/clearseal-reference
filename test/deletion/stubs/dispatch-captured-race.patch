@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 147c093..d9a549b 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -677,7 +677,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   };
+   let result: unknown;
+   try {
+-    result = await raceOwn(running, deadline);
++    result = await Promise.race([running, deadline]);
+   } catch (err) {
+     const refusal = containment();
+     if (refusal !== undefined) {

@@ -178,5 +178,13 @@
   {
     "control": "stdout-journal refused off Linux (audit/config.ts, anchorSinkFrom)",
     "reason": "runs only on a platform other than Linux, and the deletion job runs on Linux; journal.test.ts asserts the refusal on CI's Windows leg"
+  },
+  {
+    "control": "SYS-14 (R2): the limit's timer ends the call's cage when it fires (transport/dispatch.ts, runHandlerOnce)",
+    "reason": "belt-and-suspenders, labelled at the site: runHandler's finally ends the cage once the limit's rejection reaches it, by the captured race (rows dispatch-captured-clock, dispatch-captured-race, dispatch-revokes-cage); this end differs only when the await chain itself is held, through a replaced Promise.prototype.then, which is the in-process class RULES.md states and which no test can plant without stopping the test runner's own promises"
+  },
+  {
+    "control": "SYS-14 (R2): a client's disconnect ends the call's cage when it fires (transport/dispatch.ts, runHandlerOnce)",
+    "reason": "belt-and-suspenders, labelled at the site: as at the limit, runHandler's finally ends the cage once the disconnect's rejection reaches it; this end differs only under a replaced Promise.prototype.then, the in-process class RULES.md states"
   }
 ]

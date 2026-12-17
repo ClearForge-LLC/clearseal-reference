@@ -305,6 +305,21 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
     - under `AUDIT_ANCHOR_SINK=stdout-journal`, start refuses a standard output that is still a blocking socket or
       FIFO, and the setting is refused off Linux (AU-28);
     - a request-state key no longer crashes the settings snapshot.
+  - Re-test fix round R2:
+    - the binding's spawn options are fixed against Node's `child_process.spawn` diagnostics channel: fixed fields,
+      frozen lists, no new property, a write-once `stdio` with fixed, sealed entries, and a read-back of what Node
+      spawned (SYS-5);
+    - a call's limit, its race and its handler's signal, and the server's verifier deadline, use functions captured
+      at load, so a handler that replaced `setTimeout`, `clearTimeout`, `Promise.race` or `AbortSignal.any` holds no
+      later call (SYS-14);
+    - a cage, its facade and its handles serve their own call alone: a use from another call, or from outside every
+      call, is refused as the node's `cage-foreign` row (SYS-15);
+    - a run that writes no row signs no checkpoint, so an empty run under the journal anchor no longer reads as a
+      replay (AU-33);
+    - under `stdout-journal`, standard output must be a socket (AU-28);
+    - the binding's tests assert SYS-2's refusal where the binding cannot open, on Linux without systemd as off
+      Linux;
+    - the in-process edition class is stated by name in the containment rules' limits.
 
 ### Changed
 

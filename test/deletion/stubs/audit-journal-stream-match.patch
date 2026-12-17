@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
-index f02fd53..ef774a8 100644
+index ba13268..06468a5 100644
 --- a/packages/core/src/audit/journal.ts
 +++ b/packages/core/src/audit/journal.ts
-@@ -102,7 +102,7 @@ export function journalStreamRefusal(journalStream: string | undefined, stat: ()
-   } catch {
+@@ -131,7 +131,7 @@ export function journalStreamRefusal(journalStream: string | undefined, stat: ()
      return "standard output cannot be read: it is closed";
    }
+   if (!st.isSocket()) return "standard output is not a socket: the journal's stream is one, so this is no journal, whatever JOURNAL_STREAM names";
 -  return journalStream === `${String(st.dev)}:${String(st.ino)}` ? undefined : "standard output is not the stream JOURNAL_STREAM names: it was redirected, so a checkpoint there would reach no journal";
 +  return journalStream !== "" ? undefined : "standard output is not the stream JOURNAL_STREAM names: it was redirected, so a checkpoint there would reach no journal";
  }

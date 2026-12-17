@@ -3,9 +3,9 @@
 // (CageForeign), whenever it happens. AsyncLocalStorage carries the token through the handler's own promises, timers
 // and callbacks; its two methods are read once, at load (SYS-13), so a later replacement of them changes nothing here.
 //
-// The limit (RULES.md SYS-15): in-process code can carry a call's context to another call. A handler that wraps a
-// function with AsyncResource.bind or AsyncLocalStorage.snapshot and hands it on lets another call run it inside the
-// first call's token, and that use is then the first call's.
+// The limit (RULES.md SYS-15): the token follows async resources, not the call. A timer, queue, pooled socket or emitter
+// made during a call, and a function wrapped with AsyncResource.bind or AsyncLocalStorage.snapshot, run later callbacks
+// inside that call's token, so code shared between calls can run another call's closure as the first call's.
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { applyOwn, methodOf } from "./own.ts";
