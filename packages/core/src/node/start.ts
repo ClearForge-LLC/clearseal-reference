@@ -578,7 +578,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
  * holds the edition's values: the core's own tests. A deployed node uses the entry (node/cli.ts), which
  * takes the snapshot before it imports the edition — the ordering this function cannot prove.
  */
-export async function startNodeFromEnv(edition: Edition, env: NodeJS.ProcessEnv = process.env, options: StartNodeOptions = {}): Promise<RunningTransport> {
+export async function startNodeFromEnv(edition: Edition | ConfiguredEdition, env: NodeJS.ProcessEnv = process.env, options: StartNodeOptions = {}): Promise<RunningTransport> {
   const prepared = PreparedNode.prepare(captureSettings(env), options);
   try {
     return await startNode(edition, prepared);

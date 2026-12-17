@@ -186,3 +186,86 @@ void describe("CSR-WO-1007a §1.1: startNode reads the manifest the operator nam
     console.log(lines.join("\n"));
   });
 });
+
+// CSR-WO-3003 §5 (F4; node/RULES.md NODE-1): definitions as a function of the edition's validated settings, called
+// once at start before the gate hashes, so the pinned definition is the one the settings built.
+void describe("CSR-WO-3003 §5: definitions(settings) (NODE-1)", () => {
+  const noteSchema = { ...configSchema, properties: { ...configSchema.properties, SNT_NOTE: { type: "string", pattern: "^[a-z]{1,8}$" } } };
+  const built = (note: string): PinnableTool => tool("noted", `the ${note} echo`);
+  const pinNote = (note: string): string => {
+    const file = join(DIR, `noted-${note}.json`);
+    writeFileSync(file, serializeManifest(buildManifest([built(note)])));
+    return file;
+  };
+
+  void it("called once, with the edition's own variables after its schema validated them, frozen; the node serves what it built", async () => {
+    const seen: Readonly<Record<string, string>>[] = [];
+    const configured = { configSchema: noteSchema, definitions: (settings: Readonly<Record<string, string>>) => {
+      seen.push(settings);
+      return [built(settings["SNT_NOTE"] ?? "plain")];
+    } };
+    process.env["SNT_NOTE"] = "blue";
+    process.env["CLEARSEAL_MANIFEST"] = pinNote("blue");
+    try {
+      const node = await startNodeFromEnv(configured, process.env, { audit: () => undefined });
+      try {
+        const token = issuer.mint(TestIssuer.claims(Math.floor(Date.now() / 1000)));
+        const list = await modern(node, "tools/list", {}, { headers: { authorization: `Bearer ${token}` } });
+        const tools = (list.json as { result: { tools: { name: string; description: string }[] } }).result.tools;
+        console.log(`DEFINITIONS(settings) called ${String(seen.length)} time(s) with ${JSON.stringify(seen[0])}; tools/list ${JSON.stringify(tools.map((t) => [t.name, t.description]))}`);
+        assert.deepEqual(tools.map((t) => [t.name, t.description]), [["noted", "the blue echo"]]);
+      } finally {
+        await node.close();
+      }
+    } finally {
+      delete process.env["SNT_NOTE"];
+      process.env["CLEARSEAL_MANIFEST"] = MANIFEST;
+    }
+    assert.equal(seen.length, 1, "built once: the window book and the admission read the one list");
+    assert.deepEqual(Object.keys(seen[0] ?? {}).sort(), ["SNT_NOTE", "SNT_RESOURCE_URL"], "the edition's variables only, never the core's");
+    assert.ok(Object.isFrozen(seen[0]));
+  });
+
+  void it("a settings change that changes a definition is drift: refused under the strict default", async () => {
+    const configured = { configSchema: noteSchema, definitions: (s: Readonly<Record<string, string>>) => [built(s["SNT_NOTE"] ?? "plain")] };
+    process.env["SNT_NOTE"] = "red";
+    try {
+      const err = await refused(configured, pinNote("blue"));
+      console.log(`DEFINITIONS(settings) drift: ${err.name}: ${err.message}`);
+      assert.ok(err instanceof PinRefusedError, String(err));
+      assert.match(err.message, /noted/);
+    } finally {
+      delete process.env["SNT_NOTE"];
+    }
+  });
+
+  void it("settings outside the schema refuse start before definitions is called; a build that is no list refuses start", async () => {
+    let called = 0;
+    process.env["SNT_NOTE"] = "NOT-ok";
+    try {
+      const err = await refused({ configSchema: noteSchema, definitions: () => {
+        called++;
+        return [built("x")];
+      } });
+      assert.ok(err instanceof NodeStartError && /does not match its schema/.test(err.message), String(err));
+      assert.equal(called, 0);
+    } finally {
+      delete process.env["SNT_NOTE"];
+    }
+    const notList = await refused({ configSchema: noteSchema, definitions: (() => ({ tools: [] })) as never });
+    assert.ok(notList instanceof NodeStartError && /returned no list of tools/.test(notList.message), String(notList));
+  });
+
+  void it("pin approve builds the same list from the same environment, so the manifest it writes is the one the node admits", async () => {
+    const { runPin } = await import("../../src/pinning/cli.ts");
+    const mod = join(DIR, "configured-edition.mjs");
+    writeFileSync(mod, `export const configSchema = ${JSON.stringify(noteSchema)};\nexport function definitions(s) { return [{ name: "noted", description: \`the \${s.SNT_NOTE} echo\`, inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("noted"))}, handler: () => Promise.resolve({ content: [] }) }]; }\n`);
+    const manifest = join(DIR, "pin-approved.json");
+    const out: string[] = [];
+    const code = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], (l) => out.push(l), (l) => out.push(l), { ...process.env, SNT_NOTE: "green" });
+    assert.equal(code, 0, out.join("\n"));
+    assert.equal(serializeManifest(buildManifest([built("green")])).replace(/"generated_at":"[^"]+"/, ""), readFileSync(manifest, "utf8").replace(/"generated_at":"[^"]+"/, ""));
+    const missing = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], () => undefined, (l) => out.push(l), { SNT_NOTE: "green" });
+    assert.notEqual(missing, 0, "the schema's required resource URL is missing: pin refuses as the node would");
+  });
+});

@@ -31,6 +31,8 @@ export const ROW_PREFIX = "clearseal-row ";
 /** How long one write to standard output may wait on a full stream before it fails (AU-28, AU-29). */
 export const ANCHOR_WRITE_MS = 5_000;
 export const MIRROR_WRITE_MS = 100;
+/** How often, at most, the mirror's failure count is written as a row while failures continue (AU-29). */
+export const MIRROR_REPORT_MS = 60_000;
 /** The most bytes one append's mirror reads back from the log (a row is bounded far below this). */
 export const MIRROR_READ_MAX = 1 << 20;
 
@@ -107,20 +109,24 @@ export function journalStreamRefusal(journalStream: string | undefined, stat: ()
  * AU-29: the row mirror. Each row the JSON-lines store wrote in one append (its row, and an `audit-resumed` before
  * it) is read back from the log and written to standard output after the log write, prefixed. Best effort: a mirror
  * that fails never throws and never changes the append's outcome; it is counted, and the count is written as an
- * `audit-mirror-failed` row at the next append (and at close), so it is in the log, chained, and signed by the next
- * checkpoint. A row, not the health route: the route resets with the process and is unauthenticated, while the row
- * is evidence `audit verify` reads.
+ * `audit-mirror-failed` row before the next row, at most once a minute while failures go on, and at close, so it is
+ * in the log, chained, and signed by the next checkpoint. A row, not the health route: the route resets with the
+ * process and is unauthenticated, while the row is evidence `audit verify` reads. Once a minute, so a mirror that
+ * stays broken adds one row a minute, never one per row.
  */
 export class MirroredStore implements AuditStore {
   readonly #inner: AuditStore;
   readonly #logFd: number;
   readonly #write: (text: string, budgetMs: number) => void;
+  readonly #now: () => number;
   #failed = 0;
+  #reportedAt = Number.NEGATIVE_INFINITY;
 
-  constructor(inner: AuditStore, logFd: number, write: (text: string, budgetMs: number) => void = (t, b) => stdoutWriter.write(t, b)) {
+  constructor(inner: AuditStore, logFd: number, write: (text: string, budgetMs: number) => void = (t, b) => stdoutWriter.write(t, b), now: () => number = Date.now) {
     this.#inner = inner;
     this.#logFd = logFd;
     this.#write = write;
+    this.#now = now;
   }
 
   get digester(): Digester {
@@ -133,7 +139,7 @@ export class MirroredStore implements AuditStore {
   }
 
   append(event: string, fields: AuditFields): void {
-    this.#reportFailures();
+    if (this.#now() - this.#reportedAt >= MIRROR_REPORT_MS) this.#reportFailures();
     this.#appendMirrored(event, fields);
   }
 
@@ -153,6 +159,7 @@ export class MirroredStore implements AuditStore {
     if (this.#failed === 0) return;
     const count = this.#failed;
     this.#failed = 0;
+    this.#reportedAt = this.#now();
     this.#appendMirrored("audit-mirror-failed", { count });
   }
 
