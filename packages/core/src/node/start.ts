@@ -76,8 +76,10 @@ export type EditionSettings = Readonly<Record<string, string>>;
 /** The two keys an edition passes. Any other key, a manifest path above all, refuses start. */
 const EDITION_KEYS: readonly string[] = ["definitions", "configSchema"];
 
-/** Environment-variable prefixes that are the core's own: an edition's schema may not claim them. */
-const CORE_PREFIXES: readonly string[] = ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_"];
+/** Environment-variable prefixes that are the core's own: an edition's schema may not claim them. The prefix of every
+ *  variable the core reads or inspects (CSR-WO-3003: definitions(settings) receives the edition's variables, so a
+ *  prefix the core shares would hand it the core's own; a test holds this list to the names in the core's source). */
+export const CORE_PREFIXES: readonly string[] = ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_", "AUDIT_", "APPROVAL_", "JOURNAL_", "RATE_", "RELEASE_", "TRIPWIRE_", "NODE_", "LD_", "DYLD_", "OPENSSL_"];
 
 export interface StartNodeOptions {
   /** The audit seam; observes every row when a store is configured, and replaces the stderr line when
@@ -133,7 +135,8 @@ export function readEditionConfig(schema: Readonly<Record<string, unknown>>, env
 }
 
 /** NODE-1: the edition's validated variables, as `definitions(settings)` receives them. Call after readEditionConfig
- *  validated the same schema and environment: this reads exactly the variables it validated. */
+ *  validated the same schema and environment: this reads exactly the variables it validated, under a prefix that is
+ *  none of the core's (CORE_PREFIXES). */
 export function editionSettings(schema: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv): EditionSettings {
   const prefix = schema["x-clearseal-env-prefix"] as string;
   const vars: Record<string, string> = {};

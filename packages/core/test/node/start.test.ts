@@ -8,13 +8,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
 
-import { NodeStartError, startNodeFromEnv } from "../../src/node/start.ts";
+import { CORE_PREFIXES, NodeStartError, startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, ManifestError, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { PinRefusedError } from "../../src/pinning/registry.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
@@ -96,12 +96,23 @@ void describe("CSR-WO-1007a §1.1: startNode reads the manifest the operator nam
   });
 
   void it("an edition's schema may not claim the core's own variables' prefix", async () => {
-    for (const prefix of ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_"]) {
+    for (const prefix of ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_", "AUDIT_", "APPROVAL_", "JOURNAL_", "RATE_", "RELEASE_", "TRIPWIRE_"]) {
       const schema = { ...configSchema, "x-clearseal-env-prefix": prefix, properties: { [`${prefix}RESOURCE_URL`]: { type: "string", "x-clearseal-setting": "resource-url" } }, required: [] };
       const err = await refused({ definitions: pinned, configSchema: schema });
       assert.ok(err instanceof NodeStartError, `${prefix}: ${String(err)}`);
       assert.match(err.message, new RegExp(`the configuration prefix ${prefix} is the core's own`));
     }
+  });
+
+  void it("CSR-WO-3003: the reserved prefixes cover every upper-case variable name the core's source quotes", () => {
+    const src = new URL("../../src/", import.meta.url);
+    const seen = new Set<string>();
+    for (const file of readdirSync(src, { recursive: true }) as string[]) {
+      if (!file.endsWith(".ts")) continue;
+      for (const m of readFileSync(new URL(file, src), "utf8").matchAll(/"([A-Z][A-Z0-9]*_)[A-Z0-9_]+"/g)) seen.add(m[1] as string);
+    }
+    console.log(`STARTNODE core variable prefixes in source: ${[...seen].sort().join(" ")}`);
+    assert.deepEqual([...seen].filter((p) => !CORE_PREFIXES.includes(p)).sort(), [], "a prefix the core reads that an edition could claim");
   });
 
   void it("a manifest that is not an absolute path or file: URL to a regular file refuses start, before the gate", async () => {

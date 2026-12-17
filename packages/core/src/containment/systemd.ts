@@ -254,6 +254,8 @@ export class SystemdBinding {
    * names exactly (RecordingCage.service); `onCall` hears each call's outcome, for the audit row (SYS-9).
    */
   unit(unit: string, policy: CagePolicy, onCall?: (call: ServiceCall) => void): UnitHandle {
+    // SYS-1: the grammar again, here, so a name that is no unit is never handed to a program, whoever calls.
+    if (!isUnitName(unit)) throw new ServiceRefusal("show", unit.slice(0, 300), "not-a-unit", "not a unit name by the canonical form's grammar (A14)");
     const call = async <T>(op: ServiceOperation, work: () => Promise<T>): Promise<T> => {
       try {
         const value = await work();
@@ -374,9 +376,6 @@ export class SystemdBinding {
 /** The service effect a cage uses for a tool: the binding's handle for a unit, which the cage has already found
  *  in the tool's pinned domain. */
 export function systemdService(binding: SystemdBinding, policy: CagePolicy): (name: string, onCall?: (call: ServiceCall) => void) => Promise<UnitHandle> {
-  return (name, onCall) => {
-    // The grammar again, cheaply: a name that is no unit is never handed to a program, whatever cage calls this.
-    if (!isUnitName(name)) return Promise.reject(new ServiceRefusal("show", name.slice(0, 300), "not-a-unit", "not a unit name by the canonical form's grammar (A14)"));
-    return Promise.resolve(binding.unit(name, policy, onCall));
-  };
+  // A name the grammar refuses throws in unit(); here that is the promise's rejection.
+  return (name, onCall) => Promise.resolve().then(() => binding.unit(name, policy, onCall));
 }
