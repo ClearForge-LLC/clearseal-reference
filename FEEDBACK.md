@@ -1,386 +1,270 @@
-# FEEDBACK: CSR-WO-2023 (the test flakes, the interop spike's lockfile, the URL-credential row's deletion proof)
+# FEEDBACK: CSR-WO-3000 (the Linux host edition's tool set) — STOPPED at the flag-and-stop
 
-Branch `wo/CSR-WO-2023`, cut from live `main` at `ef24ab2` (#157). Measured on Node v24.21.0 and npm 11.19.0 on the
-build host, 2026-12-16 (UTC), and on CI where named. Every load run on the build host ran in a capped scope (memory
-capped, no swap); "4 CPUs" means pinned with `taskset -c 0-3`. Every server a measurement started bound `127.0.0.1`.
-Every commit's author and committer is the project bot's noreply address.
+Branch `wo/CSR-WO-3000`, cut from live `main` at `57b87b5` (#160). Measured on Node v24.21.0, on the build host on
+2026-12-17 (UTC) and on CI's `ubuntu-latest` runner (run 49964782769, job `wo3000-probe`, a temporary job reverted
+before parking). The probe changed nothing on either machine, and it restarted nothing on the build host. Every commit's
+author and committer is the project bot's noreply address.
 
-Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
+Entries are in the WO's shape: finding · where · type · smallest core change · recommendation · decision-needed.
 
-**No stop.** Each flake's cause is in its test, measured below; no fix touches a core limit or default; the re-lock
-needs no version under the floor; nothing names a key, host or fleet.
+## The stop, first
 
-**The temporary load job ended red on Windows** (run 49904466856), on one test that is not among the WO's three: "at a
-40 ms deadline, a call straight after a timeout is validated and answered", 11 of 20 runs of the new file and 6 of 20 of
-the old (F7, §0.6). The WO's three were green in every loaded run; under that load no one-writer round reached the
-deadline, so item 1's evidence is the deterministic test (§0.1), not the load.
+**Stopped, per the WO's flag-and-stop, before writing `packages/host-linux`.** No tool, manifest or test was built:
+every shape I could build would depend on the rulings asked for below. The branch holds this FEEDBACK only (the probe and
+its CI job were committed, run and reverted).
 
-**The architect's review of PR #158 at `2b68612`:** items 1 to 4 accepted as built; the adversarial fixes B1, V5, A1
-and A1b, and the reduction, accepted. F5: the spike's `results/` stay the dated record of 2026-11-28. F6 goes to the
-gate as the recommendation, with no build. F4, F7, F8, F9, F10 and F11 go to the backlog as written.
+Which clauses fire:
 
-**`main`'s FEEDBACK: needs none.** It was `-2022`'s, and it stays in `ef24ab2`.
+1. **"a tool would need a core change": yes, for six of the ten tools and for the journal backend** (§0.1; F1 to F4).
+2. **"the core classifies its fixed invocation as `arbitrary_exec`": no, but this is the WO's headline question, and the
+   answer is worse.** The core never infers a class: a tool declares its rung, and a restart tool would declare
+   `state_change`. But the core has **no way to express** a fixed-argument program invocation **at any rung**. The reach
+   harness marks every child process undeclared, whatever the class and domain (`containment/harness.ts:217`, "A child
+   process never is"). That holds for `arbitrary_exec` with a null domain too. It holds even when the spawn sits inside
+   a `svc:` binding the cage admitted (measured, §0.2). And the supply-boundary test forbids an edition to import
+   `node:child_process` at all (`test/boundary/supply-boundary.ts:71`). So the question goes to the architect as a
+   **core ruling** (F1), as the WO says.
+3. **"the journal cannot be written under `append`'s synchronous contract without weakening it": yes, as the row
+   store.** A synchronous write to the journal can be made, but the journal does not acknowledge it, and it drops rows
+   silently past its rate limit. On the build host, 20,000 synchronous writes: none threw, about 9,950 were stored, in
+   each of three runs (§0.3). `append` cannot keep "throws if the row cannot be written" over that. **As the anchor
+   it can work.** That needs a core change too: today the anchor is a `FileAnchor`, hard-coded (`audit/config.ts:103`).
+4. "anything would put a real key, host name or fleet name in the repository": no.
+
+The questions are F1 to F7 (§2). Each names the smallest core change I can see. None is made here.
 
 ## 0. Measured first
 
-### 0.0 The Actions history
+### 0.1 Where each tool's data comes from
 
-Every `ci` run the API returns (500 runs, 2026-11-28 to 2026-12-16, all branches), with every job of every attempt
-(`filter=all`), and the failed jobs' logs (one log, of run 47772990371's shard 10, came back empty). 57 runs failed; most
-failures are deterministic (a branch red until its fix). Five runs were re-run; every second attempt is green.
+"Cage" means `ctx.cage.open(path, "r")` under a `read_only` tool's domain, run through the core's own `RecordingCage`.
+Every `/proc` file below is a regular file (size 0), and the cage admits it under `fs:/proc` on both machines (CNT-1 and
+CNT-2 hold on procfs).
 
-| Test | Failed | Out of | Where | Message |
+| Tool | Best source | Build host | CI runner | Through the core today? |
 |---|---|---|---|---|
-| one-writer, "notes.replace: 400 rounds …" | **1** | 505 `test (windows-latest)` attempts | run 49200923124 attempt 1, 2026-12-14, a dependency-bot PR; attempt 2 green | `AssertionError: {"jsonrpc":"2.0","id":498,"error":{"code":-32602,"message":"The arguments could not be validated within the time limit"}}` at `one-writer.test.ts:256`, `actual: ''` |
-| listener, "… same address and port → start refused" | **1** | 504 runs of the control-deletion baseline | run 48796716979, shard 10/22, 2026-12-11, a dependency-bot PR, not re-run | `BASELINE … fails on the unpatched tree (testCodeFailure, AssertionError: Error: listen EADDRINUSE: address already in use 127.0.0.1:37447)` |
-| schema-pool, "a worker that never becomes ready …" | **1** | 504 | run 49893961334, shard 1/22, 2026-12-16, PR #157 (docs only) | `ValidationTimeout: no validation worker became ready within 600 ms` |
-| schema-pool, "a schema registered later on a ready worker that then hangs …" | **1** | 504 | run 48027982289, shard 1/22, 2026-12-08, a push to `wo/CSR-WO-2017` | `the late schema's call answered "ValidationTimeout: no validation worker became ready within 600 ms"` |
+| host status | `/proc/uptime`, `/proc/loadavg`, `/proc/meminfo` | admitted | admitted | **yes** |
+| network summary | `/proc/net/dev` (interfaces); `/proc/net/tcp`, `tcp6`, `udp`, `udp6` (listening sockets: state `0A`, local address only) | admitted | admitted | **yes** |
+| file read | `cage.open(<root>/<name>, "r")` | as the teaching edition | as the teaching edition | **yes**, with a fixed root (F4) |
+| file write (`owned_state`) | `cage.replace` (CNT-4…CNT-10) | as the teaching edition | as the teaching edition | **yes**, with a fixed root (F4) |
+| directory list | none | `cage.open` of a directory: refused, "it is a directory, not a regular file" | same | **no**: the `Cage` interface has no list operation (`containment/cage.ts:92`), and an edition may not import `node:fs` (F2) |
+| process list | enumerate `/proc/<pid>/`, then read `stat` and `status` | `/proc` is mounted `hidepid=invisible` here: the service user sees only its own processes | 196 pids visible; `/proc/1/stat` admitted | **no**: enumerating needs a directory list (F2). And the result depends on the host's `hidepid`, which the README would have to state |
+| disk summary | `/proc/self/mountinfo` (admitted) plus `statfs` per mount point | `statfs("/")` under `fs:/proc`: harness red, "undeclared fs:/" | same | **partial**: mounts yes, usage no. `fs:/` is refused as a domain (`containment/domain.ts:39`), and `statfs` is no cage operation (F2) |
+| service status | the service manager's bus (`GetUnit`, then the unit's `ActiveState`) or `systemctl show` | both answer unprivileged (exit 0) | both answer unprivileged (exit 0) | **no** for the unit's state: a bus connection is a unix socket, and a program is a spawn. The harness marks both undeclared (§0.2), and the edition may import neither `node:net` nor `node:child_process` (F1). **Partial** from cgroup v2 files (`/sys/fs/cgroup/system.slice/<unit>/cgroup.events`, `memory.current`), read through the cage: whether the unit has processes, but not active, failed or activating (the adversarial pass, §3) |
+| journal for one unit | `journalctl -u <unit> -n <N> --since <t>`, fixed argv | the system journal is unreadable without the `systemd-journal` or `adm` group; the user's own is readable | the runner user is in `adm` and `systemd-journal`; it reads the system journal | **no**: a spawn (F1). Reading the journal's binary files directly would also need a directory list and a parser of journald's file format. Here the files are readable only by that group |
+| service restart | the bus's `RestartUnit`, or `systemctl restart <unit>`, fixed argv | not run on the build host (the probe restarts nothing there) | unprivileged: refused, "Access denied as the requested operation requires interactive authentication" | **no**: a spawn or a socket (F1). On a host it also needs a polkit rule or a unit permission for the service user, which is `-3001`'s scaffold |
 
-The fourth row is new to this WO: the same message, in the same file, from a second test of the same shape (§0.3).
-I checked the one-writer and listener lines against the saved logs myself; the counts are the search's.
+So four tools can be built today (host status, network summary, file read, file write), with part of a fifth (the disk
+summary's mount list); six cannot be built whole. Building the four alone would ship an edition with less than half the
+WO's tools. Its manifest, README and
+fine-grained split would then change again once F1 and F2 are ruled. So I did not build it (the scope fence: a core
+change the edition needs is a stop).
 
-How the failing jobs run their tests: the `test` job runs `npm run check` (every file through `scripts/test.mjs`); a
-control-deletion shard's baseline runs all its rows' test files (14 to 35) in one `node --test`, at its default
-concurrency, on a 4-vCPU runner. So a baseline file shares its runner with up to two other test files.
+### 0.2 The fixed invocation, by every route the core offers
 
-### 0.1 Item 1: the one-writer test on Windows
+A restart tool's natural shape is a `state_change` tool whose domain is `svc:<unit>` entries, whose handler calls
+`ctx.cage.service(unit)`, and whose binding runs a fixed program with a fixed argument vector (no shell, no caller text).
+I ran the core's reach harness over that shape, on both machines, with the binding supplied as the harness's `effects`:
 
-**What failed.** One call of one round (reply id 498, so round 249 or so: inference from the ids) was refused by the
-core at its validation deadline (`validationTimeoutMs`, 2 s): `-32602`, "The arguments could not be validated within the
-time limit". The refusal is made before the handler (`dispatch.ts`), so that call wrote nothing; the test's per-reply
-assertion (`/^Replaced the text …$/`) then failed on the empty text. The note was not inspected, because the assertion
-before it threw; no two writes interleaved, or a containment refusal or a torn note would have been the failure. The
-test ran 5.49 s before failing, against 2.2 to 4.0 s for the whole 400 rounds in passing runs (10.96 s at the slowest,
-run 47716142286): a round held about 2 s.
+| Route | Harness verdict (both machines) |
+|---|---|
+| `svc:systemd` domain, `cage.service("systemd")`, binding runs `/usr/bin/true` (`spawnSync`, no shell, no arguments) | **FAIL**: `undeclared spawn:/usr/bin/true (shim)`. The shim also refuses the spawn, so no run completes |
+| the same, binding connects to the service manager's bus socket (`net.connect(<unix path>)`) | **FAIL**: `undeclared net:<the bus socket path> (shim)` |
+| `fs:/proc` domain, `statfsSync("/")` | **FAIL**: `undeclared fs:/ (shim)` |
+| A spawn straight from the handler (`state_change` under `svc:`, and `arbitrary_exec` under `null`) | **FAIL**, both: `undeclared spawn:/usr/bin/true` |
 
-**The cause is in the test.** The core did what its control says: a validation not answered within the deadline is
-refused, fail closed. The test asserted that every call of 400 rounds is validated within 2 s on any runner, which a
-loaded runner does not owe it, and which its claim (two replaces never interleave) does not need: a refused call is not
-a writer. Whether the 2 s went to the worker thread or to the main thread's timers cannot be told from the log (the
-node's audit rows are kept in the test, not printed).
+The cage admits the `svc:` reach itself. But the edition has no way to bind what it does:
+- the default binding rejects, "no binding for service …: the edition binds services at deploy" (`containment/cage.ts:153`);
+- `startNode` takes an edition's `definitions` and `configSchema` and nothing else (`node/start.ts:62`);
+- the node's entry refuses any other export (`node/cli.ts:50`);
+- the registry's `cageFor` option is never passed by `startNode`, so every served tool gets the `RecordingCage` with
+  default effects (`pinning/registry.ts:122`).
 
-**Not reproduced on Linux.** 16 runs of the two concurrent tests, 8 at a time with 8 busy loops on 4 CPUs: all green,
-no refusal. Windows load needs CI (§0.6).
+The supply-boundary checker does list `cage` as an export kind (`supply-boundary.ts:62`). Architecture §5 (*Where OS
+primitives live*) also says an edition may export "registered implementations of those interfaces when a host edition
+needs them". But no path carries one to a running node.
 
-**The options the WO named, weighed.**
-- *The deadline raised for this test's node only:* not open. The node takes `DEFAULT_LIMITS` (`node/start.ts`,
-  `startNode`), with no setting for it; raising it for one node would add a core option, which the scope fence rules
-  out (and it would be a stop: "a fix needs a change to a core limit or default").
-- *Fewer rounds on Windows:* lowers the odds, and leaves the cause: one refused call still fails the test.
-- *Taken:* a round in which a call is refused with exactly that error (code and message) does not count, and is run
-  again; the note must then be exactly the text of the call that did replace it (or, if both were refused, what it held
-  before). 400 rounds in which both calls replaced are still required; past `MAX_TIMED_OUT` (10) lost rounds the test
-  fails, naming the count. Any other answer fails the round, as before. The publish test's approval requests go through
-  the same deadline, and are asked again the same way, within the same bound.
+### 0.3 The journal: store or anchor
 
-**Shown deterministically.** The node's validation-worker seam (`startNodeFromEnv`'s `validationWorkerUrl`, the core's
-own test seam) starts a node whose first worker is ready and answers no validation
-(`packages/core/test/fixtures/hang-on-validate-worker.ts`). Its first round's first job goes to that worker and is
-refused at the deadline; the other call is validated by the second worker. On that round, the old per-reply assertion
-fails with CI's message shape (`AssertionError: {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"The arguments
-could not be validated within the time limit"}}`, `actual: ''`; run from a throwaway copy of the file, deleted); the
-new round reports the note as exactly the other call's text, and the five rounds after it run whole.
+How a Node process can write the journal with no native dependency:
+- **A unix datagram socket** to the journal's native socket: not available. Node's `dgram` refuses `unix_dgram` with
+  `ERR_SOCKET_BAD_TYPE`, on both machines.
+- **A fixed program, synchronously** (`spawnSync("/usr/bin/systemd-cat", ["-t", <fixed tag>])`, the row on stdin): it
+  works, at a mean of 2.8 to 4.2 ms per row on the build host and 3.7 ms on the runner (50 rows each). The event loop
+  is blocked for each row, so a tool call's three or four rows cost about 15 ms. It is a spawn, so F1 applies.
+- **The service's own stdout, when its unit sets `StandardOutput=journal`** (`fs.writeSync(1, row)`): synchronous, and
+  about 1 µs per row. The descriptor is a stream socket to the journal. No program is spawned, and no new reach is made
+  either: the descriptor is the process's own. It needs `-3001`'s unit.
 
-**The final file under load on the build host** (`036a8fc`, with the audit-row check of §5): the deadline test alone,
-16 at a time with 16 busy loops on 4 CPUs, 32 runs, all green; the whole file, 8 at a time with 8 busy loops on 4 CPUs,
-16 runs, all green, no round lost and no approval asked again. The core writes the `validation-timeout` row before it
-throws the refusal (`RefusalBursts.audit` writes a row that names a principal at once, and the node's audit seam is
-synchronous), so the row is in the test's lines before the reply arrives.
+**What the journal does with a row it was sent.** It sends no acknowledgement. In a transient user unit with
+`StandardOutput=journal`, 20,000 synchronous `writeSync` calls in a tight loop:
 
-### 0.2 Item 2a: the approval listener's `EADDRINUSE`
-
-**The cause, from the code.** `freePort()` bound port 0 on `127.0.0.1`, read the port, closed, and returned the number.
-Its one caller then bound that number twice: once for a rig's approval listener, once for a transport's main listener.
-Between the release and either bind, any socket on the host can take the port, a client's ephemeral port among them
-(the range is shared: `32768–60999` on the build host). A taken port makes the bind throw `EADDRINUSE`, which the test
-catches as its `caught` and asserts is an `ApprovalListenerError`: red.
-
-**Reproduced.** Four loopback churn processes (64 short client connections each, kept constant, and 16 port-0 listeners
-opened and closed every 10 ms; `127.0.0.1` only) beside N concurrent runs of the file:
-
-| Run | Runs | Red | Message |
+| Machine | Written | Threw | Stored (read back with `journalctl --user -u <unit>`) |
 |---|---|---|---|
-| old file, the one test, 10 at a time | 60 | 2 | `AssertionError: Error: listen EADDRINUSE: address already in use 127.0.0.1:<port>` at `listener.test.ts:96`, CI's |
-| old file, whole, 15 at a time (a worktree at `ef24ab2`) | 150 | 1 | the same |
-| new file, whole, 15 at a time (bound 5) | 150 | 0 | |
-| new file, whole, 20 at a time (bound 5), attempts printed | 300 | 0 | the port was taken before the bind in 19: 15 runs needed a second port, 3 a third, 1 a fourth |
+| build host (journald's defaults, `RateLimitIntervalSec=30s`, `RateLimitBurst=10000`) | 20,000 | 0 | 9,953 · 9,954 · 9,956 (three runs) |
+| CI runner | 20,000 | 0 | 20,000 |
 
-The bound went from 5 to 10 after the last row: one run needed four of five. The rows above ran at `a0882f4`. On the
-final file (`036a8fc`: the held-port check, and the rig block gone), the same churn, 15 at a time: 150 runs, 0 red, every
-run on its first port.
+So whether a row is kept depends on journald's configuration, which the node cannot see. And a row the journal drops
+never makes `append` throw. `systemd-cat` exits 0 in the same way: its write to the stream succeeded. **As the row store,
+the journal weakens AU's "a node stops rather than serve unrecorded"**: the WO's second flag clause.
 
-**Every helper of the same shape** (bind port 0, read, release, hand on), by `grep` for `listen(0` and for helpers named
-like it across `packages`, `spikes`, `scripts` and `dev`:
-- `packages/core/test/approval/listener.test.ts` `freePort`: **fixed** (§2).
-- `packages/core/test/approval/lows.test.ts` (the decoy test): already safe. It keeps its listener bound and retries a
-  fresh port up to 5 times when the second address is taken; it never hands on a released port.
-- `dev/as-harness/walkthrough.ts` `freePort` and `packages/core/dev/oidc/harness.ts` `freePort`: **same shape, not
-  changed.** Neither is a test helper: each is a development harness that hands the port to a child process to bind, so
-  a fix is a relaunch of that child, in harness code outside this WO's tests. The walkthrough runs in the optional
-  `dev-as-walkthrough` job, alone on its runner: 311 of 311 green in the history above. F4.
-- Every other `listen(0` keeps its listener and reads the port it bound.
+**As the anchor** (`AnchorSink`, AU-12's "the OS log in P3"), the same loss is bounded, though not detected:
+- checkpoints are rare (one per 100 rows or 5 minutes by default), far below any rate limit;
+- each checkpoint covers the whole log up to its count, so a dropped checkpoint costs only the interval until the next
+  kept one. `audit verify` reports rows past the last kept checkpoint as unanchored (exit 4, AU-12);
+- what is **not** detected is the drop itself. AU-12 already says `verify` "cannot know how many checkpoints there should
+  have been". A dropped checkpoint is a silent widening of AU-12's window, never a lost row;
+- the rows stay in the JSON-lines store, under `append`'s contract as it is.
 
-### 0.3 Item 2b: the schema-pool readiness test
+The anchor's value is different ownership. The service user can append to the journal and cannot rewrite or truncate
+it. **Read-back:** the service user reads its own entries with `journalctl --user` on both machines, unprivileged. The
+system journal needs `systemd-journal` or `adm` membership, which the runner has and a dedicated service user would not.
 
-**The cause, from the code.** The test's pool takes `readyTimeoutMs: 300`. A job finding no ready worker is refused at
-twice the bound (`schema-pool.ts`, `#run`), and the silent first worker is replaced when the first bound runs out
-(`#armReady`). So the replacement, a real worker, has what is left of the second 300 ms to come online and acknowledge
-its schema; a late timer under load shortens that further. The core's own comment on `READY_TIMEOUT_MS` (5 s) records
-"at most 453 ms on 2 cores under load": the test's bound left a real worker less than the core measured one can need.
+**Recommendation:** the journal as the **anchor**, written through the service's own stdout descriptor under `-3001`'s
+unit (no spawn, no socket). `audit verify` reads the anchor from an exported file (`journalctl --user -t <tag> -o cat >
+anchor.txt`, done by the operator), so verify's input stays a file. The hash chain, the checkpoints and `audit verify`
+hold unchanged; the JSON-lines store stays the row store. F3 asks for the core seam this needs.
 
-| Load | Runs | Red | Replaced and answered after |
-|---|---|---|---|
-| idle, 6 at a time, 20 CPUs | 18 | 0 | 352–362 ms |
-| 12 at a time, 40 busy loops, 20 CPUs | 36 | 0 | 410–536 ms |
-| 8 at a time, 8 busy loops, 4 CPUs | 32 | 0 | up to 568 ms |
-| 16 at a time, 16 busy loops, 4 CPUs | 64 | **64** | every run: `ValidationTimeout: no validation worker became ready within 600 ms`, CI's message |
+### 0.4 Tensions inside the WO
 
-A real worker alone, spawn to first answered validation, no readiness pressure (`readyTimeoutMs` 60 s), 4 CPUs: idle
-52–54 ms (20 runs); 8 at a time with 8 busy loops, median 186 ms, at most 333 ms (64); 16 at a time with 16 busy
-loops, median 341 ms, 90th percentile 613 ms, at most 647 ms (128). The bound is the test's; the core is right: the
-never-ready worker is replaced and audited, and the call waits for the replacement and is answered.
+- **"One configured root" and "the restart allowlist as an operator setting, read at start".** An edition's definitions
+  are a static export. The edition reads no environment: `process` is forbidden to it (`supply-boundary.ts`, rule (c)).
+  `readEditionConfig` returns only host, port and resource URL to the core (`node/start.ts:87`). And the root and the
+  allowlist are in the tool's hashed `containment_domain`. The teaching edition's answer is a fixed root, where moving it
+  is a code change and a re-pin (`teaching/src/config.ts`). For a generic host edition that means every operator edits
+  code to name their units. F4.
+- **Unit names.** The `svc:` grammar is `^[a-z0-9][a-z0-9._-]{0,63}$` (`containment/domain.ts:31`). It cannot spell a
+  template instance (a name with `@` between template and instance), an escaped name (`\x2d`), an upper-case letter,
+  or a name over 64 characters, all of which systemd allows. Architecture §5 (*Containment matching*): a sink the schemes cannot express is
+  a proposal to the canonical form, a version bump. F5.
 
-**The same shape in the same file**, the fourth row of §0.0: "a schema registered later on a ready worker that then
-hangs" also used 300 ms, and waited a fixed 100 ms for its first worker to acknowledge `SCHEMA`. Under the heavy load a
-worker takes a median 341 ms, so the late schema can reach a worker that was never ready; by reading the pool (not run
-separately), the test then still passes but proves something other than its name. Both are fixed (§2). "a pool whose
-workers never become ready refuses the call as a timeout" uses 200 ms and expects the refusal: no real worker, nothing
-to wait for, unchanged.
+Four more, found by the adversarial pass (§3) and checked by me where marked:
+- **§2's "a path through a symlinked directory: refused" fails against the core's cage (checked).** The cage judges the
+  real path, so a symbolic link to a directory *inside* the root admits the open (`<root>/linkdir/f.txt`, admitted). So
+  does a `..` that stays inside (`<root>/real/../real/f.txt`, admitted). A directory link that leads *outside* is
+  refused, as the roadmap's clause requires. The edition cannot add the stricter refusal: it may not `lstat`. Either the
+  WO's line becomes "a symlinked directory leading outside the root: refused", or the cage gains a no-link-anywhere mode
+  (a core change). F6.
+- **A file write that overwrites is not `owned_state` (checked).** `capability/RULES.md` §4 quotes the standard: "a
+  destructive operation on owned data … fails the recoverability clause and is not `owned_state`". The teaching
+  edition's `owned_state` tool is create-only (`wx`) for that reason. So the WO's file write is either create-only
+  under `owned_state`, or an overwrite tagged `state_change`. F6.
+- **"No command-line arguments by default" and "no peer addresses by default"** imply an opt-in. The WO's fine-grained
+  rule forbids a mode argument that widens a tool. So the opt-in, if wanted, is a second tool. F6.
+- **A `/proc` root is too broad (checked).** Under `fs:/proc` the cage opens `/proc/self/environ`: the node's own
+  environment, which holds its settings. CNT-12 covers named files, not this. The reads should pin single-file roots
+  (`fs:/proc/uptime`, …), which the domain grammar allows and the cage admits (the adversarial pass, measured).
 
-### 0.4 Item 3: `spikes/2010-interop`'s lockfile
+## 1. What was built
 
-Today (`ef24ab2`), `npm audit` over the spike's `package.json` and lockfile alone (a scratch directory, no
-`node_modules`, `--registry` pinned): **one Critical**, `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
-GHSA-w3gc-668g-rf8f: the three Windows injection advisories `-2014` part B re-locked away in the root and the harness),
-status 1. Nothing else at any level.
+Nothing under `packages/`. The temporary probe (`scripts/wo3000-probe.mjs` and a `wo3000-probe` CI job) was committed,
+run on both machines and reverted. No deletion row is owed: no control was added.
 
-The floor on 2026-12-16 is 2026-12-02. By `npm update … --before=2026-12-02 --package-lock-only --ignore-scripts`:
+## 2. Findings and questions
 
-| Re-lock | Entries that move | Publish dates |
-|---|---|---|
-| `cross-spawn` alone (**taken**) | `cross-spawn` 7.0.6 → 7.1.2 | 2026-11-29 |
-| the whole tree (not taken) | the above, `@octokit/request` 10.0.16 → 10.0.19, `jose` 6.2.18 → 6.2.19 | 2026-11-29, 2026-11-30 |
+**F1 · The core cannot express a fixed program invocation, or a unix-socket bus call, at any rung.**
+- *Where:* `containment/harness.ts:217`; `test/boundary/supply-boundary.ts:71`; `containment/cage.ts:153`;
+  `node/start.ts:62`; `node/cli.ts:50`.
+- *Type:* core gap, and the WO's named stop.
+- *Smallest core change:* a core-owned `svc:` binding for systemd. The core itself would hold one fixed program path per
+  operation (`systemctl show`, `systemctl restart`, `journalctl -u`). Each would take a fixed argument vector, and its
+  only variable is the unit name, which must equal a pinned `svc:` entry and be passed after `--`. The harness would
+  declare a `spawn` reach as inside the domain only when it is that binding's own, for a declared `svc:` entry. The
+  edition keeps importing nothing but types. Alternative: carry the edition's `cage` export (already a checked kind) to
+  `startNode`'s `cageFor`. That moves the spawn into edition code the supply-boundary test was written to keep it out of.
+- *Recommendation:* the core-owned binding. The program path and argument vector then live in one audited place (N1),
+  and the edition stays type-only.
+- **Decision-needed: yes.** Does the reference model a fixed invocation at all, and as a core `svc:` binding or as an
+  edition-supplied cage?
 
-Both audit clean. The narrow one is taken, as `-2014` part B did: it is the move that clears the audit, and a spike
-that records what it ran with keeps the rest. The diff is one entry's `version`, `resolved` and `integrity`. (The root
-holds `cross-spawn` 7.1.1 from `-2014`, when 7.1.2 was under the floor.)
+**F2 · The cage has no directory listing and no `statfs`.**
+- *Where:* `containment/cage.ts:92` (the `Cage` interface).
+- *Type:* core gap.
+- *Smallest core change:* `Cage.list(dir)` (judged as a read-mode open of a directory: the real path beneath a root, no
+  final link followed, recorded as an `fs` reach in mode `r`), and `Cage.statfs(path)` judged the same way.
+- *Recommendation:* `list` is needed for the directory-list tool and the process list. `statfs` would also need the
+  mount points in the disk tool's domain, and `/` cannot be one. So either drop usage from the disk summary (mounts
+  only), or rule how a disk tool may name `/`.
+- **Decision-needed: yes.**
 
-**After:** `npm audit` over the re-locked lockfile, full and `--omit=dev`: 0 vulnerabilities, status 0.
+**F3 · An edition cannot supply an audit backend, and the anchor is a hard-coded file.**
+- *Where:* `audit/config.ts:61` (`AUDIT_STORE` is `jsonl` or `seam-only`); `audit/config.ts:103` (`FileAnchor`);
+  `supply-boundary.ts:64` (`"audit-store": null`, "the core does not define yet").
+- *Type:* core gap.
+- *Smallest core change:* an `AUDIT_ANCHOR=stdout-journal` value, owned by the core (the core's own process entry writes
+  the anchor line to its stdout descriptor), selected before any edition loads, as every audit setting is.
+- *Recommendation:* the journal as the anchor (§0.3), never as the row store. Measured: the journal drops rows silently.
+- **Decision-needed: yes.**
 
-**The spike's own run, before and after.** In a scratch worktree at this branch (built; the fixture server and the
-teaching node bind `127.0.0.1`), `npm ci --ignore-scripts` from each lockfile in turn, then `node conformance.ts` and
-`node probe.ts`, on the same tree:
-- conformance: identical summaries apart from `ran`: suite 156 passed, 32 failed; required SUCCESS 112, FAILURE 2,
-  WARNING 1, INFO 1, SKIPPED 5; unscored SUCCESS 44, FAILURE 30, SKIPPED 1;
-- probe: the same 21 exchanges, every outcome identical apart from the PKCE `code_challenge`, random per run.
+**F4 · An operator-configured root and unit allowlist cannot reach a static, pinned definition.**
+- *Where:* `node/start.ts:87`; `teaching/src/config.ts`.
+- *Type:* WO and core design tension.
+- *Smallest core change:* `startNode` builds an edition's definitions from its validated settings
+  (`definitions(config)`), before the pin gate hashes them. The operator's manifest then pins their own root and their
+  own unit list.
+- *Recommendation:* that change; or, without it, the teaching pattern (fixed defaults; a port edits code and re-pins).
+- **Decision-needed: yes.**
 
-The re-lock changes nothing the spike measures. The committed `results/` (2026-11-28: 140 passed, 45 failed) differ
-from both runs alike: that is the core's work since `-2010`, not the lockfile. By the architect's ruling (F5) they stay
-as the dated record of 2026-11-28 and are not re-recorded.
+**F5 · The `svc:` grammar cannot name many real systemd units.**
+- *Where:* `containment/domain.ts:31`.
+- *Type:* canonical-form limit.
+- *Smallest core change:* widen the `svc:` grammar to systemd's unit-name character set (`@`, `\`, `:`, upper case,
+  256 characters) as a canonical-form version bump.
+- *Recommendation:* widen it, or accept that the restart allowlist names only plain lower-case units, stated in the
+  README.
+- **Decision-needed: yes**, but only if F1 is ruled in.
 
-### 0.5 Item 4: which proof the row stubs
+**F6 · Four lines of the WO contradict the core as it stands** (§0.4: the symlinked directory, the overwrite, "by
+default", the `/proc` root).
+- *Type:* WO amendment.
+- *Recommendation:*
+  - test "a symlinked directory leading outside the root: refused";
+  - make the write create-only under `owned_state`, plus an overwrite tool tagged `state_change` if one is wanted;
+  - make each "by default" opt-in its own tool, or drop it;
+  - pin single-file `/proc` roots.
+- **Decision-needed: yes**, when the WO is amended after F1 to F4.
 
-Two proofs back *No URL credential path*:
-- **the leak gate's `url-token` rule** (`-0001`): over the tree and every commit, a URL with a credential-named query
-  parameter (`token`, `key`, `sig`, `secret`, `password` and their prefixed forms) is a finding. The self-test plants five
-  such URLs and requires the rule to fire on each;
-- **the transport's query-string refusal** (`-1003`): a token in the query or a form body is refused `400
-  invalid_request` and never read. Its row is `auth-h3a-token-elsewhere`, under the `401` row, holding check `H3a`.
+**F7 · The supply-boundary test's `cage` kind rejects every conforming cage** (pre-existing; found by the adversarial
+pass, checked).
+- *Where:* `test/boundary/supply-boundary-child.ts:84` requires exactly `open`, `connect`, `service` and `reached`. The
+  `Cage` interface has had `replace` since `-2013` (`containment/cage.ts:95`). So an edition class that implements
+  `Cage` fails the check. Nothing exports a cage today, so nothing is red.
+- *Type:* pre-existing core-test defect.
+- *Recommendation:* if F1 is ruled toward an edition-supplied cage, add `replace` there in that work order. Otherwise
+  record it for the backlog.
+- **Decision-needed: no** (backlog), unless F1 goes that way.
 
-**The leak gate's is stubbed.** The §8 row's red-proof is "`grep` for a query-string token path finds nothing", over the
-"whole tree": that is the `url-token` rule. A second stub of the transport's refusal would delete what
-`auth-h3a-token-elsewhere` already deletes and turn the same tests red, and could not hold `H3a` (the detector keeps each
-check to one row). The `url-token` stub deletes a control no row deleted before.
+## 3. Adversarial and reduction passes
 
-No test named the rule's own line before: under the stub, only "the leak gate's self-test passes whole" went red, as it
-does for any rule. A test now names it ("the url-token rule fires on every planted query-string credential": the
-self-test line `fired  url-token `, its padding included, so a longer rule name cannot match), and the row names only it.
+**The adversarial pass.** The WO's pass attacks a built edition as a caller with a token. There is no edition, so I
+turned it on the stop itself. A fresh subagent was given the WO and the core's sources, but not my conclusion. It was
+asked to find, for each tool and for the journal backend, a route that works under the unchanged core and passes the
+supply-boundary test, the node's entry, the cage, the harness and the registry. It ran its own experiments (read-only,
+in a scratch directory). Its verdict matches §0.1, with one rating apart (below).
 
-### 0.6 N, and the loaded runs on CI
+It concluded that both flag clauses fire. Its additions are in this FEEDBACK:
+- the cgroup source for service status (§0.1);
+- the four WO tensions (§0.4, F6), three of which I re-ran myself (the symlinked directory, `..`, `/proc/self/environ`);
+- F7, which I read at the cited line.
 
-**N = 20.** A temporary job (`d561db6`, reverted in `dee1349`; run 49904466856) ran each fixed file, and its copy as it
-was at `ef24ab2`, 20 times in a row on each of `ubuntu-latest` and `windows-latest`, with one busy loop per CPU beside
-it. It was chosen as the most the job's two-hour cap holds on Windows. It was not chosen to separate a fix from luck
-from a natural rate alone: at the history's 1 in 505, no affordable N can. What it can show is whether load reaches the
-cause, and whether each new file holds where its old copy does not.
+Two more of its observations, not re-measured by me:
+- a process list could be walked from `/proc/<pid>/task/<pid>/children` without a directory listing, but it misses
+  children of threads other than the main one, so it is not a complete list;
+- the system journal's files here are compressed (zstd), so reading them directly would also need a decoder the
+  edition may not import (`node:zlib` is not allowed).
 
-**The job failed on Windows, and passed on Ubuntu.** The Windows failure is the script's own rule (any red run of a new
-file), and every red run is in one test, not one of the WO's three:
+Neither changes the stop. It recommended the journal as the anchor, as §0.3 does.
 
-| File | Ubuntu, new / old (red of 20) | Windows, new / old (red of 20) | What the runs printed |
-|---|---|---|---|
-| `one-writer.test.ts` | 0 / 0 | 0 / 0 | **no round lost to the deadline in any run** (`rounds run again …: 0`, `approval requests asked again …: 0`, 40 of 40); Windows runs took 147 s on average, the slowest 204 s, against about 10 s unloaded |
-| `listener.test.ts` | 0 / 0 | 0 / 0 | every same-port run on its first port (`attempt 1`, 40 of 40) |
-| `schema-pool.test.ts` | 0 / 0 | **11 / 6** | the readiness and late-schema tests **green in all 80 runs**; on Windows the old copy's replacement answered at 521–586 ms of its 600 ms, the new one's at 2.23–2.31 s of 4 s. **Every red run, new and old, is "at a 40 ms deadline, a call straight after a timeout is validated and answered, 3 of 3"** (F7): `round N: the call after the timeout answered 400`, or `… strictly equal` with no message, which by elimination is its warm-up `assert.equal` (line 29 of the old copy): the job's log kept no stack frames, and no other bare strict-equal in the file failed |
+**One disagreement, left as it stands:** it rates the process list *partial* (the walk above); §0.1 rates it *no*,
+because a list that silently misses processes is not the tool the WO asks for. Both readings need F2 for a whole list.
 
-So, plainly:
-- **Item 1:** under this load the deadline was never reached, on either runner, by the new file or the old. The loaded
-  runs do not tell the fix from luck. The deterministic test does (§0.1): the old assertion fails on a round with a
-  refusal at the deadline, and the new loop runs it again within its bound and keeps the round's claim.
-- **Item 2a:** the CI runners gave no churn: every run held its first port. The proof is the build host's churn
-  measurement (§0.2) and the held-port tests.
-- **Item 2b:** the readiness test, red once in the history, was green in every loaded run, and on Windows the old
-  copy's margin was 14–79 ms.
-- **F7 is now seen on CI under load:** the 40 ms test, unchanged by this WO, failed 11 and 6 of 20 on loaded Windows
-  (new and old files alike; the difference is within noise for one test of unchanged code), and never in the history's
-  505 Windows attempts or 504 baselines without a busy loop.
+**The reduction pass, sized to the diff.** The diff is this FEEDBACK, and a probe and its revert that cancel out
+(`git diff 57b87b5 -- . ':!FEEDBACK.md'` is empty), so nothing in code is left to reduce. In FEEDBACK I cut:
+- the stop's first clause down to its count and a pointer, because F1 to F4 carry its detail;
+- the adversarial verdict's tool-by-tool list, because it repeated §0.1.
 
-## 1. Finding · where · type · recommendation · decision-needed
+The rest each carries a measurement or a question.
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F1 | The one-writer test asserted that every call of 400 rounds is validated within the core's 2 s deadline on any runner; one Windows round was refused there, fail closed, nothing written (§0.1) | `one-writer.test.ts` | test timing, fixed | Fixed in the test, bounded (§2) | No |
-| F2 | The approval listener test handed on a released port (§0.2) | `listener.test.ts` | test race, fixed | Fixed in the test, bounded | No |
-| F3 | Two schema-pool tests gave a real worker a 300 ms readiness bound, under what one needs under load; one also assumed readiness after a fixed 100 ms (§0.3) | `schema-pool.test.ts` | test timing, fixed | Fixed in the test | No |
-| F4 | Two development harnesses hand a released port to a child process (§0.2) | `dev/as-harness/walkthrough.ts`, `packages/core/dev/oidc/harness.ts` | same shape, out of scope | Backlog: relaunch the child on a fresh port on `EADDRINUSE`, within a bound. Never seen failing | No |
-| F5 | The spike's committed `results/` describe the core of 2026-11-28 | `spikes/2010-interop/results/` | stale record | **Ruled (architect, review of PR #158 at `2b68612`): left as the dated record of 2026-11-28, not re-recorded** | Ruled |
-| F6 | A Critical sat in the spike's lockfile from 2026-12-14 (when `-2014` fixed it elsewhere) to now, unseen by any job | `spikes/2010-interop` | process gap | **Recommendation (the WO asks for one):** audit the spike's lockfile in the `audit` job as dev scope (a Critical fails, a High does not), since it is installed only by hand; or delete the spike's lockfile and `node_modules` once its record is final | Yes: the gate's. The architect sends it to the gate as this recommendation; nothing built |
-| F7 | "at a 40 ms deadline, a call straight after a timeout is validated and answered, 3 of 3" in `schema-pool.test.ts` failed 11 of 64 on the build host at 16 at a time with 16 busy loops on 4 CPUs (`round 1: the call after the timeout answered 400`), 0 of 48 at 8 and 8; and on CI's loaded Windows runner 11 of 20 (new file) and 6 of 20 (`ef24ab2`'s), same messages (§0.6). Never in the history's runs without a busy loop. Its 40 ms deadline is itself the test's, and an echo answered within 40 ms is a timing assumption | `schema-pool.test.ts` | load sensitivity, the same class as this WO's three; not a flake the history shows | Ruled to the backlog at `2b68612`, on the evidence before the CI tally; the tally is new since. The test is in `validation-ready-slot`'s `mustFail` and is not `[wall-clock]`, so a loaded shard's baseline can fail on it. Recommendation: measure it as §0.3 did, and give the echo after a timeout a bound a loaded runner meets, or mark the assertion `[wall-clock]` | Yes: the architect's, whether the ruling stands on the new tally |
-| F8 | A baseline flake outside this WO: `p1-exit.test.ts` "keyed, never bare: no audit row carries a planted value", `one unauthenticated-burst row: … "count":4`, run 48188237235 shard 15, green on re-run. Untraced | `packages/teaching/test/p1-exit.test.ts` | flake, out of scope | Backlog: measure it as this WO measured its three | No |
+## 4. CI on the branch
 
-| F9 | The leak gate's self-test plants five `url-token` shapes (`access_token`, `accessToken`, `token`, `key`, `sig`); a rule narrowed to those passes it and misses `?password=`, `?client_secret=`, `?api_key=`, `?refresh_token=` (adversarial A2) | `scripts/leak-gate.mjs`, PLANTED | the row proves the rule's decision, not its breadth; a limit of `-0001`'s plants | Backlog: plant one URL per parameter name and prefix the rule lists | No |
-| F10 | The readiness test validates only a valid value: a pool that answered `true` unvalidated on a not-ready replacement passes it, now and at `ef24ab2` alike; the sibling "… refuses the call as a timeout, never as valid" goes red (adversarial S3) | `schema-pool.test.ts` | pre-existing gap, covered by a sibling | Backlog: validate an invalid value as well, expecting its failure | No |
-| F11 | The concurrent publish test: a timed-out *redeeming* call counts as "not published", uncounted and unbounded; and under `teaching-write-serialised`'s stub it passes with "both publishes ran in 0 rounds" (no floor on `both`), at `ef24ab2` alike. The row names only the four deterministic tests, so no row is wrong | `one-writer.test.ts` | pre-existing, the test goes vacuous under the stub | Backlog: a floor on `both`, and the redeem's refusal at the deadline counted against `MAX_TIMED_OUT` | No |
-
-(The two 200 ms budgets that failed baselines on 2026-12-08, in `view.test.ts` and `shape.test.ts`, were tagged
-`[wall-clock]` by `-2017` the same day; the baseline now ignores them.)
-
-## 2. What was built
-
-- **Item 1** (`b499c7a`, `05a1a46`): `one-writer.test.ts`: `replaceRound`, one round of two replaces; `timedOut`, the
-  core's exact refusal (code and message); `deadlineRows`, which requires the core's own `validation-timeout` audit row
-  for each refusal read as the deadline (adversarial B1); `replaceRounds`, the loop that counts only rounds where both
-  calls replaced, runs a lost round again, and fails past `MAX_TIMED_OUT` (10). The 400-round test prints how many it
-  ran again; the publish test asks an approval request again on the same refusal, with the same audit check, within
-  the bound. A new test, "the round is not counted …", forces the refusal through the node's worker seam and runs
-  `replaceRounds` itself: one round lost, five whole. `node.ts`'s
-  `startNode` takes an optional `validationWorkerUrl`, passed to the core's `startNodeFromEnv`; new fixture
-  `hang-on-validate-worker.ts`.
-- **Item 2a** (`a0882f4`, `e99de12`, `271c019`): `listener.test.ts`. The same-port test first checks the refusal on a
-  port nobody released: a running transport's main listener holds it, and `startApprovalListener` is asked for the same
-  address and port, with no retry (adversarial A1). Then, for the wiring, it starts a transport whole
-  (`startOnOnePort`: main listener on `port`, approval listener asked for the same) through `onReleasedPort`, which runs
-  the attempt on a fresh released port while its outcome is `EADDRINUSE`, up to `PORT_ATTEMPTS` (10), and then returns
-  that outcome for the test's assertion. `freePort` is `releasedPort`, used only through `onReleasedPort`. Three new
-  tests: a held port fails the old shape with `EADDRINUSE` and the retry proves the refusal; any other outcome, or a
-  throw, is one attempt; a port taken on every attempt stops at the bound, never a pass.
-- **Item 2b** (`7c5b3fe`): `schema-pool.test.ts`: `READY_MS` (2 s) for the two pools whose replacement must become
-  ready; the late-schema test waits for its first worker's acknowledgement (a `workerFactory` that listens to the
-  worker's first message) instead of 100 ms.
-- **Item 3** (`7a466c1`): the spike's lockfile, one entry.
-- **Item 4** (`cbb0074`, `ac70e03`): the test above; row `leak-gate-url-token` (stub: the rule's pattern prefixed with
-  `(?!)`, which matches nothing; one hunk; touches `scripts/leak-gate.mjs`); `rows.lock`; §8's status *built*, naming the
-  row and the transport's run-time refusal.
-
-The core's `validationTimeoutMs`, `READY_TIMEOUT_MS` and every other limit and default are unchanged; no source file of
-any package changed.
-
-## 3. Tests
-
-New tests (each passes on the branch; how each goes red is in §0 and §5):
-- `listener.test.ts`: "the old helper's port, taken before the bind, fails the same-port test with EADDRINUSE;
-  onReleasedPort tries a fresh port and the refusal is proven"; "onReleasedPort runs an attempt once when its outcome is
-  anything but EADDRINUSE, and passes on what it throws"; "a port taken on every attempt: onReleasedPort stops after its
-  bound and reports EADDRINUSE, never a pass".
-- `one-writer.test.ts`: "the round is not counted: the note is exactly the other call's text, and the rounds after it
-  run whole" (about 2 s: the core's deadline).
-- `leak-gate.test.ts`: "the url-token rule fires on every planted query-string credential".
-
-Changed, with what they prove kept: the same-port test (now also on a held port), the two schema-pool tests, the two
-concurrent one-writer tests. No test deleted, skipped or quarantined.
-
-Deletion rows run by `--row` on the final tree, each red by assertion under its stub: `leak-gate-url-token` (new;
-`rule "url-token" did NOT fire on: url-token-0.md … url-token-4.md`), the eight rows naming `listener.test.ts`
-(`approval-listener-not-main-port` now red at once: `on a held port: Error: listen EADDRINUSE`), the three naming
-`schema-pool.test.ts`, and `teaching-write-serialised` (4 of 4). The coverage detector passes with §8's row *built*;
-with the row's `section8` pointed elsewhere it fails `(b) … "No URL credential path" is marked built and has no deletion
-row` (the adversarial pass's check).
-
-## 4. Gates (on the build host)
-
-At `dee1349` (the final tree; FEEDBACK aside):
-- `npm run check`: exit 0. Node check, typecheck, lint, build; the coverage detector 21 of 21; the packages 1,674 tests
-  in 115 files; the spikes 69 and 8; `test:subset` 5.
-- `node scripts/leak-gate.mjs --tree` and `--history`: clean (157 commits). A revert's default message carried a full
-  commit id, which `--history` refused; the message was rewritten with the short id before any push.
-- The deletion rows of §3, by `--row`: red by assertion. The full run is the CI job (§8).
-- `npm audit` over `spikes/2010-interop`: 0 (§0.4). The root and `dev/as-harness` lockfiles are unchanged.
-
-## 5. Adversarial passes
-
-**Items 2 to 4** (a fresh subagent, Opus, at `ac70e03`; mutants in a scratch worktree, its deletion runs by `--row`):
-
-| Attack | Result | Verdict |
-|---|---|---|
-| The row's stub (pre-bind same-port check deleted) | red after 10 attempts: `EADDRINUSE` | held |
-| The pre-bind check throws an error coded `EADDRINUSE` | red after 10 attempts | held |
-| The approval listener never binds (checks kept; and with each check deleted) | the post-bind check refuses (correct), or red; four other tests of the file go red | held |
-| **A1: the pre-bind check made to hold half the time (`Math.random() < 0.5 && …`)** | **new test 6 of 6 green; `ef24ab2`'s 5 of 6 red** | **got through** |
-| The helper retrying every outcome, or every thrown error | all three helper tests green | got through (A1b) |
-| Schema-pool: never-ready worker not replaced; not audited; the `validation-ready-rearm` stub; the main thread blocked 1.5 s between the first worker's `online` and its acknowledgement | each red | held |
-| Schema-pool: queued jobs answered `true` unvalidated on a not-ready replacement | the readiness test passes, now and at `ef24ab2` alike; the sibling "… refuses the call as a timeout, never as valid" goes red | pre-existing gap, covered by a sibling (F10) |
-| `leak-gate-url-token`: the stub, and a rule that misses one plant | red, only the `url-token` test and "passes whole" | held |
-| **A2: a narrower rule (`(?:access[_-]?)?(?:token|key|sig)=`)** | the new test and the self-test green; it misses `?password=`, `?client_secret=`, `?api_key=`, `?refresh_token=` | got through: a limit of `-0001`'s five plants, not of this diff (F9) |
-| The spike's lockfile | one entry; `resolved` and `integrity` are the registry's for 7.1.2; published 17 days ago; audit before 1 Critical, after none | held |
-
-**A1, fixed** (`e99de12`). The retry read every `EADDRINUSE` as another process's, including the one the approval
-listener's own bind onto the main listener's port gives when the refusal is missing. The named test now first asks
-`startApprovalListener` for the address and port a running transport's main listener holds (no port released, no
-retry), and only then starts a transport whole on a released port, with the bounded retry, for the wiring. The same
-mutant: red in 4 of 12 runs (a refusal missing half the time), as `ef24ab2`'s was; the row's stub: red at once, `on a
-held port: Error: listen EADDRINUSE`. **A1b, fixed:** a new helper test pins one attempt for any other outcome and for a
-thrown error.
-
-**Item 1** (a second fresh subagent, Opus, at `d561db6`, with a scratch tree whose core it rebuilt):
-
-| Attack | Result | Verdict |
-|---|---|---|
-| A real interleaving (`teaching-write-serialised`'s stub) | new test red 5 of 5 (`-32603`, "The tool reached outside its containment domain"), as `ef24ab2`'s; a refusal at the deadline is made before the handler, so a lost round runs one handler | held |
-| A core that times out every Nth job (N = 2 to 101) | red past the bound for N ≤ 67; a core timing out about 1% of calls passes, with the count printed | held: the bound is real and cumulative |
-| One character changed in the deadline's message | red at the reply assertion | held: `timedOut` is exact |
-| The deadline test, with `timedOut` always false, or `both` loosened | red | held |
-| **B1: the containment refusal relabelled with the deadline's code and words, plus the lock bypassed on every 100th call** | **new test 3 of 3 green ("rounds run again: 8, 8, 7"); `ef24ab2`'s 3 of 3 red** | **got through (two faults at once)** |
-| V5: the 400-round loop's skip and bound removed | the deadline test still green: only `replaceRound`'s return was pinned | got through |
-| `node.ts`'s new parameter | only the deadline test passes it | held |
-
-**B1, fixed** (`05a1a46`): each refusal read as the deadline must be matched by a `validation-timeout` row in the
-node's audit. Run here on a scratch tree with the core rebuilt, the canonical stub plus the relabelled refusal: red at
-round 0, `each refusal at the deadline is the core's validation-timeout row` (`0 !== 1`). **V5, fixed** (`05a1a46`): the
-deadline test runs `replaceRounds`, the 400-round test's loop, and asserts one round lost and five whole. Not pinned
-by a committed test: the bound itself (a node whose every worker hangs takes 11 × 2 s); the subagent's core mutants
-showed it holds. The publish test's two pre-existing gaps are F11.
-
-**Its null result:** six runs of the whole file at once, pinned to one CPU, 18 runs: all green, no round lost. The
-deadline was not reached by load on the build host.
-
-## 6. Reduction pass (a fresh subagent proposed; the builder applied, then re-ran)
-
-- **Applied** (`271c019`): `startOnOnePort`'s first block, a rig with the approval listener on `port` and the main
-  listener on a random port, is gone. It could never reach the refusal (the two ports always differ); it predated this
-  WO, inline in the test, and came into scope when the WO moved it into the helper. `listener.test.ts` 13 of 13 green; its
-  eight rows red.
-- **Not applied:** one shared `ApprovalService` builder for the held-port check and `startOnOnePort` (about −3 lines;
-  the hosts differ; taste).
-- **Kept, with reasons:** the three worker fixtures (only `hang-on-validate-worker.ts` reaches the deadline: it
-  acknowledges every schema); `replaceRounds` and the approval retry (a round re-run against one call re-asked; they
-  share `MAX_TIMED_OUT` and `deadlineRows`); `READY_MS` (one constant for four literals). Nothing in the diff is labelled
-  `belt-and-suspenders:`.
-
-Reduction pass (diff): −11 lines net (`271c019`: 10 added, 21 removed) · 0 duplicates removed · 1 dead path removed · 0 protected kept · 1 finding not
-applied (above)
-
-## 7. Deliberately not built
-
-- No change to the `audit` job: the spike stays outside it (F6 is the recommendation).
-- No version moves in the root or `dev/as-harness` lockfiles.
-- The two development harnesses (F4), and the flakes outside the three named tests (F7, F8).
-- The spike's `results/` are not re-recorded: they stay the dated record of 2026-11-28 (F5, ruled).
-
-## 8. CI on the branch
-
-- **`d561db6`** (the items, with the temporary load job), run 49904466856: every job green (both `test` legs, the 22
-  control-deletion shards and the aggregate, `audit`, `leak-gate`, `sbom`, `dev-as-walkthrough`, `release-recipe`) but
-  `wo2023-load (windows-latest)`, red on F7 as §0.6 says. `wo2023-load (ubuntu-latest)` green.
-- **`2b68612`** (the final code; the load job reverted), the head the architect reviewed: `ci` on push 49908465354
-  **success**; `ci` on the pull request 49908473023 **success**; `provenance` 49908472657 **success**.
-- `036a8fc` and the commit after it change only FEEDBACK; their runs are reported to the architect with the parking.
+Run 49964782769 on `c0b029f` (the probe commit): `wo3000-probe` green (job 154008413365).
