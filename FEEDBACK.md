@@ -238,5 +238,16 @@ Also not built: a health field for the mirror (F5), and a start-time read-back o
 
 ## 8. CI on the branch
 
-The runs on the parked head are recorded here once CI finishes: both `test` legs, the Linux leg's real-manager tests
-(§0.3's open measurement), the control-deletion shards and the rest.
+- **The first head (`f77ad6a`): red.**
+  - The Linux leg's real-manager tests failed on the journal (F11).
+  - The Windows leg failed two tests that were not Windows-true (F12).
+  - Four control-deletion shards stopped at their baseline on the flaky pin-approve comparison (F12).
+- **The code head (`6f039d8`): green.**
+  - The `ci` run on the pull request: 32 of 32 jobs succeeded.
+  - The `ci` run on the push and the `provenance` run: green.
+- **The Linux leg's real-manager tests ran, and did not return early.**
+  - The binding showed the test's transient unit (`loaded`, `active`) and restarted it: a new main PID.
+  - It read the unit's own two `clearseal-test-started` lines from the journal.
+  - Two journal-anchored node runs verified: clean exit 0, a dropped checkpoint exit 4, a truncation exit 1.
+- **The Windows leg** printed `SYSTEMD-REAL binding: not run (win32)` and `SYSTEMD-REAL anchor: not run (win32)`.
+- **The parked head is this FEEDBACK commit on top**; its run is the one the PR shows.
