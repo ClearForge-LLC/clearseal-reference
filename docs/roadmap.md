@@ -374,10 +374,17 @@ walkthrough's job is optional, so it does not block a merge.
 **Goal:** a generic Linux host server an operator can install in minutes, with the cage a port
 would need proven as a fixture.
 **Depends on:** P2; `-3001` also on release integrity (built) and P6's `-6001` (the entitlement map's file).
-**Order** (the gate, 2026-12-16): `-6000` → `-3000` → `-6001` → `-3002` → `-3001`, after `-2023`.
+**Order** (the gate, 2026-12-16; `-3000` first by the gate's word of 2026-12-17; `-3003` inserted 2026-12-17 from `-3000`'s
+stop): `-3003` → `-3000` (amended) → `-6000` → `-6001` → `-3002` → `-3001`. `-6000` goes as soon as its inputs are in place.
 **Invariants in play:** N1, N6, N7, N8.
 **Work orders:**
-- `CSR-WO-3000` — (written 2026-12-16) the tool set: status, journal, processes, disk and network summaries, file
+- `CSR-WO-3003` — (written 2026-12-17; security-critical, external red team before merge) core seams the edition needs,
+  from `-3000`'s stop (PR #161): a core-owned systemd binding behind `cage.service` (show, restart, journal for a pinned
+  unit; fixed programs and argument vectors; G1), the journal as the audit anchor with a best-effort row mirror (G2),
+  the `svc:` grammar widened as canonical form version 3 (G3), `Cage.list`, an edition's definitions built from its
+  validated settings before pinning, and the supply-boundary `cage` kind matched to the interface.
+- `CSR-WO-3000` — (written 2026-12-16; stopped 2026-12-17 at its flag-and-stop, PR #161; amended the same day, built on
+  `-3003`) the tool set: status, journal, processes, disk and network summaries, file
   operations fenced to a configured root (real-path resolution, beneath-only, no final symlink
   follow — a symlink escape is a required negative test), service restarts bounded to a declared
   allowlist; each tagged, each with its containment domain; the edition's manifest; the system-journal
@@ -409,7 +416,9 @@ manual steps; an unauthenticated request returns `401` with resource metadata an
 `200` from off the host; the service is answering again after a reboot without intervention; the
 fixture tool's egress attempt from inside the cage is blocked and the block is asserted by a test;
 the edition's manifest contains no `arbitrary_exec` entry; a symlink planted inside the fenced root
-that points outside it is refused; audit rows are present in the system journal after the reboot.
+that points outside it is refused; the audit's checkpoints are present in the system journal after the reboot,
+and `audit verify` passes on the exported anchor (amended 2026-12-17 from "audit rows are present in the system
+journal", by the gate's ruling G2: the journal never acknowledges a row, so it anchors the log and does not hold it).
 
 ### P4 · Windows host edition
 **Goal:** the same categories on Windows, proven on the proving ground and not only in CI.
@@ -617,6 +626,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
 | `CSR-WO-2022` | The audit covers what the workspaces depend on | Not planned; added 2026-12-14 from `-2021`'s FEEDBACK F1 (every audit line carried `--workspaces=false`); put first in the backlog by the gate on 2026-12-16 |
 | `CSR-WO-2023` | The two test flakes and the interop spike's lockfile | Not planned; the gate's backlog of 2026-12-14, two of its items in one work order |
+| `CSR-WO-3003` | Core seams for the Linux edition: the systemd binding, the journal anchor, the `svc:` grammar, `Cage.list`, settings-built definitions | Not planned; added 2026-12-17 when `-3000` stopped because the core could not express six of its ten tools |
 | `CSR-WO-6000`, `-6001` | P6's spike and build, placed inside P3's order | Planned as intent at genesis; numbered 2026-12-16 when the gate placed them |
 
 ## Amendments
@@ -660,6 +670,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-16 | `-2021` merged (`a1bec93`, PR #155). `-2022` (the audit covers the workspaces' dependencies) put first by the gate, built under two architect rulings, merged (`51bba58`, PR #156) on the gate's ruling, and published. P2's exit recorded clause by clause (below the exit gate), for the gate's declaration; one reading asked of the gate (the cage row inside §8's span); §8's *No URL credential path* row gets its own deletion row in `-2023`. | `-2021`'s FEEDBACK F1; the gate, 2026-12-16, relayed with its Allow |
 | 2026-12-16 | The order from here, by the gate: `-2023` (the two flakes and the interop spike's lockfile) → `-6000` (entitlement spike) → `-3000` → `-6001` (entitlement build) → `-3002` → `-3001` (amended). The portable-name rule for the release listing moves to P4. `-3001` is amended: the hardened launcher, a signed release at install, a slot for the entitlement map's file, and issuer recipes with one audience per node; the issuer a deployment uses is the gate's call at `-3001`. Installing the finished server on an operator's own machine is a deployment, tracked outside this repository, not a phase of it. | The gate, 2026-12-16, relayed with its Allow |
 | 2026-12-16 | `-2023` merged (`2160d99`, PR #158): three test flakes fixed at their measured causes in the tests, the interop spike re-locked (one Critical cleared), and §8's *No URL credential path* built with its own deletion row. `-6000` written; it waits on the gate's inputs. Backlog from `-2023`: a 40 ms deadline test that load on Windows breaks (F7), a baseline flake in `p1-exit.test.ts` (F8), two development harnesses that hand on a released port (F4), and three test-strength items (F9–F11). For the gate: audit the spike lockfiles in the `audit` job as dev scope, or delete a spike's lockfile once its record is final (F6). | `-2023`'s FEEDBACK |
+| 2026-12-17 | `-3000` fired first (the gate's word), and stopped at its flag-and-stop (PR #161): six of its ten tools need the core to run a fixed program, list a directory or take settings into its definitions, and the journal cannot be the row store. The gate's rulings: a core-owned systemd binding (G1), the journal as the anchor with §5 and P3's exit clause amended (G2), the `svc:` grammar widened (G3). `-3003` added before `-3000`, which is amended. | The gate, 2026-12-17, relayed with its Allow; `-3000`'s FEEDBACK |
 
 ## Provenance
 
