@@ -15,7 +15,8 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
 - Nothing names a key, a host or a fleet.
 
 Three choices differ from the WO's words and are flagged for the gate (F1 to F3). **One scope-fence slip is reported in
-F4.**
+F4.** The first CI run found one defect in the binding's journal vector and three in this WO's tests. All are fixed
+(F11, F12), and F11's trade is the gate's to confirm.
 
 ## 0. Measured first
 
@@ -23,8 +24,10 @@ F4.**
 
 - `/usr/bin/systemctl` and `/usr/bin/journalctl` are regular files owned by root, mode 0755, in root-owned directories
   that no group or other may write. So SYS-3's start check passes on a stock host as written.
-- `journalctl --system` exits 1 for this user: "No journal files were opened due to insufficient permissions". The
-  binding refuses that call (`exit`) and does not report an empty journal (SYS-7, stated limit).
+- `journalctl --system` exits 1 for this user: "No journal files were opened due to insufficient permissions".
+  Without `--system`, the same user gets exit 0 and nothing: it opens its own file only, and `--quiet` silences the
+  hint. The binding's journal vector has no `--system` (F11), so on such a host it answers empty. This is SYS's stated
+  limit.
 - An alias answers with its own name: `systemctl show` of an aliased unit gives `Id=` the unit it aliases. That is
   SYS-8's check.
 
@@ -48,7 +51,16 @@ The same names run on every Linux test run, through the binding, read-only ("SYS
 - Under a system unit with `StandardOutput=journal`, `JOURNAL_STREAM` equals `fstat(1)`'s device and inode, and
   `journalctl _SYSTEMD_UNIT=<unit> --output=cat` returns the unit's lines whole. That round trip is AU-28's and AU-31's.
 - Not measured by the probe: `systemd-run --uid=<the runner>` together with the rule. The real-manager tests use it,
-  so their first CI run is that measurement (§8).
+  so their first CI run is that measurement (§0.4).
+
+### 0.4 The first CI run on the branch (the real-manager tests' first contact)
+
+- `systemd-run --uid=<the runner>` with the rule works: the binding showed the unit, restarted it (a new main PID) and
+  read its journal.
+- The journal read missed the unit's own lines. journald files a unit's lines by the uid that wrote them
+  (`SplitMode=uid`, the default), and the runner's uid is a regular user's, so they went to that user's file.
+  `journalctl --system` opens the system files only, so the binding returned PID 1's lines about the unit and none of
+  its own. The anchor's export, read the same way, was empty. Fixed (F11).
 
 ## 1. Finding · where · type · recommendation · decision-needed
 
@@ -64,6 +76,8 @@ The same names run on every Linux test run, through the binding, read-only ("SYS
 | F8 | Two existing stubs stopped applying because this WO moved their context: `audit-start-fail-closed` (the required settings now depend on the anchor sink) and `webhook-guard-wired` (`startNode` builds the definitions first). Both were regenerated with the same deletion, as the deletion README allows. `manifest-versions`' stub now also deletes the A10-3 check, and its named test follows the rename to version 4 | `test/deletion/stubs/` | row maintenance | As done; each is red by `--row` | No |
 | F9 | The journal anchor is never read back, so AU-24's start check (the anchor's last checkpoint against the log) is the file anchor's alone. A dropped tail of a run, or a whole dropped run, leaves no gap in the export (AU-32's stated limits) | AU-28, AU-32 | stated limit | Backlog, if the gate wants it: read the journal at start through the binding's `journalctl` | Gate |
 | F10 | The binding can do to a pinned unit whatever the node's user may do. Restart rights come from the host's polkit rule or root, which is the edition's install (`-3001`), outside the core | SYS stated limits | stated limit | `-3001` writes the narrowest rule, one per pinned unit | No |
+| F11 | **Defect in this WO, found by CI.** The journal vector passed `--system`, which never opens the file a unit run as a regular user writes to (§0.4). The answer was PID 1's lines without the unit's own, and nothing said so | `systemd.ts` `vectorFor`, SYS-5/SYS-7 | defect, fixed | `--system` dropped from `journal` only. `--unit=` matches only fields journald sets (`_SYSTEMD_UNIT`, or `UNIT` from PID 1), so no file opened adds a forgery. The cost is a stated limit: a node user that can open only its own file gets exit 0 and what that file holds | Gate: confirm the trade (a regular-uid unit's lines read, against a partial view going undetected for a node user without the journal's group) |
+| F12 | **Defect in this WO's tests, found by CI.** The NODE-1 pin-approve test compared the manifests by a regex that never matched the pretty-printed `generated_at`, so it passed only when both were built in the same millisecond: always on the build host, not on a loaded deletion shard. Two tests were also not Windows-true: `B.txt` beside `b.txt` on a case-insensitive file system, and an `svc:` domain that SYS-2 refuses off Linux | `node/start.test.ts`, `list.test.ts`, `construction.test.ts` | test defects, fixed | The manifests are compared parsed, without `generated_at`. The list fixture is `C.txt`. Off Linux the construction test asserts SYS-2's refusal | No |
 
 ## 2. What was built
 
@@ -131,6 +145,13 @@ At `54b7016` (the final code; FEEDBACK aside):
 - The deletion runner over this WO's 49 rows (`--row`): baseline green, 313 tests in 10 files, and 49 of 49 red by
   assertion. The full run is the CI job (§8).
 - `main` had not moved since `ce2bd69`, so there was nothing to merge before parking.
+
+After the CI fixes (F11, F12), on the build host:
+- The deletion runner over this WO's rows and every row on the four changed test files (64 rows): baseline green,
+  372 tests in 14 files, and 64 of 64 red by assertion. That includes `systemd-unit-after-dashes`, whose stub was
+  regenerated with the same deletion because the journal vector is its context.
+- `npm run check`: exit 0, with the same counts as above.
+- The leak gate, `--tree` and `--history`: clean.
 
 ## 5. Adversarial pass: an independent change review
 
