@@ -29,8 +29,6 @@ export function methodOf<F extends (...args: never[]) => unknown>(owner: object,
 }
 const defineProperty = Object.defineProperty;
 
-const preventExtensions = Object.preventExtensions;
-
 /** Defines `key` on `target` as an enumerable data property no one can write, delete or redefine (R2). */
 export function fixOwn(target: object, key: string, value: unknown): void {
   const descriptor = nullObject<PropertyDescriptor>();
@@ -69,9 +67,7 @@ export function fixAllOwn(target: object): void {
 }
 
 /** Object.preventExtensions, captured: no property can be added afterwards. */
-export function sealOwn(target: object): void {
-  preventExtensions(target);
-}
+export const sealOwn: (target: object) => void = Object.preventExtensions;
 
 /** An object with no prototype: nothing is inherited, and no setter runs on assignment. */
 export function nullObject<T extends object>(): T {

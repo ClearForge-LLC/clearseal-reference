@@ -824,8 +824,9 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
       tried["stdout as ipc"] = Reflect.set(entries[1] as object, "ipc", true);
       // A whole new list, in Node's normalised shape, the two pipes carried over (raw strings here, or pipes left
       // behind, would fail Node itself): stdin becomes the node's descriptor.
-      // (Without the ipc flag tried above: an ipc entry on a plain pipe aborts Node itself, measured on 0257b03.)
-      const pipe = (entry: Record<string, unknown> | undefined): Record<string, unknown> => Object.fromEntries(Object.entries(entry ?? {}).filter(([k]) => k !== "ipc"));
+      // Fresh entries, as Node's own are before it adds a socket: without the ipc flag tried above (an ipc entry on a
+      // plain pipe aborts Node itself, measured on 0257b03) and without the socket field Node adds after the spawn.
+      const pipe = (entry: Record<string, unknown> | undefined): Record<string, unknown> => Object.fromEntries(Object.entries(entry ?? {}).filter(([k]) => k !== "ipc" && k !== "socket"));
       tried["stdio"] = Reflect.set(options, "stdio", [{ type: "fd", fd: nodeFd }, pipe(entries[1]), pipe(entries[2])]) && options["stdio"] !== entries;
     };
     let outcome: string;
