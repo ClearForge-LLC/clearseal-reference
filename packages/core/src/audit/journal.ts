@@ -103,7 +103,13 @@ export function blockingStdoutRefusal(fdinfo: () => string = () => readFileSync(
   const st = stat();
   if (!st.isSocket() && !st.isFIFO()) return undefined;
   void process.stdout;
-  const flags = /^flags:\s*([0-7]+)$/m.exec(fdinfo())?.[1];
+  let info = "";
+  try {
+    info = fdinfo();
+  } catch {
+    // No /proc: the flags cannot be read, refused below.
+  }
+  const flags = /^flags:\s*([0-7]+)$/m.exec(info)?.[1];
   if (flags === undefined) return "standard output's flags cannot be read back, so a write to it cannot be shown to be bounded";
   return (parseInt(flags, 8) & O_NONBLOCK) === 0 ? "standard output is still a blocking stream after the node opened it, so a stalled journal would hold a write past its budget" : undefined;
 }

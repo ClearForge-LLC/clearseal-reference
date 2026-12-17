@@ -14,7 +14,7 @@ import { describe, it } from "node:test";
 import { runAudit } from "../../src/audit/cli.ts";
 import { auditFromEnv, AuditConfigError, openAuditStore } from "../../src/audit/config.ts";
 import { keyedDigester } from "../../src/audit/digest.ts";
-import { ANCHOR_PREFIX, anchorLinesOfExport, JournalAnchor, journalStreamRefusal, MirroredStore, ROW_PREFIX, verifyJournalAudit } from "../../src/audit/journal.ts";
+import { ANCHOR_PREFIX, anchorLinesOfExport, blockingStdoutRefusal, JournalAnchor, journalStreamRefusal, MirroredStore, ROW_PREFIX, verifyJournalAudit } from "../../src/audit/journal.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { JsonLinesStore } from "../../src/audit/store.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
@@ -96,6 +96,10 @@ void describe("CSR-WO-3003 §2: the settings (AU-28, AU-29)", () => {
 
   void it("stdout-journal needs no AUDIT_ANCHOR, refuses one set beside it, and the mirror is on or off", () => {
     const kit = auditKit();
+    if (process.platform !== "linux") {
+      assert.throws(() => auditFromEnv(journalEnv(kit)), (e: unknown) => e instanceof AuditConfigError && /is for Linux, where systemd's journal is/.test(e.message));
+      return;
+    }
     const mode = auditFromEnv(journalEnv(kit, { AUDIT_JOURNAL_MIRROR: "on" }));
     assert.ok(mode.mode === "store");
     assert.deepEqual([mode.anchor, mode.mirror], [undefined, true]);
@@ -119,6 +123,10 @@ void describe("CSR-WO-3003 §2: the settings (AU-28, AU-29)", () => {
 
   void it("a journal-anchored store opens with no anchor file, and starts its checkpoints at 0 with every earlier row reported unanchored", async () => {
     const kit = auditKit();
+    if (process.platform !== "linux") {
+      assert.throws(() => auditFromEnv(journalEnv(kit)), AuditConfigError);
+      return;
+    }
     const env = journalEnv(kit);
     const s1 = openAuditStore(auditFromEnv(env));
     assert.ok(s1 !== undefined);
@@ -268,34 +276,69 @@ async function threeRuns(): Promise<{ kit: AuditKit; runs: string[][] }> {
 }
 
 void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and complete (AU-31, AU-32)", () => {
-  void it("AU-31 (R1): an export of hundreds of junk runs reads the log once, and every junk line is reported", async () => {
+  void it("AU-31 (R1): an export of hundreds of junk runs, at its end or between genuine checkpoints, reads and checks the log once, and every junk line is reported", async () => {
     const kit = auditKit();
     const out = new Captured();
     const s = store(kit, out, 50);
     rowsOf(s, 2000);
     await s.close();
     const log = readFileSync(kit.log);
-    const junk = 300;
-    const forged = out.out.join("") + `${ANCHOR_PREFIX}{"seq":0}\n`.repeat(junk);
-    // The work count: how many times the log's bytes are decoded. Each reading of the log starts with one.
+    const logLength = readFileSync(kit.log, "utf8").length;
+    const junkLine = `${ANCHOR_PREFIX}{"seq":0}\n`;
+    // The work counts: how many times the log's bytes are decoded, and how many times its text is cut into lines.
+    // Every pass over the log does both, so a reading of it per run would show here as one per run.
     type Decode = (this: unknown, input?: unknown, options?: unknown) => string;
-    const proto = TextDecoder.prototype as unknown as { decode: Decode };
-    const decode = Reflect.get(proto, "decode");
-    let logReads = 0;
-    proto.decode = function (this: unknown, input?: unknown, options?: unknown): string {
-      if (input === log) logReads++;
-      return Reflect.apply(decode, this, [input, options]);
+    type Split = (this: unknown, ...args: unknown[]) => string[];
+    const decoder = TextDecoder.prototype as unknown as { decode: Decode };
+    const strings = String.prototype as unknown as { split: Split };
+    const decode = Reflect.get(decoder, "decode");
+    const split = Reflect.get(strings, "split");
+    const measure = (exportText: string): { reads: number; passes: number; report: ReturnType<typeof verifyJournalAudit> } => {
+      let reads = 0;
+      let passes = 0;
+      decoder.decode = function (this: unknown, input?: unknown, options?: unknown): string {
+        if (input === log) reads++;
+        return Reflect.apply(decode, this, [input, options]);
+      };
+      strings.split = function (this: unknown, ...args: unknown[]): string[] {
+        if (typeof this === "string" && this.length === logLength) passes++;
+        return Reflect.apply(split, this, args);
+      };
+      try {
+        const report = verifyJournalAudit(log, exportText, kit.allowlist);
+        return { reads, passes, report };
+      } finally {
+        decoder.decode = decode;
+        strings.split = split;
+      }
     };
-    let r: ReturnType<typeof verifyJournalAudit>;
-    try {
-      r = verifyJournalAudit(log, forged, kit.allowlist);
-    } finally {
-      proto.decode = decode;
+    for (const junk of [30, 300]) {
+      const atEnd = measure(out.out.join("") + junkLine.repeat(junk));
+      const between = measure(out.out.map((l, i) => (i < junk ? l + junkLine : l)).join("") + junkLine.repeat(Math.max(0, junk - out.out.length)));
+      for (const [label, m] of [["at the end", atEnd], ["between", between]] as const) {
+        console.log(`JOURNAL ${String(junk)} junk lines ${label}: the log decoded ${String(m.reads)} time(s), cut into lines ${String(m.passes)} time(s), exit ${String(m.report.exitCode)}`);
+        assert.deepEqual([m.reads, m.passes], [1, 1], `${label}, ${String(junk)} junk lines: one reading and one pass of the log`);
+        assert.equal(m.report.exitCode, 1);
+        assert.equal(m.report.findings.filter((f) => f.kind === "malformed-checkpoint").length, junk, `${label}: each junk line is a finding`);
+      }
     }
-    console.log(`JOURNAL ${String(junk)} junk lines: the log read ${String(logReads)} time(s), exit ${String(r.exitCode)}, ${String(r.findings.length)} findings`);
-    assert.equal(logReads, 1, "one reading of the log, whatever the number of runs");
-    assert.equal(r.exitCode, 1);
-    assert.equal(r.findings.filter((f) => f.kind === "malformed-checkpoint").length, junk, "each junk line is a finding");
+  });
+
+  void it("SYS-9, SYS-14 (R1): a restart's started row, and the node's cage-revoked row with and without a unit, are rows the store writes as given", async () => {
+    const kit = auditKit();
+    const s = store(kit, new Captured());
+    s.append("service-call", { tool: "restarter", op: "restart", unit: "web.service", phase: "started", principal: "p1" });
+    s.append("service-call", { tool: "restarter", op: "restart", unit: "web.service", phase: "ended", outcome: "refused", reason: "revoked", principal: "p1" });
+    s.append("cage-revoked", { kind: "svc", op: "restart", unit: "web.service" });
+    s.append("cage-revoked", { kind: "fs", op: "open" });
+    await s.close();
+    const rows = readFileSync(kit.log, "utf8").trimEnd().split("\n").map((l) => JSON.parse(l) as { event: string; principal: string; fields: Record<string, unknown> });
+    assert.deepEqual(rows.map((r) => [r.event, r.principal, r.fields]), [
+      ["service-call", "p1", { tool: "restarter", op: "restart", unit: "web.service", phase: "started" }],
+      ["service-call", "p1", { tool: "restarter", op: "restart", unit: "web.service", phase: "ended", outcome: "refused", reason: "revoked" }],
+      ["cage-revoked", "node", { kind: "svc", op: "restart", unit: "web.service" }],
+      ["cage-revoked", "node", { kind: "fs", op: "open" }],
+    ]);
   });
 
   void it("AU-32 (R1): a run's closing checkpoints, or a whole middle run's, missing from the export is checkpoint-dropped at the next run's start, exit 4; three clean runs stay exit 0", async () => {
@@ -312,6 +355,22 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     const closingGone = verifyJournalAudit(log, [...one.slice(0, -1), ...two, ...three].join(""), kit.allowlist);
     console.log(`JOURNAL a run's closing checkpoint dropped → exit ${String(closingGone.exitCode)}; ${closingGone.findings.map((f) => `${f.kind} at ${f.where}`).join(" | ")}`);
     assert.deepEqual([closingGone.exitCode, closingGone.findings.map((f) => [f.kind, f.where])], [4, [["checkpoint-dropped", `log line ${String(starts[0])}`]]]);
+  });
+
+  void it("AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses; a non-blocking one or a file passes", () => {
+    const socket = { isSocket: () => true, isFIFO: () => false };
+    const fifo = { isSocket: () => false, isFIFO: () => true };
+    const file = { isSocket: () => false, isFIFO: () => false };
+    const fdinfo = (flags: string) => () => `pos:\t0\nflags:\t${flags}\nmnt_id:\t15\n`;
+    assert.match(blockingStdoutRefusal(fdinfo("02"), () => socket) ?? "", /still a blocking stream/);
+    assert.match(blockingStdoutRefusal(fdinfo("0100002"), () => fifo) ?? "", /still a blocking stream/);
+    assert.equal(blockingStdoutRefusal(fdinfo("04002"), () => socket), undefined);
+    assert.equal(blockingStdoutRefusal(fdinfo("0104002"), () => fifo), undefined);
+    assert.match(blockingStdoutRefusal(() => "pos:\t0\n", () => socket) ?? "", /flags cannot be read back/);
+    assert.match(blockingStdoutRefusal(() => {
+      throw new Error("ENOENT");
+    }, () => socket) ?? "", /flags cannot be read back/, "no /proc");
+    assert.equal(blockingStdoutRefusal(fdinfo("02"), () => file), undefined, "a regular file is never a journal stream; journalStreamRefusal judges it");
   });
 
   void it("AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks", async () => {

@@ -30,7 +30,7 @@ import { lstatSync } from "node:fs";
 import { posix } from "node:path";
 import { Readable } from "node:stream";
 
-import type { CagePolicy } from "./cage.ts";
+import { type CagePolicy, CageRevoked } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";
 import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn } from "./own.ts";
 
@@ -86,7 +86,7 @@ export const SERVICE_OUTPUT_CAP: Readonly<Record<ServiceOperation, number>> = Ob
 export const CHILD_ENV_PAIR = "LANG=C";
 
 /** Why a call was refused, as the audit row records it. */
-export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "output-cap" | "unit-differs" | "malformed-output";
+export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "output-cap" | "unit-differs" | "malformed-output";
 
 /** A call the binding refused, or one whose program failed. The message is the caller's; the reason is the
  *  audit row's. A restart refused for `timeout` has an unknown outcome: systemctl was stopped at the limit, and
@@ -320,7 +320,7 @@ export class SystemdBinding {
         // reported as a recorded one, and nothing escapes as an unhandled rejection.
         const refused = (err: unknown): void => {
           try {
-            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : "spawn-failed" });
+            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed" });
           } catch (hookErr) {
             reject(errorOf(hookErr));
             return;
@@ -365,8 +365,11 @@ export class SystemdBinding {
               thenOwn(
                 this.#show(unit, "restart"),
                 () => {
-                  // SYS-9 (R1): the intent row before the spawn. A hook that cannot write it stops the restart.
+                  // SYS-14 (R1): the call may have settled while the show ran (a restart not awaited), so the handle must
+                  // still be live at the spawn itself. SYS-9 (R1): the intent row before the spawn; a hook that cannot
+                  // write it stops the restart.
                   try {
+                    live?.("restart");
                     onCall?.({ op: "restart", unit, phase: "started" });
                   } catch (err) {
                     reject(errorOf(err));

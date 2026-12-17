@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { DomainError, EMPTY_DOMAIN, parseDomain } from "../../src/containment/domain.ts";
+import * as canonicalModule from "../../src/pinning/canonical.ts";
 import type { CapabilityTag, PinnableTool } from "../../src/pinning/manifest.ts";
 import { ContainmentConstructionError, execToolsForbiddenFromEnv } from "../../src/pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
@@ -87,6 +88,8 @@ void describe("CSR-WO-3003 R1: an svc: entry is one service; a domain is frozen 
       assert.throws(() => parseDomain([entry]), (err: unknown) => err instanceof DomainError && /exactly one systemd service|one systemd service by the canonical form's grammar/.test(err.message), entry);
     }
     assert.deepEqual(parseDomain(["svc:x.service"]).services, ["x.service"]);
+    // The grammar's pattern is no object another module can hold: RegExp.prototype.compile would rewrite it.
+    assert.equal(Object.hasOwn(canonicalModule, "UNIT_NAME"), false, "the pattern is module-private; isUnitName is the way in");
     assert.doesNotThrow(() => build({ capability_class: "state_change", containment_domain: ["svc:x@inst_1.service"] }));
   });
 

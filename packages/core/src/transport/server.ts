@@ -545,8 +545,8 @@ export async function startTransport(options: TransportOptions): Promise<Running
         requestStateKey,
         signal: aborter.signal,
         now,
-        // Every call-scoped event carries the caller (CSR-WO-1003 §1.7), including a containment
-        // refusal that fires after the handler has returned.
+        // Every call-scoped event carries the caller (CSR-WO-1003 §1.7). A use of a call's cage after the call
+        // settled is not call-scoped: it is the node's (auditNode, SYS-14).
         audit: (event, fields) => {
           bursts.audit(event, { ...fields, principal: principal.id });
         },

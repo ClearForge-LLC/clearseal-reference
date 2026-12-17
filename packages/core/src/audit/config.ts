@@ -63,6 +63,9 @@ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journa
     return { sink: "file", mirror: false };
   }
   if ((env["AUDIT_ANCHOR"] ?? "") !== "") throw new AuditConfigError("AUDIT_ANCHOR is set with AUDIT_ANCHOR_SINK=stdout-journal: choose one anchor; a configured file is never silently ignored");
+  // R1: the journal anchor is Linux's. Elsewhere there is no systemd journal, and no /proc to show a write to
+  // standard output bounded (blockingStdoutRefusal), so the setting refuses rather than anchor unbounded.
+  if (process.platform !== "linux") throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal is for Linux, where systemd's journal is; this is ${process.platform}`);
   const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]) ?? blockingStdoutRefusal();
   if (refusal !== undefined) throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
   return { sink: "stdout-journal", mirror: mirror === "on" };

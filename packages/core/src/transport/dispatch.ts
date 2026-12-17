@@ -24,7 +24,7 @@ import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArg
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
-import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
+import { type Cage, type CageFactory, CageRevoked, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -530,8 +530,8 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   let inputResponsesGiven: unknown;
   let inResponses: ((sink: string) => boolean) | undefined;
   // CSR-WO-1002 §1.6: a fresh cage per call, from the tool's pinned domain (empty if none).
-  // Every refusal is audited as it happens, including one made after the handler returned; the
-  // response never carries the sink.
+  // Every refusal is audited as it happens; the response never carries the sink. A use of the cage after the call
+  // settled is no refusal of this call's: it is the node's cage-revoked row (SYS-14, R1).
   const onRefused = (r: Reach): void => {
     // A refusal because the file is not a regular one names what it is (CSR-WO-1006 D-1).
     ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
@@ -572,7 +572,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
     const answered = await target.approve(callCtx);
     if (answered !== undefined) return answered;
   }
-  const result = await runHandler(target, args, callCtx, ctx);
+  const result = await runHandler(target, args, callCtx, ctx, cageFacade(cage, onRevoked));
   return shapeResult(era, binding, result, caps, ctx, target);
 }
 
@@ -601,16 +601,17 @@ function refusedArguments(era: Era, name: string, verdict: ValidationVerdict, ct
  * that reaches a handler is recorded, with its outcome, the tool and a keyed digest of its arguments,
  * after whatever else the call audited. The call's refusals are unchanged: the row only records them.
  */
-async function runHandler(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext): Promise<unknown> {
+async function runHandler(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, facade: Facade): Promise<unknown> {
   const outcome = { value: "error" };
   try {
     let result: unknown;
     try {
-      result = await runHandlerOnce(target, args, callCtx, ctx, outcome);
+      result = await runHandlerOnce(target, args, callCtx, ctx, outcome, facade.cage);
     } finally {
       // SYS-14 (R1): the call has settled (a result, a refusal, a throw or its timeout), and its containment was read:
-      // its cage ends, and with it the facade over it and every service handle it gave. A later use is refused and
-      // audited as the node's (cage-revoked), never as this call's.
+      // the facade the handler held ends, whatever cage is behind it, and so does the core's own cage, with every
+      // service handle it gave. A later use is refused and audited as the node's (cage-revoked), never as this call's.
+      facade.revoke();
       RecordingCage.revoke(callCtx.cage);
     }
     outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
@@ -620,7 +621,7 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
   }
 }
 
-async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }): Promise<unknown> {
+async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Cage): Promise<unknown> {
   const timeout = new AbortController();
   const signal = AbortSignal.any([ctx.signal, timeout.signal]);
   let timer: NodeJS.Timeout | undefined;
@@ -640,7 +641,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
   // adversarial H6).
   const handler = target.handler;
-  const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal, cage: cageFacade(callCtx.cage) }]));
+  const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal, cage: facade }]));
   ctx.trackHandler(running);
   // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
   // logged-and-allowed). The audit seam gets the full reach; the response names only its kind.
@@ -826,13 +827,47 @@ export type { JsonValue };
 
 /** What a handler holds as its cage: a frozen plain object whose six methods call dispatch's own
  *  cage. It has no constructor of its own and no path back to the cage object. */
-function cageFacade(cage: Cage): Cage {
-  return Object.freeze({
-    open: (path: string, mode?: string) => cage.open(path, mode),
-    replace: (path: string, bytes: Uint8Array) => cage.replace(path, bytes),
-    list: (path: string) => cage.list(path),
-    connect: (host: string, port: number) => cage.connect(host, port),
-    service: (name: string) => cage.service(name),
-    reached: () => cage.reached(),
-  });
+function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void): Facade {
+  let revoked = false;
+  // SYS-14 (R1): once revoked, each operation refuses before it reaches the cage, as the node's row.
+  const live = (kind: RevokedUse["kind"], op: string): void => {
+    if (!revoked) return;
+    const use: RevokedUse = { kind, op };
+    onRevoked(use);
+    throw new CageRevoked(use);
+  };
+  return {
+    cage: Object.freeze({
+      open: async (path: string, mode?: string) => {
+        live("fs", "open");
+        return cage.open(path, mode);
+      },
+      replace: async (path: string, bytes: Uint8Array) => {
+        live("fs", "replace");
+        return cage.replace(path, bytes);
+      },
+      list: async (path: string) => {
+        live("fs", "list");
+        return cage.list(path);
+      },
+      connect: async (host: string, port: number) => {
+        live("net", "connect");
+        return cage.connect(host, port);
+      },
+      service: async (name: string) => {
+        live("svc", "service");
+        return cage.service(name);
+      },
+      reached: () => cage.reached(),
+    }),
+    revoke: () => {
+      revoked = true;
+    },
+  };
+}
+
+/** The handler's cage for one call, and its end (SYS-14). */
+interface Facade {
+  readonly cage: Cage;
+  readonly revoke: () => void;
 }

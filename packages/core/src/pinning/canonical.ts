@@ -236,9 +236,10 @@ export function canonicalSet(value: unknown): string[] | null {
 // each accepted spelling is its own Id; 256 characters, an unknown suffix or no suffix is rewritten, never
 // refused).
 
-/** The unit-name grammar (A14), the one copy: the containment domain's parser imports it. Frozen, so no code
- *  that can reach it may recompile it (RegExp.prototype.compile writes lastIndex, which freezing refuses). */
-export const UNIT_NAME = Object.freeze(/^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.service$/);
+// The unit-name grammar (A14), the one copy, reached only through isUnitName. Module-private (R1): no other code
+// can hold the object, so none can recompile it. Freezing would not stop that: measured on Node 24,
+// RegExp.prototype.compile on a frozen pattern replaces the pattern before it throws.
+const UNIT_NAME = /^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.service$/;
 /** The longest unit name systemd takes verbatim (A14; measured). */
 export const UNIT_NAME_MAX = 255;
 
