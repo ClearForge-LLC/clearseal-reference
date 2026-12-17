@@ -275,7 +275,9 @@ void describe("CSR-WO-3003 §5: definitions(settings) (NODE-1)", () => {
     const out: string[] = [];
     const code = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], (l) => out.push(l), (l) => out.push(l), { ...process.env, SNT_NOTE: "green" });
     assert.equal(code, 0, out.join("\n"));
-    assert.equal(serializeManifest(buildManifest([built("green")])).replace(/"generated_at":"[^"]+"/, ""), readFileSync(manifest, "utf8").replace(/"generated_at":"[^"]+"/, ""));
+    // generated_at is the one field that is the moment, not the list: the two are compared without it.
+    const undated = (text: string): unknown => ({ ...(JSON.parse(text) as Record<string, unknown>), generated_at: null });
+    assert.deepEqual(undated(readFileSync(manifest, "utf8")), undated(serializeManifest(buildManifest([built("green")]))));
     const missing = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], () => undefined, (l) => out.push(l), { SNT_NOTE: "green" });
     assert.notEqual(missing, 0, "the schema's required resource URL is missing: pin refuses as the node would");
   });

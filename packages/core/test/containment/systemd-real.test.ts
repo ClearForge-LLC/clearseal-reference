@@ -34,7 +34,7 @@ const stop = (unit: string): void => {
     // Already gone (a --wait unit collected on exit).
   }
 };
-const exportOf = (unit: string): string => execFileSync("/usr/bin/journalctl", ["--system", `_SYSTEMD_UNIT=${unit}`, "--output=cat", "--no-pager", "--quiet"], { encoding: "utf8", env: { LANG: "C" } });
+const exportOf = (unit: string): string => execFileSync("/usr/bin/journalctl", [`_SYSTEMD_UNIT=${unit}`, "--output=cat", "--no-pager", "--quiet"], { encoding: "utf8", env: { LANG: "C" } });
 /** journald may hold a line briefly after the writer: wait until `ready` holds, for at most ten seconds. */
 async function until<T>(read: () => T | Promise<T>, ready: (v: T) => boolean): Promise<T> {
   const deadline = Date.now() + 10_000;
@@ -44,6 +44,9 @@ async function until<T>(read: () => T | Promise<T>, ready: (v: T) => boolean): P
     await new Promise((r) => setTimeout(r, 250));
   }
 }
+
+/** The unit's own line, `<time> <host> sh[<pid>]: clearseal-test-started`; PID 1's "Started …" lines quote the command. */
+const OWN_LINE = /\]: clearseal-test-started$/;
 
 void describe("CSR-WO-3003 §1: the binding against the real service manager (CI runner)", () => {
   void it("show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after", async () => {
@@ -65,10 +68,10 @@ void describe("CSR-WO-3003 §1: the binding against the real service manager (CI
       console.log(`SYSTEMD-REAL after restart ${JSON.stringify(status)}`);
       assert.equal(status.activeState, "active");
       assert.notEqual(status.mainPid, before.mainPid, "a new main process");
-      const lines = await until(() => h.journal({ lines: 20, sinceSeconds: 600 }), (ls) => ls.filter((l) => l.includes("clearseal-test-started")).length >= 2);
+      const lines = await until(() => h.journal({ lines: 20, sinceSeconds: 600 }), (ls) => ls.filter((l) => OWN_LINE.test(l)).length >= 2);
       const text = lines.join("\n");
       console.log(`SYSTEMD-REAL journal:\n${text}`);
-      assert.equal((text.match(/clearseal-test-started/g) ?? []).length, 2, "the start and the restart");
+      assert.equal(lines.filter((l) => OWN_LINE.test(l)).length, 2, "the start and the restart");
       await assert.rejects(binding.unit(unit, cagePolicy("read_only")).restart(), /read_only/);
     } finally {
       stop(unit);

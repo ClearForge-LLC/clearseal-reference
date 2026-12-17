@@ -63,7 +63,7 @@ esac
 const JOURNALCTL = `#!/bin/sh
 d=\${0%/*}
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' '--end--'; } >> "$d/argv.log"
-case "$2" in
+case "$1" in
   --unit=fail.service) printf 'No journal files were opened\\n' >&2; exit 1 ;;
   --unit=signal.service) kill -9 $$ ;;
   --unit=loud.service) exec /usr/bin/head -c 2000000 /dev/zero ;;
@@ -207,7 +207,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     const calls = s.argv();
     names.forEach((name, i) => {
       assert.deepEqual(calls[2 * i], ["show", "--system", "--property=Id,LoadState,ActiveState,SubState,MainPID", "--", name]);
-      assert.deepEqual(calls[2 * i + 1], ["--system", `--unit=${name}`, "--lines=5", `--since=@${String(1_800_000_000 - 60)}`, "--output=short-iso", "--no-pager", "--quiet"]);
+      assert.deepEqual(calls[2 * i + 1], [`--unit=${name}`, "--lines=5", `--since=@${String(1_800_000_000 - 60)}`, "--output=short-iso", "--no-pager", "--quiet"]);
     });
     assert.throws(() => parseDomain([`svc:${"a".repeat(248)}.service`]), /at most 255 characters/);
   });
@@ -375,7 +375,7 @@ void describe("CSR-WO-3003 §1: the fixed vectors (SYS-5)", () => {
   void it("each operation's vector puts the unit where no spelling of it is an option", () => {
     assert.deepEqual(vectorFor("show", "-x"), ["show", "--system", "--property=Id,LoadState,ActiveState,SubState,MainPID", "--", "-x"]);
     assert.deepEqual(vectorFor("restart", "-x"), ["restart", "--system", "--no-ask-password", "--", "-x"]);
-    assert.deepEqual(vectorFor("journal", "-x", { lines: 3, since: 9 }), ["--system", "--unit=-x", "--lines=3", "--since=@9", "--output=short-iso", "--no-pager", "--quiet"]);
+    assert.deepEqual(vectorFor("journal", "-x", { lines: 3, since: 9 }), ["--unit=-x", "--lines=3", "--since=@9", "--output=short-iso", "--no-pager", "--quiet"]);
   });
 
   void it("a cage with no binding still refuses every service by default: no binding, no service", async () => {

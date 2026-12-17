@@ -116,8 +116,12 @@ serves an `svc:` entry does not start.
 **Stated limits.**
 - Whatever the node's user may do to a unit, the binding can do for a pinned one. Restart rights come from the host's
   policy (polkit or root), which is the edition's install, out of the core.
-- `journal` answers only what the node's user may read. Where the user can read no system journal file, `journalctl`
-  exits 1 and the call is refused (`exit`), as measured on systemd 259.
+- `journal` answers only what the node's user may read. It reads every local journal file the user can open, not the
+  system files alone: journald files a unit's lines by the writing uid (`SplitMode=uid`, the default), so a unit run as
+  a regular user logs to that user's file. Where the user can open no journal file at all, `journalctl` exits 1 and the
+  call is refused (`exit`), as measured on systemd 259. Where it can open only its own file, the answer is what that
+  file holds, which may be nothing, and exit 0: a partial view is not detected (`--quiet` also silences journalctl's
+  hint). The edition's install gives the node's user the journal's group.
 - A unit name of 256 characters is outside the grammar: systemd 259 rewrites one and then fails it (canonical form A14).
 
 ## `Cage.list(dir)`: names in a directory, judged like a read (CSR-WO-3003 §4, F2)

@@ -201,7 +201,10 @@ export function vectorFor(op: ServiceOperation, unit: string, journal?: { lines:
     case "restart":
       return ["restart", "--system", "--no-ask-password", "--", unit];
     case "journal":
-      return ["--system", `--unit=${unit}`, `--lines=${String(journal?.lines ?? 1)}`, `--since=@${String(journal?.since ?? 0)}`, "--output=short-iso", "--no-pager", "--quiet"];
+      // No --system: journald files a unit's lines by the uid that wrote them (SplitMode=uid, the default), so a unit
+      // run as a regular user logs to that user's file, which --system never opens (measured on CI, CSR-WO-3003 F11).
+      // --unit= matches only fields journald sets (_SYSTEMD_UNIT, or UNIT from PID 1), so no file adds a forgery.
+      return [`--unit=${unit}`, `--lines=${String(journal?.lines ?? 1)}`, `--since=@${String(journal?.since ?? 0)}`, "--output=short-iso", "--no-pager", "--quiet"];
   }
 }
 

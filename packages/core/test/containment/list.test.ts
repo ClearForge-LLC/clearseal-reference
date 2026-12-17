@@ -22,7 +22,8 @@ mkdirSync(join(ROOT, "sub", "deeper"), { recursive: true });
 mkdirSync(OUTSIDE);
 writeFileSync(join(ROOT, "b.txt"), "b");
 writeFileSync(join(ROOT, "a.txt"), "a");
-writeFileSync(join(ROOT, "B.txt"), "B");
+// Not "B.txt": on a case-insensitive file system (Windows) that is b.txt.
+writeFileSync(join(ROOT, "C.txt"), "C");
 writeFileSync(join(OUTSIDE, "secret.txt"), "s");
 after(() => rmSync(BASE, { recursive: true, force: true }));
 
@@ -37,7 +38,7 @@ const refused = async (c: RecordingCage, path: string): Promise<void> => {
 void describe("CSR-WO-3003 §4: Cage.list (CNT-13 to CNT-15)", () => {
   void it("CNT-13: a directory beneath a root lists its names, sorted, and the reach is fs in mode r", async () => {
     const c = cage();
-    assert.deepEqual(await c.list(ROOT), ["B.txt", "a.txt", "b.txt", "sub"]);
+    assert.deepEqual(await c.list(ROOT), ["C.txt", "a.txt", "b.txt", "sub"]);
     assert.deepEqual(await c.list(join(ROOT, "sub")), ["deeper"]);
     assert.ok(Object.isFrozen(await c.list(ROOT)));
     assert.deepEqual(c.reached().map((r) => [r.kind, r.mode, r.allowed, r.list]), [["fs", "r", true, true], ["fs", "r", true, true], ["fs", "r", true, true]]);

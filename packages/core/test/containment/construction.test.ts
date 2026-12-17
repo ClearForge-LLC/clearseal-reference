@@ -66,8 +66,14 @@ void describe("construction refusals (WO §3.2)", () => {
   });
 
   void it("well-formed domains of all three schemes register", () => {
-    const r = build({ containment_domain: ["fs:/tmp/clearseal-reach/notes", "host:status.example.invalid:443", "host:api.example.invalid", "svc:mail-queue.service"] });
-    assert.ok(r.get("t") !== undefined);
+    const domains = ["fs:/tmp/clearseal-reach/notes", "host:status.example.invalid:443", "host:api.example.invalid"];
+    if (process.platform === "linux") {
+      assert.ok(build({ containment_domain: [...domains, "svc:mail-queue.service"] }).get("t") !== undefined);
+    } else {
+      // SYS-2: off Linux the systemd binding cannot open, so an svc: entry refuses construction; the other two register.
+      assert.throws(() => build({ containment_domain: [...domains, "svc:mail-queue.service"] }), /systemd binding cannot open/);
+      assert.ok(build({ containment_domain: domains }).get("t") !== undefined);
+    }
     console.log(`CONSTRUCTION-REFUSALS\n| Case | Domain | Refusal |\n|---|---|---|\n${rows.join("\n")}`);
   });
 });
