@@ -151,9 +151,9 @@ void describe("CSR-WO-3003 §2: the row mirror is best effort and counted (AU-29
     const inner = store(kit, out, 100);
     let failing = true;
     let now = 1_000_000;
-    const s = new MirroredStore(inner, inner.logFd, (text, budget) => {
+    const s = new MirroredStore(inner, inner.logFd, (text) => {
       if (failing && text.startsWith(ROW_PREFIX)) throw new Error("EAGAIN");
-      out.write(text, budget);
+      out.write(text);
     }, () => now);
     // The first failure is reported before the next row; then at most once a minute while failures go on.
     assert.doesNotThrow(() => rowsOf(s, 3));

@@ -225,3 +225,71 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
 - **AU-23** `manifest-loaded` is the first row a start writes to a new log, and it is written only after the manifest parses (CSR-WO-1007b §1.6). A manifest that is read but refused writes `manifest-refused` with the same path and hash instead, and start is refused. On a resumed log it follows `audit-resumed` (AU-25). The start's release row follows `manifest-loaded`: `release-verified` or `release-integrity-off` (CSR-WO-2019b, release/RULES.md RI-21). A start the release check refuses never reads the manifest into the gate, so its first row is `release-refused` instead; one refused after the gate parsed (`keys-shared`, or `file-inside-root` for a file other than the log and the anchor) writes `manifest-loaded`, then `release-refused`. A log or an anchor inside the release root is refused before the store opens, so that refusal's row is the stderr line (release/RULES.md RI-23). Red-proof: "manifest-loaded is the first row of the run" [audit-first-row].
 - **AU-24** On start the store checks the anchor's last checkpoint against the log. A log shorter than that checkpoint, or one whose row at `count - 1` does not hash to its `head`, refuses start. So does a checkpoint under the store's own kid whose signature does not verify under its own key. A checkpoint under another kid, from a rotated key, is left to `audit verify` and its allowlist. Red-proofs: "the store refuses to start on a log behind its last checkpoint" [audit-start-anchor-count, audit-start-anchor-head] and "the store checks its own last checkpoint's signature at start" [audit-start-anchor-signature].
 - **AU-25** A store that resumes a log with rows in it writes `audit-resumed` as the run's first row. The row records `fromSeq` and `unanchored`, the number of rows after the last checkpoint that this run adopts and will cover with its next checkpoint (AU-12). Red-proof: "a resumed store records the unanchored rows it adopts" [audit-resumed].
+
+## The journal as the anchor (CSR-WO-3003 §2, the gate's G2)
+
+- **AU-28** **`AUDIT_ANCHOR_SINK=stdout-journal` anchors to the process's own standard output.** `file`, today's
+  `AUDIT_ANCHOR`, is the default. Under `stdout-journal`:
+  - Each checkpoint is one synchronous write of one line, `clearseal-anchor <checkpoint>`. No spawn and no socket.
+    A write that fails throws out of `append`, as a file anchor's does.
+  - At start, standard output must be the stream the service manager named in `JOURNAL_STREAM` (device and inode,
+    compared with `fstat(1)`). A node whose output was redirected refuses to start rather than anchor where no
+    journal reads.
+  - **Stated limit:** a journal anchor is never read back, so AU-24's start check is a file anchor's alone.
+  - Each run's checkpoints start at `seq` 0, and the run's `audit-resumed` row reports every earlier row as
+    unanchored (AU-25). Its next checkpoint covers them.
+  - Red-proofs, in `journal.test.ts`:
+    - "each checkpoint is one write of one prefixed line, and nothing else goes to the anchor"
+    - "a write that fails throws out of append…"
+    - "at start, standard output must be the stream JOURNAL_STREAM names…"
+    - "a journal-anchored store opens with no anchor file…"
+- **AU-29** **The row mirror is best effort, and counted.** With `AUDIT_JOURNAL_MIRROR=on`, each row is mirrored to
+  standard output as `clearseal-row <row>`, after the log write:
+  - The rows one append wrote are read back from the log, so the mirror is the log's own bytes.
+  - A mirror that fails never throws and never changes `append`'s outcome.
+  - Failures are counted. The count is an `audit-mirror-failed {count}` row, written before the next row, at most
+    once a minute while failures continue, and at close.
+  - **Why a row and not the health route:** the row is chained and signed by the next checkpoint, so it is evidence
+    `audit verify` reads. The route resets with the process and answers unauthenticated.
+  - **Stated limit:** journald splits a line longer than its `LineMax` (48 KiB by default), so a very long row's
+    mirror is split. The mirror is for reading, not evidence; the log is the evidence.
+  - Red-proofs:
+    - "each row is mirrored after its log write…"
+    - "a failed mirror never throws and leaves append's result unchanged; the count is the next row, chained and signed"
+- **AU-30** **The settings refuse rather than ignore.** Each of these refuses start:
+  - `AUDIT_ANCHOR` set beside `stdout-journal`;
+  - the mirror without the journal anchor;
+  - either setting under `AUDIT_STORE=seam-only`;
+  - any value but those named.
+
+  Red-proofs:
+  - "stdout-journal needs no AUDIT_ANCHOR, refuses one set beside it, and the mirror is on or off"
+  - "the file anchor is the default and still needs AUDIT_ANCHOR…"
+- **AU-31** **`audit verify --anchor-journal <export>` reads the anchor as the journal exports it:**
+  `journalctl _SYSTEMD_UNIT=<unit>.service --output=cat --no-pager > anchor-export.txt`.
+  - Only lines that begin with the anchor prefix are checkpoints. Mirrored rows and anything else the process
+    printed are ignored.
+  - The checkpoints are cut into runs of consecutive `seq`. Each run is checked by `verifyAudit` itself (form, key,
+    window, signature, head, truncation), so journal mode adds no second copy of those checks.
+  - Across the export, the signed `count` must grow strictly. A count that does not is `checkpoint-replayed`
+    (tampering), so an exact duplicate of a genuine line is refused too: the node never writes one.
+  - The exporting user needs no new trust. `_SYSTEMD_UNIT` is set by the journal, not by the writer, and every
+    checkpoint is verified against the allowlist, as a file anchor's is.
+  - Red-proofs:
+    - "a clean chain over two runs verifies clean…"
+    - "a truncated log is tampering…"
+    - "a duplicated, a reordered and a forged checkpoint line are tampering…"
+    - "npm run audit -- verify --anchor-journal reads the export…"
+- **AU-32** **A dropped checkpoint widens AU-12's window, and says so.** A run whose first line is not `seq` 0, or a
+  `seq` that skips, is `checkpoint-dropped`. It exits 4 when nothing else is found, and the report names the counts
+  between which rows were anchored only by the later checkpoint.
+
+  **Stated limits:**
+  - A dropped tail of a run, or a whole run, leaves no gap in what remains. That is AU-12's window for those rows:
+    the log's own chain still holds them, and the next checkpoint that arrived covers them.
+  - Code running in the node's process can write to its standard output. Lines it forges fail their signatures and
+    read as tampering, and so a false alarm is possible. That code could equally write to a file anchor.
+
+  Red-proof: "a dropped checkpoint is checkpoint-dropped, exit 4: AU-12's window widened, not tampering".
+  On the CI runner, through a real unit and the real journal: "two runs anchor to the journal; the export verifies
+  clean, a dropped checkpoint is exit 4, a truncation exit 1" (`test/containment/systemd-real.test.ts`).

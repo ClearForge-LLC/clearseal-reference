@@ -271,6 +271,24 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
   - The confirm-URL decides only after `show` (APR-38); the approval listener refuses a foreign
     `Origin` and a non-JSON body (APR-39); `NAMED` and `INPUT_CAPABILITY` are read by own member.
   - The control-deletion baseline decides on no wall-clock verdict.
+- **CSR-WO-3003:** the core seams the Linux edition needs (the gate's G1 to G3, the architect's F2, F4, F6, F7).
+  - A core-owned systemd binding behind `cage.service`: `show`, `restart` and `journal` for a pinned unit only.
+    Each runs a fixed, root-owned program, checked at start and before every spawn, with a fixed argument vector.
+    There is no shell, the child's environment is `LANG=C` alone, and every call has a timeout and an output cap.
+    Each call is a `service-call` audit row. A node with an `svc:` entry refuses to start where the binding
+    cannot open. The reach harness admits the binding's own marked spawn for a declared unit and nothing else
+    (SYS-1 to SYS-12).
+  - The journal as the audit anchor: `AUDIT_ANCHOR_SINK=stdout-journal` writes each checkpoint to the process's
+    own standard output, checked against `JOURNAL_STREAM`. `AUDIT_JOURNAL_MIRROR=on` mirrors rows best effort,
+    and failures are counted in a signed `audit-mirror-failed` row. `audit verify --anchor-journal` reads the
+    journal's export, and reports a dropped checkpoint as exit 4 (AU-28 to AU-32).
+  - Canonical form version 3: an `svc:` entry is one systemd unit by systemd's own grammar (A14). A version-2
+    manifest is refused with a re-pin message (A10-3). Every tool hash whose domain passes is unchanged, and the
+    teaching pins are regenerated.
+  - `Cage.list(dir)`, judged like a read-mode open, bounded at 4096 names (CNT-13 to CNT-15).
+  - An edition's `definitions` may be a function of its validated settings, called once before the pin gate
+    hashes; `pin approve` builds it the same way (NODE-1).
+  - The supply boundary's `cage` kind is the `Cage` interface's method list, and a test fails on drift (F7).
 
 ### Changed
 

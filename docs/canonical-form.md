@@ -1,4 +1,19 @@
-# The canonical form, version 2
+# The canonical form, version 3
+
+**Version 3, 2026-12-17** (`CSR-WO-3003` §3, the gate's ruling G3 of that day, architecture §10). An `svc:` entry is
+one systemd unit, by systemd's own unit-name grammar. **`canonical_form_version: 3`.**
+- **Added:** A14, the `svc:` entry's grammar, applied where a containment domain is canonicalized (A7). A tool,
+  resource, template or prompt whose domain holds an `svc:` entry outside it is refused, so it can never be pinned.
+- **Changed:** A10 makes this version 3 and refuses version 2 as well as version 1 (A10-3), with a re-pin message.
+  A version-2 manifest is never verified under version 3's rules, because its `svc:` entries were judged by another
+  grammar.
+- **Unchanged:** every other rule. Every tool vector of version 2 keeps its bytes and its `tool_hash`, and a test
+  compares each one with the frozen version-2 file. Only the manifest-level vectors move (A9-2 to A9-8, A10-2),
+  because the version is inside the manifest hash.
+- The version-2 vectors stay frozen in `packages/core/test/vectors/canonical-v2.json`. Version 3's are in
+  `packages/core/test/vectors/canonical-v3.json`.
+
+The history of version 2 follows.
 
 **Version 2, 2026-12-03** (`CSR-WO-2009`, the gate's ruling of that day, architecture §10). One
 manifest now pins tools, resources, resource templates and prompts. **`canonical_form_version: 2`.**
@@ -46,7 +61,7 @@ of fatigue. The fleet paid for that once already: two shipped canonicalizers dis
 trailing U+00A0 (M5, `architecture.md` §2.2).
 
 So every decision an implementer must make is a numbered rule here. Each rule has a reason and at
-least one vector. The same vectors are data in `packages/core/test/vectors/canonical-v2.json`.
+least one vector. The same vectors are data in `packages/core/test/vectors/canonical-v3.json`.
 
 ## How to read the vectors
 
@@ -878,7 +893,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [
     {
       "name": "note.append",
@@ -939,7 +954,7 @@ Input:
 Canonical bytes (287 bytes):
 
 ```
-7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a322c2270726f
+7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a332c2270726f
 6d707473223a5b5d2c227265736f757263655f74656d706c61746573223a5b5d
 2c227265736f7572636573223a5b5d2c22746f6f6c73223a5b7b226e616d6522
 3a226563686f222c22746f6f6c5f68617368223a223430653132653630396632
@@ -950,7 +965,7 @@ Canonical bytes (287 bytes):
 316336646130663865313937623632313634396361376238373233227d5d7d
 ```
 
-SHA-256: `4310a00755d918f63afb902b4634097182bc037e6f57c58675ecc591bae12214`
+SHA-256: `3b4c81395364ce19fc6c14342b80e49f0e03fb065a98247eca4d43fdf972cd91`
 
 **A9-3** (manifest). Two tools with one name: refused.
 
@@ -958,7 +973,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [
     {
       "name": "echo",
@@ -1024,7 +1039,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [
     {
       "name": "echo",
@@ -1130,7 +1145,7 @@ Input:
 Canonical bytes (630 bytes):
 
 ```
-7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a322c2270726f
+7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a332c2270726f
 6d707473223a5b7b226e616d65223a2270726f6d70742d776974682d61726775
 6d656e7473222c2270726f6d70745f68617368223a2265646533316638363838
 6430303336386561626130346638373835333437383538313532623030666331
@@ -1152,7 +1167,7 @@ Canonical bytes (630 bytes):
 396339373838383036353163326666313863227d5d7d
 ```
 
-SHA-256: `11aa4a8f1d0e2ba7af5c9d9b510544e4bbcff2d2cb46135cf959bb58c642a5d2`
+SHA-256: `caeff0694f71e908fcfcfaaa4214f6fac69fc1ca56303c086db36f80512c516e`
 
 **A9-5** (manifest). Two resources with one uri: refused.
 
@@ -1160,7 +1175,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [],
   "resources": [
     {
@@ -1203,7 +1218,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [
     {
       "name": "echo",
@@ -1242,7 +1257,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [],
   "resources": [],
   "resource_templates": [],
@@ -1305,7 +1320,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [],
   "resources": [],
   "resource_templates": [],
@@ -1319,17 +1334,24 @@ Result: **refused**.
 ## A10 — Versioning
 
 **Rule.**
-- This specification is `canonical_form_version: 2`.
+- This specification is `canonical_form_version: 3`.
 - The manifest records the version inside the object its hash covers (A9).
 - An implementation refuses a manifest whose version it does not implement. Version 1 is refused
   (A10-1): its manifest pins only tools, so it cannot say whether a resource, template or prompt is
-  approved.
+  approved. Version 2 is refused (A10-3): its `svc:` entries were judged by version 2's narrower
+  pattern, not by A14, so verifying it under version 3 would accept an approval the operator never
+  made under these rules. Each refusal names how to regenerate the pins.
 - Any change to a rule, to the hashed field set, or to a vector's expected result makes a new
   version.
 
 **What version 2 changed.** It added three hashed field sets (A11–A13) and three manifest arrays
 (A9). No rule for a tool changed, so every `tool_hash` is the same under both versions, byte for
 byte. Every `manifest_hash` changed, because the version and the new arrays are inside it.
+
+**What version 3 changed.** It added A14. A domain that passes A14 canonicalizes exactly as before, so every
+`tool_hash` of a tool whose domain passes is the same under versions 2 and 3. Every `manifest_hash` changed, because
+the version is inside it. A version-2 `svc:` name has no type suffix, so it fails A14 (A14-10): a tool that pinned
+one must be re-pinned with its unit's full name.
 
 **Reason.**
 - **A version changes the gate's decision.** A canonical form that changes silently re-hashes
@@ -1340,9 +1362,9 @@ byte. Every `manifest_hash` changed, because the version and the new arrays are 
   the hash, so the version is inside `manifest_hash` (A10-2) rather than beside it. Ratified as
   D-2.
 - **Old versions.** An implementation may implement more than one version; this one implements
-  exactly version 2 (A10-1). An operator moves a version-1 manifest forward by regenerating it from
-  the current definitions (`npm run pin -- approve`); nothing converts one in place, because the
-  approval is the operator's.
+  exactly version 3 (A10-1, A10-3). An operator moves a version-1 or version-2 manifest forward by
+  regenerating it from the current definitions (`npm run pin -- approve`); nothing converts one in
+  place, because the approval is the operator's.
 
 
 **A10-1** (manifest). Version 1 is refused: its manifest pins only tools.
@@ -1388,7 +1410,7 @@ Input:
 
 ```json
 {
-  "canonical_form_version": 2,
+  "canonical_form_version": 3,
   "tools": [
     {
       "name": "echo",
@@ -1423,7 +1445,7 @@ Input:
 Canonical bytes (185 bytes):
 
 ```
-7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a322c2270726f
+7b2263616e6f6e6963616c5f666f726d5f76657273696f6e223a332c2270726f
 6d707473223a5b5d2c227265736f757263655f74656d706c61746573223a5b5d
 2c227265736f7572636573223a5b5d2c22746f6f6c73223a5b7b226e616d6522
 3a226563686f222c22746f6f6c5f68617368223a223430653132653630396632
@@ -1431,7 +1453,47 @@ Canonical bytes (185 bytes):
 623461396339373838383036353163326666313863227d5d7d
 ```
 
-SHA-256: `c164497f48f6b6b103c312fed2b36df432252074e21ef80a40fe86a29a864294`
+SHA-256: `919fe1572a6bc6bb421dbc9ceafe1c304dbb8095bbabe0c7431538dce734df80`
+
+**A10-3** (manifest). Version 2 is refused: its svc: entries were judged by another grammar (A14), so it is re-pinned, never verified under version 3's rules.
+
+Input:
+
+```json
+{
+  "canonical_form_version": 2,
+  "tools": [
+    {
+      "name": "echo",
+      "description": "Returns its text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "capability_class": "read_only",
+      "untrusted_input_facing": false,
+      "scope": "echo",
+      "privacy_sensitive": false,
+      "recoverability_basis": null,
+      "elevated": false,
+      "containment_domain": null
+    }
+  ],
+  "resources": [],
+  "resource_templates": [],
+  "prompts": []
+}
+```
+
+Result: **refused**.
 
 ## A11 — The resource
 
@@ -2432,6 +2494,494 @@ Canonical bytes (337 bytes):
 ```
 
 SHA-256: `1c46a9b6a89f04c3ed9e8e31134bc1608da77c21f5571e792f11d98d6ff6f6ba`
+
+---
+
+## A14 — The `svc:` entry: one systemd unit
+
+**Rule.**
+- An entry of a containment domain that begins `svc:` names one systemd unit. What follows `svc:` must match, whole:
+  - a prefix of ASCII letters of either case, digits and `:`, `_`, `.`, `\`, `-`, not beginning with `-`;
+  - optionally `@` and an instance of one or more of the same characters or `@`;
+  - `.` and one of the eleven unit types: `service`, `socket`, `device`, `mount`, `automount`, `swap`, `target`,
+    `path`, `timer`, `slice`, `scope`.
+- At most 255 characters after `svc:`.
+- An entry outside the rule is refused where the domain is canonicalized (A7), so a definition holding one cannot be
+  hashed or pinned. Other schemes are judged at registration, as in version 2 (A14-20).
+- Accepted names are kept byte for byte: no case folding, no unescaping (A14-21).
+
+**Reason.**
+- **systemd's own set** (`systemd.unit(5)`): the gate's G3 widened version 2's lower-case pattern to the names a unit
+  really has, so a pinned entry names the unit the operator approved and no other.
+- **A type suffix is required.** systemd adds `.service` to a name without one (measured: `x.bogus` is shown as
+  `x.bogus.service`), so a name without a suffix would name a unit other than the one pinned (A14-10, A14-11).
+- **Never a leading `-`** (A14-7, A14-8): the name reaches `systemctl` and `journalctl` argument vectors. The binding
+  puts it after `--` or in `--unit=`, so the rule is a second guard, but a name that reads as an option is never pinned.
+  An escaped dash (`\x2d`, A14-2) is a literal backslash sequence and stays one argument (containment SYS-5).
+- **255, not 256.** The work order said 256. Measured on systemd 259: 255 characters are taken as given, and 256 are
+  rewritten (`.service.service`) and then fail. So the bound is what systemd takes (A14-5, A14-6). This deviation is
+  flagged for the gate.
+- **A bare template is refused** (A14-9): `foo@.service` names no unit a show or restart can act on (measured:
+  `systemctl show` refuses it).
+- **No glob characters** (A14-12): both programs read `*`, `?` and `[` in a unit name as patterns.
+
+**A14-1** (domain). A plain unit name with its type suffix.
+
+Input:
+
+```json
+[
+  "svc:cron.service"
+]
+```
+
+Canonical bytes (20 bytes):
+
+```
+5b227376633a63726f6e2e73657276696365225d
+```
+
+SHA-256: `28de8cc8d4eae866eb1260e245e9a4c8113fdecdcbff6680b305a3430150b929`
+
+**A14-2** (domain). Upper case, a backslash escape, a colon and an underscore: systemd's unit-name characters, kept as given.
+
+Input:
+
+```json
+[
+  "svc:Foo\\x2dbar:baz_q.service"
+]
+```
+
+Canonical bytes (33 bytes):
+
+```
+5b227376633a466f6f5c5c7832646261723a62617a5f712e7365727669636522
+5d
+```
+
+SHA-256: `8a9c7c2ca5eb5312a333b10dd565122e7b3c68b101433ca7d9bedd9a9883233b`
+
+**A14-3** (domain). An instance of a template unit.
+
+Input:
+
+```json
+[
+  "svc:unit@inst_1.service"
+]
+```
+
+Canonical bytes (27 bytes):
+
+```
+5b227376633a756e697440696e73745f312e73657276696365225d
+```
+
+SHA-256: `de7e023e9782dd58e95e4afce3eaf6b4110d104f10401a7db7664bfb6c2294e1`
+
+**A14-4** (domain). An instance holding a second @: systemd takes it verbatim (measured: its Id is the name given).
+
+Input:
+
+```json
+[
+  "svc:a@b@c_d.service"
+]
+```
+
+Canonical bytes (23 bytes):
+
+```
+5b227376633a61406240635f642e73657276696365225d
+```
+
+SHA-256: `660f05c47e7352f5c72f1ba80f95c3f52844529f1cb26edec4ead179cc470095`
+
+**A14-5** (domain). 255 characters: the longest unit name systemd takes (measured on systemd 259).
+
+Input:
+
+```json
+[
+  "svc:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.service"
+]
+```
+
+Canonical bytes (263 bytes):
+
+```
+5b227376633a6161616161616161616161616161616161616161616161616161
+6161616161616161616161616161616161616161616161616161616161616161
+6161616161616161616161616161616161616161616161616161616161616161
+6161616161616161616161616161616161616161616161616161616161616161
+6161616161616161616161616161616161616161616161616161616161616161
+6161616161616161616161616161616161616161616161616161616161616161
+6161616161616161616161616161616161616161616161616161616161616161
+61616161616161616161616161616161616161616161616161616161612e7365
+7276696365225d
+```
+
+SHA-256: `45736a4b77702c56c6eef54d2e42adddfad4f1fdd4761a79660a690617232b9a`
+
+**A14-6** (domain). 256 characters: refused; systemd rewrites the name rather than take it.
+
+Input:
+
+```json
+[
+  "svc:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.service"
+]
+```
+
+Result: **refused**.
+
+**A14-7** (domain). A name beginning with - is refused, whatever systemd accepts: it is never spelled as an option.
+
+Input:
+
+```json
+[
+  "svc:-x.service"
+]
+```
+
+Result: **refused**.
+
+**A14-8** (domain). The same, spelled as a long option.
+
+Input:
+
+```json
+[
+  "svc:--help.service"
+]
+```
+
+Result: **refused**.
+
+**A14-9** (domain). A bare template is refused: it names no unit the binding can operate on (systemctl show refuses it).
+
+Input:
+
+```json
+[
+  "svc:foo@.service"
+]
+```
+
+Result: **refused**.
+
+**A14-10** (domain). A version-2 name with no type suffix is refused: systemd would add .service to it.
+
+Input:
+
+```json
+[
+  "svc:mail-queue"
+]
+```
+
+Result: **refused**.
+
+**A14-11** (domain). An unknown type suffix is refused: systemd would add .service to it.
+
+Input:
+
+```json
+[
+  "svc:x.bogus"
+]
+```
+
+Result: **refused**.
+
+**A14-12** (domain). A glob character is refused: systemctl and journalctl would read the name as a pattern.
+
+Input:
+
+```json
+[
+  "svc:x*.service"
+]
+```
+
+Result: **refused**.
+
+**A14-13** (domain). A space is refused.
+
+Input:
+
+```json
+[
+  "svc:x y.service"
+]
+```
+
+Result: **refused**.
+
+**A14-14** (domain). An empty name is refused.
+
+Input:
+
+```json
+[
+  "svc:"
+]
+```
+
+Result: **refused**.
+
+**A14-15** (domain). An empty prefix before @ is refused.
+
+Input:
+
+```json
+[
+  "svc:@x.service"
+]
+```
+
+Result: **refused**.
+
+**A14-16** (domain). A trailing newline is refused: the name is matched whole.
+
+Input:
+
+```json
+[
+  "svc:x.service\n"
+]
+```
+
+Result: **refused**.
+
+**A14-17** (domain). A character outside ASCII is refused.
+
+Input:
+
+```json
+[
+  "svc:föö.service"
+]
+```
+
+Result: **refused**.
+
+**A14-18** (domain). A slash is refused: a name, never a path.
+
+Input:
+
+```json
+[
+  "svc:x/y.service"
+]
+```
+
+Result: **refused**.
+
+**A14-19** (domain). Each of the eleven unit-type suffixes is accepted; the set is sorted as A7 sorts.
+
+Input:
+
+```json
+[
+  "svc:x.service",
+  "svc:x.socket",
+  "svc:x.device",
+  "svc:x.mount",
+  "svc:x.automount",
+  "svc:x.swap",
+  "svc:x.target",
+  "svc:x.path",
+  "svc:x.timer",
+  "svc:x.slice",
+  "svc:x.scope"
+]
+```
+
+Canonical bytes (162 bytes):
+
+```
+5b227376633a782e6175746f6d6f756e74222c227376633a782e646576696365
+222c227376633a782e6d6f756e74222c227376633a782e70617468222c227376
+633a782e73636f7065222c227376633a782e73657276696365222c227376633a
+782e736c696365222c227376633a782e736f636b6574222c227376633a782e73
+776170222c227376633a782e746172676574222c227376633a782e74696d6572
+225d
+```
+
+SHA-256: `dc09493b315d6f64b344ee68fd8c807a041e6cb993b9c63373277848f00db2c7`
+
+**A14-20** (domain). Only svc: entries are judged here; the others are judged at registration, as in version 2.
+
+Input:
+
+```json
+[
+  "svc:x.service",
+  "notes-file",
+  "fs:/srv/notes",
+  "host:status.example.invalid:443"
+]
+```
+
+Canonical bytes (80 bytes):
+
+```
+5b2266733a2f7372762f6e6f746573222c22686f73743a7374617475732e6578
+616d706c652e696e76616c69643a343433222c226e6f7465732d66696c65222c
+227376633a782e73657276696365225d
+```
+
+SHA-256: `9c1c5373613b2c812c202eaad2cd83d4a68f1c7f5b4257b16804b5f16a50eea5`
+
+**A14-21** (domain). Case is kept, so these are two entries.
+
+Input:
+
+```json
+[
+  "svc:X.service",
+  "svc:x.service"
+]
+```
+
+Canonical bytes (33 bytes):
+
+```
+5b227376633a582e73657276696365222c227376633a782e7365727669636522
+5d
+```
+
+SHA-256: `694cc38b9a84491caa2eacbefbfdd4f6e2dd5e5e35c2116986979bbd56086bb6`
+
+**A14-22** (domain). A prefix may begin with a dot (systemd takes it verbatim).
+
+Input:
+
+```json
+[
+  "svc:.x.service"
+]
+```
+
+Canonical bytes (18 bytes):
+
+```
+5b227376633a2e782e73657276696365225d
+```
+
+SHA-256: `8a585b26e5f8ec4daad7ed8e9ace26dc2a66ffe6130b2b89b4b73dad81fa2ec3`
+
+**A14-23** (tool). A tool pinning one unit; sha256 is its tool_hash.
+
+Input:
+
+```json
+{
+  "name": "echo",
+  "description": "Returns its text.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "capability_class": "state_change",
+  "untrusted_input_facing": false,
+  "scope": "echo",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": [
+    "svc:fixture-queue.service"
+  ]
+}
+```
+
+Canonical bytes (373 bytes):
+
+```
+7b226361706162696c6974795f636c617373223a2273746174655f6368616e67
+65222c22636f6e7461696e6d656e745f646f6d61696e223a5b227376633a6669
+78747572652d71756575652e73657276696365225d2c22646573637269707469
+6f6e223a2252657475726e732069747320746578742e222c22656c6576617465
+64223a66616c73652c22696e7075745f736368656d61223a7b22616464697469
+6f6e616c50726f70657274696573223a66616c73652c2270726f706572746965
+73223a7b2274657874223a7b2274797065223a22737472696e67227d7d2c2272
+65717569726564223a5b2274657874225d2c2274797065223a226f626a656374
+227d2c226e616d65223a226563686f222c22707269766163795f73656e736974
+697665223a66616c73652c227265636f7665726162696c6974795f6261736973
+223a6e756c6c2c2273636f7065223a226563686f222c22756e74727573746564
+5f696e7075745f666163696e67223a66616c73657d
+```
+
+SHA-256: `9c8db8821628064a10efb826040760ea35cc12600a4c573f4c5ae6939eb38ce5`
+
+**A14-24** (tool). The same tool with a version-2 name: refused.
+
+Input:
+
+```json
+{
+  "name": "echo",
+  "description": "Returns its text.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "echo",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": [
+    "svc:fixture-queue"
+  ]
+}
+```
+
+Result: **refused**.
+
+**A14-25** (resource). A resource's domain is judged by the same rule.
+
+Input:
+
+```json
+{
+  "uri": "test://static-text",
+  "name": "static-text",
+  "description": "A fixed text.  \n",
+  "mime_type": "text/plain",
+  "capability_class": "read_only",
+  "untrusted_input_facing": false,
+  "scope": "static",
+  "privacy_sensitive": false,
+  "recoverability_basis": null,
+  "elevated": false,
+  "containment_domain": [
+    "svc:-x.service"
+  ]
+}
+```
+
+Result: **refused**.
 
 ---
 

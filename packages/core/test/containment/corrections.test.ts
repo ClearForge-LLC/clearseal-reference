@@ -304,6 +304,9 @@ class PolicyBlindCage implements Cage {
   service(): Promise<unknown> {
     return Promise.reject(new Error("no services in this test"));
   }
+  list(): Promise<string[]> {
+    return Promise.reject(new Error("no listing in this test"));
+  }
   reached(): readonly Reach[] {
     return [...this.#reached];
   }

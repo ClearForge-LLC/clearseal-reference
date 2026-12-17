@@ -24,6 +24,19 @@ jobs:
           cache: npm
       - run: node --version
       - run: npm ci
+      # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
+      # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
+      # and nothing else, measured on this runner (a restart of any other unit stays refused); the tests run with
+      # CLEARSEAL_SYSTEMD_TESTS=1 only where it is installed. The runner's user reads the system journal
+      # (groups adm and systemd-journal, measured). Windows runs neither: the binding is Linux's.
+      - if: runner.os == 'Linux'
+        run: |
+          printf '%s\n' 'polkit.addRule(function(action, subject) {' \
+            '  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "runner" && /^clearseal-test-[a-z0-9-]+\.service$/.test(action.lookup("unit") || "")) { return polkit.Result.YES; }' \
+            '});' | sudo -n tee /etc/polkit-1/rules.d/50-clearseal-test-units.rules
+          # polkitd reads a new rule file on its own; the measurement waited this long before relying on it.
+          sleep 3
+          echo "CLEARSEAL_SYSTEMD_TESTS=1" >> "$GITHUB_ENV"
       - run: npm run check
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}

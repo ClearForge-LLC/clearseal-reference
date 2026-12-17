@@ -28,6 +28,7 @@ import { startTransport } from "../../src/transport/server.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const LINUX = process.platform === "linux";
 const UID = typeof process.getuid === "function" ? process.getuid() : -1;
@@ -256,7 +257,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     await refusedWith(binding.unit("signal.service", policy).show(), "signal");
     const t0 = performance.now();
     await refusedWith(binding.unit("slow.service", policy).show(), "timeout");
-    assert.ok(performance.now() - t0 < 3000, "the slow child was stopped at its limit");
+    withinBound(performance.now() - t0 < 3000, "the slow child, and the grandchild holding its pipes, were stopped at the limit");
     await refusedWith(binding.unit("loud.service", policy).show(), "output-cap");
     await refusedWith(binding.unit("dup.service", policy).show(), "malformed-output");
   });

@@ -500,6 +500,7 @@ void describe("a hard link removed after notes.replace's check (D2 closed; READM
       connect: (host, port) => real.connect(host, port),
       service: (name) => real.service(name),
       replace: (path, bytes) => real.replace(path, bytes),
+      list: (dir) => real.list(dir),
       reached: () => real.reached(),
     };
     const replace = definitionsFor(root).find((d) => d.name === "notes.replace");
