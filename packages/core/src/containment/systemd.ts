@@ -562,6 +562,8 @@ export function systemdService(binding: SystemdBinding, policy: CagePolicy, pinn
   return (name, onCall, live) =>
     new PromiseOwn<UnitHandle>((resolve, reject) => {
       try {
+        // belt-and-suspenders: the cage refused an unpinned name already (SYS-1); this effect refuses one too, for
+        // a caller that is not the core's cage.
         if (!holdsOwn(pinned, name)) throw new ServiceRefusal("show", typeof name === "string" ? sliceOwn(name, 0, 300) : "?", "not-pinned", "not an svc: entry of the tool's pinned domain");
         // A name the grammar refuses throws in unit(); here that is the promise's rejection.
         resolve(binding.unit(name, policy, onCall, live));

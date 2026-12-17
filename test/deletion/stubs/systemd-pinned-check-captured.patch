@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 3d98d41..7b1a05b 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -562,7 +562,7 @@ export function systemdService(binding: SystemdBinding, policy: CagePolicy, pinn
+   return (name, onCall, live) =>
+     new PromiseOwn<UnitHandle>((resolve, reject) => {
+       try {
+-        if (!holdsOwn(pinned, name)) throw new ServiceRefusal("show", typeof name === "string" ? sliceOwn(name, 0, 300) : "?", "not-pinned", "not an svc: entry of the tool's pinned domain");
++        if (!pinned.includes(name)) throw new ServiceRefusal("show", typeof name === "string" ? sliceOwn(name, 0, 300) : "?", "not-pinned", "not an svc: entry of the tool's pinned domain");
+         // A name the grammar refuses throws in unit(); here that is the promise's rejection.
+         resolve(binding.unit(name, policy, onCall, live));
+       } catch (err) {

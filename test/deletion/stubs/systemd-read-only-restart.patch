@@ -1,12 +1,11 @@
-diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index f524b86..b1b4089 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -271,7 +271,6 @@ export class SystemdBinding {
-       restart: () =>
-         call("restart", async () => {
-           // SYS-10: a read_only tool's cage reads; restarting is a change.
--          if (policy.capabilityClass === "read_only") throw new ServiceRefusal("restart", unit, "read-only", "a read_only tool may show a unit and read its journal, never restart it");
-           // SYS-8 first: the unit restarted is the unit pinned, not one its name is an alias of.
-           await this.#show(unit, "restart");
-           await this.#run("restart", unit, this.#systemctl, "restart", vectorFor("restart", unit));
+@@ -357,7 +357,7 @@ export class SystemdBinding {
+           () =>
+             new PromiseOwn<void>((resolve, reject) => {
+               // SYS-10: a read_only tool's cage reads; restarting is a change.
+-              if (readOnly) {
++              if (readOnly && unit.length < 0) {
+                 reject(new ServiceRefusal("restart", unit, "read-only", "a read_only tool may show a unit and read its journal, never restart it"));
+                 return;
+               }

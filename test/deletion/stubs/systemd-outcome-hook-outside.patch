@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 3d98d41..3daa01a 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -340,7 +340,7 @@ export class SystemdBinding {
+             try {
+               onCall?.({ op, unit, phase: "ended", outcome: "ok" });
+             } catch (err) {
+-              reject(errorOf(err));
++              refused(err);
+               return;
+             }
+             resolve(value);

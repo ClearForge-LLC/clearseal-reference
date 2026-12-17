@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 3d98d41..ad5e20b 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -320,7 +320,7 @@ export class SystemdBinding {
+         // reported as a recorded one, and nothing escapes as an unhandled rejection.
+         const refused = (err: unknown): void => {
+           try {
+-            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed" });
++            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : "spawn-failed" });
+           } catch (hookErr) {
+             reject(errorOf(hookErr));
+             return;

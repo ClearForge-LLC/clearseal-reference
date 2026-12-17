@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index d5db567..d0aba53 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -346,7 +346,7 @@ export class RecordingCage implements Cage {
+ 
+   #record(reach: Reach): void {
+     // Captured at load (SYS-13): the record dispatch reads after the call is never a replaced push or freeze.
+-    appendOwn(this.#reached, freezeOwn(reach));
++    this.#reached.push(freezeOwn(reach));
+     if (!reach.allowed) {
+       this.#onRefused?.(reach);
+       throw new ContainmentRefusal(reach);

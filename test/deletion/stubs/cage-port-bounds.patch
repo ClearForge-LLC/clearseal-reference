@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -366,9 +366,6 @@ export class RecordingCage implements Cage {
- 
+@@ -603,9 +603,6 @@ export class RecordingCage implements Cage {
    connect(host: string, port: number): Promise<Socket> {
      try {
+       this.#live({ kind: "net", op: "connect" });
 -      if (!Number.isInteger(port) || port < 1 || port > 65535) {
 -        this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
 -      }

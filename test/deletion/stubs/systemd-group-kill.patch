@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index f524b86..efd38b6 100644
+index 3d98d41..093e615 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -336,7 +336,7 @@ export class SystemdBinding {
-       const stop = (r: ServiceRefusal): void => {
+@@ -476,7 +476,7 @@ export class SystemdBinding {
          refusal ??= r;
+         const pid = (child as { pid?: number }).pid;
          try {
--          if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-+          if (child.pid !== undefined) child.kill("SIGKILL");
+-          if (pid !== undefined) applyOwn(processKill, processRef, [-pid, "SIGKILL"]);
++          if (pid !== undefined) applyOwn(processKill, processRef, [pid, "SIGKILL"]);
          } catch {
-           child.kill("SIGKILL");
+           applyOwn(childKill, child, ["SIGKILL"]);
          }

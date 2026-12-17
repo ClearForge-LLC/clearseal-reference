@@ -12262,7 +12262,7 @@
     {
       "id": "systemd-group-kill",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3003 §1, SYS-7: at a limit the child's whole process group is killed, so a grandchild holding its pipes cannot hold the call past the limit (the stub kills the child alone; the named test's bound is asserted with withinBound)",
+      "control": "CSR-WO-3003 §1, SYS-7: at a limit the child's whole process group is killed, so a grandchild left in the group does not outlive the call (the stub kills the child alone)",
       "touches": [
         "packages/core/src/containment/systemd.ts"
       ],
@@ -12271,7 +12271,7 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "SYS-7: a non-zero exit, a signal, a slow child and a loud one are each refused by name"
+        "SYS-7 (R1): a call stopped at its limit kills its whole process group: a grandchild left in the group is gone"
       ]
     },
     {
@@ -12699,6 +12699,415 @@
       "mustFail": [
         "an edition's schema may not claim the core's own variables' prefix",
         "CSR-WO-3003: the reserved prefixes cover every upper-case variable name the core's source quotes"
+      ]
+    },
+    {
+      "id": "systemd-options-null-prototype",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-5: the spawn's options are a null-prototype object, so nothing added to Object.prototype is an option or reaches the child's environment (the stub builds them as a plain object)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-options-null-prototype.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-5 (R1): a property added to Object.prototype never reaches the child: its environment is LANG=C alone, and no inherited option applies"
+      ]
+    },
+    {
+      "id": "systemd-mark-one-spawn",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-11: the spawn mark is deleted once its one spawn is made, so the options object names nothing afterwards (the stub keeps it)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-mark-one-spawn.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-11 (R1): the mark is the binding's own options object for its one spawn: a copy is unmarked, the mark is gone after the spawn, and a replaced WeakMap get changes neither"
+      ]
+    },
+    {
+      "id": "systemd-settle-at-limit",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-7: a call settles at its limit, letting go of the pipes, though a process outside the group holds them open (the stub waits for the pipes)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-settle-at-limit.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-7 (R1): a call that reaches its limit settles at the limit, though a grandchild in a session of its own keeps the output open"
+      ]
+    },
+    {
+      "id": "systemd-restart-started-row",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-9: a restart writes its started row before it spawns (the stub writes none)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-started-row.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-9 (R1): a restart writes its started row before it spawns and its outcome after; a throwing outcome hook records no refusal; a throwing started hook spawns nothing"
+      ]
+    },
+    {
+      "id": "systemd-outcome-hook-outside",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-9: a hook that throws on a success fails the call with its own error and is never recorded as a refusal (the stub records it refused)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-outcome-hook-outside.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-9 (R1): a restart writes its started row before it spawns and its outcome after; a throwing outcome hook records no refusal; a throwing started hook spawns nothing"
+      ]
+    },
+    {
+      "id": "systemd-restart-live-at-spawn",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-14: a restart checks its handle is still live after its show, before its spawn, so one not awaited never spawns after the call settled (the stub checks only at the start)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-live-at-spawn.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked"
+      ]
+    },
+    {
+      "id": "systemd-revoked-reason",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-14: a call refused because its handle was revoked is recorded with reason revoked (the stub records spawn-failed)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-revoked-reason.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked"
+      ]
+    },
+    {
+      "id": "systemd-service-pinned",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-1: the binding's service effect refuses a name not among the tool's pinned svc: entries, whoever calls it (the stub admits any)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-service-pinned.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-13 (R1): replaced includes, iterator, join, startsWith and RegExp test neither admit an unpinned or out-of-grammar unit nor change the vector"
+      ]
+    },
+    {
+      "id": "systemd-pinned-check-captured",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, SYS-13: the pinned-name check uses a membership test captured at load, not Array.prototype.includes (the stub calls includes)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-pinned-check-captured.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-13 (R1): replaced includes, iterator, join, startsWith and RegExp test neither admit an unpinned or out-of-grammar unit nor change the vector",
+        "SYS-13 (R1): from a pinned name to a settled show, journal and restart, the binding's own code calls no replaceable built-in method"
+      ]
+    },
+    {
+      "id": "cage-revoke-handles",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, SYS-14: a revoked RecordingCage refuses its own operations and every service handle it gave (the stub never revokes)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-revoke-handles.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): a handle or facade kept past its call refuses every operation from a later call, spawns nothing, and its rows name no tool",
+        "SYS-14 (R1): the reach harness ends each run's cage before its shim comes off, so a kept handle cannot spawn unseen"
+      ]
+    },
+    {
+      "id": "dispatch-revokes-cage",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, SYS-14: dispatch revokes the call's cage when the call settles, so a kept handle refuses (the stub leaves it live)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-revokes-cage.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): a handle or facade kept past its call refuses every operation from a later call, spawns nothing, and its rows name no tool",
+        "SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked"
+      ]
+    },
+    {
+      "id": "cage-revoked-audited",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R1, SYS-14: a use of a revoked cage or handle is the node's cage-revoked row, naming the operation and no tool or caller (the stub writes nothing)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/cage-revoked-audited.patch",
+      "tests": [
+        "packages/core/test/auth/transport.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): a reach after the handler returned is refused as the node's cage-revoked row, naming neither the tool nor the caller",
+        "SYS-14 (R1): two callers' late reaches, interleaved, are each refused, and neither is attributed to a caller",
+        "SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included"
+      ]
+    },
+    {
+      "id": "dispatch-facade-revoked",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, SYS-14: the facade a handler holds is revoked by a flag of its own when the call settles, whatever cage is behind it (the stub never sets it)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-facade-revoked.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included"
+      ]
+    },
+    {
+      "id": "harness-revokes-cage",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, SYS-14: the reach harness revokes each run's cage before its shim comes off (the stub leaves it live)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-revokes-cage.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (R1): the reach harness ends each run's cage before its shim comes off, so a kept handle cannot spawn unseen"
+      ]
+    },
+    {
+      "id": "cage-record-captured",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, SYS-13: the cage records each reach with an append captured at load, so a replaced Array.prototype.push cannot hide one (the stub calls push)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-record-captured.patch",
+      "tests": [
+        "packages/core/test/containment/adversarial.test.ts"
+      ],
+      "mustFail": [
+        "A8 (R1): a hider that replaced Array's push, filter and iterator while it ran still fails its call"
+      ]
+    },
+    {
+      "id": "cage-reached-copy-captured",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, SYS-13: reached() copies by index with a captured append, never through a replaceable iterator (the stub spreads)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-reached-copy-captured.patch",
+      "tests": [
+        "packages/core/test/containment/adversarial.test.ts"
+      ],
+      "mustFail": [
+        "A8 (R1): a hider that replaced Array's push, filter and iterator while it ran still fails its call"
+      ]
+    },
+    {
+      "id": "dispatch-check-captured",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R1, A8: dispatch's check after the call walks reached() by index, so a replaced Array.prototype.filter cannot clear a refused reach (the stub calls filter)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-check-captured.patch",
+      "tests": [
+        "packages/core/test/containment/adversarial.test.ts"
+      ],
+      "mustFail": [
+        "A8 (R1): a hider that replaced Array's push, filter and iterator while it ran still fails its call"
+      ]
+    },
+    {
+      "id": "cage-list-trailing-slash",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1, CNT-14: list judges a path with its trailing slashes taken off, so a final link spelled with one is refused as it is without (the stub keeps them)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-list-trailing-slash.patch",
+      "tests": [
+        "packages/core/test/containment/list.test.ts"
+      ],
+      "mustFail": [
+        "CNT-14 (R1): a final link spelled with trailing slashes is refused as it is without them; a directory spelled with them still lists"
+      ]
+    },
+    {
+      "id": "domain-frozen-to-leaves",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R1: the empty domain and every parsed domain are frozen to their leaves, lists and host entries included (the stub freezes only the top)",
+      "touches": [
+        "packages/core/src/containment/domain.ts"
+      ],
+      "stub": "stubs/domain-frozen-to-leaves.patch",
+      "tests": [
+        "packages/core/test/containment/construction.test.ts"
+      ],
+      "mustFail": [
+        "R1: the empty domain and every parsed domain are frozen to their leaves: a push into services, fs, hosts or entries throws, and a host entry cannot be rewritten"
+      ]
+    },
+    {
+      "id": "canonical-svc-service-only",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R1, A14: an svc: entry names a .service unit only (the stub admits the eleven unit types again)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-svc-service-only.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts",
+        "packages/core/test/containment/construction.test.ts"
+      ],
+      "mustFail": [
+        "A14-19 (A14, domain): refuse",
+        "A14-26 (A14, domain): refuse",
+        "A14-27 (A14, domain): refuse",
+        "A14-28 (A14, domain): refuse",
+        "A14-29 (A14, domain): refuse",
+        "A14-30 (A14, domain): refuse",
+        "A14-31 (A14, domain): refuse",
+        "A14-32 (A14, domain): refuse",
+        "A14-33 (A14, domain): refuse",
+        "A14-34 (A14, domain): refuse",
+        "A14-35 (A14, domain): refuse",
+        "A14 (R1): an svc: entry names exactly one .service unit: each of the ten other unit types is refused by the canonical form and by the domain parser"
+      ]
+    },
+    {
+      "id": "canonical-unit-name-private",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R1, A14: the unit-name pattern is module-private, so no other code can recompile it (the stub exports it)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-unit-name-private.patch",
+      "tests": [
+        "packages/core/test/containment/construction.test.ts"
+      ],
+      "mustFail": [
+        "A14 (R1): an svc: entry names exactly one .service unit: each of the ten other unit types is refused by the canonical form and by the domain parser"
+      ]
+    },
+    {
+      "id": "canonical-unit-name-captured",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R1, SYS-13: isUnitName matches with RegExp.prototype.exec captured at load, not a replaceable test (the stub calls test)",
+      "touches": [
+        "packages/core/src/pinning/canonical.ts"
+      ],
+      "stub": "stubs/canonical-unit-name-captured.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-13 (R1): replaced includes, iterator, join, startsWith and RegExp test neither admit an unpinned or out-of-grammar unit nor change the vector",
+        "SYS-13 (R1): from a pinned name to a settled show, journal and restart, the binding's own code calls no replaceable built-in method"
+      ]
+    },
+    {
+      "id": "settings-state-key-copied",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3003 R1: the request-state key is held as a private copy and each read is a fresh copy, so no reader can rewrite it (the stub hands out the copy itself)",
+      "touches": [
+        "packages/core/src/node/settings.ts"
+      ],
+      "stub": "stubs/settings-state-key-copied.patch",
+      "tests": [
+        "packages/core/test/node/cli.test.ts"
+      ],
+      "mustFail": [
+        "a CLEARSEAL_REQUEST_STATE_KEY is captured without throwing, and each read of it is a fresh copy no reader can rewrite"
+      ]
+    },
+    {
+      "id": "audit-verify-journal-linear",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R1, AU-31: verify reads and checks the log once, whatever the number of runs in the export (the stub checks the log again per run)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-verify-journal-linear.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-31 (R1): an export of hundreds of junk runs, at its end or between genuine checkpoints, reads and checks the log once, and every junk line is reported"
+      ]
+    },
+    {
+      "id": "audit-verify-journal-run-closed",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R1, AU-32: a run of the node whose closing checkpoints are missing from the export is checkpoint-dropped at the next run's start (the stub drops the finding)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-verify-journal-run-closed.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-32 (R1): a run's closing checkpoints, or a whole middle run's, missing from the export is checkpoint-dropped at the next run's start, exit 4; three clean runs stay exit 0"
+      ]
+    },
+    {
+      "id": "audit-stdout-nonblocking",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R1, AU-28: under stdout-journal a socket or FIFO on standard output still blocking, or whose flags cannot be read, is refused (the stub passes a blocking one)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/audit-stdout-nonblocking.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses; a non-blocking one or a file passes"
       ]
     }
   ]

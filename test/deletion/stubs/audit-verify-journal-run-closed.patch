@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
+index 15235d2..c1fa5a1 100644
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -297,7 +297,7 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
+   // checkpoint covering exactly the rows before that row.
+   // A run start past every checkpoint is not here: its rows are unanchored, and counted as such.
+   for (const at of log.resumedAt) {
+-    if (at < lastCount && !counts.has(at)) findings.push({ kind: "checkpoint-dropped", where: `log line ${String(at + 1)}`, detail: `a run of the node began here (audit-resumed), and no checkpoint in the export covers exactly the ${String(at)} rows before it: the earlier run's closing checkpoints are missing (dropped, or the node stopped without closing), so its last rows are anchored only by a later run's checkpoints (AU-12's window, widened)` });
++    if (at < lastCount && !counts.has(at) && at < 0) findings.push({ kind: "checkpoint-dropped", where: `log line ${String(at + 1)}`, detail: `a run of the node began here (audit-resumed), and no checkpoint in the export covers exactly the ${String(at)} rows before it: the earlier run's closing checkpoints are missing (dropped, or the node stopped without closing), so its last rows are anchored only by a later run's checkpoints (AU-12's window, widened)` });
+   }
+   let lastCovered = 0;
+   for (let r = 0; r < runs.length; r++) {

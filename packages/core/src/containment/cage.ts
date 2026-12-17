@@ -80,8 +80,6 @@ export function cagePolicy(capabilityClass: string): CagePolicy {
 /** The open modes a read_only tool's cage admits: reading only. */
 export const READ_ONLY_MODES: ReadonlySet<string> = new Set(["r"]);
 
-/** An undeclared reach. It names the sink (and, for a file, the mode); the transport passes the full
- *  reach to the audit seam and puts only the sink's kind in the response. */
 /** A use of a cage, or of a service handle it gave, after its call settled (SYS-14). */
 export interface RevokedUse {
   readonly kind: "fs" | "net" | "svc";
@@ -93,13 +91,13 @@ export interface RevokedUse {
 /** SYS-14 (R1): a cage, or a handle it gave, used after the call that held it settled. Nothing was reached. */
 export class CageRevoked extends Error {
   override name = "CageRevoked";
-  readonly use: RevokedUse;
   constructor(use: RevokedUse) {
     super(`the cage of a call that has ended was used (${use.op}): a cage and its handles live for their call alone`);
-    this.use = use;
   }
 }
 
+/** An undeclared reach. It names the sink (and, for a file, the mode); the transport passes the full
+ *  reach to the audit seam and puts only the sink's kind in the response. */
 export class ContainmentRefusal extends Error {
   override name = "ContainmentRefusal";
   readonly reach: Reach;
@@ -702,6 +700,9 @@ export class RecordingCage implements Cage {
 }
 
 Object.freeze(RecordingCage.prototype);
+// SYS-14 (R1): the class too, so its static revoke, which dispatch and the reach harness call when a call settles,
+// cannot be replaced by tool code (it is a public export).
+Object.freeze(RecordingCage);
 
 /** A cage factory for one tool's domain and policy: the roots' real paths are resolved once, here,
  *  not per call. A root that is a symlink is followed once, at registration; the resolved bound

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 3d98d41..4253c1e 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -436,7 +436,7 @@ export class SystemdBinding {
+       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,
+       // so no inherited property is an option and no for…in builds the environment (SYS-5, R1). detached: the child
+       // leads its own process group, so a limit stops it and anything it started.
+-      const options = nullObject<Record<string, unknown>>();
++      const options: Record<string, unknown> = {};
+       options["file"] = program.path;
+       options["args"] = args;
+       options["envPairs"] = [CHILD_ENV_PAIR];

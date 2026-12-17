@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
-index f02fd53..8451f51 100644
 --- a/packages/core/src/audit/journal.ts
 +++ b/packages/core/src/audit/journal.ts
-@@ -264,7 +264,6 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
-       // expectation of seq 0 at its first line is not a second finding.
+@@ -314,7 +314,6 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
        if (f.kind === "checkpoint-replayed" && at === first && first.seq !== 0) continue;
-       if (f.kind === "checkpoint-replayed" && findings.some((g) => g.kind === "checkpoint-replayed" && g.where === `anchor line ${String(at.line)}`)) continue;
+       if (f.kind === "checkpoint-replayed" && replayed.has(at.line)) continue;
+       if (f.kind === "checkpoint-replayed") replayed.add(at.line);
 -      findings.push({ kind: f.kind, where: `anchor line ${String(at.line)}`, detail: f.detail });
      }
-     lastCovered = Math.max(lastCovered, report.rows - report.unanchored);
+     lastCovered = Math.max(lastCovered, report.lastCovered);
    }

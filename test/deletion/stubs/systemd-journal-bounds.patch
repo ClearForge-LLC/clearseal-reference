@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index f524b86..3a90bd5 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -185,7 +185,7 @@ export function spawnMarkOf(options: unknown): SpawnMark | undefined {
+@@ -200,7 +200,7 @@ export function spawnMarkOf(options: unknown): SpawnMark | undefined {
  
  /** A bounded whole number, or a refusal (SYS-6). */
  function bounded(op: ServiceOperation, unit: string, name: string, value: unknown, max: number): number {
--  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > max) throw new ServiceRefusal(op, unit, "argument", `${name} must be a whole number from 1 to ${String(max)}`);
+-  if (typeof value !== "number" || !isSafeIntegerOwn(value) || value < 1 || value > max) throw new ServiceRefusal(op, unit, "argument", `${name} must be a whole number from 1 to ${String(max)}`);
 +  if (typeof value !== "number") throw new ServiceRefusal(op, unit, "argument", `${name} must be a whole number from 1 to ${String(max)}`);
    return value;
  }

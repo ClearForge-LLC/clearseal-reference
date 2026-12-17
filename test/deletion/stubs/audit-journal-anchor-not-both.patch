@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/audit/config.ts b/packages/core/src/audit/config.ts
-index dde59fd..f226c86 100644
 --- a/packages/core/src/audit/config.ts
 +++ b/packages/core/src/audit/config.ts
-@@ -64,7 +64,6 @@ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journa
+@@ -62,7 +62,6 @@ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journa
      if (mirror !== "") throw new AuditConfigError("AUDIT_JOURNAL_MIRROR is set without AUDIT_ANCHOR_SINK=stdout-journal: the mirror writes to the journal the anchor uses, and there is none");
      return { sink: "file", mirror: false };
    }
 -  if ((env["AUDIT_ANCHOR"] ?? "") !== "") throw new AuditConfigError("AUDIT_ANCHOR is set with AUDIT_ANCHOR_SINK=stdout-journal: choose one anchor; a configured file is never silently ignored");
-   const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]);
-   if (refusal !== undefined) throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
-   return { sink: "stdout-journal", mirror: mirror === "on" };
+   // R1: the journal anchor is Linux's. Elsewhere there is no systemd journal, and no /proc to show a write to
+   // standard output bounded (blockingStdoutRefusal), so the setting refuses rather than anchor unbounded.
+   if (process.platform !== "linux") throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal is for Linux, where systemd's journal is; this is ${process.platform}`);

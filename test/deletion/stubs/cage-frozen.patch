@@ -1,14 +1,14 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -230,7 +230,6 @@ export class RecordingCage implements Cage {
-     this.#realRoots = realRoots ?? domain.fs.map(resolveReal);
-     this.#onRefused = onRefused;
+@@ -327,7 +327,6 @@ export class RecordingCage implements Cage {
      this.#readOnly = policy?.capabilityClass === "read_only";
--    Object.freeze(this);
+     this.#onService = onService;
+     this.#onRevoked = onRevoked;
+-    freezeOwn(this);
    }
  
-   #record(reach: Reach): void {
-@@ -392,7 +391,6 @@ export class RecordingCage implements Cage {
+   /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every service handle it
+@@ -701,7 +700,6 @@ export class RecordingCage implements Cage {
    }
  }
  

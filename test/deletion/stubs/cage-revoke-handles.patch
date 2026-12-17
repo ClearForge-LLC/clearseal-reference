@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index d5db567..00e2360 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -334,7 +334,7 @@ export class RecordingCage implements Cage {
+    *  gave, refuses (CageRevoked) with nothing reached or spawned, heard by `onRevoked` alone. Dispatch calls this for
+    *  its own cage; on any other object it does nothing. */
+   static revoke(cage: unknown): void {
+-    if (typeof cage === "object" && cage !== null && #revoked in cage) cage.#revoked = true;
++    if (typeof cage === "object" && cage !== null && #revoked in cage) void cage;
+   }
+ 
+   /** SYS-14: throws CageRevoked, heard by `onRevoked`, once the cage is revoked. */

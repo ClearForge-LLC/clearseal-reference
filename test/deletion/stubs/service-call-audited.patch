@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index c51df60..dd87adb 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -537,7 +537,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+@@ -539,7 +539,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
    // SYS-9 (CSR-WO-3003 §1): each operation a service handle runs for this call is a service-call row, by the
    // caller, naming the subject, the operation, the unit and its outcome.
    const onService = (call: ServiceCall): void => {
--    ctx.audit("service-call", { ...target.subject, op: call.op, unit: call.unit, outcome: call.outcome, ...(call.reason === undefined ? {} : { reason: call.reason }) });
+-    ctx.audit("service-call", { ...target.subject, op: call.op, unit: call.unit, phase: call.phase, ...(call.phase === "started" ? {} : { outcome: call.outcome, ...(call.reason === undefined ? {} : { reason: call.reason }) }) });
 +    void call;
    };
-   const factory = target.newCage;
-   target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService) };
+   // SYS-14 (R1): a use of this call's cage, or of a handle it gave, after the call settled. The row is the node's,
+   // naming the operation, never this call's tool or principal: whoever made the late use is not this caller.

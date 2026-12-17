@@ -1,5 +1,3 @@
-diff --git a/packages/core/src/pinning/registry.ts b/packages/core/src/pinning/registry.ts
-index 22ce987..050c0a6 100644
 --- a/packages/core/src/pinning/registry.ts
 +++ b/packages/core/src/pinning/registry.ts
 @@ -328,7 +328,6 @@ export function defaultCageFor(admission: Admission, openBinding: () => SystemdB
@@ -9,4 +7,4 @@ index 22ce987..050c0a6 100644
 -      throw new ContainmentConstructionError(naming.join(", "), `names an svc: unit, and the systemd binding cannot open: ${err.message}`);
      }
    }
-   return (domain, policy) => recordingCageFactory(domain, policy, binding === undefined || domain.services.length === 0 ? undefined : withService(systemdService(binding, policy)));
+   return (domain, policy) => recordingCageFactory(domain, policy, binding === undefined || domain.services.length === 0 ? undefined : withService(systemdService(binding, policy, domain.services)));

@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/audit/config.ts b/packages/core/src/audit/config.ts
-index dde59fd..babc318 100644
 --- a/packages/core/src/audit/config.ts
 +++ b/packages/core/src/audit/config.ts
-@@ -66,7 +66,7 @@ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journa
-   }
-   if ((env["AUDIT_ANCHOR"] ?? "") !== "") throw new AuditConfigError("AUDIT_ANCHOR is set with AUDIT_ANCHOR_SINK=stdout-journal: choose one anchor; a configured file is never silently ignored");
-   const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]);
+@@ -67,7 +67,7 @@ function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journa
+   // standard output bounded (blockingStdoutRefusal), so the setting refuses rather than anchor unbounded.
+   if (process.platform !== "linux") throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal is for Linux, where systemd's journal is; this is ${process.platform}`);
+   const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]) ?? blockingStdoutRefusal();
 -  if (refusal !== undefined) throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
 +  if (refusal !== undefined && refusal === "") throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
    return { sink: "stdout-journal", mirror: mirror === "on" };

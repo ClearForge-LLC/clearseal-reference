@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
-index f02fd53..643344b 100644
 --- a/packages/core/src/audit/journal.ts
 +++ b/packages/core/src/audit/journal.ts
-@@ -272,7 +272,7 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
-   findings.sort((a, b) => position(a) - position(b));
+@@ -321,7 +321,7 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
+   sortFindings(findings);
    const tamper = findings.some((f) => f.kind !== "torn-final-line" && f.kind !== "checkpoint-dropped");
    const isTorn = findings.some((f) => f.kind === "torn-final-line");
--  const unanchored = Math.max(0, logOnly.rows - lastCovered);
+-  const unanchored = Math.max(0, log.lines.length - lastCovered);
 +  const unanchored = 0;
-   const unsigned = unanchored > 0 || (logOnly.rows === 0 && lines.length === 0);
+   const unsigned = unanchored > 0 || (log.lines.length === 0 && lines.length === 0);
    const dropped = findings.some((f) => f.kind === "checkpoint-dropped");
    return {

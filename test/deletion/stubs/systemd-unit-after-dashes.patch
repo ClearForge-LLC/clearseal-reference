@@ -1,16 +1,20 @@
-diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index dbcff20..e339821 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -197,9 +197,9 @@ function bounded(op: ServiceOperation, unit: string, name: string, value: unknow
+@@ -215,7 +215,7 @@ const SHOW_ARG = `--property=${SHOW_PROPERTIES.join(",")}`;
  export function vectorFor(op: ServiceOperation, unit: string, journal?: { lines: number; since: number }): readonly string[] {
-   switch (op) {
-     case "show":
--      return ["show", "--system", `--property=${SHOW_PROPERTIES.join(",")}`, "--", unit];
-+      return ["show", "--system", `--property=${SHOW_PROPERTIES.join(",")}`, unit];
-     case "restart":
--      return ["restart", "--system", "--no-ask-password", "--", unit];
-+      return ["restart", "--system", "--no-ask-password", unit];
-     case "journal":
-       // No --system: journald files a unit's lines by the uid that wrote them (SplitMode=uid, the default), so a unit
-       // run as a regular user logs to that user's file, which --system never opens (measured on CI, CSR-WO-3003 F11).
+   const argv = argvFor(op, "", unit, journal);
+   const vector: string[] = [];
+-  for (let i = 1; i < argv.length; i++) appendOwn(vector, argv[i] as string);
++  for (let i = 1; i < argv.length; i++) if (argv[i] !== "--") appendOwn(vector, argv[i] as string);
+   return freezeOwn(vector);
+ }
+ 
+@@ -438,7 +438,7 @@ export class SystemdBinding {
+       // leads its own process group, so a limit stops it and anything it started.
+       const options = nullObject<Record<string, unknown>>();
+       options["file"] = program.path;
+-      options["args"] = args;
++      options["args"] = args.filter((a) => a !== "--");
+       options["envPairs"] = [CHILD_ENV_PAIR];
+       options["cwd"] = "/";
+       options["detached"] = true;

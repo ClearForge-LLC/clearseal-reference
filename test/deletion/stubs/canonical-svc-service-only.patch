@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/pinning/canonical.ts b/packages/core/src/pinning/canonical.ts
+index a0ef633..ccb2c39 100644
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -239,7 +239,7 @@ export function canonicalSet(value: unknown): string[] | null {
+ // The unit-name grammar (A14), the one copy, reached only through isUnitName. Module-private (R1): no other code
+ // can hold the object, so none can recompile it. Freezing would not stop that: measured on Node 24,
+ // RegExp.prototype.compile on a frozen pattern replaces the pattern before it throws.
+-const UNIT_NAME = /^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.service$/;
++const UNIT_NAME = /^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.(?:service|socket|device|mount|automount|swap|target|path|timer|slice|scope)$/;
+ /** The longest unit name systemd takes verbatim (A14; measured). */
+ export const UNIT_NAME_MAX = 255;
+ 

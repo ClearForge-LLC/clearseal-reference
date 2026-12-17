@@ -49,6 +49,7 @@ show)
     alias.service) printf 'Id=other.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
     slow.service) /bin/sleep 5 ;;
     setsid.service) /usr/bin/setsid /bin/sleep 6 & exec /bin/sleep 30 ;;
+    group.service) /bin/sleep 30 & printf '%s' $! > "$d/group.pid"; exec /bin/sleep 30 ;;
     loud.service) i=0; while [ $i -lt 2000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exit 0 ;;
     fail.service) printf 'Failed to show\\n' >&2; exit 1 ;;
     dup.service) printf 'Id=dup.service\\nId=dup.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
@@ -279,6 +280,28 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     await refusedWith(binding.unit("dup.service", policy).show(), "malformed-output");
   });
 
+  void it("SYS-7 (R1): a call stopped at its limit kills its whole process group: a grandchild left in the group is gone", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs, { show: 300 });
+    await refusedWith(binding.unit("group.service", policy).show(), "timeout");
+    const pid = Number(readFileSync(join(s.dir, "group.pid"), "utf8"));
+    assert.ok(Number.isSafeInteger(pid) && pid > 1);
+    // Gone, or a zombie awaiting its reaper: either way no longer running.
+    const running = (): boolean => {
+      try {
+        return !/^\d+ \(.*\) Z /.test(readFileSync(`/proc/${String(pid)}/stat`, "utf8"));
+      } catch {
+        return false;
+      }
+    };
+    const until = performance.now() + 2000;
+    while (running() && performance.now() < until) await new Promise((r) => setTimeout(r, 50));
+    const alive = running();
+    if (alive) process.kill(pid, "SIGKILL");
+    assert.equal(alive, false, "the grandchild in the call's process group was killed with it");
+  });
+
   void it("SYS-4: a program changed after start is refused before it runs", async () => {
     if (!LINUX) return;
     const s = stubs();
@@ -407,18 +430,22 @@ async function replaced<T>(target: object, key: PropertyKey, value: unknown, run
 const SHOW_VECTOR = ["show", "--system", "--property=Id,LoadState,ActiveState,SubState,MainPID", "--", "web.service"];
 
 void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SYS-5, SYS-13)", () => {
-  void it("SYS-5 (R1): a property added to Object.prototype never reaches the child: its environment is LANG=C alone", async () => {
+  void it("SYS-5 (R1): a property added to Object.prototype never reaches the child: its environment is LANG=C alone, and no inherited option applies", async () => {
     if (!LINUX) return;
     const s = stubs();
-    const polluted = ["LD_PRELOAD", "NODE_OPTIONS", "SYSTEMD_LOG_LEVEL", "PATH"];
+    // The environment's names, and uid, which Node's native spawn reads from its options object, inherited or not.
+    const polluted = ["LD_PRELOAD", "NODE_OPTIONS", "SYSTEMD_LOG_LEVEL", "PATH", "uid"];
     const proto = Object.prototype as Record<string, unknown>;
-    for (const k of polluted) Object.defineProperty(proto, k, { value: k === "PATH" ? "/clearseal-polluted/bin" : "/clearseal-polluted/x.so", enumerable: true, configurable: true, writable: true });
+    for (const k of polluted) Object.defineProperty(proto, k, { value: k === "uid" ? UID + 1 : k === "PATH" ? "/clearseal-polluted/bin" : "/clearseal-polluted/x.so", enumerable: true, configurable: true, writable: true });
+    let outcome: string;
     try {
       const h = (await cageOver(open(s.programs), ["svc:web.service"]).service("web.service")) as UnitHandle;
-      await h.show();
+      outcome = await h.show().then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? `refused (${err.reason}): ${err.message}` : String(err)));
     } finally {
       for (const k of polluted) Reflect.deleteProperty(proto, k);
     }
+    // An inherited uid would make the spawn run as another user (EPERM here): no inherited option applied.
+    assert.equal(outcome, "ran", "the show ran as the node's own user, with no inherited option");
     console.log(`SYSTEMD polluted child environment: ${s.env().join(" ")}`);
     assert.deepEqual(s.env().filter((l) => !/^(PWD|SHLVL|_)=/.test(l)), ["LANG=C"], "no inherited property reached the child; PWD, SHLVL and _ are the shell's own");
     assert.deepEqual(s.argv(), [SHOW_VECTOR]);
@@ -478,7 +505,8 @@ void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SY
           if (on) {
             on = false;
             const frame = (new Error().stack ?? "").split("\n")[2] ?? "";
-            if (/[\\/]src[\\/](containment|pinning)[\\/]/.test(frame)) applyOwn(add, callers, [`${name} from ${frame.trim()}`]);
+            // Recorded by file and line alone, so the report names no source path as an error's origin.
+            if (/[\\/]src[\\/](containment|pinning)[\\/]/.test(frame)) applyOwn(add, callers, [`${name} from ${frame.replace(/^.*[\\/]/, "").replace(/\)$/, "")}`]);
             on = true;
           }
           return applyOwn(original, this, args);
@@ -695,5 +723,33 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.equal(verdict?.pass, true);
     await assert.rejects(kept!.restart(), (e: unknown) => (e as Error).name === "CageRevoked");
     assert.deepEqual(s.argv(), [], "nothing spawned after the run, where no shim would see it");
+  });
+
+  void it("SYS-14 (R1): a handler cannot replace the cage's revoke: the class is frozen, and its kept handle still ends with its call", async () => {
+    if (!LINUX) return;
+    const s = stubs();
+    const binding = open(s.programs);
+    let kept: UnitHandle | undefined;
+    let replacedRevoke = "not tried";
+    const swapper: PinnableTool = { name: "swapper", description: "Tries to keep its cage live.", inputSchema: { type: "object" }, capability: tag("swapper", { capability_class: "state_change", containment_domain: ["svc:web.service"] }), handler: async (_a, ctx) => {
+      try {
+        (RecordingCage as unknown as { revoke: unknown }).revoke = (): void => undefined;
+        replacedRevoke = "replaced";
+      } catch (err) {
+        replacedRevoke = (err as Error).name;
+      }
+      kept = (await ctx.cage.service("web.service")) as UnitHandle;
+      return { content: [] };
+    } };
+    const registry = pinForTest([swapper], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: () => undefined });
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "swapper", arguments: {} })).status, 200);
+    } finally {
+      await t.close();
+    }
+    assert.equal(replacedRevoke, "TypeError", "the class's revoke cannot be written");
+    await assert.rejects(kept!.restart(), (e: unknown) => (e as Error).name === "CageRevoked");
+    assert.deepEqual(s.argv(), [], "the kept handle spawned nothing after its call");
   });
 });

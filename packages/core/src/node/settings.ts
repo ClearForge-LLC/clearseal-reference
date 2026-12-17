@@ -124,8 +124,8 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
 export function captureSettings(env: NodeJS.ProcessEnv): Settings {
   // A frozen copy of our own: the caller's object can be written afterwards without changing this.
   const frozen = frozenEnv(env);
-  const read = requestStateKeyFromEnv(frozen);
-  const key = read === undefined ? undefined : Uint8Array.from(read);
+  // A fresh encoding, held by nothing else; each read below hands out a copy of it (R1).
+  const key = requestStateKeyFromEnv(frozen);
   const approval = approvalFromEnv(frozen);
   return Object.freeze({
     env: frozen,

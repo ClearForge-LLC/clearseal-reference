@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index f524b86..e25d2a2 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -324,7 +324,7 @@ export class SystemdBinding {
-       try {
-         // detached: the child leads its own process group, so a limit stops it and anything it started (a
-         // grandchild holding the pipes would otherwise keep the call open past its limit).
--        child = spawnOwn(program.path, [...args], { cwd: "/", env: { ...CHILD_ENV }, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, [MARK]: token } as Parameters<typeof spawnChild>[2]);
-+        child = spawnOwn(program.path, [...args], { cwd: "/", env: { ...process.env, ...CHILD_ENV }, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, [MARK]: token } as Parameters<typeof spawnChild>[2]);
-       } catch (err) {
-         reject(new ServiceRefusal(op, unit, "spawn-failed", err instanceof Error ? err.message : "spawn failed"));
-         return;
+@@ -439,7 +439,7 @@ export class SystemdBinding {
+       const options = nullObject<Record<string, unknown>>();
+       options["file"] = program.path;
+       options["args"] = args;
+-      options["envPairs"] = [CHILD_ENV_PAIR];
++      options["envPairs"] = [...Object.entries(process.env).map(([k, v]) => k + "=" + String(v)), CHILD_ENV_PAIR];
+       options["cwd"] = "/";
+       options["detached"] = true;
+       options["windowsHide"] = true;

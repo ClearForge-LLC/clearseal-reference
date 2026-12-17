@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 3d98d41..81c0be7 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -454,7 +454,6 @@ export class SystemdBinding {
+         return;
+       } finally {
+         // One spawn per mark: once made (or refused), the options name nothing (SYS-11, R1).
+-        marks.delete(options);
+       }
+       const out = new TextDecoderOwn("utf-8");
+       const errText = new TextDecoderOwn("utf-8");

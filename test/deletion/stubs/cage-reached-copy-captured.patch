@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index d5db567..2d3a673 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -630,7 +630,7 @@ export class RecordingCage implements Cage {
+   reached(): readonly Reach[] {
+     // A copy by index (SYS-13), never a spread through a replaceable iterator.
+     const copy: Reach[] = [];
+-    for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
++    copy.push(...this.#reached);
+     return copy;
+   }
+ 

@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index f524b86..5434665 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -364,7 +364,7 @@ export class SystemdBinding {
-         clearTimeout(timer);
-         if (refusal !== undefined) reject(refusal);
-         else if (signal !== null) reject(new ServiceRefusal(op, unit, "signal", `${posix.basename(program.path)} ended on ${signal}`));
--        else if (code !== 0) reject(new ServiceRefusal(op, unit, "exit", `${posix.basename(program.path)} exited ${String(code)}: ${Buffer.concat(errText).toString("utf8").split("\n")[0]?.slice(0, 300) ?? ""}`));
-+        else if (code !== 0 && cap < 0) reject(new ServiceRefusal(op, unit, "exit", `${posix.basename(program.path)} exited ${String(code)}: ${Buffer.concat(errText).toString("utf8").split("\n")[0]?.slice(0, 300) ?? ""}`));
-         else resolve(Buffer.concat(out).toString("utf8"));
-       });
-     });
+@@ -511,7 +511,7 @@ export class SystemdBinding {
+         (code: number | null, signal: string | null) => {
+           if (refusal !== undefined) settle(refusal, "");
+           else if (signal !== null) settle(new ServiceRefusal(op, unit, "signal", `${name} ended on ${signal}`), "");
+-          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`), "");
++          else if (code !== 0 && cap < 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`), "");
+           else settle(undefined, text + applyOwn(decode, out, []));
+         },
+       ]);

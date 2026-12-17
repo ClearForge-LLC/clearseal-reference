@@ -249,6 +249,8 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     - "at start, standard output must be the stream JOURNAL_STREAM names…"
     - "a journal-anchored store opens with no anchor file…"
     - "AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks"
+    - "AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read,
+      refuses…"
 - **AU-29** **The row mirror is best effort, and counted.** With `AUDIT_JOURNAL_MIRROR=on`, each row is mirrored to
   standard output as `clearseal-row <row>`, after the log write:
   - The rows one append wrote are read back from the log, so the mirror is the log's own bytes.
@@ -281,7 +283,8 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     (`checkLog`); each run's checkpoints are checked against that one reading (`checkAnchor`), at the cost of one row
     hash and one signature check per well-formed checkpoint. A junk line costs one line and is reported
     (`malformed-checkpoint`), never accepted. Before R1 each run re-read the whole log, so a line of junk cost a
-    reading of the log (the red team measured 42 s for 200 junk lines on a 20,000-row log).
+    reading of the log. Measured on a 20,000-row log (checkpoints every 50 rows) on the build host: before R1, about
+    120 ms per junk line (24.6 s for 200); after, about 180 ms whatever the junk (0, 200 or 2,000 lines).
   - Across the export, the signed `count` must grow strictly. A count that does not is `checkpoint-replayed`
     (tampering), so an exact duplicate of a genuine line is refused too: the node never writes one.
   - The exporting user needs no new trust. `_SYSTEMD_UNIT` is set by the journal, not by the writer, and every
@@ -291,7 +294,8 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     - "a truncated log is tampering…"
     - "a duplicated, a reordered and a forged checkpoint line are tampering…"
     - "npm run audit -- verify --anchor-journal reads the export…"
-    - "AU-31 (R1): an export of hundreds of junk runs reads the log once, and every junk line is reported"
+    - "AU-31 (R1): an export of hundreds of junk runs, at its end or between genuine checkpoints, reads and checks the
+      log once, and every junk line is reported"
 - **AU-32** **A dropped checkpoint widens AU-12's window, and says so.** It exits 4 when nothing else is found. It is
   `checkpoint-dropped` where:
   - a run of the export starts at a `seq` other than 0, or a `seq` skips; the report names the counts between which
