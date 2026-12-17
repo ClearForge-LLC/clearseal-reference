@@ -427,3 +427,136 @@ Reduction pass (diff): −2 lines net · 1 duplicate removed · 1 dead field rem
 | F28 | The release entry's pre-check closure (RI-18) gains `containment/own.js`: `canonical.js`, in the verifier, now matches unit names with a captured `exec`. `own.js` imports nothing and only reads built-ins, so it loads nothing the release check covers, and it captures them earlier still | `test/node/entry-closure.test.ts` `VERIFIER` | change to a control's list, found by the full check | Keep: the list names it, with that reason | Gate: confirm |
 | F27 | `cage-revoked` rows are not rate-counted | `transport/server.ts` `auditNode` | hardening | Count them per node, as bursts count a caller's rows | Backlog |
 
+
+## 10. R2: the re-test fix round
+
+Both reviewers re-tested `0257b03`. All thirteen R1 items held, and none regressed. They reported seven R2 items.
+R2-1 to R2-6 are fixed on this branch, and R2-7 is stated in the limits. Each fix has a committed test that fails on
+`0257b03` by its own assertion and passes here, and a deletion row for each control it adds (§10.3). No real service
+was touched: every binding test runs stub programs. The wider in-process edition class is left to the separate
+lockdown work order the gate will decide.
+
+### 10.1 Item · fix · test · row
+
+| R2 | Fix | Test (red on `0257b03`, green here) | Deletion row |
+|---|---|---|---|
+| R2-1 | The binding never spawns while anything is subscribed to Node's child_process channels. `child_process` publishes the child from its constructor; the `child_process.spawn` tracing channel publishes the child and its options. The check reads the six channels' shape (prototype, own `hasSubscribers` or `publish`), never their answer, in the same synchronous step as the spawn. The call is refused as `spawn-observed`, audited, and nothing runs. Behind it, as a labelled layer against a subscriber that appears after the check: the options are fixed fields on a sealed null-prototype object, `stdio` takes Node's one normalised write, each entry is fixed and sealed, and `spawnfile` and `spawnargs` are read back by `===` (a difference kills the group and refuses, `vector-differs`) | "R2: while any subscriber is on Node's child_process channels, the binding never spawns…" (each channel; a swapped child handle; a forged stdout), "R2: a channel given an own hasSubscribers or publish… counts as observed", "R2: a spawn-channel subscriber that appears after the binding's check… cannot change its spawn…", "R2: such a late subscriber that rewrites what the child records it spawned…" | `systemd-spawn-observed`, `systemd-spawn-channels`, `systemd-spawn-observed-shape`, `systemd-options-fixed`, `systemd-options-sealed`, `systemd-stdio-entries-fixed`, `own-write-once`, `systemd-spawn-readback` |
+| R2-2 | A call's end no longer rests on the globals. Dispatch's limit timer, its race and the handler's combined signal, and the server's verifier timer and race, use `setTimeout`, `clearTimeout`, `AbortSignal.any` and a race built from a captured `Promise` and `then`, all read at load (`own.ts`). SYS-14 states which captures it claims | "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any", "R2: a verifier that never answers is still timed out at its limit, though setTimeout and clearTimeout were replaced" | `dispatch-captured-clock`, `dispatch-captured-race`, `dispatch-captured-signal`, `server-captured-clock`, `server-captured-race` |
+| R2-3 | A cage and every handle it gives, and dispatch's facade, are bound to their call (SYS-15). Dispatch runs each handler inside its call's token (an `AsyncLocalStorage` whose methods are read at load). A use from another call, or from outside every call, throws `CageForeign` and is the node's `cage-foreign` row, naming the operation and no tool. SYS-15 states the limit: the token follows Node's async resources, not the call | "SYS-15 (R2): while a call runs, its handle and its cage serve it alone…", "SYS-15 (R2): the facade refuses another call's use while its own call runs…" | `cage-foreign-check`, `facade-foreign-check`, `dispatch-runs-in-call`, `dispatch-binds-cage`, `dispatch-foreign-row` |
+| R2-4 | A run that opens the store and closes before its first row signs nothing (AU-33) | "AU-33 (R2): a run that opens the store and closes before its first row signs nothing…" (runs of 6, 0, 0 and 4 rows) | `store-empty-run-signs-nothing` |
+| R2-5 | The 25 tests that assumed Linux means systemd now ask the binding. Where it cannot serve, each asserts SYS-2's refusal instead, and says so in its output | The 25 themselves, run in a Linux container with no service manager (§10.2) | (none: no control) |
+| R2-6 | `journalStreamRefusal` requires standard output to be a socket (`S_IFSOCK`), as the journal's stream is. A FIFO or a regular file whose device and inode `JOURNAL_STREAM` names is refused | "AU-28 (R2): standard output must be a socket…" (a seam on every platform; a real FIFO, file and socket on Linux) | `journal-stream-socket` |
+| R2-7 | Stated in `containment/RULES.md`, "Code in the node's process", by name: the cage's fs and net checks (F21); `push` in `Cage.list`; `EventEmitter.prototype.on`, `EventEmitter.init`, `call` and `apply`, and `Object.prototype.then`; the stdio handles and the spawn channels past their shape; the Function constructor reaching `getBuiltinModule`; the timers and races outside a call's end, by file; in dispatch, the handler's start, the `AbortController` and `addEventListener`; `await` reading `Promise.prototype.then`; and what carries a call's token. SYS-13's text now names more than `call` and `apply` | (note only) | (none) |
+
+### 10.2 Measured
+
+- **R2-1, what a subscriber holds** (Node 24.21, stub programs):
+  - Node publishes the options after it sets `spawnfile` and `spawnargs` and normalises `stdio`, and before it reads
+    `file`, `args`, `cwd`, `envPairs`, `stdio`, `uid` and `gid`. On `0257b03` a subscriber turned stdin into a
+    descriptor of the node's own, and the child read it.
+  - With the options fixed (`f6defef`), the adversarial pass still broke the spawn through the message's child:
+    replacing the child's own handle's `spawn` ran `/bin/sh` with another environment while the binding reported a
+    show, and replacing its `stdout` gave the binding a forged answer. That is why the check refuses any subscriber,
+    and why the fixed options are now the layer behind it.
+  - Node itself aborts (a native assertion, not an exception) on a `stdio` entry of type `fd` with no number, on a raw
+    string entry, and on `ipc` set on a plain pipe. The tests write only shapes Node accepts, so that they fail by
+    assertion.
+  - A channel with no subscriber has `Channel.prototype`; Node swaps the prototype on the first subscribe and back on
+    the last unsubscribe. That is what the check reads.
+- **R2-5, the 25 tests:** run in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system`
+  and no `systemctl`, against the node's own build. On `0257b03` exactly 25 tests failed for want of a service
+  manager; here all 25 pass, each asserting SYS-2's refusal. Of the suite there, the only failures were 10 tests of
+  git and `ssh-keygen`, which the image lacks; none involves systemd. Rerun on this push's head: the same 10, and 29
+  tests print the binding's SYS-2 refusal in place of their service-manager assertions.
+- **R2-2, the bursts timer:** with `setTimeout` replaced by a function that returns a number, the server answered a
+  timed-out verifier with 500, not 503: `transport/bursts.ts` calls `setTimeout(…).unref()`, which threw. That timer is
+  outside a call's end and is named in R2-7's list (F31).
+
+### 10.3 Deletion rows
+
+- **20 new rows**, one for each new control (§10.1). Each stub was generated from the committed tree, applies, builds,
+  and turns its named tests red by assertion.
+- **15 existing stubs regenerated with the same deletion**, because the code they edit moved.
+- **Every other row over a file this round changed** (its `touches`, its `tests` or its stub) was run as well, so a
+  renamed test or a new layer masking an older control would show. All 199 went red by assertion.
+- **Four rows missed on their first run, and were fixed before this push:**
+  - `systemd-unit-after-dashes`: the stub dropped `--` where the vector is built but not where it is checked, so the
+    read-back refused the spawn before any test could notice. The stub now drops it in both places, as one vector.
+  - `systemd-stdio-entries-fixed` and `own-write-once`: the swap test turned a pipe entry that already held its handle
+    into an fd, and Node then failed that socket outside the test. The test now leaves the pipes their handles.
+  - `dispatch-captured-race`: the poisoned race never settled and attached nothing to its inputs, so the call's own
+    deadline rejected unhandled and the test's close waited for ever. The poisoned race now takes each input's outcome
+    and settles late.
+- **Two exemptions**, each with its reason in `exempt.json`: dispatch's `end()` at the limit timer and at a disconnect.
+  Both are labelled layers: the handler's settle ends the call anyway. The reason for AU-28's start wiring is
+  corrected: until R2, "admits only a socket" was an overstatement; R2-6 makes it true.
+- **Layers kept as rows.** The fixed options and the read-back are now behind the `spawn-observed` check, which would
+  mask them. They keep their rows because their tests subscribe from a replaced `ChildProcess.prototype.spawn`, after
+  the check, which is the one route left to them.
+
+### 10.4 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F29 | R2-1's check refuses every service call while anything subscribes to Node's child_process channels, a tracing or APM agent included. This goes beyond fixing the options, which the round's item asked for: the adversarial pass showed fixed options leave the child itself to the subscriber | `containment/systemd.ts` `spawnObserved`, SYS-5 | decision | Keep: a watched spawn is a spawn someone else can change | Gate: confirm, or rule that a known tracer is admitted |
+| F30 | A subscriber that appears after the check (from a replaced `ChildProcess.prototype.spawn`), or a replaced `Channel.prototype`, still reaches the child. The fixed options and the read-back cover the options, not the child's handle or streams | SYS-5, the stated limits | limit, the in-process class | The lockdown work order | Gate (with that WO) |
+| F31 | With `setTimeout` replaced, a timed-out verifier is answered 500, not 503: `transport/bursts.ts` calls `setTimeout(…).unref()` at call time | `transport/bursts.ts` | limit, listed in R2-7 | The lockdown work order | No |
+| F32 | With `AbortController` replaced, a call still ends at its limit, but the handler's own signal is not aborted. One whose constructor throws: the call is answered, with no `handler-timeout` row | `transport/dispatch.ts` `runHandlerOnce` | limit, listed in R2-7 | The lockdown work order | No |
+| F33 | A call's token follows Node's async resources, not the call. Code shared between calls (a flusher, a queue) runs another call's closure as the first call's, and refuses the second call's own use there | SYS-15, `containment/call.ts` | limit, stated (widened after the change review) | The lockdown work order | Gate: confirm it stays a stated limit |
+| F34 | With AU-33, an empty run under the file anchor signs nothing, so a crashed run's adopted rows stay unanchored on an idle node until the next row is written | `audit/store.ts` `#checkpointIfPending` | consequence | Keep: signing an empty run is what made a replay read clean | Gate: confirm |
+| F35 | Dropping the first checkpoint of a later run reads clean when the run before it ended on seq 0: the sequence numbers run on, and the next checkpoint covers the dropped one's rows. Only the widened-window notice (exit 4) is lost | AU-32 | pre-existing, minor | Backlog | No |
+| F36 | A forged non-`Buffer` chunk on the child's `stdout` throws inside the data listener, outside any promise, and so crashes the node. It is reachable now only by the route in F30 | `containment/systemd.ts` the stdout listener | hardening | Catch it as `malformed-output` | Backlog |
+| F37 | The handles a factory's own cage (`cageFor`) gives are not bound to the call; the facade binds only the cage it fronts | SYS-15's limits | limit, stated | As F23 | No |
+
+### 10.5 Gates (on the build host, in a capped scope)
+
+- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 119 files and 1,791 tests, and the
+  rest.
+- The deletion rows: the 20 new rows, the 15 regenerated stubs, and the 199 other rows over the files this round
+  changed (§10.3), all red by assertion. The coverage detector is green over the real repository.
+- The canonical vectors regenerate with no diff.
+- The red proof: each R2 test was run against `0257b03`'s source with this branch's tests, and failed by its own
+  assertion. The one regression guard, "R2: a call that made a refused reach and then held past its limit…", is green
+  on both: it guards the limit's new end against the late-reach rows R1 fixed, not an R2 item.
+- The binding's tests in a Linux container with no service manager (§10.2).
+- The leak gate passes its self-test, the tree and the history.
+
+### 10.6 Adversarial pass: an independent change review, and probes
+
+- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `0257b03`.
+  - **One finding, low, fixed in the text.** SYS-15's limit named only `AsyncResource.bind` and
+    `AsyncLocalStorage.snapshot`. In fact any async resource made during a call (a timer, a queue, a pooled socket, an
+    emitter) carries that call's token. SYS-15, the stated limits and `call.ts` now say so (F33).
+  - **Checked and held:** AU-33's guard (a run with pending adoption signs nothing); the socket check (it fails
+    closed); the captured timers and race (a non-native thenable from the verifier rejects, and so fails closed); and
+    revocation at the limit's timer.
+  - **Noted, not reported:** a factory's own cage's handles are not bound (F37). `approve` receives the bound cage
+    outside the call's token, so a use there is refused, which fails closed.
+- **The probes.** A general-purpose subagent attacked each fix with stub programs and loopback only, from `f6defef`.
+  - **R2-1: broke.** Through the channel message's child, not its options (§10.2). This is fixed by the
+    `spawn-observed` check, and both reproductions are now cases of its test.
+  - **R2-2: held.** Each of `setTimeout`, `clearTimeout`, `Promise.race`, `AbortSignal.any` and `Date.now` was replaced
+    by a plausible, a throwing or a never-settling version, alone and all together. In every case the call was 500 at
+    its limit, its handle was revoked, its signal was aborted, and the next call was 200. `AbortController` is the
+    exception (F32).
+  - **R2-3: held.** Another call's use, a listener fired by another call, a thenable awaited by another call, a
+    module-level timer, and a use after the call were each refused. The call's own uses through timers, immediates,
+    file and stream callbacks, emitters and pooled sockets were allowed. A shared flusher carries the first call's
+    token (F33).
+  - **R2-4: held.** About 750 seeded sequences of runs (0 to 7 rows, checkpoints every 1 to 4, closed or crashed,
+    with empty runs). No honest sequence read as tampering, and every drop, duplicate, swap and end-replay of a line
+    was caught, with one minor exception (F35).
+  - **R2-6: held.** A regular file, `/dev/null`, a shell pipe and a FIFO were refused, as were an unset or
+    zero-padded `JOURNAL_STREAM` and another socket's numbers. Only a socket whose device and inode it names passes.
+
+### 10.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): −4 lines net · 1 duplicate mechanism removed · 0 dead paths removed · 5 protected kept · 9 findings above.
+- **Removed:** `sealOwn`'s wrapper. It is now the captured `Object.preventExtensions` itself, as `freezeOwn` is the
+  captured `Object.freeze`.
+- **Removed while building:** five helpers added for R2-2 and R2-3 and then found unneeded (`resolvedOwn`,
+  `rejectedOwn`, `AbortControllerOwn`, `abortOwn`, `onceOwn`). The facade's captured reject went with them.
+- **Kept, each checked against its callers:** `writeOnceOwn`'s `settle`, which is passed two different functions;
+  the write-once `socket`, which Node writes after the spawn; `fixAllOwn`; `anySignalOwn`, whose point is its capture;
+  and the labelled layers (the fixed options, the read-back, `vectorIsFixed`, and dispatch's `end()` at the limit and
+  at a disconnect).

@@ -306,9 +306,10 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       FIFO, and the setting is refused off Linux (AU-28);
     - a request-state key no longer crashes the settings snapshot.
   - Re-test fix round R2:
-    - the binding's spawn options are fixed against Node's `child_process.spawn` diagnostics channel: fixed fields,
-      frozen lists, no new property, a write-once `stdio` with fixed, sealed entries, and a read-back of what Node
-      spawned (SYS-5);
+    - the binding never spawns while anything subscribes to Node's child_process diagnostics channels, which hand
+      the subscriber the child itself: the call is refused as `spawn-observed`, audited, and nothing runs. Behind
+      that, the spawn options are fixed fields, frozen lists, no new property, a write-once `stdio` with fixed,
+      sealed entries, and a read-back of what Node spawned (SYS-5);
     - a call's limit, its race and its handler's signal, and the server's verifier deadline, use functions captured
       at load, so a handler that replaced `setTimeout`, `clearTimeout`, `Promise.race` or `AbortSignal.any` holds no
       later call (SYS-14);
