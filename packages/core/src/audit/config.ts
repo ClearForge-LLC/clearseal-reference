@@ -17,9 +17,7 @@ export type AuditMode =
   | {
       readonly mode: "store";
       readonly log: string;
-      /** AU-28: where checkpoints go. `file` (the default) is AUDIT_ANCHOR; `stdout-journal` is standard output. */
-      readonly anchorSink: "file" | "stdout-journal";
-      /** The anchor file: undefined exactly when anchorSink is stdout-journal. */
+      /** AU-28: the anchor file (AUDIT_ANCHOR); undefined when AUDIT_ANCHOR_SINK is stdout-journal. */
       readonly anchor: string | undefined;
       /** AU-29: each row mirrored to standard output, best effort; stdout-journal only. */
       readonly mirror: boolean;
@@ -114,7 +112,6 @@ export function auditFromEnv(env: NodeJS.ProcessEnv): AuditMode {
   return {
     mode: "store",
     log: get("AUDIT_LOG"),
-    anchorSink: anchoring.sink,
     anchor: anchoring.sink === "file" ? get("AUDIT_ANCHOR") : undefined,
     mirror: anchoring.mirror,
     digester: keyedDigester(get("AUDIT_DIGEST_KEY_ID"), digestKey),

@@ -24,7 +24,7 @@ import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArg
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
-import { type Cage, type Reach, RecordingCage } from "../containment/cage.ts";
+import { type Cage, type CageFactory, type Reach, RecordingCage } from "../containment/cage.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -487,7 +487,7 @@ interface Target {
   /** Called as a plain function with the checked arguments: a tool's object, a template's variables or
    *  a prompt's arguments (each an object of strings for the last two, {} for a static resource). */
   handler: (args: Record<string, unknown>, ctx: CallContext) => Promise<unknown>;
-  newCage?: (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage;
+  newCage?: CageFactory;
   /** Given the context the handler will be handed, so the call the grant binds is built from it (APR-37). */
   approve?: (callCtx: HandlerContext) => Promise<Record<string, unknown> | undefined>;
   /** The caller's checked values, as [name, value] (a template read's variables, a prompt get's

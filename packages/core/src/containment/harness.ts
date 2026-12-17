@@ -293,7 +293,7 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
     let completed = 0;
     for (const args of tool.corpus.length === 0 ? [{}] : tool.corpus) {
       const binding = options.binding;
-      const effects = binding === undefined ? options.effects : { ...(options.effects ?? withService(systemdService(binding, policy))), service: systemdService(binding, policy) };
+      const effects = binding === undefined ? options.effects : withService(systemdService(binding, policy), options.effects);
       const cage = options.makeCage?.(domain, policy) ?? new RecordingCage(domain, effects, undefined, undefined, policy);
       const shim = installShim();
       const ctx: CallContext = { principal, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage };

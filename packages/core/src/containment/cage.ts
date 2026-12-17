@@ -653,15 +653,18 @@ Object.freeze(RecordingCage.prototype);
 /** A cage factory for one tool's domain and policy: the roots' real paths are resolved once, here,
  *  not per call. A root that is a symlink is followed once, at registration; the resolved bound
  *  then holds. The policy is required, so a factory cannot forget the tool's class. */
-export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage {
+/** What a registered entry holds: a fresh cage per call, hearing refusals and, for the audit row, service calls (SYS-9). */
+export type CageFactory = (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage;
+
+export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): CageFactory {
   const realRoots = Object.freeze(domain.fs.map(resolveReal));
   return (onRefused, onService) => new RecordingCage(domain, effects, realRoots, onRefused, policy, onService);
 }
 
 /** The node's default effects with another service effect: the systemd binding's, for a tool whose domain names
  *  units (CSR-WO-3003 §1). */
-export function withService(service: CageEffects["service"]): CageEffects {
-  return { ...DEFAULT_EFFECTS, service };
+export function withService(service: CageEffects["service"], base: CageEffects = DEFAULT_EFFECTS): CageEffects {
+  return { ...base, service };
 }
 
 /** The most names `list` returns (CNT-15): past it, a refusal, never a truncated list. */

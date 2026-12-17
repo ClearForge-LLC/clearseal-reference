@@ -266,10 +266,9 @@ export class SystemdBinding {
         throw err;
       }
     };
-    const show = (): Promise<UnitStatus> => this.#show(unit);
     return Object.freeze({
       unit,
-      show: () => call("show", show),
+      show: () => call("show", () => this.#show(unit)),
       restart: () =>
         call("restart", async () => {
           // SYS-10: a read_only tool's cage reads; restarting is a change.

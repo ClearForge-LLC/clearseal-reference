@@ -95,7 +95,7 @@ void describe("CSR-WO-3003 §2: the settings (AU-28, AU-29)", () => {
     const kit = auditKit();
     const mode = auditFromEnv(journalEnv(kit, { AUDIT_JOURNAL_MIRROR: "on" }));
     assert.ok(mode.mode === "store");
-    assert.deepEqual([mode.anchorSink, mode.anchor, mode.mirror], ["stdout-journal", undefined, true]);
+    assert.deepEqual([mode.anchor, mode.mirror], [undefined, true]);
     assert.throws(() => auditFromEnv({ ...journalEnv(kit), AUDIT_ANCHOR: kit.anchor }), (e: unknown) => e instanceof AuditConfigError && /choose one anchor/.test(e.message));
     assert.throws(() => auditFromEnv(journalEnv(kit, { AUDIT_JOURNAL_MIRROR: "yes" })), /AUDIT_JOURNAL_MIRROR is "on" or "off"/);
     assert.throws(() => auditFromEnv(journalEnv(kit, { AUDIT_ANCHOR_SINK: "syslog" })), /AUDIT_ANCHOR_SINK is "file" \(the default\) or "stdout-journal"/);
@@ -106,7 +106,7 @@ void describe("CSR-WO-3003 §2: the settings (AU-28, AU-29)", () => {
     const kit = auditKit();
     const mode = auditFromEnv(kit.env);
     assert.ok(mode.mode === "store");
-    assert.deepEqual([mode.anchorSink, mode.anchor, mode.mirror], ["file", kit.anchor, false]);
+    assert.deepEqual([mode.anchor, mode.mirror], [kit.anchor, false]);
     const noAnchor: Record<string, string> = { ...kit.env };
     delete noAnchor["AUDIT_ANCHOR"];
     assert.throws(() => auditFromEnv(noAnchor), /AUDIT_ANCHOR missing/);
