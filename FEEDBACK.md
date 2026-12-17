@@ -377,6 +377,13 @@ made from the binding's frames, and finds none. What is still looked up at a cal
   - One commit of this round was rewritten before its first push: a test named an instance unit the way the gate
     reads as an email address.
 
+- **CI on the first R1 head (`c3bb645`): red on the Windows leg alone, one test.** "A14 (R1): an svc: entry names
+  exactly one .service unit…" built a registry with a `.service` entry. Off Linux the binding refuses that (SYS-2),
+  so the test was not Windows-true. The test now asserts what holds on every platform: the grammar and the domain
+  parser accept the name everywhere; Linux serves it, and elsewhere the binding refuses it. Of the other 31 jobs, 30
+  were green, the Linux leg's real-manager tests and every deletion shard among them. `release-recipe` was skipped:
+  it waits on the test jobs.
+
 ### 9.6 Adversarial pass: an independent change review of the fixes
 
 A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `a3be738`. It used the earlier review's

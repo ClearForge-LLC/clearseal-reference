@@ -90,7 +90,13 @@ void describe("CSR-WO-3003 R1: an svc: entry is one service; a domain is frozen 
     assert.deepEqual(parseDomain(["svc:x.service"]).services, ["x.service"]);
     // The grammar's pattern is no object another module can hold: RegExp.prototype.compile would rewrite it.
     assert.equal(Object.hasOwn(canonicalModule, "UNIT_NAME"), false, "the pattern is module-private; isUnitName is the way in");
-    assert.doesNotThrow(() => build({ capability_class: "state_change", containment_domain: ["svc:x@inst_1.service"] }));
+    // A .service instance passes the grammar everywhere; only Linux has the binding to serve it (SYS-2).
+    assert.deepEqual(parseDomain(["svc:x@inst_1.service"]).services, ["x@inst_1.service"]);
+    const served = (): void => {
+      build({ capability_class: "state_change", containment_domain: ["svc:x@inst_1.service"] });
+    };
+    if (process.platform === "linux") assert.doesNotThrow(served);
+    else assert.throws(served, /the systemd binding cannot open/, "off Linux the binding refuses it, never the grammar");
   });
 
   void it("R1: the empty domain and every parsed domain are frozen to their leaves: a push into services, fs, hosts or entries throws, and a host entry cannot be rewritten", () => {
