@@ -2,8 +2,11 @@
 
 Branch `wo/CSR-WO-3000`, cut from live `main` at `57b87b5` (#160). Measured on Node v24.21.0, on the build host on
 2026-12-17 (UTC) and on CI's `ubuntu-latest` runner (run 49964782769, job `wo3000-probe`, a temporary job reverted
-before parking). The probe changed nothing on either machine, and it restarted nothing on the build host. Every commit's
-author and committer is the project bot's noreply address.
+before parking). The probe changed no setting and no service on either machine, and restarted nothing on the build host.
+It wrote probe lines to its own user journal, and one small result file per run, since removed. Every commit's author
+and committer is the project bot's noreply address.
+
+**`main`'s FEEDBACK** was `-2023`'s; it stays in `2160d99`.
 
 Entries are in the WO's shape: finding · where · type · smallest core change · recommendation · decision-needed.
 
@@ -25,10 +28,11 @@ Which clauses fire:
    `node:child_process` at all (`test/boundary/supply-boundary.ts:71`). So the question goes to the architect as a
    **core ruling** (F1), as the WO says.
 3. **"the journal cannot be written under `append`'s synchronous contract without weakening it": yes, as the row
-   store.** A synchronous write to the journal can be made, but the journal does not acknowledge it, and it drops rows
-   silently past its rate limit. On the build host, 20,000 synchronous writes: none threw, about 9,950 were stored, in
-   each of three runs (§0.3). `append` cannot keep "throws if the row cannot be written" over that. **As the anchor
-   it can work.** That needs a core change too: today the anchor is a `FileAnchor`, hard-coded (`audit/config.ts:103`).
+   store.** A synchronous write to the journal can be made, but the journal never acknowledges a row, so a write that
+   returns does not mean the row was kept. Measured instance: on the build host, 20,000 synchronous writes threw
+   nothing, and fewer than 10,000 were kept in every run (§0.3). `append` cannot keep "throws if the row cannot be
+   written" over that. **As the anchor it can work.** That needs a core change too, since today the anchor is a
+   `FileAnchor`, hard-coded (`audit/config.ts:103`). It also bears on a ratified ruling and on a P3 exit clause (F3).
 4. "anything would put a real key, host name or fleet name in the repository": no.
 
 The questions are F1 to F7 (§2). Each names the smallest core change I can see. None is made here.
@@ -91,22 +95,31 @@ How a Node process can write the journal with no native dependency:
   `ERR_SOCKET_BAD_TYPE`, on both machines.
 - **A fixed program, synchronously** (`spawnSync("/usr/bin/systemd-cat", ["-t", <fixed tag>])`, the row on stdin): it
   works, at a mean of 2.8 to 4.2 ms per row on the build host and 3.7 ms on the runner (50 rows each). The event loop
-  is blocked for each row, so a tool call's three or four rows cost about 15 ms. It is a spawn, so F1 applies.
+  is blocked for each row, so a tool call's rows (three or four, my estimate) cost about 15 ms. It is a spawn, so F1 applies.
 - **The service's own stdout, when its unit sets `StandardOutput=journal`** (`fs.writeSync(1, row)`): synchronous, and
   about 1 µs per row. The descriptor is a stream socket to the journal. No program is spawned, and no new reach is made
   either: the descriptor is the process's own. It needs `-3001`'s unit.
 
 **What the journal does with a row it was sent.** It sends no acknowledgement. In a transient user unit with
-`StandardOutput=journal`, 20,000 synchronous `writeSync` calls in a tight loop:
+`StandardOutput=journal`, 20,000 synchronous `writeSync` calls in a tight loop, every run on the build host in order:
 
 | Machine | Written | Threw | Stored (read back with `journalctl --user -u <unit>`) |
 |---|---|---|---|
-| build host (journald's defaults, `RateLimitIntervalSec=30s`, `RateLimitBurst=10000`) | 20,000 | 0 | 9,953 · 9,954 · 9,956 (three runs) |
-| CI runner | 20,000 | 0 | 20,000 |
+| build host, run 1 (straight after a 2,000-row unit) | 20,000 | 0 | 7,997 |
+| build host, run 2 | 20,000 | 0 | 9,956 |
+| build host, run 3 (minutes after run 2) | 20,000 | 0 | **0** |
+| build host, runs 4 and 5 (each 40 s or more after the last) | 20,000 | 0 | 9,953 · 9,954 |
+| CI runner, one run | 20,000 | 0 | 20,000 |
 
-So whether a row is kept depends on journald's configuration, which the node cannot see. And a row the journal drops
-never makes `append` throw. `systemd-cat` exits 0 in the same way: its write to the stream succeeded. **As the row store,
-the journal weakens AU's "a node stops rather than serve unrecorded"**: the WO's second flag clause.
+The build host runs journald's defaults (`RateLimitIntervalSec=30s`, `RateLimitBurst=10000`). Run 1's 7,997 fits a budget
+shared with the 2,000-row unit just before it (7,997 + 2,000 is about 10,000). Run 3's 0 does not fit a 30-second window:
+it is reported, not explained. **The rate limit as the cause is my inference:**
+no suppression message was visible to this user, and the runner's journald configuration was not read. A unit can set
+its own limit (`LogRateLimitIntervalSec=`, `LogRateLimitBurst=`, `systemd.exec(5)`), so `-3001`'s unit could lift it.
+That does not give `append` an acknowledgement. A row the journal does not keep, for this reason or any other (a full
+disk, a restart of journald), never makes `append` throw. `systemd-cat` exits 0 in the same way, since its write to the
+stream succeeded. **As the row store, the journal would weaken AU's "a node stops rather than serve unrecorded"**: the
+WO's second flag clause.
 
 **As the anchor** (`AnchorSink`, AU-12's "the OS log in P3"), the same loss is bounded, though not detected:
 - checkpoints are rare (one per 100 rows or 5 minutes by default), far below any rate limit;
@@ -117,12 +130,14 @@ the journal weakens AU's "a node stops rather than serve unrecorded"**: the WO's
 - the rows stay in the JSON-lines store, under `append`'s contract as it is.
 
 The anchor's value is different ownership. The service user can append to the journal and cannot rewrite or truncate
-it. **Read-back:** the service user reads its own entries with `journalctl --user` on both machines, unprivileged. The
-system journal needs `systemd-journal` or `adm` membership, which the runner has and a dedicated service user would not.
+it. **Read-back, measured in a user unit only:** on both machines, a user reads its own unit's entries with
+`journalctl --user`, unprivileged. Under `-3001`'s system unit, stdout lands in the **system** journal, so the
+deployed shape's read-back is **not measured**. Reading the system journal needs `systemd-journal` or `adm` membership:
+the runner has it, and a dedicated service user would not.
 
 **Recommendation:** the journal as the **anchor**, written through the service's own stdout descriptor under `-3001`'s
-unit (no spawn, no socket). `audit verify` reads the anchor from an exported file (`journalctl --user -t <tag> -o cat >
-anchor.txt`, done by the operator), so verify's input stays a file. The hash chain, the checkpoints and `audit verify`
+unit (no spawn, no socket). `audit verify` reads the anchor from a file the operator exports from the journal (with
+`journalctl`, in a form not measured for a system unit), so verify's input stays a file. The hash chain, the checkpoints and `audit verify`
 hold unchanged; the JSON-lines store stays the row store. F3 asks for the core seam this needs.
 
 ### 0.4 Tensions inside the WO
@@ -140,15 +155,19 @@ hold unchanged; the JSON-lines store stays the row store. F3 asks for the core s
 
 Four more, found by the adversarial pass (§3) and checked by me where marked:
 - **§2's "a path through a symlinked directory: refused" fails against the core's cage (checked).** The cage judges the
-  real path, so a symbolic link to a directory *inside* the root admits the open (`<root>/linkdir/f.txt`, admitted). So
-  does a `..` that stays inside (`<root>/real/../real/f.txt`, admitted). A directory link that leads *outside* is
-  refused, as the roadmap's clause requires. The edition cannot add the stricter refusal: it may not `lstat`. Either the
-  WO's line becomes "a symlinked directory leading outside the root: refused", or the cage gains a no-link-anywhere mode
-  (a core change). F6.
-- **A file write that overwrites is not `owned_state` (checked).** `capability/RULES.md` §4 quotes the standard: "a
-  destructive operation on owned data … fails the recoverability clause and is not `owned_state`". The teaching
-  edition's `owned_state` tool is create-only (`wx`) for that reason. So the WO's file write is either create-only
-  under `owned_state`, or an overwrite tagged `state_change`. F6.
+  real path, so a symbolic link to a directory *inside* the root admits the open (`<root>/linkdir/f.txt`, admitted). A
+  directory link that leads *outside* is refused, as the roadmap's clause requires. The edition cannot add the stricter
+  refusal, because it may not `lstat`. Either the WO's line becomes "a symlinked directory leading outside the root:
+  refused", or the cage gains a no-link-anywhere mode (a core change). F6.
+  - `..` and an absolute path are a different case. The cage admits a `..` that stays inside (`<root>/real/../real/f.txt`,
+    admitted, checked), but the edition's pinned input schema can refuse both, as the teaching edition's name pattern
+    does. Those two lines of §2 can be met as written.
+- **Is an overwrite `owned_state`? A question, not a finding.** CAP-5 quotes the standard: "if the basis cannot be stated
+  in one line, the tool is not `owned_state`". `capability/RULES.md` §4 quotes it again: "a destructive operation on
+  owned data (clearing a workspace, deleting a memory) fails the recoverability clause and is not `owned_state`". An
+  in-place overwrite through `replace` leaves no earlier version, so I cannot state a one-line basis for it. The teaching
+  edition's `owned_state` tool is create-only (`wx`). So the WO's file write is create-only under `owned_state`, unless
+  the architect reads a whole-file replace as recoverable. F6.
 - **"No command-line arguments by default" and "no peer addresses by default"** imply an opt-in. The WO's fine-grained
   rule forbids a mode argument that widens a tool. So the opt-in, if wanted, is a second tool. F6.
 - **A `/proc` root is too broad (checked).** Under `fs:/proc` the cage opens `/proc/self/environ`: the node's own
@@ -193,8 +212,16 @@ run on both machines and reverted. No deletion row is owed: no control was added
 - *Type:* core gap.
 - *Smallest core change:* an `AUDIT_ANCHOR=stdout-journal` value, owned by the core (the core's own process entry writes
   the anchor line to its stdout descriptor), selected before any edition loads, as every audit setting is.
-- *Recommendation:* the journal as the anchor (§0.3), never as the row store. Measured: the journal drops rows silently.
-- **Decision-needed: yes.**
+- *It touches a ratified ruling and an exit clause.*
+  - Architecture §5 (*Audit store and anchoring*) rules that host editions write audit rows to the OS log "as the primary
+    store".
+  - P3's exit gate requires "audit rows are present in the system journal after the reboot".
+  - With the journal as the anchor only, the journal holds checkpoints, not rows.
+- *Recommendation:* the journal as the anchor (§0.3), never as the contracted row store, because the journal never
+  acknowledges a row. If rows must be in the journal, the core could also mirror each row there after its JSON-lines
+  write, best effort and outside `append`'s contract. The JSON-lines row stays the one that throws.
+- **Decision-needed: yes.** Amend §5's ruling and P3's exit clause to "checkpoints in the journal"; or keep them, with
+  rows mirrored to the journal best effort while JSON-lines carries `append`'s contract.
 
 **F4 · An operator-configured root and unit allowlist cannot reach a static, pinned definition.**
 - *Where:* `node/start.ts:87`; `teaching/src/config.ts`.
@@ -219,10 +246,12 @@ default", the `/proc` root).
 - *Type:* WO amendment.
 - *Recommendation:*
   - test "a symlinked directory leading outside the root: refused";
-  - make the write create-only under `owned_state`, plus an overwrite tool tagged `state_change` if one is wanted;
+  - make the write create-only under `owned_state`, plus an overwrite tool tagged `state_change` if one is wanted
+    (or rule that a whole-file replace is recoverable);
   - make each "by default" opt-in its own tool, or drop it;
   - pin single-file `/proc` roots.
-- **Decision-needed: yes**, when the WO is amended after F1 to F4.
+- **Decision-needed: yes**, when the WO is amended after F1 to F4. (`..` and an absolute path need no amendment: the
+  schema refuses them.)
 
 **F7 · The supply-boundary test's `cage` kind rejects every conforming cage** (pre-existing; found by the adversarial
 pass, checked).
@@ -267,4 +296,7 @@ The rest each carries a measurement or a question.
 
 ## 4. CI on the branch
 
-Run 49964782769 on `c0b029f` (the probe commit): `wo3000-probe` green (job 154008413365).
+- Run 49964782769 on `c0b029f` (the probe commit): `wo3000-probe` green (job 154008413365).
+- Run 49966186976 on `735ba20` (the first FEEDBACK commit, the tree otherwise equal to `main`): green, every job.
+- The head after it differs from `735ba20` in this FEEDBACK only. A file cannot name the run of its own commit; the PR
+  carries it.
