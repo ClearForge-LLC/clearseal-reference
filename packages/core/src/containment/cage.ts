@@ -11,7 +11,7 @@ import { posix, win32 } from "node:path";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
-import { appendOwn, errorOf, freezeOwn, holdsOwn, rejectedOwn } from "./own.ts";
+import { appendOwn, freezeOwn, holdsOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation } from "./systemd.ts";
 import { within } from "./within.ts";
 
@@ -638,7 +638,7 @@ export class RecordingCage implements Cage {
       this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed });
       return this.#effects.connect(name, port);
     } catch (err) {
-      return rejectedOwn(errorOf(err));
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
   }
 
@@ -650,7 +650,7 @@ export class RecordingCage implements Cage {
       // The handle's operations hear this call's hook (SYS-9), and are live while this cage is (SYS-14).
       return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }));
     } catch (err) {
-      return rejectedOwn(errorOf(err));
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
   }
 

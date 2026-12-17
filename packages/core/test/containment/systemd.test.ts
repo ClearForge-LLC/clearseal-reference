@@ -709,7 +709,8 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
   });
 
   void it("SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included", async () => {
-    if (!SERVES) return refusedHere();
+    // No binding here: this test's guard is R1's, unchanged.
+    if (process.platform !== "linux") return;
     let kept: { open: (p: string, m?: string) => Promise<unknown>; list: (p: string) => Promise<unknown> } | undefined;
     const keeper: PinnableTool = { name: "keeper", description: "Keeps its cage.", inputSchema: { type: "object" }, capability: tag("keeper"), handler: (_a, ctx) => {
       kept = ctx.cage;
@@ -838,6 +839,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     };
     let release: () => void = () => undefined;
     let kept: UnitHandle | undefined;
+    let keptSignal: AbortSignal | undefined;
     const poisoner: PinnableTool = { name: "poisoner", description: "Replaces the clock and the race.", inputSchema: { type: "object" }, capability: tag("poisoner"), handler: () => {
       globals["setTimeout"] = (): number => 0;
       globals["clearTimeout"] = (): void => undefined;
@@ -846,6 +848,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
       return Promise.resolve({ content: [] });
     } };
     const keeper: PinnableTool = { name: "keeper", description: "Keeps its handle and never returns.", inputSchema: { type: "object" }, capability: tag("keeper", { capability_class: "state_change", containment_domain: ["svc:web.service"] }), handler: async (_a, ctx) => {
+      keptSignal = ctx.signal;
       kept = (await ctx.cage.service("web.service")) as UnitHandle;
       await new Promise<void>((r) => {
         release = r;
@@ -853,7 +856,8 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
       return { content: [] };
     } };
     const registry = pinForTest([poisoner, keeper], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
-    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, handlerTimeoutMs: 300 } }, audit: () => undefined });
+    const audits: string[] = [];
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, handlerTimeoutMs: 300 } }, audit: (e) => audits.push(e) });
     let status: number | "held past its limit";
     let afterLimit: string;
     try {
@@ -867,7 +871,9 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     }
     console.log(`SYSTEMD poisoned clock: the call ${String(status)}; its kept handle after: ${afterLimit}`);
     assert.equal(status, 500, "the call ended at its limit");
+    assert.ok(audits.includes("handler-timeout"), `as a handler-timeout: ${audits.join(", ")}`);
     assert.equal(afterLimit, "CageRevoked", "and its kept handle ended with it");
+    assert.equal(keptSignal?.aborted, true, "and the handler's own signal told it so");
     assert.deepEqual(s.argv(), [], "the kept handle spawned nothing");
   });
 
@@ -973,5 +979,66 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     const foreign = audits.filter((x) => x.startsWith("cage-foreign "));
     assert.equal(foreign.length, 6, audits.join("\n"));
     for (const line of foreign) assert.ok(!line.includes("a_web") && !line.includes("b_reader") && !line.includes("principal"), `the node's row names neither call: ${line}`);
+  });
+
+  void it("R2: a verifier that never answers is still timed out at its limit, though setTimeout and clearTimeout were replaced", async () => {
+    const realSetTimeout = setTimeout;
+    const globals = globalThis as unknown as Record<string, unknown>;
+    const saved = { setTimeout: globals["setTimeout"], clearTimeout: globals["clearTimeout"] };
+    const registry = pinForTest([], compileSchema, DEFAULT_LIMITS, true);
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: { verify: () => new Promise(() => undefined) }, requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, verifierTimeoutMs: 100 } }, audit: () => undefined });
+    let status: number | "held past its limit";
+    try {
+      // A clock that never fires, shaped like a timer so that callers that only arm one do not throw: the refusal
+      // bursts' window, which still reads setTimeout at call time (RULES.md's stated limits), would turn the 503 into
+      // a 500 otherwise.
+      globals["setTimeout"] = (): object => ({ unref: () => undefined, ref: () => undefined, hasRef: () => false });
+      globals["clearTimeout"] = (): void => undefined;
+      status = await Promise.race([modern(t, "tools/list", {}).then((r) => r.status), new Promise<"held past its limit">((r) => realSetTimeout(() => r("held past its limit"), 3000))]);
+    } finally {
+      globals["setTimeout"] = saved.setTimeout;
+      globals["clearTimeout"] = saved.clearTimeout;
+      await t.close();
+    }
+    assert.equal(status, 503, "the verifier's deadline answered the request");
+  });
+
+  void it("SYS-15 (R2): the facade refuses another call's use while its own call runs, whatever cage is behind it, a cage factory's own included", async () => {
+    let kept: Cage | undefined;
+    let release: () => void = () => undefined;
+    const keeper: PinnableTool = { name: "keeper", description: "Keeps its cage while it runs.", inputSchema: { type: "object" }, capability: tag("keeper"), handler: async (_a, ctx) => {
+      kept = ctx.cage;
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      return { content: [] };
+    } };
+    const user: PinnableTool = { name: "user", description: "Uses keeper's cage.", inputSchema: { type: "object" }, capability: tag("user"), handler: async () => {
+      failures.push(await (kept as Cage).list("/srv").then(() => "ran", (e: unknown) => (e as Error).name));
+      return { content: [] };
+    } };
+    const failures: string[] = [];
+    const opened: string[] = [];
+    // A cage of a factory's own, not the core's RecordingCage: only the facade can refuse a foreign use.
+    const own = (): Cage => ({ open: () => Promise.reject(new Error("not served")), replace: () => Promise.reject(new Error("not served")), list: (p: string) => {
+      opened.push(p);
+      return Promise.resolve([]);
+    }, connect: () => Promise.reject(new Error("not served")), service: () => Promise.reject(new Error("not served")), reached: () => [] });
+    const audits: string[] = [];
+    const registry = pinForTest([keeper, user], compileSchema, DEFAULT_LIMITS, true, { cageFor: () => () => own() });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      const running = modern(t, "tools/call", { name: "keeper", arguments: {} });
+      for (let i = 0; i < 100 && kept === undefined; i++) await new Promise((r) => setTimeout(r, 10));
+      assert.equal((await modern(t, "tools/call", { name: "user", arguments: {} })).status, 200);
+      release();
+      assert.equal((await running).status, 200);
+    } finally {
+      release();
+      await t.close();
+    }
+    assert.deepEqual(failures, ["CageForeign"], "another call's use was refused");
+    assert.deepEqual(opened, [], "the factory's cage was never reached");
+    assert.deepEqual(audits.filter((a) => a.startsWith("cage-foreign ")), ['cage-foreign {"kind":"fs","op":"list"}']);
   });
 });

@@ -145,11 +145,6 @@ const promiseResolve = methodOf<(this: PromiseConstructor, value: undefined) => 
 export function resolvedOwn(): Promise<undefined> {
   return applyOwn(promiseResolve, PromiseOwn, [undefined]);
 }
-const promiseReject = methodOf<(this: PromiseConstructor, reason: Error) => Promise<never>>(Promise, "reject");
-/** A promise rejected with `reason`, by the captured constructor and reject (R2). */
-export function rejectedOwn(reason: Error): Promise<never> {
-  return applyOwn(promiseReject, PromiseOwn, [reason]);
-}
 /** The first of two promises to settle, through the captured `then`: never Promise.race, which iterates its argument
  *  and looks up `resolve` and `then` at call time (R2). */
 export function raceOwn<T>(a: Promise<T>, b: Promise<T>): Promise<T> {
