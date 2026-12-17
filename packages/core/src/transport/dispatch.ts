@@ -25,6 +25,7 @@ import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, Resou
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type Reach, RecordingCage } from "../containment/cage.ts";
+import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
 import { MAX_SHAPE_DEPTH } from "../approval/shape.ts";
@@ -486,7 +487,7 @@ interface Target {
   /** Called as a plain function with the checked arguments: a tool's object, a template's variables or
    *  a prompt's arguments (each an object of strings for the last two, {} for a static resource). */
   handler: (args: Record<string, unknown>, ctx: CallContext) => Promise<unknown>;
-  newCage?: (onRefused?: (reach: Reach) => void) => Cage;
+  newCage?: (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage;
   /** Given the context the handler will be handed, so the call the grant binds is built from it (APR-37). */
   approve?: (callCtx: HandlerContext) => Promise<Record<string, unknown> | undefined>;
   /** The caller's checked values, as [name, value] (a template read's variables, a prompt get's
@@ -533,6 +534,13 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
     // A refusal because the file is not a regular one names what it is (CSR-WO-1006 D-1).
     ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
   };
+  // SYS-9 (CSR-WO-3003 §1): each operation a service handle runs for this call is a service-call row, by the
+  // caller, naming the subject, the operation, the unit and its outcome.
+  const onService = (call: ServiceCall): void => {
+    ctx.audit("service-call", { ...target.subject, op: call.op, unit: call.unit, outcome: call.outcome, ...(call.reason === undefined ? {} : { reason: call.reason }) });
+  };
+  const factory = target.newCage;
+  target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService) };
   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused);
   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
@@ -798,12 +806,13 @@ function toolComplete(era: Era, given: Record<string, unknown>, ctx: DispatchCon
 
 export type { JsonValue };
 
-/** What a handler holds as its cage: a frozen plain object whose five methods call dispatch's own
+/** What a handler holds as its cage: a frozen plain object whose six methods call dispatch's own
  *  cage. It has no constructor of its own and no path back to the cage object. */
 function cageFacade(cage: Cage): Cage {
   return Object.freeze({
     open: (path: string, mode?: string) => cage.open(path, mode),
     replace: (path: string, bytes: Uint8Array) => cage.replace(path, bytes),
+    list: (path: string) => cage.list(path),
     connect: (host: string, port: number) => cage.connect(host, port),
     service: (name: string) => cage.service(name),
     reached: () => cage.reached(),

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "canonical_form_version": 2,
-  "generated_at": "2026-12-03T15:26:33.704Z",
+  "canonical_form_version": 3,
+  "generated_at": "2026-12-17T14:54:43.185Z",
   "tools": [
     {
       "name": "approve_target",
@@ -59,7 +59,7 @@
   "resources": [],
   "resource_templates": [],
   "prompts": [],
-  "manifest_hash": "e8a11c588c99782ac13bb75791826367901939220f6ea6d953ed467c00a8e636",
+  "manifest_hash": "d4d8914719bf563f82ade537f5d5c4b135bcb984d525a93f842a045345dbe288",
   "build": {
     "commit": null,
     "distribution_digest": null,

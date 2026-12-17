@@ -70,7 +70,7 @@ void describe("the RecordingCage (WO §1.2, §5)", () => {
   const cage = (entries: string[] | null): RecordingCage => new RecordingCage(parseDomain(entries), effects);
 
   void it("records every reach, allowed or refused, and refuses undeclared ones with the sink named", async () => {
-    const c = cage([`fs:${NOTES}`, "host:status.example.invalid:443", "svc:mail-queue"]);
+    const c = cage([`fs:${NOTES}`, "host:status.example.invalid:443", "svc:mail-queue.service"]);
     await (await c.open(`${NOTES}/today.txt`)).close();
     await c.connect("Status.Example.Invalid", 443);
     await c.service("mail-queue");

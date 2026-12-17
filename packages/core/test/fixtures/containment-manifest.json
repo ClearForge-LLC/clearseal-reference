@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "canonical_form_version": 2,
-  "generated_at": "2026-12-03T15:26:33.882Z",
+  "canonical_form_version": 3,
+  "generated_at": "2026-12-17T14:54:43.334Z",
   "tools": [
     {
       "name": "fetch_status",
@@ -19,7 +19,7 @@
   "resources": [],
   "resource_templates": [],
   "prompts": [],
-  "manifest_hash": "a0987965d2a0434a2d175354864a65dfb47e3e303dd15e2dd5f41ec89a756719",
+  "manifest_hash": "2899d0ec4d7670d73e82e602d0ce70f2ef500f53aed8f1deece611e448c21687",
   "build": {
     "commit": null,
     "distribution_digest": null,

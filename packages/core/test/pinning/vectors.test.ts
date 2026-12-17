@@ -2,10 +2,11 @@
 // oracle generated (N3). The canonicalizer never writes the file; CI regenerates it from the
 // oracle and fails on any difference.
 //
-// CSR-WO-2009 §1.3: version 2's vectors are canonical-v2.json. Version 1's file is frozen: no code
-// writes it any more, and every vector of it that is not a manifest must hold, byte for byte, in
-// version 2. That is how "tool hashes do not move" is checked against bytes the version-2 code did
-// not produce.
+// CSR-WO-2009 §1.3: version 2's vectors were canonical-v2.json; CSR-WO-3003 §3 made version 3's
+// canonical-v3.json, and froze version 2's beside version 1's. No code writes either frozen file. Every
+// vector of version 2 that is not a manifest must hold, byte for byte, in version 3, as every vector of
+// version 1 held in version 2. That is how "tool hashes do not move" is checked against bytes the
+// version-3 code did not produce.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,37 +19,48 @@ type Vector = Request & { id: string; rule: string; expect: "canonical" | "refus
 
 type VectorFile = { canonical_form_version: number; vectors: Vector[] };
 const read = (name: string): VectorFile => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8")) as VectorFile;
-const file = read("canonical-v2.json");
+const file = read("canonical-v3.json");
+const frozenV2 = read("canonical-v2.json");
 const frozenV1 = read("canonical-v1.json");
 
-void describe("the canonical-form vectors (docs/canonical-form.md A1–A13)", () => {
-  void it("the file is version 2 and holds a vector for every rule", () => {
+/** The vectors of `older` that are not manifests and are missing from `newer` or differ there in any byte. */
+function moved(older: VectorFile, newer: VectorFile): { moved: string[]; kept: Vector[] } {
+  const now = new Map(newer.vectors.map((v) => [v.id, v]));
+  const kept = older.vectors.filter((v) => v.kind !== "manifest");
+  // The same vector, whole: input, expectation, bytes and hash. Each current vector is also run against
+  // the code below, so this pins the code to the older version's tool bytes too.
+  return { moved: kept.filter((v) => { const n = now.get(v.id); return n === undefined || JSON.stringify(n) !== JSON.stringify(v); }).map((v) => v.id), kept };
+}
+
+void describe("the canonical-form vectors (docs/canonical-form.md A1–A14)", () => {
+  void it("the file is version 3 and holds a vector for every rule", () => {
     assert.equal(file.canonical_form_version, CANONICAL_FORM_VERSION);
-    assert.equal(CANONICAL_FORM_VERSION, 2);
+    assert.equal(CANONICAL_FORM_VERSION, 3);
     const rules = new Set(file.vectors.map((v) => v.rule));
-    assert.deepEqual([...rules].sort(), ["A1", "A10", "A11", "A12", "A13", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"]);
+    assert.deepEqual([...rules].sort(), ["A1", "A10", "A11", "A12", "A13", "A14", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"]);
   });
 
-  void it("CSR-WO-2009 §1.3: every version-1 vector that is not a manifest holds byte for byte in version 2, so no tool hash moved", () => {
+  void it("CSR-WO-2009 §1.3: every version-1 vector that is not a manifest holds byte for byte in version 2", () => {
     assert.equal(frozenV1.canonical_form_version, 1);
-    const v2 = new Map(file.vectors.map((v) => [v.id, v]));
-    const kept = frozenV1.vectors.filter((v) => v.kind !== "manifest");
-    const moved = kept.filter((v) => {
-      const now = v2.get(v.id);
-      // The same vector, whole: input, expectation, bytes and hash. Each v2 vector is also run against
-      // the code below, so this pins the code to version 1's tool bytes too.
-      return now === undefined || JSON.stringify(now) !== JSON.stringify(v);
-    });
+    const { moved: m, kept } = moved(frozenV1, frozenV2);
+    assert.deepEqual(m, []);
+    assert.ok(kept.filter((v) => v.kind === "tool" && v.expect === "canonical").length >= 3);
+  });
+
+  void it("CSR-WO-3003 §3: every version-2 vector that is not a manifest holds byte for byte in version 3, so no tool hash moved", () => {
+    assert.equal(frozenV2.canonical_form_version, 2);
+    const { moved: m, kept } = moved(frozenV2, file);
     const tools = kept.filter((v) => v.kind === "tool" && v.expect === "canonical").length;
-    console.log(`TOOL-HASHES ${String(kept.length)} version-1 vectors that are not manifests, ${String(tools)} of them tool hashes; moved: ${String(moved.length)}`);
-    assert.deepEqual(moved.map((v) => v.id), []);
+    console.log(`TOOL-HASHES ${String(kept.length)} version-2 vectors that are not manifests, ${String(tools)} of them tool hashes; moved: ${String(m.length)}`);
+    assert.deepEqual(m, []);
     assert.ok(tools >= 3);
   });
 
-  void it("CSR-WO-2009 §1.3: only manifest-level vectors changed, and each is listed", () => {
-    const v1 = new Map(frozenV1.vectors.map((v) => [v.id, v]));
-    const changed = file.vectors.filter((v) => v1.has(v.id) && JSON.stringify(v1.get(v.id)) !== JSON.stringify(v)).map((v) => `${v.id}:${v.kind}`);
-    assert.deepEqual(changed, ["A9-2:manifest", "A9-3:manifest", "A10-1:manifest", "A10-2:manifest"]);
+  // Every manifest vector's input carries the version, so each moved, the refused ones too; nothing else did.
+  void it("CSR-WO-3003 §3: only manifest-level vectors changed, and each is listed", () => {
+    const v2 = new Map(frozenV2.vectors.map((v) => [v.id, v]));
+    const changed = file.vectors.filter((v) => v2.has(v.id) && JSON.stringify(v2.get(v.id)) !== JSON.stringify(v)).map((v) => `${v.id}:${v.kind}`);
+    assert.deepEqual(changed, ["A9-2:manifest", "A9-3:manifest", "A9-4:manifest", "A9-5:manifest", "A9-6:manifest", "A9-7:manifest", "A9-8:manifest", "A10-2:manifest"]);
   });
 
   for (const v of file.vectors) {

@@ -34,10 +34,11 @@ jobs:
           if-no-files-found: error
       # CSR-WO-1000: the canonical-form vectors are written only by the Python oracle. Regenerate
       # them and fail on any difference from the committed file. This runs on Linux, where the
-      # checkout keeps the file's line endings as committed. CSR-WO-2009: the oracle writes version 2;
-      # version 1's file is frozen, unwritten, and the vectors test holds every tool vector to it.
+      # checkout keeps the file's line endings as committed. CSR-WO-3003: the oracle writes version 3;
+      # version 1's and version 2's files are frozen, unwritten, and the vectors test holds every tool
+      # vector to them.
       - if: runner.os == 'Linux'
-        run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
+        run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v3.json packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
 
   # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
   # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two

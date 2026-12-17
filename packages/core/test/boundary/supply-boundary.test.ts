@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 
 import { checkEdition, checkSource, editions, type Finding, INSTALL_SCRIPTS, KINDS, parseReport, REPORT_MARKER } from "./supply-boundary.ts";
+import { CAGE_METHODS, CAGE_METHODS_COVER_THE_INTERFACE, RecordingCage } from "../../src/containment/cage.ts";
 
 const PACKAGES = fileURLToPath(new URL("../../../", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url));
@@ -246,5 +247,27 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
     const teaching = checkSource(join(PACKAGES, "teaching")).filter((f) => f.rule === "install-script" || f.rule === "parse-error");
     console.log(`INSTALL the teaching edition: ${teaching.length === 0 ? "no install-script or parse-error finding" : show(teaching)}`);
     assert.deepEqual(teaching, [], show(teaching));
+  });
+});
+
+// CSR-WO-3003 §6 (F7, CSR-WO-3000 FEEDBACK): the `cage` kind required -2002's four methods, so a class with Cage's
+// fifth (`replace`) failed it. The kind now reads CAGE_METHODS, the list cage.ts keeps typed against the interface.
+void describe("CSR-WO-3003 §6: the supply boundary's cage kind is the Cage interface (F7)", () => {
+  const methods = (names: readonly string[]): string => names.map((n) => `${n}() { return Promise.reject(new Error("unused")); }`).join(" ");
+  const kindFindings = (dir: string): Finding[] => checkEdition(dir).filter((f) => f.rule === "kind-mismatch");
+
+  void it("CAGE_METHODS is the core's own cage's methods: Cage gaining or losing one moves both, or the build fails", () => {
+    const own = Reflect.ownKeys(RecordingCage.prototype).filter((k) => k !== "constructor").map(String).sort();
+    assert.deepEqual([...CAGE_METHODS].sort(), own);
+    assert.equal(CAGE_METHODS_COVER_THE_INTERFACE, true);
+  });
+
+  void it("an edition's class with every Cage method is a cage; one with the old four is refused, naming the list", () => {
+    const full = kindFindings(plant("cage-full", { OsCage: "cage" }, { "src/index.ts": `export class OsCage { ${methods(CAGE_METHODS)} }\n` }));
+    console.log(`CAGE-KIND every method: ${full.length === 0 ? "a cage" : show(full)}`);
+    assert.deepEqual(full, [], show(full));
+    const four = kindFindings(plant("cage-four", { OsCage: "cage" }, { "src/index.ts": `export class OsCage { ${methods(["connect", "open", "reached", "service"])} }\n` }));
+    console.log(`CAGE-KIND the old four: ${show(four)}`);
+    assert.match(show(four), /kind-mismatch: export OsCage: declared cage, but it is not exactly Cage's methods \(connect, list, open, reached, replace, service\), not connect, open, reached, service/);
   });
 });

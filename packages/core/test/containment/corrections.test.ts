@@ -269,7 +269,7 @@ void describe("§1.2 a read_only tool's cage admits read modes only (WO §3.3, �
   });
 
   void it("connect and service are unchanged for read_only: a declared host and service are allowed", async () => {
-    const c = new RecordingCage(parseDomain(["host:status.example.invalid:443", "svc:mail-queue"]), effects, undefined, undefined, READ_ONLY);
+    const c = new RecordingCage(parseDomain(["host:status.example.invalid:443", "svc:mail-queue.service"]), effects, undefined, undefined, READ_ONLY);
     await c.connect("status.example.invalid", 443);
     await c.service("mail-queue");
     assert.deepEqual(c.reached().map((r) => r.allowed), [true, true]);

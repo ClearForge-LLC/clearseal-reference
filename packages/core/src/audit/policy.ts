@@ -83,6 +83,11 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "approval-refused": { principal: "caller", fields: { request: "code", tool: "tool", kind: "code" } },
   "approval-decision-refused": { principal: "caller-or-unauthenticated", fields: { request: "code", tool: "tool", kind: "code", approver: "principal", via: "code" } },
   "approval-unauthenticated-burst": { principal: "unauthenticated", fields: { count: "int", windowS: "int", reasons: "tally" } },
+  // CSR-WO-3003 §1 (containment/RULES.md SYS-9): one row per operation a service handle runs, by the caller. The
+  // unit is the operator's pinned svc: entry (A14 admits `\`, `@` and `:`, so it is written as config).
+  "service-call": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, op: "code", unit: "config", outcome: "code", reason: "code" } },
+  // CSR-WO-3003 §2 (audit/RULES.md AU-29): the rows whose journal mirror failed since the last checkpoint.
+  "audit-mirror-failed": { principal: "node", fields: { count: "int" } },
   "audit-resumed": { principal: "node", fields: { fromSeq: "int", unanchored: "int" } },
   // CSR-WO-2017 §1.1: every event the core emits is here (AU-26).
   "approval-approver-default": { principal: "node", fields: { approver: "principal" } },

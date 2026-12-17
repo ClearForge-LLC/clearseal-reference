@@ -3,10 +3,13 @@
 // Each entry has one of three schemes:
 //   fs:<absolute path>    a root: that path and everything under it
 //   host:<name>[:port]    a network peer, by name (never an address); without a port, any port
-//   svc:<name>            a named service the edition binds at deploy
+//   svc:<unit>            one systemd unit, by the canonical form's unit-name grammar (A14, version 3),
+//                         reached only through the core's own binding (containment/systemd.ts)
 // An entry that is malformed or not in its canonical spelling is refused, never fixed: fixing it
 // would make the served domain differ from the hashed one. The set itself arrives sorted and
 // deduplicated by the canonical form (A7); a list that is not is refused here too.
+
+import { isUnitName } from "../pinning/canonical.ts";
 
 export class DomainError extends Error {
   override name = "DomainError";
@@ -28,7 +31,6 @@ export interface Domain {
 
 export const EMPTY_DOMAIN: Domain = Object.freeze({ entries: [], fs: [], hosts: [], services: [] });
 
-const SERVICE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const PORT = /^[1-9][0-9]{0,4}$/;
 
@@ -80,7 +82,7 @@ export function parseDomain(value: readonly string[] | null): Domain {
     else if (entry.startsWith("host:")) hosts.push(parseHost(entry, entry.slice(5)));
     else if (entry.startsWith("svc:")) {
       const name = entry.slice(4);
-      if (!SERVICE.test(name)) throw new DomainError(`"${entry}": a service name must match [a-z0-9][a-z0-9._-]{0,63}`);
+      if (!isUnitName(name)) throw new DomainError(`"${entry}": a service name is one systemd unit by the canonical form's grammar (A14): a prefix, an optional @instance and a unit-type suffix, at most 255 characters, never beginning with -`);
       services.push(name);
     } else throw new DomainError(`"${entry}": an unknown scheme (fs:, host: and svc: are the three)`);
   }

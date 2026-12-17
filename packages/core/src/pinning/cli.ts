@@ -23,7 +23,7 @@ import { pathToFileURL } from "node:url";
 
 import { byIdentity, objectHash } from "./canonical.ts";
 import { PinGate } from "./gate.ts";
-import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED } from "./manifest.ts";
+import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED, VERSION_2_REFUSED } from "./manifest.ts";
 
 export type DiffStatus = "unchanged" | "drifted" | "new" | "removed" | "duplicate";
 export interface DiffLine {
@@ -63,13 +63,15 @@ export function diffManifest(manifestText: string | undefined, definitions: Defi
   return lines.sort((a, b) => byIdentity(a.name, b.name));
 }
 
-/** True when the text is a manifest refused only for being version 1. */
-function isVersion1(text: string): boolean {
+/** The rule refusing the text when it is a manifest refused only for being an earlier version: A10-1 (version 1)
+ *  or A10-3 (canonical form version 2); undefined otherwise. */
+function earlierVersion(text: string): string | undefined {
   try {
     parseManifest(text);
-    return false;
+    return undefined;
   } catch (e) {
-    return e instanceof ManifestError && e.message === VERSION_1_REFUSED;
+    if (!(e instanceof ManifestError)) return undefined;
+    return e.message === VERSION_1_REFUSED ? "version 1, which is refused (A10-1)" : e.message === VERSION_2_REFUSED ? "canonical form version 2, which is refused (A10-3)" : undefined;
   }
 }
 
@@ -139,9 +141,9 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
       out(`verify: ${String(admission.admitted.length)} admitted, ${String(admission.refused.length)} refused`);
       return admission.refused.length === 0 ? 0 : 1;
     }
-    const version1 = text !== undefined && isVersion1(text);
-    if (version1) out(`the manifest at ${args.manifest} is version 1, which is refused (A10-1): every entry is listed as new, and approve replaces it`);
-    const lines = diffManifest(version1 ? undefined : text, definitions);
+    const earlier = text === undefined ? undefined : earlierVersion(text);
+    if (earlier !== undefined) out(`the manifest at ${args.manifest} is ${earlier}: every entry is listed as new, and approve replaces it`);
+    const lines = diffManifest(earlier !== undefined ? undefined : text, definitions);
     if (!exists) out(`no manifest at ${args.manifest}: every entry is new`);
     out(formatDiff(lines));
     const changed = lines.some((l) => l.status !== "unchanged");

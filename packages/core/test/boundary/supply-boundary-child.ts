@@ -11,6 +11,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { types } from "node:util";
 
+// CSR-WO-3003 §6 (F7): the Cage interface's methods, the one list the core keeps beside the interface.
+import { CAGE_METHODS } from "../../src/containment/cage.ts";
+
 // Before any edition code runs: the nonce, from stdin, read to its end, so nothing is left there.
 const nonce = readFileSync(0, "utf8").trim();
 if (!/^[0-9a-f]{64}$/.test(nonce)) {
@@ -81,7 +84,8 @@ const CHECKS: Record<string, (v: unknown) => string | undefined> = {
   cage: (v) => {
     if (!isClass(v)) return "a class implementing Cage";
     const members = ownKeys((v as { prototype: object }).prototype).filter((k) => k !== "constructor").map(String).sort();
-    return stringify(members) === stringify(["connect", "open", "reached", "service"]) ? undefined : `exactly Cage's methods (open, connect, service, reached), not ${members.join(", ")}`;
+    const required = [...CAGE_METHODS].sort();
+    return stringify(members) === stringify(required) ? undefined : `exactly Cage's methods (${required.join(", ")}), not ${members.join(", ")}`;
   },
 };
 

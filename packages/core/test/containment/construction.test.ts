@@ -62,7 +62,7 @@ void describe("construction refusals (WO §3.2)", () => {
   });
 
   void it("well-formed domains of all three schemes register", () => {
-    const r = build({ containment_domain: ["fs:/tmp/clearseal-reach/notes", "host:status.example.invalid:443", "host:api.example.invalid", "svc:mail-queue"] });
+    const r = build({ containment_domain: ["fs:/tmp/clearseal-reach/notes", "host:status.example.invalid:443", "host:api.example.invalid", "svc:mail-queue.service"] });
     assert.ok(r.get("t") !== undefined);
     console.log(`CONSTRUCTION-REFUSALS\n| Case | Domain | Refusal |\n|---|---|---|\n${rows.join("\n")}`);
   });

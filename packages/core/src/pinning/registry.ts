@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs";
 import { type Admission, isIssuedAdmission, PinGate, type PinRefusal } from "./gate.ts";
 import { type ApprovalBackend, DEFAULT_APPROVAL_BACKEND, ObligationError, obligationOf, unmetObligations } from "../capability/ladder.ts";
 import { DelegationError, delegationProblem, humanOnly } from "../approval/policy.ts";
-import { type Cage, type CagePolicy, cagePolicy, type Reach, recordingCageFactory } from "../containment/cage.ts";
+import { type Cage, type CagePolicy, cagePolicy, type Reach, recordingCageFactory, withService } from "../containment/cage.ts";
+import { type ServiceCall, SystemdBinding, systemdService, SystemdUnavailable } from "../containment/systemd.ts";
 import type { HarnessTool } from "../containment/harness.ts";
 import { type Domain, DomainError, parseDomain } from "../containment/domain.ts";
 import { byIdentity } from "./canonical.ts";
@@ -36,7 +37,7 @@ export interface PinnedRegistryOptions {
   /** Builds each call's cage from a tool's pinned domain and policy (its capability class, from the
    *  same frozen snapshot). Omitted: the core's RecordingCage. Editions pass their OS-level Cage
    *  here, and must honour the policy: a read_only tool's cage opens for reading only. */
-  cageFor?: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void) => Cage;
+  cageFor?: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage;
   /** Whether an approval backend is configured (CSR-WO-2001: the snapshot's APPROVAL_BACKEND).
    *  Omitted: "none", and every elevated tool is refused at construction (CAP-7). */
   approvalBackend?: ApprovalBackend;
@@ -119,7 +120,7 @@ export class PinnedRegistry implements ToolRegistry {
     const tools = new Map<string, RegisteredTool>();
     const execForbidden = options.execToolsForbidden ?? execToolsForbiddenFromEnv();
     const approvalBackend = options.approvalBackend ?? DEFAULT_APPROVAL_BACKEND;
-    const cageFor = options.cageFor ?? ((domain: Domain, policy: CagePolicy) => recordingCageFactory(domain, policy));
+    const cageFor = options.cageFor ?? defaultCageFor(admission);
     // CSR-WO-2001b (APR-6): each opt-in must name an admitted tool, by its exact pinned tool_hash, whose
     // Rule-of-Two approval containment discharges; any other entry refuses construction, naming it.
     const delegated: Readonly<{ name: string; hash: string; domain: readonly string[] }>[] = [];
@@ -223,7 +224,9 @@ function readOnlyCage(kind: string, entry: string, tag: Readonly<CapabilityTag>,
 }
 
 /** The registered resources, templates and prompts, each list in manifest order and deep-frozen. */
-function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, approvalBackend: ApprovalBackend, cageFor: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void) => Cage): Primitives {
+// readOnlyCage returns cageFor's own factory, so the service hook dispatch passes (SYS-9) reaches a primitive's
+// cage as it reaches a tool's, whatever the narrower type above says.
+function buildPrimitives(admission: Admission, options: PinnedRegistryOptions, approvalBackend: ApprovalBackend, cageFor: (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage): Primitives {
   const resources: RegisteredResource[] = admission.resources.map((r) => ({
     definition: { uri: r.uri, name: r.name, description: r.description, mimeType: r.mimeType },
     handler: r.handler,
@@ -309,3 +312,24 @@ export function loadPinnedRegistry(manifestPath: string | URL, definitions: Defi
 }
 
 export type { PinRefusal };
+
+/**
+ * The core's own cage factory (CSR-WO-3003 §1; containment/RULES.md SYS-2). A served entry whose pinned domain names
+ * an svc: unit reaches it through the core's systemd binding, opened here, once, at construction. Where it cannot
+ * open (no systemd running, a program that fails its checks, another platform), construction is refused naming
+ * every such entry: a node never serves a tool whose units it cannot reach, and never fakes them. With no unit
+ * named, nothing is opened and the cage's service effect stays the default refusal.
+ */
+function defaultCageFor(admission: Admission): (domain: Domain, policy: CagePolicy) => (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage {
+  const naming = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts].filter((e) => (e.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((e) => e.name);
+  let binding: SystemdBinding | undefined;
+  if (naming.length > 0) {
+    try {
+      binding = SystemdBinding.open();
+    } catch (err) {
+      if (!(err instanceof SystemdUnavailable)) throw err;
+      throw new ContainmentConstructionError(naming.join(", "), `names an svc: unit, and the systemd binding cannot open: ${err.message}`);
+    }
+  }
+  return (domain, policy) => recordingCageFactory(domain, policy, binding === undefined || domain.services.length === 0 ? undefined : withService(systemdService(binding, policy)));
+}

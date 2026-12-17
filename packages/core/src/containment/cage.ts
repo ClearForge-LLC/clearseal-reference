@@ -5,11 +5,12 @@
 
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
-import { open as openFile, type FileHandle, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
+import { open as openFile, type FileHandle, opendir as opendirFile, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
+import type { ServiceCall } from "./systemd.ts";
 import { within } from "./within.ts";
 
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
@@ -18,6 +19,7 @@ const realpathOwn = realpathSync;
 const readlinkOwn = readlinkSync;
 const accessOwn = accessSync;
 const realpathNativeOwn = realpathSync.native;
+const opendirOwn = opendirFile;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
 
 const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
@@ -44,10 +46,12 @@ export interface Reach {
   allowed: boolean;
   /** For an fs reach refused because the file is not a regular one: what it is (CSR-WO-1006 §1.2). */
   fileType?: FileType;
+  /** Present on a `list` reach (CSR-WO-3003 §4), whose path must be a directory, not a regular file. */
+  list?: true;
 }
 
 /** What a path that is not a regular file turned out to be. */
-export type FileType = "directory" | "fifo" | "socket" | "character-device" | "block-device" | "symlink" | "unknown";
+export type FileType = "directory" | "fifo" | "socket" | "character-device" | "block-device" | "symlink" | "unknown" | "regular-file";
 
 /** The type of a stat result that is not a regular file; undefined for a regular one. */
 function nonRegular(st: { isFile(): boolean; isDirectory(): boolean; isFIFO(): boolean; isSocket(): boolean; isCharacterDevice(): boolean; isBlockDevice(): boolean; isSymbolicLink(): boolean }): FileType | undefined {
@@ -82,7 +86,7 @@ export class ContainmentRefusal extends Error {
   readonly reach: Reach;
   constructor(reach: Reach) {
     const mode = reach.mode === undefined ? "" : typeof reach.mode === "string" ? ` in mode ${reach.mode}` : " in a mode that is not a string";
-    const type = reach.fileType === undefined ? "" : `: it is a ${reach.fileType}, not a regular file`;
+    const type = reach.fileType === undefined ? "" : `: it is a ${reach.fileType}, not a ${reach.list === true ? "directory" : "regular file"}`;
     super(`containment refused a ${reach.kind} reach to ${reach.sink}${mode}${type}`);
     this.reach = reach;
   }
@@ -93,6 +97,9 @@ export interface Cage {
   /** Writes `bytes` as the whole file at `path`, atomically or not at all: a temporary file in the same
    *  directory, renamed over the path (CSR-WO-2013 §1.1; containment/RULES.md CNT-4…CNT-10). */
   replace(path: string, bytes: Uint8Array): Promise<void>;
+  /** The names in the directory at `path`, sorted, judged as a read-mode open of it is (CSR-WO-3003 §4; RULES.md
+   *  CNT-13 to CNT-15): a directory beneath a root, no link at the leaf, at most LIST_MAX_ENTRIES names. */
+  list(path: string): Promise<readonly string[]>;
   connect(host: string, port: number): Promise<Socket>;
   service(name: string): Promise<unknown>;
   /** Every reach this cage saw, allowed or refused, in order. */
@@ -105,7 +112,8 @@ export interface CageEffects {
    *  that truncates is truncated by the cage, through the returned handle's `truncate`, after its checks (CNT-11). */
   open(path: string, flags: number): Promise<FileHandle>;
   connect(host: string, port: number): Promise<Socket>;
-  service(name: string): Promise<unknown>;
+  /** `onCall` hears each operation the service handle runs, for its audit row (the systemd binding's SYS-9). */
+  service(name: string, onCall?: (call: ServiceCall) => void): Promise<unknown>;
   /** Renames `from` over `to`, for `replace`. Optional: Node's own rename when absent. */
   rename?(from: string, to: string): Promise<void>;
 }
@@ -286,9 +294,10 @@ export class RecordingCage implements Cage {
   /** `realRoots`, when given, are the domain's roots already resolved (see recordingCageFactory);
    *  `onRefused` hears every refusal as it happens, including one after the handler returned.
    *  `policy` carries the tool's class: a read_only tool's cage opens files for reading only. */
-  constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy) {
+  constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy, onService?: (call: ServiceCall) => void) {
     this.#domain = domain;
-    this.#effects = effects;
+    // The service handle's audit hook (SYS-9) is this call's, as `onRefused` is.
+    this.#effects = onService === undefined ? effects : { ...effects, service: (name: string) => effects.service(name, onService) };
     this.#realRoots = realRoots ?? domain.fs.map(resolveReal);
     this.#onRefused = onRefused;
     this.#readOnly = policy?.capabilityClass === "read_only";
@@ -574,6 +583,69 @@ export class RecordingCage implements Cage {
   reached(): readonly Reach[] {
     return [...this.#reached];
   }
+
+  /**
+   * CSR-WO-3003 §4 (RULES.md CNT-13 to CNT-15): the names in a directory, judged as a read-mode open is.
+   * - Before (CNT-13): the path is absolute and normalized as #admit normalizes it; the leaf is not a link
+   *   (lstat), and is a directory (anything else is refused, naming its type); its real path lies under a
+   *   root's. The reach is recorded as `fs` in mode `r`, allowed or refused, so a read_only tool may list.
+   * - The read (CNT-14): on Linux the directory is opened with O_DIRECTORY and O_NOFOLLOW, the descriptor is
+   *   judged as an open's is (#heldInside: its kernel name inside a root, the same dev/ino), and the names
+   *   are read through `/proc/self/fd/N`, so the directory read is the one judged. On Windows (CNT-3's rule)
+   *   the directory is read by its path after the check: a link swapped in between is followed, the stated
+   *   limit `open` has there.
+   * - The bound (CNT-15): more than LIST_MAX_ENTRIES names is a ListTooLarge error, never a truncated list.
+   * Names only, sorted by UTF-16 code units; `.` and `..` are never names.
+   */
+  async list(path: string): Promise<readonly string[]> {
+    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
+    let leafIsLink = false;
+    let leafType: FileType | undefined;
+    if (normalized !== undefined) {
+      try {
+        const st = lstatOwn(normalized);
+        leafIsLink = st.isSymbolicLink();
+        leafType = st.isDirectory() || leafIsLink ? undefined : (nonRegular(st) ?? "regular-file");
+      } catch {
+        // Nothing there: the read below reports it, as an open's does.
+      }
+    }
+    const permitted = normalized !== undefined && !leafIsLink && this.#inside(resolveReal(normalized));
+    this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+    const dir = normalized ?? path;
+    let held: FileHandle | undefined;
+    let from = dir;
+    if (process.platform === "linux") {
+      try {
+        held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      } catch (err) {
+        const code = (err as { code?: unknown } | null)?.code;
+        // A link or a non-directory swapped in after the check: the kernel refused it, an attempted escape.
+        if (code === "ELOOP" || code === "ENOTDIR") this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false, fileType: typeAt(dir) });
+        throw err;
+      }
+      if (!(await this.#heldInside(held))) {
+        await held.close();
+        this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false });
+      }
+      from = `/proc/self/fd/${String(held.fd)}`;
+    }
+    try {
+      const names: string[] = [];
+      const d = await opendirOwn(from);
+      try {
+        for await (const entry of d) {
+          names.push(entry.name);
+          if (names.length > LIST_MAX_ENTRIES) throw new ListTooLarge(path);
+        }
+      } finally {
+        await d.close().catch(() => undefined);
+      }
+      return Object.freeze(names.sort());
+    } finally {
+      await held?.close();
+    }
+  }
 }
 
 Object.freeze(RecordingCage.prototype);
@@ -581,7 +653,33 @@ Object.freeze(RecordingCage.prototype);
 /** A cage factory for one tool's domain and policy: the roots' real paths are resolved once, here,
  *  not per call. A root that is a symlink is followed once, at registration; the resolved bound
  *  then holds. The policy is required, so a factory cannot forget the tool's class. */
-export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): (onRefused?: (reach: Reach) => void) => Cage {
+export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void) => Cage {
   const realRoots = Object.freeze(domain.fs.map(resolveReal));
-  return (onRefused) => new RecordingCage(domain, effects, realRoots, onRefused, policy);
+  return (onRefused, onService) => new RecordingCage(domain, effects, realRoots, onRefused, policy, onService);
 }
+
+/** The node's default effects with another service effect: the systemd binding's, for a tool whose domain names
+ *  units (CSR-WO-3003 §1). */
+export function withService(service: CageEffects["service"]): CageEffects {
+  return { ...DEFAULT_EFFECTS, service };
+}
+
+/** The most names `list` returns (CNT-15): past it, a refusal, never a truncated list. */
+export const LIST_MAX_ENTRIES = 4096;
+
+/** A directory with more than LIST_MAX_ENTRIES names (CNT-15). */
+export class ListTooLarge extends Error {
+  override name = "ListTooLarge";
+  constructor(path: string) {
+    super(`${path} holds more than ${String(LIST_MAX_ENTRIES)} names: the cage lists a directory whole or not at all`);
+  }
+}
+
+/**
+ * The Cage interface's methods, the one list (CSR-WO-3003 §6, F7): the supply-boundary test's `cage` kind
+ * requires exactly these of an edition's class. The type below fails the build if Cage gains or loses a method
+ * this list does not, and the test compares the list with RecordingCage's own methods.
+ */
+export const CAGE_METHODS = Object.freeze(["connect", "list", "open", "reached", "replace", "service"] as const) satisfies readonly (keyof Cage)[];
+type CageMethodsCover = Exclude<keyof Cage, (typeof CAGE_METHODS)[number]> extends never ? true : false;
+export const CAGE_METHODS_COVER_THE_INTERFACE: CageMethodsCover = true;
