@@ -13461,6 +13461,9 @@
       "mustFail": [
         "200: a thenable that answers a verdict",
         "200: a plain verdict"
+      ],
+      "checks": [
+        "G6"
       ]
     },
     {

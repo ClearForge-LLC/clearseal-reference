@@ -30,5 +30,9 @@
   {
     "path": "packages/core/test/containment/systemd-real.test.ts",
     "reason": "CSR-WO-3003: runs only in the Linux test job, which writes a polkit rule for the test's own transient units and sets CLEARSEAL_SYSTEMD_TESTS=1; elsewhere it asserts why it did not run, so a stub could never turn it red on a deletion runner. Every control it exercises has a row on the hermetic systemd.test.ts and journal.test.ts"
+  },
+  {
+    "path": "packages/core/test/tooling/runner.test.ts",
+    "reason": "CSR-WO-3003 R3: tests the test runner's own skip accounting (scripts/test.mjs DECLARED_SKIPS), tooling that ships no control a stub could delete"
   }
 ]
