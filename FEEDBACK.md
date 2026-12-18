@@ -560,3 +560,153 @@ Reduction pass (diff): −4 lines net · 1 duplicate mechanism removed · 0 dead
   the write-once `socket`, which Node writes after the spawn; `fixAllOwn`; `anySignalOwn`, whose point is its capture;
   and the labelled layers (the fixed options, the read-back, `vectorIsFixed`, and dispatch's `end()` at the limit and
   at a disconnect).
+
+## 11. R3: the second re-test fix round
+
+Two reviewers re-tested `a878f5e`. They answered no to the priority question, and every R2 fix held. The R3 items lie
+beside those fixes. R3-1 to R3-10 are fixed on this branch, and R3-11 is stated in the rules files. Each fix has a
+committed test that fails on `a878f5e` by its own assertion and passes here, and a deletion row for each control it
+adds (§11.3). F29's, F33's and F34's decisions stand as the R2 code has them. No real service was touched: every
+binding test runs stub programs.
+
+### 11.1 Item · fix · test · row
+
+| R3 | Fix | Test (red on `a878f5e`, green here) | Deletion row |
+|---|---|---|---|
+| R3-1 | A resumed run's pending adoption is cleared only after its `audit-resumed` row is written. A first write that throws leaves it pending, so the run signs nothing at close, and its next row tries the adoption again. After the adversarial pass (F41), a row also counts as written only when all of it is: the store writes on after a short count until the row is whole or a write throws (AU-33) | "AU-33 (R3): a run whose first write fails (ENOSPC) signs nothing at close…" (journal anchor and file anchor), "AU-33 (R3): a run whose first row the disk takes only part of…" | `store-adoption-after-write`, `store-row-written-whole` |
+| R3-2 | The verifier's answer is adopted first, as a native promise's resolve adopts it, then raced on the captured race. A throw, a rejection or a throwing `then` is the node's `verifier-contract` line, reason `verifier-threw` (500). The delegated approver's verifier is adopted the same way, and moved to the captured clock and race (auth G6) | "R3: the verifier's answer is adopted…" (200 for a thenable and a plain verdict, 503 for a thenable that never settles, 500 with its line for a throwing `then` and a throwing verifier); in `delegated-verifier.test.ts`, a thenable and a plain verdict, and the 5 s bound with `setTimeout` and `Promise.race` replaced | `server-verifier-adopted`, `server-verifier-contract`, `approval-verifier-adopted`, `approval-captured-clock`, `approval-captured-race` |
+| R3-3 | `replace` checks its cage again, live and for its own call, just before its rename, with no `await` between. Refused, the temporary file is removed and the use is the node's `cage-revoked` row | "R3: a replace its handler did not await is refused before its rename once the call has ended…" | `cage-replace-recheck` |
+| R3-4 | The facade's `reached` runs `live` and the foreign check like every other method (kind `cage`, operation `reached`). Dispatch keeps its own read | "R3: a cage's record of reaches is read only by its own call while it runs…" | `facade-reached-live` |
+| R3-5 | The cage ends in the same synchronous step as dispatch reads its reaches, on the ok path and on the throw or limit path. A reach lands before the read, and fails the call, or after the end, and is `cage-revoked` | "R3: a refused reach a handler makes k microtasks after it returned, for k from 0 to 12…", and the same after it threw | `dispatch-end-at-read-ok`, `dispatch-end-at-read-throw` |
+| R3-6 | Between Node's `new ChildProcess()` and the spawn: `_handle` must be an own data field holding an object of the Process prototype read at load, with no own `spawn`, and that prototype's `spawn` must be the one read at load. The `spawn` is then fixed on the handle. A constructor an inherited setter broke, or any failed clause, is `spawn-observed`, and nothing runs (SYS-5) | "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed)…" (seven cases), "R3: the handle's spawn, once checked, is fixed…" | `systemd-handle-construct`, `systemd-handle-own-data`, `systemd-handle-prototype`, `systemd-handle-no-own-spawn`, `systemd-handle-proto-spawn`, `systemd-handle-checked`, `systemd-handle-spawn-fixed` |
+| R3-7 | `timerHolds` (`own.ts`): after `setTimeoutOwn`, the timer's own data `_onTimeout` must be the callback and `_idleTimeout` the delay as Node keeps it; otherwise the limit is reached at once. At dispatch (a `handler-timeout` before the handler runs), the server's verifier deadline (503), the delegated approver, and the binding (`timeout`) | "R3: a limit whose timer an inherited _onTimeout setter took…", "R3: a limit whose delay an inherited _idleTimeout setter stretched…", "R3: a verifier deadline whose timer…", "one whose 5 s timer…", "R3: a binding limit whose timer…" | `dispatch-timer-holds`, `server-timer-holds`, `approval-timer-holds`, `systemd-timer-holds`, `timer-holds-delay` |
+| R3-8 | The call token's own `getStore` and `enterWith` are fixed at load, since Node's `run` looks both up on its receiver. Dispatch reads the reaches through the method read at the call's start and the captured apply, not `Function.prototype.bind` | "R3: a replaced AsyncLocalStorage.prototype.enterWith…", "…getStore…", "R3: a replaced Function.prototype.bind does not hide a refused reach…" | `call-fixed-enter-with`, `call-fixed-get-store`, `dispatch-reached-captured` |
+| R3-9 | The output cap kills the group, destroys the pipes and settles, as the timeout does (one `halt`) (SYS-7) | "SYS-7 (R3): a call that reaches its output cap settles at once, though a grandchild in a session of its own keeps the output open" | `systemd-settle-at-limit` (its stub now removes the shared settle; this test added to its names) |
+| R3-10 | Two R2 tests that were binding-gated have platform-true copies on a `cage.open` handle. The two real-manager tests skip through the runner (`t.skip` with the reason), and `scripts/test.mjs` counts a skip only in a file `DECLARED_SKIPS` names, while its condition holds; the summary line names each | "R3: a call ends at its limit, and the cage it kept with it…" and "R3: while a call runs, its cage serves it alone…" (every platform; green on both trees, as copies of tests that held); "the real-manager tests, declared, skip where CLEARSEAL_SYSTEMD_TESTS is not 1…" (`tooling/runner.test.ts`) | The first copy is named on the three `dispatch-captured-*` rows, the second on `dispatch-runs-in-call` (§11.3); the runner is tooling, listed in `unlisted.json` |
+| R3-11 | Stated in `containment/RULES.md` (SYS-5, SYS-7, SYS-13, SYS-14, SYS-15 and the stated limits), `audit/RULES.md` (AU-32, AU-33) and `auth/CHECKS.md` (G6) | (note only) | (none) |
+
+### 11.2 Measured
+
+All on Node 24.21, with stub programs; nothing ran against a real service.
+
+- **What Node's constructors assign:**
+  - `Timeout`: `_idleTimeout`, then `_idlePrev`, `_idleNext` and `_idleStart`, then `_onTimeout`, each an own data
+    field. A delay outside 1 to 2^31−1 becomes 1.
+  - `ChildProcess`: `_handle = new Process()`, then the handle's owner symbol. A setter that swallows the handle makes
+    the constructor throw a `TypeError`.
+  - A probe child made at load, never spawned, keeps no event loop alive.
+- **R3-6 on `a878f5e`:** in each of the six ways the test took the handle when it was run there, the swapped `/bin/sh`
+  ran, and the call ended in `malformed-output`, or a `TypeError` for the swallowed handle. A seventh case, another
+  object in the handle's place, was added afterwards so that the prototype clause has a case of its own; its row
+  holds it. Here each case is `spawn-observed`, and nothing runs. On `a878f5e`, a `spawn` swapped after the check
+  ran its program too; here the fixed `spawn` refuses the swap.
+- **R3-8:** a sweep of the built-ins the call token's `run` and `inCall` touch. On `a878f5e` a replaced
+  `AsyncLocalStorage.prototype.getStore` and `.enterWith` are each called during a run; here neither is.
+- **R3-5:** a refused reach k microtasks after the handler returns, k from 0 to 12:
+  - here, k 0 to 3 are `containment-refused`, and k 4 and above `ok` with the node's `cage-revoked` row;
+  - after a throw on `a878f5e`, k = 4 left an `error` outcome beside the call's own `containment-refused` row.
+- **R3-7 and R3-9 on `a878f5e`:** the binding's stolen limit ran its child after 5,008 ms. Its output cap settled
+  only after 4,009 ms, when the grandchild let the pipes go. Here both settle at once.
+- **R3-10:** `node:test` reports a skipped test as `test:pass` with `skip` set to its reason, and counts it as
+  skipped, not passed. The runner reads that event.
+
+### 11.3 Deletion rows
+
+- **26 new rows**, one for each new control (§11.1). Each stub was generated from the committed tree, applies,
+  builds, and turns its named tests red by assertion.
+- **20 existing stubs regenerated with the same deletion**, because the code they edit moved. Two of them
+  (`audit-chain-link`, `audit-principal`) were regenerated a second time after F41's fix.
+- **Rerun as well:** every other row over a file this round changed (its `touches`, its `tests` or its stub). That
+  was 253 rows over the tree at the first run. After later changes, every row over the files they touched was rerun:
+  35 over the store and its test, and 14 over `call-bounds.test.ts`. All went red by assertion.
+- **Six rows missed on their first run, and were fixed before this push:**
+  - `server-captured-clock` and `approval-captured-clock`: R3's `timerHolds` saw through the tests' replaced
+    `setTimeout`, which returned a bare timer, so the limit still came, at once. The replacement now forges a timer
+    holding what it was given, which only the clock captured at load gets past. The captured clock is still a
+    control: `timerHolds` alone does not stop a forged timer.
+  - `cage-foreign-check`, `facade-foreign-check` and `dispatch-runs-in-call` were named on the platform-true copy of
+    the foreign-use test. It goes through the facade, so the facade's check and the cage's each cover the other, and
+    it left the first two rows. Its name also said the call's own use runs, but its keeper never used its cage; it
+    now does, and the copy holds `dispatch-runs-in-call`.
+  - `approval-verifier-adopted`: the test was red under the stub by a `TypeError`, not by an assertion. It now
+    compares the outcome.
+- **Coverage:** G6 is named by `server-verifier-adopted`. `tooling/runner.test.ts` is in `unlisted.json`, since it
+  tests the runner and no control. The detector is green over the real repository.
+
+### 11.4 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F38 | An inherited accessor for `spawnfile` or `spawnargs` runs inside Node's own `spawn`, after the binding's handle check and before Node calls the handle. It replaces the child's `_handle`, and another program runs on Node's handle while the row says `ok`; the read-back passes. Measured here and on `a878f5e` | `containment/systemd.ts`, SYS-5 | limit, in-process class (stated after this pass) | The lockdown work order. A narrower step is to define the child's own `spawnfile` and `spawnargs` before the spawn, so no inherited accessor runs there; F39 would remain | Gate: the lockdown WO, or the narrow step now |
+| F39 | An `async_hooks` init hook on a stdio pipe, which Node makes inside its `spawn`, reaches the child through the handle it was given at construction, and does what F38 does. Measured here and on `a878f5e` | SYS-5, the stated limits | limit, in-process class | The lockdown work order (the spawn out of process) | Gate (with that WO) |
+| F40 | A cage operation in flight when its call ends carries on. A `replace` whose rename the thread pool had not yet run lands after the call was answered `ok`. A refusal its later check records (CNT-7) is a `containment-refused` row in the call's name, written after the call's `ok` row. R3 narrows it: in the probe's 30 paced trials, a landing after the end fell from 18 on `a878f5e` to 2 here (the builder's rerun here: 3 of 33) | `transport/dispatch.ts`, `containment/cage.ts`, SYS-14 | limit (stated after this pass), also on `a878f5e` | Dispatch waits for its cage's operations in flight, within the call's limit, before it reads the reaches | Gate: build it, or keep it stated |
+| F41 | The store ignored `writeSync`'s count. A full disk that took part of the `audit-resumed` row and failed the next write left the adoption cleared, and the run signed the crashed run's rows at close. Measured with `ulimit -f`, here before the fix and on `a878f5e` | `audit/store.ts`, AU-33 | defect, fixed in this round | A row counts only when it is whole (`store-row-written-whole`) | No |
+| F42 | A verdict is a plain object. An inherited `then` on `Object.prototype` that answers only for a refused verdict turned a wrong bearer into an authenticated request, under a principal of its choosing, recorded in the tool-call row. Measured here and on `a878f5e`. The verifier's own promise reads it, before any code of the core's | auth G6, the stated limits | limit, in-process class | The lockdown work order | Gate (with that WO) |
+| F43 | `scripts/test.mjs` now counts a skip in `systemd-real.test.ts`, by name and reason, where `CLEARSEAL_SYSTEMD_TESTS` is not 1. Every other skip still fails the run. This is how R3-10's "skipped through the runner" is built | `scripts/test.mjs` `DECLARED_SKIPS` | decision | Keep: the count now says what did not run | Gate: confirm the runner may count a declared skip |
+| F44 | The node's and the delegated approver's verifier calls carry the same adopt, deadline, race and clear, twice | `transport/server.ts`, `approval/service.ts` | reduction, not applied | One helper, when the lockdown work order reworks this path. Merging now would retire eight rows `rows.lock` holds | No |
+
+Not in R3, as ruled:
+- `async_hooks` forging output through the spawn's pipes: the lockdown work order. F39 widens it: a hook can also
+  swap the handle.
+- `defaultCageFor` is exported and builds a live effect for any domain its caller passes: the lockdown work order,
+  to restrict it to admitted domains or stop exporting it.
+- F35: backlog, and now a stated exception in AU-32.
+
+F29, F33 and F34 stand as the R2 code has them.
+
+### 11.5 Gates (on the build host, in a capped scope)
+
+- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 122 files and 1,817 tests, with the
+  two real-manager tests skipped as declared, and the rest.
+- The deletion rows: the 26 new rows, the 20 regenerated stubs, and every row over the files this round changed
+  (§11.3), all red by assertion. The coverage detector is green.
+- The canonical vectors regenerate with no diff.
+- The red proof: each R3 test was run against `a878f5e`'s source with this branch's tests, and failed by its own
+  assertion. Four tests are green on both trees, as expected:
+  - "a thenable, a plain verdict and a native promise are each taken as the verdict": `a878f5e` raced on the
+    global `Promise.race`, which adopts. The test guards the adoption the captured race now needs, and its row
+    holds it;
+  - the two platform-true copies (R3-10), of tests that held;
+  - the runner's "a skip in a file no declaration names fails the run", which held before R3 as well.
+- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
+  no `systemctl`, on this branch's source (`3406e51`, which differs from the pushed head only in this file). Of
+  1,729 tests, 1,717 passed and the two real-manager tests skipped as declared. The 10 failures are the same 10 as
+  in R2: tests of git and `ssh-keygen`, which the image lacks, and none involves the binding. 36 binding tests print
+  SYS-2's refusal in place of their service-manager assertions, and the platform-true copies (R3-10) ran and passed.
+- The leak gate passes its self-test, the tree and the history.
+
+### 11.6 Adversarial pass: an independent change review, and probes
+
+- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `a878f5e`. It
+  found nothing.
+  - Checked and held: the store's adoption guard (close and the timer both sign only with no adoption pending); the
+    verifier's adoption, each failure failing closed with no stray rejection; `timerHolds`, read from own data
+    descriptors only; the end at the read of the reaches; the replace's re-check, its temporary file removed; the
+    handle check; the cap's settle; and the runner's one declared file.
+  - Noted: an `AsyncLocalStorage` built on Node's older store may look up other members at a run. The probes below
+    replaced `Map.prototype.get` and `has` against Node 24's context frame, and changed nothing: Node reads the
+    frame through its own captured copies.
+- **The probes.** A general-purpose subagent (on Opus, for judgement) attacked each fix with stub programs and
+  loopback only, here and on `a878f5e`. The builder reran A1 to A4 on this branch, and each reproduced.
+  - **R3-6: beaten twice, after the check** (F38, F39). R3-6 asked for the handle at construction, and that holds. The
+    rules now state what Node's own `spawn` leaves open.
+  - **R3-3 and R3-5: beaten by an operation in flight** (F40), stated.
+  - **R3-1: beaten by a short write** (F41), fixed.
+  - **Outside the brief:** a verdict's inherited `then` (F42), stated.
+  - **Held:** R3-8 (`Map.prototype.get` and `has` against the context frame); R3-10 (an undeclared file that imports
+    the declared one and skips fails the run); R3-3 against a handler that returns at once or after 0 to 24 event
+    loop turns (50 of 50 refused); R3-1 against a first write that fails outright.
+
+### 11.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths removed · 2 protected kept · 1 finding above (F44).
+- **Not applied:**
+  - The verifier helper (F44): it would merge controls, and so retire rows.
+  - Removing `handleIsNodes`'s prototype-`spawn` clause: the fixed `spawn` would shadow a replaced one, but the call
+    would then run, not be refused and audited, and SYS-5 states the refusal.
+  - An own-data-descriptor helper shared by `timerHolds` and `handleIsNodes`: about 0 lines net.
+- **Kept, each checked:**
+  - the labelled `end()` layers in dispatch;
+  - `halt`, which already merged the timeout and the cap;
+  - the `steered` branch, which runs before the handler, as the timeout's catch cannot;
+  - both fixed `AsyncLocalStorage` methods, since Node's `run` looks up both.
