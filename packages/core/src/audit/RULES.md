@@ -336,9 +336,9 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   same rule stops an empty run from signing rows that a crashed run left unanchored without first recording that it
   adopted them. Those rows stay unanchored, and are counted, until a run writes its `audit-resumed` row. A replayed
   checkpoint is still tampering. **Since R3** the adoption counts as recorded only once its row is written: a run whose
-  `audit-resumed` write fails (a full disk) signs nothing either, and its next row tries the adoption row again. Before
+  `audit-resumed` write fails (a full disk, whether it refuses the row or takes only part of it) signs nothing either, and its next row tries the adoption row again: a row counts as written only when all of it is (a short write was found by the R3 adversarial pass, also on a878f5e). Before
   R3 such a run signed at close: under the journal anchor a replay, which every later `audit verify` read as tampering
   (exit 1) on an honest sequence; under the file anchor, rows of a crashed run it never recorded adopting.
   Red-proofs: "AU-33 (R2): a run that opens the store and closes before its first row signs nothing; one such run, or
   two in a row, between runs with rows verifies clean, and a replayed checkpoint is still tampering", "AU-33 (R3): a run
-  whose first write fails (ENOSPC) signs nothing at close…" (`test/audit/journal.test.ts`).
+  whose first write fails (ENOSPC) signs nothing at close…", "AU-33 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close…" (`test/audit/journal.test.ts`).

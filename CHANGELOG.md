@@ -322,8 +322,8 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       Linux;
     - the in-process edition class is stated by name in the containment rules' limits.
   - Re-test fix round R3:
-    - a resumed run's adoption counts as recorded only once its `audit-resumed` row is written, so a run whose first
-      write fails signs nothing at close (AU-33);
+    - a resumed run's adoption counts as recorded only once its `audit-resumed` row is written, and a row only once
+      all of it is, so a run whose first write fails, or is cut short, signs nothing at close (AU-33);
     - the verifier's answer is adopted as a native promise adopts it, then raced: a thenable or a plain verdict
       authenticates, and a verifier that throws or whose `then` throws is its own `verifier-contract` line. The
       delegated approver's verifier is adopted and bounded the same way, on the captured clock and race (auth G6);
@@ -333,7 +333,8 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       ends in the same step as dispatch reads its reaches, which it reads without `bind` (SYS-14, SYS-15);
     - the call token's `getStore` and `enterWith` are fixed at load (SYS-15);
     - the binding checks the child's handle between Node's constructor and the spawn, and fixes its `spawn`: a handle
-      an inherited setter or an `async_hooks` hook took is refused as `spawn-observed` (SYS-5);
+      an inherited setter or an `async_hooks` hook took at construction is refused as `spawn-observed` (SYS-5). One
+      replaced after the check, from Node's own `spawn`, is stated (F38, F39);
     - the output cap settles the call at once, as the timeout does (SYS-7);
     - the real-manager tests skip through the runner, which counts a skip only in a file it declares;
     - the limits name the inherited accessors Node's constructors assign through and `async_hooks` hooks; F35 is a
