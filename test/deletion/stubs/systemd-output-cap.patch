@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 271c992..bd2c09f 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -491,7 +491,7 @@ export class SystemdBinding {
-       }, limit);
+@@ -603,7 +603,7 @@ export class SystemdBinding {
+       if (!timerHolds(timer, atLimit, limit)) atLimit();
        const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
          size += applyOwn(byteLengthOf, chunk, []);
--        if (size > cap) stop(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
-+        if (size > cap && cap < 0) stop(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
+-        if (size > cap) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
++        if (size > cap && cap < 0) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
          else if (into === "out") text += applyOwn(decode, out, [chunk, STREAM]);
          else if (errFirst.length < 300) errFirst += applyOwn(decode, errText, [chunk, STREAM]);
        };

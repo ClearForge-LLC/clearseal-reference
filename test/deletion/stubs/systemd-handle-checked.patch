@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 271c992..77cd331 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -528,7 +528,7 @@ export class SystemdBinding {
+         reject(new ServiceRefusal(op, unit, "spawn-observed", "Node's child could not be made: an inherited _handle setter is in the way"));
+         return;
+       }
+-      if (!handleIsNodes(child)) {
++      if (!handleIsNodes(child) && unit === "") {
+         reject(new ServiceRefusal(op, unit, "spawn-observed", "the child's handle is not Node's own, or its spawn was replaced: the binding never spawns through a handle someone else holds"));
+         return;
+       }

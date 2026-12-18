@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 147c093..711fa59 100644
+index 59d3707..ac05115 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
 @@ -634,7 +634,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
@@ -9,5 +9,5 @@ index 147c093..711fa59 100644
 -  const signal = anySignalOwn(ctx.signal, timeout.signal);
 +  const signal = AbortSignal.any([ctx.signal, timeout.signal]);
    let timer: NodeJS.Timeout | undefined;
+   let steered = false;
    const deadline = new PromiseOwn<never>((_, reject) => {
-     timer = setTimeoutOwn(() => {

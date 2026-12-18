@@ -1205,6 +1205,11 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
       } finally {
         delete (Object.prototype as Record<string, unknown>)["value"];
       }
+      // Another object in the handle's place, of a prototype of its own whose spawn runs the swap on Node's handle.
+      outcomes.push(`another object: ${await withSetter((self, handle) => {
+        swapSpawn(handle);
+        own(self, Object.create({ spawn: (...a: unknown[]) => handle.spawn(...a) }) as object);
+      }, show)}`);
       // The handle given its own spawn, then set as Node would.
       outcomes.push(`own spawn: ${await withSetter((self, handle) => {
         swapSpawn(handle);
@@ -1240,7 +1245,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     }
     const swappedRan = outcomes.length > 0 && existsSync(ran);
     console.log(`SYSTEMD the child's handle taken: ${outcomes.join(" | ")}`);
-    assert.deepEqual(outcomes, ["swallowed: spawn-observed", "accessor: spawn-observed", "inherited value: spawn-observed", "own spawn: spawn-observed", "prototype spawn: spawn-observed", "init hook: spawn-observed"]);
+    assert.deepEqual(outcomes, ["swallowed: spawn-observed", "accessor: spawn-observed", "inherited value: spawn-observed", "another object: spawn-observed", "own spawn: spawn-observed", "prototype spawn: spawn-observed", "init hook: spawn-observed"]);
     assert.equal(swappedRan, false, "nothing else ran");
     assert.deepEqual(s.argv(), [], "and the binding spawned nothing");
     // With the setter and the hook gone, the binding spawns again.

@@ -1,13 +1,16 @@
 diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index d8e53c1..00bfb02 100644
+index 6c5ca0b..eb703da 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -357,7 +357,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
-     const deadline = new PromiseOwn<"timeout">((resolve) => {
-       timer = setTimeoutOwn(() => {
+@@ -358,9 +358,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
+       const atLimit = (): void => {
          resolve("timeout");
--      }, limits.verifierTimeoutMs);
-+      }, limits.verifierTimeoutMs * 30);
+       };
+-      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
++      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs * 30);
+       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+-      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
++      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs * 30)) atLimit();
      });
-     let verdict: Verdict | "timeout";
-     try {
+     // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
+     // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its

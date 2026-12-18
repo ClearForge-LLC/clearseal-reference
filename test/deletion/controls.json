@@ -12743,7 +12743,8 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "SYS-7 (R1): a call that reaches its limit settles at the limit, though a grandchild in a session of its own keeps the output open"
+        "SYS-7 (R1): a call that reaches its limit settles at the limit, though a grandchild in a session of its own keeps the output open",
+        "SYS-7 (R3): a call that reaches its output cap settles at once, though a grandchild in a session of its own keeps the output open"
       ]
     },
     {
@@ -13209,10 +13210,12 @@
       ],
       "stub": "stubs/dispatch-captured-clock.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any",
+        "R3: a call ends at its limit, and the cage it kept with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any (every platform)"
       ]
     },
     {
@@ -13224,10 +13227,12 @@
       ],
       "stub": "stubs/dispatch-captured-race.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any",
+        "R3: a call ends at its limit, and the cage it kept with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any (every platform)"
       ]
     },
     {
@@ -13239,10 +13244,12 @@
       ],
       "stub": "stubs/dispatch-captured-signal.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any",
+        "R3: a call ends at its limit, and the cage it kept with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any (every platform)"
       ]
     },
     {
@@ -13284,10 +13291,12 @@
       ],
       "stub": "stubs/cage-foreign-check.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row"
+        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row",
+        "R3: while a call runs, its cage serves it alone: another call, or code outside every call, is refused as the node's cage-foreign row; its own use runs (every platform)"
       ]
     },
     {
@@ -13299,10 +13308,12 @@
       ],
       "stub": "stubs/facade-foreign-check.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "SYS-15 (R2): the facade refuses another call's use while its own call runs, whatever cage is behind it, a cage factory's own included"
+        "SYS-15 (R2): the facade refuses another call's use while its own call runs, whatever cage is behind it, a cage factory's own included",
+        "R3: while a call runs, its cage serves it alone: another call, or code outside every call, is refused as the node's cage-foreign row; its own use runs (every platform)"
       ]
     },
     {
@@ -13314,10 +13325,12 @@
       ],
       "stub": "stubs/dispatch-runs-in-call.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row"
+        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row",
+        "R3: while a call runs, its cage serves it alone: another call, or code outside every call, is refused as the node's cage-foreign row; its own use runs (every platform)"
       ]
     },
     {
@@ -13423,6 +13436,384 @@
       ],
       "mustFail": [
         "R2: a channel given an own hasSubscribers or publish, which could answer the binding one way and Node another, counts as observed"
+      ]
+    },
+    {
+      "id": "store-adoption-after-write",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R3, AU-33: a run's adoption counts as recorded only once its audit-resumed row is written, so a run whose first write fails signs nothing at close (the stub clears the adoption before the write)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/store-adoption-after-write.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-33 (R3): a run whose first write fails (ENOSPC) signs nothing at close, so it neither replays a checkpoint (journal anchor) nor anchors rows it never recorded adopting (file anchor)"
+      ]
+    },
+    {
+      "id": "server-verifier-adopted",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R3, auth G6: the verifier's answer is adopted as a native promise's resolve adopts it, then raced, so a thenable or a plain verdict authenticates (the stub races the answer as returned)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-verifier-adopted.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "200: a thenable that answers a verdict",
+        "200: a plain verdict"
+      ]
+    },
+    {
+      "id": "server-verifier-contract",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R3, auth G6: a verifier that throws, rejects or whose then throws is refused as its own verifier-contract line, reason verifier-threw (the stub drops the line)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-verifier-contract.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "500: a thenable whose then throws",
+        "500: a verifier that throws"
+      ]
+    },
+    {
+      "id": "server-timer-holds",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R3, SYS-14: a verifier deadline whose timer does not hold its callback and delay (an inherited _onTimeout setter) is reached at once (the stub never finds it steered)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-timer-holds.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a verifier deadline whose timer an inherited _onTimeout setter took is reached at once (503), not never"
+      ]
+    },
+    {
+      "id": "approval-verifier-adopted",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3003 R3, auth G6: the delegated approver's verifier answer is adopted before the captured race, so a thenable or a plain verdict is taken as the verdict (the stub races the answer as returned)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/approval-verifier-adopted.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "a thenable, a plain verdict and a native promise are each taken as the verdict"
+      ]
+    },
+    {
+      "id": "approval-captured-clock",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3003 R3, SYS-14: the delegated approver's 5 s bound is setTimeout as captured at load (the stub reads the global at call time)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/approval-captured-clock.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "one that never answers is timed out at 5 s, though setTimeout and Promise.race were replaced when it was asked"
+      ]
+    },
+    {
+      "id": "approval-captured-race",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3003 R3, SYS-14: the delegated approver's bound races on the captured then, never Promise.race (the stub calls Promise.race)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/approval-captured-race.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "one that never answers is timed out at 5 s, though setTimeout and Promise.race were replaced when it was asked"
+      ]
+    },
+    {
+      "id": "approval-timer-holds",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3003 R3, SYS-14: the delegated approver's 5 s timer that does not hold its callback and delay is reached at once (the stub never finds it steered)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/approval-timer-holds.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "one whose 5 s timer an inherited _onTimeout setter took is timed out at once, not never"
+      ]
+    },
+    {
+      "id": "dispatch-timer-holds",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R3, SYS-14: a call's limit timer that does not hold its callback and delay (an inherited _onTimeout or _idleTimeout setter) ends the call at once, before its handler runs (the stub never finds it steered)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-timer-holds.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a limit whose timer an inherited _onTimeout setter took ends the call at once, as a handler-timeout, before its handler runs",
+        "R3: a limit whose delay an inherited _idleTimeout setter stretched ends the call at once, as a handler-timeout"
+      ]
+    },
+    {
+      "id": "systemd-timer-holds",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-7, SYS-14: the binding's limit timer that does not hold its callback and delay is reached at once: the call is stopped and refused (the stub never finds it steered)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-timer-holds.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timeout)"
+      ]
+    },
+    {
+      "id": "timer-holds-delay",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R3, SYS-14: a timer holds its limit only if its own _idleTimeout is the delay it was given (the stub checks the callback alone)",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/timer-holds-delay.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a limit whose delay an inherited _idleTimeout setter stretched ends the call at once, as a handler-timeout"
+      ]
+    },
+    {
+      "id": "cage-replace-recheck",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R3, SYS-14, SYS-15: a replace checks its cage again, live and for its own call, just before its rename, so one its handler did not await never lands after the call (the stub checks only at the start)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-replace-recheck.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a replace its handler did not await is refused before its rename once the call has ended: the file is whole, no temporary file is left, and the use is the node's cage-revoked row"
+      ]
+    },
+    {
+      "id": "facade-reached-live",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R3, SYS-14, SYS-15: the facade's reached is live and bound to its call like every other method (the stub reads the record for anyone, any time)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/facade-reached-live.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a cage's record of reaches is read only by its own call while it runs: another call, code outside every call, and a read after the call are refused"
+      ]
+    },
+    {
+      "id": "dispatch-end-at-read-ok",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R3, SYS-14: after a handler returns, the cage ends in the same synchronous step as its reaches are read (the stub leaves the end to the caller's finally)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-end-at-read-ok.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a refused reach a handler makes k microtasks after it returned, for k from 0 to 12, never leaves its call answered ok beside its own containment-refused row"
+      ]
+    },
+    {
+      "id": "dispatch-end-at-read-throw",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R3, SYS-14: after a handler throws or reaches its limit, the cage ends in the same synchronous step as its reaches are read (the stub leaves the end to the caller's finally)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-end-at-read-throw.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a refused reach a handler makes k microtasks after it threw, for k from 0 to 12, is never left beside an outcome other than containment-refused"
+      ]
+    },
+    {
+      "id": "dispatch-reached-captured",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R3, SYS-13: dispatch reads a call's reaches through the method read at the call's start and the captured apply, never Function.prototype.bind (the stub binds at call time)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-reached-captured.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a replaced Function.prototype.bind does not hide a refused reach the handler swallowed: the call is still containment-refused"
+      ]
+    },
+    {
+      "id": "call-fixed-enter-with",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R3, SYS-15: the call token's own enterWith is fixed at load, since Node's run looks it up on its receiver (the stub leaves the prototype's)",
+      "touches": [
+        "packages/core/src/containment/call.ts"
+      ],
+      "stub": "stubs/call-fixed-enter-with.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a replaced AsyncLocalStorage.prototype.enterWith does not make another call the first one: a kept cage is still refused to it"
+      ]
+    },
+    {
+      "id": "call-fixed-get-store",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R3, SYS-15: the call token's own getStore is fixed at load, since Node's run looks it up on its receiver (the stub leaves the prototype's)",
+      "touches": [
+        "packages/core/src/containment/call.ts"
+      ],
+      "stub": "stubs/call-fixed-get-store.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a replaced AsyncLocalStorage.prototype.getStore does not leave code after a call inside another call's token"
+      ]
+    },
+    {
+      "id": "systemd-handle-construct",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-5: a child Node's constructor cannot make (an inherited _handle setter swallowed its handle) is refused as spawn-observed (the stub lets the constructor's throw out)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-construct.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed), and nothing runs"
+      ]
+    },
+    {
+      "id": "systemd-handle-own-data",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-5: the child's _handle must be an own data field, read from its own descriptor, never an accessor or an inherited value (the stub accepts any descriptor)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-own-data.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed), and nothing runs"
+      ]
+    },
+    {
+      "id": "systemd-handle-prototype",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-5: the child's handle must be of Node's Process prototype as read at load (the stub accepts another object)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-prototype.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed), and nothing runs"
+      ]
+    },
+    {
+      "id": "systemd-handle-no-own-spawn",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-5: the child's handle must have no spawn of its own (the stub accepts one)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-no-own-spawn.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed), and nothing runs"
+      ]
+    },
+    {
+      "id": "systemd-handle-proto-spawn",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-5: the Process prototype's spawn must be the one read at load (the stub accepts a replaced one)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-proto-spawn.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed), and nothing runs"
+      ]
+    },
+    {
+      "id": "systemd-handle-checked",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-5: the binding never spawns through a child whose handle fails the check (the stub never refuses)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-checked.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed), and nothing runs"
+      ]
+    },
+    {
+      "id": "systemd-handle-spawn-fixed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R3, SYS-5: once checked, the handle's spawn is fixed, so nothing swaps it before Node calls it (the stub leaves it writable)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-spawn-fixed.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R3: the handle's spawn, once checked, is fixed: a replaced ChildProcess.prototype.spawn that swaps it before calling Node's own finds it fixed, and the binding's own program runs"
       ]
     }
   ]

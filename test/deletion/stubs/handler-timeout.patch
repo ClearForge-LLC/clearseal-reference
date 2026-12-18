@@ -1,13 +1,16 @@
 diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 147c093..33bc80e 100644
+index 59d3707..255cbf3 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -643,7 +643,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
-       // (RULES.md, SYS-13's stated limits).
+@@ -645,9 +645,9 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
        end();
        reject(new HandlerTimeout());
--    }, ctx.limits.handlerTimeoutMs);
-+    }, ctx.limits.handlerTimeoutMs * 30);
-     // A client disconnect ends the call: stop the clock, so no timeout is reported for it (F15).
-     ctx.signal.addEventListener("abort", () => {
+     };
+-    timer = setTimeoutOwn(atLimit, ctx.limits.handlerTimeoutMs);
++    timer = setTimeoutOwn(atLimit, ctx.limits.handlerTimeoutMs * 30);
+     // R3: a timer an inherited setter steered (timerHolds) holds no limit: the call ends now, before its handler runs.
+-    if (!timerHolds(timer, atLimit, ctx.limits.handlerTimeoutMs)) {
++    if (!timerHolds(timer, atLimit, ctx.limits.handlerTimeoutMs * 30)) {
+       steered = true;
        clearTimeoutOwn(timer);
+       return;

@@ -1,15 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 271c992..669be29 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -482,12 +482,6 @@ export class SystemdBinding {
-         }
+@@ -596,7 +596,7 @@ export class SystemdBinding {
+         settle(refusal, "");
        };
-       const timer = setTimeoutOwn(() => {
--        stop(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
--        // SYS-7 (R1): the call settles at its limit, whether or not the pipes close: a process that left the group
--        // (its own session) and holds them open never holds the call. The pipes are let go of here.
--        if (stdout !== null && stdout !== undefined) stdout.destroy();
--        if (stderr !== null && stderr !== undefined) stderr.destroy();
--        settle(refusal, "");
-       }, limit);
-       const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
-         size += applyOwn(byteLengthOf, chunk, []);
+       const atLimit = (): void => {
+-        halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
++        void name;
+       };
+       const timer = setTimeoutOwn(atLimit, limit);
+       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.

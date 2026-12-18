@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index 4a5d0f6..aafd2f3 100644
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -241,7 +241,7 @@ export class ApprovalService {
+       if (!timerHolds(timer, atLimit, 5_000)) atLimit();
+     });
+     try {
+-      return await raceOwn<Verdict | "timeout">(answer, deadline);
++      return await Promise.race([answer, deadline]);
+     } finally {
+       clearTimeoutOwn(timer);
+     }

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 59d3707..95977c9 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -718,7 +718,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   } finally {
+     clearTimeoutOwn(timer);
+   }
+-  end();
+   const refusal = containment();
+   if (refusal !== undefined) {
+     outcome.value = "containment-refused";

@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index d8e53c1..b375d59 100644
+index 6c5ca0b..f8eab32 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -361,7 +361,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+@@ -370,7 +370,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
      });
      let verdict: Verdict | "timeout";
      try {
--      verdict = await raceOwn<Verdict | "timeout">(verifier.verify(req.headers), deadline);
-+      verdict = await Promise.race([verifier.verify(req.headers), deadline]);
-     } finally {
-       clearTimeoutOwn(timer);
-     }
+-      verdict = await raceOwn<Verdict | "timeout">(answer, deadline);
++      verdict = await Promise.race([answer, deadline]);
+     } catch {
+       bursts.audit("verifier-contract", { reason: "verifier-threw" });
+       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));

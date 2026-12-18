@@ -1,0 +1,19 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 271c992..9c9ae9a 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -521,13 +521,7 @@ export class SystemdBinding {
+       // constructor assigns `_handle`, so an inherited setter (on Object.prototype) or an async_hooks init hook could
+       // otherwise hold the handle and replace its spawn: another program would run, and the read-back above sees only
+       // what the options said. A setter that swallows the handle makes the constructor itself throw.
+-      let child: ChildProcess;
+-      try {
+-        child = new ChildProcessOwn();
+-      } catch {
+-        reject(new ServiceRefusal(op, unit, "spawn-observed", "Node's child could not be made: an inherited _handle setter is in the way"));
+-        return;
+-      }
++      const child: ChildProcess = new ChildProcessOwn();
+       if (!handleIsNodes(child)) {
+         reject(new ServiceRefusal(op, unit, "spawn-observed", "the child's handle is not Node's own, or its spawn was replaced: the binding never spawns through a handle someone else holds"));
+         return;

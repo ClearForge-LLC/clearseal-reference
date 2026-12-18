@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 147c093..572d4f4 100644
+index 59d3707..d5cdd1e 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -659,7 +659,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
-   // adversarial H6).
-   const handler = target.handler;
+@@ -673,7 +673,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call timed out"));
+   }
    // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts.
 -  const running = Promise.resolve().then(() => facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }])));
 +  const running = Promise.resolve().then(() => facade.run(() => target.handler(args, { ...callCtx, signal, cage: facade.cage })));

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 59d3707..bb9b03b 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -906,7 +906,6 @@ function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, call: obje
+       },
+       // R3: as every other method, only for its own call while that call runs.
+       reached: () => {
+-        live("cage", "reached");
+         return cage.reached();
+       },
+     }),

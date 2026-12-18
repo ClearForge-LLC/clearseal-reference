@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index 4a5d0f6..93c99bc 100644
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -236,7 +236,7 @@ export class ApprovalService {
+       const atLimit = (): void => {
+         resolve("timeout");
+       };
+-      timer = setTimeoutOwn(atLimit, 5_000);
++      timer = setTimeout(atLimit, 5_000);
+       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+       if (!timerHolds(timer, atLimit, 5_000)) atLimit();
+     });
