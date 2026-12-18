@@ -101,7 +101,9 @@ void describe("CSR-WO-3003 R3: a call's bounds, with the cage's own handles (SYS
       signalStatics["any"] = saved.any;
     };
     const poisoner: PinnableTool = { name: "poisoner", description: "Replaces the clock and the race.", inputSchema: { type: "object" }, capability: tag("poisoner"), handler: () => {
-      globals["setTimeout"] = (): object => ({ unref: () => undefined, ref: () => undefined, hasRef: () => false });
+      // A clock that never fires, forging a timer that holds what it was given (R3's timerHolds reads _onTimeout and
+      // _idleTimeout), so only the clock captured at load ends the call.
+      globals["setTimeout"] = (fn: unknown, ms: unknown): object => ({ _onTimeout: fn, _idleTimeout: ms, unref: () => undefined, ref: () => undefined, hasRef: () => false });
       globals["clearTimeout"] = (): void => undefined;
       promiseStatics["race"] = (inputs: Iterable<Promise<unknown>>): Promise<unknown> => {
         for (const input of inputs) input.then(() => undefined, () => undefined);

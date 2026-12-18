@@ -12,7 +12,7 @@ Tests are in `packages/core/test/audit/` unless another file is named. Each rule
 
 - **AU-1** A row is `{ seq, time, event, principal, fields, prev }`, serialized as the core's canonical JSON (`pinning/canonical.ts`: sorted keys, no whitespace, one spelling per value), one row per line. `prev` is the SHA-256, in lower-case hex, of the previous row's exact line bytes, without the newline. The first row of a log has `prev` of sixty-four zeros. The log and the anchor are read as bytes and decoded as strict UTF-8, so the text hashed is the bytes on disk. An invalid byte sequence is a finding for `verify` and a refusal at start, never a replacement character. Red-proofs: "every row's prev is the SHA-256 of the line before it" [audit-chain-link], and in `adversarial.test.ts`, "a row's bytes altered into invalid UTF-8 are a finding, never a replacement character" [audit-utf8-strict].
 - **AU-2** `seq` counts rows from 0 across the whole file, one per row, with no gaps, including across restarts: the store resumes from the last row it finds. Red-proof: "a restarted store continues seq and prev from the last row" [audit-chain-resume].
-- **AU-3** Each row is written with one write of the line plus its newline, so a crash can leave at most a torn final line, never a torn row in the middle. Red-proof: covered by `audit verify` (AU-16) and the torn-tail refusal (AU-20).
+- **AU-3** Each row is written with one write of the line plus its newline, so a crash can leave at most a torn final line, never a torn row in the middle. **Since R3** a short count is written on until the row is whole, and a write that fails after part of a row was written stops the store: it writes nothing after a torn row, so a full disk too leaves the torn row as the final line, and the next start refuses the log (AU-20). Red-proof: covered by `audit verify` (AU-16) and the torn-tail refusal (AU-20).
 
 ## Principal and fields: keyed, never bare
 
@@ -318,8 +318,7 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   - Code running in the node's process can write to its standard output. Lines it forges fail their signatures and
     read as tampering, and so a false alarm is possible. That code could equally write to a file anchor.
   - **A known exception (FEEDBACK F35).** A later run's first checkpoint dropped from the export reads clean (exit 0),
-    not `checkpoint-dropped`, when its checkpoint carries on without a gap from the earlier run's last (measured in
-    R2: an export whose checkpoints cover 3, 4 and 5 rows, with the one for 4 dropped). The next checkpoint covers the
+    not `checkpoint-dropped`, when its checkpoint carries on without a gap from the earlier run's last. The next checkpoint covers the
     dropped one's rows, so no row goes unanchored and nothing is hidden; only the notice that AU-12's window widened
     (exit 4) is lost. Stated, not fixed: a backlog item.
 
@@ -336,9 +335,9 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   same rule stops an empty run from signing rows that a crashed run left unanchored without first recording that it
   adopted them. Those rows stay unanchored, and are counted, until a run writes its `audit-resumed` row. A replayed
   checkpoint is still tampering. **Since R3** the adoption counts as recorded only once its row is written: a run whose
-  `audit-resumed` write fails (a full disk, whether it refuses the row or takes only part of it) signs nothing either, and its next row tries the adoption row again: a row counts as written only when all of it is (a short write was found by the R3 adversarial pass, also on a878f5e). Before
+  `audit-resumed` write fails (a full disk, whether it refuses the row or takes only part of it) signs nothing either: a row counts as written only when all of it is (a short write was found by the R3 adversarial pass, also on a878f5e). A write that refused the row outright leaves the run able to try the adoption row again with its next row; one that took part of it ends the run's writing (AU-3). Before
   R3 such a run signed at close: under the journal anchor a replay, which every later `audit verify` read as tampering
   (exit 1) on an honest sequence; under the file anchor, rows of a crashed run it never recorded adopting.
   Red-proofs: "AU-33 (R2): a run that opens the store and closes before its first row signs nothing; one such run, or
   two in a row, between runs with rows verifies clean, and a replayed checkpoint is still tampering", "AU-33 (R3): a run
-  whose first write fails (ENOSPC) signs nothing at close…", "AU-33 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close…" (`test/audit/journal.test.ts`).
+  whose first write fails (ENOSPC) signs nothing at close…", "AU-33, AU-3 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, writes nothing after the torn row, and the next start refuses the log" (`test/audit/journal.test.ts`).

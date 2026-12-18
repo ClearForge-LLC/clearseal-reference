@@ -117,6 +117,8 @@ export class JsonLinesStore implements AuditStore {
   #checkpointSeq: number;
   #checkpointedCount: number;
   #closed = false;
+  /** AU-3 (R3): set when a write failed after part of a row was written; no row follows a torn one. */
+  #torn = false;
   #resumed: { fromSeq: number; unanchored: number } | undefined;
 
   constructor(options: JsonLinesStoreOptions) {
@@ -194,6 +196,7 @@ export class JsonLinesStore implements AuditStore {
 
   append(event: string, fields: AuditFields): void {
     if (this.#closed) throw new Error("the audit store is closed");
+    if (this.#torn) throw new Error("the audit log ends in a torn row: the store writes nothing after it (AU-3, AU-20)");
     // AU-33 (R3): the adoption counts as recorded only once its row is written. A write that throws (ENOSPC) leaves
     // it pending, so this run signs nothing for rows it never recorded adopting, and its next row tries again.
     const r = this.#resumed;
@@ -213,11 +216,22 @@ export class JsonLinesStore implements AuditStore {
     const line = rowLine(row);
     // AU-33 (R3): a row counts as written only when all of it is. A full disk can take part of a row and refuse the
     // rest (a short count, then an error), so the store writes on until the row is whole or a write throws; a torn row
-    // never advances the chain, nor clears a pending adoption.
+    // never advances the chain, nor clears a pending adoption. A write that fails after part of the row was written
+    // leaves the row torn: the store then writes nothing after it, so it stays the log's final line, and the next
+    // start refuses the log (AU-3, AU-20).
     const bytes = Buffer.from(`${line}\n`, "utf8");
     for (let done = 0; done < bytes.length; ) {
-      const n = writeSync(this.#fd, bytes, done);
-      if (n <= 0) throw new Error("the audit log took no bytes of a row");
+      let n: number;
+      try {
+        n = writeSync(this.#fd, bytes, done);
+      } catch (err) {
+        if (done > 0) this.#torn = true;
+        throw err;
+      }
+      if (n <= 0) {
+        if (done > 0) this.#torn = true;
+        throw new Error("the audit log took no bytes of a row");
+      }
       done += n;
     }
     this.#seq += 1;

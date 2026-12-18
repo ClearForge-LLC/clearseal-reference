@@ -523,7 +523,7 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     assert.deepEqual([file.exitCode, file.findings], [0, []], "and the honest sequence verifies clean");
   });
 
-  void it("AU-33 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, under the file anchor", async () => {
+  void it("AU-33, AU-3 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, writes nothing after the torn row, and the next start refuses the log", async () => {
     const kit = auditKit();
     const anchor = new MemoryAnchor();
     const opened = (): JsonLinesStore => new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.text(), digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
@@ -539,11 +539,26 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     } finally {
       restore();
     }
+    // Space is back: the run tries another row.
+    let after = "";
+    try {
+      rowsOf(failed, 1, 91);
+    } catch (err) {
+      after = (err as Error).message;
+    }
     await failed.close();
     const signed = anchor.lines.length - before;
-    console.log(`AUDIT a short first write: append threw "${thrown}"; the run signed ${String(signed)} checkpoint(s)`);
+    const log = readFileSync(kit.log, "utf8");
+    const lines = log.split("\n");
+    console.log(`AUDIT a short first write: append threw "${thrown}"; the next append threw "${after}"; the run signed ${String(signed)} checkpoint(s); the log ends ${log.endsWith("\n") ? "with" : "without"} a newline after ${String(lines.length - 1)} whole row(s)`);
     assert.match(thrown, /EFBIG/, "the write that could not finish the row is the append's error");
     assert.equal(signed, 0, "the run whose first row was torn anchored none of the crashed run's rows");
+    assert.match(after, /torn row/, "and wrote nothing after the torn row");
+    assert.equal(lines.length - 1, 3, "the crashed run's 3 rows are whole, and the torn row is the final line");
+    assert.equal(log.endsWith("\n"), false);
+    assert.throws(() => opened(), /final line is torn/, "the next start refuses the log until the operator decides (AU-20)");
+    const verdict = verifyAudit(readFileSync(kit.log), anchor.text(), kit.allowlist);
+    assert.deepEqual([verdict.exitCode, verdict.findings.map((f) => f.kind)], [3, ["torn-final-line"]], "verify names the torn row as a torn final line, and nothing else");
   });
 
   void it("AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses; a non-blocking one or a file passes", () => {
