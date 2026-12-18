@@ -33,7 +33,7 @@ import { Readable } from "node:stream";
 
 import { type CagePolicy, CageRevoked } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";
-import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn } from "./own.ts";
+import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn, timerHolds } from "./own.ts";
 
 // Captured at load (SYS-13). The spawn itself is ChildProcess.prototype.spawn, looked up on the child at call time:
 // the reach harness replaces it to judge every spawn, and an edition cannot reach ChildProcess (it may not reference
@@ -48,6 +48,10 @@ const readableOn = methodOf<(this: Readable, event: string, listener: (...args: 
 const emitterOnce = methodOf<(this: EventEmitter, event: string, listener: (...args: never[]) => void) => EventEmitter>(EventEmitter.prototype, "once");
 const childKill = methodOf<(this: ChildProcess, signal?: NodeJS.Signals) => boolean>(ChildProcess.prototype, "kill");
 const processKill = methodOf<(this: NodeJS.Process, pid: number, signal?: NodeJS.Signals) => true>(process, "kill");
+// R3: the child's handle, as Node makes it, read once at load from a probe child that never spawns: its prototype
+// (Node's Process wrap) and that prototype's spawn, which Node calls with the options after the channel's publish.
+const PROCESS_PROTO: unknown = Object.getPrototypeOf((new ChildProcess() as unknown as { _handle: object })._handle);
+const PROCESS_SPAWN: unknown = (PROCESS_PROTO as { spawn: unknown }).spawn;
 const processRef = process;
 const platform = process.platform;
 const TextDecoderOwn = TextDecoder;
@@ -234,9 +238,23 @@ const SPAWN_CHANNELS: readonly object[] = freezeOwn([
   diagnostics.channel("tracing:child_process.spawn:error"),
 ]);
 const getPrototypeOfOwn = Object.getPrototypeOf;
+const getOwnPropertyDescriptorOwn = Object.getOwnPropertyDescriptor;
 const hasOwnOwn = Object.hasOwn;
 // A channel with no subscriber has Channel.prototype; Node swaps the prototype when one subscribes.
 const INACTIVE_CHANNEL: unknown = getPrototypeOfOwn(diagnostics.channel(Symbol("clearseal-inactive")));
+
+/** R3: whether the child's `_handle` is an own data field holding Node's Process wrap, as read at load, with no own
+ *  spawn, whose prototype's spawn is the one read at load. Then that spawn is fixed on the handle, so nothing replaces
+ *  it before Node calls it. */
+function handleIsNodes(child: ChildProcess): boolean {
+  const field = getOwnPropertyDescriptorOwn(child, "_handle");
+  if (field === undefined || !hasOwnOwn(field, "value")) return false;
+  const handle: unknown = field.value;
+  if (typeof handle !== "object" || handle === null || getPrototypeOfOwn(handle) !== PROCESS_PROTO || hasOwnOwn(handle, "spawn")) return false;
+  if ((PROCESS_PROTO as { spawn: unknown }).spawn !== PROCESS_SPAWN) return false;
+  fixOwn(handle, "spawn", PROCESS_SPAWN);
+  return true;
+}
 
 /** Whether any of Node's child_process channels has a subscriber, or has been given an own `hasSubscribers` or
  *  `publish` (so it could answer one way here and another to Node). Read by shape, never by asking the channel. */
@@ -499,7 +517,21 @@ export class SystemdBinding {
         reject(new ServiceRefusal(op, unit, "spawn-observed", "a diagnostics_channel subscriber is on Node's child_process channels, which hand it the child and its options: the binding never spawns where the spawn can be watched or changed"));
         return;
       }
-      const child = new ChildProcessOwn();
+      // R3: the child's handle is Node's own, as read at load, and its spawn is fixed before Node calls it. Node's
+      // constructor assigns `_handle`, so an inherited setter (on Object.prototype) or an async_hooks init hook could
+      // otherwise hold the handle and replace its spawn: another program would run, and the read-back above sees only
+      // what the options said. A setter that swallows the handle makes the constructor itself throw.
+      let child: ChildProcess;
+      try {
+        child = new ChildProcessOwn();
+      } catch {
+        reject(new ServiceRefusal(op, unit, "spawn-observed", "Node's child could not be made: an inherited _handle setter is in the way"));
+        return;
+      }
+      if (!handleIsNodes(child)) {
+        reject(new ServiceRefusal(op, unit, "spawn-observed", "the child's handle is not Node's own, or its spawn was replaced: the binding never spawns through a handle someone else holds"));
+        return;
+      }
       marks.set(options, freezeOwn({ unit, op: vector }));
       try {
         // Looked up on the child: Node's method, or the reach harness's judge of it (SYS-11).
@@ -554,17 +586,24 @@ export class SystemdBinding {
           applyOwn(childKill, child, ["SIGKILL"]);
         }
       };
-      const timer = setTimeoutOwn(() => {
-        stop(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
-        // SYS-7 (R1): the call settles at its limit, whether or not the pipes close: a process that left the group
-        // (its own session) and holds them open never holds the call. The pipes are let go of here.
+      // SYS-7 (R1, R3): at its limit or its output cap the call stops the group and settles, whether or not the pipes
+      // close: a process that left the group (its own session) and holds them open never holds the call. The pipes
+      // are let go of here.
+      const halt = (r: ServiceRefusal): void => {
+        stop(r);
         if (stdout !== null && stdout !== undefined) stdout.destroy();
         if (stderr !== null && stderr !== undefined) stderr.destroy();
         settle(refusal, "");
-      }, limit);
+      };
+      const atLimit = (): void => {
+        halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
+      };
+      const timer = setTimeoutOwn(atLimit, limit);
+      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+      if (!timerHolds(timer, atLimit, limit)) atLimit();
       const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
         size += applyOwn(byteLengthOf, chunk, []);
-        if (size > cap) stop(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
+        if (size > cap) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
         else if (into === "out") text += applyOwn(decode, out, [chunk, STREAM]);
         else if (errFirst.length < 300) errFirst += applyOwn(decode, errText, [chunk, STREAM]);
       };

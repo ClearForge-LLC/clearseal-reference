@@ -8,11 +8,15 @@
 // inside that call's token, so code shared between calls can run another call's closure as the first call's.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { applyOwn, methodOf } from "./own.ts";
+import { applyOwn, fixOwn, methodOf } from "./own.ts";
 
 const calls = new AsyncLocalStorage<object>();
 const run = methodOf<(this: AsyncLocalStorage<object>, token: object, fn: () => unknown) => unknown>(AsyncLocalStorage.prototype, "run");
 const getStore = methodOf<(this: AsyncLocalStorage<object>) => object | undefined>(AsyncLocalStorage.prototype, "getStore");
+// R3: Node's run looks up this.getStore and this.enterWith at each call. Both are fixed on this store's own instance,
+// read at load, so a replaced AsyncLocalStorage.prototype method never decides which call is running.
+fixOwn(calls, "getStore", getStore);
+fixOwn(calls, "enterWith", methodOf<(this: AsyncLocalStorage<object>, token: object | undefined) => void>(AsyncLocalStorage.prototype, "enterWith"));
 
 /** Runs `fn` as the call `token` names: everything it starts carries the token. */
 export function runInCall<T>(token: object, fn: () => T): T {

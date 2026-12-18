@@ -84,7 +84,8 @@ export const READ_ONLY_MODES: ReadonlySet<string> = new Set(["r"]);
 /** A use of a cage, or of a service handle it gave, after its call settled (SYS-14), or from another call (SYS-15:
  *  `foreign`). */
 export interface RevokedUse {
-  readonly kind: "fs" | "net" | "svc";
+  /** The sink kind; `cage` for a read of the cage's own record (`reached`, R3). */
+  readonly kind: "fs" | "net" | "svc" | "cage";
   readonly op: string;
   /** SYS-15 (R2): the use came from another call, or from outside every call, while the cage's own call ran. */
   readonly foreign?: true;
@@ -602,6 +603,10 @@ export class RecordingCage implements Cage {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
       if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+      // SYS-14, SYS-15 (R3): the cage is live, for this call, again here, with no await before the rename starts: a
+      // replace its handler did not await never lands after the call ended. Refused, the temporary file is removed
+      // below (nothing was renamed), and the use is the node's row.
+      this.#live({ kind: "fs", op: "replace" });
       await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
         // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
         // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,

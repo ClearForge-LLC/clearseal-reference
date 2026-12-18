@@ -40,7 +40,7 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
-import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn } from "../containment/own.ts";
+import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
@@ -355,9 +355,12 @@ export async function startTransport(options: TransportOptions): Promise<Running
     // R2: the clock and the race are captured at load, as dispatch's are: a handler that replaced setTimeout or
     // Promise.race would otherwise hold every later request here, before it reaches dispatch's own limit.
     const deadline = new PromiseOwn<"timeout">((resolve) => {
-      timer = setTimeoutOwn(() => {
+      const atLimit = (): void => {
         resolve("timeout");
-      }, limits.verifierTimeoutMs);
+      };
+      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
+      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
     });
     // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
     // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its

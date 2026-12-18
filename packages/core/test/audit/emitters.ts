@@ -26,7 +26,7 @@ import ts from "typescript";
 export const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /** The names a seam goes by: a call to any of these is an emit. */
-export const SEAMS: ReadonlySet<string> = new Set(["audit", "onEvent", "#audit", "#event", "append", "#appendMirrored", "auditNode"]);
+export const SEAMS: ReadonlySet<string> = new Set(["audit", "onEvent", "#audit", "#event", "append", "#appendMirrored", "auditNode", "#appendRow"]);
 
 /** Functions whose first parameter is `event: string` that are not seams into the store, and why. */
 export const NOT_SEAMS: Readonly<Record<string, string>> = Object.freeze({

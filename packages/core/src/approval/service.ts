@@ -9,7 +9,7 @@ import type { IncomingHttpHeaders } from "node:http";
 
 import type { Verdict, Verifier } from "../transport/verifier.ts";
 import { BURST_WINDOW_SECONDS } from "../transport/bursts.ts";
-import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn } from "../containment/own.ts";
+import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
@@ -233,9 +233,12 @@ export class ApprovalService {
       resolve(verifier.verify(headers));
     });
     const deadline = new PromiseOwn<"timeout">((resolve) => {
-      timer = setTimeoutOwn(() => {
+      const atLimit = (): void => {
         resolve("timeout");
-      }, 5_000);
+      };
+      timer = setTimeoutOwn(atLimit, 5_000);
+      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+      if (!timerHolds(timer, atLimit, 5_000)) atLimit();
     });
     try {
       return await raceOwn<Verdict | "timeout">(answer, deadline);

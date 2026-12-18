@@ -123,6 +123,19 @@ freezeOwn(OwnWeakMap.prototype);
 
 export const setTimeoutOwn = setTimeout;
 export const clearTimeoutOwn = clearTimeout;
+const descriptorOf = Object.getOwnPropertyDescriptor;
+const hasOwnOwn = Object.hasOwn;
+/** The longest delay Node keeps; outside 1 to this, Node runs the timer after 1 ms. */
+const TIMEOUT_MAX = 2 ** 31 - 1;
+
+/** R3: whether Node's timer holds `fn` and `ms` as it was asked. Node's Timeout constructor assigns `_idleTimeout` and
+ *  `_onTimeout` to the new timer, so an inherited setter for either (on Object.prototype) takes the assignment and
+ *  steers or drops the limit. Each must be an own data field holding what setTimeout was given. */
+export function timerHolds(timer: object, fn: unknown, ms: number): boolean {
+  const onTimeout = descriptorOf(timer, "_onTimeout");
+  const idle = descriptorOf(timer, "_idleTimeout");
+  return onTimeout !== undefined && hasOwnOwn(onTimeout, "value") && onTimeout.value === fn && idle !== undefined && hasOwnOwn(idle, "value") && idle.value === (ms >= 1 && ms <= TIMEOUT_MAX ? ms : 1);
+}
 export const isSafeIntegerOwn = Number.isSafeInteger;
 export const floorOwn = Math.floor;
 export const dateNowOwn = Date.now;

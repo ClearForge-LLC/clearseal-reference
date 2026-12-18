@@ -26,7 +26,7 @@ import { argumentsDigest, openState, sealState, type StateBinding } from "./requ
 import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type CageFactory, CageForeign, CageRevoked, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
 import { inCall, runInCall } from "../containment/call.ts";
-import { anySignalOwn, applyOwn, clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn } from "../containment/own.ts";
+import { anySignalOwn, applyOwn, clearTimeoutOwn, methodOf, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -636,14 +636,22 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   const timeout = new AbortController();
   const signal = anySignalOwn(ctx.signal, timeout.signal);
   let timer: NodeJS.Timeout | undefined;
+  let steered = false;
   const deadline = new PromiseOwn<never>((_, reject) => {
-    timer = setTimeoutOwn(() => {
+    const atLimit = (): void => {
       // belt-and-suspenders: runHandler's finally ends the cage once this rejection reaches it; this ends it at the
       // limit itself, so the end does not ride on the await chain, which reads Promise.prototype.then at call time
       // (RULES.md, SYS-13's stated limits).
       end();
       reject(new HandlerTimeout());
-    }, ctx.limits.handlerTimeoutMs);
+    };
+    timer = setTimeoutOwn(atLimit, ctx.limits.handlerTimeoutMs);
+    // R3: a timer an inherited setter steered (timerHolds) holds no limit: the call ends now, before its handler runs.
+    if (!timerHolds(timer, atLimit, ctx.limits.handlerTimeoutMs)) {
+      steered = true;
+      clearTimeoutOwn(timer);
+      return;
+    }
     // A client disconnect ends the call: stop the clock, so no timeout is reported for it (F15).
     ctx.signal.addEventListener("abort", () => {
       clearTimeoutOwn(timer);
@@ -658,13 +666,22 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
   // adversarial H6).
   const handler = target.handler;
+  if (steered) {
+    timeout.abort(new Error("handler timeout"));
+    outcome.value = "handler-timeout";
+    ctx.audit("handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
+    throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call timed out"));
+  }
   // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts.
   const running = Promise.resolve().then(() => facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }])));
   ctx.trackHandler(running);
   // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
   // logged-and-allowed). The audit seam gets the full reach; the response names only its kind.
   // Captured before the handler runs, so a handler cannot replace what dispatch reads.
-  const reached = callCtx.cage.reached.bind(callCtx.cage);
+  // R3: by the captured apply, never Function.prototype.bind, which a handler of an earlier call may have replaced.
+  const cageOfCall = callCtx.cage;
+  const reachedOfCall = methodOf<(this: Cage) => readonly Reach[]>(cageOfCall, "reached");
+  const reached = (): readonly Reach[] => applyOwn(reachedOfCall, cageOfCall, []);
   const containment = (): Refusal | undefined => {
     // By index (SYS-13): a replaced Array.prototype.filter must not hide a refused reach from this check (A8).
     const all = reached();
@@ -679,6 +696,9 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   try {
     result = await raceOwn(running, deadline);
   } catch (err) {
+    // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
+    // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
+    end();
     const refusal = containment();
     if (refusal !== undefined) {
       outcome.value = "containment-refused";
@@ -698,6 +718,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   } finally {
     clearTimeoutOwn(timer);
   }
+  end();
   const refusal = containment();
   if (refusal !== undefined) {
     outcome.value = "containment-refused";
@@ -883,7 +904,11 @@ function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, call: obje
         live("svc", "service");
         return cage.service(name);
       },
-      reached: () => cage.reached(),
+      // R3: as every other method, only for its own call while that call runs.
+      reached: () => {
+        live("cage", "reached");
+        return cage.reached();
+      },
     }),
     revoke: () => {
       revoked = true;

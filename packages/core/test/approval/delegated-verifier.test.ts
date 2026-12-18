@@ -56,4 +56,40 @@ void describe("R3: the delegated approver's verifier", () => {
     });
     assert.equal(outcome, "timeout");
   });
+
+  void it("one whose 5 s timer an inherited _onTimeout setter took is timed out at once, not never", async () => {
+    const noop = (): void => undefined;
+    const s = service(() => new Promise(() => undefined));
+    let asked: Promise<unknown>;
+    // Only while the service is asked: a timer of 5 s gets a no-op in place of its callback.
+    Object.defineProperty(Object.prototype, "_onTimeout", {
+      configurable: true,
+      get: () => noop,
+      set(this: { _idleTimeout?: unknown }, value: unknown) {
+        if (this._idleTimeout === 5_000) return;
+        Object.defineProperty(this, "_onTimeout", { value, writable: true, configurable: true, enumerable: true });
+      },
+    });
+    try {
+      asked = s.verifyDelegated({});
+    } finally {
+      delete (Object.prototype as Record<string, unknown>)["_onTimeout"];
+    }
+    const outcome = await new Promise<unknown>((resolve) => {
+      const bound = setTimeout(() => {
+        resolve("no answer within 7 s");
+      }, 7_000);
+      asked.then(
+        (v) => {
+          clearTimeout(bound);
+          resolve(v);
+        },
+        (err: unknown) => {
+          clearTimeout(bound);
+          resolve(err);
+        },
+      );
+    });
+    assert.equal(outcome, "timeout");
+  });
 });

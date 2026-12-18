@@ -196,22 +196,28 @@ export class JsonLinesStore implements AuditStore {
     if (this.#closed) throw new Error("the audit store is closed");
     // AU-33 (R3): the adoption counts as recorded only once its row is written. A write that throws (ENOSPC) leaves
     // it pending, so this run signs nothing for rows it never recorded adopting, and its next row tries again.
-    if (this.#resumed !== undefined) {
-      this.#write("audit-resumed", this.#resumed);
+    const r = this.#resumed;
+    if (r !== undefined) {
+      this.#appendRow("audit-resumed", r);
       this.#resumed = undefined;
+      this.#checkpointIfDue();
     }
-    this.#write(event, fields);
+    this.#appendRow(event, fields);
+    this.#checkpointIfDue();
   }
 
-  /** One row: shaped, chained, written in one write, and checkpointed at the row interval. */
-  #write(event: string, fields: AuditFields): void {
+  /** One row: shaped, chained, and written in one write (AU-3). */
+  #appendRow(event: string, fields: AuditFields): void {
     const shaped = shapeRow(event, fields, this.digester);
     const row: AuditRow = { seq: this.#seq, time: new Date(this.#now()).toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: this.#prev };
     const line = rowLine(row);
-    // One write of the line and its newline (AU-3).
     writeSync(this.#fd, `${line}\n`);
     this.#seq += 1;
     this.#prev = lineHash(line);
+  }
+
+  /** A checkpoint at the row interval (AU-9). */
+  #checkpointIfDue(): void {
     if (this.#seq - this.#checkpointedCount >= this.#rowsEvery) this.#checkpoint();
   }
 

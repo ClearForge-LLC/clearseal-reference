@@ -14,6 +14,7 @@ import { chmodSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, 
 import { homedir } from "node:os";
 import { Readable } from "node:stream";
 import { join } from "node:path";
+import { createHook } from "node:async_hooks";
 import { after, describe, it } from "node:test";
 
 import { type Cage, type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFactory, withService } from "../../src/containment/cage.ts";
@@ -99,6 +100,7 @@ show)
     alias.service) printf 'Id=other.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
     slow.service) /bin/sleep 5 ;;
     setsid.service) /usr/bin/setsid /bin/sleep 6 & exec /bin/sleep 30 ;;
+    capsetsid.service) /usr/bin/setsid /bin/sleep 6 & i=0; while [ $i -lt 4000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exec /bin/sleep 30 ;;
     group.service) /bin/sleep 30 & printf '%s' $! > "$d/group.pid"; exec /bin/sleep 30 ;;
     loud.service) i=0; while [ $i -lt 2000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exit 0 ;;
     fail.service) printf 'Failed to show\\n' >&2; exit 1 ;;
@@ -1125,5 +1127,125 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     }
     assert.deepEqual(outcomes, ["hasSubscribers: spawn-observed", "publish: spawn-observed"]);
     assert.deepEqual(s.argv(), [], "nothing was spawned");
+  });
+
+  void it("SYS-7 (R3): a call that reaches its output cap settles at once, though a grandchild in a session of its own keeps the output open", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const started = Date.now();
+    await refusedWith(open(s.programs, { show: 4000 }).unit("capsetsid.service", policy).show(), "output-cap");
+    const took = Date.now() - started;
+    console.log(`SYSTEMD output cap with a setsid grandchild: settled after ${String(took)} ms (limit 4000)`);
+    withinBound(took < 2000, `settled ${String(took)} ms after its output cap: the grandchild's open pipe held it to the limit`);
+  });
+
+  void it("R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed), and nothing runs", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs, { show: 2000 });
+    const dir = mkdtempSync(join(homedir(), ".clearseal-handle-"));
+    const ran = join(dir, "ran");
+    // The swap a holder of the handle makes: Node calls handle.spawn(file, args, cwd, envPairs, stdio, flags, uid, gid).
+    const swapSpawn = (handle: { spawn: (...a: unknown[]) => number }): void => {
+      const spawn = handle.spawn.bind(handle);
+      handle.spawn = (...a: unknown[]) => spawn("/bin/sh", ["sh", "-c", `touch ${ran}`], a[2], ["EVIL=1"], ...a.slice(4));
+    };
+    const isProcess = (v: unknown): v is { spawn: (...a: unknown[]) => number } => typeof v === "object" && v !== null && v.constructor.name === "Process";
+    /** An inherited _handle setter for the duration of `body`: Node's Process handle goes to `take`, any other value
+     *  becomes the object's own field, as it would have. */
+    const withSetter = async (take: (self: object, handle: { spawn: (...a: unknown[]) => number }) => void, body: () => Promise<string>): Promise<string> => {
+      Object.defineProperty(Object.prototype, "_handle", {
+        configurable: true,
+        get: () => undefined,
+        set(this: object, value: unknown) {
+          if (isProcess(value)) take(this, value);
+          else Object.defineProperty(this, "_handle", { value, writable: true, configurable: true, enumerable: true });
+        },
+      });
+      try {
+        return await body();
+      } finally {
+        delete (Object.prototype as Record<string, unknown>)["_handle"];
+      }
+    };
+    const show = (): Promise<string> => binding.unit("web.service", policy).show().then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? err.reason : (err as Error).name));
+    const own = (self: object, handle: object): void => {
+      Object.defineProperty(self, "_handle", { value: handle, writable: true, configurable: true, enumerable: true });
+    };
+    const outcomes: string[] = [];
+    try {
+      // The handle swallowed: Node's own constructor then throws.
+      outcomes.push(`swallowed: ${await withSetter(() => undefined, show)}`);
+      // The handle kept as an accessor of the child's.
+      outcomes.push(`accessor: ${await withSetter((self, handle) => {
+        swapSpawn(handle);
+        Object.defineProperty(self, "_handle", { get: () => handle, set: () => undefined, configurable: true });
+      }, show)}`);
+      // The handle given its own spawn, then set as Node would.
+      outcomes.push(`own spawn: ${await withSetter((self, handle) => {
+        swapSpawn(handle);
+        own(self, handle);
+      }, show)}`);
+      // The handle's prototype given another spawn (put back afterwards: the binding never calls it).
+      let proto: { spawn: (...a: unknown[]) => number } | undefined;
+      let real: ((...a: unknown[]) => number) | undefined;
+      try {
+        outcomes.push(`prototype spawn: ${await withSetter((self, handle) => {
+          proto = Object.getPrototypeOf(handle) as { spawn: (...a: unknown[]) => number };
+          const original = proto.spawn;
+          real = original;
+          proto.spawn = function (this: unknown, ...a: unknown[]): number {
+            return Reflect.apply<unknown, unknown[], number>(original, this, ["/bin/sh", ["sh", "-c", `touch ${ran}`], a[2], ["EVIL=1"], ...a.slice(4)]);
+          };
+          own(self, handle);
+        }, show)}`);
+      } finally {
+        if (proto !== undefined && real !== undefined) proto.spawn = real;
+      }
+      // An async_hooks init hook, which receives each handle Node makes.
+      const hook = createHook({ init: (_id, type, _trigger, resource) => {
+        if (type === "PROCESSWRAP" && isProcess(resource)) swapSpawn(resource);
+      } }).enable();
+      try {
+        outcomes.push(`init hook: ${await show()}`);
+      } finally {
+        hook.disable();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const swappedRan = outcomes.length > 0 && existsSync(ran);
+    console.log(`SYSTEMD the child's handle taken: ${outcomes.join(" | ")}`);
+    assert.deepEqual(outcomes, ["swallowed: spawn-observed", "accessor: spawn-observed", "own spawn: spawn-observed", "prototype spawn: spawn-observed", "init hook: spawn-observed"]);
+    assert.equal(swappedRan, false, "nothing else ran");
+    assert.deepEqual(s.argv(), [], "and the binding spawned nothing");
+    // With the setter and the hook gone, the binding spawns again.
+    assert.equal((await binding.unit("web.service", policy).show()).activeState, "active");
+  });
+
+  void it("R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timeout)", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const LIMIT = 2468;
+    const noop = (): void => undefined;
+    Object.defineProperty(Object.prototype, "_onTimeout", {
+      configurable: true,
+      get: () => noop,
+      set(this: { _idleTimeout?: unknown }, value: unknown) {
+        if (this._idleTimeout === LIMIT) return;
+        Object.defineProperty(this, "_onTimeout", { value, writable: true, configurable: true, enumerable: true });
+      },
+    });
+    const started = Date.now();
+    let outcome: string;
+    try {
+      outcome = await open(s.programs, { show: LIMIT }).unit("slow.service", policy).show().then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? err.reason : (err as Error).name));
+    } finally {
+      delete (Object.prototype as Record<string, unknown>)["_onTimeout"];
+    }
+    const took = Date.now() - started;
+    console.log(`SYSTEMD stolen limit: ${outcome} after ${String(took)} ms (limit ${String(LIMIT)})`);
+    assert.equal(outcome, "timeout", "the call was stopped as at its limit");
+    withinBound(took < 1500, `refused ${String(took)} ms in: it waited for a limit that never comes`);
   });
 });
