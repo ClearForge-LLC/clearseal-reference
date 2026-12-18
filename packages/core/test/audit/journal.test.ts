@@ -58,6 +58,31 @@ function failNextWrite(fd: number): () => void {
   };
 }
 
+/** As a full disk does: the next write on `fd` takes part of what it is given and returns that short count, and the
+ *  write after it fails (EFBIG, as RLIMIT_FSIZE gives). A string or a buffer, from any offset. */
+function shortThenFail(fd: number): () => void {
+  const real = fs.writeSync;
+  let step = 0;
+  const failing = function (this: unknown, ...a: unknown[]): number {
+    if (a[0] === fd && step === 0) {
+      step = 1;
+      const whole = typeof a[1] === "string" ? Buffer.from(a[1], "utf8") : (a[1] as Buffer).subarray(typeof a[2] === "number" ? a[2] : 0);
+      return Reflect.apply(real, this, [fd, whole.subarray(0, Math.floor(whole.length / 2))]) as number;
+    }
+    if (a[0] === fd && step === 1) {
+      step = 2;
+      throw Object.assign(new Error("EFBIG: file too large, write"), { code: "EFBIG" });
+    }
+    return Reflect.apply(real, this, a) as number;
+  };
+  fs.writeSync = failing;
+  syncBuiltinESMExports();
+  return () => {
+    fs.writeSync = real;
+    syncBuiltinESMExports();
+  };
+}
+
 /** Two runs of a node over one log, each with its own journal anchor (seq from 0), and noise between their lines. */
 async function twoRuns(): Promise<{ kit: AuditKit; exportText: string; anchorLines: string[] }> {
   const kit = auditKit();
@@ -496,6 +521,29 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     const file = verifyAudit(readFileSync(fileKit.log), anchor.text(), fileKit.allowlist);
     console.log(`AUDIT file anchor after a crash and a failed run → exit ${String(file.exitCode)}; ${file.findings.map((f) => f.kind).join(" | ")}`);
     assert.deepEqual([file.exitCode, file.findings], [0, []], "and the honest sequence verifies clean");
+  });
+
+  void it("AU-33 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, under the file anchor", async () => {
+    const kit = auditKit();
+    const anchor = new MemoryAnchor();
+    const opened = (): JsonLinesStore => new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.text(), digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
+    rowsOf(opened(), 3); // never closed: the crash
+    const before = anchor.lines.length;
+    const failed = opened();
+    const restore = shortThenFail(failed.logFd);
+    let thrown = "";
+    try {
+      rowsOf(failed, 1, 90);
+    } catch (err) {
+      thrown = (err as Error).message;
+    } finally {
+      restore();
+    }
+    await failed.close();
+    const signed = anchor.lines.length - before;
+    console.log(`AUDIT a short first write: append threw "${thrown}"; the run signed ${String(signed)} checkpoint(s)`);
+    assert.match(thrown, /EFBIG/, "the write that could not finish the row is the append's error");
+    assert.equal(signed, 0, "the run whose first row was torn anchored none of the crashed run's rows");
   });
 
   void it("AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses; a non-blocking one or a file passes", () => {

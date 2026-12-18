@@ -211,7 +211,15 @@ export class JsonLinesStore implements AuditStore {
     const shaped = shapeRow(event, fields, this.digester);
     const row: AuditRow = { seq: this.#seq, time: new Date(this.#now()).toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: this.#prev };
     const line = rowLine(row);
-    writeSync(this.#fd, `${line}\n`);
+    // AU-33 (R3): a row counts as written only when all of it is. A full disk can take part of a row and refuse the
+    // rest (a short count, then an error), so the store writes on until the row is whole or a write throws; a torn row
+    // never advances the chain, nor clears a pending adoption.
+    const bytes = Buffer.from(`${line}\n`, "utf8");
+    for (let done = 0; done < bytes.length; ) {
+      const n = writeSync(this.#fd, bytes, done);
+      if (n <= 0) throw new Error("the audit log took no bytes of a row");
+      done += n;
+    }
     this.#seq += 1;
     this.#prev = lineHash(line);
   }
