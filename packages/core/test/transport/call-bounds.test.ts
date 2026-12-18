@@ -7,8 +7,6 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { Cage } from "../../src/containment/cage.ts";
@@ -37,13 +35,14 @@ interface Place {
   done: () => void;
 }
 function place(): Place {
-  const base = mkdtempSync(join(tmpdir(), "clearseal-r3-"));
-  const inside = join(base, "inside");
+  // "/tmp" names the current drive's on Windows, so one spelling serves the cage and fs alike, as in the containment
+  // tests.
+  const base = mkdtempSync("/tmp/clearseal-r3-");
+  const inside = `${base}/inside`;
   mkdirSync(inside);
-  writeFileSync(join(inside, "f.txt"), "ORIGINAL");
-  writeFileSync(join(base, "secret.txt"), "SECRET");
-  const posix = (p: string): string => p.replaceAll("\\", "/").replace(/^[A-Za-z]:/, "");
-  return { inside: posix(inside), file: posix(join(inside, "f.txt")), outside: posix(join(base, "secret.txt")), done: () => rmSync(base, { recursive: true, force: true }) };
+  writeFileSync(`${inside}/f.txt`, "ORIGINAL");
+  writeFileSync(`${base}/secret.txt`, "SECRET");
+  return { inside, file: `${inside}/f.txt`, outside: `${base}/secret.txt`, done: () => rmSync(base, { recursive: true, force: true }) };
 }
 
 const fsTag = (scope: string, p: Place) => tag(scope, { containment_domain: [`fs:${p.inside}`] });

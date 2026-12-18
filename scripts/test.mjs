@@ -103,7 +103,7 @@ if (passed === 0) {
   problems.push("zero tests passed");
 }
 
-const skippedLines = [...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${path.relative(process.cwd(), file)} :: ${n}`));
+const skippedLines = [...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`));
 console.log(`test: ${files.length} file(s), ${passed} test(s) passed${skippedLines.length > 0 ? `, ${skippedLines.length} skipped as declared` : ""}`);
 for (const line of skippedLines) console.log(line);
 if (problems.length > 0) {
