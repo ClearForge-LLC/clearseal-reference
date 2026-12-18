@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "The pin manifest, manifest_version 2 (CSR-WO-1001; CSR-WO-2009, canonical form version 2). Validated by the core's own validator with remote references off. canonical_form_version and the four arrays are inside manifest_hash (docs/canonical-form.md A9, A10); generated_at and build are outside it. Version 1 is refused.",
+  "$comment": "The pin manifest, manifest_version 2 (CSR-WO-1001; CSR-WO-2009; CSR-WO-3003, canonical form version 3). Validated by the core's own validator with remote references off. canonical_form_version and the four arrays are inside manifest_hash (docs/canonical-form.md A9, A10); generated_at and build are outside it. Versions 1 and 2 are refused, each with a re-pin message (A10-3).",
   "type": "object",
   "additionalProperties": false,
   "required": ["manifest_version", "canonical_form_version", "generated_at", "tools", "resources", "resource_templates", "prompts", "manifest_hash", "build"],
   "properties": {
     "manifest_version": { "const": 2 },
-    "canonical_form_version": { "const": 2 },
+    "canonical_form_version": { "const": 3 },
     "generated_at": {
       "$comment": "RFC 3339, informational only, not hashed. The full form is checked by the loader; this prefix keeps the pattern within the validator's ReDoS guard.",
       "type": "string",

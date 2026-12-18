@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 59d3707..edbaa45 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -645,7 +645,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+       end();
+       reject(new HandlerTimeout());
+     };
+-    timer = setTimeoutOwn(atLimit, ctx.limits.handlerTimeoutMs);
++    timer = setTimeout(atLimit, ctx.limits.handlerTimeoutMs);
+     // R3: a timer an inherited setter steered (timerHolds) holds no limit: the call ends now, before its handler runs.
+     if (!timerHolds(timer, atLimit, ctx.limits.handlerTimeoutMs)) {
+       steered = true;

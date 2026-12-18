@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/pinning/cli.ts b/packages/core/src/pinning/cli.ts
+index 01ea77e..b189e07 100644
+--- a/packages/core/src/pinning/cli.ts
++++ b/packages/core/src/pinning/cli.ts
+@@ -121,7 +121,6 @@ async function loadDefinitions(path: string, env: NodeJS.ProcessEnv): Promise<De
+   if (typeof d === "function") {
+     const schema = mod.configSchema;
+     if (typeof schema !== "object" || schema === null) throw new Error(`${path} exports definitions(settings) but no configSchema to validate the settings by`);
+-    readEditionConfig(schema as Record<string, unknown>, env);
+     d = builtEdition({ definitions: d as ConfiguredEdition["definitions"], configSchema: schema as Record<string, unknown> }, editionSettings(schema as Record<string, unknown>, env)).definitions;
+   }
+   if (!Array.isArray(d) && (typeof d !== "object" || d === null || !Array.isArray((d as { tools?: unknown }).tools))) throw new Error(`${path} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}`);

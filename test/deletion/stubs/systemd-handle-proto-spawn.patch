@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 271c992..49a08cb 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -251,7 +251,6 @@ function handleIsNodes(child: ChildProcess): boolean {
+   if (field === undefined || !hasOwnOwn(field, "value")) return false;
+   const handle: unknown = field.value;
+   if (typeof handle !== "object" || handle === null || getPrototypeOfOwn(handle) !== PROCESS_PROTO || hasOwnOwn(handle, "spawn")) return false;
+-  if ((PROCESS_PROTO as { spawn: unknown }).spawn !== PROCESS_SPAWN) return false;
+   fixOwn(handle, "spawn", PROCESS_SPAWN);
+   return true;
+ }

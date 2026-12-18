@@ -1,0 +1,15 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 6ecfd97..2d53a25 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -369,9 +369,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
+     // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its
+     // contract: refused, as its own row.
+-    const answer = new PromiseOwn<unknown>((resolve) => {
+-      resolve(verifier.verify(req.headers));
+-    });
++    const answer = verifier.verify(req.headers);
+     let answered: unknown;
+     try {
+       answered = await raceOwn<unknown>(answer, deadline);

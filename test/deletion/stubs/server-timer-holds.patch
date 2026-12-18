@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 6c5ca0b..953bab3 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -360,7 +360,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+       };
+       timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
+       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+-      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
++      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs) && timer === undefined) atLimit();
+     });
+     // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
+     // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its

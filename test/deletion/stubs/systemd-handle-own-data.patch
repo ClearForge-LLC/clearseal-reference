@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 271c992..4b30af5 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -248,7 +248,7 @@ const INACTIVE_CHANNEL: unknown = getPrototypeOfOwn(diagnostics.channel(Symbol("
+  *  it before Node calls it. */
+ function handleIsNodes(child: ChildProcess): boolean {
+   const field = getOwnPropertyDescriptorOwn(child, "_handle");
+-  if (field === undefined || !hasOwnOwn(field, "value")) return false;
++  if (field === undefined) return false;
+   const handle: unknown = field.value;
+   if (typeof handle !== "object" || handle === null || getPrototypeOfOwn(handle) !== PROCESS_PROTO || hasOwnOwn(handle, "spawn")) return false;
+   if ((PROCESS_PROTO as { spawn: unknown }).spawn !== PROCESS_SPAWN) return false;

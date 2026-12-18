@@ -3,10 +3,16 @@
 // Each entry has one of three schemes:
 //   fs:<absolute path>    a root: that path and everything under it
 //   host:<name>[:port]    a network peer, by name (never an address); without a port, any port
-//   svc:<name>            a named service the edition binds at deploy
+//   svc:<unit>            one systemd service, by the canonical form's unit-name grammar (A14, version 3),
+//                         reached only through the core's own binding (containment/systemd.ts)
+// A domain is frozen to its leaves (R1): its arrays and its host entries, and the shared empty domain too, so no code
+// holding one (an edition imports this module) can add a sink to it.
 // An entry that is malformed or not in its canonical spelling is refused, never fixed: fixing it
 // would make the served domain differ from the hashed one. The set itself arrives sorted and
 // deduplicated by the canonical form (A7); a list that is not is refused here too.
+
+import { isUnitName } from "../pinning/canonical.ts";
+import { appendOwn, freezeOwn, sliceOwn } from "./own.ts";
 
 export class DomainError extends Error {
   override name = "DomainError";
@@ -26,9 +32,8 @@ export interface Domain {
   readonly services: readonly string[];
 }
 
-export const EMPTY_DOMAIN: Domain = Object.freeze({ entries: [], fs: [], hosts: [], services: [] });
+export const EMPTY_DOMAIN: Domain = freezeOwn({ entries: freezeOwn([]), fs: freezeOwn([]), hosts: freezeOwn([]), services: freezeOwn([]) });
 
-const SERVICE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const PORT = /^[1-9][0-9]{0,4}$/;
 
@@ -57,9 +62,9 @@ function parseHost(entry: string, rest: string): HostSink {
   // Names, never addresses: no hex label (0x7f000001 resolves as an address), and the last label
   // begins with a letter, so no dotted, decimal or hex address form can pass as a name.
   if (labels.some((l) => /^0x[0-9a-f]+$/.test(l)) || !/^[a-z]/.test(labels[labels.length - 1] ?? "")) throw new DomainError(`"${entry}": a host is a name, never an address literal`);
-  if (portText === undefined) return { host: name, port: undefined };
+  if (portText === undefined) return freezeOwn({ host: name, port: undefined });
   if (!PORT.test(portText) || Number(portText) > 65535) throw new DomainError(`"${entry}": a port is 1 to 65535, written without a leading zero`);
-  return { host: name, port: Number(portText) };
+  return freezeOwn({ host: name, port: Number(portText) });
 }
 
 /** Parses a pinned containment_domain. Null is the empty domain. Throws DomainError naming the
@@ -72,17 +77,22 @@ export function parseDomain(value: readonly string[] | null): Domain {
     if (a === b) throw new DomainError(`"${b}" appears twice: the domain is not canonical (A7)`);
     if (a > b) throw new DomainError(`"${b}" is out of order: the domain is not canonical (A7)`);
   }
+  // By index, appended by definition (SYS-13): the pinned list is walked as given, whatever an iterator or a
+  // prototype's methods were made to be.
+  const entries: string[] = [];
   const fs: string[] = [];
   const hosts: HostSink[] = [];
   const services: string[] = [];
-  for (const entry of value) {
-    if (entry.startsWith("fs:")) fs.push(parseFs(entry, entry.slice(3)));
-    else if (entry.startsWith("host:")) hosts.push(parseHost(entry, entry.slice(5)));
-    else if (entry.startsWith("svc:")) {
-      const name = entry.slice(4);
-      if (!SERVICE.test(name)) throw new DomainError(`"${entry}": a service name must match [a-z0-9][a-z0-9._-]{0,63}`);
-      services.push(name);
+  for (let i = 0; i < value.length; i++) {
+    const entry = value[i] as string;
+    appendOwn(entries, entry);
+    if (sliceOwn(entry, 0, 3) === "fs:") appendOwn(fs, parseFs(entry, sliceOwn(entry, 3)));
+    else if (sliceOwn(entry, 0, 5) === "host:") appendOwn(hosts, parseHost(entry, sliceOwn(entry, 5)));
+    else if (sliceOwn(entry, 0, 4) === "svc:") {
+      const name = sliceOwn(entry, 4);
+      if (!isUnitName(name)) throw new DomainError(`"${entry}": a service name is one systemd service by the canonical form's grammar (A14): a prefix, an optional @instance and .service, at most 255 characters, never beginning with -`);
+      appendOwn(services, name);
     } else throw new DomainError(`"${entry}": an unknown scheme (fs:, host: and svc: are the three)`);
   }
-  return Object.freeze({ entries: Object.freeze([...value]), fs: Object.freeze(fs), hosts: Object.freeze(hosts), services: Object.freeze(services) });
+  return freezeOwn({ entries: freezeOwn(entries), fs: freezeOwn(fs), hosts: freezeOwn(hosts), services: freezeOwn(services) });
 }

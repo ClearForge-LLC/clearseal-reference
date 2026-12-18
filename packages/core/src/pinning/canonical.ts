@@ -1,8 +1,9 @@
-// The canonical form, version 2 (docs/canonical-form.md; version 1 ratified 2026-09-26, version 2
-// the gate's ruling of 2026-12-03: resources, resource templates and prompts, A11–A13). The ONE
+// The canonical form, version 3 (docs/canonical-form.md; version 1 ratified 2026-09-26, version 2
+// the gate's ruling of 2026-12-03: resources, resource templates and prompts, A11–A13; version 3 the
+// gate's G3 of 2026-12-17: svc: entries judged by systemd's unit-name set, A14). The ONE
 // canonicalizer: the pin side and the verify side (-1001) both import it; no copy of its logic
 // exists anywhere else (N1). It is written from the specification, rule by rule. The rule ids
-// (A1…A13) in comments and in every refusal point back to that text.
+// (A1…A14) in comments and in every refusal point back to that text.
 //
 // It owns the bytes it hashes: the JCS layer (RFC 8785) is implemented here, with no
 // dependency. Only two platform facilities are used, and both are the definitions JCS itself
@@ -10,15 +11,16 @@
 // - String(number), which is ECMAScript's Number::toString;
 // - the default Array sort, which compares UTF-16 code units.
 //
-// The vectors in packages/core/test/vectors/canonical-v2.json come from an independent Python
+// The vectors in packages/core/test/vectors/canonical-v3.json come from an independent Python
 // oracle. This file is checked against them and never writes them (N3).
 
 import { createHash } from "node:crypto";
 
 import { CAPABILITY_CLASSES, GATE_READ_FIELDS, PINNED_FIELDS } from "../capability/fields.ts";
+import { matchesOwn } from "../containment/own.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
 
-export const CANONICAL_FORM_VERSION = 2;
+export const CANONICAL_FORM_VERSION = 3;
 
 /** The largest accepted magnitude (A2): 2^53 − 1. */
 const MAX_MAGNITUDE = Number.MAX_SAFE_INTEGER;
@@ -224,6 +226,39 @@ export function canonicalSet(value: unknown): string[] | null {
 }
 
 // ---------------------------------------------------------------------------------------------
+// A14 (version 3) — an svc: entry names exactly one systemd service: a prefix, an optional @instance, and the
+// `.service` suffix, in systemd's unit-name characters (ASCII letters of either case, digits, `:`, `_`, `.`,
+// `\`, `-`, and `@` only to open and inside an instance), at most 255 characters, and never beginning with `-`.
+// Every other unit type is refused: a slice's journal is every member's (journalctl matches _SYSTEMD_SLICE), and
+// restarting a target, slice or socket acts on other units by systemd's own semantics (the R1 ruling, within G3).
+// A bare template (`x@.service`) names no unit and is refused. No glob character, white space, slash or
+// non-ASCII character can pass, so systemctl and journalctl take the name verbatim (measured on systemd 259:
+// each accepted spelling is its own Id; 256 characters, an unknown suffix or no suffix is rewritten, never
+// refused).
+
+// The unit-name grammar (A14), the one copy, reached only through isUnitName. Module-private (R1): no other code
+// can hold the object, so none can recompile it. Freezing would not stop that: measured on Node 24,
+// RegExp.prototype.compile on a frozen pattern replaces the pattern before it throws.
+const UNIT_NAME = /^(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.service$/;
+/** The longest unit name systemd takes verbatim (A14; measured). */
+export const UNIT_NAME_MAX = 255;
+
+/** Does `name` satisfy A14? Matched through RegExp.prototype.exec as captured at load, never a replaced `test` or
+ *  `exec`, since the systemd binding checks a name with it right before a spawn (SYS-1, SYS-13). */
+export function isUnitName(name: string): boolean {
+  return typeof name === "string" && name.length <= UNIT_NAME_MAX && matchesOwn(UNIT_NAME, name);
+}
+
+/** A14: a containment_domain is a set (A7) whose every svc: entry names one unit. */
+export function canonicalDomain(value: unknown): string[] | null {
+  const members = canonicalSet(value);
+  for (const m of members ?? []) {
+    if (m.startsWith("svc:") && !isUnitName(m.slice(4))) refuse("A14", "an svc: entry outside the unit-name grammar");
+  }
+  return members;
+}
+
+// ---------------------------------------------------------------------------------------------
 // A6, A8 — a pinned object's field set. Every field is present (null where it does not apply); a
 // missing field or an extra one is refused; booleans are never coerced. The tool's ten (A6), and the
 // resource's, the resource template's and the prompt's (A11–A13), each the seven capability-tag
@@ -271,6 +306,8 @@ function tagMembers(t: Record<string, unknown>): Record<string, unknown> {
   if (typeof capabilityClass !== "string" || !CLASSES.has(capabilityClass)) return refuse("A5", "capability_class outside the four rungs");
   if (typeof scope !== "string") return refuse("A6", "scope must be a string");
   if (basis !== null && typeof basis !== "string") return refuse("A6", "recoverability_basis must be a string or null");
+  // A14 (version 3), after A7 has judged the set: each svc: entry names one unit.
+  canonicalDomain(t["containment_domain"]);
   return {
     capability_class: capabilityClass,
     untrusted_input_facing: booleanField(t, "untrusted_input_facing"),

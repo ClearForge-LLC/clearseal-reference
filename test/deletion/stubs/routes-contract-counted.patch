@@ -1,0 +1,16 @@
+diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
+index 148f985..9d535d7 100644
+--- a/packages/core/src/ceiling/routes.ts
++++ b/packages/core/src/ceiling/routes.ts
+@@ -124,11 +124,6 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+     // (CSR-WO-2012): only a verified approver's attempt is a row of its own; anyone else is counted.
+     const verdict = await service.verifyDelegated(req.headers);
+     // G6 (R4): a verifier that broke its contract is counted by its reason and charged, as on the approval routes.
+-    if (verdict !== undefined && verdict !== "timeout" && verdict.kind === "contract") {
+-      service.noteUnauthenticated(verdict.reason);
+-      fail(500, { error: "internal" });
+-      return true;
+-    }
+     if (verdict === undefined || verdict === "timeout" || verdict.kind !== "principal") {
+       service.noteUnauthenticated();
+       fail(401, { error: "unauthenticated" });

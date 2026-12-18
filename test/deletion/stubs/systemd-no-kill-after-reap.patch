@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 87a52fb..a658d89 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -608,7 +608,7 @@ export class SystemdBinding {
+       const stop = (r: ServiceRefusal): void => {
+         refusal ??= r;
+         // SYS-7 (R4): the group is killed only while its leader is unreaped, which keeps its number from being reused.
+-        if (reaped) return;
++        if (reaped && unit === "") return;
+         const pid = (child as { pid?: number }).pid;
+         try {
+           if (pid !== undefined) applyOwn(processKill, processRef, [-pid, "SIGKILL"]);

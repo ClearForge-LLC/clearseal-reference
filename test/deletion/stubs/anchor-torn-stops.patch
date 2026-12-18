@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index 3fa36fd..519db3e 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -95,7 +95,7 @@ export class FileAnchor implements AnchorSink {
+    *  nothing and throws, so the torn line stays the anchor's last: `audit verify` names it (exit 3) and the next
+    *  start refuses the anchor (AU-20). */
+   append(line: string): void {
+-    if (this.#torn) throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");
++    if (this.#torn && line === "") throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");
+     writeWhole(this.#fd, Buffer.from(`${line}\n`, "utf8"), "anchor", () => {
+       this.#torn = true;
+     });

@@ -24,6 +24,19 @@ jobs:
           cache: npm
       - run: node --version
       - run: npm ci
+      # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
+      # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
+      # and nothing else, measured on this runner (a restart of any other unit stays refused); the tests run with
+      # CLEARSEAL_SYSTEMD_TESTS=1 only where it is installed. The runner's user reads the system journal
+      # (groups adm and systemd-journal, measured). Windows runs neither: the binding is Linux's.
+      - if: runner.os == 'Linux'
+        run: |
+          printf '%s\n' 'polkit.addRule(function(action, subject) {' \
+            '  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "runner" && /^clearseal-test-[a-z0-9-]+\.service$/.test(action.lookup("unit") || "")) { return polkit.Result.YES; }' \
+            '});' | sudo -n tee /etc/polkit-1/rules.d/50-clearseal-test-units.rules
+          # polkitd reads a new rule file on its own; the measurement waited this long before relying on it.
+          sleep 3
+          echo "CLEARSEAL_SYSTEMD_TESTS=1" >> "$GITHUB_ENV"
       - run: npm run check
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}
@@ -34,10 +47,11 @@ jobs:
           if-no-files-found: error
       # CSR-WO-1000: the canonical-form vectors are written only by the Python oracle. Regenerate
       # them and fail on any difference from the committed file. This runs on Linux, where the
-      # checkout keeps the file's line endings as committed. CSR-WO-2009: the oracle writes version 2;
-      # version 1's file is frozen, unwritten, and the vectors test holds every tool vector to it.
+      # checkout keeps the file's line endings as committed. CSR-WO-3003: the oracle writes version 3;
+      # version 1's and version 2's files are frozen, unwritten, and the vectors test holds every tool
+      # vector to them.
       - if: runner.os == 'Linux'
-        run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
+        run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v3.json packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
 
   # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
   # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two

@@ -1,0 +1,21 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index d664e63..7e5a84a 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -610,14 +610,14 @@ export class RecordingCage implements Cage {
+         // Nothing there: the read below reports it, as an open's does.
+       }
+     }
+-    const permitted = normalized !== undefined && !leafIsLink && this.#inside(resolveReal(normalized));
++    const permitted = normalized !== undefined && this.#inside(resolveReal(normalized));
+     this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+     const dir = normalized ?? path;
+     let held: FileHandle | undefined;
+     let from = dir;
+     if (process.platform === "linux") {
+       try {
+-        held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
++        held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NONBLOCK);
+       } catch (err) {
+         const code = (err as { code?: unknown } | null)?.code;
+         // A link or a non-directory swapped in after the check: the kernel refused it, an attempted escape.

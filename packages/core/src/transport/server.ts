@@ -32,7 +32,7 @@ import { isJsonContentType } from "./headers.ts";
 import { JsonParseError, parseJsonStrict } from "./json.ts";
 import { AUDITED_REFUSALS, audited, classify, INTERNAL_ERROR, INVALID_REQUEST, PARSE_ERROR, Refusal, type RequestId } from "./jsonrpc.ts";
 import { PinnedRegistry, PinRefusedError } from "../pinning/registry.ts";
-import type { Principal, Verdict, Verifier } from "./verifier.ts";
+import { type Principal, readVerdict, type Verifier } from "./verifier.ts";
 import { JwtVerifier, jwtVerifierFromEnv } from "../auth/verifier.ts";
 import { ephemeralDigester } from "../audit/digest.ts";
 import { checkRateLimit, DEFAULT_RATE_LIMIT, RateLimiter, type RateLimitSettings } from "../rate-limit/limiter.ts";
@@ -40,6 +40,7 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
+import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
@@ -136,6 +137,10 @@ function refuse(res: ServerResponse, refusal: Refusal, id?: RequestId): void {
 // JSON-RPC errors that dispatch returns for a well-formed request are not HTTP-level refusals here:
 // their status is the era's, and their audit events are dispatch's own.
 const REASONS = new WeakMap<Refusal, string>();
+
+/** The verifier deadline's own answer (R4): no verifier can return it, so an answer of "timeout" is not mistaken for
+ *  the deadline. */
+const TIMED_OUT: unique symbol = Symbol("verifier-timeout");
 
 /** Characters JSON leaves raw that break a line, drive a terminal or reorder what a reader sees:
  *  DEL and the C1 controls (NEL, CSI, OSC among them), the line and paragraph separators, and every
@@ -351,31 +356,47 @@ export async function startTransport(options: TransportOptions): Promise<Running
    *  id; anything else never dispatches (F4). */
   const authenticate = async (req: IncomingMessage): Promise<Principal> => {
     let timer: NodeJS.Timeout | undefined;
-    const deadline = new Promise<"timeout">((resolve) => {
-      timer = setTimeout(() => {
-        resolve("timeout");
-      }, limits.verifierTimeoutMs);
+    // R2: the clock and the race are captured at load, as dispatch's are: a handler that replaced setTimeout or
+    // Promise.race would otherwise hold every later request here, before it reaches dispatch's own limit.
+    const deadline = new PromiseOwn<typeof TIMED_OUT>((resolve) => {
+      const atLimit = (): void => {
+        resolve(TIMED_OUT);
+      };
+      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
+      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
     });
-    let verdict: Verdict | "timeout";
+    // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
+    // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its
+    // contract: refused, as its own row.
+    const answer = new PromiseOwn<unknown>((resolve) => {
+      resolve(verifier.verify(req.headers));
+    });
+    let answered: unknown;
     try {
-      verdict = await Promise.race([verifier.verify(req.headers), deadline]);
+      answered = await raceOwn<unknown>(answer, deadline);
+    } catch {
+      bursts.audit("verifier-contract", { reason: "verifier-threw" });
+      throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
     } finally {
-      clearTimeout(timer);
+      clearTimeoutOwn(timer);
     }
-    if (verdict === "timeout") {
+    if (answered === TIMED_OUT) {
       bursts.audit("verifier-timeout", { limitMs: limits.verifierTimeoutMs });
       throw audited(new Refusal(503, INTERNAL_ERROR, "Authentication is unavailable; retry later", undefined, { "Retry-After": "1" }));
     }
-    if (verdict.ok === true) {
-      const id: unknown = (verdict.principal as Principal | undefined)?.id;
-      if (typeof id === "string" && id !== "") return verdict.principal;
-      bursts.audit("verifier-contract", { reason: "ok-without-principal" });
+    // R4: the answer read once (readVerdict). One that is no verdict, cannot be read, or says ok without a principal
+    // breaks the contract: its own reason, 500, never a transport-error.
+    const verdict = readVerdict(answered);
+    if (verdict.kind === "contract") {
+      bursts.audit("verifier-contract", { reason: verdict.reason });
       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
     }
+    if (verdict.kind === "principal") return verdict.principal;
     // The key set is unreachable: no judgement on the token. 503 with Retry-After, no challenge, so
     // a correct client keeps its token and retries (CSR-WO-1003a §1.1).
-    if (verdict.unavailable !== undefined) {
-      const after = Number(verdict.unavailable.retryAfterS);
+    if (verdict.unavailable) {
+      const after = Number(verdict.retryAfterS);
       const retryAfter = String(Number.isFinite(after) ? Math.min(3600, Math.max(1, Math.ceil(after))) : 1);
       bursts.audit("auth-unavailable", { reason: verdict.reason ?? "unavailable", retryAfterS: Number(retryAfter) });
       throw audited(new Refusal(503, INTERNAL_ERROR, "Authentication is unavailable; retry later", undefined, { "Retry-After": retryAfter }));
@@ -545,10 +566,15 @@ export async function startTransport(options: TransportOptions): Promise<Running
         requestStateKey,
         signal: aborter.signal,
         now,
-        // Every call-scoped event carries the caller (CSR-WO-1003 §1.7), including a containment
-        // refusal that fires after the handler has returned.
+        // Every call-scoped event carries the caller (CSR-WO-1003 §1.7). A use of a call's cage after the call
+        // settled is not call-scoped: it is the node's (auditNode, SYS-14).
         audit: (event, fields) => {
           bursts.audit(event, { ...fields, principal: principal.id });
+        },
+        // The node's row (SYS-14): straight to the writer, since bursts would count a row without a principal as an
+        // unverified refusal.
+        auditNode: (event, fields) => {
+          audit(event, fields);
         },
         digestArgs,
         // The tripwire (TW-1, TW-6): counted synchronously, and nothing it does, its audit write

@@ -1,0 +1,16 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 87a52fb..cdf24a0 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -526,10 +526,7 @@ export class SystemdBinding {
+         clearTimeoutOwn(timer);
+         reject(r);
+       };
+-      if (!timerHolds(timer, atLimit, limit)) {
+-        early(new ServiceRefusal(op, unit, "timeout", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
+-        return;
+-      }
++      if (!timerHolds(timer, atLimit, limit)) queueMicrotask(atLimit);
+       // R2: no spawn while Node's child_process channels can hand the child to anyone (spawnObserved), checked in the
+       // same synchronous step as the constructor, which publishes on the first of them.
+       if (spawnObserved()) {

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
+index f02fd53..efda9d6 100644
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -80,7 +80,7 @@ export class JournalAnchor implements AnchorSink {
+     this.#write = write;
+   }
+   append(line: string): void {
+-    this.#write(`${ANCHOR_PREFIX}${line}\n`, ANCHOR_WRITE_MS);
++    void line;
+   }
+   close(): void {
+     // Standard output is the process's own; nothing to release.

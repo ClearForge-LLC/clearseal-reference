@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   CanonicalRefusal,
   canonicalBytes,
+  canonicalDomain,
   canonicalManifestBytes,
   canonicalPromptObject,
   canonicalResourceObject,
@@ -24,7 +25,7 @@ import {
 export type Request =
   | { kind: "json"; input_json_text: string }
   | { kind: "json-special"; input_special: "NaN" | "Infinity" | "-Infinity" }
-  | { kind: "description" | "name" | "set" | "tool" | "resource" | "resource_template" | "prompt" | "manifest"; input: unknown };
+  | { kind: "description" | "name" | "set" | "domain" | "tool" | "resource" | "resource_template" | "prompt" | "manifest"; input: unknown };
 
 export type Result = { ok: true; hex: string; sha256: string } | { ok: false; rule: string };
 
@@ -43,6 +44,8 @@ function bytesFor(r: Request): Buffer {
       return Buffer.from(checkToolName(r.input), "utf8");
     case "set":
       return canonicalBytes(canonicalSet(r.input));
+    case "domain":
+      return canonicalBytes(canonicalDomain(r.input));
     case "tool":
       return canonicalToolBytes(r.input);
     case "resource":

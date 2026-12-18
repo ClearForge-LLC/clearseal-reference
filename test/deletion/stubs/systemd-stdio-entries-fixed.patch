@@ -1,0 +1,15 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 7127f4e..ee6caf0 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -226,9 +226,7 @@ function settleStdio(entries: unknown): unknown {
+   const list = entries as object[];
+   for (let i = 0; i < list.length; i++) {
+     const entry = list[i] as object;
+-    fixAllOwn(entry);
+-    writeOnceOwn(entry, "socket", undefined, (socket) => socket);
+-    sealOwn(entry);
++    void entry;
+   }
+   return freezeOwn(list);
+ }

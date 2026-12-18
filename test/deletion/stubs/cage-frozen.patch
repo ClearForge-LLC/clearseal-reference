@@ -1,18 +1,20 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 4411036..e39e5ef 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -230,7 +230,6 @@ export class RecordingCage implements Cage {
-     this.#realRoots = realRoots ?? domain.fs.map(resolveReal);
-     this.#onRefused = onRefused;
+@@ -325,7 +325,6 @@ export class RecordingCage implements Cage {
      this.#readOnly = policy?.capabilityClass === "read_only";
--    Object.freeze(this);
+     this.#onService = onService;
+     this.#onRevoked = onRevoked;
+-    freezeOwn(this);
    }
  
-   #record(reach: Reach): void {
-@@ -392,7 +391,6 @@ export class RecordingCage implements Cage {
+   /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every service handle it
+@@ -699,7 +698,6 @@ export class RecordingCage implements Cage {
    }
  }
  
 -Object.freeze(RecordingCage.prototype);
- 
- /** A cage factory for one tool's domain and policy: the roots' real paths are resolved once, here,
-  *  not per call. A root that is a symlink is followed once, at registration; the resolved bound
+ // SYS-14 (R1): the class too, so its static revoke, which dispatch and the reach harness call when a call settles,
+ // cannot be replaced by tool code (it is a public export).
+ Object.freeze(RecordingCage);

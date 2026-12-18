@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 4411036..b0ad32a 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -702,7 +702,6 @@ export class RecordingCage implements Cage {
+ Object.freeze(RecordingCage.prototype);
+ // SYS-14 (R1): the class too, so its static revoke, which dispatch and the reach harness call when a call settles,
+ // cannot be replaced by tool code (it is a public export).
+-Object.freeze(RecordingCage);
+ 
+ /** A cage factory for one tool's domain and policy: the roots' real paths are resolved once, here,
+  *  not per call. A root that is a symlink is followed once, at registration; the resolved bound

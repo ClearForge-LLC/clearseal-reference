@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index a7ef5d5..d475de6 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -198,8 +198,8 @@ export class JsonLinesStore implements AuditStore {
+     // it pending, so this run signs nothing for rows it never recorded adopting, and its next row tries again.
+     const r = this.#resumed;
+     if (r !== undefined) {
+-      this.#appendRow("audit-resumed", r);
+       this.#resumed = undefined;
++      this.#appendRow("audit-resumed", r);
+       this.#checkpointIfDue();
+     }
+     this.#appendRow(event, fields);

@@ -1,0 +1,15 @@
+diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
+index 5eed8d0..23d210b 100644
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -233,9 +233,7 @@ export class ApprovalService {
+     // verdict is taken; the clock and the race are captured at load, so a handler that replaced setTimeout or
+     // Promise.race cannot hold an approver's request.
+     let timer: NodeJS.Timeout | undefined;
+-    const answer = new PromiseOwn<unknown>((resolve) => {
+-      resolve(verifier.verify(headers));
+-    });
++    const answer = verifier.verify(headers);
+     const deadline = new PromiseOwn<typeof TIMED_OUT>((resolve) => {
+       const atLimit = (): void => {
+         resolve(TIMED_OUT);

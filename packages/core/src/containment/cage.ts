@@ -5,11 +5,14 @@
 
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
-import { open as openFile, type FileHandle, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
+import { open as openFile, type FileHandle, opendir as opendirFile, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
+import { inCall } from "./call.ts";
+import { appendOwn, freezeOwn, holdsOwn } from "./own.ts";
+import type { ServiceCall, ServiceOperation } from "./systemd.ts";
 import { within } from "./within.ts";
 
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
@@ -18,6 +21,7 @@ const realpathOwn = realpathSync;
 const readlinkOwn = readlinkSync;
 const accessOwn = accessSync;
 const realpathNativeOwn = realpathSync.native;
+const opendirOwn = opendirFile;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
 
 const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
@@ -44,10 +48,12 @@ export interface Reach {
   allowed: boolean;
   /** For an fs reach refused because the file is not a regular one: what it is (CSR-WO-1006 §1.2). */
   fileType?: FileType;
+  /** Present on a `list` reach (CSR-WO-3003 §4), whose path must be a directory, not a regular file. */
+  list?: true;
 }
 
 /** What a path that is not a regular file turned out to be. */
-export type FileType = "directory" | "fifo" | "socket" | "character-device" | "block-device" | "symlink" | "unknown";
+export type FileType = "directory" | "fifo" | "socket" | "character-device" | "block-device" | "symlink" | "unknown" | "regular-file";
 
 /** The type of a stat result that is not a regular file; undefined for a regular one. */
 function nonRegular(st: { isFile(): boolean; isDirectory(): boolean; isFIFO(): boolean; isSocket(): boolean; isCharacterDevice(): boolean; isBlockDevice(): boolean; isSymbolicLink(): boolean }): FileType | undefined {
@@ -72,8 +78,40 @@ export function cagePolicy(capabilityClass: string): CagePolicy {
   return Object.freeze({ capabilityClass });
 }
 
-/** The open modes a read_only tool's cage admits: reading only. */
-export const READ_ONLY_MODES: ReadonlySet<string> = new Set(["r"]);
+/** The one open mode a read_only tool's cage admits: reading only. A function, not an exported set (R4): a set
+ *  anyone could add a mode to, which would widen the reach harness's check for a read_only tool's writes. */
+export function isReadOnlyMode(mode: string): boolean {
+  return mode === "r";
+}
+
+/** A use of a cage, or of a service handle it gave, after its call settled (SYS-14), or from another call (SYS-15:
+ *  `foreign`). */
+export interface RevokedUse {
+  /** The sink kind; `cage` for a read of the cage's own record (`reached`, R3). */
+  readonly kind: "fs" | "net" | "svc" | "cage";
+  readonly op: string;
+  /** SYS-15 (R2): the use came from another call, or from outside every call, while the cage's own call ran. */
+  readonly foreign?: true;
+  /** For a service handle: its unit. */
+  readonly unit?: string;
+}
+
+/** SYS-14 (R1): a cage, or a handle it gave, used after the call that held it settled. Nothing was reached. */
+export class CageRevoked extends Error {
+  override name = "CageRevoked";
+  constructor(use: RevokedUse) {
+    super(`the cage of a call that has ended was used (${use.op}): a cage and its handles live for their call alone`);
+  }
+}
+
+/** SYS-15 (R2): a cage, or a handle it gave, used by another call than its own, or outside every call. Nothing was
+ *  reached. */
+export class CageForeign extends Error {
+  override name = "CageForeign";
+  constructor(use: RevokedUse) {
+    super(`the cage of another call was used (${use.op}): a cage and its handles serve their own call alone`);
+  }
+}
 
 /** An undeclared reach. It names the sink (and, for a file, the mode); the transport passes the full
  *  reach to the audit seam and puts only the sink's kind in the response. */
@@ -82,7 +120,7 @@ export class ContainmentRefusal extends Error {
   readonly reach: Reach;
   constructor(reach: Reach) {
     const mode = reach.mode === undefined ? "" : typeof reach.mode === "string" ? ` in mode ${reach.mode}` : " in a mode that is not a string";
-    const type = reach.fileType === undefined ? "" : `: it is a ${reach.fileType}, not a regular file`;
+    const type = reach.fileType === undefined ? "" : `: it is a ${reach.fileType}, not a ${reach.list === true ? "directory" : "regular file"}`;
     super(`containment refused a ${reach.kind} reach to ${reach.sink}${mode}${type}`);
     this.reach = reach;
   }
@@ -93,6 +131,9 @@ export interface Cage {
   /** Writes `bytes` as the whole file at `path`, atomically or not at all: a temporary file in the same
    *  directory, renamed over the path (CSR-WO-2013 §1.1; containment/RULES.md CNT-4…CNT-10). */
   replace(path: string, bytes: Uint8Array): Promise<void>;
+  /** The names in the directory at `path`, sorted, judged as a read-mode open of it is (CSR-WO-3003 §4; RULES.md
+   *  CNT-13 to CNT-15): a directory beneath a root, no link at the leaf, at most LIST_MAX_ENTRIES names. */
+  list(path: string): Promise<readonly string[]>;
   connect(host: string, port: number): Promise<Socket>;
   service(name: string): Promise<unknown>;
   /** Every reach this cage saw, allowed or refused, in order. */
@@ -105,7 +146,10 @@ export interface CageEffects {
    *  that truncates is truncated by the cage, through the returned handle's `truncate`, after its checks (CNT-11). */
   open(path: string, flags: number): Promise<FileHandle>;
   connect(host: string, port: number): Promise<Socket>;
-  service(name: string): Promise<unknown>;
+  /** `onCall` hears each operation the service handle runs, for its audit row (the systemd binding's SYS-9). `live`
+   *  is the cage's: the handle calls it before each operation, and it throws once the call that took the handle has
+   *  settled (SYS-14). */
+  service(name: string, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void): Promise<unknown>;
   /** Renames `from` over `to`, for `replace`. Optional: Node's own rename when absent. */
   rename?(from: string, to: string): Promise<void>;
 }
@@ -282,21 +326,58 @@ export class RecordingCage implements Cage {
   readonly #realRoots: readonly string[];
   readonly #onRefused: ((reach: Reach) => void) | undefined;
   readonly #readOnly: boolean;
+  readonly #onService: ((call: ServiceCall) => void) | undefined;
+  readonly #onRevoked: ((use: RevokedUse) => void) | undefined;
+  #revoked = false;
+  #call: object | undefined;
 
   /** `realRoots`, when given, are the domain's roots already resolved (see recordingCageFactory);
-   *  `onRefused` hears every refusal as it happens, including one after the handler returned.
-   *  `policy` carries the tool's class: a read_only tool's cage opens files for reading only. */
-  constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy) {
+   *  `onRefused` hears every refusal as it happens. `policy` carries the tool's class: a read_only tool's cage opens
+   *  files for reading only. `onService` is the call's service-call hook (SYS-9); `onRevoked` hears a use of the cage
+   *  or of a handle it gave after RecordingCage.revoke (SYS-14), which no other hook of the call hears. */
+  constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) {
     this.#domain = domain;
     this.#effects = effects;
     this.#realRoots = realRoots ?? domain.fs.map(resolveReal);
     this.#onRefused = onRefused;
     this.#readOnly = policy?.capabilityClass === "read_only";
-    Object.freeze(this);
+    this.#onService = onService;
+    this.#onRevoked = onRevoked;
+    freezeOwn(this);
+  }
+
+  /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every service handle it
+   *  gave, refuses (CageRevoked) with nothing reached or spawned, heard by `onRevoked` alone. Dispatch calls this for
+   *  its own cage; on any other object it does nothing. */
+  static revoke(cage: unknown): void {
+    if (typeof cage === "object" && cage !== null && #revoked in cage) cage.#revoked = true;
+  }
+
+  /** SYS-15 (R2): binds a cage to the call `token` names (call.ts), once. Every later operation on it, and on every
+   *  service handle it gave, from any other call or from outside every call, refuses (CageForeign), heard by
+   *  `onRevoked` alone. Dispatch calls this for its own cage; on any other object, or a cage already bound, it does
+   *  nothing. */
+  static bind(cage: unknown, token: object): void {
+    if (typeof cage === "object" && cage !== null && #call in cage) cage.#call ??= token;
+  }
+
+  /** SYS-14: throws CageRevoked, heard by `onRevoked`, once the cage is revoked; SYS-15: throws CageForeign, heard by
+   *  `onRevoked`, when a bound cage is used from another call. */
+  #live(use: RevokedUse): void {
+    if (this.#revoked) {
+      this.#onRevoked?.(use);
+      throw new CageRevoked(use);
+    }
+    if (this.#call !== undefined && !inCall(this.#call)) {
+      const foreign: RevokedUse = { ...use, foreign: true };
+      this.#onRevoked?.(foreign);
+      throw new CageForeign(foreign);
+    }
   }
 
   #record(reach: Reach): void {
-    this.#reached.push(Object.freeze(reach));
+    // Captured at load (SYS-13): the record dispatch reads after the call is never a replaced push or freeze.
+    appendOwn(this.#reached, freezeOwn(reach));
     if (!reach.allowed) {
       this.#onRefused?.(reach);
       throw new ContainmentRefusal(reach);
@@ -334,7 +415,7 @@ export class RecordingCage implements Cage {
     if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
     const flags = flagsFor(mode);
     // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
-    const modeAllowed = !this.#readOnly || mode === "r";
+    const modeAllowed = !this.#readOnly || isReadOnlyMode(mode);
     const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
     // it, and the record names what it is.
@@ -393,6 +474,7 @@ export class RecordingCage implements Cage {
    * in between the check and the open is followed. That race is the edition OS cage's job.
    */
   async open(path: string, mode = "r"): Promise<FileHandle> {
+    this.#live({ kind: "fs", op: "open" });
     const { normalized, flags } = this.#admit(path, mode);
     // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
     // any check below, so a file the checks refuse would already have lost its contents. Truncated at the end instead.
@@ -503,6 +585,7 @@ export class RecordingCage implements Cage {
    *    name now resolves outside every root: then it is left where it is (CNT-8).
    */
   async replace(path: string, bytes: Uint8Array): Promise<void> {
+    this.#live({ kind: "fs", op: "replace" });
     // CNT-9 (CSR-WO-2013a R7): the temporary file goes in `path`'s directory, so that directory must lie in a
     // root. A root that is a single file is refused here, naming `path`, before anything is created, and before
     // #admit records the path, so the refusal is the only reach recorded (CSR-WO-2013c item 5, N7). A path #admit
@@ -523,6 +606,10 @@ export class RecordingCage implements Cage {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
       if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
+      // SYS-14, SYS-15 (R3): the cage is live, for this call, again here, with no await before the rename starts: a
+      // replace its handler did not await never lands after the call ended. Refused, the temporary file is removed
+      // below (nothing was renamed), and the use is the node's row.
+      this.#live({ kind: "fs", op: "replace" });
       await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
         // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
         // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,
@@ -550,6 +637,7 @@ export class RecordingCage implements Cage {
 
   connect(host: string, port: number): Promise<Socket> {
     try {
+      this.#live({ kind: "net", op: "connect" });
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
       }
@@ -564,24 +652,136 @@ export class RecordingCage implements Cage {
 
   service(name: string): Promise<unknown> {
     try {
-      this.#record({ kind: "svc", sink: name, allowed: this.#domain.services.includes(name) });
-      return this.#effects.service(name);
+      this.#live({ kind: "svc", op: "service" });
+      // By index and ===, never Array.prototype.includes (SYS-13): an edition may have replaced it.
+      this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
+      // The handle's operations hear this call's hook (SYS-9), and are live while this cage is (SYS-14).
+      return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }));
     } catch (err) {
       return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
   }
 
   reached(): readonly Reach[] {
-    return [...this.#reached];
+    // A copy by index (SYS-13), never a spread through a replaceable iterator.
+    const copy: Reach[] = [];
+    for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
+    return copy;
+  }
+
+  /**
+   * CSR-WO-3003 §4 (RULES.md CNT-13 to CNT-15): the names in a directory, judged as a read-mode open is.
+   * - Before (CNT-13): the path is absolute and normalized as #admit normalizes it; the leaf is not a link
+   *   (lstat), and is a directory (anything else is refused, naming its type); its real path lies under a
+   *   root's. The reach is recorded as `fs` in mode `r`, allowed or refused, so a read_only tool may list.
+   * - The read (CNT-14): on Linux the directory is opened with O_DIRECTORY and O_NOFOLLOW, the descriptor is
+   *   judged as an open's is (#heldInside: its kernel name inside a root, the same dev/ino), and the names
+   *   are read through `/proc/self/fd/N`, so the directory read is the one judged. On Windows (CNT-3's rule)
+   *   the directory is read by its path after the check: a link swapped in between is followed, the stated
+   *   limit `open` has there.
+   * - The bound (CNT-15): more than LIST_MAX_ENTRIES names is a ListTooLarge error, never a truncated list.
+   * Names only, sorted by UTF-16 code units; `.` and `..` are never names.
+   */
+  async list(path: string): Promise<readonly string[]> {
+    this.#live({ kind: "fs", op: "list" });
+    // CNT-13 (R1): trailing slashes go before the final-link check. `l/` would make lstat, and the open below, follow
+    // the link l, so a final link spelled with one would be listed through (measured: open and replace refuse it).
+    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? withoutTrailingSlash(posix.normalize(path)) : undefined;
+    let leafIsLink = false;
+    let leafType: FileType | undefined;
+    if (normalized !== undefined) {
+      try {
+        const st = lstatOwn(normalized);
+        leafIsLink = st.isSymbolicLink();
+        leafType = st.isDirectory() || leafIsLink ? undefined : (nonRegular(st) ?? "regular-file");
+      } catch {
+        // Nothing there: the read below reports it, as an open's does.
+      }
+    }
+    const permitted = normalized !== undefined && !leafIsLink && this.#inside(resolveReal(normalized));
+    this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+    const dir = normalized ?? path;
+    let held: FileHandle | undefined;
+    let from = dir;
+    if (process.platform === "linux") {
+      try {
+        held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      } catch (err) {
+        const code = (err as { code?: unknown } | null)?.code;
+        // A link or a non-directory swapped in after the check: the kernel refused it, an attempted escape.
+        if (code === "ELOOP" || code === "ENOTDIR") this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false, fileType: typeAt(dir) });
+        throw err;
+      }
+      if (!(await this.#heldInside(held))) {
+        await held.close();
+        this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false });
+      }
+      from = `/proc/self/fd/${String(held.fd)}`;
+    }
+    try {
+      const names: string[] = [];
+      const d = await opendirOwn(from);
+      try {
+        for await (const entry of d) {
+          names.push(entry.name);
+          if (names.length > LIST_MAX_ENTRIES) throw new ListTooLarge(path);
+        }
+      } finally {
+        await d.close().catch(() => undefined);
+      }
+      return Object.freeze(names.sort());
+    } finally {
+      await held?.close();
+    }
   }
 }
 
 Object.freeze(RecordingCage.prototype);
+// SYS-14 (R1): the class too, so its static revoke, which dispatch and the reach harness call when a call settles,
+// cannot be replaced by tool code (it is a public export).
+Object.freeze(RecordingCage);
 
 /** A cage factory for one tool's domain and policy: the roots' real paths are resolved once, here,
  *  not per call. A root that is a symlink is followed once, at registration; the resolved bound
  *  then holds. The policy is required, so a factory cannot forget the tool's class. */
-export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): (onRefused?: (reach: Reach) => void) => Cage {
+/** What a registered entry holds: a fresh cage per call, hearing refusals, service calls for the audit row (SYS-9), and
+ *  any use after it is revoked (SYS-14). */
+export type CageFactory = (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) => Cage;
+
+export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): CageFactory {
   const realRoots = Object.freeze(domain.fs.map(resolveReal));
-  return (onRefused) => new RecordingCage(domain, effects, realRoots, onRefused, policy);
+  return (onRefused, onService, onRevoked) => new RecordingCage(domain, effects, realRoots, onRefused, policy, onService, onRevoked);
 }
+
+/** The node's default effects with another service effect: the systemd binding's, for a tool whose domain names
+ *  units (CSR-WO-3003 §1). */
+export function withService(service: CageEffects["service"], base: CageEffects = DEFAULT_EFFECTS): CageEffects {
+  return { ...base, service };
+}
+
+/** A normalized absolute path without its trailing slashes; the root stays "/" (CNT-13). */
+function withoutTrailingSlash(path: string): string {
+  let end = path.length;
+  while (end > 1 && path[end - 1] === "/") end--;
+  return path.slice(0, end);
+}
+
+/** The most names `list` returns (CNT-15): past it, a refusal, never a truncated list. */
+export const LIST_MAX_ENTRIES = 4096;
+
+/** A directory with more than LIST_MAX_ENTRIES names (CNT-15). */
+export class ListTooLarge extends Error {
+  override name = "ListTooLarge";
+  constructor(path: string) {
+    super(`${path} holds more than ${String(LIST_MAX_ENTRIES)} names: the cage lists a directory whole or not at all`);
+  }
+}
+
+/**
+ * The Cage interface's methods, the one list (CSR-WO-3003 §6, F7): the supply-boundary test's `cage` kind
+ * requires exactly these of an edition's class. The type below fails the build if Cage gains or loses a method
+ * this list does not, and the test compares the list with RecordingCage's own methods.
+ */
+export const CAGE_METHODS = Object.freeze(["connect", "list", "open", "reached", "replace", "service"] as const) satisfies readonly (keyof Cage)[];
+type CageMethodsCover = Exclude<keyof Cage, (typeof CAGE_METHODS)[number]> extends never ? true : false;
+export const CAGE_METHODS_COVER_THE_INTERFACE: CageMethodsCover = true;

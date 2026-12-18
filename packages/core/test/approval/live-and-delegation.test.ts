@@ -117,7 +117,7 @@ void describe("CSR-WO-2001b M4: finished requests stop counting (APR-11, APR-12)
 
 void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per-tool, pinned opt-in (APR-6)", () => {
   void it("deny by default: humanOnly is true for any Rule-of-Two obligation, whatever the containment domain", () => {
-    const contained = tag("c", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue"] });
+    const contained = tag("c", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["host:queue.example.invalid:443"] });
     assert.equal(humanOnly(contained), true);
     assert.equal(humanOnly(tag("u", { capability_class: "state_change", untrusted_input_facing: true, elevated: true })), true);
     assert.equal(humanOnly(tag("d", { capability_class: "state_change", elevated: true })), false, "CAP-7 alone stays delegable");
@@ -158,17 +158,17 @@ void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per
   void it("the opt-in's start checks: each entry must name an admitted tool, by its exact pinned hash, that containment discharges", () => {
     const fixture = (name: string, over: Parameters<typeof tag>[1]): PinnableTool => ({ name, description: `The ${name} fixture.`, inputSchema: { type: "object" }, capability: tag(name, over), handler: () => Promise.resolve({ content: [] }) });
     const set: (Tool | PinnableTool)[] = [
-      fixture("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue"] }),
+      fixture("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["host:queue.example.invalid:443"] }),
       fixture("plain", { capability_class: "state_change", elevated: true }),
       fixture("uncaged", { capability_class: "state_change", untrusted_input_facing: true, elevated: true }),
-      fixture("trusted-contained", { capability_class: "state_change", elevated: true, containment_domain: ["svc:fixture-queue"] }),
+      fixture("trusted-contained", { capability_class: "state_change", elevated: true, containment_domain: ["host:queue.example.invalid:443"] }),
       fixture("empty-domain", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: [] }),
-      fixture("owned", { capability_class: "owned_state", untrusted_input_facing: true, elevated: true, recoverability_basis: "restored from the nightly snapshot", containment_domain: ["svc:fixture-queue"] }),
+      fixture("owned", { capability_class: "owned_state", untrusted_input_facing: true, elevated: true, recoverability_basis: "restored from the nightly snapshot", containment_domain: ["host:queue.example.invalid:443"] }),
     ];
     const build = (entries: { name: string; hash: string }[]): ReturnType<typeof pinForTest> => pinForTest(set, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", delegateContained: entries });
     const hash = (name: string): string => pinnedHash(set, name);
     const good = build([{ name: "contained", hash: hash("contained") }]);
-    assert.deepEqual(good.delegatedContained, [{ name: "contained", hash: hash("contained"), domain: ["svc:fixture-queue"] }]);
+    assert.deepEqual(good.delegatedContained, [{ name: "contained", hash: hash("contained"), domain: ["host:queue.example.invalid:443"] }]);
     assert.equal(good.get("contained")?.approval?.humanOnly, false, "listed: a delegate may decide it");
     assert.equal(good.get("uncaged")?.approval?.humanOnly, true, "not listed: a human only");
     assert.equal(build([]).get("contained")?.approval?.humanOnly, true, "no opt-in: a human only");
@@ -187,7 +187,7 @@ void describe("CSR-WO-2001b M5: containment lets a delegate decide only by a per
     refused([{ name: "contained", hash: hash("contained") }, { name: "contained", hash: hash("contained") }], /names "contained" twice/);
     // CSR-WO-2001b M5b: a non-elevated untrusted state_change tool no longer registers at all, so its entry is
     // refused by the opt-in check, which runs first.
-    const notElevated = fixture("not-elevated", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: ["svc:fixture-queue"] });
+    const notElevated = fixture("not-elevated", { capability_class: "state_change", untrusted_input_facing: true, containment_domain: ["host:queue.example.invalid:443"] });
     assert.throws(() => pinForTest([notElevated], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", delegateContained: [{ name: "not-elevated", hash: pinnedHash([notElevated], "not-elevated") }] }), (err: unknown) => err instanceof DelegationError && /"not-elevated": it is not elevated/.test(err.message));
   });
 

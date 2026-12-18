@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index d5db567..e90cf59 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -651,7 +651,7 @@ export class RecordingCage implements Cage {
+     this.#live({ kind: "fs", op: "list" });
+     // CNT-13 (R1): trailing slashes go before the final-link check. `l/` would make lstat, and the open below, follow
+     // the link l, so a final link spelled with one would be listed through (measured: open and replace refuse it).
+-    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? withoutTrailingSlash(posix.normalize(path)) : undefined;
++    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
+     let leafIsLink = false;
+     let leafType: FileType | undefined;
+     if (normalized !== undefined) {

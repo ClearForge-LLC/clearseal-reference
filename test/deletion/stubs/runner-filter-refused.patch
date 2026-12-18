@@ -1,0 +1,13 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index 38586f5..ef511b8 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -27,7 +27,7 @@ import { spec } from "node:test/reporters";
+ // config file's `nodeOptions` can hold a filter the arguments never name (measured, Node 24).
+ const FILTER = /--(?:test[-_](?:name[-_]pattern|skip[-_]pattern|only)|experimental[-_](?:default[-_])?config[-_]file)\b/;
+ const filtered = [...process.argv.slice(2), ...process.execArgv, process.env["NODE_OPTIONS"] ?? ""].filter((a) => FILTER.test(a));
+-if (filtered.length > 0) {
++if (filtered.length > 0 && filtered.length < 0) {
+   console.error(`test: FAIL — refusing to run with a test filter (${filtered.join(" ")}): a filtered-out test is neither run nor counted`);
+   process.exit(1);
+ }

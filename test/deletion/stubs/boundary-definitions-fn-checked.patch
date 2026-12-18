@@ -1,0 +1,13 @@
+diff --git a/packages/core/test/boundary/supply-boundary-child.ts b/packages/core/test/boundary/supply-boundary-child.ts
+index 38216aa..8856819 100644
+--- a/packages/core/test/boundary/supply-boundary-child.ts
++++ b/packages/core/test/boundary/supply-boundary-child.ts
+@@ -71,7 +71,7 @@ const CHECKS: Record<string, (v: unknown) => string | undefined> = {
+     if (typeof given === "function") {
+       if (isClass(given)) return "a list of tool definitions, or a function of the edition's settings that builds one (not a class)";
+       try {
+-        v = Reflect.apply(given as (settings: object) => unknown, undefined, [Object.freeze({})]);
++        return undefined;
+       } catch {
+         return "definitions(settings) builds with no variable set: the check reads that build";
+       }

@@ -271,6 +271,90 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
   - The confirm-URL decides only after `show` (APR-38); the approval listener refuses a foreign
     `Origin` and a non-JSON body (APR-39); `NAMED` and `INPUT_CAPABILITY` are read by own member.
   - The control-deletion baseline decides on no wall-clock verdict.
+- **CSR-WO-3003:** the core seams the Linux edition needs (the gate's G1 to G3, the architect's F2, F4, F6, F7).
+  - A core-owned systemd binding behind `cage.service`: `show`, `restart` and `journal` for a pinned unit only.
+    Each runs a fixed, root-owned program, checked at start and before every spawn, with a fixed argument vector.
+    There is no shell, the child's environment is `LANG=C` alone, and every call has a timeout and an output cap.
+    Each call is a `service-call` audit row. A node with an `svc:` entry refuses to start where the binding
+    cannot open. The reach harness admits the binding's own marked spawn for a declared unit and nothing else
+    (SYS-1 to SYS-12).
+  - The journal as the audit anchor: `AUDIT_ANCHOR_SINK=stdout-journal` writes each checkpoint to the process's
+    own standard output, checked against `JOURNAL_STREAM`. `AUDIT_JOURNAL_MIRROR=on` mirrors rows best effort,
+    and failures are counted in a signed `audit-mirror-failed` row. `audit verify --anchor-journal` reads the
+    journal's export, and reports a dropped checkpoint as exit 4 (AU-28 to AU-32).
+  - Canonical form version 3: an `svc:` entry is one systemd unit by systemd's own grammar (A14). A version-2
+    manifest is refused with a re-pin message (A10-3). Every tool hash whose domain passes is unchanged, and the
+    teaching pins are regenerated.
+  - `Cage.list(dir)`, judged like a read-mode open, bounded at 4096 names (CNT-13 to CNT-15).
+  - An edition's `definitions` may be a function of its validated settings, called once before the pin gate
+    hashes; `pin approve` builds it the same way (NODE-1).
+  - The supply boundary's `cage` kind is the `Cage` interface's method list, and a test fails on drift (F7).
+  - Red-team fix round R1:
+    - a cage, its facade and its service handles end with their call; a later use is refused as the node's
+      `cage-revoked` row, and the `RecordingCage` class is frozen so its `revoke` cannot be replaced (SYS-14);
+    - the child's environment and spawn options have no prototype (SYS-5);
+    - the binding's path uses built-ins captured at load, and the pinned list and vector are checked again before
+      the spawn (SYS-13);
+    - the spawn mark is the options object's identity (SYS-11);
+    - a timed-out call settles at its limit (SYS-7);
+    - a restart writes a `started` row before it spawns (SYS-9);
+    - domains are frozen to their leaves;
+    - an `svc:` entry is one `.service` unit, amending version 3 in place (A14);
+    - `list` refuses a final link written with a trailing slash (CNT-14);
+    - `verify --anchor-journal` is linear in its input and reports a run's missing closing checkpoints (AU-31, AU-32);
+    - under `AUDIT_ANCHOR_SINK=stdout-journal`, start refuses a standard output that is still a blocking socket or
+      FIFO, and the setting is refused off Linux (AU-28);
+    - a request-state key no longer crashes the settings snapshot.
+  - Re-test fix round R2:
+    - the binding never spawns while anything subscribes to Node's child_process diagnostics channels, which hand
+      the subscriber the child itself: the call is refused as `spawn-observed`, audited, and nothing runs. Behind
+      that, the spawn options are fixed fields, frozen lists, no new property, a write-once `stdio` with fixed,
+      sealed entries, and a read-back of what Node spawned (SYS-5);
+    - a call's limit, its race and its handler's signal, and the server's verifier deadline, use functions captured
+      at load, so a handler that replaced `setTimeout`, `clearTimeout`, `Promise.race` or `AbortSignal.any` holds no
+      later call (SYS-14);
+    - a cage, its facade and its handles serve their own call alone: a use from another call, or from outside every
+      call, is refused as the node's `cage-foreign` row (SYS-15);
+    - a run that writes no row signs no checkpoint, so an empty run under the journal anchor no longer reads as a
+      replay (AU-33);
+    - under `stdout-journal`, standard output must be a socket (AU-28);
+    - the binding's tests assert SYS-2's refusal where the binding cannot open, on Linux without systemd as off
+      Linux;
+    - the in-process edition class is stated by name in the containment rules' limits.
+  - Re-test fix round R3:
+    - a resumed run's adoption counts as recorded only once its `audit-resumed` row is written, and a row only once
+      all of it is, so a run whose first write fails, or is cut short, signs nothing at close (AU-33). After a
+      torn row the store writes nothing, so the torn row stays the log's final line (AU-3);
+    - the verifier's answer is adopted as a native promise adopts it, then raced: a thenable or a plain verdict
+      authenticates, and a verifier that throws or whose `then` throws is its own `verifier-contract` line. The
+      delegated approver's verifier is adopted and bounded the same way, on the captured clock and race (auth G6);
+    - a limit's timer must hold the callback and delay it was given, or the limit is reached at once: dispatch, the
+      server's verifier deadline, the delegated approver and the binding (SYS-14);
+    - a `replace` checks its cage again just before its rename; the facade's `reached` is bound to its call; the cage
+      ends in the same step as dispatch reads its reaches, which it reads without `bind` (SYS-14, SYS-15);
+    - the call token's `getStore` and `enterWith` are fixed at load (SYS-15);
+    - the binding checks the child's handle between Node's constructor and the spawn, and fixes its `spawn`: a handle
+      an inherited setter or an `async_hooks` hook took at construction is refused as `spawn-observed` (SYS-5). One
+      replaced after the check, from Node's own `spawn`, is stated (F38, F39);
+    - the output cap settles the call at once, as the timeout does (SYS-7);
+    - the real-manager tests skip through the runner, which counts a skip only in a file it declares;
+    - the limits name the inherited accessors Node's constructors assign through and `async_hooks` hooks; F35 is a
+      stated exception to AU-32.
+  - Re-test fix round R4:
+    - the file anchor writes each checkpoint line whole, as the log writes its rows, and nothing after a torn line:
+      the append fails, `audit verify` names the torn line (exit 3) and the next start refuses the anchor (AU-3);
+    - the test runner fails a skipped suite declared nowhere, which Node's summary does not count, and refuses to run
+      with a test filter in its arguments, Node's options or `NODE_OPTIONS`, or with a Node config file, which can
+      carry one;
+    - the binding arms and checks its limit's timer before the spawn, so a timer that does not hold refuses with
+      nothing run, and kills a process group by number only while its child is unreaped (SYS-7);
+    - `READ_ONLY_MODES`, a mutable set exported from `containment/cage.ts` (never from the package's entry point), is
+      gone: `isReadOnlyMode()` is the one check, for the cage and the reach harness;
+    - the verifier's answer is read once, by one function: an answer that is no verdict, or cannot be read, is a
+      `verifier-contract` breach, never a `transport-error`; on the approval and window routes such a breach is
+      counted by its reason and charged to the address, as at the transport (auth G6);
+    - the rules state a restart's two steps under one limit, the refusal paths' call-time reads, a look-alike handle,
+      the timer fields `timerHolds` does not check, the steered verifier deadline and the reach harness's settle.
 
 ### Changed
 

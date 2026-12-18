@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 6ecfd97..16ed3ad 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -381,7 +381,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     } finally {
+       clearTimeoutOwn(timer);
+     }
+-    if (answered === TIMED_OUT) {
++    if (answered === TIMED_OUT || answered === "timeout") {
+       bursts.audit("verifier-timeout", { limitMs: limits.verifierTimeoutMs });
+       throw audited(new Refusal(503, INTERNAL_ERROR, "Authentication is unavailable; retry later", undefined, { "Retry-After": "1" }));
+     }

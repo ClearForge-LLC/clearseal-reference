@@ -1,9 +1,9 @@
 --- a/packages/core/src/node/settings.ts
 +++ b/packages/core/src/node/settings.ts
-@@ -104,7 +104,7 @@
-     pinStrict: pinStrictFromEnv(frozen),
-     execToolsForbidden: execToolsForbiddenFromEnv(frozen),
-     requestStateKey: key === undefined ? undefined : Object.freeze(Uint8Array.from(key)),
+@@ -141,7 +141,7 @@ export function captureSettings(env: NodeJS.ProcessEnv): Settings {
+     get requestStateKey(): Uint8Array | undefined {
+       return key === undefined ? undefined : Uint8Array.from(key);
+     },
 -    audit: auditFromEnv(frozen),
 +    audit: { mode: "seam-only" as const },
      verifier: jwtVerifierFromEnv(frozen),

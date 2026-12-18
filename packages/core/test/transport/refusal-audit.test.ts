@@ -142,3 +142,86 @@ void describe("F1, G4: events that write their own line are not written twice; w
     });
   }
 });
+
+void describe("R4: an answer that is no verdict, or cannot be read, breaks the verifier's contract (verifier-contract), never a transport-error; the principal is read once", () => {
+  for (const [name, verify, counted] of [
+    ["undefined", () => undefined, "not-a-verdict"],
+    ["null", () => null, "not-a-verdict"],
+    ["the string timeout", () => "timeout", "not-a-verdict"],
+    ["a verdict whose ok getter throws", () => ({
+      get ok(): never {
+        throw new Error("getter broke");
+      },
+    }), "verdict-unreadable"],
+    // Its then is read when the answer is adopted (R3), so it is refused there.
+    ["a Proxy that throws on every read", () => new Proxy({}, { get: () => { throw new Error("proxy broke"); } }), "verifier-threw"],
+    ["ok with a principal whose read throws", () => ({
+      ok: true,
+      get principal(): never {
+        throw new Error("getter broke");
+      },
+    }), "verdict-unreadable"],
+  ] as [string, () => unknown, string][]) {
+    void it(`500: ${name}, counted as verifier-contract (${counted})`, async () => {
+      const s = await start({ verifier: { verify } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
+      let closed = false;
+      try {
+        const r = await raw(s.t, { headers: modernHeaders("tools/list"), body: body() });
+        closed = true;
+        await s.close();
+        console.log(`VERIFIER answers ${name} → ${String(r.status)}; ${s.lines.join(" | ")}`);
+        assert.equal(r.status, 500);
+        assert.deepEqual(s.lines, [`unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"${counted}:1"}`], "refused, and counted by its own reason");
+      } finally {
+        if (!closed) await s.close();
+      }
+    });
+  }
+
+  void it("200: a verdict's principal is read once, so the principal checked is the one served", async () => {
+    let reads = 0;
+    const verdict = {
+      ok: true,
+      get principal(): { id: string } {
+        reads += 1;
+        return { id: PRINCIPAL };
+      },
+    };
+    const s = await start({ verifier: { verify: () => verdict } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
+    try {
+      const r = await raw(s.t, { headers: modernHeaders("tools/list"), body: body() });
+      console.log(`VERIFIER a principal getter → ${String(r.status)}, read ${String(reads)} time(s)`);
+      assert.equal(r.status, 200);
+      assert.equal(reads, 1, "the transport read the verdict's principal more than once");
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+void describe("R3: the verifier's answer is adopted, as a native promise adopts it", () => {
+  const good = { ok: true, principal: { id: PRINCIPAL } };
+  const thenable = (settle: (resolve: (v: unknown) => void) => void): PromiseLike<never> => ({ then: ((resolve: (v: unknown) => void) => settle(resolve)) as PromiseLike<never>["then"] });
+  for (const [name, verify, status, counted] of [
+    ["a thenable that answers a verdict", () => thenable((resolve) => resolve(good)), 200, undefined],
+    ["a plain verdict", () => good, 200, undefined],
+    ["a thenable that never settles", () => thenable(() => undefined), 503, "verifier-timeout"],
+    ["a thenable whose then throws", () => ({ then: () => { throw new Error("then broke"); } }), 500, "verifier-threw"],
+    ["a verifier that throws", () => { throw new Error("verify broke"); }, 500, "verifier-threw"],
+  ] as [string, () => unknown, number, string | undefined][]) {
+    void it(`${String(status)}: ${name}`, async () => {
+      const s = await start({ verifier: { verify } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
+      let closed = false;
+      try {
+        const r = await raw(s.t, { headers: modernHeaders("tools/list"), body: body() });
+        console.log(`VERIFIER ${name} → ${String(r.status)}`);
+        assert.equal(r.status, status);
+        closed = true;
+        await s.close();
+        if (counted !== undefined) assert.deepEqual(s.lines, [`unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"${counted}:1"}`], "refused, and counted by its own reason");
+      } finally {
+        if (!closed) await s.close();
+      }
+    });
+  }
+});

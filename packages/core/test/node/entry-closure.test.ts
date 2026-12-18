@@ -21,11 +21,17 @@ const VERIFIER: readonly string[] = [
   "audit/config.js",
   "audit/digest.js",
   "audit/files.js",
+  // CSR-WO-3003 §2: the journal anchor and the row mirror (AU-28, AU-29): a refusal's row goes through them under
+  // AUDIT_ANCHOR_SINK=stdout-journal. node:fs only.
+  "audit/journal.js",
   "audit/policy.js",
   "audit/signer.js",
   "audit/store.js",
   "audit/verify.js",
   "capability/fields.js",
+  // CSR-WO-3003 R1: the built-ins captured at load (SYS-13), for canonical.js's unit-name check. It imports nothing
+  // and only reads built-ins, so evaluating it before the check loads nothing the check covers.
+  "containment/own.js",
   "node/cli.js",
   "node/manifest-file.js",
   "node/names.js",

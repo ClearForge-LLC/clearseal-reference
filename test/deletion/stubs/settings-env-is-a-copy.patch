@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/node/settings.ts b/packages/core/src/node/settings.ts
-index 3055974..067e52f 100644
+index 13221d1..485d81f 100644
 --- a/packages/core/src/node/settings.ts
 +++ b/packages/core/src/node/settings.ts
-@@ -122,7 +122,7 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
+@@ -123,7 +123,7 @@ function webhookAllowPrivateFrom(env: Readonly<Record<string, string>>, approval
   */
  export function captureSettings(env: NodeJS.ProcessEnv): Settings {
    // A frozen copy of our own: the caller's object can be written afterwards without changing this.
 -  const frozen = frozenEnv(env);
 +  const frozen = env as Readonly<Record<string, string>>;
+   // A fresh encoding, held by nothing else; each read below hands out a copy of it (R1).
    const key = requestStateKeyFromEnv(frozen);
    const approval = approvalFromEnv(frozen);
-   return Object.freeze({

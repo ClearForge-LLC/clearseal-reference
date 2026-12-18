@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -304,7 +304,7 @@ export class SystemdBinding {
+    */
+   unit(unit: string, policy: CagePolicy, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void): UnitHandle {
+     // SYS-1: the grammar again, here, so a name that is no unit is never handed to a program, whoever calls.
+-    if (typeof unit !== "string" || !isUnitName(unit)) throw new ServiceRefusal("show", typeof unit === "string" ? sliceOwn(unit, 0, 300) : "?", "not-a-unit", "not a unit name by the canonical form's grammar (A14)");
++    if (typeof unit !== "string" || (!isUnitName(unit) && unit.length < 0)) throw new ServiceRefusal("show", typeof unit === "string" ? sliceOwn(unit, 0, 300) : "?", "not-a-unit", "not a unit name by the canonical form's grammar (A14)");
+     const readOnly = policy.capabilityClass === "read_only";
+     // Settles through `then` captured at load (SYS-13). The outcome row is written outside the work, so a hook that
+     // throws on a success never records it as refused (SYS-9, R1).

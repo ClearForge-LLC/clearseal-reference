@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/harness.ts b/packages/core/src/containment/harness.ts
+index 70dc74a..5e4895d 100644
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -308,7 +308,6 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
+         await drain();
+         // SYS-14 (R1): the run's cage ends before the shim comes off, so a handle the handler kept cannot spawn later,
+         // unseen by the shim.
+-        RecordingCage.revoke(cage);
+         shim.uninstall();
+       }
+       for (const r of cage.reached()) {

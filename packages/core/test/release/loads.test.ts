@@ -69,7 +69,11 @@ void describe("no worker or child process outside the pool, on the start path (R
     assert.ok(files.some((f) => f.endsWith(join("dist", "node", "start.js"))), "the start path was recorded");
     const allowed = new Set(["release/start-check.js", "transport/schema-pool.js", "transport/schema-worker.js"].map((p) => join(core, ...p.split("/"))));
     const workers = files.filter((f) => !allowed.has(f) && /worker_threads/.test(readFileSync(f, "utf8")));
-    const children = files.filter((f) => /["'](?:node:)?child_process["']/.test(readFileSync(f, "utf8")));
+    // CSR-WO-3003 §1 (G1): the systemd binding is the one module that names child_process. It spawns only the two
+    // fixed, root-owned systemd programs (containment/RULES.md SYS-3), never node: no JavaScript loads in the child.
+    const childAllowed = new Set(["containment/systemd.js"].map((p) => join(core, ...p.split("/"))));
+    assert.ok(files.some((f) => childAllowed.has(f)), "the binding is on the start path, so its exception is live");
+    const children = files.filter((f) => !childAllowed.has(f) && /["'](?:node:)?child_process["']/.test(readFileSync(f, "utf8")));
     assert.deepEqual(workers.map((f) => relative(root, f).split(sep).join("/")), [], "a module outside the pool may start a Worker without the release's hooks");
     assert.deepEqual(children.map((f) => relative(root, f).split(sep).join("/")), [], "a module on the start path may start a child process, which no hook reaches");
   });

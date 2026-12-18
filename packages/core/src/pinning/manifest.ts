@@ -233,11 +233,17 @@ export function manifestHashOf(arrays: ManifestArrays): string {
 /** The one message a version-1 manifest gets (A10-1): what it lacks, and what the operator runs. */
 export const VERSION_1_REFUSED = "manifest_version 1 is refused: canonical form version 2 pins tools, resources, resource templates and prompts in one manifest (A10-1). Regenerate the pins from the current definitions: npm run pin -- approve --definitions <module> --manifest <file>";
 
+/** The one message a version-2 manifest gets (A10-3, CSR-WO-3003 §3): its svc: entries were judged by another
+ *  grammar, so it is re-pinned, never verified under version 3's rules. */
+export const VERSION_2_REFUSED = "canonical_form_version 2 is refused: version 3 judges every svc: entry by systemd's unit-name set (A14), and a manifest approved under version 2's grammar is never verified under version 3's (A10-3). Regenerate the pins from the current definitions: npm run pin -- approve --definitions <module> --manifest <file>";
+
 /** Parses and checks a manifest. Every failure is a ManifestError naming what is wrong. */
 export function parseManifest(text: string): Manifest {
   let value: unknown;
   try {
     value = parseJsonStrict(text, 64);
+    // A10-3 (CSR-WO-3003 §3): a version-2 manifest gets the re-pin message, before any other check.
+    if (typeof value === "object" && value !== null && (value as Record<string, unknown>)["canonical_form_version"] === 2) throw new ManifestError(VERSION_2_REFUSED);
   } catch (err) {
     if (err instanceof JsonParseError) throw new ManifestError(`the manifest is not JSON (${err.kind})`);
     throw err;
