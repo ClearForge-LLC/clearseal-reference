@@ -317,6 +317,11 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     `checkpoint-dropped` (exit 4): their checkpoints are in the anchor file, not the journal.
   - Code running in the node's process can write to its standard output. Lines it forges fail their signatures and
     read as tampering, and so a false alarm is possible. That code could equally write to a file anchor.
+  - **A known exception (FEEDBACK F35).** A later run's first checkpoint dropped from the export reads clean (exit 0),
+    not `checkpoint-dropped`, when its checkpoint carries on without a gap from the earlier run's last (measured in
+    R2: an export whose checkpoints cover 3, 4 and 5 rows, with the one for 4 dropped). The next checkpoint covers the
+    dropped one's rows, so no row goes unanchored and nothing is hidden; only the notice that AU-12's window widened
+    (exit 4) is lost. Stated, not fixed: a backlog item.
 
   Red-proofs: "a dropped checkpoint is checkpoint-dropped, exit 4: AU-12's window widened, not tampering", "AU-32 (R1): a
   run's closing checkpoints, or a whole middle run's, missing from the export is checkpoint-dropped at the next run's
@@ -330,7 +335,10 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   run's count again, and verify rightly reads that as `checkpoint-replayed` (exit 1). Under the file anchor, the
   same rule stops an empty run from signing rows that a crashed run left unanchored without first recording that it
   adopted them. Those rows stay unanchored, and are counted, until a run writes its `audit-resumed` row. A replayed
-  checkpoint is still tampering.
-  Red-proof: "AU-33 (R2): a run that opens the store and closes before its first row signs nothing; one such run, or
-  two in a row, between runs with rows verifies clean, and a replayed checkpoint is still tampering"
-  (`test/audit/journal.test.ts`).
+  checkpoint is still tampering. **Since R3** the adoption counts as recorded only once its row is written: a run whose
+  `audit-resumed` write fails (a full disk) signs nothing either, and its next row tries the adoption row again. Before
+  R3 such a run signed at close: under the journal anchor a replay, which every later `audit verify` read as tampering
+  (exit 1) on an honest sequence; under the file anchor, rows of a crashed run it never recorded adopting.
+  Red-proofs: "AU-33 (R2): a run that opens the store and closes before its first row signs nothing; one such run, or
+  two in a row, between runs with rows verifies clean, and a replayed checkpoint is still tampering", "AU-33 (R3): a run
+  whose first write fails (ENOSPC) signs nothing at close…" (`test/audit/journal.test.ts`).

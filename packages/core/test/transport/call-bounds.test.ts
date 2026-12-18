@@ -13,6 +13,7 @@ import { describe, it } from "node:test";
 
 import type { Cage } from "../../src/containment/cage.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
+import { inCall, runInCall } from "../../src/containment/call.ts";
 import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
 import type { ToolResult } from "../../src/transport/registry.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
@@ -277,6 +278,30 @@ void describe("CSR-WO-3003 R3: a call's bounds, with the cage's own handles (SYS
     assert.equal(ran, false, "and its handler never ran");
   });
 
+  void it("R3: a limit whose delay an inherited _idleTimeout setter stretched ends the call at once, as a handler-timeout", async () => {
+    const LIMIT = 335;
+    const hold: PinnableTool = { name: "hold", description: "Never returns.", inputSchema: { type: "object" }, capability: tag("hold"), handler: () => new Promise(() => undefined) };
+    const audits: string[] = [];
+    const t = await node([hold], audits, { handlerTimeoutMs: LIMIT });
+    // Node's constructor assigns _idleTimeout, then schedules the timer by it: the setter stretches only this limit's.
+    Object.defineProperty(Object.prototype, "_idleTimeout", {
+      configurable: true,
+      get: () => undefined,
+      set(this: object, value: unknown) {
+        Object.defineProperty(this, "_idleTimeout", { value: value === LIMIT ? 2 ** 31 - 1 : value, writable: true, configurable: true, enumerable: true });
+      },
+    });
+    let status: number | string;
+    try {
+      status = await within(modern(t, "tools/call", { name: "hold", arguments: {} }).then((r) => r.status), 3000, "unanswered at 3 s");
+    } finally {
+      delete (Object.prototype as Record<string, unknown>)["_idleTimeout"];
+      await t.close();
+    }
+    assert.equal(status, 500, "the call ended");
+    assert.ok(audits.some((a) => a.startsWith('handler-timeout {"tool":"hold"')), audits.join(", "));
+  });
+
   void it("R3: a verifier deadline whose timer an inherited _onTimeout setter took is reached at once (503), not never", async () => {
     const LIMIT = 444;
     const audits: string[] = [];
@@ -324,6 +349,57 @@ void describe("CSR-WO-3003 R3: a call's bounds, with the cage's own handles (SYS
       p.done();
     }
     assert.deepEqual(results, ["CageForeign"], "the other call was refused");
+  });
+
+  void it("R3: a replaced AsyncLocalStorage.prototype.getStore does not leave code after a call inside another call's token", () => {
+    const first = {};
+    const second = {};
+    const proto = AsyncLocalStorage.prototype as unknown as { getStore: (this: AsyncLocalStorage<unknown>) => unknown };
+    const real = proto.getStore;
+    let after: boolean;
+    // Node's run reads the store it restores afterwards through getStore: this one names the first call's token.
+    proto.getStore = function (this: AsyncLocalStorage<unknown>): unknown {
+      const store: unknown = Reflect.apply(real, this, []);
+      return store === undefined ? first : store;
+    };
+    try {
+      runInCall(second, () => undefined);
+      after = inCall(first);
+    } finally {
+      proto.getStore = real;
+    }
+    assert.equal(after, false, "code after the call is in no call's token");
+  });
+
+  void it("R3: a refused reach a handler makes k microtasks after it threw, for k from 0 to 12, is never left beside an outcome other than containment-refused", async () => {
+    const p = place();
+    const thrower: PinnableTool = { name: "thrower", description: "Reaches outside k microtasks after it throws.", inputSchema: { type: "object", properties: { k: { type: "integer" } } }, capability: fsTag("thrower", p), handler: (a, ctx) => {
+      let chain: Promise<unknown> = Promise.resolve();
+      for (let i = 0; i < (a["k"] as number); i++) chain = chain.then(() => undefined);
+      void chain.then(() => ctx.cage.open(p.outside, "r").catch(() => undefined));
+      return Promise.reject(new Error("the handler failed"));
+    } };
+    const audits: string[] = [];
+    const t = await node([thrower], audits);
+    const rows: string[] = [];
+    const wrong: string[] = [];
+    try {
+      for (let k = 0; k <= 12; k++) {
+        const from = audits.length;
+        const r = await modern(t, "tools/call", { name: "thrower", arguments: { k } });
+        await new Promise((res) => realSetTimeout(res, 20));
+        const mine = audits.slice(from);
+        const refusedRow = mine.some((a) => a.startsWith('containment-refused {"tool":"thrower"'));
+        const outcome = /"outcome":"([a-z-]+)"/.exec(mine.find((a) => a.startsWith('tool-call {"tool":"thrower"')) ?? "")?.[1] ?? "?";
+        rows.push(`k=${String(k)}: ${String(r.status)} ${outcome}${refusedRow ? " + containment-refused" : ""}`);
+        if (refusedRow && outcome !== "containment-refused") wrong.push(`k=${String(k)}`);
+      }
+    } finally {
+      await t.close();
+      p.done();
+    }
+    console.log(`R3 late reach after a throw:\n${rows.join("\n")}`);
+    assert.deepEqual(wrong, [], "no call with a containment-refused row of its own was recorded with another outcome");
   });
 
   void it("R3: a replaced Function.prototype.bind does not hide a refused reach the handler swallowed: the call is still containment-refused", async () => {
