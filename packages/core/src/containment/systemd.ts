@@ -46,6 +46,7 @@ const dirnameOwn = methodOf<(path: string) => string>(posix, "dirname");
 const basenameOwn = methodOf<(path: string) => string>(posix, "basename");
 const readableOn = methodOf<(this: Readable, event: string, listener: (...args: never[]) => void) => Readable>(Readable.prototype, "on");
 const emitterOnce = methodOf<(this: EventEmitter, event: string, listener: (...args: never[]) => void) => EventEmitter>(EventEmitter.prototype, "once");
+const emitterPrependOnce = methodOf<(this: EventEmitter, event: string, listener: (...args: never[]) => void) => EventEmitter>(EventEmitter.prototype, "prependOnceListener");
 const childKill = methodOf<(this: ChildProcess, signal?: NodeJS.Signals) => boolean>(ChildProcess.prototype, "kill");
 const processKill = methodOf<(this: NodeJS.Process, pid: number, signal?: NodeJS.Signals) => true>(process, "kill");
 // R3: the child's handle, as Node makes it, read once at load from a probe child that never spawns: its prototype
@@ -94,8 +95,9 @@ export const CHILD_ENV_PAIR = "LANG=C";
 export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed";
 
 /** A call the binding refused, or one whose program failed. The message is the caller's; the reason is the
- *  audit row's. A restart refused for `timeout` has an unknown outcome: systemctl was stopped at the limit, and
- *  the job it queued may still run. */
+ *  audit row's. A restart refused for `timeout` once systemctl ran has an unknown outcome: systemctl was stopped at
+ *  the limit, and the job it queued may still run. One refused because its limit's timer did not hold (R4) ran
+ *  nothing. */
 export class ServiceRefusal extends Error {
   override name = "ServiceRefusal";
   readonly operation: ServiceOperation;
@@ -511,10 +513,27 @@ export class SystemdBinding {
       fixOwn(options, "windowsHide", true);
       writeOnceOwn(options, "stdio", freezeOwn(["ignore", "pipe", "pipe"]), settleStdio);
       sealOwn(options);
+      // R4: the limit is armed and checked before anything is spawned, so a timer an inherited setter steered
+      // (timerHolds) refuses the call with nothing run, rather than stopping a program it let start (a restart's
+      // outcome would then be unknown). It is armed before the channel check below, which stays in the same
+      // synchronous step as the constructor. Every refusal from here to the spawn clears it.
+      let limitReached = (): void => undefined;
+      const atLimit = (): void => {
+        limitReached();
+      };
+      const timer = setTimeoutOwn(atLimit, limit);
+      const early = (r: ServiceRefusal): void => {
+        clearTimeoutOwn(timer);
+        reject(r);
+      };
+      if (!timerHolds(timer, atLimit, limit)) {
+        early(new ServiceRefusal(op, unit, "timeout", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
+        return;
+      }
       // R2: no spawn while Node's child_process channels can hand the child to anyone (spawnObserved), checked in the
       // same synchronous step as the constructor, which publishes on the first of them.
       if (spawnObserved()) {
-        reject(new ServiceRefusal(op, unit, "spawn-observed", "a diagnostics_channel subscriber is on Node's child_process channels, which hand it the child and its options: the binding never spawns where the spawn can be watched or changed"));
+        early(new ServiceRefusal(op, unit, "spawn-observed", "a diagnostics_channel subscriber is on Node's child_process channels, which hand it the child and its options: the binding never spawns where the spawn can be watched or changed"));
         return;
       }
       // R3: the child's handle is Node's own, as read at load, and its spawn is fixed before Node calls it. Node's
@@ -525,11 +544,11 @@ export class SystemdBinding {
       try {
         child = new ChildProcessOwn();
       } catch {
-        reject(new ServiceRefusal(op, unit, "spawn-observed", "Node's child could not be made: an inherited _handle setter is in the way"));
+        early(new ServiceRefusal(op, unit, "spawn-observed", "Node's child could not be made: an inherited _handle setter is in the way"));
         return;
       }
       if (!handleIsNodes(child)) {
-        reject(new ServiceRefusal(op, unit, "spawn-observed", "the child's handle is not Node's own, or its spawn was replaced: the binding never spawns through a handle someone else holds"));
+        early(new ServiceRefusal(op, unit, "spawn-observed", "the child's handle is not Node's own, or its spawn was replaced: the binding never spawns through a handle someone else holds"));
         return;
       }
       marks.set(options, freezeOwn({ unit, op: vector }));
@@ -537,7 +556,7 @@ export class SystemdBinding {
         // Looked up on the child: Node's method, or the reach harness's judge of it (SYS-11).
         (child as unknown as { spawn: (o: unknown) => void }).spawn(options);
       } catch (err) {
-        reject(new ServiceRefusal(op, unit, "spawn-failed", err instanceof Error ? err.message : "spawn failed"));
+        early(new ServiceRefusal(op, unit, "spawn-failed", err instanceof Error ? err.message : "spawn failed"));
         return;
       } finally {
         // One spawn per mark: once made (or refused), the options name nothing (SYS-11, R1).
@@ -558,7 +577,7 @@ export class SystemdBinding {
         const pipes = child as { stdout?: Readable | null; stderr?: Readable | null };
         pipes.stdout?.destroy();
         pipes.stderr?.destroy();
-        reject(new ServiceRefusal(op, unit, "vector-differs", "the child Node spawned is not the operation's fixed vector: stopped and refused"));
+        early(new ServiceRefusal(op, unit, "vector-differs", "the child Node spawned is not the operation's fixed vector: stopped and refused"));
         return;
       }
       const out = new TextDecoderOwn("utf-8");
@@ -570,6 +589,15 @@ export class SystemdBinding {
       let refusal: ServiceRefusal | undefined;
       const stdout = (child as { stdout?: Readable | null }).stdout;
       const stderr = (child as { stderr?: Readable | null }).stderr;
+      // R4: set when Node reaps the child (its exit), by a listener put first. After that its number may name another
+      // process group, so nothing is killed by it.
+      let reaped = false;
+      applyOwn(emitterPrependOnce, child, [
+        "exit",
+        () => {
+          reaped = true;
+        },
+      ]);
       const settle = (err: ServiceRefusal | undefined, value: string): void => {
         if (settled) return;
         settled = true;
@@ -579,6 +607,8 @@ export class SystemdBinding {
       };
       const stop = (r: ServiceRefusal): void => {
         refusal ??= r;
+        // SYS-7 (R4): the group is killed only while its leader is unreaped, which keeps its number from being reused.
+        if (reaped) return;
         const pid = (child as { pid?: number }).pid;
         try {
           if (pid !== undefined) applyOwn(processKill, processRef, [-pid, "SIGKILL"]);
@@ -595,12 +625,9 @@ export class SystemdBinding {
         if (stderr !== null && stderr !== undefined) stderr.destroy();
         settle(refusal, "");
       };
-      const atLimit = (): void => {
+      limitReached = (): void => {
         halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
       };
-      const timer = setTimeoutOwn(atLimit, limit);
-      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
-      if (!timerHolds(timer, atLimit, limit)) atLimit();
       const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
         size += applyOwn(byteLengthOf, chunk, []);
         if (size > cap) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));

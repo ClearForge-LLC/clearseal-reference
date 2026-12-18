@@ -6,9 +6,14 @@
 // fails when:
 //   - the glob matches no files;
 //   - any matched file produced no per-file summary, or a summary with zero passed tests;
-//   - any test failed, was cancelled, was skipped, or is marked todo.
+//   - any test failed, was cancelled, was skipped, or is marked todo;
+//   - any suite was skipped (CSR-WO-3003 R4): Node's summary counts neither a skipped suite nor the tests inside it,
+//     so `describe.skip` around failing tests would otherwise pass with nothing listed.
 // The one exception is DECLARED_SKIPS (CSR-WO-3003 R3): a skip in a file listed there, while its condition holds, is
 // counted in the summary line by name and reason, and a file whose every test is such a skip passes as skipped.
+// It refuses to run at all (R4) when its arguments, Node's own (execArgv) or NODE_OPTIONS carry a test filter
+// (--test-name-pattern, --test-skip-pattern, --test-only, in either spelling): a filtered-out test is not run and
+// not counted, so a filter drops a failing test as a skipped suite would.
 //
 // Usage: node scripts/test.mjs [glob]   (default: packages/*/test/**/*.test.ts)
 
@@ -16,6 +21,14 @@ import { globSync } from "node:fs";
 import path from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
+
+// R4: a test filter, wherever it is given, drops tests uncounted. Node reads `_` as `-` in an option's name.
+const FILTER = /--test[-_](?:name[-_]pattern|skip[-_]pattern|only)\b/;
+const filtered = [...process.argv.slice(2), ...process.execArgv, process.env["NODE_OPTIONS"] ?? ""].filter((a) => FILTER.test(a));
+if (filtered.length > 0) {
+  console.error(`test: FAIL — refusing to run with a test filter (${filtered.join(" ")}): a filtered-out test is neither run nor counted`);
+  process.exit(1);
+}
 
 const pattern = process.argv[2] ?? "packages/*/test/**/*.test.ts";
 const files = globSync(pattern).map((f) => path.resolve(f)).sort();
@@ -43,8 +56,13 @@ const repoPath = (/** @type {string} */ file) => path.relative(process.cwd(), pa
 
 /** @type {Map<string, Counts>} */
 const perFile = new Map();
-/** The declared skips this run, by file. @type {Map<string, string[]>} */
+/** The declared skips this run, by file: tests (`declared`), and suites (`declaredSuites`, R4), which Node's counts
+ *  leave out. @type {Map<string, string[]>} */
 const declared = new Map();
+/** @type {Map<string, string[]>} */
+const declaredSuites = new Map();
+/** R4: every skip outside DECLARED_SKIPS, a suite's or a test's, by where and what. @type {string[]} */
+const undeclared = [];
 /** Held in an object: a bare `let` assigned only in a callback narrows to `undefined`. */
 const summary = { total: /** @type {Counts | undefined} */ (undefined) };
 
@@ -58,13 +76,20 @@ stream.on("test:summary", (data) => {
 });
 
 stream.on("test:pass", (data) => {
-  if (data.skip === undefined || data.skip === false || data.file === undefined) return;
-  const key = repoPath(data.file);
-  const holds = Object.hasOwn(DECLARED_SKIPS, key) ? DECLARED_SKIPS[key] : undefined;
-  if (holds === undefined || !holds()) return;
-  const list = declared.get(path.resolve(data.file)) ?? [];
-  list.push(`${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`);
-  declared.set(path.resolve(data.file), list);
+  if (data.skip === undefined || data.skip === false) return;
+  const suite = data.details?.type === "suite";
+  const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
+  const key = data.file === undefined ? undefined : repoPath(data.file);
+  const holds = key !== undefined && Object.hasOwn(DECLARED_SKIPS, key) ? DECLARED_SKIPS[key] : undefined;
+  if (data.file === undefined || holds === undefined || !holds()) {
+    // A skipped test outside the declarations already fails the counts below; a skipped suite is in no count (R4).
+    if (suite) undeclared.push(`${key ?? "(no file)"} :: suite ${named}`);
+    return;
+  }
+  const into = suite ? declaredSuites : declared;
+  const list = into.get(path.resolve(data.file)) ?? [];
+  list.push(named);
+  into.set(path.resolve(data.file), list);
 });
 
 for await (const chunk of stream.compose(spec)) {
@@ -87,6 +112,7 @@ if (total === undefined) {
     );
   }
 }
+for (const u of undeclared) problems.push(`a skipped suite, declared nowhere: ${u}`);
 let passed = 0;
 for (const file of files) {
   const counts = perFile.get(file);
@@ -103,7 +129,7 @@ if (passed === 0) {
   problems.push("zero tests passed");
 }
 
-const skippedLines = [...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`));
+const skippedLines = [...[...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`)), ...[...declaredSuites].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: suite ${n}`))];
 console.log(`test: ${files.length} file(s), ${passed} test(s) passed${skippedLines.length > 0 ? `, ${skippedLines.length} skipped as declared` : ""}`);
 for (const line of skippedLines) console.log(line);
 if (problems.length > 0) {

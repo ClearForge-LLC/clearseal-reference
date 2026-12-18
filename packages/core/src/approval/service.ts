@@ -7,7 +7,7 @@ import { MemoryNotifier, type Notification, type Notifier, NotifyError } from ".
 import type { ApprovalSettings } from "./settings.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
-import type { Verdict, Verifier } from "../transport/verifier.ts";
+import { type ReadVerdict, readVerdict, type Verifier } from "../transport/verifier.ts";
 import { BURST_WINDOW_SECONDS } from "../transport/bursts.ts";
 import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
@@ -20,6 +20,8 @@ export const RETRY_HINT_SECONDS = 5;
 
 /** A request id as the book issues one: what the gate accepts from a caller's `_meta`. */
 const REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/;
+/** The delegated verifier's deadline's own answer (R4): no verifier can return it. */
+const TIMED_OUT: unique symbol = Symbol("verifier-timeout");
 
 export interface ApprovalServiceOptions {
   readonly settings: Readonly<ApprovalSettings>;
@@ -220,31 +222,37 @@ export class ApprovalService {
     return { kind: "proposed", view: v };
   }
 
-  /** A delegated approver's verdict on these headers, bounded at 5 s (APR-9); undefined with no approvers
-   *  configured. The approval routes and the window routes both ask here. */
-  async verifyDelegated(headers: IncomingHttpHeaders): Promise<Verdict | "timeout" | undefined> {
+  /** A delegated approver's verdict on these headers, bounded at 5 s (APR-9), read once (readVerdict, R4); undefined
+   *  with no approvers configured. A verifier that throws or rejects is `contract` (`verifier-threw`), as are the
+   *  answers readVerdict refuses: the routes count each by its reason and charge its address, as the transport does
+   *  (G6). The approval routes and the window routes both ask here. */
+  async verifyDelegated(headers: IncomingHttpHeaders): Promise<ReadVerdict | "timeout" | undefined> {
     const verifier = this.delegatedVerifier;
     if (verifier === undefined) return undefined;
     // R3: the answer is adopted first, as the node's own verifier's is (transport/server.ts), so a thenable or a plain
     // verdict is taken; the clock and the race are captured at load, so a handler that replaced setTimeout or
     // Promise.race cannot hold an approver's request.
     let timer: NodeJS.Timeout | undefined;
-    const answer = new PromiseOwn<Verdict>((resolve) => {
+    const answer = new PromiseOwn<unknown>((resolve) => {
       resolve(verifier.verify(headers));
     });
-    const deadline = new PromiseOwn<"timeout">((resolve) => {
+    const deadline = new PromiseOwn<typeof TIMED_OUT>((resolve) => {
       const atLimit = (): void => {
-        resolve("timeout");
+        resolve(TIMED_OUT);
       };
       timer = setTimeoutOwn(atLimit, 5_000);
       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
       if (!timerHolds(timer, atLimit, 5_000)) atLimit();
     });
+    let answered: unknown;
     try {
-      return await raceOwn<Verdict | "timeout">(answer, deadline);
+      answered = await raceOwn<unknown>(answer, deadline);
+    } catch {
+      return { kind: "contract", reason: "verifier-threw" };
     } finally {
       clearTimeoutOwn(timer);
     }
+    return answered === TIMED_OUT ? "timeout" : readVerdict(answered);
   }
 
   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). WIN-20 (CSR-WO-2018 §1.2):

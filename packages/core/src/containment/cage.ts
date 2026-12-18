@@ -78,8 +78,11 @@ export function cagePolicy(capabilityClass: string): CagePolicy {
   return Object.freeze({ capabilityClass });
 }
 
-/** The open modes a read_only tool's cage admits: reading only. */
-export const READ_ONLY_MODES: ReadonlySet<string> = new Set(["r"]);
+/** The one open mode a read_only tool's cage admits: reading only. A function, not an exported set (R4): a set
+ *  anyone could add a mode to, which would widen the reach harness's check for a read_only tool's writes. */
+export function isReadOnlyMode(mode: string): boolean {
+  return mode === "r";
+}
 
 /** A use of a cage, or of a service handle it gave, after its call settled (SYS-14), or from another call (SYS-15:
  *  `foreign`). */
@@ -412,7 +415,7 @@ export class RecordingCage implements Cage {
     if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
     const flags = flagsFor(mode);
     // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
-    const modeAllowed = !this.#readOnly || mode === "r";
+    const modeAllowed = !this.#readOnly || isReadOnlyMode(mode);
     const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
     // it, and the record names what it is.

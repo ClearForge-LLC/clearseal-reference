@@ -20,7 +20,7 @@ import { auditFromEnv, AuditConfigError, openAuditStore } from "../../src/audit/
 import { keyedDigester } from "../../src/audit/digest.ts";
 import { ANCHOR_PREFIX, anchorLinesOfExport, blockingStdoutRefusal, JournalAnchor, journalStreamRefusal, MirroredStore, ROW_PREFIX, verifyJournalAudit } from "../../src/audit/journal.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
-import { JsonLinesStore, MemoryAnchor } from "../../src/audit/store.ts";
+import { FileAnchor, JsonLinesStore, MemoryAnchor } from "../../src/audit/store.ts";
 import { verifyAudit } from "../../src/audit/verify.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
@@ -601,5 +601,62 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     console.log(`JOURNAL a reader that stopped: ${said.trim() || "(the write blocked)"}`);
     withinBound(exited, "the anchor write blocked on a journal that stopped reading");
     assert.match(said, /STALLED threw EAGAIN/);
+  });
+});
+
+void describe("CSR-WO-3003 R4: the file anchor writes each checkpoint line whole, and nothing after a torn one (AU-3, AU-20)", () => {
+  void it("AU-3, AU-20 (R4): a file anchor whose checkpoint line the disk takes only part of (a short write, then an error) fails the append, writes nothing after the torn line, verify names it (exit 3), and the next start refuses the anchor", async () => {
+    const kit = auditKit();
+    const anchor = new FileAnchor(kit.anchor);
+    const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
+    rowsOf(s, 1);
+    const restore = shortThenFail(anchor.fd);
+    let thrown = "";
+    try {
+      rowsOf(s, 1, 1); // the second row is due a checkpoint
+    } catch (err) {
+      thrown = (err as Error).message;
+    } finally {
+      restore();
+    }
+    // Space is back: the next row is due a checkpoint too.
+    let after = "";
+    try {
+      rowsOf(s, 1, 2);
+    } catch (err) {
+      after = (err as Error).message;
+    }
+    let closed = "";
+    try {
+      await s.close();
+    } catch (err) {
+      closed = (err as Error).message;
+    }
+    const text = readFileSync(kit.anchor, "utf8");
+    console.log(`AUDIT a short checkpoint write: append threw "${thrown}"; the next "${after}"; close "${closed}"; the anchor holds ${String(text.length)} bytes, ${text.endsWith("\n") ? "ending" : "not ending"} in a newline`);
+    assert.match(thrown, /EFBIG/, "the write that could not finish the checkpoint line is the append's error");
+    assert.match(after, /anchor ends in a torn line/, "the anchor took nothing after the torn line");
+    assert.match(closed, /anchor ends in a torn line/, "nor at close");
+    assert.equal(text.includes("\n"), false, "the torn line is the anchor's only and final line");
+    const verdict = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
+    assert.deepEqual([verdict.exitCode, verdict.findings.map((f) => f.kind)], [3, ["torn-final-line"]], "verify names the torn checkpoint as a torn final line, and nothing else");
+    assert.throws(() => openAuditStore(auditFromEnv(kit.env)), /anchor's final line is torn/, "the next start refuses the anchor until the operator decides (AU-20)");
+  });
+
+  void it("AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor", () => {
+    if (process.platform !== "linux") {
+      assert.notEqual(process.platform, "linux");
+      return;
+    }
+    const kit = auditKit();
+    writeFileSync(kit.anchor, `${"a".repeat(399)}\n`, { mode: 0o600 });
+    // 1 block (512 or 1024 bytes as the shell counts it): the first 1000-byte line crosses it.
+    const said = JSON.parse(execFileSync("/bin/sh", ["-c", `trap '' XFSZ; ulimit -f 1; exec "$0" "$1" "$2"`, process.execPath, fileURLToPath(new URL("./anchor-fsize.ts", import.meta.url)), kit.anchor], { encoding: "utf8" })) as string[];
+    const text = readFileSync(kit.anchor, "utf8");
+    console.log(`AUDIT a file anchor under ulimit -f: ${JSON.stringify(said)}; ${String(text.length)} bytes`);
+    assert.deepEqual(said, ["EFBIG", "the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)"], "the short write is not taken for a whole line");
+    assert.equal(text.endsWith("\n"), false);
+    assert.ok(text.length > 400, "part of the line was written");
+    assert.throws(() => new JsonLinesStore({ log: kit.log, anchor: new MemoryAnchor(), anchorText: readFileSync(kit.anchor), digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 }), /anchor's final line is torn/);
   });
 });

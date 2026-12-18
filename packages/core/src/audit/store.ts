@@ -56,9 +56,32 @@ export class MemoryAnchor implements AnchorSink {
   }
 }
 
+/** AU-3, AU-33 (R3, R4): writes the whole of `bytes` to `fd`. A full disk can take part of a line and refuse the rest
+ *  (a short count, then an error), so this writes on after a short count until the line is whole or a write throws.
+ *  It throws that error, or its own for a write that took nothing, and calls `torn` first when part of the line was
+ *  already written: the file then ends in a torn line. */
+function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => void): void {
+  for (let done = 0; done < bytes.length; ) {
+    let n: number;
+    try {
+      n = writeSync(fd, bytes, done);
+    } catch (err) {
+      if (done > 0) torn();
+      throw err;
+    }
+    if (n <= 0) {
+      if (done > 0) torn();
+      throw new Error(`the audit ${what} took no bytes of a line`);
+    }
+    done += n;
+  }
+}
+
 /** A file anchor: a separate operator-named file, opened append-only (AU-11). */
 export class FileAnchor implements AnchorSink {
   readonly #fd: number;
+  /** AU-3 (R4): set when a write failed after part of a checkpoint line was written; nothing follows a torn line. */
+  #torn = false;
   /** The anchor's bytes when it was opened, for the start-time check (AU-24). */
   readonly existing: Buffer;
   constructor(path: string, setting = "AUDIT_ANCHOR") {
@@ -68,8 +91,14 @@ export class FileAnchor implements AnchorSink {
   get fd(): number {
     return this.#fd;
   }
+  /** One checkpoint line, written whole (R4, as the log's rows are), then fsync-ed. After a torn line it writes
+   *  nothing and throws, so the torn line stays the anchor's last: `audit verify` names it (exit 3) and the next
+   *  start refuses the anchor (AU-20). */
   append(line: string): void {
-    writeSync(this.#fd, `${line}\n`);
+    if (this.#torn) throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");
+    writeWhole(this.#fd, Buffer.from(`${line}\n`, "utf8"), "anchor", () => {
+      this.#torn = true;
+    });
     fsyncSync(this.#fd);
   }
   close(): void {
@@ -214,26 +243,13 @@ export class JsonLinesStore implements AuditStore {
     const shaped = shapeRow(event, fields, this.digester);
     const row: AuditRow = { seq: this.#seq, time: new Date(this.#now()).toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: this.#prev };
     const line = rowLine(row);
-    // AU-33 (R3): a row counts as written only when all of it is. A full disk can take part of a row and refuse the
-    // rest (a short count, then an error), so the store writes on until the row is whole or a write throws; a torn row
-    // never advances the chain, nor clears a pending adoption. A write that fails after part of the row was written
+    // AU-33 (R3): a row counts as written only when all of it is (writeWhole); a torn row never advances the chain,
+    // nor clears a pending adoption. A write that fails after part of the row was written
     // leaves the row torn: the store then writes nothing after it, so it stays the log's final line, and the next
     // start refuses the log (AU-3, AU-20).
-    const bytes = Buffer.from(`${line}\n`, "utf8");
-    for (let done = 0; done < bytes.length; ) {
-      let n: number;
-      try {
-        n = writeSync(this.#fd, bytes, done);
-      } catch (err) {
-        if (done > 0) this.#torn = true;
-        throw err;
-      }
-      if (n <= 0) {
-        if (done > 0) this.#torn = true;
-        throw new Error("the audit log took no bytes of a row");
-      }
-      done += n;
-    }
+    writeWhole(this.#fd, Buffer.from(`${line}\n`, "utf8"), "log", () => {
+      this.#torn = true;
+    });
     this.#seq += 1;
     this.#prev = lineHash(line);
   }

@@ -25,7 +25,7 @@ import { randomBytes } from "node:crypto";
 
 import { constants } from "node:fs";
 
-import { type Cage, type CageEffects, type CagePolicy, cagePolicy, ContainmentRefusal, type Reach, READ_ONLY_MODES, RecordingCage, resolveReal, withService } from "./cage.ts";
+import { type Cage, type CageEffects, type CagePolicy, cagePolicy, ContainmentRefusal, isReadOnlyMode, type Reach, RecordingCage, resolveReal, withService } from "./cage.ts";
 import { within } from "./within.ts";
 import { type Domain, parseDomain } from "./domain.ts";
 import { holdsOwn } from "./own.ts";
@@ -258,7 +258,7 @@ function declared(o: Observed, domain: Domain): boolean {
 }
 
 /** A cage's fs reach writes unless its mode is a read mode; a missing mode counts as a write. */
-const fromCage = (r: Reach): Observed => ({ kind: r.kind, sink: r.sink, via: "cage", ...(r.kind === "fs" && (r.mode === undefined || !READ_ONLY_MODES.has(r.mode)) ? { write: true } : {}) });
+const fromCage = (r: Reach): Observed => ({ kind: r.kind, sink: r.sink, via: "cage", ...(r.kind === "fs" && (r.mode === undefined || !isReadOnlyMode(r.mode)) ? { write: true } : {}) });
 
 let running = false;
 

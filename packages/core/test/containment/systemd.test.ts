@@ -102,6 +102,7 @@ show)
     setsid.service) /usr/bin/setsid /bin/sleep 6 & exec /bin/sleep 30 ;;
     capsetsid.service) /usr/bin/setsid /bin/sleep 6 & i=0; while [ $i -lt 4000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exec /bin/sleep 30 ;;
     group.service) /bin/sleep 30 & printf '%s' $! > "$d/group.pid"; exec /bin/sleep 30 ;;
+    leaves.service) /bin/sleep 30 & printf '%s' $! > "$d/leaves.pid"; exit 0 ;;
     loud.service) i=0; while [ $i -lt 2000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exit 0 ;;
     fail.service) printf 'Failed to show\\n' >&2; exit 1 ;;
     dup.service) printf 'Id=dup.service\\nId=dup.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
@@ -1309,5 +1310,65 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     console.log(`SYSTEMD stolen limit: ${outcome} after ${String(took)} ms (limit ${String(LIMIT)})`);
     assert.equal(outcome, "timeout", "the call was stopped as at its limit");
     withinBound(took < 1500, `refused ${String(took)} ms in: it waited for a limit that never comes`);
+  });
+
+  void it("SYS-7 (R4): once Node has reaped the child, its limit kills nothing by the child's number, which may name another process group by then: a process the child left in its group is not killed (stated)", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    // The stub's shell exits at once (Node reaps it), leaving a sleep in its group that holds the pipes open, so the
+    // call reaches its limit after the reap.
+    await refusedWith(open(s.programs, { show: 400 }).unit("leaves.service", policy).show(), "timeout");
+    const pid = Number(readFileSync(join(s.dir, "leaves.pid"), "utf8"));
+    assert.ok(Number.isSafeInteger(pid) && pid > 1);
+    const running = (): boolean => {
+      try {
+        return !/^\d+ \(.*\) Z /.test(readFileSync(`/proc/${String(pid)}/stat`, "utf8"));
+      } catch {
+        return false;
+      }
+    };
+    await new Promise((r) => setTimeout(r, 300));
+    const alive = running();
+    if (alive) process.kill(pid, "SIGKILL");
+    console.log(`SYSTEMD limit after the reap: the group member ${alive ? "was left running" : "was killed by the reaped child's number"}`);
+    assert.equal(alive, true, "the limit sent a kill to the number of a child Node had already reaped");
+  });
+
+  void it("R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timeout) with nothing spawned, so no restart's outcome is left unknown", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const SHOW = 2467;
+    const RESTART = 2469;
+    const noop = (): void => undefined;
+    const proto = ChildProcess.prototype as unknown as { spawn: (this: ChildProcess, options: unknown) => void };
+    const original = proto.spawn;
+    let spawns = 0;
+    proto.spawn = function (this: ChildProcess, options: unknown): void {
+      spawns += 1;
+      original.call(this, options);
+    };
+    Object.defineProperty(Object.prototype, "_onTimeout", {
+      configurable: true,
+      get: () => noop,
+      set(this: { _idleTimeout?: unknown }, value: unknown) {
+        if (this._idleTimeout === SHOW || this._idleTimeout === RESTART) return;
+        Object.defineProperty(this, "_onTimeout", { value, writable: true, configurable: true, enumerable: true });
+      },
+    });
+    const outcomes: string[] = [];
+    try {
+      const unit = open(s.programs, { show: SHOW, restart: RESTART }).unit("web.service", policy);
+      for (const call of [() => unit.show(), () => unit.restart()]) outcomes.push(await call().then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? `${err.reason}: ${err.message}` : (err as Error).name)));
+    } finally {
+      delete (Object.prototype as Record<string, unknown>)["_onTimeout"];
+      proto.spawn = original;
+    }
+    console.log(`SYSTEMD a limit that does not hold: ${outcomes.join(" | ")}; ${String(spawns)} spawn(s)`);
+    assert.equal(spawns, 0, "a program was spawned under a limit that could not stop it in time");
+    assert.deepEqual(s.argv(), [], "nothing ran");
+    for (const o of outcomes) {
+      assert.match(o, /^timeout: .*nothing spawned/);
+      assert.doesNotMatch(o, /outcome is unknown/);
+    }
   });
 });

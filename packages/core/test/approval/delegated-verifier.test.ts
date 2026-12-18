@@ -5,10 +5,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { startApprovalListener } from "../../src/approval/listener.ts";
 import { MemoryNotifier } from "../../src/approval/notifier.ts";
 import { ApprovalService } from "../../src/approval/service.ts";
 import { DEFAULT_APPROVAL } from "../../src/approval/settings.ts";
 import type { Verifier } from "../../src/transport/verifier.ts";
+import { windowRig } from "../ceiling/harness.ts";
 
 const service = (verify: () => unknown): ApprovalService =>
   new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", host: "127.0.0.1", port: 0 }, notifier: new MemoryNotifier(), clock: () => 1_000, audit: () => undefined, listens: true, delegatedVerifier: { verify } as unknown as Verifier });
@@ -19,7 +21,7 @@ void describe("R3: the delegated approver's verifier", () => {
     const thenable = { then: (resolve: (v: unknown) => void): void => resolve(good) };
     for (const verify of [() => thenable, () => good, () => Promise.resolve(good)]) {
       // A rejection is an outcome too, so the comparison, not the throw, decides.
-      assert.deepEqual(await service(verify).verifyDelegated({}).catch((err: unknown) => `rejected: ${(err as Error).name}`), good);
+      assert.deepEqual(await service(verify).verifyDelegated({}).catch((err: unknown) => `rejected: ${(err as Error).name}`), { kind: "principal", principal: good.principal, id: "approver-1" });
     }
   });
 
@@ -94,5 +96,61 @@ void describe("R3: the delegated approver's verifier", () => {
       );
     });
     assert.equal(outcome, "timeout");
+  });
+});
+
+/** R4: answers that break the verifier's contract, with the reason each is counted by (G6). */
+const BREACHES: [string, () => unknown, string][] = [
+  ["throws", () => {
+    throw new Error("verify broke");
+  }, "verifier-threw"],
+  ["rejects", () => Promise.reject(new Error("verify broke")), "verifier-threw"],
+  ["answers undefined", () => undefined, "not-a-verdict"],
+  ["answers null", () => null, "not-a-verdict"],
+  ["answers the string timeout", () => "timeout", "not-a-verdict"],
+  ["answers a verdict whose ok getter throws", () => ({
+    get ok(): never {
+      throw new Error("getter broke");
+    },
+  }), "verdict-unreadable"],
+  ["answers ok without a principal", () => ({ ok: true }), "ok-without-principal"],
+];
+
+void describe("R4: a delegated approver's verifier that breaks its contract is counted by its reason and charged to the address, as the transport's (G6)", () => {
+  for (const [name, verify, reason] of BREACHES) {
+    void it(`one that ${name}: 500, counted as ${reason}, and the address's budget spent`, async () => {
+      const rows: { event: string; fields: Record<string, unknown> }[] = [];
+      const s = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", host: "127.0.0.1", port: 0, listenerRateBurst: 2 }, notifier: new MemoryNotifier(), clock: () => 1_000, audit: (event, fields) => rows.push({ event, fields }), listens: true, delegatedVerifier: { verify } as unknown as Verifier });
+      const l = await startApprovalListener(s, { host: "127.0.0.1", port: 1 });
+      const statuses: number[] = [];
+      try {
+        for (let i = 0; i < 3; i++) {
+          const res = await fetch(`${l.url}/approval/requests/req-unknown`, { headers: { authorization: "Bearer approver:bob" } });
+          statuses.push(res.status);
+          await res.body?.cancel();
+        }
+      } finally {
+        await l.close();
+      }
+      console.log(`APPROVER verifier that ${name} → ${statuses.join(", ")}; rows ${JSON.stringify(rows)}`);
+      assert.deepEqual(statuses, [500, 500, 429], "each is charged to the address: the third finds its budget spent");
+      assert.deepEqual(rows, [{ event: "approval-unauthenticated-burst", fields: { principal: "unauthenticated", count: 3, windowS: 60, reasons: `${reason}:3` } }], "and counted by its reason");
+    });
+  }
+
+  void it("on the window routes too: a verifier that throws on a delegated decision of a window is 500, counted as verifier-threw", async () => {
+    const r = await windowRig({ delegatedVerifier: { verify: () => Promise.reject(new Error("verify broke")) } as unknown as Verifier });
+    try {
+      const p = await r.propose({ principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
+      const id = String((p.json as { proposed: { window: string } }).proposed.window);
+      const res = await r.listener("POST", `/approval/requests/${id}`, { bearer: "approver:bob", body: { decision: "approve" } });
+      r.service.flushUnauthenticated();
+      const counted = r.of("approval-unauthenticated-burst");
+      console.log(`APPROVER window route, a verifier that throws → ${String(res.status)}; ${JSON.stringify(counted)}`);
+      assert.equal(res.status, 500);
+      assert.deepEqual(counted.map((f) => f["reasons"]), ["verifier-threw:1"]);
+    } finally {
+      await r.close();
+    }
   });
 });

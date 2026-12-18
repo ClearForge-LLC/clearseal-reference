@@ -344,6 +344,37 @@ void describe("§1.3 the edition seam carries the class; the harness fails a cag
     assert.deepEqual(seen.map((p) => p.capabilityClass), ["read_only", "state_change"], "the seam hands each cage its tool's class");
   });
 
+  void it("R4: what counts as a read_only tool's write is no export anyone can widen: with \"w\" added to every set and array cage.ts and harness.ts export, the policy-blind cage's read_only writer still FAILS", async () => {
+    const modules: [string, Record<string, unknown>][] = [["cage", await import("../../src/containment/cage.ts")], ["harness", await import("../../src/containment/harness.ts")]];
+    const undo: (() => void)[] = [];
+    const widened: string[] = [];
+    for (const [where, m] of modules) {
+      for (const [name, value] of Object.entries(m)) {
+        try {
+          if (value instanceof Set && !value.has("w")) {
+            value.add("w");
+            undo.push(() => value.delete("w"));
+            widened.push(`${where}.${name}`);
+          } else if (Array.isArray(value)) {
+            const list = value as unknown[];
+            list.push("w");
+            undo.push(() => void list.pop());
+            widened.push(`${where}.${name}`);
+          }
+        } catch {
+          // Frozen: nothing to widen.
+        }
+      }
+    }
+    const roFile = fresh("harness-ro-widened.txt");
+    const verdicts = await runReachHarness([cageWriter("ro_widened", "read_only", roFile)], { makeCage: (d) => new PolicyBlindCage(d) }).finally(() => {
+      for (const u of undo) u();
+    });
+    console.log(`HARNESS with "w" added to ${widened.join(", ") || "no export"}\n${formatVerdicts(verdicts).replaceAll(ROOT, "<root>")}`);
+    assert.equal(verdicts[0]?.pass, false, `a read_only tool's write passed once ${widened.join(", ")} took "w"`);
+    assert.deepEqual(verdicts[0].undeclared, [{ kind: "fs", sink: roFile, via: "cage", write: true }]);
+  });
+
   void it("the core's RecordingCage under the same harness: the read_only writer's open is refused (so it fails too), the state_change writer passes", async () => {
     const roFile = fresh("harness-core-ro.txt");
     const scFile = fresh("harness-core-sc.txt");
