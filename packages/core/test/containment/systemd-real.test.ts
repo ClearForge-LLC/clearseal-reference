@@ -2,8 +2,9 @@
 // Linux runner only. The workflow installs a polkit rule that lets the runner's user manage units named
 // clearseal-test-*.service and nothing else, then sets CLEARSEAL_SYSTEMD_TESTS=1. Each test creates its own transient
 // unit, running as the runner's user, and stops and collects it; nothing else is restarted, here or anywhere.
-// Without the flag (a developer's machine, the deletion runner, Windows) each test says so and returns: the
-// hermetic tests in systemd.test.ts and audit/journal.test.ts hold the same controls with stub programs.
+// Without the flag (a developer's machine, the deletion runner, Windows) each test skips, saying why, and the runner
+// counts it as skipped by name (R3; scripts/test.mjs DECLARED_SKIPS): the hermetic tests in systemd.test.ts and
+// audit/journal.test.ts hold the same controls with stub programs.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -19,9 +20,8 @@ import { SystemdBinding } from "../../src/containment/systemd.ts";
 import { auditKit } from "../audit/keys.ts";
 
 const REAL = process.platform === "linux" && process.env["CLEARSEAL_SYSTEMD_TESTS"] === "1";
-const skip = (what: string): void => {
-  console.log(`SYSTEMD-REAL ${what}: not run (${process.platform === "linux" ? "CLEARSEAL_SYSTEMD_TESTS is not 1: the CI runner's polkit rule is not installed here" : process.platform})`);
-};
+/** Why a test here did not run (R3: a skip the runner counts by name, scripts/test.mjs DECLARED_SKIPS). */
+const notRun = (): string => `not run: ${process.platform === "linux" ? "CLEARSEAL_SYSTEMD_TESTS is not 1: the CI runner's polkit rule is not installed here" : `the binding is Linux's, and this is ${process.platform}`}`;
 const uid = (): string => String(process.getuid?.() ?? -1);
 const unitName = (what: string): string => `clearseal-test-${what}-${randomBytes(4).toString("hex")}.service`;
 const systemctl = (...args: string[]): string => execFileSync("/usr/bin/systemctl", ["--system", "--no-ask-password", ...args], { encoding: "utf8", env: { LANG: "C" } });
@@ -49,9 +49,9 @@ async function until<T>(read: () => T | Promise<T>, ready: (v: T) => boolean): P
 const OWN_LINE = /\]: clearseal-test-started$/;
 
 void describe("CSR-WO-3003 §1: the binding against the real service manager (CI runner)", () => {
-  void it("show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after", async () => {
+  void it("show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after", async (t) => {
     if (!REAL) {
-      skip("binding");
+      t.skip(notRun());
       return;
     }
     const unit = unitName("binding");
@@ -81,9 +81,9 @@ void describe("CSR-WO-3003 §1: the binding against the real service manager (CI
 });
 
 void describe("CSR-WO-3003 §2: the journal anchor through a real unit's standard output (CI runner)", () => {
-  void it("two runs anchor to the journal; the export verifies clean, a dropped checkpoint is exit 4, a truncation exit 1", async () => {
+  void it("two runs anchor to the journal; the export verifies clean, a dropped checkpoint is exit 4, a truncation exit 1", async (t) => {
     if (!REAL) {
-      skip("anchor");
+      t.skip(notRun());
       return;
     }
     const kit = auditKit();
