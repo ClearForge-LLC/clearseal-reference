@@ -359,9 +359,18 @@ export async function startTransport(options: TransportOptions): Promise<Running
         resolve("timeout");
       }, limits.verifierTimeoutMs);
     });
+    // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
+    // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its
+    // contract: refused, as its own row.
+    const answer = new PromiseOwn<Verdict>((resolve) => {
+      resolve(verifier.verify(req.headers));
+    });
     let verdict: Verdict | "timeout";
     try {
-      verdict = await raceOwn<Verdict | "timeout">(verifier.verify(req.headers), deadline);
+      verdict = await raceOwn<Verdict | "timeout">(answer, deadline);
+    } catch {
+      bursts.audit("verifier-contract", { reason: "verifier-threw" });
+      throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
     } finally {
       clearTimeoutOwn(timer);
     }

@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { fstatSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { fstatSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +20,8 @@ import { auditFromEnv, AuditConfigError, openAuditStore } from "../../src/audit/
 import { keyedDigester } from "../../src/audit/digest.ts";
 import { ANCHOR_PREFIX, anchorLinesOfExport, blockingStdoutRefusal, JournalAnchor, journalStreamRefusal, MirroredStore, ROW_PREFIX, verifyJournalAudit } from "../../src/audit/journal.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";
-import { JsonLinesStore } from "../../src/audit/store.ts";
+import { JsonLinesStore, MemoryAnchor } from "../../src/audit/store.ts";
+import { verifyAudit } from "../../src/audit/verify.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
@@ -35,6 +37,26 @@ const store = (kit: AuditKit, out: Captured, rows = 3): JsonLinesStore => new Js
 const rowsOf = (s: { append: JsonLinesStore["append"] }, n: number, from = 0): void => {
   for (let i = 0; i < n; i++) s.append("tool-call", { tool: "notes.read", outcome: "ok", args: "a".repeat(64), principal: `p${String(from + i)}` });
 };
+
+/** R3: the next write to `fd` alone throws ENOSPC, as a full disk would, through fs.writeSync as the store imported it
+ *  (syncBuiltinESMExports carries the replacement to named imports). Returns the restore. */
+function failNextWrite(fd: number): () => void {
+  const real = fs.writeSync;
+  let armed = true;
+  const failing = function (this: unknown, ...a: unknown[]): number {
+    if (armed && a[0] === fd) {
+      armed = false;
+      throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    }
+    return Reflect.apply(real, this, a) as number;
+  };
+  fs.writeSync = failing;
+  syncBuiltinESMExports();
+  return () => {
+    fs.writeSync = real;
+    syncBuiltinESMExports();
+  };
+}
 
 /** Two runs of a node over one log, each with its own journal anchor (seq from 0), and noise between their lines. */
 async function twoRuns(): Promise<{ kit: AuditKit; exportText: string; anchorLines: string[] }> {
@@ -420,6 +442,60 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     const replay = verifyJournalAudit(log, [...one, ...last, one[one.length - 1] as string].join(""), kit.allowlist);
     assert.ok(replay.findings.some((f) => f.kind === "checkpoint-replayed"), JSON.stringify(replay.findings));
     assert.equal(replay.exitCode, 1);
+  });
+
+  void it("AU-33 (R3): a run whose first write fails (ENOSPC) signs nothing at close, so it neither replays a checkpoint (journal anchor) nor anchors rows it never recorded adopting (file anchor)", async () => {
+    // The journal anchor: runs of 3 rows, then a run whose first write fails, then 2 rows.
+    const kit = auditKit();
+    const runs: string[][] = [];
+    for (const step of ["rows", "enospc", "rows"] as const) {
+      const out = new Captured();
+      const s = store(kit, out);
+      if (step === "rows") rowsOf(s, runs.length === 0 ? 3 : 2, runs.length * 3);
+      else {
+        const restore = failNextWrite(s.logFd);
+        try {
+          assert.throws(() => {
+            rowsOf(s, 1, 90);
+          }, /ENOSPC/);
+        } finally {
+          restore();
+        }
+      }
+      await s.close();
+      runs.push(out.out);
+    }
+    console.log(`JOURNAL the failed run wrote ${String(runs[1]?.length)} anchor line(s)`);
+    assert.deepEqual(runs[1], [], "the run whose first write failed signed nothing");
+    const journal = verifyJournalAudit(readFileSync(kit.log), runs.flat().join(""), kit.allowlist);
+    assert.deepEqual([journal.exitCode, journal.findings], [0, []], "and the honest sequence verifies clean");
+
+    // The file anchor: a run that crashed with 3 rows unanchored, then a run whose first write fails, then 2 rows.
+    const fileKit = auditKit();
+    const anchor = new MemoryAnchor();
+    const opened = (): JsonLinesStore => new JsonLinesStore({ log: fileKit.log, anchor, anchorText: anchor.text(), digester: keyedDigester(fileKit.digestKid, fileKit.digestKey), signer: signerFromPem(fileKit.kid, fileKit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
+    rowsOf(opened(), 3); // never closed: the crash
+    const before = anchor.lines.length;
+    const failed = opened();
+    const restore = failNextWrite(failed.logFd);
+    try {
+      assert.throws(() => {
+        rowsOf(failed, 1, 90);
+      }, /ENOSPC/);
+    } finally {
+      restore();
+    }
+    await failed.close();
+    assert.equal(anchor.lines.length, before, "the run whose first write failed anchored none of the crashed run's rows");
+    const last = opened();
+    rowsOf(last, 2, 3);
+    await last.close();
+    const resumed = readFileSync(fileKit.log, "utf8").trimEnd().split("\n").map((l) => JSON.parse(l) as { event: string; fields: Record<string, unknown> }).filter((r) => r.event === "audit-resumed");
+    console.log(`AUDIT the run after the failed one: ${JSON.stringify(resumed.map((r) => r.fields))}`);
+    assert.deepEqual(resumed.map((r) => r.fields["unanchored"]), [3], "the next run records adopting the crashed run's 3 rows");
+    const file = verifyAudit(readFileSync(fileKit.log), anchor.text(), fileKit.allowlist);
+    console.log(`AUDIT file anchor after a crash and a failed run → exit ${String(file.exitCode)}; ${file.findings.map((f) => f.kind).join(" | ")}`);
+    assert.deepEqual([file.exitCode, file.findings], [0, []], "and the honest sequence verifies clean");
   });
 
   void it("AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses; a non-blocking one or a file passes", () => {

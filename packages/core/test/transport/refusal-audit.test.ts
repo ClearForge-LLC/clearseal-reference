@@ -142,3 +142,30 @@ void describe("F1, G4: events that write their own line are not written twice; w
     });
   }
 });
+
+void describe("R3: the verifier's answer is adopted, as a native promise adopts it", () => {
+  const good = { ok: true, principal: { id: PRINCIPAL } };
+  const thenable = (settle: (resolve: (v: unknown) => void) => void): PromiseLike<never> => ({ then: ((resolve: (v: unknown) => void) => settle(resolve)) as PromiseLike<never>["then"] });
+  for (const [name, verify, status, counted] of [
+    ["a thenable that answers a verdict", () => thenable((resolve) => resolve(good)), 200, undefined],
+    ["a plain verdict", () => good, 200, undefined],
+    ["a thenable that never settles", () => thenable(() => undefined), 503, "verifier-timeout"],
+    ["a thenable whose then throws", () => ({ then: () => { throw new Error("then broke"); } }), 500, "verifier-threw"],
+    ["a verifier that throws", () => { throw new Error("verify broke"); }, 500, "verifier-threw"],
+  ] as [string, () => unknown, number, string | undefined][]) {
+    void it(`${String(status)}: ${name}`, async () => {
+      const s = await start({ verifier: { verify } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
+      let closed = false;
+      try {
+        const r = await raw(s.t, { headers: modernHeaders("tools/list"), body: body() });
+        console.log(`VERIFIER ${name} → ${String(r.status)}`);
+        assert.equal(r.status, status);
+        closed = true;
+        await s.close();
+        if (counted !== undefined) assert.deepEqual(s.lines, [`unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"${counted}:1"}`], "refused, and counted by its own reason");
+      } finally {
+        if (!closed) await s.close();
+      }
+    });
+  }
+});

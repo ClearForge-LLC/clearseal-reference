@@ -9,6 +9,7 @@ import type { IncomingHttpHeaders } from "node:http";
 
 import type { Verdict, Verifier } from "../transport/verifier.ts";
 import { BURST_WINDOW_SECONDS } from "../transport/bursts.ts";
+import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn } from "../containment/own.ts";
 import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
@@ -224,8 +225,23 @@ export class ApprovalService {
   async verifyDelegated(headers: IncomingHttpHeaders): Promise<Verdict | "timeout" | undefined> {
     const verifier = this.delegatedVerifier;
     if (verifier === undefined) return undefined;
+    // R3: the answer is adopted first, as the node's own verifier's is (transport/server.ts), so a thenable or a plain
+    // verdict is taken; the clock and the race are captured at load, so a handler that replaced setTimeout or
+    // Promise.race cannot hold an approver's request.
     let timer: NodeJS.Timeout | undefined;
-    return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
+    const answer = new PromiseOwn<Verdict>((resolve) => {
+      resolve(verifier.verify(headers));
+    });
+    const deadline = new PromiseOwn<"timeout">((resolve) => {
+      timer = setTimeoutOwn(() => {
+        resolve("timeout");
+      }, 5_000);
+    });
+    try {
+      return await raceOwn<Verdict | "timeout">(answer, deadline);
+    } finally {
+      clearTimeoutOwn(timer);
+    }
   }
 
   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). WIN-20 (CSR-WO-2018 §1.2):
