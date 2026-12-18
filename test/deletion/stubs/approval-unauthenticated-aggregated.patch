@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/approval/listener.ts b/packages/core/src/approval/listener.ts
-index 81e8281..2c241e1 100644
+index 81e8281..43d19d1 100644
 --- a/packages/core/src/approval/listener.ts
 +++ b/packages/core/src/approval/listener.ts
 @@ -258,7 +258,10 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
@@ -14,3 +14,11 @@ index 81e8281..2c241e1 100644
        // A refused decision on a link and its right code (self-approval, a decline already made) is the
        // approver's own; every other refusal is a failure charged to the address.
        if (own !== undefined && (r.reason === "self-approval" || r.reason === "declined" || r.reason === "decided" || r.reason === "not-shown")) {
+@@ -288,6 +291,7 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
+     if (approver === "") {
+       // APR-22: counted into one row per window, not a row each.
+       service.noteUnauthenticated();
++      service.flushUnauthenticated();
+       fail(401, { error: "unauthenticated" });
+       return;
+     }

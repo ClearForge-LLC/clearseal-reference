@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 1cc5c6b..984e84a 100644
+index 38586f5..4695efc 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -83,7 +83,7 @@ stream.on("test:pass", (data) => {
+@@ -85,7 +85,7 @@ stream.on("test:pass", (data) => {
    const holds = key !== undefined && Object.hasOwn(DECLARED_SKIPS, key) ? DECLARED_SKIPS[key] : undefined;
    if (data.file === undefined || holds === undefined || !holds()) {
      // A skipped test outside the declarations already fails the counts below; a skipped suite is in no count (R4).
