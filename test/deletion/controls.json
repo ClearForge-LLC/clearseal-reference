@@ -13812,6 +13812,21 @@
       "mustFail": [
         "R3: the handle's spawn, once checked, is fixed: a replaced ChildProcess.prototype.spawn that swaps it before calling Node's own finds it fixed, and the binding's own program runs"
       ]
+    },
+    {
+      "id": "store-row-written-whole",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R3, AU-33: a row counts as written only when all of it is, so a short write on a full disk neither advances the chain nor clears a pending adoption (the stub writes once and ignores the count)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/store-row-written-whole.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-33 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, under the file anchor"
+      ]
     }
   ]
 }

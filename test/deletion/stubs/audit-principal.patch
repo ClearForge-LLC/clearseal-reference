@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index a7ef5d5..3d8f1c6 100644
+index e75692a..74335f1 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
 @@ -209,7 +209,7 @@ export class JsonLinesStore implements AuditStore {
@@ -9,5 +9,5 @@ index a7ef5d5..3d8f1c6 100644
 -    const row: AuditRow = { seq: this.#seq, time: new Date(this.#now()).toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: this.#prev };
 +    const row: AuditRow = { seq: this.#seq, time: new Date(this.#now()).toISOString(), event: shaped.event, principal: "unattributed", fields: shaped.fields, prev: this.#prev };
      const line = rowLine(row);
-     writeSync(this.#fd, `${line}\n`);
-     this.#seq += 1;
+     // AU-33 (R3): a row counts as written only when all of it is. A full disk can take part of a row and refuse the
+     // rest (a short count, then an error), so the store writes on until the row is whole or a write throws; a torn row
