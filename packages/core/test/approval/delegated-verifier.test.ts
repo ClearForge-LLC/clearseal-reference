@@ -18,7 +18,8 @@ void describe("R3: the delegated approver's verifier", () => {
   void it("a thenable, a plain verdict and a native promise are each taken as the verdict", async () => {
     const thenable = { then: (resolve: (v: unknown) => void): void => resolve(good) };
     for (const verify of [() => thenable, () => good, () => Promise.resolve(good)]) {
-      assert.deepEqual(await service(verify).verifyDelegated({}), good);
+      // A rejection is an outcome too, so the comparison, not the throw, decides.
+      assert.deepEqual(await service(verify).verifyDelegated({}).catch((err: unknown) => `rejected: ${(err as Error).name}`), good);
     }
   });
 
@@ -30,8 +31,10 @@ void describe("R3: the delegated approver's verifier", () => {
     const savedRace = statics["race"];
     const s = service(() => new Promise(() => undefined));
     let asked: Promise<unknown>;
-    // Replaced only while the service is asked: its 5 s clock never fires, and its race never settles.
-    globals["setTimeout"] = (fn: () => void, ms: number): unknown => (ms === 5_000 ? { unref: () => undefined, ref: () => undefined, hasRef: () => false } : Reflect.apply(realSetTimeout, globalThis, [fn, ms]));
+    // Replaced only while the service is asked: its 5 s clock never fires, and its race never settles. The clock
+    // forges a timer that holds what it was given (R3's timerHolds reads _onTimeout and _idleTimeout), so only the
+    // clock captured at load ends the wait.
+    globals["setTimeout"] = (fn: () => void, ms: number): unknown => (ms === 5_000 ? { _onTimeout: fn, _idleTimeout: ms, unref: () => undefined, ref: () => undefined, hasRef: () => false } : Reflect.apply(realSetTimeout, globalThis, [fn, ms]));
     statics["race"] = (): Promise<never> => new Promise(() => undefined);
     try {
       asked = s.verifyDelegated({});

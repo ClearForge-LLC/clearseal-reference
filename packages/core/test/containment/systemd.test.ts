@@ -1014,8 +1014,8 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     try {
       // A clock that never fires, shaped like a timer so that callers that only arm one do not throw: the refusal
       // bursts' window, which still reads setTimeout at call time (RULES.md's stated limits), would turn the 503 into
-      // a 500 otherwise.
-      globals["setTimeout"] = (): object => ({ unref: () => undefined, ref: () => undefined, hasRef: () => false });
+      // a 500 otherwise. It holds what it was given, as R3's timerHolds reads it, so only the captured clock ends the wait.
+      globals["setTimeout"] = (fn: unknown, ms: unknown): object => ({ _onTimeout: fn, _idleTimeout: ms, unref: () => undefined, ref: () => undefined, hasRef: () => false });
       globals["clearTimeout"] = (): void => undefined;
       status = await Promise.race([modern(t, "tools/list", {}).then((r) => r.status), new Promise<"held past its limit">((r) => realSetTimeout(() => r("held past its limit"), 3000))]);
     } finally {
