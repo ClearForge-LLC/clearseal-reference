@@ -344,7 +344,8 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
     - the file anchor writes each checkpoint line whole, as the log writes its rows, and nothing after a torn line:
       the append fails, `audit verify` names the torn line (exit 3) and the next start refuses the anchor (AU-3);
     - the test runner fails a skipped suite declared nowhere, which Node's summary does not count, and refuses to run
-      with a test filter in its arguments, Node's options or `NODE_OPTIONS`;
+      with a test filter in its arguments, Node's options or `NODE_OPTIONS`, or with a Node config file, which can
+      carry one;
     - the binding arms and checks its limit's timer before the spawn, so a timer that does not hold refuses with
       nothing run, and kills a process group by number only while its child is unreaped (SYS-7);
     - `READ_ONLY_MODES`, a mutable set exported from `containment/cage.ts` (never from the package's entry point), is

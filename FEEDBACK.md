@@ -728,3 +728,121 @@ Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths
   - `halt`, which already merged the timeout and the cap;
   - the `steered` branch, which runs before the handler, as the timeout's catch cannot;
   - both fixed `AsyncLocalStorage` methods, since Node's `run` looks up both.
+
+## 12. R4: the third re-test fix round
+
+Two reviewers re-tested `595a015`. Both answered no to the priority question, and R3-1 to R3-9 held. R4-1 to R4-6 are
+fixed on this branch, and R4-7 is stated in the rules files. Each fix has a committed test that fails on `595a015` by
+its own assertion and passes here, and a deletion row for each control it adds (§12.3). The gate's rulings on F29,
+F33, F34, F40, F41 and F43 stand. No real service was touched: every binding test runs stub programs.
+
+### 12.1 Item · fix · test · row
+
+| R4 | Fix | Test (red on `595a015`, green here) | Deletion row |
+|---|---|---|---|
+| R4-1 | The file anchor writes each checkpoint line with the log's own whole-line write (`writeWhole`, `audit/store.ts`): on through a short count until the line is whole or a write throws. After a write fails mid-line it takes nothing more, so its append fails, `audit verify` names the torn final line (exit 3), and the next start refuses the anchor (AU-3, AU-20). The journal anchor already looped (`journal.ts`) | "AU-3, AU-20 (R4): a file anchor whose checkpoint line the disk takes only part of…" (a write seam: a short count, then EFBIG); on Linux, "AU-3 (R4): under a real file-size limit (ulimit -f)…" (a child under `ulimit -f 1`) | `anchor-written-whole`, `anchor-torn-stops`; `store-row-written-whole` now names both tests too, since its stub breaks the shared write |
+| R4-2 | `scripts/test.mjs` fails a skipped suite declared nowhere, naming it (Node's summary counts neither the suite nor its tests). It refuses to run when its arguments, `process.execArgv` or `NODE_OPTIONS` carry `--test-name-pattern`, `--test-skip-pattern` or `--test-only` in either spelling, or a Node config file (F45) | "a skipped suite in a file no declaration names fails the run…"; "a test filter in … is refused, and nothing runs" (eight routes) (`tooling/runner.test.ts`) | `runner-suite-skip-counted`, `runner-filter-refused` (`scripts/test.mjs` is now a named test-code control) |
+| R4-3 | The binding kills the group by number only until Node reaps the child: a listener put first on `exit` marks the reap, and a limit or the cap after it kills nothing (SYS-7). The read-back kill after the spawn runs before any reap, in the same step, and is unchanged | "SYS-7 (R4): once Node has reaped the child, its limit kills nothing by the child's number…" (a stub that exits at once, leaving a process in its group holding the pipes) | `systemd-no-kill-after-reap` |
+| R4-4 | `READ_ONLY_MODES`, an exported mutable set, is gone. `isReadOnlyMode()` (a literal compare) is the one check, for the cage and the reach harness. The package's entry point never exported the set | "R4: what counts as a read_only tool's write is no export anyone can widen…" (adds `"w"` to every set and array `cage.ts` and `harness.ts` export) | `read-only-mode-not-exported`; `read-only-mode` regenerated |
+| R4-5 | One function reads a verifier's answer once (`readVerdict`, `transport/verifier.ts`). An answer that is no object is `not-a-verdict`, one whose fields throw is `verdict-unreadable`, and `ok` without a non-empty principal id is `ok-without-principal`: each a `verifier-contract` breach (500), never a `transport-error`. The principal is read once. Each deadline answers a private symbol, so a verifier's `"timeout"` is `not-a-verdict`, not the deadline. On the approval and window routes a breach (`verifier-threw` included) is 500, counted by its reason in the burst row and charged to the address, as the transport does (G6) | "R4: an answer that is no verdict, or cannot be read…" (seven cases, `refusal-audit.test.ts`); "R4: a delegated approver's verifier that breaks its contract…" (seven cases on the approval routes, one on a window route, `delegated-verifier.test.ts`) | `verdict-not-an-object`, `verdict-unreadable`, `verdict-principal-read-once`, `verdict-ok-without-principal`, `server-verdict-contract`, `server-timed-out-sentinel`, `approval-verifier-contract`, `approval-timed-out-sentinel`, `listener-contract-counted`, `routes-contract-counted` |
+| R4-6 | The binding arms its limit's timer and checks it (`timerHolds`) before the spawn; a timer that does not hold refuses `timeout` with nothing spawned. Every refusal from there to the spawn clears it | "R4: a limit whose timer does not hold is refused before the spawn…" (show and restart; spawns counted on `ChildProcess.prototype.spawn`) | `systemd-timer-before-spawn`; `systemd-timer-holds` regenerated at the new check and names this test too |
+| R4-7 | Stated in `containment/RULES.md` (SYS-5, SYS-7, SYS-13, the inherited-accessor limit, the reach harness's settle) and `auth/CHECKS.md` (G6). Each either/or is stated, not built (§12.2) | (statement only) | (none) |
+
+### 12.2 R4-7: what was stated, and how each was checked
+
+Each was reproduced on this branch before it was written; the numbers are from those runs.
+
+- **SYS-7, a restart's two steps.** A restart runs its `show` step under the restart's own limit and cap, then the
+  restart under the same limit again: up to twice the limit (120 s at the defaults). Stated, not split (read from
+  `#run`, whose limit is the operation's, not the vector's).
+- **SYS-13, refusal-path reads.** The `argument` refusal formats its bound with the global `String`, and
+  `unit-differs` quotes systemd's name with the global `JSON.stringify`. Both run after the decision to refuse, so a
+  replaced one changes the message or throws in its place; the call is refused either way. Stated, not captured.
+- **SYS-5, a look-alike handle.** An inherited `_handle` setter that put a Proxy over Node's handle passed the shape
+  check; Node's `spawn` then threw `Illegal invocation`, the call was refused `spawn-failed`, and the stub never ran.
+  Stated: the clause checks shape, not identity, and nothing runs either way.
+- **The limit timer's other fields.** With an inherited `_idleStart` accessor, a binding call with a 333 ms limit
+  ran its 5 s program to the end and answered `ok` at 5 s; `timerHolds` passed. Stated exactly (it reads `_onTimeout`
+  and `_idleTimeout` only), for CSR-WO-3004; the other fields are not required to be own data.
+- **The steered verifier deadline.** With the deadline's `_onTimeout` steered at the transport, a plain verdict
+  answered 200 and a native promise 503. Stated in G6.
+- **The reach harness's settle.** A handler that left a 80 ms timer writing outside every root passed the harness,
+  and the write happened after it. Stated in the containment limits.
+
+### 12.3 Deletion rows
+
+- **17 new rows**: 16 for the new controls (§12.1), and `verdict-ok-without-principal` for a check that had no row
+  before and moved into `readVerdict` this round (F48). Each stub was generated from the committed tree, applies, builds,
+  and turns its named tests red by assertion.
+- **27 existing stubs regenerated**, because the code they edit moved or changed: 15 with the same deletion, 12
+  rewritten against the new text with the same effect (`approval-captured-race`, `approval-verifier-adopted`,
+  `outage-503`, `read-only-mode`, `server-captured-race`, `server-verifier-adopted`, `store-row-written-whole`,
+  `systemd-group-kill`, `systemd-handle-construct`, `systemd-timer-holds`, `verifier-timeout`,
+  `window-requests-verified-only`).
+- **Rerun as well:** every row over a file this round changed (its `touches` or its `tests`): 250 rows, the new ones
+  among them. On the first pass 249 went red by assertion, each on its own control's tests, and one stayed green:
+  `cage-symlink-leaf`, whose regenerated stub had lost its second hunk. A hunk count against `595a015` found one more,
+  `approval-unauthenticated-aggregated`, red on its first hunk alone. Both were regenerated whole and rerun red, so
+  all 250 are red as named. Every other regenerated stub keeps its hunk count.
+- **A local run, not a defect:** three of the six local streams first stopped at their baseline. Two streams ran
+  `containment/reach.test.ts`, which uses a fixed temporary root, at once. Its rows were rerun in one stream, all red.
+  CI runs each shard on its own runner.
+- **Coverage:** `tooling/runner.test.ts` left `unlisted.json`: its rows now hold it. G6 stays on one row
+  (`server-verifier-adopted`). The detector is green over the real repository.
+
+### 12.4 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F45 | A Node config file carries test filters the arguments never name: `--experimental-config-file=<file>`, or `--experimental-default-config-file` with a `node.config.json` in the working directory, whose `nodeOptions` held `test-skip-pattern` and dropped a failing test (measured, Node 24). Found by the builder's own probe; the change review noted the same gap. An env file's `NODE_OPTIONS` was already caught | `scripts/test.mjs` | defect in R4-2's fix, fixed in this round | The runner refuses both flags, with a test each | Gate: confirm the addition |
+| F46 | After R4-3 a process the child left in its group, still running once the child exited and was reaped, is not killed at the limit or the cap. Before R4 the group kill reached it; and once the group had no member left, the same kill could reach whatever group had reused the number, which is what R4-3 closes. The call still settles | SYS-7 | limit, as ruled (stated) | Killing such a process safely needs the group held by something that cannot be reused (a cgroup per call, or the spawn out of process): with CSR-WO-3004 | No |
+| F47 | The R4-4 report said the set also widened the cage's own check. At `595a015` the cage compared `mode === "r"` and never read the set, so that half did not reproduce; the harness half did, and is fixed. The cage now calls the same function | `containment/cage.ts` | note | None | No |
+| F48 | The verifier's `ok`-without-principal check had no deletion row before R4 | `transport/server.ts`, now `readVerdict` | coverage gap, fixed | `verdict-ok-without-principal` | No |
+| F49 | `TIMED_OUT` is declared in both `server.ts` and `service.ts`, beside the race F44 leaves duplicated | `transport/server.ts`, `approval/service.ts` | reduction, not applied | Fold into F44's helper when that is reopened | No |
+
+Not in R4, as ruled: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41 and F43 stand.
+
+### 12.5 Gates (on the build host, in a capped scope)
+
+- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 122 files and 1,846 tests, with the
+  two real-manager tests skipped as declared, and the rest. The runner's own tests (11) are among them.
+- The deletion rows: the 17 new rows, the 27 regenerated stubs, and every row over the files this round changed
+  (§12.3), all red by assertion. The coverage detector is green.
+- The canonical vectors regenerate with no diff.
+- The red proof: each R4 test was run against `595a015`'s source with this branch's tests, and failed by its own
+  assertion, with one exception. The transport's Proxy case ("a Proxy that throws on every read") is green on both
+  trees. Adoption reads `then` first, so `595a015` already refused it as `verifier-threw`. It guards that reason,
+  which `readVerdict` must not change.
+- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
+  no `systemctl`, on this branch's source at `407de57` (the head differs only in this file). Of 1,758 tests, 1,746
+  passed and the two real-manager tests skipped as declared. The 10 failures are the same 10 as in R2 and R3: tests
+  of git and `ssh-keygen`, which the image lacks, and none involves the binding. 38 binding tests, the two R4 tests
+  among them, print SYS-2's refusal in place of their service-manager assertions.
+- The leak gate passes its self-test, the tree and the history.
+- CI runs on this push on every platform, Windows included; the PR carries its result.
+
+### 12.6 Adversarial pass: an independent change review, and probes
+
+- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `595a015` to
+  `4e8a5b4`. It found nothing. The config-file refusal (F45) came after it and had no independent review; its tests
+  and row are above.
+  - Checked and held: `writeWhole` advances on every pass and never writes a byte twice, and the anchor refuses
+    everything after a torn line; the timer is armed and checked in the same step as the spawn, and every early
+    refusal clears it; `reaped` is set from Node's synchronous `exit`, so it is never set before a kill is needed;
+    `readVerdict` reads each field once, and a null `unavailable` is caught as unreadable; the deadline's symbol;
+    the runner's checks run before anything else.
+  - Its two threat-model notes, that SYS-7 now names the process left in the group and that G6 names the counted
+    approver breach, are in this round's rules text. Its gap, a filter in a Node config file, is F45.
+- **The builder's probes.** Each R4-7 statement was reproduced (§12.2). On the runner: an env file's `NODE_OPTIONS`
+  is seen; a config file is not, and is now refused (F45); `--test-shard` drops nothing through `run()`; a todo
+  suite is already counted as todo.
+
+### 12.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths removed · 1 protected kept · 1 finding above (F49).
+- The round's own changes reduce: the log's write loop and the anchor's are one function, the cage and the harness
+  share one read-only check, and the transport and the approver share one reading of a verdict.
+- **Declined:** deleting the comment above the cage's mode check. It says no patchable `Set.prototype.has` stands in
+  the path, which test A6 holds; the function's own comment says only why it is no export.
+- **Kept:** `readVerdict`'s `id` beside `principal`, which carries the string already checked so the approver never
+  reads `principal.id` again.
