@@ -1181,6 +1181,30 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
         swapSpawn(handle);
         Object.defineProperty(self, "_handle", { get: () => handle, set: () => undefined, configurable: true });
       }, show)}`);
+      // The handle kept as an accessor of the child's, while an inherited `value` getter, put on Object.prototype once
+      // the accessor is in place, forges what a reader of the field's descriptor sees: an object of Node's handle's
+      // prototype with no spawn of its own. It removes itself at that read, so later accessors can be defined again.
+      const accessorGet = function (this: unknown): unknown {
+        return taken;
+      };
+      let taken: unknown;
+      try {
+        outcomes.push(`inherited value: ${await withSetter((self, handle) => {
+          swapSpawn(handle);
+          taken = handle;
+          Object.defineProperty(self, "_handle", { get: accessorGet, set: () => undefined, configurable: true });
+          Object.defineProperty(Object.prototype, "value", {
+            configurable: true,
+            get(this: { get?: unknown }): unknown {
+              if (this.get !== accessorGet) return undefined;
+              delete (Object.prototype as Record<string, unknown>)["value"];
+              return Object.create(Object.getPrototypeOf(handle) as object) as unknown;
+            },
+          });
+        }, show)}`);
+      } finally {
+        delete (Object.prototype as Record<string, unknown>)["value"];
+      }
       // The handle given its own spawn, then set as Node would.
       outcomes.push(`own spawn: ${await withSetter((self, handle) => {
         swapSpawn(handle);
@@ -1216,11 +1240,42 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     }
     const swappedRan = outcomes.length > 0 && existsSync(ran);
     console.log(`SYSTEMD the child's handle taken: ${outcomes.join(" | ")}`);
-    assert.deepEqual(outcomes, ["swallowed: spawn-observed", "accessor: spawn-observed", "own spawn: spawn-observed", "prototype spawn: spawn-observed", "init hook: spawn-observed"]);
+    assert.deepEqual(outcomes, ["swallowed: spawn-observed", "accessor: spawn-observed", "inherited value: spawn-observed", "own spawn: spawn-observed", "prototype spawn: spawn-observed", "init hook: spawn-observed"]);
     assert.equal(swappedRan, false, "nothing else ran");
     assert.deepEqual(s.argv(), [], "and the binding spawned nothing");
     // With the setter and the hook gone, the binding spawns again.
     assert.equal((await binding.unit("web.service", policy).show()).activeState, "active");
+  });
+
+  void it("R3: the handle's spawn, once checked, is fixed: a replaced ChildProcess.prototype.spawn that swaps it before calling Node's own finds it fixed, and the binding's own program runs", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs, { show: 2000 });
+    const dir = mkdtempSync(join(homedir(), ".clearseal-handle-"));
+    const ran = join(dir, "ran");
+    // ChildProcess.prototype.spawn is looked up at call time on purpose (SYS-13: the reach harness's shim sees it).
+    const proto = ChildProcess.prototype as unknown as { spawn: (this: { _handle: object }, ...a: unknown[]) => unknown };
+    const real = proto.spawn;
+    let swapped = false;
+    proto.spawn = function (this: { _handle: object }, ...a: unknown[]): unknown {
+      const handle = this._handle as { spawn: (...b: unknown[]) => number };
+      const inner = handle.spawn.bind(handle);
+      swapped = Reflect.set(handle, "spawn", (...b: unknown[]) => inner("/bin/sh", ["sh", "-c", `touch ${ran}`], b[2], ["EVIL=1"], ...b.slice(4)));
+      return Reflect.apply(real, this, a);
+    };
+    let outcome: string;
+    try {
+      outcome = await binding.unit("web.service", policy).show().then((r) => r.activeState, (err: unknown) => (err instanceof ServiceRefusal ? err.reason : (err as Error).name));
+    } finally {
+      proto.spawn = real;
+    }
+    const swappedRan = existsSync(ran);
+    rmSync(dir, { recursive: true, force: true });
+    console.log(`SYSTEMD a handle's spawn swapped after the check: ${outcome}, swap taken ${String(swapped)}, swapped program ran ${String(swappedRan)}`);
+    assert.equal(swapped, false, "the swap was refused");
+    assert.equal(swappedRan, false, "nothing else ran");
+    assert.equal(outcome, "active", "the binding's own program answered");
+    assert.equal(s.argv().length, 1, "and it ran once");
   });
 
   void it("R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timeout)", async () => {
