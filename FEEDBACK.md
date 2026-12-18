@@ -669,11 +669,19 @@ F29, F33 and F34 stand as the R2 code has them.
   - the two platform-true copies (R3-10), of tests that held;
   - the runner's "a skip in a file no declaration names fails the run", which held before R3 as well.
 - The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
-  no `systemctl`, on this branch's source (`3406e51`, which differs from the pushed head only in this file). Of
+  no `systemctl`, on this branch's source at `3406e51`. The head differs from it in this file, and in the Windows fix below, which changes only `call-bounds.test.ts`'s temporary paths and how the runner prints a declared skip. Of
   1,729 tests, 1,717 passed and the two real-manager tests skipped as declared. The 10 failures are the same 10 as
   in R2: tests of git and `ssh-keygen`, which the image lacks, and none involves the binding. 36 binding tests print
   SYS-2's refusal in place of their service-manager assertions, and the platform-true copies (R3-10) ran and passed.
 - The leak gate passes its self-test, the tree and the history.
+- **CI, first push (`37ae46c`):** Linux, the deletion shards and provenance were green; Windows failed three new
+  tests.
+  - `call-bounds.test.ts` stripped the drive from a temporary directory on a drive other than the working one, so the
+    cage and `fs` looked on the wrong drive. It now makes its directory under `/tmp`, which Windows reads on the
+    current drive, as the containment tests do.
+  - The runner printed a declared skip's file with the platform's separator. It now prints the path as
+    `DECLARED_SKIPS` spells it.
+  - The 14 rows over `call-bounds.test.ts` were rerun, all red by assertion.
 
 ### 11.6 Adversarial pass: an independent change review, and probes
 
