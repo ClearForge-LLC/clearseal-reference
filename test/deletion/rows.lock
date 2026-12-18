@@ -879,3 +879,4 @@ systemd-handle-proto-spawn
 systemd-handle-checked
 systemd-handle-spawn-fixed
 store-row-written-whole
+store-torn-row-stops

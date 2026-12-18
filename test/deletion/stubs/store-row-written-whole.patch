@@ -1,17 +1,18 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index e75692a..958cb0f 100644
+index ab5d4aa..b9a056b 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -215,11 +215,7 @@ export class JsonLinesStore implements AuditStore {
-     // rest (a short count, then an error), so the store writes on until the row is whole or a write throws; a torn row
-     // never advances the chain, nor clears a pending adoption.
-     const bytes = Buffer.from(`${line}\n`, "utf8");
--    for (let done = 0; done < bytes.length; ) {
--      const n = writeSync(this.#fd, bytes, done);
--      if (n <= 0) throw new Error("the audit log took no bytes of a row");
+@@ -228,11 +228,8 @@ export class JsonLinesStore implements AuditStore {
+         if (done > 0) this.#torn = true;
+         throw err;
+       }
+-      if (n <= 0) {
+-        if (done > 0) this.#torn = true;
+-        throw new Error("the audit log took no bytes of a row");
+-      }
 -      done += n;
--    }
-+    writeSync(this.#fd, bytes);
++      void n;
++      done = bytes.length;
+     }
      this.#seq += 1;
      this.#prev = lineHash(line);
-   }

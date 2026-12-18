@@ -13827,7 +13827,22 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-33 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, under the file anchor"
+        "AU-33, AU-3 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, writes nothing after the torn row, and the next start refuses the log"
+      ]
+    },
+    {
+      "id": "store-torn-row-stops",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R3, AU-3: a write that fails after part of a row stops the store, so no row follows a torn one and the torn row stays the log's final line (the stub keeps appending)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/store-torn-row-stops.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-33, AU-3 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, writes nothing after the torn row, and the next start refuses the log"
       ]
     }
   ]
