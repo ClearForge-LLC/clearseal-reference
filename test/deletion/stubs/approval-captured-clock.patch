@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
-index 4a5d0f6..93c99bc 100644
+index 5eed8d0..f50650a 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
-@@ -236,7 +236,7 @@ export class ApprovalService {
+@@ -240,7 +240,7 @@ export class ApprovalService {
        const atLimit = (): void => {
-         resolve("timeout");
+         resolve(TIMED_OUT);
        };
 -      timer = setTimeoutOwn(atLimit, 5_000);
 +      timer = setTimeout(atLimit, 5_000);

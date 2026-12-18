@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 271c992..669be29 100644
+index 87a52fb..36f98e6 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -596,7 +596,7 @@ export class SystemdBinding {
+@@ -626,7 +626,7 @@ export class SystemdBinding {
          settle(refusal, "");
        };
-       const atLimit = (): void => {
+       limitReached = (): void => {
 -        halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
 +        void name;
        };
-       const timer = setTimeoutOwn(atLimit, limit);
-       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+       const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
+         size += applyOwn(byteLengthOf, chunk, []);

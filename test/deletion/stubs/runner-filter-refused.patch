@@ -1,0 +1,13 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index 1cc5c6b..42e4e56 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -25,7 +25,7 @@ import { spec } from "node:test/reporters";
+ // R4: a test filter, wherever it is given, drops tests uncounted. Node reads `_` as `-` in an option's name.
+ const FILTER = /--test[-_](?:name[-_]pattern|skip[-_]pattern|only)\b/;
+ const filtered = [...process.argv.slice(2), ...process.execArgv, process.env["NODE_OPTIONS"] ?? ""].filter((a) => FILTER.test(a));
+-if (filtered.length > 0) {
++if (filtered.length > 0 && filtered.length < 0) {
+   console.error(`test: FAIL — refusing to run with a test filter (${filtered.join(" ")}): a filtered-out test is neither run nor counted`);
+   process.exit(1);
+ }

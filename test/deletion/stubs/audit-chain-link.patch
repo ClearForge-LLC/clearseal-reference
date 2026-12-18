@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index e75692a..8fcb634 100644
+index 3fa36fd..8aa2cb4 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -221,7 +221,7 @@ export class JsonLinesStore implements AuditStore {
-       done += n;
-     }
+@@ -251,7 +251,7 @@ export class JsonLinesStore implements AuditStore {
+       this.#torn = true;
+     });
      this.#seq += 1;
 -    this.#prev = lineHash(line);
 +    this.#prev = GENESIS;

@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 3d98d41..093e615 100644
+index 87a52fb..a3959cb 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -476,7 +476,7 @@ export class SystemdBinding {
-         refusal ??= r;
+@@ -611,7 +611,7 @@ export class SystemdBinding {
+         if (reaped) return;
          const pid = (child as { pid?: number }).pid;
          try {
 -          if (pid !== undefined) applyOwn(processKill, processRef, [-pid, "SIGKILL"]);

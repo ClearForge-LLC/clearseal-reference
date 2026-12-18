@@ -340,6 +340,20 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
     - the real-manager tests skip through the runner, which counts a skip only in a file it declares;
     - the limits name the inherited accessors Node's constructors assign through and `async_hooks` hooks; F35 is a
       stated exception to AU-32.
+  - Re-test fix round R4:
+    - the file anchor writes each checkpoint line whole, as the log writes its rows, and nothing after a torn line:
+      the append fails, `audit verify` names the torn line (exit 3) and the next start refuses the anchor (AU-3);
+    - the test runner fails a skipped suite declared nowhere, which Node's summary does not count, and refuses to run
+      with a test filter in its arguments, Node's options or `NODE_OPTIONS`;
+    - the binding arms and checks its limit's timer before the spawn, so a timer that does not hold refuses with
+      nothing run, and kills a process group by number only while its child is unreaped (SYS-7);
+    - `READ_ONLY_MODES`, a mutable set exported from `containment/cage.ts` (never from the package's entry point), is
+      gone: `isReadOnlyMode()` is the one check, for the cage and the reach harness;
+    - the verifier's answer is read once, by one function: an answer that is no verdict, or cannot be read, is a
+      `verifier-contract` breach, never a `transport-error`; on the approval and window routes such a breach is
+      counted by its reason and charged to the address, as at the transport (auth G6);
+    - the rules state a restart's two steps under one limit, the refusal paths' call-time reads, a look-alike handle,
+      the timer fields `timerHolds` does not check, the steered verifier deadline and the reach harness's settle.
 
 ### Changed
 

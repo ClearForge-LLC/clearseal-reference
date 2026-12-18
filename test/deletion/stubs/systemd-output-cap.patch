@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 271c992..bd2c09f 100644
+index 87a52fb..4522770 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -603,7 +603,7 @@ export class SystemdBinding {
-       if (!timerHolds(timer, atLimit, limit)) atLimit();
+@@ -630,7 +630,7 @@ export class SystemdBinding {
+       };
        const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
          size += applyOwn(byteLengthOf, chunk, []);
 -        if (size > cap) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));

@@ -1,18 +1,13 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index ab5d4aa..b9a056b 100644
+index 3fa36fd..41f904f 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -228,11 +228,8 @@ export class JsonLinesStore implements AuditStore {
-         if (done > 0) this.#torn = true;
-         throw err;
-       }
--      if (n <= 0) {
--        if (done > 0) this.#torn = true;
--        throw new Error("the audit log took no bytes of a row");
--      }
--      done += n;
-+      void n;
-+      done = bytes.length;
+@@ -73,7 +73,7 @@ function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => void):
+       if (done > 0) torn();
+       throw new Error(`the audit ${what} took no bytes of a line`);
      }
-     this.#seq += 1;
-     this.#prev = lineHash(line);
+-    done += n;
++    done = bytes.length;
+   }
+ }
+ 

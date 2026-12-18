@@ -1,19 +1,19 @@
 diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
-index 7d47c9d..de527fc 100644
+index 148f985..497ec9a 100644
 --- a/packages/core/src/ceiling/routes.ts
 +++ b/packages/core/src/ceiling/routes.ts
-@@ -123,12 +123,12 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
-     // WIN-13: a window is decided by a person through its link and code, never by a delegated approver. L6
-     // (CSR-WO-2012): only a verified approver's attempt is a row of its own; anyone else is counted.
-     const verdict = await service.verifyDelegated(req.headers);
--    if (verdict === undefined || verdict === "timeout" || !verdict.ok) {
+@@ -129,12 +129,12 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
+       fail(500, { error: "internal" });
+       return true;
+     }
+-    if (verdict === undefined || verdict === "timeout" || verdict.kind !== "principal") {
 +    if (verdict === "timeout") {
        service.noteUnauthenticated();
        fail(401, { error: "unauthenticated" });
        return true;
      }
--    service.windowRefused(requests[1] ?? "", windows.policySha256, verdict.principal.id);
-+    service.windowRefused(requests[1] ?? "", windows.policySha256, typeof verdict === "object" && verdict.ok ? verdict.principal.id : "");
+-    service.windowRefused(requests[1] ?? "", windows.policySha256, verdict.id);
++    service.windowRefused(requests[1] ?? "", windows.policySha256, typeof verdict === "object" && verdict.kind === "principal" ? verdict.id : "");
      fail(403, { error: "human-required" });
      return true;
    }

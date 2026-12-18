@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 271c992..023599a 100644
+index 87a52fb..b693b6b 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -600,7 +600,7 @@ export class SystemdBinding {
+@@ -526,7 +526,7 @@ export class SystemdBinding {
+         clearTimeoutOwn(timer);
+         reject(r);
        };
-       const timer = setTimeoutOwn(atLimit, limit);
-       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
--      if (!timerHolds(timer, atLimit, limit)) atLimit();
-+      if (!timerHolds(timer, atLimit, limit) && limit < 0) atLimit();
-       const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
-         size += applyOwn(byteLengthOf, chunk, []);
-         if (size > cap) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
+-      if (!timerHolds(timer, atLimit, limit)) {
++      if (!timerHolds(timer, atLimit, limit) && limit < 0) {
+         early(new ServiceRefusal(op, unit, "timeout", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
+         return;
+       }

@@ -13587,7 +13587,8 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timeout)"
+        "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timeout)",
+        "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timeout) with nothing spawned, so no restart's outcome is left unknown"
       ]
     },
     {
@@ -13818,7 +13819,7 @@
     {
       "id": "store-row-written-whole",
       "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
-      "control": "CSR-WO-3003 R3, AU-33: a row counts as written only when all of it is, so a short write on a full disk neither advances the chain nor clears a pending adoption (the stub writes once and ignores the count)",
+      "control": "CSR-WO-3003 R3, AU-33: a row counts as written only when all of it is, so a short write on a full disk neither advances the chain nor clears a pending adoption (the stub writes once and ignores the count); since R4 the same write (writeWhole) serves the file anchor",
       "touches": [
         "packages/core/src/audit/store.ts"
       ],
@@ -13827,7 +13828,9 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-33, AU-3 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, writes nothing after the torn row, and the next start refuses the log"
+        "AU-33, AU-3 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, writes nothing after the torn row, and the next start refuses the log",
+        "AU-3, AU-20 (R4): a file anchor whose checkpoint line the disk takes only part of (a short write, then an error) fails the append, writes nothing after the torn line, verify names it (exit 3), and the next start refuses the anchor",
+        "AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor"
       ]
     },
     {
@@ -13843,6 +13846,291 @@
       ],
       "mustFail": [
         "AU-33, AU-3 (R3): a run whose first row the disk takes only part of (a short write, then an error) signs nothing at close, writes nothing after the torn row, and the next start refuses the log"
+      ]
+    },
+    {
+      "id": "anchor-written-whole",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R4, AU-3: the file anchor writes each checkpoint line whole, on through a short count, so a full disk's short write fails the append rather than passing for a line (the stub writes once and ignores the count)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/anchor-written-whole.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-3, AU-20 (R4): a file anchor whose checkpoint line the disk takes only part of (a short write, then an error) fails the append, writes nothing after the torn line, verify names it (exit 3), and the next start refuses the anchor",
+        "AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor"
+      ]
+    },
+    {
+      "id": "anchor-torn-stops",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R4, AU-3, AU-20: after a torn checkpoint line the file anchor takes nothing more, so the torn line stays its last, verify names it and the next start refuses the anchor (the stub keeps appending)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/anchor-torn-stops.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-3, AU-20 (R4): a file anchor whose checkpoint line the disk takes only part of (a short write, then an error) fails the append, writes nothing after the torn line, verify names it (exit 3), and the next start refuses the anchor",
+        "AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor"
+      ]
+    },
+    {
+      "id": "systemd-no-kill-after-reap",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R4, SYS-7: once Node has reaped the child, the binding kills nothing by its number, which may name another process group by then (the stub kills the group by number after the reap)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-no-kill-after-reap.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-7 (R4): once Node has reaped the child, its limit kills nothing by the child's number, which may name another process group by then: a process the child left in its group is not killed (stated)"
+      ]
+    },
+    {
+      "id": "systemd-timer-before-spawn",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R4, SYS-7: the limit's timer is armed and checked before the spawn, so a timer that does not hold refuses the call with nothing spawned (the stub lets the program start and stops it at once, as R3 did)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-timer-before-spawn.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timeout) with nothing spawned, so no restart's outcome is left unknown"
+      ]
+    },
+    {
+      "id": "read-only-mode-not-exported",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R4: the read-only open mode is a function, not an exported set another module can add a mode to and so widen the harness's check for a read_only tool's writes (the stub exports such a set and consults it)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/read-only-mode-not-exported.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R4: what counts as a read_only tool's write is no export anyone can widen: with \"w\" added to every set and array cage.ts and harness.ts export, the policy-blind cage's read_only writer still FAILS"
+      ]
+    },
+    {
+      "id": "verdict-not-an-object",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R4, G6: an answer that is no object (undefined, null, a string) breaks the verifier's contract as not-a-verdict, at the transport and for the delegated approver (the stub reads it as a verdict)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-not-an-object.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts",
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "500: undefined, counted as verifier-contract (not-a-verdict)",
+        "500: null, counted as verifier-contract (not-a-verdict)",
+        "500: the string timeout, counted as verifier-contract (not-a-verdict)",
+        "one that answers undefined: 500, counted as not-a-verdict, and the address's budget spent",
+        "one that answers null: 500, counted as not-a-verdict, and the address's budget spent",
+        "one that answers the string timeout: 500, counted as not-a-verdict, and the address's budget spent"
+      ]
+    },
+    {
+      "id": "verdict-unreadable",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R4, G6: a verdict whose fields throw when read breaks the contract as verdict-unreadable, never a transport-error or an unaudited 500 (the stub lets the throw through)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-unreadable.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts",
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "500: a verdict whose ok getter throws, counted as verifier-contract (verdict-unreadable)",
+        "500: ok with a principal whose read throws, counted as verifier-contract (verdict-unreadable)",
+        "one that answers a verdict whose ok getter throws: 500, counted as verdict-unreadable, and the address's budget spent"
+      ]
+    },
+    {
+      "id": "verdict-principal-read-once",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R4, G6: the verdict's principal is read once, so the principal checked is the one served (the stub reads it again)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-principal-read-once.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "200: a verdict's principal is read once, so the principal checked is the one served"
+      ]
+    },
+    {
+      "id": "verdict-ok-without-principal",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R4, G6 (moved into readVerdict): ok with no principal whose id is a non-empty string breaks the contract, never dispatches (the stub accepts an empty id)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-ok-without-principal.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "500 verifier ok without a principal"
+      ]
+    },
+    {
+      "id": "server-verdict-contract",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R4, G4, G6: at the transport an answer readVerdict refuses is counted as verifier-contract by its reason, never as a transport-error (the stub counts it as a transport-error)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-verdict-contract.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "500: undefined, counted as verifier-contract (not-a-verdict)",
+        "500: null, counted as verifier-contract (not-a-verdict)",
+        "500: the string timeout, counted as verifier-contract (not-a-verdict)",
+        "500: a verdict whose ok getter throws, counted as verifier-contract (verdict-unreadable)",
+        "500: ok with a principal whose read throws, counted as verifier-contract (verdict-unreadable)"
+      ]
+    },
+    {
+      "id": "server-timed-out-sentinel",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3003 R4, G6: the transport's verifier deadline answers a value no verifier can return, so a verifier that answers \"timeout\" is not taken for the deadline (the stub takes it so)",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-timed-out-sentinel.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "500: the string timeout, counted as verifier-contract (not-a-verdict)"
+      ]
+    },
+    {
+      "id": "approval-verifier-contract",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3003 R4, G6: a delegated approver's verifier that throws or rejects is a verifier-threw breach the routes count and charge, never an unaudited 500 (the stub lets the rejection through)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/approval-verifier-contract.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "one that throws: 500, counted as verifier-threw, and the address's budget spent",
+        "one that rejects: 500, counted as verifier-threw, and the address's budget spent",
+        "on the window routes too: a verifier that throws on a delegated decision of a window is 500, counted as verifier-threw"
+      ]
+    },
+    {
+      "id": "approval-timed-out-sentinel",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3003 R4, G6: the delegated verifier's deadline answers a value no verifier can return, so an answer of \"timeout\" is not-a-verdict (the stub takes it for the deadline)",
+      "touches": [
+        "packages/core/src/approval/service.ts"
+      ],
+      "stub": "stubs/approval-timed-out-sentinel.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "one that answers the string timeout: 500, counted as not-a-verdict, and the address's budget spent"
+      ]
+    },
+    {
+      "id": "listener-contract-counted",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3003 R4, APR-22, APR-26, G6: on the approval routes a verifier that broke its contract is 500, counted by its reason in the burst row and charged to the address (the stub drops that branch)",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/listener-contract-counted.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "one that throws: 500, counted as verifier-threw, and the address's budget spent",
+        "one that rejects: 500, counted as verifier-threw, and the address's budget spent",
+        "one that answers undefined: 500, counted as not-a-verdict, and the address's budget spent",
+        "one that answers null: 500, counted as not-a-verdict, and the address's budget spent",
+        "one that answers the string timeout: 500, counted as not-a-verdict, and the address's budget spent",
+        "one that answers a verdict whose ok getter throws: 500, counted as verdict-unreadable, and the address's budget spent",
+        "one that answers ok without a principal: 500, counted as ok-without-principal, and the address's budget spent"
+      ]
+    },
+    {
+      "id": "routes-contract-counted",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-3003 R4, G6: on a window's delegated decision a verifier that broke its contract is 500, counted by its reason (the stub drops that branch)",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/routes-contract-counted.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "on the window routes too: a verifier that throws on a delegated decision of a window is 500, counted as verifier-threw"
+      ]
+    },
+    {
+      "id": "runner-suite-skip-counted",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R4: the test runner fails a skipped suite declared nowhere, naming it, though Node's summary counts neither the suite nor its tests (the stub lets it pass uncounted)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-suite-skip-counted.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "a skipped suite in a file no declaration names fails the run, naming each suite, though Node's summary counts neither"
+      ]
+    },
+    {
+      "id": "runner-filter-refused",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R4: the test runner refuses to run with a test filter in its arguments, Node's own options or NODE_OPTIONS, or a Node config file that can carry one, since a filtered-out test is neither run nor counted (the stub runs filtered)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-filter-refused.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "a test filter in NODE_OPTIONS --test-skip-pattern is refused, and nothing runs",
+        "a test filter in NODE_OPTIONS --test_name_pattern, Node's other spelling is refused, and nothing runs",
+        "a test filter in NODE_OPTIONS --test-only is refused, and nothing runs",
+        "a test filter in Node's own --test-skip-pattern is refused, and nothing runs",
+        "a test filter in Node's own --test-only is refused, and nothing runs",
+        "a test filter in the runner's arguments is refused, and nothing runs",
+        "a test filter in Node's own --experimental-config-file, whose nodeOptions can hold one is refused, and nothing runs",
+        "a test filter in Node's own --experimental-default-config-file, from a directory whose node.config.json holds one is refused, and nothing runs"
       ]
     }
   ]

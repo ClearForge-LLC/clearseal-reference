@@ -12,7 +12,8 @@
 // The one exception is DECLARED_SKIPS (CSR-WO-3003 R3): a skip in a file listed there, while its condition holds, is
 // counted in the summary line by name and reason, and a file whose every test is such a skip passes as skipped.
 // It refuses to run at all (R4) when its arguments, Node's own (execArgv) or NODE_OPTIONS carry a test filter
-// (--test-name-pattern, --test-skip-pattern, --test-only, in either spelling): a filtered-out test is not run and
+// (--test-name-pattern, --test-skip-pattern, --test-only, in either spelling), or a Node config file, which can carry
+// any of them (--experimental-config-file, --experimental-default-config-file): a filtered-out test is not run and
 // not counted, so a filter drops a failing test as a skipped suite would.
 //
 // Usage: node scripts/test.mjs [glob]   (default: packages/*/test/**/*.test.ts)
@@ -22,8 +23,9 @@ import path from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 
-// R4: a test filter, wherever it is given, drops tests uncounted. Node reads `_` as `-` in an option's name.
-const FILTER = /--test[-_](?:name[-_]pattern|skip[-_]pattern|only)\b/;
+// R4: a test filter, wherever it is given, drops tests uncounted. Node reads `_` as `-` in an option's name, and a
+// config file's `nodeOptions` can hold a filter the arguments never name (measured, Node 24).
+const FILTER = /--(?:test[-_](?:name[-_]pattern|skip[-_]pattern|only)|experimental[-_](?:default[-_])?config[-_]file)\b/;
 const filtered = [...process.argv.slice(2), ...process.execArgv, process.env["NODE_OPTIONS"] ?? ""].filter((a) => FILTER.test(a));
 if (filtered.length > 0) {
   console.error(`test: FAIL — refusing to run with a test filter (${filtered.join(" ")}): a filtered-out test is neither run nor counted`);
