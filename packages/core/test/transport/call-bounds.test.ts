@@ -61,11 +61,14 @@ function within<T, F>(p: Promise<T>, ms: number, fallback: F): Promise<T | F> {
 const nameOf = (err: unknown): string => (err instanceof Error ? err.name : String(err));
 
 /** A tool that keeps its cage and signal and waits until released. */
-function keeper(p: Place): { tool: PinnableTool; kept: () => Cage | undefined; signal: () => AbortSignal | undefined; release: () => void; started: () => Promise<void> } {
+function keeper(p: Place): { tool: PinnableTool; kept: () => Cage | undefined; own: () => string | undefined; signal: () => AbortSignal | undefined; release: () => void; started: () => Promise<void> } {
   let cage: Cage | undefined;
+  let own: string | undefined;
   let signal: AbortSignal | undefined;
   let release: () => void = () => undefined;
   const tool: PinnableTool = { name: "keeper", description: "Keeps its cage while it runs.", inputSchema: { type: "object" }, capability: fsTag("keeper", p), handler: async (_a, ctx) => {
+    // Its own use, inside its own call, before it keeps the cage.
+    own = await ctx.cage.open(p.file, "r").then(() => "opened", nameOf);
     cage = ctx.cage;
     signal = ctx.signal;
     await new Promise<void>((r) => {
@@ -76,6 +79,7 @@ function keeper(p: Place): { tool: PinnableTool; kept: () => Cage | undefined; s
   return {
     tool,
     kept: () => cage,
+    own: () => own,
     signal: () => signal,
     release: () => release(),
     started: async () => {
@@ -153,7 +157,7 @@ void describe("CSR-WO-3003 R3: a call's bounds, with the cage's own handles (SYS
       await t.close();
       p.done();
     }
-    assert.deepEqual([results, outside], [["CageForeign"], "CageForeign"]);
+    assert.deepEqual([k.own(), results, outside], ["opened", ["CageForeign"], "CageForeign"]);
     assert.equal(audits.filter((a) => a === 'cage-foreign {"kind":"fs","op":"open"}').length, 2, audits.join(", "));
   });
 

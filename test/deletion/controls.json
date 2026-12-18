@@ -13321,10 +13321,12 @@
       ],
       "stub": "stubs/dispatch-runs-in-call.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row"
+        "SYS-15 (R2): while a call runs, its handle and its cage serve it alone: another call, or code outside every call, is refused as the node's cage-foreign row",
+        "R3: while a call runs, its cage serves it alone: another call, or code outside every call, is refused as the node's cage-foreign row; its own use runs (every platform)"
       ]
     },
     {
