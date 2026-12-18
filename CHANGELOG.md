@@ -323,7 +323,8 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
     - the in-process edition class is stated by name in the containment rules' limits.
   - Re-test fix round R3:
     - a resumed run's adoption counts as recorded only once its `audit-resumed` row is written, and a row only once
-      all of it is, so a run whose first write fails, or is cut short, signs nothing at close (AU-33);
+      all of it is, so a run whose first write fails, or is cut short, signs nothing at close (AU-33). After a
+      torn row the store writes nothing, so the torn row stays the log's final line (AU-3);
     - the verifier's answer is adopted as a native promise adopts it, then raced: a thenable or a plain verdict
       authenticates, and a verifier that throws or whose `then` throws is its own `verifier-contract` line. The
       delegated approver's verifier is adopted and bounded the same way, on the captured clock and race (auth G6);

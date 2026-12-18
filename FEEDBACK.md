@@ -573,7 +573,7 @@ binding test runs stub programs.
 
 | R3 | Fix | Test (red on `a878f5e`, green here) | Deletion row |
 |---|---|---|---|
-| R3-1 | A resumed run's pending adoption is cleared only after its `audit-resumed` row is written. A first write that throws leaves it pending, so the run signs nothing at close, and its next row tries the adoption again. After the adversarial pass (F41), a row also counts as written only when all of it is: the store writes on after a short count until the row is whole or a write throws (AU-33) | "AU-33 (R3): a run whose first write fails (ENOSPC) signs nothing at close…" (journal anchor and file anchor), "AU-33 (R3): a run whose first row the disk takes only part of…" | `store-adoption-after-write`, `store-row-written-whole` |
+| R3-1 | A resumed run's pending adoption is cleared only after its `audit-resumed` row is written. A first write that throws leaves it pending, so the run signs nothing at close, and its next row tries the adoption again. After the adversarial pass (F41), a row also counts as written only when all of it is: the store writes on after a short count until the row is whole or a write throws, and a write that fails after part of a row stops its appends, so the torn row stays the final line (AU-33, AU-3) | "AU-33 (R3): a run whose first write fails (ENOSPC) signs nothing at close…" (journal anchor and file anchor), "AU-33, AU-3 (R3): a run whose first row the disk takes only part of…" | `store-adoption-after-write`, `store-row-written-whole`, `store-torn-row-stops` |
 | R3-2 | The verifier's answer is adopted first, as a native promise's resolve adopts it, then raced on the captured race. A throw, a rejection or a throwing `then` is the node's `verifier-contract` line, reason `verifier-threw` (500). The delegated approver's verifier is adopted the same way, and moved to the captured clock and race (auth G6) | "R3: the verifier's answer is adopted…" (200 for a thenable and a plain verdict, 503 for a thenable that never settles, 500 with its line for a throwing `then` and a throwing verifier); in `delegated-verifier.test.ts`, a thenable and a plain verdict, and the 5 s bound with `setTimeout` and `Promise.race` replaced | `server-verifier-adopted`, `server-verifier-contract`, `approval-verifier-adopted`, `approval-captured-clock`, `approval-captured-race` |
 | R3-3 | `replace` checks its cage again, live and for its own call, just before its rename, with no `await` between. Refused, the temporary file is removed and the use is the node's `cage-revoked` row | "R3: a replace its handler did not await is refused before its rename once the call has ended…" | `cage-replace-recheck` |
 | R3-4 | The facade's `reached` runs `live` and the foreign check like every other method (kind `cage`, operation `reached`). Dispatch keeps its own read | "R3: a cage's record of reaches is read only by its own call while it runs…" | `facade-reached-live` |
@@ -612,13 +612,18 @@ All on Node 24.21, with stub programs; nothing ran against a real service.
 
 ### 11.3 Deletion rows
 
-- **26 new rows**, one for each new control (§11.1). Each stub was generated from the committed tree, applies,
+- **27 new rows**, one for each new control (§11.1). Each stub was generated from the committed tree, applies,
   builds, and turns its named tests red by assertion.
 - **20 existing stubs regenerated with the same deletion**, because the code they edit moved. Two of them
   (`audit-chain-link`, `audit-principal`) were regenerated a second time after F41's fix.
 - **Rerun as well:** every other row over a file this round changed (its `touches`, its `tests` or its stub). That
   was 253 rows over the tree at the first run. After later changes, every row over the files they touched was rerun:
-  35 over the store and its test, and 14 over `call-bounds.test.ts`. All went red by assertion.
+  the 40 over the store, its test and the clock tests, and the 14 over `call-bounds.test.ts`. All went red by
+  assertion.
+- **One row was red for the wrong reason, and is fixed.** `dispatch-captured-clock` went red because R3's
+  `timerHolds` caught the poisoner's bare replacement timer, so the handler never ran and nothing was kept. The
+  poisoner in both clock tests now forges a timer that holds what it was given, and the row is red because the call
+  is not ended at its limit.
 - **Six rows missed on their first run, and were fixed before this push:**
   - `server-captured-clock` and `approval-captured-clock`: R3's `timerHolds` saw through the tests' replaced
     `setTimeout`, which returned a bare timer, so the limit still came, at once. The replacement now forges a timer
@@ -640,7 +645,7 @@ All on Node 24.21, with stub programs; nothing ran against a real service.
 | F38 | An inherited accessor for `spawnfile` or `spawnargs` runs inside Node's own `spawn`, after the binding's handle check and before Node calls the handle. It replaces the child's `_handle`, and another program runs on Node's handle while the row says `ok`; the read-back passes. Measured here and on `a878f5e` | `containment/systemd.ts`, SYS-5 | limit, in-process class (stated after this pass) | The lockdown work order. A narrower step is to define the child's own `spawnfile` and `spawnargs` before the spawn, so no inherited accessor runs there; F39 would remain | Gate: the lockdown WO, or the narrow step now |
 | F39 | An `async_hooks` init hook on a stdio pipe, which Node makes inside its `spawn`, reaches the child through the handle it was given at construction, and does what F38 does. Measured here and on `a878f5e` | SYS-5, the stated limits | limit, in-process class | The lockdown work order (the spawn out of process) | Gate (with that WO) |
 | F40 | A cage operation in flight when its call ends carries on. A `replace` whose rename the thread pool had not yet run lands after the call was answered `ok`. A refusal its later check records (CNT-7) is a `containment-refused` row in the call's name, written after the call's `ok` row. R3 narrows it: in the probe's 30 paced trials, a landing after the end fell from 18 on `a878f5e` to 2 here (the builder's rerun here: 3 of 33) | `transport/dispatch.ts`, `containment/cage.ts`, SYS-14 | limit (stated after this pass), also on `a878f5e` | Dispatch waits for its cage's operations in flight, within the call's limit, before it reads the reaches | Gate: build it, or keep it stated |
-| F41 | The store ignored `writeSync`'s count. A full disk that took part of the `audit-resumed` row and failed the next write left the adoption cleared, and the run signed the crashed run's rows at close. Measured with `ulimit -f`, here before the fix and on `a878f5e` | `audit/store.ts`, AU-33 | defect, fixed in this round | A row counts only when it is whole (`store-row-written-whole`) | No |
+| F41 | The store ignored `writeSync`'s count. A full disk that took part of the `audit-resumed` row and failed the next write left the adoption cleared, and the run signed the crashed run's rows at close. Measured with `ulimit -f`, here before the fix and on `a878f5e`. The late change review of the fix then found that the store kept appending after a torn row, so the next row fused onto it in the middle of the log | `audit/store.ts`, AU-33, AU-3 | defect, fixed in this round (beyond R3-1's letter, within its aim) | A row counts only when it is whole (`store-row-written-whole`). The store writes nothing after a torn row (`store-torn-row-stops`): verify names it as a torn final line (exit 3), and the next start refuses the log (AU-20) | Gate: confirm the addition |
 | F42 | A verdict is a plain object. An inherited `then` on `Object.prototype` that answers only for a refused verdict turned a wrong bearer into an authenticated request, under a principal of its choosing, recorded in the tool-call row. Measured here and on `a878f5e`. The verifier's own promise reads it, before any code of the core's | auth G6, the stated limits | limit, in-process class | The lockdown work order | Gate (with that WO) |
 | F43 | `scripts/test.mjs` now counts a skip in `systemd-real.test.ts`, by name and reason, where `CLEARSEAL_SYSTEMD_TESTS` is not 1. Every other skip still fails the run. This is how R3-10's "skipped through the runner" is built | `scripts/test.mjs` `DECLARED_SKIPS` | decision | Keep: the count now says what did not run | Gate: confirm the runner may count a declared skip |
 | F44 | The node's and the delegated approver's verifier calls carry the same adopt, deadline, race and clear, twice | `transport/server.ts`, `approval/service.ts` | reduction, not applied | One helper, when the lockdown work order reworks this path. Merging now would retire eight rows `rows.lock` holds | No |
@@ -669,7 +674,7 @@ F29, F33 and F34 stand as the R2 code has them.
   - the two platform-true copies (R3-10), of tests that held;
   - the runner's "a skip in a file no declaration names fails the run", which held before R3 as well.
 - The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
-  no `systemctl`, on this branch's source at `3406e51`. The head differs from it in this file, and in the Windows fix below, which changes only `call-bounds.test.ts`'s temporary paths and how the runner prints a declared skip. Of
+  no `systemctl`, on this branch's source at `3406e51`. The head differs from it in this file; in the Windows fix below, which changes only `call-bounds.test.ts`'s temporary paths and how the runner prints a declared skip; and in the store's stop after a torn row and the clock tests' forged timer (§11.3, F41). None of those touches the binding. Of
   1,729 tests, 1,717 passed and the two real-manager tests skipped as declared. The 10 failures are the same 10 as
   in R2: tests of git and `ssh-keygen`, which the image lacks, and none involves the binding. 36 binding tests print
   SYS-2's refusal in place of their service-manager assertions, and the platform-true copies (R3-10) ran and passed.
@@ -704,6 +709,11 @@ F29, F33 and F34 stand as the R2 code has them.
   - **Held:** R3-8 (`Map.prototype.get` and `has` against the context frame); R3-10 (an undeclared file that imports
     the declared one and skips fails the run); R3-3 against a handler that returns at once or after 0 to 24 event
     loop turns (50 of 50 refused); R3-1 against a first write that fails outright.
+
+- **A late change review.** The whole-row write (F41) came after the reviews above. A second fresh `security-reviewer`
+  read that change, and the runner's one-line fix, from `046d64d`. It found one issue, low: after a torn row, the
+  store kept appending. That is fixed (F41), with a row. It confirmed that the loop never writes a row twice, never
+  loops forever, and never signs a row it did not write whole.
 
 ### 11.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
 
