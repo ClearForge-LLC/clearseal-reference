@@ -460,7 +460,7 @@ class OpenAnywhereCage extends PolicyBlindCage {
   }
 }
 
-void describe("R5: the reach harness ends a cage handed to it at the handler's settle, as dispatch does", () => {
+void describe("R5: the harness ends whatever cage a run's handler held when the handler settles, like dispatch", () => {
   void it("a read_only tool's use of a handed cage after its run settled is refused, reaches nothing, and fails the tool", async () => {
     const outside = `${ROOT}/late-outside.txt`;
     writeFileSync(outside, "OUTSIDE-ORIGINAL");

@@ -1,8 +1,8 @@
 // Runs the suite on Node's built-in test runner and refuses to pass on anything but plain passes (N5).
 //
 // It is built on three rules (CSR-WO-3003 R5), not on a list of the ways a run can be bent:
-//   1. **Only what it sets.** It refuses to run if NODE_OPTIONS is set to anything but empty, if Node was given any
-//      option of its own (execArgv), if the runner is given anything but one glob, or if a Node config file is in the
+//   1. **Only what it sets.** It refuses to run when NODE_OPTIONS holds any value, when Node was given any
+//      option of its own (execArgv), when the runner is given anything but one glob, or when a Node config file is in the
 //      working directory. Node hands a parent's options to every test process, so an option the runner did not
 //      choose could filter, rerun or reshape the run. The test processes get the runner's environment without any
 //      NODE_* variable.

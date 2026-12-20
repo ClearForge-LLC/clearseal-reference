@@ -14391,7 +14391,7 @@
     {
       "id": "utf8-complete-lines",
       "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
-      "control": "CSR-WO-3003 R5, AU-20: only complete lines are decoded strictly; a final line with no newline is torn whatever its bytes (the stub reads a file whose torn tail is not UTF-8 as invalid)",
+      "control": "CSR-WO-3003 R5, AU-20: only complete lines are decoded strictly; bytes after the last newline are a torn tail, valid UTF-8 or not (the stub reads a file whose torn tail is not UTF-8 as invalid)",
       "touches": [
         "packages/core/src/audit/verify.ts"
       ],
