@@ -34,3 +34,12 @@ tag.
 
 `npm ci && npm run check` (typecheck, lint, build, tests) and `npm run leak-gate`. CI runs both,
 and publishes a bill of materials and a vulnerability-audit summary on every run.
+
+The tests run through `scripts/test.mjs`, which passes a run only on plain passes. Its trust
+model: it refuses a silent pass that comes from its environment, its arguments, a config file or
+Node's own test controls, and it trusts what each test process reports. Test code that prints
+what imitates the reporter, ends its own process early, or runs its body in a worker or child
+process whose output it captures is caught by review, not by the runner. A test of one platform's behaviour is skipped
+elsewhere and declared in the runner's `DECLARED_SKIPS`, never returned from early. Run it as CI
+does, with no `NODE_*` variable set and no `script-shell` or `node-options` in npm's
+configuration.

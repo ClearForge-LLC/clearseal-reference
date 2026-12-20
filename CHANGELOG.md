@@ -369,6 +369,19 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       the tool (SYS-14);
     - a limit whose timer does not hold is refused `timer-not-held`, apart from a limit reached (SYS-7);
     - the containment rules' stated limits are written at class level.
+  - Re-test fix round R6:
+    - the reach harness ends every handle a run's cage gave with the run, so a kept file, socket or service
+      handle used after the settle is refused and fails the tool, and revokes the run's cage before its drain (SYS-14);
+    - a failed fsync of the audit log stops the store: no row, flush or checkpoint after it, until the next start
+      adopts the unanchored rows (AU-9);
+    - the test runner refuses its own `NODE_*` variables (but `NODE_DISABLE_COMPILE_CACHE`, which CI sets) and npm's
+      script-shell and node-options; CI checks npm's configuration with Node directly before any npm command; the
+      oracle cross-check runs only an interpreter it can identify as CPython 3;
+    - a test of one platform's behaviour is skipped elsewhere and declared by name and condition, never returned from
+      early; the runner states its trust model;
+    - an unavailable verdict must be a plain object with a retry-after in range, else the verifier broke its contract
+      (`unavailable-malformed`, auth G6);
+    - verify on a journal export decodes only its anchor lines (AU-31).
 
 ### Changed
 
