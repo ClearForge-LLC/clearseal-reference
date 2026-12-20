@@ -510,7 +510,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
   // The edition's own variables, from the snapshot's frozen copy: never from process.env (§1.2).
   const config = readEditionConfig(edition.configSchema, settings.env);
   const limits = DEFAULT_LIMITS;
-  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }), ...(prepared.spawnWorker === undefined ? {} : { workerFactory: prepared.spawnWorker }) });
+  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, maxInFlight: limits.maxInFlight, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }), ...(prepared.spawnWorker === undefined ? {} : { workerFactory: prepared.spawnWorker }) });
   // CSR-WO-2001: the approval backend, when the operator configured one in the snapshot. Without it the
   // registry refuses every elevated tool, exactly as before (APR-14).
   let approval: ApprovalService | undefined;

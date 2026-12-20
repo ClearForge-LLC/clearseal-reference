@@ -112,3 +112,67 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
   });
 });
 
+
+void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a fixed bound, and a pool with no worker left refuses at once", () => {
+  const HANG = new URL("../fixtures/hang-on-validate-worker.ts", import.meta.url);
+  /** How each job came out: served (a verdict), timed out while it ran, refused while queued, or something else. */
+  const outcome = (p: Promise<unknown>): Promise<string> =>
+    p.then(
+      () => "served",
+      (err: unknown) => (err instanceof ValidationTimeout ? (/queued/.test(err.message) ? "queued-past-bound" : /exceeded/.test(err.message) ? "ran-to-timeout" : `timeout: ${err.message}`) : String(err)),
+    );
+
+  void it("item 11: a full in-flight cap of jobs that each run to the validation timeout is served to the last, none refused as queued too long", async () => {
+    // A ready worker that answers no validation: every job runs its whole timeout, and its worker is replaced.
+    const pool = new ValidationPool({ workers: 2, timeoutMs: 100, readyTimeoutMs: READY_MS, maxInFlight: 8, workerUrl: () => HANG });
+    try {
+      const validate = pool.compile(SCHEMA);
+      const results = await Promise.all(Array.from({ length: 8 }, () => outcome(Promise.resolve(validate({ t: "x" })))));
+      console.log(`ITEM11 a full cap of slow jobs: ${results.join(", ")}`);
+      assert.deepEqual(results, Array<string>(8).fill("ran-to-timeout"), "each ran, to its own timeout");
+    } finally {
+      await pool.close();
+    }
+  });
+
+  void it("item 11: a job queued past the pool's bound is refused as a timeout at the bound, not after every job ahead of it", async () => {
+    // Bound: 2 x readiness + ceil(maxInFlight / workers) x (timeout + readiness) = 400 + 2 x 300 = 1,000 ms.
+    const pool = new ValidationPool({ workers: 1, timeoutMs: 100, readyTimeoutMs: 200, maxInFlight: 2, workerUrl: () => HANG });
+    try {
+      const validate = pool.compile(SCHEMA);
+      const t0 = performance.now();
+      // Twenty jobs, ten times the cap the bound was drawn from: the last would wait about twenty timeouts.
+      const all = Array.from({ length: 20 }, () => outcome(Promise.resolve(validate({ t: "x" }))));
+      const last = await all[19];
+      const took = performance.now() - t0;
+      const results = await Promise.all(all);
+      console.log(`ITEM11 twenty jobs on a bound of 1,000 ms: the last ${String(last)} after ${String(Math.round(took))} ms; ${results.join(", ")}`);
+      assert.equal(last, "queued-past-bound", "the last job was refused while queued");
+      withinBound(took < 1_800, `the last job settled ${String(Math.round(took))} ms in, past its bound`);
+      assert.equal(results[0], "ran-to-timeout", "the first job ran");
+    } finally {
+      await pool.close();
+    }
+  });
+
+  void it("item 11: when no worker is left (each replacement refused), every queued job and every later one is refused at once", async () => {
+    // The readiness bound is long, so a refusal that waited for it (twice: 10 s) shows.
+    const pool = new ValidationPool({ workers: 1, timeoutMs: 100, readyTimeoutMs: 5_000, workerUrl: () => HANG, beforeReplace: () => false });
+    try {
+      const validate = pool.compile(SCHEMA);
+      const t0 = performance.now();
+      const queued = Array.from({ length: 3 }, () => outcome(Promise.resolve(validate({ t: "x" }))));
+      const results = await Promise.all(queued);
+      const took = performance.now() - t0;
+      const later = await outcome(Promise.resolve(validate({ t: "x" })));
+      const tookLater = performance.now() - t0 - took;
+      console.log(`ITEM11 no worker left: ${results.join(", ")} after ${String(Math.round(took))} ms; a later job ${later} after ${String(Math.round(tookLater))} ms`);
+      assert.equal(results[0], "ran-to-timeout");
+      assert.deepEqual(results.slice(1), ["timeout: no validation worker is left", "timeout: no validation worker is left"]);
+      assert.equal(later, "timeout: no validation worker is left");
+      withinBound(took < 2_000 && tookLater < 500, `refused ${String(Math.round(took))} ms and ${String(Math.round(tookLater))} ms in, not at once`);
+    } finally {
+      await pool.close();
+    }
+  });
+});
