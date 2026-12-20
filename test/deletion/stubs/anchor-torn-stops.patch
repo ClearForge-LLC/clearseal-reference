@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index 3fa36fd..519db3e 100644
+index e7b0e65..801dc79 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -95,7 +95,7 @@ export class FileAnchor implements AnchorSink {
-    *  nothing and throws, so the torn line stays the anchor's last: `audit verify` names it (exit 3) and the next
-    *  start refuses the anchor (AU-20). */
+@@ -104,7 +104,7 @@ export class FileAnchor implements AnchorSink {
+    *  start refuses the anchor (AU-20). R5: a line written whole whose fsync fails throws AnchorUnsynced: the line is
+    *  in the file, so the store counts it as written and stops. */
    append(line: string): void {
 -    if (this.#torn) throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");
 +    if (this.#torn && line === "") throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");

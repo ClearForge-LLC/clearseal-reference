@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/audit/verify.ts b/packages/core/src/audit/verify.ts
+index 2ecd431..912251c 100644
 --- a/packages/core/src/audit/verify.ts
 +++ b/packages/core/src/audit/verify.ts
-@@ -56,7 +56,7 @@ interface ParsedRow {
- 
- /** Decodes a file's bytes as UTF-8, strictly: an invalid sequence is a finding, never a replacement
-  *  character, so the text hashed is the bytes on disk and no row has two byte spellings (AU-1, AU-16). */
+@@ -62,7 +62,7 @@ interface ParsedRow {
+  *  R5: only complete lines are decoded so. A final line with no newline is torn whatever its bytes (a full disk can
+  *  cut a row inside a character): one that is not valid UTF-8 reads as TORN_TAIL, which no check can parse, so it is
+  *  reported as a torn final line and never read as a row. */
 -const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 +const UTF8 = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
+ const TORN_TAIL = "\uFFFD";
  export function decodeStrict(input: string | Uint8Array): string | undefined {
    if (typeof input === "string") return input;
-   try {

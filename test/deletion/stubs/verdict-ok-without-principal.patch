@@ -1,13 +1,13 @@
 diff --git a/packages/core/src/transport/verifier.ts b/packages/core/src/transport/verifier.ts
-index b9a0c61..fcaea8a 100644
+index c18aa8d..51384cc 100644
 --- a/packages/core/src/transport/verifier.ts
 +++ b/packages/core/src/transport/verifier.ts
-@@ -41,7 +41,7 @@ export function readVerdict(answer: unknown): ReadVerdict {
+@@ -53,7 +53,7 @@ export function readVerdict(answer: unknown): ReadVerdict {
      if (v["ok"] === true) {
        const principal = v["principal"];
        const id = typeof principal === "object" && principal !== null ? (principal as Record<string, unknown>)["id"] : undefined;
--      return typeof id === "string" && id !== "" ? { kind: "principal", principal: principal as Principal, id } : { kind: "contract", reason: "ok-without-principal" };
-+      return typeof id === "string" ? { kind: "principal", principal: principal as Principal, id } : { kind: "contract", reason: "ok-without-principal" };
-     }
-     const unavailable = v["unavailable"];
-     return { kind: "refused", error: v["error"] as string | undefined, reason: v["reason"] as string | undefined, unavailable: unavailable !== undefined, retryAfterS: unavailable === undefined ? undefined : (unavailable as Record<string, unknown>)["retryAfterS"] };
+-      if (typeof id !== "string" || id === "") return { kind: "contract", reason: "ok-without-principal" };
++      if (typeof id !== "string") return { kind: "contract", reason: "ok-without-principal" };
+       const served = Object.create(null) as { id: string };
+       served.id = id;
+       return { kind: "principal", principal: Object.freeze(served), id };

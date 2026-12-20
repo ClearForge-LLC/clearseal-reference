@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/transport/verifier.ts b/packages/core/src/transport/verifier.ts
-index b9a0c61..a1554f5 100644
+index c18aa8d..4f4e50a 100644
 --- a/packages/core/src/transport/verifier.ts
 +++ b/packages/core/src/transport/verifier.ts
-@@ -45,7 +45,8 @@ export function readVerdict(answer: unknown): ReadVerdict {
-     }
+@@ -64,7 +64,8 @@ export function readVerdict(answer: unknown): ReadVerdict {
      const unavailable = v["unavailable"];
-     return { kind: "refused", error: v["error"] as string | undefined, reason: v["reason"] as string | undefined, unavailable: unavailable !== undefined, retryAfterS: unavailable === undefined ? undefined : (unavailable as Record<string, unknown>)["retryAfterS"] };
+     const retryAfterS = unavailable === undefined ? undefined : (unavailable as Record<string, unknown>)["retryAfterS"];
+     return { kind: "refused", error: error as ErrorCode | undefined, reason: typeof reason === "string" && (REFUSAL_REASONS as readonly string[]).includes(reason) ? (reason as RefusalReason) : undefined, unavailable: unavailable !== undefined, retryAfterS: typeof retryAfterS === "number" ? retryAfterS : undefined };
 -  } catch {
 +  } catch (err) {
 +    if (answer !== null) throw err;

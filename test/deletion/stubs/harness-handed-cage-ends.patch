@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/harness.ts b/packages/core/src/containment/harness.ts
+index c497e08..2d129e8 100644
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -355,7 +355,6 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
+         if (!(err instanceof ContainmentRefusal) && !(err instanceof Error)) throw err;
+       } finally {
+         // R5: the cage the handler held ends at its settle, as dispatch ends it, whatever cage is behind it.
+-        held.end();
+         await drain();
+         // SYS-14 (R1): the run's cage ends before the shim comes off, so a handle the handler kept cannot spawn later,
+         // unseen by the shim.

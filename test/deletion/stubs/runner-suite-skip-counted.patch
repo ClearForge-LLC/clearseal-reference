@@ -1,13 +1,12 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 38586f5..4695efc 100644
+index 83cce03..a06f569 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -85,7 +85,7 @@ stream.on("test:pass", (data) => {
-   const holds = key !== undefined && Object.hasOwn(DECLARED_SKIPS, key) ? DECLARED_SKIPS[key] : undefined;
-   if (data.file === undefined || holds === undefined || !holds()) {
-     // A skipped test outside the declarations already fails the counts below; a skipped suite is in no count (R4).
--    if (suite) undeclared.push(`${key ?? "(no file)"} :: suite ${named}`);
-+    if (suite && named === "") undeclared.push(`${key ?? "(no file)"} :: suite ${named}`);
-     return;
-   }
-   const into = suite ? declaredSuites : declared;
+@@ -100,7 +100,6 @@ async function runFiles(list, own) {
+     if (data.skip === undefined || data.skip === false) return;
+     const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
+     if (own === undefined || declaration === undefined || kind(data) !== "test" || !declaration.tests.includes(data.name) || !declaration.holds()) {
+-      problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
+       return;
+     }
+     const list = declared.get(own) ?? [];

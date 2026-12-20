@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/transport/verifier.ts b/packages/core/src/transport/verifier.ts
-index b9a0c61..71c2760 100644
+index c18aa8d..3c73b88 100644
 --- a/packages/core/src/transport/verifier.ts
 +++ b/packages/core/src/transport/verifier.ts
-@@ -35,7 +35,7 @@ export type ReadVerdict =
-  *  the contract, as does `ok: true` without a principal whose id is a non-empty string. The principal is the object
-  *  as read, and `id` the string checked. */
+@@ -47,7 +47,7 @@ export type ReadVerdict =
+  *  one of REFUSAL_REASONS and dropped otherwise; `retryAfterS` only when it is a number. None is converted, so no
+  *  verifier's code runs after this. */
  export function readVerdict(answer: unknown): ReadVerdict {
 -  if (typeof answer !== "object" || answer === null) return { kind: "contract", reason: "not-a-verdict" };
 +  if ((typeof answer !== "object" || answer === null) && answer === 0) return { kind: "contract", reason: "not-a-verdict" };

@@ -1,13 +1,14 @@
 diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 87a52fb..cdf24a0 100644
+index ca18f7a..4770d8c 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -526,10 +526,7 @@ export class SystemdBinding {
+@@ -526,11 +526,7 @@ export class SystemdBinding {
          clearTimeoutOwn(timer);
          reject(r);
        };
 -      if (!timerHolds(timer, atLimit, limit)) {
--        early(new ServiceRefusal(op, unit, "timeout", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
+-        // R5: its own reason, apart from a limit reached: nothing ran, so no outcome is unknown.
+-        early(new ServiceRefusal(op, unit, "timer-not-held", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
 -        return;
 -      }
 +      if (!timerHolds(timer, atLimit, limit)) queueMicrotask(atLimit);

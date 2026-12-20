@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index e7b0e65..a9d05c3 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -303,8 +303,6 @@ export class JsonLinesStore implements AuditStore {
+       if (!(err instanceof AnchorUnsynced)) throw err;
+       // R5: the line is in the anchor though not synced, so it counts as written: close then signs nothing again under
+       // its seq (checkpoint-replayed). The store writes no row after it.
+-      this.#checkpointSeq += 1;
+-      this.#checkpointedCount = this.#seq;
+       this.#unsynced = true;
+       throw err;
+     }

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/harness.ts b/packages/core/src/containment/harness.ts
+index c497e08..add761d 100644
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -343,7 +343,6 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
+       // R5: a use of the cage after the run settled is refused and red, from this tool's later runs or another's.
+       const held = runCage(cage, (o) => {
+         reaches.push(o);
+-        undeclared.push(o);
+       });
+       const shim = installShim();
+       const ctx: CallContext = { principal, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage: held.cage };

@@ -1,0 +1,22 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index 83cce03..61c0354 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -99,13 +99,14 @@ async function runFiles(list, own) {
+     if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
+     if (data.skip === undefined || data.skip === false) return;
+     const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
+-    if (own === undefined || declaration === undefined || kind(data) !== "test" || !declaration.tests.includes(data.name) || !declaration.holds()) {
++    const byEvent = data.file === undefined ? undefined : DECLARED_SKIPS[repoPath(data.file)];
++    if (byEvent === undefined || kind(data) !== "test" || !byEvent.tests.includes(data.name) || !byEvent.holds()) {
+       problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
+       return;
+     }
+-    const list = declared.get(own) ?? [];
++    const list = declared.get(own ?? path.resolve(data.file ?? "")) ?? [];
+     list.push(named);
+-    declared.set(own, list);
++    declared.set(own ?? path.resolve(data.file ?? ""), list);
+   });
+   for await (const chunk of stream.compose(spec)) {
+     process.stdout.write(chunk);

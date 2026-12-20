@@ -13587,8 +13587,8 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timeout)",
-        "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timeout) with nothing spawned, so no restart's outcome is left unknown"
+        "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timer-not-held since R5)",
+        "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timer-not-held since R5) with nothing spawned, so no restart's outcome is left unknown"
       ]
     },
     {
@@ -13907,7 +13907,7 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timeout) with nothing spawned, so no restart's outcome is left unknown"
+        "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timer-not-held since R5) with nothing spawned, so no restart's outcome is left unknown"
       ]
     },
     {
@@ -14114,7 +14114,7 @@
     {
       "id": "runner-filter-refused",
       "section8": "Control-deletion job",
-      "control": "CSR-WO-3003 R4: the test runner refuses to run with a test filter in its arguments, Node's own options or NODE_OPTIONS, or a Node config file that can carry one, since a filtered-out test is neither run nor counted (the stub runs filtered)",
+      "control": "CSR-WO-3003 R4, R5: the test runner refuses to run with a test filter, in its arguments, Node's own options or NODE_OPTIONS, or a Node config file that can carry one; since R5 by rule 1, whatever the option (the stub deletes all four refusals)",
       "touches": [
         "scripts/test.mjs"
       ],
@@ -14131,6 +14131,324 @@
         "a test filter in the runner's arguments is refused, and nothing runs",
         "a test filter in Node's own --experimental-config-file, whose nodeOptions can hold one is refused, and nothing runs",
         "a test filter in Node's own --experimental-default-config-file, from a directory whose node.config.json holds one is refused, and nothing runs"
+      ]
+    },
+    {
+      "id": "runner-node-options-refused",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 1: the test runner refuses to run while NODE_OPTIONS holds anything, since Node hands it to every test process (the stub runs with it)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-node-options-refused.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 1: NODE_OPTIONS holding anything is refused, however it is spelled or set, and nothing runs",
+        "a test filter in NODE_OPTIONS --test-skip-pattern is refused, and nothing runs",
+        "a test filter in NODE_OPTIONS --test_name_pattern, Node's other spelling is refused, and nothing runs",
+        "a test filter in NODE_OPTIONS --test-only is refused, and nothing runs"
+      ]
+    },
+    {
+      "id": "runner-node-own-options-refused",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 1: the test runner refuses to run when Node was given any option of its own, which run() hands to every test process (the stub runs with them)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-node-own-options-refused.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 1: any option given to Node itself is refused, and nothing runs",
+        "a test filter in Node's own --test-skip-pattern is refused, and nothing runs",
+        "a test filter in Node's own --test-only is refused, and nothing runs",
+        "a test filter in Node's own --experimental-config-file, whose nodeOptions can hold one is refused, and nothing runs",
+        "a test filter in Node's own --experimental-default-config-file, from a directory whose node.config.json holds one is refused, and nothing runs"
+      ]
+    },
+    {
+      "id": "runner-one-glob-only",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 1: the test runner takes one glob and nothing else (the stub ignores what follows the glob)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-one-glob-only.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 1: anything but one glob is refused, and nothing runs",
+        "a test filter in the runner's arguments is refused, and nothing runs"
+      ]
+    },
+    {
+      "id": "runner-config-file-refused",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 1: the test runner refuses to run with a Node config file in its working directory (the stub runs beside one)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-config-file-refused.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 1: a Node config file in the working directory is refused, though nothing names it, and nothing runs"
+      ]
+    },
+    {
+      "id": "runner-env-without-node-vars",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 1: the test processes get the runner's environment without any NODE_* variable (the stub passes the environment whole)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-env-without-node-vars.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 1: no NODE_* variable the runner was started with reaches a test process"
+      ]
+    },
+    {
+      "id": "runner-any-failure-fails",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 2: every failure Node reports, of a test, a suite or a hook at any depth, fails the run whatever the counts say (the stub leaves the counts alone to decide)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-any-failure-fails.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 2: any failure Node reports, of a suite, a hook or a nested suite, fails the run, though the counts are clean"
+      ]
+    },
+    {
+      "id": "runner-todo-fails",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 3: a test or suite marked todo fails the run, though Node's counts hold no suite (the stub lets a todo suite pass)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-todo-fails.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 3: a suite marked todo fails the run, though no count holds it"
+      ]
+    },
+    {
+      "id": "runner-expect-failure-fails",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 3: a test or suite expected to fail fails the run, though it failed as expected (the stub lets it pass)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-expect-failure-fails.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 3: a test expected to fail fails the run, though it passed as expected"
+      ]
+    },
+    {
+      "id": "runner-skip-by-own-file",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 3: a skip counts as declared only in the declared file's own run, by the path the runner passed, never by the file an event names (the stub keys declarations by the event's file)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-skip-by-own-file.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 3: a skip counts as declared only from the declared file the runner ran, whatever file the event names"
+      ]
+    },
+    {
+      "id": "runner-skip-exact-name",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R5, rule 3: in the declared file a skip passes only under a test name declared exactly (the stub allows any name there)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-skip-exact-name.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 3: in the declared file, a skip passes only under a name declared exactly"
+      ]
+    },
+    {
+      "id": "verdict-principal-copied",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R5, G6: the principal served and audited is a frozen copy with no prototype, holding the id as checked, never the verifier's object (the stub serves the verifier's object)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-principal-copied.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts",
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "200: a principal whose id answers differently on a later read is served and audited under the id checked, read once",
+        "the read verdict's principal is a frozen copy with no prototype, holding the id as checked",
+        "a thenable, a plain verdict and a native promise are each taken as the verdict"
+      ]
+    },
+    {
+      "id": "verdict-error-a-code",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R5, G6: a refused verdict's error is absent or an RFC 6750 code, else the verifier broke its contract (error-not-a-code); the stub takes any value",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-error-a-code.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts",
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "500: an error that is an object whose conversion throws, one row for one request",
+        "500: an error that is a string but no RFC 6750 code, one row for one request",
+        "an error that is no RFC 6750 code breaks the contract: 500, counted as error-not-a-code, and the address's budget spent"
+      ]
+    },
+    {
+      "id": "verdict-reason-known",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R5, G6: a refused verdict's reason is kept only when it is one the core's verifier gives, and dropped otherwise (the stub keeps any value)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-reason-known.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "401: a reason that is an object whose conversion throws, one row for one request",
+        "401: a reason no verifier of the core's gives, one row for one request"
+      ]
+    },
+    {
+      "id": "verdict-retry-after-number",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R5, G6: an unavailable verdict's retry-after is kept only when it is a number (the stub keeps any value, which the transport then converts)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-retry-after-number.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "503: a retry-after whose conversion throws, one row for one request"
+      ]
+    },
+    {
+      "id": "anchor-unsynced-counts",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R5, AU-24: a checkpoint line written whole counts as written though its fsync failed, so no later checkpoint repeats its seq (the stub leaves the count behind)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/anchor-unsynced-counts.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-3, AU-24 (R5): the store stops after the failed fsync and repeats no checkpoint; the anchor verifies without a replay, and the next start accepts it and goes on"
+      ]
+    },
+    {
+      "id": "anchor-unsynced-stops",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R5, AU-3: after a checkpoint whose fsync failed the store writes no row (the stub writes on)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/anchor-unsynced-stops.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-3, AU-24 (R5): the store stops after the failed fsync and repeats no checkpoint; the anchor verifies without a replay, and the next start accepts it and goes on"
+      ]
+    },
+    {
+      "id": "utf8-complete-lines",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R5, AU-20: only complete lines are decoded strictly; a final line with no newline is torn whatever its bytes (the stub reads a file whose torn tail is not UTF-8 as invalid)",
+      "touches": [
+        "packages/core/src/audit/verify.ts"
+      ],
+      "stub": "stubs/utf8-complete-lines.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-20 (R5): a log row the disk cut inside a multi-byte character reads as a torn final line (exit 3), and the next start refuses it as torn; invalid bytes in a complete line, or a torn row a checkpoint counts, are still tampering",
+        "AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)"
+      ]
+    },
+    {
+      "id": "harness-handed-cage-ends",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R5, SYS-14: the reach harness ends the cage its handler held, made or handed through makeCage, at the handler's settle (the stub never ends it)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-handed-cage-ends.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "a read_only tool's use of a handed cage after its run settled is refused, reaches nothing, and fails the tool"
+      ]
+    },
+    {
+      "id": "harness-late-use-red",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R5: a use of a run's cage after its settle is a red result for its tool (the stub refuses it but leaves the verdict green)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-late-use-red.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "a read_only tool's use of a handed cage after its run settled is refused, reaches nothing, and fails the tool"
+      ]
+    },
+    {
+      "id": "systemd-timer-not-held-reason",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3003 R5, SYS-7: a call whose limit's timer does not hold is refused timer-not-held, apart from a call stopped at its limit (the stub writes timeout for both)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-timer-not-held-reason.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R5: a call whose limit's timer does not hold is refused timer-not-held, nothing run; a call that reaches its limit is still timeout",
+        "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timer-not-held since R5)",
+        "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timer-not-held since R5) with nothing spawned, so no restart's outcome is left unknown"
       ]
     }
   ]

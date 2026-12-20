@@ -1,0 +1,12 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index 83cce03..bd96cb0 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -30,7 +30,6 @@ if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set
+ if (process.execArgv.length > 0) refuse(`Node was given options (${process.execArgv.join(" ")})`);
+ const args = process.argv.slice(2);
+ if (args.length > 1 || (args.length === 1 && (args[0] === undefined || args[0] === "" || args[0].startsWith("-")))) refuse(`it takes one glob and nothing else (${args.join(" ")})`);
+-if (existsSync("node.config.json")) refuse("a Node config file (node.config.json) is in the working directory");
+ 
+ const pattern = args[0] ?? "packages/*/test/**/*.test.ts";
+ const files = globSync(pattern).map((f) => path.resolve(f)).sort();
