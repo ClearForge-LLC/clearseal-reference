@@ -953,6 +953,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
     const kit = auditKit();
     await failed(kit);
     const marker = `${kit.anchor}.unsynced`;
+    assert.ok(fs.existsSync(marker), "the failed fsync left its marker");
     const kept = readFileSync(marker);
     assert.equal(recover(kit).code, 0);
     writeFileSync(marker, kept);
