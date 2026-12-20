@@ -41,6 +41,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks",
       "AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor",
       "AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)",
+      "AU-28 (R2): by fstat, a real FIFO or regular file JOURNAL_STREAM names is refused, and a connected Unix socket is accepted",
     ),
   ),
   "packages/core/test/auth/corrections.test.ts": groups(
@@ -125,6 +126,22 @@ export const DECLARED_SKIPS = Object.freeze({
       onWindows,
       "an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to",
       "a pipe inside a package is refused",
+    ),
+    group(
+      offWindows,
+      "a junction to a volume GUID path is refused, though lstat reports it as a directory",
+    ),
+  ),
+  "packages/core/test/release/attach.test.ts": groups(
+    group(
+      onWindows,
+      "a tree's link with a forged line in its name is refused printably, by the digest command",
+    ),
+  ),
+  "packages/core/test/node/release-start.test.ts": groups(
+    group(
+      onWindows,
+      "SIGUSR1 opens no inspector on a verified node",
     ),
   ),
   "packages/teaching/test/writing.test.ts": groups(

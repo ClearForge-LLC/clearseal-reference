@@ -133,11 +133,13 @@ void describe("CSR-WO-3003 §2: the journal anchor writes each checkpoint once, 
     }) ?? "", /closed/);
   });
 
-  void it("AU-28 (R2): standard output must be a socket: a FIFO or a regular file whose device and inode JOURNAL_STREAM names is refused, by fstat", async () => {
+  void it("AU-28 (R2): standard output must be a socket: a FIFO or a regular file whose device and inode JOURNAL_STREAM names is refused, by fstat", () => {
     // By the seam on every platform: the right device and inode on anything but a socket is refused.
     assert.match(journalStreamRefusal("64769:5541", () => ({ dev: 64769n, ino: 5541n, isSocket: () => false })) ?? "accepted", /not a socket/);
-    // By fstat, where the journal anchor is (Linux): a real FIFO, file and Unix socket in a fresh directory.
-    if (process.platform !== "linux") return;
+  });
+
+  // By fstat, where the journal anchor is (Linux): a real FIFO, file and Unix socket in a fresh directory.
+  void it("AU-28 (R2): by fstat, a real FIFO or regular file JOURNAL_STREAM names is refused, and a connected Unix socket is accepted", { skip: ONLY_LINUX }, async () => {
     const dir = mkdtempSync(join(tmpdir(), "clearseal-au28-"));
     const server = createServer();
     try {

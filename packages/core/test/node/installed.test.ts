@@ -101,20 +101,20 @@ void describe("CSR-WO-1007c §1.1: the installed clearseal-node command starts a
     if (process.platform !== "win32") {
       // npm's own link: exactly what the re-test ran.
       await listens("as node node_modules/.bin/clearseal-node", process.execPath, [join(PREFIX, "node_modules", ".bin", "clearseal-node")]);
-      return;
-    }
-    // Windows: npm writes shims, not links, so the test makes one: a file link where the runner allows
-    // it, and otherwise a junction to the entry's directory, which needs no privilege. Either way the
-    // path the operator types is not the real one.
-    const link = join(DIR, "clearseal-node.js");
-    try {
-      symlinkSync(entry, link, "file");
-      await listens("as node <a file link to dist/node/cli.js>", process.execPath, [link]);
-    } catch (err) {
-      if ((err as { code?: unknown }).code !== "EPERM") throw err;
-      const junction = join(DIR, "entry-junction");
-      symlinkSync(dirname(entry), junction, "junction");
-      await listens("as node <a junction to dist/node>/cli.js (file links need a privilege this runner lacks)", process.execPath, [join(junction, "cli.js")]);
+    } else {
+      // Windows: npm writes shims, not links, so the test makes one: a file link where the runner allows
+      // it, and otherwise a junction to the entry's directory, which needs no privilege. Either way the
+      // path the operator types is not the real one.
+      const link = join(DIR, "clearseal-node.js");
+      try {
+        symlinkSync(entry, link, "file");
+        await listens("as node <a file link to dist/node/cli.js>", process.execPath, [link]);
+      } catch (err) {
+        if ((err as { code?: unknown }).code !== "EPERM") throw err;
+        const junction = join(DIR, "entry-junction");
+        symlinkSync(dirname(entry), junction, "junction");
+        await listens("as node <a junction to dist/node>/cli.js (file links need a privilege this runner lacks)", process.execPath, [join(junction, "cli.js")]);
+      }
     }
   });
 });
