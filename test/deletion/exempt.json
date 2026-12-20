@@ -202,5 +202,9 @@
   {
     "control": "SYS-14 (R8): a file's writes take bytes or a string only (containment/cage.ts, bytesOf)",
     "reason": "belt-and-suspenders, labelled at the site: each write is the cage's own steps of Node's FileHandle.write, which refuses anything but a view or a string with the same TypeError; with the check deleted the R8 argument test stays green (verified with the stub applied). It was a control while the cage's writeFile was Node's own, which accepts an iterable or a stream"
+  },
+  {
+    "control": "CSR-WO-3004 item 2, NODE-3: the walk gives every prototype it reaches override accessors before freezing it (node/lockdown.ts, deepFreeze)",
+    "reason": "belt-and-suspenders, labelled at the site: the listed prototypes already get them before the walk, and no Node code the suite runs assigns through a prototype only the walk reaches, so with the pass deleted the lockdown tests stay green (verified with the stub applied); it keeps an assignment Node makes on an instance of any other reached class working"
   }
 ]

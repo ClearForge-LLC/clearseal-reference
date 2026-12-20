@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -500,7 +500,6 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
+ export async function startNode(edition: Edition | ConfiguredEdition, prepared: PreparedNode): Promise<RunningTransport> {
+   // NODE-3: the process is locked down before any of the edition's values is read (the entry did it before the edition's
+   // import; a caller that started here is locked now), and refused otherwise.
+-  await lockDown();
+   if (typeof edition !== "object" || edition === null || !(Array.isArray(edition.definitions) || typeof edition.definitions === "function") || typeof edition.configSchema !== "object" || edition.configSchema === null) {
+     throw new NodeStartError("startNode takes an edition's definitions and configSchema");
+   }

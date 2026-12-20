@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -113,7 +113,7 @@ function enableOverride(owner: object, key: PropertyKey, descriptor: PropertyDes
+   // An error prototype's `constructor` stays a data property: Node's error serializer (which carries a failed test's
+   // assertion to the runner) names an error's class by that descriptor, so an accessor there turns every error into a
+   // plain one (measured). Elsewhere it is an override like any member: Node's own web streams assign it on an instance.
+-  if (!hasOwn(descriptor, "value") || descriptor.configurable !== true || (key === "constructor" && ERROR_PROTOTYPES.has(owner))) return;
++  if (!hasOwn(descriptor, "value") || descriptor.configurable !== true) return;
+   const value: unknown = descriptor.value;
+   // Method shorthand: functions with no `prototype` of their own, so the walk finds no new prototype in an accessor.
+   const pair = getOwnPropertyDescriptors({

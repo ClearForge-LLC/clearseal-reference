@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -341,7 +341,7 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
+     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
+     OutgoingMessage, ServerResponse, Worker,
+   ];
+-  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype];
++  const prototypes: object[] = [getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype];
+   if (handle !== null && handle !== undefined) prototypes[prototypes.length] = getPrototypeOf(handle) as object;
+   for (let i = 0; i < constructors.length; i++) {
+     const c = constructors[i] as { prototype?: unknown };

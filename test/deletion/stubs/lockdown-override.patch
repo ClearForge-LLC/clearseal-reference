@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -419,8 +419,6 @@ export async function lockDown(): Promise<void> {
+   if (groups === undefined) {
+     const intrinsics = intrinsicRoots();
+     const node = await nodeRoots();
+-    for (let i = 0; i < intrinsics.prototypes.length; i++) enableOverrides(intrinsics.prototypes[i] as object);
+-    for (let i = 0; i < node.prototypes.length; i++) enableOverrides(node.prototypes[i] as object);
+     for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
+     for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
+     freezeHandedOut(intrinsics.roots);

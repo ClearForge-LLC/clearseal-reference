@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -264,7 +264,7 @@ function hiddenIntrinsics(): object[] {
+ 
+ /** The global bindings that are not frozen: the global object itself (no edition can name it, and Node defines on it),
+  *  `process` (no edition can name it, and Node writes its state on it), and `console`, which is replaced by a facade. */
+-const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "process", "console"]);
++const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "process", "console", "String"]);
+ 
+ /** Every own string-named binding of the global object, the language's and Node's alike. */
+ function globalNames(): string[] {

@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -266,7 +266,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+   try {
+     // 3: the lockdown (NODE-2, NODE-3): no string becomes code, and the built-ins the core and Node share with an edition
+     // are frozen, before any of the edition's code runs. Then the edition, by name.
+-    await lockDown();
+     let mod: Record<string, unknown>;
+     try {
+       mod = (await import(settings.editionName)) as Record<string, unknown>;

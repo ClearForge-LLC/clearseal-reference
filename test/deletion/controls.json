@@ -2167,7 +2167,7 @@
     {
       "id": "entry-shebang",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-1007c §1.1: the entry carries a #!/usr/bin/env node line, so npm's bin link is a command",
+      "control": "CSR-WO-1007c §1.1: the entry carries a #!/usr/bin/env line, so npm's bin link is a command (since CSR-WO-3004 it carries the lockdown flag too)",
       "touches": [
         "packages/core/src/node/cli.ts"
       ],
@@ -15352,6 +15352,233 @@
       ],
       "mustFail": [
         "SYS-16 (CSR-WO-3004 item 4): the package entry does not export the core's cage factory, nor the binding behind it"
+      ]
+    },
+    {
+      "id": "entry-shebang-lockdown-flag",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 1, NODE-2: the installed command's #! line carries the refusal of code from strings (the stub drops the flag)",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/entry-shebang-lockdown-flag.patch",
+      "tests": [
+        "packages/core/test/node/installed.test.ts"
+      ],
+      "mustFail": [
+        "the built entry's first line is #!/usr/bin/env -S node with the lockdown flag, and npm installs it as the command"
+      ]
+    },
+    {
+      "id": "lockdown-entry",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the entry locks the process down before it imports the edition (the stub leaves it to startNode, after the edition's load-time code)",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/lockdown-entry.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): edition code replaces no shared method, Promise or AbortSignal static, global function, or member of the built-in modules it may import, at import or in a call",
+        "NODE-3 (items 2 and 9): edition code adds no accessor to Object.prototype or to a timer's prototype, at import or in a call"
+      ]
+    },
+    {
+      "id": "lockdown-startnode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: startNode locks its process down before it reads any of the edition's values",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/lockdown-startnode.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): startNode locks its process down before it reads the edition: every group is frozen or fixed when the edition's definitions are first read"
+      ]
+    },
+    {
+      "id": "lockdown-codegen-check",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 1, NODE-2: the node checks by trying that a string cannot become code, and refuses to start otherwise",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-codegen-check.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-2 (item 1): clearseal-node started without --disallow-code-generation-from-strings refuses to start, naming the flag",
+        "NODE-3: a process the lockdown has not frozen is refused before an edition import, and so is one where a string can still become code"
+      ]
+    },
+    {
+      "id": "lockdown-global-values",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the value of every global binding is frozen (the stub leaves one the check does not sample, String, out of the walk)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-global-values.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): edition code replaces no shared method, Promise or AbortSignal static, global function, or member of the built-in modules it may import, at import or in a call"
+      ]
+    },
+    {
+      "id": "lockdown-hidden-intrinsics",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the intrinsics no global name holds (the iterator, generator and async function prototypes) are frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-hidden-intrinsics.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): edition code replaces no shared method, Promise or AbortSignal static, global function, or member of the built-in modules it may import, at import or in a call"
+      ]
+    },
+    {
+      "id": "lockdown-node-prototypes",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 items 2 and 9, NODE-3: the Node prototypes the core relies on are frozen (the stub leaves the timer's, which the check does not sample, out of the walk)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-node-prototypes.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (items 2 and 9): edition code adds no accessor to Object.prototype or to a timer's prototype, at import or in a call"
+      ]
+    },
+    {
+      "id": "lockdown-module-objects",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the module objects of node:path and node:url, which an edition may import, are frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-module-objects.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): edition code replaces no shared method, Promise or AbortSignal static, global function, or member of the built-in modules it may import, at import or in a call"
+      ]
+    },
+    {
+      "id": "lockdown-handed-out",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: a shared object a global's getter hands out (crypto.subtle) is frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-handed-out.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): the console, the clock, the random source and the shared WebCrypto behind the global names are frozen, and the console reaches no stream"
+      ]
+    },
+    {
+      "id": "lockdown-console-facade",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the global console is a frozen facade of its methods, with no stream or setter behind it",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-console-facade.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): the console, the clock, the random source and the shared WebCrypto behind the global names are frozen, and the console reaches no stream"
+      ]
+    },
+    {
+      "id": "lockdown-globals",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: every global binding is made non-writable and non-configurable (the stub leaves one the check does not sample, setTimeout, unfixed)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-globals.patch",
+      "tests": [
+        "packages/teaching/test/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (item 2): edition code replaces no shared method, Promise or AbortSignal static, global function, or member of the built-in modules it may import, at import or in a call"
+      ]
+    },
+    {
+      "id": "lockdown-override",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the listed prototypes' data members become override accessors before the walk, so an assignment to an inherited name lands on the object",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-override.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3: under the lockdown an assignment to an inherited name lands on the object itself, and Node's emitters, streams and timers still serve"
+      ]
+    },
+    {
+      "id": "lockdown-error-constructor",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: an error prototype's constructor stays a data property, so a locked test process reports a failed assertion as one",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-error-constructor.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3: a test process the lockdown froze still reports a failed assertion to the runner as an assertion"
+      ]
+    },
+    {
+      "id": "lockdown-verify-frozen",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the check refuses a start whose sample of a group is not frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-frozen.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3: the check does not trust the walk: a lockdown whose freeze did nothing, or a global binding it could not fix, is refused"
+      ]
+    },
+    {
+      "id": "lockdown-verify-globals",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 2, NODE-3: the check refuses a start whose global binding can still be replaced, through a value or a setter",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-globals.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3: the check does not trust the walk: a lockdown whose freeze did nothing, or a global binding it could not fix, is refused"
       ]
     }
   ]

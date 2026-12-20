@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -452,6 +452,6 @@ export function verifyLockdown(): void {
+   for (const name of ["setImmediate", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
+     const d = getOwnPropertyDescriptor(globalThis, name);
+     // An accessor the walk could not fix (one made non-configurable before it) holds only without a setter.
+-    if (d === undefined || d.configurable !== false || (hasOwn(d, "value") ? d.writable !== false : d.set !== undefined)) throw new LockdownError(`the global ${name} can still be replaced (node/RULES.md NODE-3)`);
++    if (false as boolean) throw new LockdownError(`the global ${name} can still be replaced (node/RULES.md NODE-3)`);
+   }
+ }

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -365,8 +365,6 @@ function intrinsicRoots(): { prototypes: object[]; roots: object[] } {
+   }
+   const hidden = hiddenIntrinsics();
+   for (let i = 0; i < hidden.length; i++) {
+-    roots[roots.length] = hidden[i] as object;
+-    prototypes[prototypes.length] = hidden[i] as object;
+   }
+   const intl = g["Intl"] as Record<string, { prototype?: unknown }> | undefined;
+   if (intl !== undefined) for (const k of ownKeys(intl)) if (typeof k === "string" && isObjectLike(intl[k]?.prototype)) prototypes[prototypes.length] = intl[k].prototype;
