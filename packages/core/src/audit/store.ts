@@ -356,7 +356,8 @@ export class JsonLinesStore implements AuditStore {
     try {
       fsyncSync(this.#fd);
     } catch (err) {
-      this.#logUnsynced = new LogUnsynced(err);
+      const unsynced = new LogUnsynced(err);
+      this.#logUnsynced = unsynced;
       // R7: a durable record of the failure, beside the anchor, so the next start refuses until the recovery step. If
       // it cannot be written either, the store has still stopped; what the next start can then know is stated (AU-9).
       const code = (err as { code?: unknown } | null)?.code;
@@ -365,7 +366,7 @@ export class JsonLinesStore implements AuditStore {
       } catch {
         // Stated: a device that refuses this write too is outside the store's reach.
       }
-      throw this.#logUnsynced;
+      throw unsynced;
     }
   }
 
