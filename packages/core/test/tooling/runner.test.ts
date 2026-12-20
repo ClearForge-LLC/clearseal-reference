@@ -121,8 +121,9 @@ void describe("CSR-WO-3003 R5: the runner runs only with what it sets, any failu
       assert.match(r.out, /test: FAIL — refusing to run: NODE_OPTIONS is set/, route);
       assert.doesNotMatch(r.out, /✔ passes/, `${route}: nothing ran`);
     }
-    // npm's node-options setting reaches Node as NODE_OPTIONS.
-    const r = spawnSync(process.execPath, [npmCli(), "exec", "--offline", "--", "node", "scripts/test.mjs", `${FIX}/runner-rerun.ts`], { cwd: ROOT, env: baseEnv({ npm_config_node_options: `--test-rerun-failures=${state}` }), encoding: "utf8", timeout: 120_000, shell: false });
+    // npm's node-options setting reaches Node as NODE_OPTIONS. `exec -c` runs a command line and resolves no package,
+    // so `node` is found on the path on every platform (`exec -- node` looks for a package named node on Windows).
+    const r = spawnSync(process.execPath, [npmCli(), "exec", "--offline", "-c", `node scripts/test.mjs ${FIX}/runner-rerun.ts`], { cwd: ROOT, env: baseEnv({ npm_config_node_options: `--test-rerun-failures=${state}` }), encoding: "utf8", timeout: 120_000, shell: false });
     const out = `${r.stdout}${r.stderr}`;
     console.log(`RUNNER npm's node-options → exit ${String(r.status)}: ${failLine(out)}`);
     assert.notEqual(r.status, 0, out);

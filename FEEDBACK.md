@@ -913,6 +913,8 @@ cut to class level as well (§13.2). §9 to §12 stand as written.
 | F52 | The reach harness's new cage wrapper and dispatch's cage facade are one shape (six methods, each behind a live check) with different checks. Merging them would change dispatch's facade, which is outside this round | `containment/harness.ts`, `transport/dispatch.ts` | reduction, not applied | One wrapper taking the check, at the next change to the facade | No |
 | F53 | G6's row restates what `readVerdict`'s own comment says, and earlier rounds' FEEDBACK rows restate it again | `auth/CHECKS.md`, `transport/verifier.ts` | prose duplication | Trim at the next docs pass, keeping one home | No |
 | F54 | `readVerdict` still returns the checked id beside the principal (kept in §12.7 so the approver never read `principal.id` again). Since R5 the principal is a frozen copy holding that id, so the field restates it | `transport/verifier.ts`; read in `approval/listener.ts`, `ceiling/routes.ts` | reduction, not applied | Read `principal.id` and drop the field when those files next change | No |
+| F55 | The first CI run found one stub that no longer built: `outage-503` edits the transport, which reads the verdict type R5-5 narrowed, so its comparison with a reason no verifier gives was a type error. The local build check had covered the stubs over the files R5 changed, not those over files that read their types | `test/deletion/stubs/outage-503.patch` | stub defect, fixed | The stub compares the reason as a string, with the same effect (the 503 branch is never taken); red by assertion. A build check after a type change covers every stub over a file that reads that type | No |
+| F56 | The first CI run found the rule-1 test's npm route failing on Windows before the runner ran: there `npm exec -- node` looked for a package named `node`, and `--offline` refused it. The route now runs `npm exec -c`, a command line, which resolves no package; on `e616445`'s runner that route still passes a run whose test fails | `tooling/runner.test.ts` | test defect, fixed | None | No |
 
 Not in R5, as ruled: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43 and F49 stand.
 
@@ -931,7 +933,8 @@ Not in R5, as ruled: the in-process class goes to CSR-WO-3004. F29, F33, F34, F4
   service-manager assertions. A first run with the tree mounted read-only failed more: tests that plant files in the
   tree. Run with the tree writable, as on the host, only the 10 remain.
 - The leak gate passes its self-test, the tree and the history.
-- CI runs on this push on every platform, Windows included; the PR carries its result.
+- CI: the first run on this round's push found F55 and F56, both fixed. CI runs again on the fix on every platform,
+  Windows included; the PR carries its result.
 
 ### 13.6 Adversarial pass: an independent change review, and probes
 

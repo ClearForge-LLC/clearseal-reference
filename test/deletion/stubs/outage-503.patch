@@ -7,7 +7,7 @@ index 6ecfd97..8e67a76 100644
      // The key set is unreachable: no judgement on the token. 503 with Retry-After, no challenge, so
      // a correct client keeps its token and retries (CSR-WO-1003a §1.1).
 -    if (verdict.unavailable) {
-+    if (verdict.unavailable && verdict.reason === "never") {
++    if (verdict.unavailable && String(verdict.reason) === "never") {
        const after = Number(verdict.retryAfterS);
        const retryAfter = String(Number.isFinite(after) ? Math.min(3600, Math.max(1, Math.ceil(after))) : 1);
        bursts.audit("auth-unavailable", { reason: verdict.reason ?? "unavailable", retryAfterS: Number(retryAfter) });
