@@ -1244,3 +1244,167 @@ Reduction pass (diff): about −30 lines net · 3 duplicates removed · 3 dead p
   core build calls now; the `dist` removal written in them and in `check.mjs`.
 - **Kept, unlabelled, reported:** the `NODE_*` refusal in both `check.mjs` and the runner, and three environment
   allowlists (the gate's, the runner's, the oracle's): each is its own gate and its own row's line.
+
+## 16. R8: the fix round after the fourth re-test
+
+Both reviewers re-tested `7127434` and found one High: a file handle from the core cage outlived its call by routes
+the handle object itself offered, one of them across tool domains. R8 is a design change, not a further guard: a
+handler never holds a Node handle, only a frozen object of methods over a handle the cage keeps to itself, and the
+cage ends that handle itself. R8-1 to R8-5 are fixed on this branch and R8-6 is stated. Each fix has a committed
+test that, on `7127434`, fails an assertion of its own and passes here, and a deletion row for each control it adds
+(§16.3). No real service was touched: every binding test runs stub programs.
+
+**The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
+one lives only in the tests' code.
+
+**The architect's ruling on R8-1's flag-and-stop is built:** the cage never closes a descriptor under an operation
+(F85). Operations run as single bounded steps. At the end new ones are refused, the one running settles, its result is
+refused and audited as `cage-revoked`, and only then does the cage close its handle. The residual, at most one step
+of at most 64 KiB per file landing after the end, audited, is a stated limit (SYS-14, F85), not a decision.
+
+**Five items need a decision before merge**: F83 first (still open from §15), then F88 (new: where the marker sits), F70, F71 and F69. F82 is settled (§16.4).
+
+### 16.1 Item · class · fix · test · row
+
+| R8 | Class | Fix | Test (red on `7127434`, green here) | Deletion row |
+|---|---|---|---|---|
+| R8-1 | Handle lifetime: what the cage gave outlived its call through a transfer, a held stream or a symbol member, and could carry a write into another tool's domain | `open` and `connect` give a `CageFile` or `CageSocket`: a frozen object with no prototype and no symbol member, whose members are its methods alone, so it can be neither cloned nor transferred. The methods close over the handle the cage keeps and call that handle's own methods read at the open (a socket's are read at load). Each checks its arguments (safe integer counts and positions in range; bytes or a string) and then the call: live, and that call. A file's steps run one at a time and read or write at most 64 KiB each (the change review's Low, F89); a handler's own close waits for every step asked for before it, and a use after it is refused. At the end a socket is destroyed at once, and a file is closed only once its running step settles, whose result is refused and audited (F85). The same applies to sockets: a socket could be transferred (F86). R7's per-handle accessors and its native close are removed | `corrections.test.ts`: the shape; transfer, a stream and the prototype's write under a long read; a connection's copy; another tool's run; a write queued at the end lands in its own file only; the arguments and positions; the steps one at a time and bounded; a late use refused at the use; the handler's own close. `call-bounds.test.ts`: the same routes through dispatch, each the node's `cage-revoked` row | `cage-gives-no-handle`, `cage-socket-no-handle`, `cage-file-sealed`, `cage-socket-sealed`, `cage-step-checks-call`, `cage-file-checked-at-use`, `cage-inflight-refused`, `cage-file-steps-serial`, `cage-file-step-bounded`, `cage-file-counts-checked`, `cage-step-after-close`, `cage-file-close-waits-queue`, `cage-file-closed-at-end`, `cage-socket-destroyed-at-end`; three R7 rows withdrawn; the bytes check exempt as a layer |
+| R8-2 | Audit durability: a marker that could not be made failed silently, and a start looked for it by the anchor's name alone | (a) At start the store makes, fsyncs and removes a probe file where the marker would go, and does not start if it cannot. (b) The marker sits beside the log; a start refuses one found there or where R7 put it, beside the anchor file, and `audit recover` reads either and refuses two. (c) When the marker cannot be written, that failure is named in the error the append and every later caller get, which says to stop the node and recover by hand. F71's device, one that accepts no write at all, stays outside | `journal.test.ts`: the four "AU-9 (R8)" tests; `writeback-real.test.ts` now also asserts, on CI's failing device, that the marker's own failure is named | `marker-beside-log`, `start-refuses-r7-marker`, `recover-two-markers`, `marker-failure-reported`, `marker-place-proven`; three R7 marker rows regenerated |
+| R8-3 | Gate trust: the optional development walkthrough job still ran gates through npm | `scripts/check.mjs` has a `walkthrough` gate, run by name only: the build, the harness's typecheck and the walkthrough itself, each with this Node. The job calls it. A test fails any workflow step that runs npm, npx, pnpm or yarn other than a named install, the bill of materials, the audit report or the pack. The directive check fails when it finds no file | `check.test.ts`: the three "R8-3" tests | `directives-empty-fails`; the workflow is exempt as configuration (§16.3) |
+| R8-4 | Silent passes: the early-return lint was stated as a guarantee; must-run paths were compared as given | CONTRIBUTING states the lint is best effort, and the must-run list as the guarantee. The lint learns six more forms. Must-run paths are normalised to the repository-relative POSIX form, and one outside the repository fails the run | `runner.test.ts`: the two "R8-4" tests; the lint's six new self-tests, red against the earlier scanner | `runner-must-run-normalised`, `runner-must-run-inside` |
+| R8-5 | Process integrity: moving a native handle out before the run's end aborted the process at the end | Nothing a handler holds carries a native handle (R8-1). The process abort is reproduced on `7127434` in a child process (F87) | `corrections.test.ts` "R8-5: …" | covered by `cage-gives-no-handle` |
+| R8-6 | Rules text | Stated (§16.2) | (statement only) | (none) |
+
+### 16.2 R8-6: what was stated
+
+- **SYS-14 and the harness's limit**: what the facade is, why the cage never closes under a step (F85), and the
+  residual of one step of at most 64 KiB per file, audited. What is left is the in-process class: code that replaces
+  Node's built-ins or prototypes inside the process before the open (F90). The harness's drain bounds what its verdict
+  sees (F92).
+- **AU-9**: "a later start cannot miss a marker that was written", now true at either place. What a start can still
+  miss is a marker that could not be written; that failure is named to every caller, and F71's device stays outside.
+  The stale count of R7's tests is corrected.
+- **"Never through npm"**, in CONTRIBUTING: every gate, the walkthrough's included, runs with Node; npm runs only the
+  installs, the bill of materials, the audit report and the pack, as a test names them.
+- **Stale counts**: the numbers of methods and tests the re-test named are corrected in SYS-14 and AU-9.
+
+### 16.3 Deletion rows
+
+- **22 new rows**, one for each control this round adds that a test can see: 16 for §16.1, and 6 more for what the
+  change review's fix and its follow-ups add (`cage-file-checked-at-use`, `cage-file-steps-serial`,
+  `cage-file-step-bounded`, `cage-file-counts-checked`, `cage-step-after-close`, `cage-file-close-waits-queue`). Each
+  stub was generated from the committed tree in a scratch worktree, one hunk, and turns every test it names red by
+  assertion. `scripts/check-directives.mjs` is named a test-code control in the deletion runner.
+- **Three rows withdrawn**, each with the mechanism it proved: `cage-handle-guarded` (the per-handle accessors),
+  `cage-socket-closed-natively` (the native close at the end) and `cage-socket-handle-taken` (the native handle read at
+  connect). `rows.lock` drops them in the same change.
+- **Rows repointed**, because R8 renamed or replaced the tests they named:
+  - `cage-handle-ended`, `harness-revokes-cage` and `harness-late-use-red` now name the R8 tests of the same routes.
+    The last no longer names the connection test, whose tool fails on its shim reaches whatever the row deletes.
+  - `cage-step-checks-call` names the tests only the start's check turns red: a connection's late write, and steps
+    queued behind a running one.
+  - Two R7 marker rows follow a retitled test.
+- **Stubs regenerated** where the code they edit moved: 13, the same deletions.
+- **Exempt, with reasons, and labelled `belt-and-suspenders:` at the site where they are code:**
+  - the workflow step the R8-3 tests read (configuration, not a package's source);
+  - the cage's wait before a file's close: Node's own close waits for that handle's operations too, and with the
+    wait deleted the queued-write tests stayed green;
+  - the write's bytes check: the cage's writes are its own steps of Node's write, which refuses anything else with the
+    same TypeError, and with the check deleted the argument test stayed green. It was a control while the cage's
+    `writeFile` was Node's own, which takes an iterable or a stream.
+
+  Each was verified with its stub applied. Two other checks I had first taken for layers proved to be controls when
+  measured: the count check (without it, Node writes at the current position when given a bad one) and the refusal
+  after the handler's close (without it, a step queued behind a running one runs after the close). Each now has a
+  test and a row.
+- **Rerun:** every row over a file this round changed, 162 rows, each red by assertion at the end. They ran in at most
+  six capped streams, with the rows over `containment/reach.test.ts` (whose temporary root is fixed) in one. Earlier
+  runs found six misses, each fixed:
+  - two rows still named R7 titles R8 had removed, so their streams stopped at the baseline;
+  - a recover test that failed in its cleanup before its assertion;
+  - R8-5's test, whose assertion message carried the child's stack frames, so the failure read as the cage's (F87);
+  - the bytes check, a layer once the writes became steps;
+  - a connection test that could not prove the late-use row.
+- **Coverage:** the detector is green.
+
+### 16.4 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F85 | Measured before the design: a descriptor closed under a queued operation is reused by the next open in the process, and the queued write then lands in that other file. The same holds for a raw descriptor and for a `FileHandle` closed natively. Node's own `FileHandle.close` waits for that handle's operations in flight. So the cage never closes under a step. Per file at most one step of at most 64 KiB, queued before the end, lands after it, in its own file; its result is refused and is the node's `cage-revoked` row (in the harness, a red result while the drain lasts, F92). The steps queued behind it never start. This is a stated limit, by the architect's ruling | `containment/cage.ts`, SYS-14 | stated limit | None | No |
+| F86 | The connection route was measured too: a socket could be moved to another thread, and its copy wrote after R7's end; the peer received it. So `connect` gives the same facade. A socket is destroyed at once at the end: its writes run on this thread, and a destroy cancels them | `containment/cage.ts` | measurement, fixed | None | No |
+| F87 | R8-5's abort was reproduced on `7127434`, in a child process: a native handle reached through the handle object and moved to another thread made the run's end abort the process. Here the child exits 0. At first the red-proof script and the deletion runner read this test's failure as the cage's, not the test's, because its assertion message carried the child's stack frames. The child's stderr now goes to the log, and the failure is the test's own assertion | `corrections.test.ts` | red proof, explained | None | No |
+| F88 | The change review's Medium. The marker now sits beside the log, on the log's device, where R7's sat beside the anchor file, which can be on another device. A device that fails after the start's probe, the log's fsync and then the marker's own, leaves no marker. The failure is then named to every caller (stop the node, recover by hand), but a start after a restart finds nothing. The ruling placed the marker beside the log. Also writing it beside the anchor file would add a second write path, and `audit recover` refuses two markers today, so it would need two identical markers to count as one | `audit/store.ts`, AU-9 | ruled placement, residual stated | Ratify the place; or rule a second copy beside the anchor file, with recover taking two identical markers | Yes |
+| F89 | The change review's Low, fixed: a file's steps were not serialised, so every write a handler issued and never awaited, each as large as its buffer, could land after the end, against the stated bound. A file's steps now run one at a time, each checked at the use and again as it starts, and each reads or writes at most 64 KiB. A step counts as busy from when it is queued, so a handler's close waits for the steps asked for before it, as Node's does. My first form refused those, and its own test caught that. Tests, red on `7127434`, measure one 64 KiB step landed of three writes, and the close | `containment/cage.ts` | fixed | None | No |
+| F90 | The change review's hardening item: a file's methods are read off each handle at its open, not from `FileHandle`'s prototype at load as a socket's are (Node does not export the class). Code that replaces that prototype before an open is the in-process class | `containment/cage.ts` | stated limit, the in-process class | CSR-WO-3004 | No |
+| F91 | Must-run paths are normalised lexically: a link inside the repository is not resolved. This only matters in a CI environment hostile enough to plant one, where the job is already lost. The lint's new forms follow `path.sep` and `path.delimiter` only where compared to a literal | `scripts/test.mjs`, `early-return.test.ts` | observation | None | No |
+| F92 | The harness's drain is about 25 ms. A late use is refused at the use, so its red result is in. Only the running step's own refusal can settle after the harness returns; there it reaches no verdict, but under dispatch it is still the node's `cage-revoked` row. The test of a write queued at the end asserts its refusal and the file's contents in the harness, and its row through dispatch | `containment/harness.ts` | stated limit | None | No |
+| F79 | Superseded by R8-3: the walkthrough job runs through `check.mjs`; the only npm steps left are the named installs, the bill of materials, the audit report and the pack | `.github/workflows/ci.yml` | superseded | None | No |
+| F82 | Settled: the architect ruled that the identifier rule wins. The connector's name stays out of this public repository and was given to the operator directly. Every push of this round minted its token the same way, narrowed to this repository and revoked after each push | push path | settled | None | No |
+
+Not in R8, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49, F53, F54, F78, F80
+and F84 stand.
+
+### 16.5 Gates (on the build host, in a capped scope)
+
+- `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's and the teaching package's 126 files
+  and 1,952 tests, with seven skipped as declared (the two real-manager tests, the tmpfs and write-back tests, and three
+  Windows-only tests); the spikes' 69 and 8; the subset's 5. The deletion runner's self-test passes.
+  - Its first run failed three teaching tests: a fixture there wrapped the cage's file in a Proxy, which a frozen
+    object does not allow. The fixture now wraps it in a plain object, as a handler still can. The rows naming those
+    tests are red again.
+- The deletion rows: the rows over the changed files (§16.3), then the whole manifest: all 965 rows, each red by assertion, in six capped streams.
+- The red proof: every R8 test, run against `7127434`'s source with this branch's tests: 29 tests red, each failing an
+  assertion of its own:
+  - R8-1: ten in `corrections.test.ts` and four in `call-bounds.test.ts`;
+  - R8-2: the four "AU-9 (R8)" tests;
+  - R8-3: three;
+  - R8-4: the two runner tests, and the lint's six self-tests, against the earlier scanner.
+
+  The test of a late use refused at the use passes there, as it should: there, a late use was refused at once by the
+  earlier guard. It holds a row, not a fix.
+- The walkthrough gate, end to end, in a scratch worktree with the harness installed offline: 11 of 11 steps, exit 0.
+- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network), with no `/run/systemd/system` and no
+  `systemctl`: 1,940 passed, 7 skipped as declared. The 11 failures of every round are there: git
+  and `ssh-keygen`, which the image lacks, and rule 1's npm route, which runs `node` by name with none on the image's
+  `PATH`. So is a 12th, R8-3's directive test, which makes a git repository, and the image has no git. None involves
+  the binding, and 39 binding tests print SYS-2's refusal.
+- The leak gate: passes its self-test, the tree and the history.
+- CI: runs on the push that carries this section; the pull request's checks hold its result.
+
+### 16.6 Adversarial pass: an independent change review, and a second read
+
+- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `7127434`. Its
+  threat model was the rules files and the northstar: an edition's handler inside the node, a failing storage device
+  under the audit store, and a hostile environment around CI. It found:
+  - a Medium, the marker on the log's device (F88). This is stated and left to the architect, since the ruling chose
+    the place;
+  - a Low, the steps not serialised (F89), now fixed;
+  - a hardening item, the file methods read at open (F90), which is the in-process class;
+  - three threat-model updates.
+- **The fix took three tries; each time a test showed what was wrong.**
+  - First, removing the check at the use, as a duplicate of the start's, made a late use wait behind a running step.
+    Its refusal could then miss the harness's verdict. The check stays, its reason is written at the site, and it has a
+    test and a row.
+  - Second, serialising made a handler's close refuse a write asked for just before it. A step now counts from when
+    it is queued.
+  - Third, measuring the two checks I had first taken for layers showed both were controls (§16.3).
+- **A second read** of everything after the review (the queue, the 64 KiB steps, the close, the reduction) found
+  nothing. It answered four questions with paths:
+  - no close under a running step, and no step after the close;
+  - no more than one step, nor one over 64 KiB, after the end;
+  - no new way for the queue to stall: a step that never settles held the close before too, and a file is a regular
+    file opened non-blocking;
+  - a queued step keeps its caller's call, so another tool's step is refused at the use.
+- Neither reader saw text addressed to a reviewer in the data.
+
+### 16.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): −3 lines net · 2 duplicates removed · 1 dead comment removed · 2 protected kept · 2 findings below.
+- **Applied:** the cage takes `isSafeInteger` from `own.ts` instead of capturing it again; an import alias in place of
+  a second name; a comment left from R7's native close removed and one corrected; `check.mjs` writes the walkthrough's
+  name once and derives the whole run's order from it.
+- **Kept, unlabelled, reported:** the facade's unreachable `catch` around the close (its close is a captured async
+  call); the error-code extraction written three times in the store.
+- **Protected:** the two `belt-and-suspenders:` layers in code (§16.3).
+- **Also applied:** `writeFile` now uses the same stepped write as `write`, so its own loop is gone.

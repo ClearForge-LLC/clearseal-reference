@@ -15027,7 +15027,7 @@
     {
       "id": "marker-beside-log",
       "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
-      "control": "AU-9 (R8): the unsynced marker is written beside the log",
+      "control": "AU-9 (R8): the unsynced marker sits next to the log",
       "touches": [
         "packages/core/src/audit/store.ts"
       ],
