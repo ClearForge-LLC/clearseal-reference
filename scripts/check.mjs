@@ -1,7 +1,7 @@
 // CSR-WO-3003 R7: the repository's gates, run with Node directly, never through npm.
 //
 //   node scripts/check.mjs            every gate, in order
-//   node scripts/check.mjs <gate>     one gate: node, typecheck, lint, build, test or subset
+//   node scripts/check.mjs <gate>     one gate: node, typecheck, lint, build, test, subset or walkthrough (by name only)
 //
 // npm decides what `npm run` starts: its script-shell setting can put any program in place of the shell, its default
 // shell comes from PATH or ComSpec, and a workspace setting can make `--workspaces` run nothing, each leaving
@@ -36,17 +36,23 @@ const WORKSPACES = ["packages/core", "packages/teaching", "spikes/0100-protocol"
 /** The dist directory a workspace's build replaces, removed first, as its build script did. */
 const clean = (/** @type {string} */ dir) => ({ name: `remove ${dir}/dist`, run: () => rmSync(join(ROOT, dir, "dist"), { recursive: true, force: true }) });
 
+const BUILD = [clean("packages/core"), tsc("packages/core", "tsconfig.build.json"), clean("packages/teaching"), tsc("packages/teaching", "tsconfig.build.json"), ...WORKSPACES.slice(2).map((d) => tsc(d, "tsconfig.json"))];
+
 /** @type {Readonly<Record<string, readonly Step[]>>} */
 const GATES = {
   node: [{ name: "check-node", entry: join(ROOT, "scripts/check-node.mjs"), args: [] }],
   typecheck: [tsc(".", "tsconfig.json"), ...WORKSPACES.map((d) => tsc(d, "tsconfig.json")), tsc("packages/core", "test/sdk-client/tsconfig.json")],
   lint: [{ name: "eslint", entry: ESLINT, args: ["--max-warnings", "0", "."] }, { name: "check-directives", entry: join(ROOT, "scripts/check-directives.mjs"), args: [] }],
-  build: [clean("packages/core"), tsc("packages/core", "tsconfig.build.json"), clean("packages/teaching"), tsc("packages/teaching", "tsconfig.build.json"), ...WORKSPACES.slice(2).map((d) => tsc(d, "tsconfig.json"))],
+  build: BUILD,
   test: [tests("scripts/deletion-coverage.test.mjs"), tests(""), tests("spikes/0102-envelope/test/*.test.ts"), tests("spikes/0101-approval/test/*.test.ts")],
   subset: [tests("packages/core/test/pinning/subset.test.ts")],
+  // The development-only authorization-server walkthrough (dev/as-harness): the build, the harness's types with its own
+  // dependencies installed, then what its `walkthrough` script runs. Named only: a whole run needs no harness install.
+  walkthrough: [...BUILD, tsc("dev/as-harness", "tsconfig.json"), { name: "walkthrough", cwd: join(ROOT, "dev/as-harness"), entry: join(ROOT, "dev/as-harness/walkthrough.ts"), args: [] }],
 };
-/** Every gate, in the order a whole run takes them. */
-const ORDER = Object.keys(GATES);
+/** Every gate, in the order a whole run takes them: all but the ones that are only run by name. */
+const ORDER = Object.keys(GATES).filter((gate) => gate !== "walkthrough");
+const NAMED_ONLY = ["walkthrough"];
 
 /** @param {string} why @returns {never} */
 const fail = (why) => {
@@ -60,7 +66,7 @@ const fail = (why) => {
 const steering = Object.keys(process.env).filter((name) => /^NODE_/i.test(name) && name !== "NODE_DISABLE_COMPILE_CACHE" && name !== "NODE_EXE");
 if (process.execArgv.length > 0 || steering.length > 0) fail(`Node was given options (execArgv or ${steering.sort().join(", ") || "none"}); the gates run only with what this file sets`);
 const asked = process.argv.slice(2);
-if (asked.length > 1 || (asked.length === 1 && !Object.hasOwn(GATES, asked[0] ?? ""))) fail(`it takes one gate name or none (${ORDER.join(", ")}), not ${JSON.stringify(asked)}`);
+if (asked.length > 1 || (asked.length === 1 && !Object.hasOwn(GATES, asked[0] ?? ""))) fail(`it takes one gate name or none (${[...ORDER, ...NAMED_ONLY].join(", ")}), not ${JSON.stringify(asked)}`);
 const gates = asked.length === 1 ? asked : ORDER;
 
 let ran = 0;

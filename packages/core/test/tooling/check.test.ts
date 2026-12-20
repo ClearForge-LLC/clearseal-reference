@@ -61,6 +61,41 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
     assert.equal(direct.length, 1, "CI runs every gate with node directly, once");
   });
 
+  void it("R8-3: every workflow step that runs npm, npx, pnpm or yarn is a named install, SBOM, audit or pack command, never a gate", () => {
+    // The fixed list. Installs and the release recipe are not gates; the audit lines are held to their exact text by the audit gate's tests.
+    const NAMED: { name: string; re: RegExp }[] = [
+      { name: "install", re: /^npm ci( --prefix dev\/as-harness)?$/ },
+      { name: "sbom", re: /^npm sbom --sbom-format cyclonedx > sbom\.cdx\.json$/ },
+      { name: "pack", re: /^mkdir release && npm pack --workspace packages --pack-destination release$/ },
+      { name: "audit", re: /^s=0; npm audit --json [^|;&]* > audit-[a-z-]+\.json \|\| s=\$\?; echo "\$s" > audit-[a-z-]+\.status$/ },
+    ];
+    const invokes = /(^|[\s;&|(`])(npm|npx|pnpm|yarn)(\s|$)/;
+    const unnamed = runLines().filter((l) => !l.line.startsWith("#") && invokes.test(l.line) && !NAMED.some((n) => n.re.test(l.line)));
+    console.log(`CHECK workflow package-manager commands outside the named list: ${JSON.stringify(unnamed)}`);
+    assert.deepEqual(unnamed, [], "a workflow step runs a gate through a package manager: run it with node (scripts/check.mjs), or name it here as an install");
+  });
+
+  void it("R8-3: the dev-as-walkthrough job runs its gates through scripts/check.mjs with node", () => {
+    const text = readFileSync(join(WORKFLOWS, "ci.yml"), "utf8");
+    const job = /\n {2}dev-as-walkthrough:\n([\s\S]*?)(?=\n {2}[A-Za-z0-9_-]+:\n|$)/.exec(text)?.[1] ?? "";
+    assert.notEqual(job, "", "ci.yml has a dev-as-walkthrough job");
+    assert.match(job, /^\s*- run: node scripts\/check\.mjs walkthrough$/m, "the walkthrough job runs the walkthrough gate with node");
+  });
+
+  void it("R8-3: check-directives fails when it scans no file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-directives-"));
+    try {
+      const init = spawnSync("git", ["init", "-q", dir], { env: ENV, encoding: "utf8" });
+      assert.equal(init.status, 0, `git init\n${init.stderr}`);
+      const r = spawnSync(process.execPath, [join(ROOT, "scripts/check-directives.mjs")], { cwd: dir, env: ENV, encoding: "utf8" });
+      console.log(`CHECK check-directives on an empty tree → exit ${String(r.status)}: ${r.stdout.trim()}${r.stderr.trim()}`);
+      assert.equal(r.status, 1, `an empty file set is a failure, not a pass\n${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, /check-directives: .*no files/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   void it("R7-3: under each route, the gate runs its step: a failing step leaves it red and a passing step is seen to run", () => {
     assert.ok(existsSync(join(ROOT, "scripts/check.mjs")), "CI's gate is scripts/check.mjs");
     const dir = mkdtempSync(join(tmpdir(), "clearseal-check-"));

@@ -251,9 +251,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm ci --prefix dev/as-harness
-      # The harness's own types, with its dependencies installed (the root lint checks it without them).
-      - run: npx tsc -p dev/as-harness
-      - run: npm --prefix dev/as-harness run walkthrough
+      # With node, as every gate: the build, then the harness's types and its walkthrough (scripts/check.mjs).
+      - run: node scripts/check.mjs walkthrough
 
   leak-gate:
     runs-on: ubuntu-latest
