@@ -14757,7 +14757,7 @@
         "packages/core/test/tooling/check.test.ts"
       ],
       "mustFail": [
-        "R7-3: the gate refuses a Node steered by options it did not choose, and a gate name it does not know"
+        "R7-3: the gate refuses a Node steered by options or a NODE_* variable it did not choose, and a gate name it does not know"
       ]
     },
     {
@@ -14772,7 +14772,7 @@
         "packages/core/test/tooling/check.test.ts"
       ],
       "mustFail": [
-        "R7-3: the gate refuses a Node steered by options it did not choose, and a gate name it does not know"
+        "R7-3: the gate refuses a Node steered by options or a NODE_* variable it did not choose, and a gate name it does not know"
       ]
     },
     {

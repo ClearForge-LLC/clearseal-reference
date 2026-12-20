@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index 3fa36fd..41f904f 100644
+index 6f8bbc3..eea9677 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -73,7 +73,7 @@ function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => void):
+@@ -74,7 +74,7 @@ export function writeWhole(fd: number, bytes: Buffer, what: string, torn: () =>
        if (done > 0) torn();
        throw new Error(`the audit ${what} took no bytes of a line`);
      }
