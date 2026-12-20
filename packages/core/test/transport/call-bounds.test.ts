@@ -244,6 +244,31 @@ void describe("CSR-WO-3003 R3: a call's bounds, with the cage's own handles (SYS
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"list"}'), audits.join(", "));
   });
 
+  void it("R9: a list its handler did not await that fails once the call has ended is refused, not its error, and is the node's cage-revoked row", async () => {
+    const p = place();
+    let late: Promise<string> = Promise.resolve("never started");
+    const lister: PinnableTool = { name: "lister_gone_r9", description: "Starts a list of a missing directory and returns.", inputSchema: { type: "object" }, capability: tag("lister_gone_r9", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      // Every thread of the pool kept busy, so the directory's open fails after the end.
+      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", () => undefined);
+      late = ctx.cage.list(`${p.inside}/missing`).then((names) => `answered ${JSON.stringify(names)}`, nameOf);
+      return Promise.resolve(text("returned"));
+    } };
+    const audits: string[] = [];
+    const t = await node([lister], audits);
+    let outcome: string;
+    try {
+      const r = await modern(t, "tools/call", { name: "lister_gone_r9", arguments: {} });
+      assert.equal(r.status, 200, `${r.text} ${audits.join(", ")}`);
+      outcome = await within(late, 10_000, "unsettled");
+    } finally {
+      await t.close();
+    }
+    p.done();
+    console.log(`R9 a failing list after its call: ${outcome}`);
+    assert.equal(outcome, "CageRevoked", "the list's late failure reached its caller as itself");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"list"}'), audits.join(", "));
+  });
+
   void it("R3: a cage's record of reaches is read only by its own call while it runs: another call, code outside every call, and a read after the call are refused", async () => {
     const p = place();
     const k = keeper(p);

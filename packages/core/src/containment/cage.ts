@@ -1014,6 +1014,17 @@ export class RecordingCage implements Cage {
    */
   async list(path: string): Promise<readonly string[]> {
     this.#live({ kind: "fs", op: "list" });
+    // SYS-14, SYS-15 (R9): a list that fails once its call has ended is refused as one that would answer is, and heard;
+    // its error is its caller's only while the call is live.
+    try {
+      return await this.#listing(path);
+    } catch (err) {
+      if (!(err instanceof CageRevoked) && !(err instanceof CageForeign)) this.#live({ kind: "fs", op: "list" });
+      throw err;
+    }
+  }
+
+  async #listing(path: string): Promise<readonly string[]> {
     // CNT-13 (R1): trailing slashes go before the final-link check. `l/` would make lstat, and the open below, follow
     // the link l, so a final link spelled with one would be listed through (measured: open and replace refuse it).
     const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? withoutTrailingSlash(posix.normalize(path)) : undefined;

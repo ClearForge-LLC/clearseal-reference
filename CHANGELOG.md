@@ -407,8 +407,9 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       repository, and one outside it fails the run.
   - Re-test fix round R9:
     - an `open` that truncates checks its call again just before the truncation, and a `list` before it reads and
-      before it answers, so neither acts after the call has ended (SYS-14); `CageRevoked` and SYS-14 say what an end
-      refuses, the one step per file that may still land, and what is left for CSR-WO-3004 (F40);
+      before it answers, and refuses its own late failure, so neither acts after the call has ended (SYS-14);
+      `CageRevoked` and SYS-14 say what an end refuses, the one step per file that may still land, and what is left
+      for CSR-WO-3004 (F40);
     - a must-run path that names a file with no declared skip fails the run;
     - the test of a marker place the store cannot prove holds for root too.
 
