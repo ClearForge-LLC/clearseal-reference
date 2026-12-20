@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
-import { loadManifest, parseShard, shardOf } from "./control-deletion.mjs";
+import { baselineProblems, loadManifest, parseShard, shardOf } from "./control-deletion.mjs";
 
 const RUNNER = path.join(import.meta.dirname, "control-deletion.mjs");
 const MANIFEST = path.join(import.meta.dirname, "..", "test", "deletion", "controls.json");
@@ -199,5 +199,27 @@ void describe("CSR-WO-2012: the runner's output reaches a slow pipe whole", () =
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+void describe("CSR-WO-3003 R6: the baseline admits a skip only where the suite declares it, while its condition holds", () => {
+  /** A skipped test's line, as the reporter records it. */
+  const skipped = (/** @type {string} */ file, /** @type {string} */ name) => ({ outcome: /** @type {"pass"} */ ("pass"), name, file, skip: true, todo: false, failureType: undefined, assertion: false, origin: undefined, cause: undefined });
+  const windows = ["packages/core/test/containment/adversary-windows.test.ts", "CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows"];
+  const posix = ["packages/core/test/containment/regular-files.test.ts", "a socket and a device are refused naming their type"];
+  // The one of the two that skips on this platform, and the one that must run here.
+  const [elsewhere, here] = process.platform === "win32" ? [posix, windows] : [windows, posix];
+  void it("a declared skip whose condition holds is no problem; the same skip where its condition does not hold, or in an undeclared file, or under another name, is", () => {
+    const problems = (/** @type {string} */ file, /** @type {string} */ name) => baselineProblems([skipped(file, name)], [], []);
+    /** @type {Record<string, string[]>} */
+    const results = {
+      declared: problems(elsewhere[0], elsewhere[1]),
+      "condition not holding": problems(here[0], here[1]),
+      "another file": problems("packages/core/test/containment/reach.test.ts", elsewhere[1]),
+      "another name": problems(elsewhere[0], `${elsewhere[1]} (renamed)`),
+    };
+    console.log(`DELETION baseline over one skip: ${Object.entries(results).map(([k, p]) => `${k} → ${String(p.length)} problem(s)`).join("; ")}`);
+    assert.deepEqual(results["declared"], []);
+    for (const k of ["condition not holding", "another file", "another name"]) assert.match(results[k][0] ?? "", /is skipped on the unpatched tree/, k);
   });
 });
