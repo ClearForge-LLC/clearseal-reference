@@ -1,38 +1,38 @@
-// Runs the suite on Node's built-in test runner and refuses to pass on nothing (N5).
+// Runs the suite on Node's built-in test runner and refuses to pass on anything but plain passes (N5).
 //
-// `node --test` exits zero when its glob matches no files, it reports a test file that
-// registers no tests as a single *passing* test named after the file, and it counts skipped
-// and todo tests as passing. Each would let a suite pass by running nothing, so this wrapper
-// fails when:
-//   - the glob matches no files;
-//   - any matched file produced no per-file summary, or a summary with zero passed tests;
-//   - any test failed, was cancelled, was skipped, or is marked todo;
-//   - any suite was skipped (CSR-WO-3003 R4): Node's summary counts neither a skipped suite nor the tests inside it,
-//     so `describe.skip` around failing tests would otherwise pass with nothing listed.
-// The one exception is DECLARED_SKIPS (CSR-WO-3003 R3): a skip in a file listed there, while its condition holds, is
-// counted in the summary line by name and reason, and a file whose every test is such a skip passes as skipped.
-// It refuses to run at all (R4) when its arguments, Node's own (execArgv) or NODE_OPTIONS carry a test filter
-// (--test-name-pattern, --test-skip-pattern, --test-only, in either spelling), or a Node config file, which can carry
-// any of them (--experimental-config-file, --experimental-default-config-file): a filtered-out test is not run and
-// not counted, so a filter drops a failing test as a skipped suite would.
+// It is built on three rules (CSR-WO-3003 R5), not on a list of the ways a run can be bent:
+//   1. **Only what it sets.** It refuses to run if NODE_OPTIONS is set to anything but empty, if Node was given any
+//      option of its own (execArgv), if the runner is given anything but one glob, or if a Node config file is in the
+//      working directory. Node hands a parent's options to every test process, so an option the runner did not
+//      choose could filter, rerun or reshape the run. The test processes get the runner's environment without any
+//      NODE_* variable.
+//   2. **Any failure fails the run.** Every failure Node reports (a test, a suite, a hook, at any depth) fails it,
+//      whatever the counts say, and the counts must also be clean: Node's counts hold no suites and no hooks.
+//   3. **Only a plain pass passes.** A test or suite marked todo or expected to fail, and any skip not declared,
+//      fails the run. As before, no files, or a file that passed no tests, fails it.
+// The one exception is DECLARED_SKIPS: each declared file runs on its own, so a skip there is known to come from the
+// file the runner passed, whatever file the event names. It is allowed only for a test whose name is declared, and
+// only while the declaration's condition holds, and is counted in the summary line by name and reason.
 //
 // Usage: node scripts/test.mjs [glob]   (default: packages/*/test/**/*.test.ts)
 
-import { globSync } from "node:fs";
+import { existsSync, globSync } from "node:fs";
 import path from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 
-// R4: a test filter, wherever it is given, drops tests uncounted. Node reads `_` as `-` in an option's name, and a
-// config file's `nodeOptions` can hold a filter the arguments never name (measured, Node 24).
-const FILTER = /--(?:test[-_](?:name[-_]pattern|skip[-_]pattern|only)|experimental[-_](?:default[-_])?config[-_]file)\b/;
-const filtered = [...process.argv.slice(2), ...process.execArgv, process.env["NODE_OPTIONS"] ?? ""].filter((a) => FILTER.test(a));
-if (filtered.length > 0) {
-  console.error(`test: FAIL — refusing to run with a test filter (${filtered.join(" ")}): a filtered-out test is neither run nor counted`);
+const refuse = (/** @type {string} */ why) => {
+  console.error(`test: FAIL — refusing to run: ${why}; the runner runs only with what it sets itself`);
   process.exit(1);
-}
+};
+const nodeOptions = process.env["NODE_OPTIONS"];
+if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set (${nodeOptions})`);
+if (process.execArgv.length > 0) refuse(`Node was given options (${process.execArgv.join(" ")})`);
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && (args[0] === undefined || args[0] === "" || args[0].startsWith("-")))) refuse(`it takes one glob and nothing else (${args.join(" ")})`);
+if (existsSync("node.config.json")) refuse("a Node config file (node.config.json) is in the working directory");
 
-const pattern = process.argv[2] ?? "packages/*/test/**/*.test.ts";
+const pattern = args[0] ?? "packages/*/test/**/*.test.ts";
 const files = globSync(pattern).map((f) => path.resolve(f)).sort();
 
 if (files.length === 0) {
@@ -41,80 +41,95 @@ if (files.length === 0) {
 }
 
 // No `failed` field here: @types/node omits it from the summary counts even though the
-// runtime emits it. The check below needs only these, and it fails closed if any is missing.
+// runtime emits it. Every failure is caught from its own event (rule 2) as well.
 /** @typedef {{ tests: number, passed: number, cancelled: number, skipped: number, todo: number }} Counts */
 
 /**
- * Files whose tests may skip, and when (CSR-WO-3003 R3). The real-manager tests need the CI runner's polkit rule and
- * CLEARSEAL_SYSTEMD_TESTS=1: elsewhere each skips, saying why, so the count says they did not run. Where the flag is
- * 1 they must run, and a skip fails as any other.
- * @type {Readonly<Record<string, () => boolean>>}
+ * The skips allowed, by file and exact test name, and when (CSR-WO-3003 R3, R5). The real-manager tests need the CI
+ * runner's polkit rule and CLEARSEAL_SYSTEMD_TESTS=1: elsewhere each skips, saying why, so the count says they did not
+ * run. Where the flag is 1 they must run, and a skip fails as any other.
+ * @type {Readonly<Record<string, { readonly tests: readonly string[], readonly holds: () => boolean }>>}
  */
 const DECLARED_SKIPS = Object.freeze({
-  "packages/core/test/containment/systemd-real.test.ts": () => process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
+  "packages/core/test/containment/systemd-real.test.ts": Object.freeze({
+    tests: Object.freeze([
+      "show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after",
+      "two runs anchor to the journal; the export verifies clean, a dropped checkpoint is exit 4, a truncation exit 1",
+    ]),
+    holds: () => process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
+  }),
 });
 /** A file's path as DECLARED_SKIPS spells it. */
 const repoPath = (/** @type {string} */ file) => path.relative(process.cwd(), path.resolve(file)).split(path.sep).join("/");
 
+/** The test processes' environment (rule 1): the runner's own, without any variable that steers Node. */
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name)));
+
 /** @type {Map<string, Counts>} */
 const perFile = new Map();
-/** The declared skips this run, by file: tests (`declared`), and suites (`declaredSuites`, R4), which Node's counts
- *  leave out. @type {Map<string, string[]>} */
+/** The declared skips this run, by the file the runner passed. @type {Map<string, string[]>} */
 const declared = new Map();
-/** @type {Map<string, string[]>} */
-const declaredSuites = new Map();
-/** R4: every skip outside DECLARED_SKIPS, a suite's or a test's, by where and what. @type {string[]} */
-const undeclared = [];
-/** Held in an object: a bare `let` assigned only in a callback narrows to `undefined`. */
-const summary = { total: /** @type {Counts | undefined} */ (undefined) };
+/** @type {string[]} */
+const problems = [];
+/** @type {Counts[]} */
+const totals = [];
 
-const stream = run({ files });
-stream.on("test:summary", (data) => {
-  if (data.file === undefined) {
-    summary.total = data.counts;
-  } else {
-    perFile.set(path.resolve(data.file), data.counts);
+/**
+ * Runs `list`, reporting as it goes. `own` is the declared file when `list` is that file alone: only then can a
+ * skip be one of its declared ones.
+ * @param {string[]} list
+ * @param {string | undefined} own
+ */
+async function runFiles(list, own) {
+  const stream = run({ files: list, env });
+  const ownKey = own === undefined ? undefined : repoPath(own);
+  const declaration = ownKey !== undefined && Object.hasOwn(DECLARED_SKIPS, ownKey) ? DECLARED_SKIPS[ownKey] : undefined;
+  /** Where an event is from: the file the runner passed when it ran one file, else the file Node names. */
+  const where = (/** @type {{ file?: string }} */ data) => ownKey ?? (data.file === undefined ? "(no file)" : repoPath(data.file));
+  const kind = (/** @type {{ details?: { type?: string } }} */ data) => (data.details?.type === "suite" ? "suite" : "test");
+  stream.on("test:summary", (data) => {
+    if (data.file === undefined) totals.push(data.counts);
+    else perFile.set(path.resolve(data.file), data.counts);
+  });
+  stream.on("test:fail", (data) => {
+    problems.push(`a ${kind(data)} failed: ${where(data)} :: ${data.name}`);
+  });
+  stream.on("test:pass", (data) => {
+    if (data.todo !== undefined && data.todo !== false) problems.push(`a ${kind(data)} marked todo: ${where(data)} :: ${data.name}`);
+    if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
+    if (data.skip === undefined || data.skip === false) return;
+    const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
+    if (own === undefined || declaration === undefined || kind(data) !== "test" || !declaration.tests.includes(data.name) || !declaration.holds()) {
+      problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
+      return;
+    }
+    const list = declared.get(own) ?? [];
+    list.push(named);
+    declared.set(own, list);
+  });
+  for await (const chunk of stream.compose(spec)) {
+    process.stdout.write(chunk);
   }
-});
-
-stream.on("test:pass", (data) => {
-  if (data.skip === undefined || data.skip === false) return;
-  const suite = data.details?.type === "suite";
-  const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
-  const key = data.file === undefined ? undefined : repoPath(data.file);
-  const holds = key !== undefined && Object.hasOwn(DECLARED_SKIPS, key) ? DECLARED_SKIPS[key] : undefined;
-  if (data.file === undefined || holds === undefined || !holds()) {
-    // A skipped test outside the declarations already fails the counts below; a skipped suite is in no count (R4).
-    if (suite) undeclared.push(`${key ?? "(no file)"} :: suite ${named}`);
-    return;
-  }
-  const into = suite ? declaredSuites : declared;
-  const list = into.get(path.resolve(data.file)) ?? [];
-  list.push(named);
-  into.set(path.resolve(data.file), list);
-});
-
-for await (const chunk of stream.compose(spec)) {
-  process.stdout.write(chunk);
 }
 
-const problems = [];
-const { total } = summary;
-if (total === undefined) {
+const own = files.filter((f) => Object.hasOwn(DECLARED_SKIPS, repoPath(f)));
+const rest = files.filter((f) => !own.includes(f));
+if (rest.length > 0) await runFiles(rest, undefined);
+for (const file of own) await runFiles([file], file);
+
+if (totals.length !== (rest.length > 0 ? 1 : 0) + own.length) {
   problems.push("the runner produced no summary");
 } else {
   // Every test must be counted as passed. Written as the condition to *pass* so that a missing
   // or non-numeric count compares false and fails, rather than slipping through as NaN.
-  const { tests, passed, cancelled, skipped, todo } = total;
+  const sum = (/** @type {keyof Counts} */ k) => totals.reduce((n, c) => n + c[k], 0);
+  const [tests, passed, cancelled, skipped, todo] = [sum("tests"), sum("passed"), sum("cancelled"), sum("skipped"), sum("todo")];
   const allowed = [...declared.values()].reduce((n, l) => n + l.length, 0);
   const clean = tests > 0 && passed + allowed === tests && cancelled === 0 && skipped === allowed && todo === 0;
   if (!clean) {
-    problems.push(
-      `${passed} of ${tests} passed (${cancelled} cancelled, ${skipped} skipped, ${todo} todo)`,
-    );
+    problems.push(`${passed} of ${tests} passed (${cancelled} cancelled, ${skipped} skipped, ${todo} todo)`);
   }
 }
-for (const u of undeclared) problems.push(`a skipped suite, declared nowhere: ${u}`);
 let passed = 0;
 for (const file of files) {
   const counts = perFile.get(file);
@@ -131,7 +146,7 @@ if (passed === 0) {
   problems.push("zero tests passed");
 }
 
-const skippedLines = [...[...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`)), ...[...declaredSuites].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: suite ${n}`))];
+const skippedLines = [...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`));
 console.log(`test: ${files.length} file(s), ${passed} test(s) passed${skippedLines.length > 0 ? `, ${skippedLines.length} skipped as declared` : ""}`);
 for (const line of skippedLines) console.log(line);
 if (problems.length > 0) {

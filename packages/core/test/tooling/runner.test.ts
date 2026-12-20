@@ -4,22 +4,31 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-const runner = (glob: string, o: { nodeOptions?: string; execArgv?: string[]; args?: string[]; cwd?: string } = {}): { status: number | null; out: string } => {
-  const env: Record<string, string | undefined> = { ...process.env };
+type Run = { nodeOptions?: string; execArgv?: string[]; args?: string[]; cwd?: string; env?: Record<string, string>; relative?: boolean };
+/** The environment the runner is started with: this process's, without what a test process of its own carries. */
+const baseEnv = (extra: Record<string, string> = {}): Record<string, string | undefined> => {
+  const env: Record<string, string | undefined> = { ...process.env, ...extra };
   delete env["CLEARSEAL_SYSTEMD_TESTS"];
   delete env["NODE_TEST_CONTEXT"];
   delete env["NODE_OPTIONS"];
+  return env;
+};
+const runner = (glob: string, o: Run = {}): { status: number | null; out: string } => {
+  const env = baseEnv(o.env);
   if (o.nodeOptions !== undefined) env["NODE_OPTIONS"] = o.nodeOptions;
-  const r = spawnSync(process.execPath, [...(o.execArgv ?? []), o.cwd === undefined ? "scripts/test.mjs" : join(ROOT, "scripts/test.mjs"), o.cwd === undefined ? glob : join(ROOT, glob), ...(o.args ?? [])], { cwd: o.cwd ?? ROOT, env, encoding: "utf8", timeout: 120_000 });
+  const elsewhere = o.cwd !== undefined && o.relative !== true;
+  const r = spawnSync(process.execPath, [...(o.execArgv ?? []), o.cwd === undefined ? "scripts/test.mjs" : join(ROOT, "scripts/test.mjs"), elsewhere ? join(ROOT, glob) : glob, ...(o.args ?? [])], { cwd: o.cwd ?? ROOT, env, encoding: "utf8", timeout: 120_000 });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
+/** The first `test: FAIL` line, for the transcript. */
+const failLine = (out: string): string => /test: FAIL — .*/.exec(out)?.[0] ?? "(no failure line)";
 
 void describe("CSR-WO-3003 R3: the runner's declared skips", () => {
   void it("a skip in a file no declaration names fails the run", () => {
@@ -54,22 +63,163 @@ void describe("CSR-WO-3003 R4: the runner counts skipped suites and refuses test
     assert.match(r.out, /test: FAIL — a skipped suite, declared nowhere: packages\/core\/test\/fixtures\/runner-suite-skip\.ts :: suite a suite skipped by its option \(a fixture's skip, declared nowhere\)/);
   });
 
-  for (const [name, o] of [
-    ["NODE_OPTIONS --test-skip-pattern", { nodeOptions: "--test-skip-pattern=fails" }],
-    ["NODE_OPTIONS --test_name_pattern, Node's other spelling", { nodeOptions: "--test_name_pattern=passes" }],
-    ["NODE_OPTIONS --test-only", { nodeOptions: "--test-only" }],
-    ["Node's own --test-skip-pattern", { execArgv: ["--test-skip-pattern", "fails"] }],
-    ["Node's own --test-only", { execArgv: ["--test-only"] }],
-    ["the runner's arguments", { args: ["--test-skip-pattern=fails"] }],
-    ["Node's own --experimental-config-file, whose nodeOptions can hold one", { execArgv: ["--experimental-config-file=packages/core/test/fixtures/runner-filter.config.json"] }],
-    ["Node's own --experimental-default-config-file, from a directory whose node.config.json holds one", { execArgv: ["--experimental-default-config-file"], cwd: configured() }],
-  ] as [string, { nodeOptions?: string; execArgv?: string[]; args?: string[]; cwd?: string }][]) {
+  // R5: each is refused by the rule it breaks (only what the runner sets), so each asserts that rule's own refusal.
+  const viaNodeOptions = /test: FAIL — refusing to run: NODE_OPTIONS is set \(.*\); the runner runs only with what it sets itself/;
+  const viaNode = /test: FAIL — refusing to run: Node was given options \(.*\); the runner runs only with what it sets itself/;
+  for (const [name, o, refusal] of [
+    ["NODE_OPTIONS --test-skip-pattern", { nodeOptions: "--test-skip-pattern=fails" }, viaNodeOptions],
+    ["NODE_OPTIONS --test_name_pattern, Node's other spelling", { nodeOptions: "--test_name_pattern=passes" }, viaNodeOptions],
+    ["NODE_OPTIONS --test-only", { nodeOptions: "--test-only" }, viaNodeOptions],
+    ["Node's own --test-skip-pattern", { execArgv: ["--test-skip-pattern", "fails"] }, viaNode],
+    ["Node's own --test-only", { execArgv: ["--test-only"] }, viaNode],
+    ["the runner's arguments", { args: ["--test-skip-pattern=fails"] }, /test: FAIL — refusing to run: it takes one glob and nothing else \(.*--test-skip-pattern=fails\); the runner runs only with what it sets itself/],
+    ["Node's own --experimental-config-file, whose nodeOptions can hold one", { execArgv: ["--experimental-config-file=packages/core/test/fixtures/runner-filter.config.json"] }, viaNode],
+    ["Node's own --experimental-default-config-file, from a directory whose node.config.json holds one", { execArgv: ["--experimental-default-config-file"], cwd: configured() }, viaNode],
+  ] as [string, Run, RegExp][]) {
     void it(`a test filter in ${name} is refused, and nothing runs`, () => {
       const r = runner("packages/core/test/fixtures/runner-filter.ts", o);
-      console.log(`RUNNER a filter in ${name} → exit ${String(r.status)}: ${/test: FAIL — .*/.exec(r.out)?.[0] ?? "(no failure line)"}`);
+      console.log(`RUNNER a filter in ${name} → exit ${String(r.status)}: ${failLine(r.out)}`);
       assert.equal(r.status, 1, r.out);
-      assert.match(r.out, /test: FAIL — refusing to run with a test filter \(.*--(?:test|experimental)[-_].*\): a filtered-out test is neither run nor counted/);
+      assert.match(r.out, refusal);
       assert.doesNotMatch(r.out, /✔ passes/, "nothing ran");
     });
   }
+});
+
+const FIX = "packages/core/test/fixtures";
+const ONLY = /the runner runs only with what it sets itself/;
+
+/** A forged rerun state for runner-rerun.ts: both tests marked passed on an earlier attempt, so Node would run neither. */
+const forgedRerunState = (): string => {
+  const file = join(mkdtempSync(join(tmpdir(), "clearseal-runner-")), "state.json");
+  const at = (line: number, name: string): [string, unknown] => [`${FIX}/runner-rerun.ts:${String(line)}:6`, { name, children: [], passed_on_attempt: 0, duration_ms: 1 }];
+  writeFileSync(file, JSON.stringify([Object.fromEntries([at(6, "passes"), at(7, "fails")])]));
+  return file;
+};
+
+/** npm's own script, to start a command through npm as `npm exec` does: the one npm this Node ships, or the npm that
+ *  started this run. */
+const npmCli = (): string => {
+  const candidates = [process.env["npm_execpath"], join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js"), join(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js")];
+  const found = candidates.find((c): c is string => c !== undefined && c.endsWith(".js") && existsSync(c));
+  assert.ok(found !== undefined, `npm's script is at none of ${candidates.join(", ")}`);
+  return found;
+};
+
+void describe("CSR-WO-3003 R5: the runner runs only with what it sets, any failure fails the run, and only a plain pass passes", () => {
+  void it("rule 1: NODE_OPTIONS holding anything is refused, however it is spelled or set, and nothing runs", () => {
+    const state = forgedRerunState();
+    for (const [route, nodeOptions, glob] of [
+      ["a rerun state", `--test-rerun-failures=${state}`, "runner-rerun.ts"],
+      ["a quoted filter", '"--test-skip-pattern=fails"', "runner-filter.ts"],
+      ["a filter quoted inside its name", '--test-skip-"pat"tern=fails', "runner-filter.ts"],
+      ["a filter with a backslash inside its name", '"--test-skip-pa\\ttern=fails"', "runner-filter.ts"],
+    ] as const) {
+      const r = runner(`${FIX}/${glob}`, { nodeOptions });
+      console.log(`RUNNER NODE_OPTIONS, ${route} → exit ${String(r.status)}: ${failLine(r.out)}`);
+      assert.equal(r.status, 1, `${route}: ${r.out}`);
+      assert.match(r.out, /test: FAIL — refusing to run: NODE_OPTIONS is set/, route);
+      assert.doesNotMatch(r.out, /✔ passes/, `${route}: nothing ran`);
+    }
+    // npm's node-options setting reaches Node as NODE_OPTIONS.
+    const r = spawnSync(process.execPath, [npmCli(), "exec", "--offline", "--", "node", "scripts/test.mjs", `${FIX}/runner-rerun.ts`], { cwd: ROOT, env: baseEnv({ npm_config_node_options: `--test-rerun-failures=${state}` }), encoding: "utf8", timeout: 120_000, shell: false });
+    const out = `${r.stdout}${r.stderr}`;
+    console.log(`RUNNER npm's node-options → exit ${String(r.status)}: ${failLine(out)}`);
+    assert.notEqual(r.status, 0, out);
+    assert.match(out, /test: FAIL — refusing to run: NODE_OPTIONS is set/);
+    assert.doesNotMatch(out, /✔ passes/, "nothing ran");
+  });
+
+  void it("rule 1: any option given to Node itself is refused, and nothing runs", () => {
+    const r = runner(`${FIX}/runner-rerun.ts`, { execArgv: [`--test-rerun-failures=${forgedRerunState()}`] });
+    console.log(`RUNNER an option of Node's → exit ${String(r.status)}: ${failLine(r.out)}`);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /test: FAIL — refusing to run: Node was given options/);
+    assert.match(r.out, ONLY);
+    assert.doesNotMatch(r.out, /✔ passes/, "nothing ran");
+  });
+
+  void it("rule 1: anything but one glob is refused, and nothing runs", () => {
+    for (const args of [["another-glob"], ["--an-option"]]) {
+      const r = runner(`${FIX}/runner-pass.ts`, { args });
+      console.log(`RUNNER arguments ${JSON.stringify(args)} → exit ${String(r.status)}: ${failLine(r.out)}`);
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.out, /test: FAIL — refusing to run: it takes one glob and nothing else/);
+      assert.doesNotMatch(r.out, /✔ passes/, "nothing ran");
+    }
+  });
+
+  void it("rule 1: a Node config file in the working directory is refused, though nothing names it, and nothing runs", () => {
+    const r = runner(`${FIX}/runner-pass.ts`, { cwd: configured() });
+    console.log(`RUNNER a config file present → exit ${String(r.status)}: ${failLine(r.out)}`);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /test: FAIL — refusing to run: a Node config file \(node\.config\.json\) is in the working directory/);
+    assert.doesNotMatch(r.out, /✔ passes/, "nothing ran");
+  });
+
+  void it("rule 1: no NODE_* variable the runner was started with reaches a test process", () => {
+    const r = runner(`${FIX}/runner-env.ts`, { env: { NODE_RUNNER_MARK: "1" } });
+    console.log(`RUNNER a NODE_* variable → exit ${String(r.status)}: ${/test: 1 file.*/.exec(r.out)?.[0] ?? failLine(r.out)}`);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /test: 1 file\(s\), 1 test\(s\) passed/);
+  });
+
+  void it("rule 2: any failure Node reports, of a suite, a hook or a nested suite, fails the run, though the counts are clean", () => {
+    for (const [fixture, failed] of [
+      ["runner-suite-throws.ts", "suite failed: .*runner-suite-throws\\.ts :: a suite whose body throws"],
+      ["runner-suite-rejects.ts", "suite failed: .*runner-suite-rejects\\.ts :: a suite whose body rejects"],
+      ["runner-after-throws.ts", "suite failed: .*runner-after-throws\\.ts :: a suite whose after hook throws"],
+      ["runner-aftereach-throws.ts", "test failed: .*runner-aftereach-throws\\.ts :: passes"],
+      ["runner-nested-fails.ts", "suite failed: .*runner-nested-fails\\.ts :: a nested suite whose body throws"],
+      ["runner-todo-throws.ts", "suite failed: .*runner-todo-throws\\.ts :: a todo suite whose body throws"],
+    ] as const) {
+      const r = runner(`${FIX}/${fixture}`);
+      console.log(`RUNNER ${fixture} → exit ${String(r.status)}: ${failLine(r.out)}`);
+      assert.equal(r.status, 1, `${fixture}: ${r.out}`);
+      assert.match(r.out, new RegExp(`test: FAIL — a ${failed}`), fixture);
+    }
+  });
+
+  void it("rule 3: a suite marked todo fails the run, though no count holds it", () => {
+    const r = runner(`${FIX}/runner-todo-suite.ts`);
+    console.log(`RUNNER a todo suite → exit ${String(r.status)}: ${failLine(r.out)}`);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /test: FAIL — a suite marked todo: .*runner-todo-suite\.ts :: an empty todo suite/);
+  });
+
+  void it("rule 3: a test expected to fail fails the run, though it passed as expected", () => {
+    const r = runner(`${FIX}/runner-expect-failure.ts`);
+    console.log(`RUNNER expected failures → exit ${String(r.status)}: ${(r.out.match(/test: FAIL — .*/g) ?? []).join(" | ")}`);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /test: FAIL — a test expected to fail: .*runner-expect-failure\.ts :: a test expected to fail/);
+    assert.match(r.out, /test: FAIL — a test expected to fail: .*runner-expect-failure\.ts :: fails inside/);
+  });
+
+  void it("rule 3: a skip counts as declared only from the declared file the runner ran, whatever file the event names", () => {
+    for (const fixture of ["runner-forged-vm.ts", "runner-forged-sourceurl.ts"]) {
+      const r = runner(`${FIX}/${fixture}`);
+      console.log(`RUNNER ${fixture} → exit ${String(r.status)}: ${failLine(r.out)}`);
+      assert.equal(r.status, 1, `${fixture}: ${r.out}`);
+      assert.match(r.out, /test: FAIL — a skipped test, declared nowhere: .* :: show, restart and journal a transient unit/, fixture);
+      assert.doesNotMatch(r.out, /skipped as declared/, fixture);
+    }
+  });
+
+  void it("rule 3: in the declared file, a skip passes only under a name declared exactly", () => {
+    // The declared file's path, under another root: the runner keys DECLARED_SKIPS by the path it passed, from its
+    // working directory. One test skips under a declared name, one under a name that is not.
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-runner-"));
+    const file = join(dir, "packages/core/test/containment/systemd-real.test.ts");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `import { it } from "node:test";
+void it("passes", () => undefined);
+void it("show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after", (t) => { t.skip("not run: declared"); });
+void it("show, restart and journal a transient unit the test made", (t) => { t.skip("not run: a name not declared"); });
+`);
+    const r = runner("packages/core/test/containment/systemd-real.test.ts", { cwd: dir, relative: true });
+    console.log(`RUNNER a skip under an undeclared name → exit ${String(r.status)}: ${failLine(r.out)}`);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /test: FAIL — a skipped test, declared nowhere: packages\/core\/test\/containment\/systemd-real\.test\.ts :: show, restart and journal a transient unit the test made \(not run: a name not declared\)/);
+    assert.match(r.out, /test: skipped as declared — packages\/core\/test\/containment\/systemd-real\.test\.ts :: show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after/);
+  });
 });
