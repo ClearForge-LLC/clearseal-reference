@@ -392,12 +392,20 @@ export class RecordingCage implements Cage {
     if (kind === "net") {
       for (const name of SOCKET_GUARDED) appendOwn(names, name);
       // Node's own destroy and close, read at load: a socket whose `destroy` or `_destroy` the handler replaced, or
-      // whose state it marked destroyed, still has its native handle closed.
+      // whose state it marked destroyed, still has its native handle closed. The native handle and its close are read
+      // here too, so one the handler takes off the socket (its `_handle` cleared or swapped) is closed as well; a
+      // second close of a native handle does nothing.
+      const native = target["_handle"];
+      const nativeClose = typeof native === "object" && native !== null ? (native as Record<string, unknown>)["close"] : undefined;
       end = () => {
         try {
           applyOwn(destroySocketOwn, target, []);
         } finally {
-          if (target["_handle"] !== null && target["_handle"] !== undefined) applyOwn(closeSocketOwn, target, [null, () => undefined]);
+          try {
+            if (target["_handle"] !== null && target["_handle"] !== undefined) applyOwn(closeSocketOwn, target, [null, () => undefined]);
+          } finally {
+            if (typeof nativeClose === "function") applyOwn(nativeClose as () => unknown, native, []);
+          }
         }
       };
     } else {

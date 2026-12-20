@@ -767,6 +767,45 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     }
   });
 
+  void it("a kept socket whose native handle the handler took off it before the end still has that handle closed: its peer sees the connection close", async () => {
+    let peerClosed = false;
+    const conns: Socket[] = [];
+    const server = createServer((s) => {
+      conns.push(s);
+      s.on("error", noop);
+      s.on("close", () => {
+        peerClosed = true;
+      });
+      s.resume();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const net: CageEffects = { ...effects, connect: (_host, p) => new Promise((resolve, reject) => {
+      const s = netConnect({ host: "127.0.0.1", port: p });
+      s.once("connect", () => { resolve(s); });
+      s.once("error", reject);
+    }) };
+    let taken: unknown;
+    const keeper: HarnessTool = { name: "sc_routes_unhandled", domain: [`host:peer.test:${String(port)}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const sock = await ctx.cage.connect("peer.test", port);
+      sock.on("error", noop);
+      const own = sock as unknown as Record<string, unknown>;
+      taken = own["_handle"];
+      own["_handle"] = null;
+      return { content: [] };
+    } };
+    try {
+      await runReachHarness([keeper], { effects: net });
+      for (let i = 0; i < 50 && !peerClosed; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+      console.log(`HARNESS a kept socket whose native handle was taken off it: the peer's connection ${peerClosed ? "closed" : "stayed open"}`);
+      assert.ok(taken !== null && taken !== undefined, "the handler held the socket's native handle");
+      assert.ok(peerClosed, "the native handle the handler took was closed at the run's end");
+    } finally {
+      for (const c of conns) c.destroy();
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
+    }
+  });
+
   void it("a file handle still being opened when the run ended is closed as it lands", async () => {
     const inside = `${IN}/kept-r7-late.txt`;
     writeFileSync(inside, "ORIGINAL");
