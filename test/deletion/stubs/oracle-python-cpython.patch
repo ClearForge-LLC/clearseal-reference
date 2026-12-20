@@ -1,0 +1,13 @@
+diff --git a/packages/core/test/pinning/harness.ts b/packages/core/test/pinning/harness.ts
+index 9a12d9e..721fe5c 100644
+--- a/packages/core/test/pinning/harness.ts
++++ b/packages/core/test/pinning/harness.ts
+@@ -94,7 +94,7 @@ export function pythonCommand(): string {
+   }
+   for (const candidate of named === undefined ? ["python3", "python"] : [named]) {
+     const probe = spawnSync(candidate, ["-I", "-c", "import sys; print(sys.implementation.name, sys.version_info[0])"], { encoding: "utf8" });
+-    if (probe.status === 0 && probe.stdout.trim() === "cpython 3") {
++    if (probe.status === 0 && probe.stdout.trim().endsWith("3")) {
+       python = candidate;
+       return candidate;
+     }

@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index e7b0e65..1131d1d 100644
+index 3bf3224..cbc39fd 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -296,7 +296,7 @@ export class JsonLinesStore implements AuditStore {
+@@ -319,7 +319,7 @@ export class JsonLinesStore implements AuditStore {
    #checkpoint(): void {
-     fsyncSync(this.#fd);
+     this.#syncLog();
      const unsigned = { kid: this.#signer.kid, seq: this.#checkpointSeq, head: this.#prev, count: this.#seq, time: new Date(this.#now()).toISOString() };
 -    const sig = Buffer.from(this.#signer.sign(checkpointPayload(unsigned))).toString("base64url");
 +    const sig = Buffer.from(this.#signer.sign(checkpointPayload({ ...unsigned, count: 0 }))).toString("base64url");

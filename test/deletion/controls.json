@@ -12906,16 +12906,16 @@
     {
       "id": "harness-revokes-cage",
       "section8": "Reach harness",
-      "control": "CSR-WO-3003 R1, SYS-14: the reach harness revokes each run's cage before its shim comes off (the stub leaves it live)",
+      "control": "CSR-WO-3003 R1, R6, SYS-14: the reach harness revokes each run's cage at the settle, before the drain and so before its shim comes off, for any reference to it the handler's facade does not cover (the stub leaves it live)",
       "touches": [
         "packages/core/src/containment/harness.ts"
       ],
       "stub": "stubs/harness-revokes-cage.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/corrections.test.ts"
       ],
       "mustFail": [
-        "SYS-14 (R1): the reach harness ends each run's cage before its shim comes off, so a kept handle cannot spawn unseen"
+        "the run's cage itself is revoked at the settle, before the drain: the factory's own reference to it, used 2 ms after the return, is refused"
       ]
     },
     {
@@ -14346,7 +14346,7 @@
     {
       "id": "verdict-retry-after-number",
       "section8": "401 + protected-resource metadata; audience-bound verify",
-      "control": "CSR-WO-3003 R5, G6: an unavailable verdict's retry-after is kept only when it is a number (the stub keeps any value, which the transport then converts)",
+      "control": "CSR-WO-3003 R5, R6, G6: an unavailable verdict's retry-after must be a number, else the verifier broke its contract (the stub compares any value, which runs the verifier's conversion, and keeps it)",
       "touches": [
         "packages/core/src/transport/verifier.ts"
       ],
@@ -14355,7 +14355,8 @@
         "packages/core/test/transport/refusal-audit.test.ts"
       ],
       "mustFail": [
-        "503: a retry-after whose conversion throws, one row for one request"
+        "500: unavailable as a retry-after that is a numeric string, one row for one request",
+        "500: a retry-after whose conversion throws (a contract breach since R6), one row for one request"
       ]
     },
     {
@@ -14449,6 +14450,210 @@
         "R5: a call whose limit's timer does not hold is refused timer-not-held, nothing run; a call that reaches its limit is still timeout",
         "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timer-not-held since R5)",
         "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timer-not-held since R5) with nothing spawned, so no restart's outcome is left unknown"
+      ]
+    },
+    {
+      "id": "harness-handle-wrapped",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R6, SYS-14: the reach harness puts every handle a run's cage gives (a file, a socket, a service unit) behind the run's flag, so a use after the run settled is refused and red, its operation named (the stub hands the handle over bare)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-handle-wrapped.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "a file handle and a service handle the run's own cage gave, kept and used after the handler returned, are refused, reach nothing, and fail the tool",
+        "a file handle a handed cage gave, kept and used after the handler returned, is refused, writes nothing, and fails the tool"
+      ]
+    },
+    {
+      "id": "log-unsynced-append",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R6, AU-9: after a failed fsync of the log, append throws that failure and writes no row (the stub lets append write on)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/log-unsynced-append.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+      ]
+    },
+    {
+      "id": "log-unsynced-flush",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R6, AU-9: after a failed fsync of the log, flush throws that failure and never fsyncs again, since a later fsync can report success for rows the kernel dropped (the stub fsyncs again)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/log-unsynced-flush.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+      ]
+    },
+    {
+      "id": "log-unsynced-latch",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R6, AU-9: a failed fsync of the log is kept, so the store stays stopped after it (the stub throws it once and forgets it)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/log-unsynced-latch.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+      ]
+    },
+    {
+      "id": "log-unsynced-no-sign",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R6, AU-9: after a failed fsync of the log, no checkpoint is tried, by the timer or at close, so close throws nothing and signs nothing (the stub tries one)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/log-unsynced-no-sign.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+      ]
+    },
+    {
+      "id": "runner-env-refused",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R6, rule 1: the test runner refuses to run when its own environment carries a NODE_* variable outside its short list, or npm's script-shell or node-options setting (the stub runs on)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-env-refused.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "rule 1: a compile cache in the runner's own environment is refused, and nothing runs",
+        "rule 1: a NODE_* variable no allowlist names in the runner's own environment is refused, and nothing runs",
+        "rule 1: one spelled in lower case in the runner's own environment is refused, and nothing runs",
+        "rule 1: npm's script-shell in the runner's own environment is refused, and nothing runs",
+        "rule 1: npm's node-options, its other spelling in the runner's own environment is refused, and nothing runs"
+      ]
+    },
+    {
+      "id": "npm-config-checked",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R6: before any npm command, CI checks with Node directly that npm's configuration (every .npmrc and its environment variables) sets no script-shell and no node-options (the stub passes whatever is set)",
+      "touches": [
+        "scripts/check-npm-config.mjs"
+      ],
+      "stub": "stubs/npm-config-checked.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "check-npm-config: a script-shell or node-options set in a .npmrc, or in the environment, fails it; none passes it"
+      ]
+    },
+    {
+      "id": "runner-skip-while-holds",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R6, rule 3: a declared skip counts only while its own test's condition holds, so a test of this platform's that skips fails the run (the stub counts it whatever the condition)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-skip-while-holds.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "R6-4: a declared skip counts only while its own condition holds: a test of this platform's that skips fails the run"
+      ]
+    },
+    {
+      "id": "oracle-python-full-path",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R6: the oracle cross-check takes CLEARSEAL_PYTHON only as a regular file named by its full path (the stub takes any name)",
+      "touches": [
+        "packages/core/test/pinning/harness.ts"
+      ],
+      "stub": "stubs/oracle-python-full-path.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "a bare name, not a full path, is refused, though it is a Python 3 on PATH"
+      ]
+    },
+    {
+      "id": "oracle-python-cpython",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R6: the oracle cross-check runs only an interpreter that says, isolated, that it is CPython 3 (the stub takes any program whose answer ends in 3)",
+      "touches": [
+        "packages/core/test/pinning/harness.ts"
+      ],
+      "stub": "stubs/oracle-python-cpython.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "a program that answers the version probe as Python 3 would, and is no Python, is refused"
+      ]
+    },
+    {
+      "id": "verdict-unavailable-plain",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R6, G6: a refused verdict's unavailable must be a plain object, else the verifier broke its contract (the stub reads a retry-after from an array or a class instance)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-unavailable-plain.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "500: unavailable as an array holding a retry-after, one row for one request",
+        "500: unavailable as an instance of a class holding a retry-after, one row for one request"
+      ]
+    },
+    {
+      "id": "verdict-unavailable-range",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3003 R6, G6: an unavailable verdict's retry-after must be above 0 and at most an hour, else the verifier broke its contract (the stub takes any number)",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verdict-unavailable-range.patch",
+      "tests": [
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "500: unavailable as a retry-after of 0, one row for one request",
+        "500: unavailable as a retry-after above an hour, one row for one request",
+        "500: unavailable as a retry-after of Infinity, one row for one request",
+        "500: unavailable as a retry-after of NaN, one row for one request"
+      ]
+    },
+    {
+      "id": "journal-export-anchor-strict",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R6, AU-31: an anchor line of a journal export is decoded strictly, so one that is not UTF-8 is a malformed checkpoint (the stub decodes it loosely)",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "stub": "stubs/journal-export-anchor-strict.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-31 (R6): a line that is not UTF-8 and not an anchor line is ignored as any other; an anchor line that is not UTF-8 is a malformed checkpoint, and one cut at the end is torn"
       ]
     }
   ]

@@ -1,5 +1,5 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 83cce03..4534b27 100644
+index c0075c5..a4cf708 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
 @@ -29,7 +29,6 @@ const nodeOptions = process.env["NODE_OPTIONS"];
@@ -8,5 +8,5 @@ index 83cce03..4534b27 100644
  const args = process.argv.slice(2);
 -if (args.length > 1 || (args.length === 1 && (args[0] === undefined || args[0] === "" || args[0].startsWith("-")))) refuse(`it takes one glob and nothing else (${args.join(" ")})`);
  if (existsSync("node.config.json")) refuse("a Node config file (node.config.json) is in the working directory");
- 
- const pattern = args[0] ?? "packages/*/test/**/*.test.ts";
+ // R6: rule 1 holds for the runner's own environment too. Any NODE_* variable steers this process as NODE_OPTIONS does
+ // (a compile cache can stand in for the runner's own code), and npm's script-shell and node-options settings decide

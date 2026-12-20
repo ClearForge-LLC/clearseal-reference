@@ -252,6 +252,23 @@ void describe("CSR-WO-3003 R6: the runner refuses its own risky environment, and
     for (const l of counted) assert.match(l, new RegExp(`^test: skipped as declared — ${file.replaceAll(".", "\\.")} :: .* \\(not run on ${process.platform}`));
   });
 
+  void it("R6-4: a declared skip counts only while its own condition holds: a test of this platform's that skips fails the run", () => {
+    // A declared file's path under another root, whose declared test skips here, where its condition does not hold.
+    const [file, name] = process.platform === "win32"
+      ? ["packages/core/test/containment/adversary-windows.test.ts", "CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows"]
+      : ["packages/core/test/containment/regular-files.test.ts", "a socket and a device are refused naming their type"];
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-runner-"));
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), `import { it } from "node:test";
+void it("passes", () => undefined);
+void it(${JSON.stringify(name)}, (t) => { t.skip("not run: whatever the platform"); });
+`);
+    const r = runner(file, { cwd: dir, relative: true });
+    console.log(`RUNNER a declared test of this platform's skipped → exit ${String(r.status)}: ${failLine(r.out)}`);
+    assert.equal(r.status, 1, r.out);
+    assert.ok(r.out.includes(`test: FAIL — a skipped test, declared nowhere: ${file} :: ${name} (not run: whatever the platform)`), r.out);
+  });
+
   const check = (cwd: string, extra: Record<string, string> = {}): { status: number | null; out: string } => {
     const r = spawnSync(process.execPath, [join(ROOT, "scripts/check-npm-config.mjs")], { cwd, env: baseEnv(extra), encoding: "utf8", timeout: 120_000, shell: false });
     return { status: r.status, out: `${r.stdout}${r.stderr}` };

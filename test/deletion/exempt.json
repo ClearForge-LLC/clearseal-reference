@@ -186,5 +186,9 @@
   {
     "control": "SYS-14 (R2): a client's disconnect ends the call's cage when it fires (transport/dispatch.ts, runHandlerOnce)",
     "reason": "belt-and-suspenders, labelled at the site: as at the limit, runHandler's finally ends the cage once the disconnect's rejection reaches it; this end differs only under a replaced Promise.prototype.then, the in-process class RULES.md states"
+  },
+  {
+    "control": "Verify on a journal export decodes only its anchor lines (audit/journal.ts, anchorLinesOfExport, CSR-WO-3003 R6, AU-31)",
+    "reason": "an absence: R6 removed the decode of the whole export, and no code decodes any other line, so a stub would have to add one back. The proof is the AU-31 (R6) test in packages/core/test/audit/journal.test.ts, red on the R5 head by its assertion that lines of other output that are not UTF-8 change nothing; the strict decode of the anchor lines themselves is row journal-export-anchor-strict"
   }
 ]

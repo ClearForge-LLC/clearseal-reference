@@ -917,3 +917,16 @@ utf8-complete-lines
 harness-handed-cage-ends
 harness-late-use-red
 systemd-timer-not-held-reason
+harness-handle-wrapped
+log-unsynced-append
+log-unsynced-flush
+log-unsynced-latch
+log-unsynced-no-sign
+runner-env-refused
+npm-config-checked
+runner-skip-while-holds
+oracle-python-full-path
+oracle-python-cpython
+verdict-unavailable-plain
+verdict-unavailable-range
+journal-export-anchor-strict

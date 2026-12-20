@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index 3bf3224..71761bd 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -252,7 +252,6 @@ export class JsonLinesStore implements AuditStore {
+     if (this.#closed) throw new Error("the audit store is closed");
+     if (this.#torn) throw new Error("the audit log ends in a torn row: the store writes nothing after it (AU-3, AU-20)");
+     if (this.#unsynced) throw new Error("the audit anchor's last checkpoint was written but not synced: the store writes nothing after it (AU-3, AU-24)");
+-    if (this.#logUnsynced !== undefined) throw this.#logUnsynced;
+     // AU-33 (R3): the adoption counts as recorded only once its row is written. A write that throws (ENOSPC) leaves
+     // it pending, so this run signs nothing for rows it never recorded adopting, and its next row tries again.
+     const r = this.#resumed;

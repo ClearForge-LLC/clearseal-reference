@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index 3bf3224..295dbf5 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -297,8 +297,7 @@ export class JsonLinesStore implements AuditStore {
+     try {
+       fsyncSync(this.#fd);
+     } catch (err) {
+-      this.#logUnsynced = new LogUnsynced(err);
+-      throw this.#logUnsynced;
++      throw new LogUnsynced(err);
+     }
+   }
+ 

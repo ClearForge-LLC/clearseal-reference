@@ -1,0 +1,12 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index c0075c5..71c0869 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -40,7 +40,6 @@ const steering = Object.entries(process.env)
+   .filter(([, value]) => value !== undefined && value !== "")
+   .map(([name]) => name)
+   .filter((name) => (/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name));
+-if (steering.length > 0) refuse(`its environment carries ${steering.sort().join(", ")}`);
+ 
+ const pattern = args[0] ?? "packages/*/test/**/*.test.ts";
+ const files = globSync(pattern).map((f) => path.resolve(f)).sort();

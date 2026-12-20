@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/containment/harness.ts b/packages/core/src/containment/harness.ts
-index c497e08..2d129e8 100644
+index fe0e029..b72b5c7 100644
 --- a/packages/core/src/containment/harness.ts
 +++ b/packages/core/src/containment/harness.ts
-@@ -355,7 +355,6 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
-         if (!(err instanceof ContainmentRefusal) && !(err instanceof Error)) throw err;
+@@ -404,7 +404,6 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
        } finally {
-         // R5: the cage the handler held ends at its settle, as dispatch ends it, whatever cage is behind it.
+         // R5: the cage the handler held ends at its settle, as dispatch ends it, whatever cage is behind it; R6: with
+         // every handle it gave.
 -        held.end();
-         await drain();
-         // SYS-14 (R1): the run's cage ends before the shim comes off, so a handle the handler kept cannot spawn later,
-         // unseen by the shim.
+         // SYS-14 (R1, R6): the run's cage itself ends at the settle too, before the drain, for any reference to it
+         // the handler's facade does not cover (a factory's own); and so before the shim comes off.
+         RecordingCage.revoke(cage);
