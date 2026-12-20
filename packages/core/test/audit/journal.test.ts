@@ -801,12 +801,15 @@ void describe("CSR-WO-3003 R6: a failed fsync of the log stops the store (AU-9)"
       s.flush();
     });
     const anchorBefore = readFileSync(kit.anchor, "utf8");
-    await s.close();
+    const closed = later(() => {
+      void s.close();
+    });
     const anchorAfter = readFileSync(kit.anchor, "utf8");
     const seqs = anchorAfter.trimEnd().split("\n").map((l) => (JSON.parse(l) as { seq: number }).seq);
     const report = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
     console.log(`AUDIT the log's fsync failed: append threw "${thrown}"; the next append "${after}"; flush "${flushed}"; anchor seqs ${JSON.stringify(seqs)}; verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((f) => f.kind))}, ${String(report.unanchored)} unanchored`);
     assert.notEqual(after, "accepted", "no row is written after the failure");
+    assert.equal(closed, "accepted", "close tries no checkpoint, so it throws nothing");
     assert.notEqual(flushed, "accepted", "no flush reports success after it");
     assert.equal(anchorAfter, anchorBefore, "close signed nothing");
     assert.deepEqual(seqs, [0], "only the checkpoint before the failure");

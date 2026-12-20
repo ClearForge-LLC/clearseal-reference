@@ -273,7 +273,7 @@ void describe("CSR-WO-3003 R6: the runner refuses its own risky environment, and
     assert.equal(results.clean.status, 0, results.clean.out);
     assert.match(results[".npmrc script-shell"].out, /npm's configuration sets script-shell/);
     assert.match(results[".npmrc node-options"].out, /npm's configuration sets node-options/);
-    assert.match(results["environment script-shell"].out, /the environment sets NPM_CONFIG_SCRIPT_SHELL/);
+    assert.match(results["environment script-shell"].out, /npm's configuration sets script-shell/, "npm reads its environment variables as configuration");
     for (const k of [".npmrc script-shell", ".npmrc node-options", "environment script-shell"] as const) assert.equal(results[k].status, 1, k);
   });
 });
