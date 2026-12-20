@@ -405,6 +405,12 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       workflow, and the directive check fails when it finds no file;
     - the early-return lint is stated as best effort and finds more forms; a must-run path is resolved inside the
       repository, and one outside it fails the run.
+  - Re-test fix round R9:
+    - an `open` that truncates checks its call again just before the truncation, and a `list` before it reads and
+      before it answers, so neither acts after the call has ended (SYS-14); `CageRevoked` and SYS-14 say what an end
+      refuses, the one step per file that may still land, and what is left for CSR-WO-3004 (F40);
+    - a must-run path that names a file with no declared skip fails the run;
+    - the test of a marker place the store cannot prove holds for root too.
 
 ### Changed
 
