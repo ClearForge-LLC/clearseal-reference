@@ -397,8 +397,8 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
   - Re-test fix round R8:
     - a handler holds a frozen, prototype-less object over a file or connection the cage keeps to itself, never Node's
       handle: it cannot be cloned or posted, its methods check their arguments and the call before each single read
-      or write, and at the end a step already queued settles in its own file, is refused and audited, and only then
-      is the file closed; R7's per-handle accessors are removed (SYS-14);
+      or write, a file's steps run one at a time and of at most 64 KiB, and at the end the step already queued
+      settles in its own file, is refused and audited, and only then is the file closed; R7's per-handle accessors are removed (SYS-14);
     - the audit store proves at start that it can make its unsynced marker, writes it beside the log, looks for it
       there and where R7 wrote it, and a marker it cannot write is named in every later error (AU-9);
     - the development walkthrough runs through `scripts/check.mjs` with Node, a test fails any other npm step in a

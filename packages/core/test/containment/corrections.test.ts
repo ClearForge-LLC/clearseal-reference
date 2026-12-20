@@ -904,6 +904,29 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     assert.equal(own, "LATEINAL", "the one bounded step in flight at the end landed in its own file (a stated limit)");
   });
 
+  void it("R8: a file's steps run one at a time and of at most 64 KiB: of a long write and two more the handler never awaited, at most one step lands after the run's end, and every one is refused", async () => {
+    const inside = `${IN}/stepped-r8.txt`;
+    writeFileSync(inside, "");
+    const outcomes: Promise<string>[] = [];
+    const named = (p: Promise<unknown>): Promise<string> => p.then(() => "written", (err: unknown) => (err as Error).name);
+    const keeper: HarnessTool = { name: "sc_stepped_r8", domain: [`fs:${IN}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(inside, "r+");
+      // Every thread of the pool kept busy, so the first step waits in its queue past the run's end.
+      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", noop);
+      const long = Buffer.alloc(1 << 20, 0x41);
+      outcomes.push(named(file.write(long, 0, long.byteLength, 0)), named(file.write("BBBB", 2 << 20)), named(file.write("CCCC", 3 << 20)));
+      return { content: [] };
+    } };
+    await runReachHarness([keeper], { effects });
+    const answered = await Promise.all(outcomes);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const landed = readFileSync(inside);
+    console.log(`HARNESS three writes left running at the run's end → ${JSON.stringify(answered)}; ${String(landed.byteLength)} bytes landed`);
+    assert.deepEqual(answered, ["CageRevoked", "CageRevoked", "CageRevoked"], "each write, landed or not, is refused");
+    assert.ok(landed.byteLength <= 65536, `at most one step of 64 KiB landed after the end, not ${String(landed.byteLength)} bytes`);
+    assert.ok(landed.every((b) => b === 0x41), "and only from the first write: the others never started");
+  });
+
   void it("what no guard sees reaches nothing either: the run's end closes the file the cage kept for a handler, and destroys the connection", async () => {
     const inside = `${IN}/kept-r7-fd.txt`;
     writeFileSync(inside, "ORIGINAL");
