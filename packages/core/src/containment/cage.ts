@@ -138,7 +138,8 @@ export interface RevokedUse {
   readonly unit?: string;
 }
 
-/** SYS-14 (R1): a cage, or a handle it gave, used after the call that held it settled. Nothing was reached. */
+/** SYS-14 (R1): a cage, or anything it gave, used after the call that held it settled. No step starts; a step already
+ *  running at the end (at most one per file, of at most 64 KiB) completes, and its answer is refused with this. */
 export class CageRevoked extends Error {
   override name = "CageRevoked";
   constructor(use: RevokedUse) {
@@ -421,8 +422,8 @@ export class RecordingCage implements Cage {
   }
 
   /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on everything it gave (a
-   *  service unit; since R8 the file and connection objects of #file and #connected), refuses (CageRevoked) with
-   *  nothing reached or spawned, heard by `onRevoked` alone. Each socket it holds is destroyed now, and each file
+   *  service unit; since R8 the file and connection objects of #file and #connected), refuses (CageRevoked): no
+   *  step starts and nothing is spawned, heard by `onRevoked` alone. Each socket it holds is destroyed now, and each file
    *  closed once no step of it is running (#hold). Dispatch and the reach harness call this for their own cage; on
    *  any other object it does nothing. */
   static revoke(cage: unknown): void {
@@ -800,6 +801,10 @@ export class RecordingCage implements Cage {
     // CNT-11: every check passed, so the descriptor they examined is truncated now, and only now.
     if (truncate) {
       try {
+        // SYS-14, SYS-15 (R9): the open's one destructive step. The cage is live, for this call, again here, with no
+        // await before the truncation starts: an open its handler did not await never truncates after the call ended.
+        // Refused, the handle is closed, and the use is the node's row.
+        this.#live({ kind: "fs", op: "open" });
         await handle.truncate(0);
       } catch (err) {
         await handle.close();
@@ -1044,6 +1049,10 @@ export class RecordingCage implements Cage {
       from = `/proc/self/fd/${String(held.fd)}`;
     }
     try {
+      // SYS-14, SYS-15 (R9): checked again before the read, after the directory's open and its checks, and before the
+      // answer: a list its handler did not await neither reads nor answers once the call has ended. Up to the open the
+      // entry's check holds: nothing between them awaits.
+      this.#live({ kind: "fs", op: "list" });
       const names: string[] = [];
       const d = await opendirOwn(from);
       try {
@@ -1054,6 +1063,7 @@ export class RecordingCage implements Cage {
       } finally {
         await d.close().catch(() => undefined);
       }
+      this.#live({ kind: "fs", op: "list" });
       return Object.freeze(names.sort());
     } finally {
       await held?.close();
