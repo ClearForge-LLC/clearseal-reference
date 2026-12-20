@@ -130,7 +130,10 @@ const TIMEOUT_MAX = 2 ** 31 - 1;
 
 /** R3: whether Node's timer holds `fn` and `ms` as it was asked. Node's Timeout constructor assigns `_idleTimeout` and
  *  `_onTimeout` to the new timer, so an inherited setter for either (on Object.prototype) takes the assignment and
- *  steers or drops the limit. Each must be an own data field holding what setTimeout was given. */
+ *  steers or drops the limit. Each must be an own data field holding what setTimeout was given.
+ *  belt-and-suspenders: since CSR-WO-3004 (items 2 and 9) a node's process has Object.prototype and the timer's
+ *  prototype frozen before the first edition import, so no such setter can be added (node/RULES.md NODE-3; the
+ *  teaching edition's lockdown test adds none). This check stays for a process the lockdown has not run in. */
 export function timerHolds(timer: object, fn: unknown, ms: number): boolean {
   const onTimeout = descriptorOf(timer, "_onTimeout");
   const idle = descriptorOf(timer, "_idleTimeout");
