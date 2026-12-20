@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -116,5 +116,40 @@ void describe("R6: the oracle cross-check runs only an interpreter it can identi
     } finally {
       rmSync(fake, { force: true });
     }
+  });
+});
+
+void describe("R7: the oracle's interpreter is identified by what it computes, and runs isolated from the environment", () => {
+  const HARNESS = pathToFileURL(join(import.meta.dirname, "harness.ts")).href;
+  const dir = mkdtempSync(join(tmpdir(), "clearseal-python-r7-"));
+  /** In a fresh process: the interpreter pythonCommand() chose, or its refusal; then, if asked, one oracle answer. */
+  const fresh = (env: Record<string, string>, answer: boolean): string => {
+    const code = `import(${JSON.stringify(HARNESS)}).then((m) => { try { console.log("CHOSE " + m.pythonCommand()); ${answer ? `console.log("ANSWER " + JSON.stringify(m.oracleAnswers([{ kind: "json", input_json_text: "[1]" }])));` : ""} } catch (e) { console.log("REFUSED " + e.message); } });`;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...process.env, ...env }, timeout: 60_000 });
+    return `${r.stdout}${r.stderr}`.trim();
+  };
+
+  void it("a program that prints exactly what the R6 probe expected, whatever it is asked, is refused", { skip: ONLY_POSIX }, () => {
+    const fake = join(dir, "fake-cpython");
+    writeFileSync(fake, "#!/bin/sh\necho cpython 3\n");
+    chmodSync(fake, 0o755);
+    const out = fresh({ CLEARSEAL_PYTHON: fake }, false);
+    console.log(`ORACLE a script that prints "cpython 3" → ${out.replaceAll(dir, "<dir>")}`);
+    assert.match(out, /^REFUSED /, "identity is what the interpreter computes, not a line it prints");
+  });
+
+  void it("code on PYTHONPATH (a sitecustomize) never runs inside the oracle or its probe", () => {
+    const site = join(dir, "site");
+    mkdirSync(site, { recursive: true });
+    const marker = join(dir, "ran");
+    rmSync(marker, { force: true });
+    // Python runs sitecustomize at start from any PYTHONPATH directory, unless the interpreter is isolated (-I).
+    writeFileSync(join(site, "sitecustomize.py"), `open(${JSON.stringify(marker)}, "a").write("ran\\n")\n`);
+    const out = fresh({ PYTHONPATH: site }, true);
+    const ran = existsSync(marker) ? readFileSync(marker, "utf8") : "";
+    console.log(`ORACLE with a sitecustomize on PYTHONPATH → ${out.split("\n").map((l) => l.slice(0, 120)).join(" | ")}; the sitecustomize ran ${String(ran.split("\n").filter(Boolean).length)} time(s)`);
+    assert.match(out, /^CHOSE /m, "an interpreter was found");
+    assert.match(out, /^ANSWER \[\{"ok":true/m, "the oracle answered");
+    assert.equal(ran, "", "nothing from PYTHONPATH ran");
   });
 });

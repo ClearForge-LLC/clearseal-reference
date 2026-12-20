@@ -27,6 +27,16 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: node --version
+      # CSR-WO-3003 R7: the oracle cross-check's interpreter, at the fixed path this step sets up and names in
+      # CLEARSEAL_PYTHON; the check runs it isolated (-I) with named variables only (packages/core/test/pinning).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: "3.12"
+      - shell: bash
+        env:
+          PYTHON_PATH: ${{ steps.python.outputs.python-path }}
+        run: echo "CLEARSEAL_PYTHON=$PYTHON_PATH" >> "$GITHUB_ENV"
       - run: npm ci
       # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
       # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
