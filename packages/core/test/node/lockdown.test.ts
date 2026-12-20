@@ -168,5 +168,22 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(unfrozen, /^LockdownError: the node's process is not locked down/);
     assert.match(strings, /^LockdownError: a string can still become code/);
   });
+
+  void it("NODE-3: the check does not trust the walk: a lockdown whose freeze did nothing, or a global binding it could not fix, is refused", () => {
+    // Code the operator loaded before the entry is the launcher's trust (NODE-3's limits); here it stands in for a walk
+    // that missed a group, which the samples must catch whatever the walk believed it did.
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const run = (before: string): string => {
+      const script = `${before}\nconst { lockDown } = await import(${lockdown});\ntry { await lockDown(); console.log("passed"); } catch (e) { console.log(e.name + ": " + e.message); }`;
+      const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", "--input-type=module", "-e", script], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    const unfrozen = run("Object.freeze = (o) => o;");
+    const unfixed = run("let t = setTimeout; Object.defineProperty(globalThis, 'setTimeout', { get: () => t, set: (v) => { t = v; }, configurable: false });");
+    console.log(`LOCKDOWN a freeze that did nothing → ${unfrozen}; a global the walk could not fix → ${unfixed}`);
+    assert.match(unfrozen, /^LockdownError: Object\.prototype is not frozen/);
+    assert.match(unfixed, /^LockdownError: the global setTimeout can still be replaced/);
+  });
 });
 
