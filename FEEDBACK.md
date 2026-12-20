@@ -1035,6 +1035,7 @@ one lives only in the tests' code.
 | F65 | The strict decode of an anchor line, built for R6-6, had a row that stayed green under its stub: a line decoded loosely still fails the checkpoint's form or signature check. It is a layer, not a control a test can see, so it is labelled `belt-and-suspenders:` and exempt with that reason; the row, new this round, was withdrawn before any push | `audit/journal.ts`, `test/deletion/exempt.json` | row withdrawn, layer exempt | None | No |
 | F66 | The reduction pass found the transport's Retry-After bound (3600 s) written twice: `RETRY_AFTER_MAX_S`, new in `transport/verifier.ts`, and the literal in `transport/server.ts`'s 503 path, a file R6 does not change | `transport/server.ts` | reduction, not applied | Use the constant when that file next changes (its stub `outage-503` edits that line) | No |
 | F67 | The first CI run's Windows job refused every run: npm's Windows launcher sets `NODE_EXE` to the Node it starts, and the runner's environment rule refused it. Node itself reads no such variable, so it joins the short list by name, and the rule-1 test shows it reaches no test process. The Linux jobs and every deletion shard passed on that run | `scripts/test.mjs` | found by CI, fixed | None | No |
+| F68 | The second CI run's Windows job failed one R6-4 test: its expected skip reason named Node's platform id, where the POSIX-only condition names Windows in words. The runner's output was right; the test now expects the reason the file's own condition gives, on every platform | `test/tooling/runner.test.ts` | found by CI, test corrected | None | No |
 
 Not in R6, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49 and F52 to F54 stand.
 
@@ -1054,8 +1055,8 @@ Not in R6, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F
   rule-1 test's npm route runs `node` by name (since F56), and the image has none on its `PATH`. Run again with Node
   on the `PATH`, the runner's 29 tests pass there.
 - The leak gate passes its self-test, the tree and the history.
-- CI: the first run on this round's push found F67 on Windows; every other job passed. CI runs again on the fix on
-  every platform, Windows included; the PR carries its result.
+- CI: the first two runs on this round's pushes each found one Windows fault (F67, then F68); every other job passed
+  both times. CI runs again on the fixes on every platform, Windows included; the PR carries its result.
 
 ### 14.6 Adversarial pass: an independent change review
 

@@ -249,7 +249,9 @@ void describe("CSR-WO-3003 R6: the runner refuses its own risky environment, and
     console.log(`RUNNER ${file} off its platform → exit ${String(r.status)}: ${/test: \d+ file.*/.exec(r.out)?.[0] ?? failLine(r.out)}; ${String(counted.length)} counted by name`);
     assert.equal(r.status, 0, r.out);
     assert.ok(counted.length > 0, "the platform's tests are counted as skipped");
-    for (const l of counted) assert.match(l, new RegExp(`^test: skipped as declared — ${file.replaceAll(".", "\\.")} :: .* \\(not run on ${process.platform}`));
+    // The reason the file's own condition gives (test/fixtures/platform.ts): Windows by name, any other by Node's.
+  const here = process.platform === "win32" ? "Windows" : process.platform;
+  for (const l of counted) assert.match(l, new RegExp(`^test: skipped as declared — ${file.replaceAll(".", "\\.")} :: .* \\(not run on ${here}: `));
   });
 
   void it("R6-4: a declared skip counts only while its own condition holds: a test of this platform's that skips fails the run", () => {
