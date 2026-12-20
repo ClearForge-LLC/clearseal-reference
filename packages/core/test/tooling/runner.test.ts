@@ -14,11 +14,10 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 type Run = { nodeOptions?: string; execArgv?: string[]; args?: string[]; cwd?: string; env?: Record<string, string>; relative?: boolean };
 /** The environment the runner is started with: this process's, without what a test process of its own carries. */
 const baseEnv = (extra: Record<string, string> = {}): Record<string, string | undefined> => {
-  const env: Record<string, string | undefined> = { ...process.env, ...extra };
+  // A fresh run, as from a shell: no NODE_* variable (Node's test runner sets its own in this process), then `extra`.
+  const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name)));
   delete env["CLEARSEAL_SYSTEMD_TESTS"];
-  delete env["NODE_TEST_CONTEXT"];
-  delete env["NODE_OPTIONS"];
-  return env;
+  return { ...env, ...extra };
 };
 const runner = (glob: string, o: Run = {}): { status: number | null; out: string } => {
   const env = baseEnv(o.env);
@@ -159,7 +158,7 @@ void describe("CSR-WO-3003 R5: the runner runs only with what it sets, any failu
   });
 
   void it("rule 1: no NODE_* variable the runner was started with reaches a test process", () => {
-    const r = runner(`${FIX}/runner-env.ts`, { env: { NODE_RUNNER_MARK: "1" } });
+    const r = runner(`${FIX}/runner-env.ts`, { env: { NODE_DISABLE_COMPILE_CACHE: "1" } });
     console.log(`RUNNER a NODE_* variable → exit ${String(r.status)}: ${/test: 1 file.*/.exec(r.out)?.[0] ?? failLine(r.out)}`);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /test: 1 file\(s\), 1 test\(s\) passed/);
@@ -222,5 +221,59 @@ void it("show, restart and journal a transient unit the test made", (t) => { t.s
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /test: FAIL — a skipped test, declared nowhere: packages\/core\/test\/containment\/systemd-real\.test\.ts :: show, restart and journal a transient unit the test made \(not run: a name not declared\)/);
     assert.match(r.out, /test: skipped as declared — packages\/core\/test\/containment\/systemd-real\.test\.ts :: show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after/);
+  });
+});
+
+void describe("CSR-WO-3003 R6: the runner refuses its own risky environment, and npm's script shell is checked before npm runs", () => {
+  for (const [name, extra] of [
+    ["a compile cache", { NODE_COMPILE_CACHE: join(tmpdir(), "clearseal-cache") }],
+    ["a NODE_* variable no allowlist names", { NODE_PENDING_DEPRECATION: "1" }],
+    ["one spelled in lower case", { node_compile_cache: join(tmpdir(), "clearseal-cache") }],
+    ["npm's script-shell", { npm_config_script_shell: "/bin/sh" }],
+    ["npm's node-options, its other spelling", { "npm_config_node-options": "--no-warnings" }],
+  ] as [string, Record<string, string>][]) {
+    void it(`rule 1: ${name} in the runner's own environment is refused, and nothing runs`, () => {
+      const r = runner(`${FIX}/runner-pass.ts`, { env: extra });
+      console.log(`RUNNER ${name} in its own environment → exit ${String(r.status)}: ${failLine(r.out)}`);
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.out, new RegExp(`refusing to run: its environment carries ${Object.keys(extra)[0] ?? ""}`, "i"));
+      assert.doesNotMatch(r.out, /✔ passes/, "nothing ran");
+    });
+  }
+
+  void it("R6-4: a test of another platform's behaviour is counted as skipped by name, with its reason, and never as a pass", () => {
+    const file = process.platform === "win32" ? "packages/core/test/containment/regular-files.test.ts" : "packages/core/test/containment/adversary-windows.test.ts";
+    // With a file that passes: a run that passes nothing fails whatever it skipped.
+    const r = runner(`packages/core/test/{fixtures/runner-pass.ts,${file.slice("packages/core/test/".length)}}`);
+    const counted = r.out.split("\n").filter((l) => l.startsWith("test: skipped as declared"));
+    console.log(`RUNNER ${file} off its platform → exit ${String(r.status)}: ${/test: \d+ file.*/.exec(r.out)?.[0] ?? failLine(r.out)}; ${String(counted.length)} counted by name`);
+    assert.equal(r.status, 0, r.out);
+    assert.ok(counted.length > 0, "the platform's tests are counted as skipped");
+    for (const l of counted) assert.match(l, new RegExp(`^test: skipped as declared — ${file.replaceAll(".", "\\.")} :: .* \\(not run on ${process.platform}`));
+  });
+
+  const check = (cwd: string, extra: Record<string, string> = {}): { status: number | null; out: string } => {
+    const r = spawnSync(process.execPath, [join(ROOT, "scripts/check-npm-config.mjs")], { cwd, env: baseEnv(extra), encoding: "utf8", timeout: 120_000, shell: false });
+    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+  void it("check-npm-config: a script-shell or node-options set in a .npmrc, or in the environment, fails it; none passes it", () => {
+    const clean = mkdtempSync(join(tmpdir(), "clearseal-npmrc-"));
+    writeFileSync(join(clean, ".npmrc"), "fund=false\n");
+    const shell = mkdtempSync(join(tmpdir(), "clearseal-npmrc-"));
+    writeFileSync(join(shell, ".npmrc"), `script-shell=${process.platform === "win32" ? "C:\\Windows\\System32\\whoami.exe" : "/bin/true"}\n`);
+    const options = mkdtempSync(join(tmpdir(), "clearseal-npmrc-"));
+    writeFileSync(join(options, ".npmrc"), "node-options=--no-warnings\n");
+    const results = {
+      clean: check(clean),
+      ".npmrc script-shell": check(shell),
+      ".npmrc node-options": check(options),
+      "environment script-shell": check(clean, { NPM_CONFIG_SCRIPT_SHELL: "/bin/sh" }),
+    };
+    console.log(`NPM CONFIG ${Object.entries(results).map(([k, r]) => `${k} → exit ${String(r.status)}`).join("; ")}`);
+    assert.equal(results.clean.status, 0, results.clean.out);
+    assert.match(results[".npmrc script-shell"].out, /npm's configuration sets script-shell/);
+    assert.match(results[".npmrc node-options"].out, /npm's configuration sets node-options/);
+    assert.match(results["environment script-shell"].out, /the environment sets NPM_CONFIG_SCRIPT_SHELL/);
+    for (const k of [".npmrc script-shell", ".npmrc node-options", "environment script-shell"] as const) assert.equal(results[k].status, 1, k);
   });
 });

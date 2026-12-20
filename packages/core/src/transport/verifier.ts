@@ -26,12 +26,22 @@ export interface Verifier {
 }
 
 /** Why a verifier's answer breaks its contract (auth/CHECKS.md G6), as the `verifier-contract` reason names it. */
-export type ContractBreach = "verifier-threw" | "not-a-verdict" | "verdict-unreadable" | "ok-without-principal" | "error-not-a-code";
+export type ContractBreach = "verifier-threw" | "not-a-verdict" | "verdict-unreadable" | "ok-without-principal" | "error-not-a-code" | "unavailable-malformed";
 
 /** The refusal reasons the core's own verifier gives (`auth/verifier.ts` takes its reasons from this type), the one
  *  list (R5): a refused verdict's `reason` is kept only when it is one of these. */
 export const REFUSAL_REASONS = Object.freeze(["missing", "scheme", "malformed-bearer", "malformed", "payload", "header", "alg", "crit", "typ", "kid", "unknown-kid", "jwks-unavailable", "key-mismatch", "signature", "iss", "aud", "exp", "exp-horizon", "nbf", "iat", "sub"] as const);
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
+
+/** The longest retry-after an unavailable verdict may ask for, in seconds: the transport's own bound on Retry-After. */
+export const RETRY_AFTER_MAX_S = 3600;
+
+/** An object made by a literal or with no prototype: never a primitive, an array, or an instance of a class. */
+const plainObject = (u: unknown): boolean => {
+  if (typeof u !== "object" || u === null) return false;
+  const proto = Object.getPrototypeOf(u) as unknown;
+  return proto === Object.prototype || proto === null;
+};
 
 /** A verifier's answer as the core reads it: each field read once, here (R4), and type-checked (R5). */
 export type ReadVerdict =
@@ -44,8 +54,9 @@ export type ReadVerdict =
  *  the contract, as does `ok: true` without a principal whose id is a non-empty string. R5: the principal served is a
  *  frozen copy with no prototype, holding the id as checked, never the verifier's object. A refusal's `error` must be
  *  absent or an RFC 6750 code, else the contract is broken (`error-not-a-code`); its `reason` is kept only when it is
- *  one of REFUSAL_REASONS and dropped otherwise; `retryAfterS` only when it is a number. None is converted, so no
- *  verifier's code runs after this. */
+ *  one of REFUSAL_REASONS and dropped otherwise. R6: `unavailable` must be absent, or a plain object whose `retryAfterS`
+ *  is a number above 0 and at most RETRY_AFTER_MAX_S, else the contract is broken (`unavailable-malformed`). None is
+ *  converted, so no verifier's code runs after this. */
 export function readVerdict(answer: unknown): ReadVerdict {
   if (typeof answer !== "object" || answer === null) return { kind: "contract", reason: "not-a-verdict" };
   try {
@@ -62,8 +73,14 @@ export function readVerdict(answer: unknown): ReadVerdict {
     if (error !== undefined && !(typeof error === "string" && (ERROR_CODES as readonly string[]).includes(error))) return { kind: "contract", reason: "error-not-a-code" };
     const reason = v["reason"];
     const unavailable = v["unavailable"];
-    const retryAfterS = unavailable === undefined ? undefined : (unavailable as Record<string, unknown>)["retryAfterS"];
-    return { kind: "refused", error: error as ErrorCode | undefined, reason: typeof reason === "string" && (REFUSAL_REASONS as readonly string[]).includes(reason) ? (reason as RefusalReason) : undefined, unavailable: unavailable !== undefined, retryAfterS: typeof retryAfterS === "number" ? retryAfterS : undefined };
+    let retryAfterS: number | undefined;
+    if (unavailable !== undefined) {
+      if (!plainObject(unavailable)) return { kind: "contract", reason: "unavailable-malformed" };
+      const after = (unavailable as Record<string, unknown>)["retryAfterS"];
+      if (typeof after !== "number" || !(after > 0 && after <= RETRY_AFTER_MAX_S)) return { kind: "contract", reason: "unavailable-malformed" };
+      retryAfterS = after;
+    }
+    return { kind: "refused", error: error as ErrorCode | undefined, reason: typeof reason === "string" && (REFUSAL_REASONS as readonly string[]).includes(reason) ? (reason as RefusalReason) : undefined, unavailable: unavailable !== undefined, retryAfterS };
   } catch {
     return { kind: "contract", reason: "verdict-unreadable" };
   }

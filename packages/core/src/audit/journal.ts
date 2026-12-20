@@ -224,16 +224,34 @@ interface ExportLine {
   readonly count: number | undefined;
 }
 
-/** The checkpoint lines of a journal export: each line that begins with the prefix, in export order (AU-31). */
-export function anchorLinesOfExport(exportText: string): { lines: ExportLine[]; torn: boolean } {
-  const parts = exportText.split("\n");
-  const last = parts.pop() as string;
-  const torn = last !== "";
-  if (torn) parts.push(last);
+const PREFIX_BYTES = Buffer.from(ANCHOR_PREFIX, "utf8");
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+/** An anchor line's text, decoded strictly; one that is not UTF-8 reads as a marker no check parses, so it is named as
+ *  a malformed checkpoint (or, cut short at the end, a torn line) and never read as one. */
+const anchorText = (bytes: Uint8Array): string => {
+  try {
+    return STRICT_UTF8.decode(bytes);
+  } catch {
+    return "\uFFFD";
+  }
+};
+
+/** The checkpoint lines of a journal export: each line that begins with the prefix, in export order (AU-31). R6: the
+ *  export is split into lines on its bytes, and only the prefixed lines are decoded; every other line is ignored
+ *  whatever its bytes, as AU-31 says. */
+export function anchorLinesOfExport(exportInput: string | Uint8Array): { lines: ExportLine[]; torn: boolean } {
+  const bytes = typeof exportInput === "string" ? Buffer.from(exportInput, "utf8") : Buffer.from(exportInput.buffer, exportInput.byteOffset, exportInput.byteLength);
+  const parts: Buffer[] = [];
+  for (let at = 0; at < bytes.length; ) {
+    const nl = bytes.indexOf(0x0a, at);
+    parts.push(bytes.subarray(at, nl === -1 ? bytes.length : nl));
+    at = nl === -1 ? bytes.length : nl + 1;
+  }
+  const torn = bytes.length > 0 && bytes[bytes.length - 1] !== 0x0a;
   const lines: ExportLine[] = [];
   parts.forEach((l, i) => {
-    if (!l.startsWith(ANCHOR_PREFIX)) return;
-    const text = l.slice(ANCHOR_PREFIX.length);
+    if (!l.subarray(0, PREFIX_BYTES.length).equals(PREFIX_BYTES)) return;
+    const text = anchorText(l.subarray(PREFIX_BYTES.length));
     let seq: number | undefined;
     let count: number | undefined;
     try {
@@ -268,13 +286,8 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
   if (logText === undefined) return verifyAudit(logInput, "", allowlist);
   const log = checkLog(logText);
   const findings: Finding[] = [...log.findings];
-  const exportText = decodeStrict(exportInput);
-  if (exportText === undefined) {
-    findings.push({ kind: "malformed-checkpoint", where: "anchor line 1", detail: "the journal export is not valid UTF-8" });
-    return { ok: false, findings, rows: log.lines.length, checkpoints: 0, unanchored: log.lines.length, exitCode: 1 };
-  }
   const keys = keysOf(allowlist);
-  const { lines, torn } = anchorLinesOfExport(exportText);
+  const { lines, torn } = anchorLinesOfExport(exportInput);
   // Runs of consecutive seq. A line whose seq cannot be read stays in the run it falls in, where the anchor pass names it.
   const runs: ExportLine[][] = [];
   const replayed = new Set<number>();

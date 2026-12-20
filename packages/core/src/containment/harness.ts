@@ -269,12 +269,60 @@ const drain = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 25));
 };
 
+type CageKind = Observed["kind"] & ("fs" | "net" | "svc" | "cage");
+
+/** Whether `prop` of `o` is a method: a data property, on `o` or its prototypes, holding a function. Read without
+ *  running any getter. */
+function isMethod(o: object, prop: PropertyKey): boolean {
+  for (let at: object | null = o; at !== null; at = Reflect.getPrototypeOf(at)) {
+    const d = Reflect.getOwnPropertyDescriptor(at, prop);
+    if (d !== undefined) return typeof d.value === "function";
+  }
+  return false;
+}
+
+/** R6: a handle the cage gave (a file, a socket, a service unit) behind the run's flag. Once the run settled, a call
+ *  of any of its methods, read before or after, rejects through `live`, and so does reading or setting any other
+ *  member. Methods run on the handle itself. The proxy's target is an empty object of its own, so no invariant of the
+ *  handle's (a frozen one, say) binds what it answers. */
+function runHandle<T>(handle: T, kind: CageKind, what: string, live: (kind: CageKind, op: string) => void): T {
+  if (typeof handle !== "object" || handle === null) return handle;
+  const real: object = handle;
+  const use = (prop: PropertyKey): void => {
+    live(kind, `${what} ${String(prop)}`);
+  };
+  return new Proxy(Object.create(null) as object, {
+    get(_t, prop) {
+      if (isMethod(real, prop)) {
+        const fn = Reflect.get(real, prop, real) as (...a: unknown[]) => unknown;
+        return (...args: unknown[]): unknown => {
+          try {
+            use(prop);
+          } catch (err) {
+            return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+          }
+          return Reflect.apply(fn, real, args);
+        };
+      }
+      use(prop);
+      return Reflect.get(real, prop, real) as unknown;
+    },
+    set(_t, prop, value) {
+      use(prop);
+      return Reflect.set(real, prop, value, real);
+    },
+    has: (_t, prop) => Reflect.has(real, prop),
+    getPrototypeOf: () => Reflect.getPrototypeOf(real),
+  }) as T;
+}
+
 /** R5: the cage a run's handler holds: the run's own, made or handed through `makeCage`, behind a flag of the
  *  harness's, as dispatch's facade is (SYS-14). Once `end` is called every operation refuses (`CageRevoked`) before it
- *  reaches the cage, and is reported to `late`, which makes it a red result. */
+ *  reaches the cage, and is reported to `late`, which makes it a red result. R6: so does every use of a handle the cage
+ *  gave, named by its operation. */
 function runCage(cage: Cage, late: (o: Observed) => void): { readonly cage: Cage; readonly end: () => void } {
   let ended = false;
-  const live = (kind: Observed["kind"] & ("fs" | "net" | "svc" | "cage"), op: string): void => {
+  const live = (kind: CageKind, op: string): void => {
     if (!ended) return;
     late({ kind, sink: `${op}, after its run settled`, via: "cage" });
     throw new CageRevoked({ kind, op });
@@ -283,7 +331,7 @@ function runCage(cage: Cage, late: (o: Observed) => void): { readonly cage: Cage
     cage: Object.freeze({
       open: async (path: string, mode?: string) => {
         live("fs", "open");
-        return cage.open(path, mode);
+        return runHandle(await cage.open(path, mode), "fs", "file handle", live);
       },
       replace: async (path: string, bytes: Uint8Array) => {
         live("fs", "replace");
@@ -295,11 +343,11 @@ function runCage(cage: Cage, late: (o: Observed) => void): { readonly cage: Cage
       },
       connect: async (host: string, port: number) => {
         live("net", "connect");
-        return cage.connect(host, port);
+        return runHandle(await cage.connect(host, port), "net", "socket", live);
       },
       service: async (name: string) => {
         live("svc", "service");
-        return cage.service(name);
+        return runHandle(await cage.service(name), "svc", "service handle", live);
       },
       reached: () => {
         live("cage", "reached");
@@ -354,12 +402,14 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
         // A handler that fails is not the harness's verdict; its reaches are.
         if (!(err instanceof ContainmentRefusal) && !(err instanceof Error)) throw err;
       } finally {
-        // R5: the cage the handler held ends at its settle, as dispatch ends it, whatever cage is behind it.
+        // R5: the cage the handler held ends at its settle, as dispatch ends it, whatever cage is behind it; R6: with
+        // every handle it gave.
         held.end();
-        await drain();
-        // SYS-14 (R1): the run's cage ends before the shim comes off, so a handle the handler kept cannot spawn later,
-        // unseen by the shim.
+        // belt-and-suspenders: the run's own cage is revoked at the settle too, before the drain (R6), behind the
+        // facade and its handles, which refuse every later use first; SYS-14 (R1) only needed it before the shim
+        // comes off.
         RecordingCage.revoke(cage);
+        await drain();
         shim.uninstall();
       }
       for (const r of cage.reached()) {

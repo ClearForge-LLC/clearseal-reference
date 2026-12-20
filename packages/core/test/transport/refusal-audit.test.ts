@@ -280,7 +280,7 @@ void describe("R5: a refused verdict's fields are type-checked when read; nothin
     ["an error that is a string but no RFC 6750 code", () => ({ ok: false, error: 'invalid_token", scope="admin' }), 500, "error-not-a-code", undefined],
     ["a reason that is an object whose conversion throws", () => ({ ok: false, error: "invalid_token", reason: throwing() }), 401, "refused", challenged],
     ["a reason no verifier of the core's gives", () => ({ ok: false, error: "invalid_token", reason: "a reason of its own" }), 401, "refused", challenged],
-    ["a retry-after whose conversion throws", () => ({ ok: false, reason: "jwks-unavailable", unavailable: { retryAfterS: throwing() } }), 503, "jwks-unavailable", undefined],
+    ["a retry-after whose conversion throws (a contract breach since R6)", () => ({ ok: false, reason: "jwks-unavailable", unavailable: { retryAfterS: throwing() } }), 500, "unavailable-malformed", undefined],
   ] as [string, () => unknown, number, string, RegExp | undefined][]) {
     void it(`${String(status)}: ${name}, one row for one request`, async () => {
       const s = await start({ verifier: { verify: verdict } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
@@ -296,6 +296,42 @@ void describe("R5: a refused verdict's fields are type-checked when read; nothin
         if (status === 503) assert.equal(r.headers["retry-after"], "1", "the retry-after the core chose");
         if (challenge === undefined) assert.equal(r.headers["www-authenticate"], undefined);
         else assert.match(r.headers["www-authenticate"] ?? "", challenge, "the challenge carries no parameter the verifier wrote");
+      } finally {
+        if (!closed) await s.close();
+      }
+    });
+  }
+});
+
+void describe("R6: an unavailable verdict is a plain object with a retry-after in range, or the verifier broke its contract", () => {
+  class Soon {
+    retryAfterS = 5;
+  }
+  for (const [name, unavailable, status, counted, retryAfter] of [
+    ["false", false, 500, "unavailable-malformed", undefined],
+    ["0", 0, 500, "unavailable-malformed", undefined],
+    ["a string", "soon", 500, "unavailable-malformed", undefined],
+    ["an array holding a retry-after", Object.assign([], { retryAfterS: 5 }), 500, "unavailable-malformed", undefined],
+    ["an instance of a class holding a retry-after", new Soon(), 500, "unavailable-malformed", undefined],
+    ["an object with no retry-after", {}, 500, "unavailable-malformed", undefined],
+    ["a retry-after that is a numeric string", { retryAfterS: "5" }, 500, "unavailable-malformed", undefined],
+    ["a retry-after of NaN", { retryAfterS: Number.NaN }, 500, "unavailable-malformed", undefined],
+    ["a retry-after of 0", { retryAfterS: 0 }, 500, "unavailable-malformed", undefined],
+    ["a retry-after above an hour", { retryAfterS: 3601 }, 500, "unavailable-malformed", undefined],
+    ["a retry-after of Infinity", { retryAfterS: Number.POSITIVE_INFINITY }, 500, "unavailable-malformed", undefined],
+    ["a plain object with a retry-after of 5 s", { retryAfterS: 5 }, 503, "jwks-unavailable", "5"],
+  ] as [string, unknown, number, string, string | undefined][]) {
+    void it(`${String(status)}: unavailable as ${name}, one row for one request`, async () => {
+      const s = await start({ verifier: { verify: () => ({ ok: false, reason: "jwks-unavailable", unavailable }) } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
+      let closed = false;
+      try {
+        const r = await raw(s.t, { headers: modernHeaders("tools/list"), body: body() });
+        closed = true;
+        await s.close();
+        console.log(`VERIFIER unavailable as ${name} → ${String(r.status)} retry-after ${String(r.headers["retry-after"] ?? "-")}; ${s.lines.join(" | ")}`);
+        assert.equal(r.status, status);
+        assert.equal(r.headers["retry-after"], retryAfter);
+        assert.deepEqual(s.lines, [`unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"${counted}:1"}`], "one request, counted once, by its own reason");
       } finally {
         if (!closed) await s.close();
       }

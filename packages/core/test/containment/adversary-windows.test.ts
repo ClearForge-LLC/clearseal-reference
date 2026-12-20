@@ -15,8 +15,8 @@ import { after, it } from "node:test";
 
 import { cagePolicy, ContainmentRefusal, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
+import { ONLY_WINDOWS } from "../fixtures/platform.ts";
 
-const WIN = process.platform === "win32";
 const ID = randomBytes(6).toString("hex");
 const BASE_NAME = `clearseal-advwin-${ID}`;
 const BASE = `/tmp/${BASE_NAME}`;
@@ -137,13 +137,7 @@ function ensureShortName(dir: string, name: string, wanted: string): string | un
   return shortNameOf(dir, name);
 }
 
-void it("CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows", async () => {
-  if (!WIN) {
-    // Junctions, 8.3 names, DOS devices and data streams are Windows semantics; the POSIX cases
-    // (FIFOs, sockets, devices, swaps) are in regular-files.test.ts.
-    assert.notEqual(process.platform, "win32");
-    return;
-  }
+void it("CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows", { skip: ONLY_WINDOWS }, async () => {
 
   mkdirSync(`${ROOT}/sub`, { recursive: true });
   mkdirSync(OUTSIDE, { recursive: true });

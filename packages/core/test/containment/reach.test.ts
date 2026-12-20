@@ -21,6 +21,7 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
 /** Allowed network reaches never leave the process in tests. */
 const effects: CageEffects = {
@@ -84,22 +85,12 @@ void describe("the RecordingCage (WO §1.2, §5)", () => {
     await assert.rejects(cage([`fs:${NOTES}`]).open("today.txt"), ContainmentRefusal, "a relative path is never inside a root");
   });
 
-  void it("WO §5.1: a symlink inside the root that points outside it is refused (POSIX: the real path is checked)", async () => {
+  // On Windows the RecordingCage does not resolve links, by design: the edition's OS cage is the boundary there.
+  void it("WO §5.1: a symlink inside the root that points outside it is refused (POSIX: the real path is checked)", { skip: ONLY_POSIX }, async () => {
     const link = `${NOTES}/escape.txt`;
     rmSync(link, { force: true });
-    try {
-      symlinkSync(OUTSIDE, link);
-    } catch {
-      // Windows without symlink rights: the RecordingCage does not resolve links there, by design.
-      assert.equal(process.platform, "win32");
-      return;
-    }
-    const result = cage([`fs:${NOTES}`]).open(link);
-    if (process.platform === "win32") {
-      await result.then((h) => h.close()).catch(() => undefined);
-      return; // Documented: on Windows the edition's OS cage is the boundary for links.
-    }
-    await assert.rejects(result, ContainmentRefusal);
+    symlinkSync(OUTSIDE, link);
+    await assert.rejects(cage([`fs:${NOTES}`]).open(link), ContainmentRefusal);
   });
 
   void it("WO §5.3: names, not addresses: a declared host reached by an address literal is refused", async () => {

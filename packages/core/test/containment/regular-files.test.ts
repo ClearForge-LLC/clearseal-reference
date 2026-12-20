@@ -21,6 +21,7 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
 const POSIX = process.platform !== "win32";
 const BASE = `/tmp/clearseal-regular-${randomBytes(6).toString("hex")}`;
@@ -96,11 +97,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
     evidence.push(row("directory, mode r", r));
   });
 
-  void it("a FIFO inside the root is refused as a fifo, for reading and for writing, at once", { timeout: TIMEOUT_MS * 2 }, async () => {
-    if (!POSIX) {
-      assert.equal(process.platform, "win32", "a FIFO is POSIX; on Windows the directory and swap cases stand");
-      return;
-    }
+  void it("a FIFO inside the root is refused as a fifo, for reading and for writing, at once", { timeout: TIMEOUT_MS * 2, skip: ONLY_POSIX }, async () => {
     for (const mode of ["r", "w", "a", "r+"]) {
       // Counted: a FIFO seen by the lstat is never opened at all, so a writer blocked on it is not
       // woken by the cage.
@@ -115,11 +112,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
     }
   });
 
-  void it("a socket and a device are refused naming their type", async () => {
-    if (!POSIX) {
-      assert.equal(process.platform, "win32");
-      return;
-    }
+  void it("a socket and a device are refused naming their type", { skip: ONLY_POSIX }, async () => {
     const sock = await tryOpen(new RecordingCage(domainFor(ROOT)), SOCKET, "r");
     assert.equal(sock.refused?.fileType, "socket");
     evidence.push(row("socket, mode r", sock));
@@ -132,11 +125,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
     }
   });
 
-  void it("a FIFO or a socket swapped in between the lstat and the open is refused, and the open does not wait", { timeout: TIMEOUT_MS * 2 }, async () => {
-    if (!POSIX) {
-      assert.equal(process.platform, "win32");
-      return;
-    }
+  void it("a FIFO or a socket swapped in between the lstat and the open is refused, and the open does not wait", { timeout: TIMEOUT_MS * 2, skip: ONLY_POSIX }, async () => {
     const target = `${ROOT}/swapped`;
     const toFifo = (p: string): void => {
       rmSync(p, { force: true });
@@ -179,11 +168,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
     }
   });
 
-  void it("a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot", { timeout: TIMEOUT_MS * 4 }, async () => {
-    if (!POSIX) {
-      assert.equal(process.platform, "win32");
-      return;
-    }
+  void it("a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot", { timeout: TIMEOUT_MS * 4, skip: ONLY_POSIX }, async () => {
     const audits: string[] = [];
     const reader = { name: "fifo.read", description: "reads a named file", inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false }, capability: tag("fifo", { containment_domain: [`fs:${ROOT}`] }), handler: async (a: Record<string, unknown>, ctx: { cage: { open(p: string, m?: string): Promise<FileHandle> } }) => {
       const h = await ctx.cage.open(String(a["path"]), "r");

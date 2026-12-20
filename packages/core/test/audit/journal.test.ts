@@ -24,6 +24,7 @@ import { FileAnchor, JsonLinesStore, MemoryAnchor } from "../../src/audit/store.
 import { verifyAudit } from "../../src/audit/verify.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
+import { ONLY_LINUX } from "../fixtures/platform.ts";
 
 /** What one run writes to standard output: anchor and mirror lines, as the journal would hold them. */
 class Captured {
@@ -578,11 +579,7 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
     assert.equal(blockingStdoutRefusal(fdinfo("02"), () => file), undefined, "a regular file is never a journal stream; journalStreamRefusal judges it");
   });
 
-  void it("AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks", async () => {
-    if (process.platform !== "linux") {
-      assert.notEqual(process.platform, "linux");
-      return;
-    }
+  void it("AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks", { skip: ONLY_LINUX }, async () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("./stalled-journal.ts", import.meta.url))], { stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.pause();
     let said = "";
@@ -644,11 +641,7 @@ void describe("CSR-WO-3003 R4: the file anchor writes each checkpoint line whole
     assert.throws(() => openAuditStore(auditFromEnv(kit.env)), /anchor's final line is torn/, "the next start refuses the anchor until the operator decides (AU-20)");
   });
 
-  void it("AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor", () => {
-    if (process.platform !== "linux") {
-      assert.notEqual(process.platform, "linux");
-      return;
-    }
+  void it("AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor", { skip: ONLY_LINUX }, () => {
     const kit = auditKit();
     writeFileSync(kit.anchor, `${"a".repeat(399)}\n`, { mode: 0o600 });
     // 1 block (512 or 1024 bytes as the shell counts it): the first 1000-byte line crosses it.
@@ -748,6 +741,89 @@ void describe("CSR-WO-3003 R5: a checkpoint line written whole counts as written
   });
 });
 
+void describe("CSR-WO-3003 R6: only the export's anchor lines are decoded (AU-31)", () => {
+  void it("AU-31 (R6): a line that is not UTF-8 and not an anchor line is ignored as any other; an anchor line that is not UTF-8 is a malformed checkpoint, and one cut at the end is torn", async () => {
+    const { kit, exportText } = await twoRuns();
+    const log = readFileSync(kit.log);
+    const bytes = Buffer.from(exportText, "utf8");
+    const stray = Buffer.concat([Buffer.from("clearseal-node: a line of other output "), Buffer.from([0xff, 0xfe, 0xc3]), Buffer.from("\n")]);
+    const first = bytes.indexOf(0x0a) + 1;
+    const withStray = Buffer.concat([bytes.subarray(0, first), stray, bytes.subarray(first), stray]);
+    const clean = verifyJournalAudit(log, exportText, kit.allowlist);
+    const ignored = verifyJournalAudit(log, withStray, kit.allowlist);
+    // An anchor line itself with a byte that is not UTF-8, inside its JSON.
+    const at = bytes.indexOf(Buffer.from(ANCHOR_PREFIX));
+    const end = bytes.indexOf(0x0a, at);
+    const badAnchor = Buffer.concat([bytes.subarray(0, end - 1), Buffer.from([0xff]), bytes.subarray(end - 1)]);
+    const malformed = verifyJournalAudit(log, badAnchor, kit.allowlist);
+    // The last anchor line cut inside a character, with no newline.
+    const lastAt = bytes.lastIndexOf(Buffer.from(ANCHOR_PREFIX));
+    const cut = Buffer.concat([bytes.subarray(0, lastAt), Buffer.from(ANCHOR_PREFIX), Buffer.from('{"kid":"\u00e9', "utf8").subarray(0, 9)]);
+    const torn = verifyJournalAudit(log, cut, kit.allowlist);
+    const shape = (r: { exitCode: number; checkpoints: number; findings: readonly { kind: string }[] }): [number, number, string[]] => [r.exitCode, r.checkpoints, r.findings.map((f) => f.kind)];
+    console.log(`JOURNAL export with stray non-UTF-8 lines → ${JSON.stringify(shape(ignored))} (clean ${JSON.stringify(shape(clean))}); an anchor line not UTF-8 → ${JSON.stringify(shape(malformed))}; the last anchor line cut inside a character → ${JSON.stringify(shape(torn))}`);
+    assert.deepEqual(shape(ignored), shape(clean), "the stray lines change nothing");
+    assert.equal(ignored.exitCode, 0);
+    assert.equal(malformed.exitCode, 1, "an anchor line that is not UTF-8 is tampering");
+    assert.ok(malformed.findings.some((f) => f.kind === "malformed-checkpoint"), "named as a malformed checkpoint");
+    assert.equal(torn.findings.some((f) => f.kind === "torn-final-line"), true, "a cut last anchor line is torn");
+  });
+});
+
+void describe("CSR-WO-3003 R6: a failed fsync of the log stops the store (AU-9)", () => {
+  void it("AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows", async () => {
+    const kit = auditKit();
+    const anchor = new FileAnchor(kit.anchor);
+    const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
+    rowsOf(s, 2); // the first checkpoint, synced
+    rowsOf(s, 1, 2);
+    const restore = failNextFsync(s.logFd);
+    let thrown = "";
+    try {
+      rowsOf(s, 1, 3); // due the second checkpoint: the log's fsync before it fails
+    } catch (err) {
+      thrown = (err as Error).message;
+    } finally {
+      restore();
+    }
+    const later = (f: () => void): string => {
+      try {
+        f();
+        return "accepted";
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    const after = later(() => {
+      rowsOf(s, 1, 4);
+    });
+    const flushed = later(() => {
+      s.flush();
+    });
+    const anchorBefore = readFileSync(kit.anchor, "utf8");
+    await s.close();
+    const anchorAfter = readFileSync(kit.anchor, "utf8");
+    const seqs = anchorAfter.trimEnd().split("\n").map((l) => (JSON.parse(l) as { seq: number }).seq);
+    const report = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
+    console.log(`AUDIT the log's fsync failed: append threw "${thrown}"; the next append "${after}"; flush "${flushed}"; anchor seqs ${JSON.stringify(seqs)}; verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((f) => f.kind))}, ${String(report.unanchored)} unanchored`);
+    assert.notEqual(after, "accepted", "no row is written after the failure");
+    assert.notEqual(flushed, "accepted", "no flush reports success after it");
+    assert.equal(anchorAfter, anchorBefore, "close signed nothing");
+    assert.deepEqual(seqs, [0], "only the checkpoint before the failure");
+    assert.match(thrown, /an fsync of the audit log failed \(EIO/, "the failed fsync is the append's error");
+    assert.match(after, /an fsync of the audit log failed \(EIO.*writes no row and signs no checkpoint after it/, "a later append throws the same failure");
+    assert.match(flushed, /an fsync of the audit log failed \(EIO/, "and so does a later flush");
+    assert.deepEqual([report.exitCode, report.findings.map((f) => f.kind), report.unanchored], [4, [], 2], "the two rows after it are unanchored, never signed");
+    // On the next start, the log runs past the anchor's last checkpoint, so its rows are adopted.
+    const again = openAuditStore(auditFromEnv(kit.env));
+    assert.ok(again !== undefined, "a file-anchored store");
+    rowsOf(again, 1, 5);
+    await again.close();
+    const second = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
+    assert.deepEqual([second.exitCode, second.findings.map((f) => f.kind)], [0, []], "the next run anchors them");
+  });
+});
+
 void describe("CSR-WO-3003 R5: a final line cut inside a character is a torn line, not tampering (AU-20)", () => {
   void it("AU-20 (R5): a log row the disk cut inside a multi-byte character reads as a torn final line (exit 3), and the next start refuses it as torn; invalid bytes in a complete line, or a torn row a checkpoint counts, are still tampering", () => {
     const kit = auditKit();
@@ -783,11 +859,7 @@ void describe("CSR-WO-3003 R5: a final line cut inside a character is a torn lin
     assert.equal(verifyAudit(cut, `${mem.lines.join("\n")}\n`, other.allowlist).exitCode, 1, "a torn row a checkpoint counts is tampering");
   });
 
-  void it("AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)", () => {
-    if (process.platform !== "linux") {
-      assert.notEqual(process.platform, "linux");
-      return;
-    }
+  void it("AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)", { skip: ONLY_LINUX }, () => {
     const kit = auditKit();
     const said = JSON.parse(execFileSync("/bin/sh", ["-c", `trap '' XFSZ; ulimit -f 1; exec "$0" "$1" "$2"`, process.execPath, fileURLToPath(new URL("./log-fsize.ts", import.meta.url)), kit.log], { encoding: "utf8" })) as string;
     const bytes = readFileSync(kit.log);

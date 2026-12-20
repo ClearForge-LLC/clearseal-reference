@@ -11,6 +11,7 @@ import { after, it } from "node:test";
 
 import { cagePolicy, ContainmentRefusal, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
 const ID = randomBytes(6).toString("hex");
 const ROOT = `/tmp/clearseal-links-${ID}/root`;
@@ -107,11 +108,7 @@ void it("a planted symlink, directory symlink, junction or UNC link is refused, 
   }
 });
 
-void it("adversarial A9: a link to a directory whose real path is longer than PATH_MAX is refused before a write open truncates anything outside", async () => {
-  if (process.platform === "win32") {
-    assert.equal(process.platform, "win32", "POSIX PATH_MAX; the Windows cases are above");
-    return;
-  }
+void it("adversarial A9: a link to a directory whose real path is longer than PATH_MAX is refused before a write open truncates anything outside", { skip: ONLY_POSIX }, async () => {
   // Short symlink hops build a real path of about 4.7 KB outside the root, and a link inside the
   // root points into it. realpath of anything below that link fails with ENAMETOOLONG.
   const base = `/tmp/clearseal-links-${ID}/long`;

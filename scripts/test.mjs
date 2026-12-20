@@ -28,6 +28,15 @@ const refuse = (/** @type {string} */ why) => {
 const nodeOptions = process.env["NODE_OPTIONS"];
 if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set (${nodeOptions})`);
 if (process.execArgv.length > 0) refuse(`Node was given options (${process.execArgv.join(" ")})`);
+// R6: rule 1 holds for the runner's own environment too. Any NODE_* variable steers this process as NODE_OPTIONS does
+// (a compile cache can stand in for the runner's own code), and npm's script-shell and node-options settings decide
+// what npm starts in its place. Allowed by name: NODE_DISABLE_COMPILE_CACHE, which CI sets so that no cache is read.
+const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE"]);
+const steering = Object.entries(process.env)
+  .filter(([, value]) => value !== undefined && value !== "")
+  .map(([name]) => name)
+  .filter((name) => (/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name));
+if (steering.length > 0) refuse(`its environment carries ${steering.sort().join(", ")}`);
 const args = process.argv.slice(2);
 if (args.length > 1 || (args.length === 1 && (args[0] === undefined || args[0] === "" || args[0].startsWith("-")))) refuse(`it takes one glob and nothing else (${args.join(" ")})`);
 if (existsSync("node.config.json")) refuse("a Node config file (node.config.json) is in the working directory");
@@ -44,24 +53,131 @@ if (files.length === 0) {
 // runtime emits it. Every failure is caught from its own event (rule 2) as well.
 /** @typedef {{ tests: number, passed: number, cancelled: number, skipped: number, todo: number }} Counts */
 
+/** A group of declared skips: the tests named, while `holds` is true. */
+const group = (/** @type {() => boolean} */ holds, /** @type {string[]} */ ...tests) => Object.freeze({ tests: Object.freeze(tests), holds });
+const groups = (/** @type {{ readonly tests: readonly string[], readonly holds: () => boolean }[]} */ ...list) => Object.freeze(list);
+const onWindows = () => process.platform === "win32";
+const offLinux = () => process.platform !== "linux";
+const offWindows = () => process.platform !== "win32";
 /**
- * The skips allowed, by file and exact test name, and when (CSR-WO-3003 R3, R5). The real-manager tests need the CI
- * runner's polkit rule and CLEARSEAL_SYSTEMD_TESTS=1: elsewhere each skips, saying why, so the count says they did not
- * run. Where the flag is 1 they must run, and a skip fails as any other.
- * @type {Readonly<Record<string, { readonly tests: readonly string[], readonly holds: () => boolean }>>}
+ * The skips allowed, by file, exact test name and condition (CSR-WO-3003 R3, R5, R6). Each test listed skips, saying
+ * why, while its condition holds, so the count says it did not run; where the condition does not hold it must run, and
+ * a skip fails as any other. The real-manager tests need the CI runner's polkit rule and CLEARSEAL_SYSTEMD_TESTS=1, the
+ * tmpfs test its mount; R6: a test of one platform's behaviour skips on the others (test/fixtures/platform.ts).
+ * @type {Readonly<Record<string, readonly { readonly tests: readonly string[], readonly holds: () => boolean }[]>>}
  */
 const DECLARED_SKIPS = Object.freeze({
-  "packages/core/test/containment/systemd-real.test.ts": Object.freeze({
-    tests: Object.freeze([
+  "packages/core/test/containment/systemd-real.test.ts": groups(
+    group(
+      () => process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
       "show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after",
       "two runs anchor to the journal; the export verifies clean, a dropped checkpoint is exit 4, a truncation exit 1",
-    ]),
-    holds: () => process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
-  }),
-  "packages/core/test/audit/tmpfs-real.test.ts": Object.freeze({
-    tests: Object.freeze(["on a small tmpfs the log fills, a row the disk cuts inside a character reads as a torn final line (exit 3)"]),
-    holds: () => process.platform !== "linux" || process.env["CLEARSEAL_TMPFS"] === undefined,
-  }),
+    ),
+  ),
+  "packages/core/test/audit/tmpfs-real.test.ts": groups(
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_TMPFS"] === undefined,
+      "on a small tmpfs the log fills, a row the disk cuts inside a character reads as a torn final line (exit 3)",
+    ),
+  ),
+  "packages/core/test/audit/journal.test.ts": groups(
+    group(
+      offLinux,
+      "AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks",
+      "AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor",
+      "AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)",
+    ),
+  ),
+  "packages/core/test/auth/corrections.test.ts": groups(
+    group(
+      onWindows,
+      "A9: a FIFO is refused at once, without blocking the start",
+    ),
+  ),
+  "packages/core/test/containment/adversarial.test.ts": groups(
+    group(
+      offLinux,
+      "A3: the opened descriptor is checked after the open: a file swapped in from outside is closed and refused",
+    ),
+    group(
+      onWindows,
+      "A2: a dangling symlink leaf is refused, and nothing is created outside the root on write",
+      "R-1: a symlink swapped into the leaf between check and open cannot create or truncate a file outside the root (O_NOFOLLOW)",
+      "A4: a direct read through an in-root symlink to outside fails the tool",
+    ),
+  ),
+  "packages/core/test/containment/adversary-windows.test.ts": groups(
+    group(
+      offWindows,
+      "CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows",
+    ),
+  ),
+  "packages/core/test/containment/corrections.test.ts": groups(
+    group(
+      onWindows,
+      "swap-then-open through dispatch in w, a and wx: the victim is byte-identical, the call fails with the containment error, and exactly one audit line names the sink",
+      "the cage records the kernel's refusal and throws ContainmentRefusal, not the raw ELOOP",
+      "WO §5.4: a handler that catches the refusal and returns success still fails the call, and the audit line is written",
+    ),
+  ),
+  "packages/core/test/containment/reach.test.ts": groups(
+    group(
+      onWindows,
+      "WO §5.1: a symlink inside the root that points outside it is refused (POSIX: the real path is checked)",
+    ),
+  ),
+  "packages/core/test/containment/regular-files.test.ts": groups(
+    group(
+      onWindows,
+      "a FIFO inside the root is refused as a fifo, for reading and for writing, at once",
+      "a socket and a device are refused naming their type",
+      "a FIFO or a socket swapped in between the lstat and the open is refused, and the open does not wait",
+      "a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot",
+    ),
+  ),
+  "packages/core/test/containment/systemd.test.ts": groups(
+    group(
+      offLinux,
+      "SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included",
+    ),
+  ),
+  "packages/core/test/containment/truncate.test.ts": groups(
+    group(
+      offWindows,
+      "CNT-11 on Windows (D9, as measured on the CI runner): a w open of a hidden file is EPERM through Node's own open(w), from its CREATE_ALWAYS, and opens and is emptied through the cage",
+    ),
+  ),
+  "packages/core/test/containment/windows-links.test.ts": groups(
+    group(
+      onWindows,
+      "adversarial A9: a link to a directory whose real path is longer than PATH_MAX is refused before a write open truncates anything outside",
+    ),
+  ),
+  "packages/core/test/node/operator-files.test.ts": groups(
+    group(
+      onWindows,
+      "resolved through links: a root that is a link to the directory holding the audit files refuses start",
+    ),
+  ),
+  "packages/core/test/pinning/vectors.test.ts": groups(
+    group(
+      onWindows,
+      "a program that answers the version probe as Python 3 would, and is no Python, is refused",
+    ),
+  ),
+  "packages/core/test/release/digest.test.ts": groups(
+    group(
+      onWindows,
+      "an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to",
+      "a pipe inside a package is refused",
+    ),
+  ),
+  "packages/teaching/test/writing.test.ts": groups(
+    group(
+      onWindows,
+      "a FIFO is refused without blocking",
+    ),
+  ),
 });
 /** A file's path as DECLARED_SKIPS spells it. */
 const repoPath = (/** @type {string} */ file) => path.relative(process.cwd(), path.resolve(file)).split(path.sep).join("/");
@@ -103,7 +219,7 @@ async function runFiles(list, own) {
     if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
     if (data.skip === undefined || data.skip === false) return;
     const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
-    if (own === undefined || declaration === undefined || kind(data) !== "test" || !declaration.tests.includes(data.name) || !declaration.holds()) {
+    if (own === undefined || declaration === undefined || kind(data) !== "test" || !declaration.some((g) => g.tests.includes(data.name) && g.holds())) {
       problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
       return;
     }

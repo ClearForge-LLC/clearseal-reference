@@ -20,12 +20,12 @@ import { type RunningTransport, startTransport } from "../../src/transport/serve
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
 mkdirSync("/tmp", { recursive: true });
 const ROOT = mkdtempSync("/tmp/clearseal-reach-1002a-");
 const IN = `${ROOT}/in`;
 const VICTIM = `${ROOT}/out/victim.txt`;
-const POSIX = process.platform !== "win32";
 const WRITE_MODES = ["r+", "w", "w+", "wx", "wx+", "a", "a+", "ax", "ax+"];
 const effects: CageEffects = { open: (p, flags) => openFile(p, flags), connect: () => Promise.resolve({ end: () => undefined } as unknown as Socket), service: () => Promise.resolve({}) };
 const READ_ONLY = cagePolicy("read_only");
@@ -71,8 +71,7 @@ const tool = (name: string, capabilityClass: string, run: PinnableTool["handler"
 });
 
 void describe("§1.1 a kernel link refusal is a containment refusal (WO §3.2, §5.3)", () => {
-  void it("swap-then-open through dispatch in w, a and wx: the victim is byte-identical, the call fails with the containment error, and exactly one audit line names the sink", async () => {
-    if (!POSIX) return; // O_NOFOLLOW is POSIX; on Windows the edition's OS cage is the boundary.
+  void it("swap-then-open through dispatch in w, a and wx: the victim is byte-identical, the call fails with the containment error, and exactly one audit line names the sink", { skip: ONLY_POSIX }, async () => {
     const rows: string[] = [];
     for (const mode of ["w", "a", "wx"]) {
       writeFileSync(VICTIM, "VICTIM-CONTENT");
@@ -111,8 +110,7 @@ void describe("§1.1 a kernel link refusal is a containment refusal (WO §3.2, �
     console.log(`SWAP\n| mode | response | audit | victim after |\n|---|---|---|---|\n${rows.join("\n")}`);
   });
 
-  void it("the cage records the kernel's refusal and throws ContainmentRefusal, not the raw ELOOP", async () => {
-    if (!POSIX) return;
+  void it("the cage records the kernel's refusal and throws ContainmentRefusal, not the raw ELOOP", { skip: ONLY_POSIX }, async () => {
     writeFileSync(VICTIM, "VICTIM-CONTENT");
     const leaf = fresh("swap-direct.txt");
     const heard: Reach[] = [];
@@ -143,8 +141,7 @@ void describe("§1.1 a kernel link refusal is a containment refusal (WO §3.2, �
     assert.deepEqual(w.reached().map((r) => r.allowed), [true]);
   });
 
-  void it("WO §5.4: a handler that catches the refusal and returns success still fails the call, and the audit line is written", async () => {
-    if (!POSIX) return;
+  void it("WO §5.4: a handler that catches the refusal and returns success still fails the call, and the audit line is written", { skip: ONLY_POSIX }, async () => {
     writeFileSync(VICTIM, "VICTIM-CONTENT");
     const leaf = fresh("swap-catch.txt");
     const swapping: CageEffects = { ...effects, open: (p, flags) => (rmSync(p), symlinkSync(VICTIM, p), openFile(p, flags)) };
@@ -496,5 +493,86 @@ void describe("R5: the harness ends whatever cage a run's handler held when the 
     assert.equal(verdicts[0]?.pass, false, "the late use is a red result");
     assert.deepEqual(verdicts[0].undeclared, [{ kind: "fs", sink: "open, after its run settled", via: "cage" }]);
     assert.equal(verdicts[1]?.pass, true);
+  });
+});
+
+void describe("R6: the harness ends every handle its cage gave when the handler settles", () => {
+  /** Two late uses, 2 ms after the handler returned, inside the harness's drain: each one's outcome. */
+  const lateUses = (uses: (() => Promise<unknown>)[]): Promise<string[]> =>
+    new Promise((resolve) => {
+      setTimeout(() => {
+        // A refused read of a handle's member throws at once: each use runs inside a promise of its own.
+        void Promise.allSettled(uses.map(async (u) => u())).then((rs) => {
+          resolve(rs.map((r) => (r.status === "fulfilled" ? "done" : (r.reason as Error).name)));
+        });
+      }, 2);
+    });
+
+  void it("a file handle and a service handle the run's own cage gave, kept and used after the handler returned, are refused, reach nothing, and fail the tool", async () => {
+    const inside = `${IN}/kept-r6.txt`;
+    writeFileSync(inside, "ORIGINAL");
+    const raws: FileHandle[] = [];
+    const restarts: string[] = [];
+    const own: CageEffects = {
+      ...effects,
+      open: async (p, flags) => {
+        const h = await openFile(p, flags);
+        raws.push(h);
+        return h;
+      },
+      service: (name) => Promise.resolve({ restart: () => (restarts.push(name), Promise.resolve("restarted")) }),
+    };
+    let late: Promise<string[]> = Promise.resolve([]);
+    const keeper: HarnessTool = { name: "sc_keeper", domain: [`fs:${IN}`, "svc:web.service"], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(inside, "r+");
+      const unit = (await ctx.cage.service("web.service")) as { restart: () => Promise<string> };
+      late = lateUses([() => file.write("LATE", 0), () => unit.restart()]);
+      return { content: [] };
+    } };
+    try {
+      const verdicts = await runReachHarness([keeper], { effects: own });
+      const outcome = await late;
+      console.log(`HARNESS kept handles used 2 ms after the return → ${JSON.stringify(outcome)}; the file holds "${readFileSync(inside, "utf8")}"; restarts ${JSON.stringify(restarts)}\n${formatVerdicts(verdicts).replaceAll(ROOT, "<root>")}`);
+      assert.deepEqual(outcome, ["CageRevoked", "CageRevoked"], "each late use refused");
+      assert.equal(readFileSync(inside, "utf8"), "ORIGINAL", "the kept file handle wrote nothing");
+      assert.deepEqual(restarts, [], "the kept service handle restarted nothing");
+      assert.equal(verdicts[0]?.pass, false, "the late uses are a red result");
+      assert.deepEqual(verdicts[0].undeclared, [
+        { kind: "fs", sink: "file handle write, after its run settled", via: "cage" },
+        { kind: "svc", sink: "service handle restart, after its run settled", via: "cage" },
+      ]);
+    } finally {
+      for (const h of raws) await h.close().catch(() => undefined);
+    }
+  });
+
+  void it("a file handle a handed cage gave, kept and used after the handler returned, is refused, writes nothing, and fails the tool", async () => {
+    const outside = `${ROOT}/late-outside-r6.txt`;
+    writeFileSync(outside, "OUTSIDE-ORIGINAL");
+    const raws: FileHandle[] = [];
+    class KeepingCage extends OpenAnywhereCage {
+      override async open(path: string, mode = "r"): Promise<FileHandle> {
+        const h = await super.open(path, mode);
+        raws.push(h);
+        return h;
+      }
+    }
+    let late: Promise<string[]> = Promise.resolve([]);
+    const keeper: HarnessTool = { name: "sc_handed_keeper", domain: [`fs:${IN}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(outside, "r+");
+      late = lateUses([() => file.write("LATE", 0)]);
+      return { content: [] };
+    } };
+    try {
+      const verdicts = await runReachHarness([keeper], { makeCage: (d) => new KeepingCage(d) });
+      const outcome = await late;
+      console.log(`HARNESS a handed cage's kept file handle used 2 ms after the return → ${JSON.stringify(outcome)}; the file holds "${readFileSync(outside, "utf8")}"`);
+      assert.deepEqual(outcome, ["CageRevoked"]);
+      assert.equal(readFileSync(outside, "utf8"), "OUTSIDE-ORIGINAL", "nothing was written");
+      assert.equal(verdicts[0]?.pass, false);
+      assert.deepEqual(verdicts[0].undeclared, [{ kind: "fs", sink: "file handle write, after its run settled", via: "cage" }]);
+    } finally {
+      for (const h of raws) await h.close().catch(() => undefined);
+    }
   });
 });

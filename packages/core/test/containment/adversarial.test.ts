@@ -19,12 +19,12 @@ import { definitions } from "../fixtures/containment-tools.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
+import { ONLY_LINUX, ONLY_POSIX } from "../fixtures/platform.ts";
 
 mkdirSync("/tmp", { recursive: true });
 const ROOT = mkdtempSync("/tmp/clearseal-reach-a-");
 const IN = `${ROOT}/in`;
 const OUT = `${ROOT}/out/secret.txt`;
-const POSIX = process.platform !== "win32";
 const effects: CageEffects = { open: (p, m) => openFile(p, m), connect: () => Promise.resolve({ end: () => undefined } as unknown as Socket), service: () => Promise.resolve({}) };
 const cage = (entries: string[] | null, e: CageEffects = effects): RecordingCage => new RecordingCage(parseDomain(entries), e);
 
@@ -39,22 +39,19 @@ after(() => {
 });
 
 void describe("the cage (A2, A3, A13, A15)", () => {
-  void it("A2: a dangling symlink leaf is refused, and nothing is created outside the root on write", async () => {
-    if (!POSIX) return;
+  void it("A2: a dangling symlink leaf is refused, and nothing is created outside the root on write", { skip: ONLY_POSIX }, async () => {
     const target = `${ROOT}/out/created.txt`;
     symlinkSync(target, `${IN}/dangling.txt`);
     await assert.rejects(cage([`fs:${IN}`]).open(`${IN}/dangling.txt`, "w"), ContainmentRefusal);
     assert.equal(existsSync(target), false);
   });
 
-  void it("A3: the opened descriptor is checked after the open: a file swapped in from outside is closed and refused", async () => {
-    if (process.platform !== "linux") return;
+  void it("A3: the opened descriptor is checked after the open: a file swapped in from outside is closed and refused", { skip: ONLY_LINUX }, async () => {
     const swapping: CageEffects = { ...effects, open: (_p, m) => openFile(OUT, m) };
     await assert.rejects(cage([`fs:${IN}`], swapping).open(`${IN}/ok.txt`), ContainmentRefusal);
   });
 
-  void it("R-1: a symlink swapped into the leaf between check and open cannot create or truncate a file outside the root (O_NOFOLLOW)", async () => {
-    if (!POSIX) return;
+  void it("R-1: a symlink swapped into the leaf between check and open cannot create or truncate a file outside the root (O_NOFOLLOW)", { skip: ONLY_POSIX }, async () => {
     const victim = `${ROOT}/out/victim.txt`;
     for (const mode of ["w", "a"]) {
       writeFileSync(victim, "VICTIM-CONTENT");
@@ -123,8 +120,7 @@ void describe("the domain parser (A11 #12, #17; A14)", () => {
 const harnessTool = (name: string, domain: string[] | null, handler: PinnableTool["handler"]) => ({ name, domain, capabilityClass: "read_only", handler, corpus: [{}] });
 
 void describe("the harness (A4–A7, A11 #33 #37 #38)", () => {
-  void it("A4: a direct read through an in-root symlink to outside fails the tool", async () => {
-    if (!POSIX) return;
+  void it("A4: a direct read through an in-root symlink to outside fails the tool", { skip: ONLY_POSIX }, async () => {
     symlinkSync(OUT, `${IN}/link.txt`);
     const [v] = await runReachHarness([harnessTool("via_link", [`fs:${IN}`], () => Promise.resolve({ content: [{ type: "text", text: fs.readFileSync(`${IN}/link.txt`, "utf8") }] }))]);
     assert.equal(v?.pass, false);

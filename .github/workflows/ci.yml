@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+# CSR-WO-3003 R6: no Node here reads or writes a compile cache. scripts/test.mjs refuses every other NODE_* variable.
+env:
+  NODE_DISABLE_COMPILE_CACHE: "1"
+
 jobs:
   test:
     strategy:
@@ -23,6 +27,8 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: node --version
+      # CSR-WO-3003 R6: before any npm command, with Node directly: npm's script-shell and node-options are unset.
+      - run: node scripts/check-npm-config.mjs
       - run: npm ci
       # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
       # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those

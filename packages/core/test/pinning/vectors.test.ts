@@ -9,11 +9,16 @@
 // version-3 code did not produce.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { CANONICAL_FORM_VERSION } from "../../src/pinning/canonical.ts";
 import { agreement, oracleAnswers, typescriptAnswer, type Request } from "./harness.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
 type Vector = Request & { id: string; rule: string; expect: "canonical" | "refuse"; canonical_hex?: string; sha256?: string };
 
@@ -76,5 +81,40 @@ void describe("the canonical-form vectors (docs/canonical-form.md A1–A14)", ()
     const disagreements = file.vectors.filter((v, i) => agreement(answers[i] ?? { ok: false, rule: "none" }) !== (v.expect === "refuse" ? "refused" : `bytes ${v.canonical_hex ?? ""}`));
     console.log(`VECTORS ${String(file.vectors.length)} vectors; oracle disagreements: ${String(disagreements.length)}`);
     assert.deepEqual(disagreements.map((v) => v.id), []);
+  });
+});
+
+void describe("R6: the oracle cross-check runs only an interpreter it can identify as CPython 3", () => {
+  const HARNESS = pathToFileURL(join(import.meta.dirname, "harness.ts")).href;
+  /** pythonCommand() in a fresh process, CLEARSEAL_PYTHON set to `named`: the interpreter it chose, or its refusal. */
+  const chosen = (named: string): string => {
+    const code = `import(${JSON.stringify(HARNESS)}).then((m) => { try { console.log("CHOSE " + m.pythonCommand()); } catch (e) { console.log("REFUSED " + e.message); } });`;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...process.env, CLEARSEAL_PYTHON: named }, timeout: 60_000 });
+    return `${r.stdout}${r.stderr}`.trim();
+  };
+  const dir = mkdtempSync(join(tmpdir(), "clearseal-python-"));
+  const refused = (name: string, named: string): void => {
+    const out = chosen(named);
+    console.log(`ORACLE CLEARSEAL_PYTHON as ${name} → ${out.replaceAll(dir, "<dir>").replaceAll(process.execPath, "<node>")}`);
+    assert.match(out, /^REFUSED /, `${name} is refused`);
+  };
+  void it("a bare name, not a full path, is refused, though it is a Python 3 on PATH", () => {
+    refused("a bare name", process.platform === "win32" ? "python" : "python3");
+  });
+  void it("a directory is refused", () => {
+    refused("a directory", dir);
+  });
+  void it("a regular file named in full that is not CPython (Node's own executable) is refused", () => {
+    refused("Node's executable", process.execPath);
+  });
+  void it("a program that answers the version probe as Python 3 would, and is no Python, is refused", { skip: ONLY_POSIX }, () => {
+    const fake = join(dir, "fake-python");
+    writeFileSync(fake, "#!/bin/sh\necho 3\n");
+    chmodSync(fake, 0o755);
+    try {
+      refused("a script that prints 3", fake);
+    } finally {
+      rmSync(fake, { force: true });
+    }
   });
 });

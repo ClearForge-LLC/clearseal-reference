@@ -33,6 +33,7 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
+import { ONLY_LINUX } from "../fixtures/platform.ts";
 
 // SYS-2's refusal: no service manager the binding knows (another platform), or systemd not running.
 const SYS2 = /no service manager the binding knows on|systemd is not the running service manager/;
@@ -732,9 +733,8 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.ok(audits.some((a) => a.startsWith("service-call ") && a.includes('"reason":"revoked"')), "the call's own restart ended refused, as revoked");
   });
 
-  void it("SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included", async () => {
+  void it("SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included", { skip: ONLY_LINUX }, async () => {
     // No binding here: this test's guard is R1's, unchanged.
-    if (process.platform !== "linux") return;
     let kept: { open: (p: string, m?: string) => Promise<unknown>; list: (p: string) => Promise<unknown> } | undefined;
     const keeper: PinnableTool = { name: "keeper", description: "Keeps its cage.", inputSchema: { type: "object" }, capability: tag("keeper"), handler: (_a, ctx) => {
       kept = ctx.cage;

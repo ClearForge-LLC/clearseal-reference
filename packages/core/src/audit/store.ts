@@ -77,6 +77,14 @@ function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => void): 
   }
 }
 
+/** R6: an fsync of the log that failed (AU-9): its rows may not be on disk. */
+export class LogUnsynced extends Error {
+  constructor(cause: unknown) {
+    super(`an fsync of the audit log failed (${cause instanceof Error ? cause.message : "unknown"}): its rows may not be on disk, so the store writes no row and signs no checkpoint after it (AU-9)`, { cause });
+    this.name = "LogUnsynced";
+  }
+}
+
 /** R5: a checkpoint line the anchor wrote whole, whose fsync then failed (AU-3, AU-24). */
 export class AnchorUnsynced extends Error {
   constructor(cause: unknown) {
@@ -163,6 +171,8 @@ export class JsonLinesStore implements AuditStore {
   #torn = false;
   /** AU-3, AU-24 (R5): set when a checkpoint line was written but its fsync failed; the store writes nothing after it. */
   #unsynced = false;
+  /** AU-9 (R6): the failed fsync of the log, once one failed; the store writes and signs nothing after it. */
+  #logUnsynced: LogUnsynced | undefined;
   #resumed: { fromSeq: number; unanchored: number } | undefined;
 
   constructor(options: JsonLinesStoreOptions) {
@@ -242,6 +252,7 @@ export class JsonLinesStore implements AuditStore {
     if (this.#closed) throw new Error("the audit store is closed");
     if (this.#torn) throw new Error("the audit log ends in a torn row: the store writes nothing after it (AU-3, AU-20)");
     if (this.#unsynced) throw new Error("the audit anchor's last checkpoint was written but not synced: the store writes nothing after it (AU-3, AU-24)");
+    if (this.#logUnsynced !== undefined) throw this.#logUnsynced;
     // AU-33 (R3): the adoption counts as recorded only once its row is written. A write that throws (ENOSPC) leaves
     // it pending, so this run signs nothing for rows it never recorded adopting, and its next row tries again.
     const r = this.#resumed;
@@ -276,7 +287,19 @@ export class JsonLinesStore implements AuditStore {
   }
 
   flush(): void {
-    fsyncSync(this.#fd);
+    this.#syncLog();
+  }
+
+  /** AU-9 (R6): fsyncs the log. After an fsync that failed, a later one can report success for rows the kernel dropped,
+   *  so the first failure stops the store: every later append and flush throws it, and nothing more is signed. */
+  #syncLog(): void {
+    if (this.#logUnsynced !== undefined) throw this.#logUnsynced;
+    try {
+      fsyncSync(this.#fd);
+    } catch (err) {
+      this.#logUnsynced = new LogUnsynced(err);
+      throw this.#logUnsynced;
+    }
   }
 
   /** The log's descriptor, read-only use: the row mirror reads back what one append wrote (AU-29). */
@@ -288,13 +311,13 @@ export class JsonLinesStore implements AuditStore {
    *  under the journal anchor, whose runs each start at seq 0 knowing no earlier checkpoint, its close would otherwise
    *  sign the last run's count again, which verify rightly reads as a replay. */
   #checkpointIfPending(): void {
-    if (!this.#closed && this.#resumed === undefined && this.#seq > this.#checkpointedCount) this.#checkpoint();
+    if (!this.#closed && this.#logUnsynced === undefined && this.#resumed === undefined && this.#seq > this.#checkpointedCount) this.#checkpoint();
   }
 
   /** Signs and anchors the head (AU-9, AU-10). The log is fsync-ed first, so a checkpoint never
    *  covers a row that is not on disk. */
   #checkpoint(): void {
-    fsyncSync(this.#fd);
+    this.#syncLog();
     const unsigned = { kid: this.#signer.kid, seq: this.#checkpointSeq, head: this.#prev, count: this.#seq, time: new Date(this.#now()).toISOString() };
     const sig = Buffer.from(this.#signer.sign(checkpointPayload(unsigned))).toString("base64url");
     try {

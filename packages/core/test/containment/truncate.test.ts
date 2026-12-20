@@ -12,9 +12,9 @@ import { after, describe, it } from "node:test";
 
 import { type CageEffects, ContainmentRefusal, type Reach, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
+import { ONLY_WINDOWS } from "../fixtures/platform.ts";
 
 const LINUX = process.platform === "linux";
-const WINDOWS = process.platform === "win32";
 mkdirSync("/tmp", { recursive: true });
 const BASE = mkdtempSync("/tmp/clearseal-truncate-");
 const ROOT = `${BASE}/root`;
@@ -176,11 +176,7 @@ void describe("CNT-11: no truncation before the post-open checks pass (CSR-WO-20
     assert.equal(readFileSync(outside, "utf8"), CONTENT, "the outside file is intact");
   });
 
-  void it("CNT-11 on Windows (D9, as measured on the CI runner): a w open of a hidden file is EPERM through Node's own open(w), from its CREATE_ALWAYS, and opens and is emptied through the cage", (t) => {
-    if (!WINDOWS) {
-      t.diagnostic("Windows only: file attributes");
-      return;
-    }
+  void it("CNT-11 on Windows (D9, as measured on the CI runner): a w open of a hidden file is EPERM through Node's own open(w), from its CREATE_ALWAYS, and opens and is emptied through the cage", { skip: ONLY_WINDOWS }, () => {
     return (async () => {
       const outcome = async (f: () => Promise<FileHandle>): Promise<string> => {
         try {
