@@ -961,3 +961,118 @@ Reduction pass (diff): ±0 lines (one copy of a list gone) · 1 duplicate remove
   decided; the counts check beside the per-event rules, which catches a missing summary; the R5 binding test beside
   the renamed R3 and R4 tests, the only one asserting that a limit reached stays `timeout`; one runner fixture per
   failure kind.
+
+## 14. R6: the fix round after the second re-test
+
+Both reviewers re-tested `4417f31` and again answered no to the priority question. The principal copy, anchor fsync,
+torn UTF-8, RFC 6750 codes and `timer-not-held` closed, and two of the runner's rules held. R6-1 to R6-6 are fixed on
+this branch, and R6-7 is stated in the rules files, the runner's header and CONTRIBUTING. Each fix has a committed test
+that is red on `4417f31`, failing an assertion of its own, and passes here, and a deletion row for each control it adds (§14.3). No
+real service was touched: every binding test runs stub programs.
+
+**The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
+one lives only in the tests' code.
+
+### 14.1 Item · class · fix · test · row
+
+| R6 | Class | Fix | Test (red on `4417f31`, green here) | Deletion row |
+|---|---|---|---|---|
+| R6-1 | Harness lifetime: a handle the run's cage gave outlived the run, and a late use of it was refused but never red | `runCage` puts every file, socket and service handle the cage hands out under the run's end (a proxy over an empty target, so a frozen handle binds none of its answers); a member read or a method called after the settle is refused and is a red result, named by its operation. The run's own `RecordingCage` is revoked at the settle, before the drain | `corrections.test.ts` "R6: the harness ends every handle its cage gave…" (three: the run's own cage, a handed cage, and the cage revoked before the drain through a factory's own reference) | `harness-handle-wrapped`; `harness-revokes-cage` re-proven (F60) |
+| R6-2 | Audit durability: after a failed fsync of the log the store wrote on, and its next checkpoint signed rows that might not be on disk | The first failed fsync of the log is kept (`LogUnsynced`). Every later append and flush throws it, and no checkpoint is tried, by the timer or at close. The next start adopts the unanchored rows (AU-9, AU-25) | `journal.test.ts` "AU-9 (R6): after the log's fsync fails…" (an fsync seam on the log) | `log-unsynced-append`, `log-unsynced-flush`, `log-unsynced-latch`, `log-unsynced-no-sign` |
+| R6-3 | Runner trust: the runner honoured variables of its own environment that steer Node or npm, and the oracle cross-check took any interpreter it was named | One rule at the runner's start: any `NODE_*` variable but `NODE_DISABLE_COMPILE_CACHE` (and `NODE_OPTIONS`, which its own R5 refusal judges), and npm's script-shell or node-options setting, refuses the run. CI sets `NODE_DISABLE_COMPILE_CACHE=1` for every job, and runs `scripts/check-npm-config.mjs` with Node directly before any npm command (F57). `CLEARSEAL_PYTHON` must name a regular file by its full path, and any candidate must answer, isolated (`-I`), that it is CPython 3 (F61) | `runner.test.ts` "CSR-WO-3003 R6: the runner refuses its own risky environment…" (five rule-1 cases and the npm check); `vectors.test.ts` "R6: the oracle cross-check runs only an interpreter it can identify as CPython 3" (four; the bare name and the look-alike program are red on `4417f31`, the other two hold there too) | `runner-env-refused`, `npm-config-checked`, `oracle-python-full-path`, `oracle-python-cpython` |
+| R6-4 | Silent passes: a test of one platform's behaviour returned early elsewhere, so a body that never ran counted as a pass | Each such test now skips off its platform with its reason (`test/fixtures/platform.ts`), and is declared by file, exact name and condition in `scripts/declared-skips.mjs`, which the test runner and the control-deletion baseline both read (F59). 24 tests converted, and R6-3's POSIX-only test declared the same way (F58) | `runner.test.ts` "R6-4: a test of another platform's behaviour is counted as skipped by name…" | `runner-skip-while-holds`; `runner-skip-exact-name` and `runner-skip-by-own-file` regenerated over the shared list |
+| R6-5 | Verdict reading: a refusal's `unavailable` was not type-checked | `unavailable` must be absent, or a plain object whose `retryAfterS` is a number in (0, 3600]; anything else is a `verifier-contract` breach, `unavailable-malformed` (F62) | `refusal-audit.test.ts` "R6: an unavailable verdict is a plain object with a retry-after in range…" (twelve: eleven refused, one accepted) and R5's throwing retry-after, now a breach | `verdict-unavailable-plain`, `verdict-unavailable-range`; `verdict-retry-after-number` re-proven |
+| R6-6 | Verify scope: one byte that was not UTF-8 anywhere in a journal export failed the verify, though such lines are to be ignored | The export is split into lines on its bytes; only the anchor lines are decoded, strictly. An anchor line that is not UTF-8 is a malformed checkpoint, and a cut last one is torn | `journal.test.ts` "AU-31 (R6): a line that is not UTF-8 and not an anchor line is ignored…" | None: the removed whole-export decode is an absence, and the strict decode of an anchor line a layer behind the checkpoint's own checks, exempt with the proof (F65) |
+| R6-7 | Rules text | Stated (§14.2) | (statement only) | (none) |
+
+### 14.2 R6-7: what was stated
+
+- **The runner's trust model**, in the runner's header comment and in CONTRIBUTING: what it refuses (its
+  environment, its arguments, a config file, Node's own test controls) and what it trusts (what each test process
+  reports). Test code that imitates the reporter, ends its own process, or runs its body in a worker or child
+  process with its output captured is for review. The header also states rule 1's environment refusal and R6-4's
+  declared platform skips.
+- **AU-24**: when the unsynced checkpoint line is lost, its seq is signed again over another count; the anchor on disk
+  holds it once, and a copy taken before the loss disagrees with it.
+- **AU-9** after R6-2, **AU-31** after R6-6, **G6** (`auth/CHECKS.md`) after R6-5.
+- **SYS-13**: its built-ins named by class, not listed. **SYS-5**: its limit paragraph at class level.
+  **SYS-14**: its broken sentence mended, and the harness after R6-1.
+- **The harness's limit**, restated for R6-1, with what the change review raised: an object the handler built from a
+  handle before its settle acts on that handle's resource unchecked, the in-process class.
+
+### 14.3 Deletion rows
+
+- **12 new rows**, one for each control R6 adds that a test can see (§14.1): `harness-handle-wrapped`, the four
+  `log-unsynced-*`, `runner-env-refused`, `npm-config-checked`, `runner-skip-while-holds`, `oracle-python-full-path`,
+  `oracle-python-cpython`, `verdict-unavailable-plain`, `verdict-unavailable-range`. Each stub was generated from the
+  committed tree in a scratch worktree, one hunk, and turns every test it names red by assertion. A thirteenth was
+  withdrawn before any push (F65). Two test-code files the stubs edit are named as such in the deletion runner
+  (`scripts/check-npm-config.mjs`, `test/pinning/harness.ts`), and `scripts/declared-skips.mjs` with them.
+- **23 existing stubs regenerated**, because the code they edit moved: the same deletions, except
+  `verdict-retry-after-number` (the type check of R6's contract), `store-empty-run-signs-nothing` (over the line R6
+  extended), and the three runner rows over the declared skips, which now edit the shared list. Rows repointed:
+  `harness-revokes-cage` and `cage-revoke-handles` (F60), and `verdict-retry-after-number` to R6's tests.
+- **Rerun:** every row over a file this round changed: 257 rows, all red by assertion but the two named in F60 and F65,
+  which were then fixed. After those fixes and the reduction, the 28 rows over the runner, the skip list, the npm
+  check, `audit/journal.ts` and `cage-revoke-handles` ran again: all red. The rows over `containment/reach.test.ts`,
+  whose temporary root is fixed, ran in one stream.
+- **One exemption** (`test/deletion/exempt.json`): verify's decoding of the anchor lines alone, an absence (the whole-
+  export decode is gone) and a layer (F65), with the AU-31 (R6) test as its proof.
+- **Coverage:** the detector is green over the real repository.
+
+### 14.4 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F57 | One of the three runner routes cannot be closed inside the runner: a script-shell setting that names a program other than a shell makes npm skip the script and exit 0, so the runner never starts. The runner's own rule covers the setting when it does start; for the rest, CI runs `scripts/check-npm-config.mjs` with Node directly, before any npm command, and it fails when npm's own reading of its configuration (every `.npmrc`, and its environment variables) sets script-shell or node-options. The ruling named a refusal at the runner's start; this second piece is a shape it did not name | `scripts/check-npm-config.mjs`, `.github/workflows/ci.yml` | ruling shape extended | Keep the CI step; a local `npm run check` under such a setting is outside both, as is any command npm never starts | Yes |
+| F58 | The ruling counted about nine early returns. The inventory found 24 tests whose body asserts nothing but the platform before returning, and converted all of them; tests that assert a real platform behaviour before returning (a Windows refusal, a measured Windows result) are kept, since their body runs | test files listed in `scripts/declared-skips.mjs` | inventory | None | No |
+| F59 | The control-deletion baseline refused every skip, so the converted tests stopped it on Linux. `DECLARED_SKIPS` moved to `scripts/declared-skips.mjs`, which both runners read: the baseline admits exactly the declared skips whose condition holds. Proven by a test in `scripts/control-deletion.test.mjs` (a declared skip, the same skip where its condition does not hold, in another file, and under another name); no deletion row, since a row's tests must lie under `packages/` | `scripts/declared-skips.mjs`, `scripts/control-deletion.mjs` | found while building R6-4, fixed | None | No |
+| F60 | The handle wrapper masks two R1 rows, `harness-revokes-cage` and `cage-revoke-handles` (the run over the changed files found the second): with the revoke deleted, R1's kept service handle is still refused, by the wrapper. The revoke is now proven through the one reference the facade does not cover, a cage factory's own; that test is also red on `4417f31`, where the revoke came after the drain | `containment/harness.ts`, `corrections.test.ts` | row masked by a new layer, re-proven | None | No |
+| F61 | `CLEARSEAL_PYTHON`: the ruling's first option is built (a regular file by its full path, identified as CPython 3), not the removal. The identification is a probe of the program's answer, so a program that answers as CPython does and serves the oracle with something else still passes, as a `python3` first on `PATH` would | `test/pinning/harness.ts` | stated residue | None; the variable's removal remains the other option the ruling allowed | No |
+| F62 | R6-5's range is (0, 3600] s: the transport's own Retry-After bound, and the core's own verifier never answers below 1 s. A third-party verifier that answered `unavailable: true` or `{}` got a `503` before R6 and gets a `500` contract breach now | `transport/verifier.ts` | behaviour change | Name it in the release notes | No |
+| F63 | The change review noted that a checkpoint the interval timer starts throws out of its callback when the log's fsync fails, as before R6; since R6 that happens once, since the store stops after it | `audit/store.ts` | observation, pre-existing | None in R6 | No |
+| F64 | Minting: every push of this round minted its token through the other connector, the one the open question to the gate is about (its name is kept out of this public repository and given to the operator directly), narrowed to this repository and revoked after each push, as directed while the gate considers the question | push path | process | The gate's answer | No |
+| F65 | The strict decode of an anchor line, built for R6-6, had a row that stayed green under its stub: a line decoded loosely still fails the checkpoint's form or signature check. It is a layer, not a control a test can see, so it is labelled `belt-and-suspenders:` and exempt with that reason; the row, new this round, was withdrawn before any push | `audit/journal.ts`, `test/deletion/exempt.json` | row withdrawn, layer exempt | None | No |
+| F66 | The reduction pass found the transport's Retry-After bound (3600 s) written twice: `RETRY_AFTER_MAX_S`, new in `transport/verifier.ts`, and the literal in `transport/server.ts`'s 503 path, a file R6 does not change | `transport/server.ts` | reduction, not applied | Use the constant when that file next changes (its stub `outage-503` edits that line) | No |
+
+Not in R6, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49 and F52 to F54 stand.
+
+### 14.5 Gates (on the build host, in a capped scope)
+
+- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 123 files and 1,896 tests, with five
+  skipped as declared (the two real-manager tests, the tmpfs test, and two Windows-only tests), and the rest. The
+  deletion runner's self-test and its own tests (19, the baseline's new one among them), and `.github/scripts`' 215.
+- The deletion rows (§14.3).
+- The red proof: each R6 test, run against `4417f31`'s source with this branch's tests: 26 tests red, each failing an
+  assertion of its own. Four more hold there too, as guards: the accepted 5 s verdict, the per-test skip condition, and the
+  oracle's refusal of a directory and of Node's executable, which `4417f31`'s probe also failed.
+- The canonical vectors regenerate with no diff.
+- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and no
+  `systemctl`: 1,885 passed, 5 skipped as declared. The 10 failures of every round are there (git and `ssh-keygen`,
+  which the image lacks); none involves the binding, and 39 binding tests print SYS-2's refusal. One more failed: the
+  rule-1 test's npm route runs `node` by name (since F56), and the image has none on its `PATH`. Run again with Node
+  on the `PATH`, the runner's 29 tests pass there.
+- The leak gate passes its self-test, the tree and the history.
+- CI on every platform, Windows included: the PR carries its result.
+
+### 14.6 Adversarial pass: an independent change review
+
+- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `4417f31` with
+  the rules files as the threat model (a remote party whose bytes reach a verifier answer, the journal export or the
+  log; a third-party verifier or edition; a test author). It found nothing: no finding, no hardening item. Its five
+  threat-model notes match this round's text (G6, AU-9, AU-31, SYS-14, the runner).
+- **Its observations, acted on:** an object a handler builds from a handle before its settle escapes the wrapper, the
+  in-process class, now in the harness's stated limit (§14.2); the interval timer's first failed checkpoint (F63).
+
+### 14.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): −2 net lines in the change and one copy of the npm settings check · 2 duplicates removed · 1 dead path removed · 1 protected kept · 1 finding above (F66).
+- **Applied:** the runner's environment filter lost a guard no value can meet (environment values are strings) and one
+  stage; `check-npm-config.mjs` lost its own environment check, which npm's reading of its configuration already
+  makes; the declared skips are one list for both runners (F59).
+- **Not applied:** the Retry-After bound in `transport/server.ts`, outside this round (F66); merging the two
+  `unavailable-malformed` checks, which are proven by two rows.
+- **Kept:** the strict decode of an anchor line, labelled `belt-and-suspenders:` (F65); the platform conditions in
+  both `test/fixtures/platform.ts` and the skip list, each the other's cross-check, which `runner-skip-while-holds`
+  proves.
+
