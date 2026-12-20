@@ -161,8 +161,21 @@ if (passed === 0) {
 // this job, as CI's Linux job names the real-manager, tmpfs and write-back tests. A run holding none of them is not
 // judged; one holding some must hold them all, and each of their declared tests must have run. A named file that does
 // not exist fails every run, so removing the file does not quietly lift the rule.
-const mustRun = (process.env["CLEARSEAL_MUST_RUN"] ?? "").split(",").map((f) => f.trim()).filter((f) => f !== "");
-for (const f of mustRun) if (!existsSync(path.resolve(f))) problems.push(`CLEARSEAL_MUST_RUN names ${f}, which does not exist`);
+// R8: each entry is read as a path from the repository root and held in the one spelling DECLARED_SKIPS uses
+// (repository-relative, POSIX), whether it was written with ./, as an absolute path, or with backslashes. One that does
+// not resolve inside the repository fails the run: a differently spelled path never quietly lifts the rule.
+/** @type {string[]} */
+const mustRun = [];
+for (const raw of (process.env["CLEARSEAL_MUST_RUN"] ?? "").split(",").map((f) => f.trim()).filter((f) => f !== "")) {
+  const posix = raw.replaceAll("\\", "/");
+  const rel = path.relative(process.cwd(), path.resolve(posix)).split(path.sep).join("/");
+  if (rel === "" || rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) {
+    problems.push(`CLEARSEAL_MUST_RUN names ${raw}, which is outside the repository`);
+    continue;
+  }
+  mustRun.push(rel);
+  if (!existsSync(path.resolve(rel))) problems.push(`CLEARSEAL_MUST_RUN names ${rel}, which does not exist`);
+}
 const held = mustRun.filter((f) => own.some((o) => repoPath(o) === f));
 if (held.length > 0) {
   for (const f of mustRun) {

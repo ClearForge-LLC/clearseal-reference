@@ -45,7 +45,9 @@ what imitates the reporter, ends its own process early, or runs its body in a wo
 process whose output it captures is caught by review, not by the runner. A test of one platform's behaviour is skipped
 elsewhere and declared in `scripts/declared-skips.mjs`, or asserts the refusal the code defines there. It is never
 returned from early: `packages/core/test/tooling/early-return.test.ts` fails when a test file or test helper, under a
-test of the platform, returns before it has asserted anything. The runner names every declared test that ran and every one
-that skipped, and `CLEARSEAL_MUST_RUN` names files whose declared tests must all run on a job (CI's Linux job names
-the real service manager, tmpfs and write-back tests). Run it as CI does, with no `NODE_*` variable set but the one
+test of the platform, returns before it has asserted anything. That lint is best effort and can be evaded; it catches
+the honest slip. The guarantee is the declared skips plus the must-run list: the runner names every declared test that
+ran and every one that skipped, and `CLEARSEAL_MUST_RUN` names files (repository paths, in any spelling the runner
+resolves inside the repository; one outside it fails the run) whose declared tests must all run on a job (CI's Linux
+job names the real service manager, tmpfs and write-back tests). Run it as CI does, with no `NODE_*` variable set but the one
 the runner names.

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
@@ -301,5 +301,29 @@ void it(${JSON.stringify(name)}, ${skips ? `(t) => { t.skip("not run: no tmpfs h
     assert.ok(required.out.includes(`test: FAIL — a test that must run on this job did not: ${file} :: ${name}`), required.out);
     assert.equal(gone.status, 1, gone.out);
     assert.ok(gone.out.includes("test: FAIL — CLEARSEAL_MUST_RUN names packages/core/test/audit/removed.test.ts, which does not exist"), gone.out);
+  });
+
+  void it("R8-4: a must-run path spelled with ./, as an absolute path in the repository, or with backslashes is still enforced", () => {
+    const dot = runner(file, { cwd: planted(true), relative: true, env: { CLEARSEAL_MUST_RUN: `./${file}` } });
+    const absDir = planted(true);
+    const absolute = runner(file, { cwd: absDir, relative: true, env: { CLEARSEAL_MUST_RUN: join(absDir, file) } });
+    const back = runner(file, { cwd: planted(true), relative: true, env: { CLEARSEAL_MUST_RUN: file.split("/").join("\\") } });
+    console.log(`RUNNER a must-run path spelled ./ → exit ${String(dot.status)}, absolute → exit ${String(absolute.status)}, backslashes → exit ${String(back.status)}: ${failLine(dot.out)}`);
+    for (const [spelling, r] of [["./", dot], ["absolute", absolute], ["backslash", back]] as const) {
+      assert.equal(r.status, 1, `${spelling} spelling lifted the rule: ${r.out}`);
+      assert.ok(r.out.includes(`test: FAIL — a test that must run on this job did not: ${file} :: ${name}`), `${spelling}: ${r.out}`);
+    }
+  });
+
+  void it("R8-4: a must-run path that does not resolve inside the repository is refused", () => {
+    // An existing file outside the working directory, by an absolute path and by a path that climbs out.
+    const dir = planted(false);
+    const absolute = runner(file, { cwd: dir, relative: true, env: { CLEARSEAL_MUST_RUN: `${file},${process.execPath}` } });
+    const climbing = runner(file, { cwd: dir, relative: true, env: { CLEARSEAL_MUST_RUN: `${file},${relative(dir, process.execPath)}` } });
+    console.log(`RUNNER a must-run path outside the repository → exit ${String(absolute.status)}, climbing out → exit ${String(climbing.status)}: ${failLine(absolute.out)}`);
+    for (const [spelling, r] of [["absolute", absolute], ["climbing", climbing]] as const) {
+      assert.equal(r.status, 1, `${spelling} outside path was accepted: ${r.out}`);
+      assert.ok(/test: FAIL — CLEARSEAL_MUST_RUN names .*, which is outside the repository/.test(r.out), `${spelling}: ${r.out}`);
+    }
   });
 });
