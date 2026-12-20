@@ -971,3 +971,7 @@ cage-open-truncate-checks-call
 cage-list-checks-call
 runner-must-run-declared
 cage-list-failure-refused
+cage-factory-admission-only
+cage-factory-admitted-domain
+cage-factory-own-domain
+cage-factory-off-entry

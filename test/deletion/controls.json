@@ -15293,6 +15293,66 @@
         "R9: a list its handler did not await that fails once the call has ended is refused, not its error, and is the node's cage-revoked row"
       ],
       "stub": "stubs/cage-list-failure-refused.patch"
+    },
+    {
+      "id": "cage-factory-admission-only",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 4, SYS-16: the core's cage factory is built only from PinGate.admit's own Admission (the stub drops the check)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/cage-factory-admission-only.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (item 4): the core's cage factory takes PinGate.admit's own Admission alone: an admission-shaped object naming an svc: unit opens no binding and reaches no unit"
+      ]
+    },
+    {
+      "id": "cage-factory-admitted-domain",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 4, SYS-16: the factory refuses a domain and class no admitted entry pinned (the stub builds the caller's domain instead)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/cage-factory-admitted-domain.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (item 4): the factory refuses a domain or class no admitted entry pinned, and builds an admitted one's cage from the admitted domain"
+      ]
+    },
+    {
+      "id": "cage-factory-own-domain",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 4, SYS-16: an admitted cage is built from the admitted entry's own parsed domain, never the caller's object (the stub builds from the caller's)",
+      "touches": [
+        "packages/core/src/pinning/registry.ts"
+      ],
+      "stub": "stubs/cage-factory-own-domain.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (item 4): the factory refuses a domain or class no admitted entry pinned, and builds an admitted one's cage from the admitted domain"
+      ]
+    },
+    {
+      "id": "cage-factory-off-entry",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 item 4, SYS-16: the package entry does not export the core's cage factory (the stub re-exports the whole registry module)",
+      "touches": [
+        "packages/core/src/index.ts"
+      ],
+      "stub": "stubs/cage-factory-off-entry.patch",
+      "tests": [
+        "packages/core/test/index.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (CSR-WO-3004 item 4): the package entry does not export the core's cage factory, nor the binding behind it"
+      ]
     }
   ]
 }
