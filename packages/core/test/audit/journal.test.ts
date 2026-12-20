@@ -924,21 +924,25 @@ void describe("CSR-WO-3003 R8: the unsynced marker's place is proven at start, s
 
   void it("AU-9 (R8): a store whose marker cannot be made beside its log refuses to start, and writes nothing", { skip: ONLY_POSIX }, async () => {
     const kit = auditKit();
-    // A first run makes the log and the anchor; then nothing new can be made in their directory.
+    // A first run makes the log and the anchor; then a directory, not a file, holds the probe's name beside the log.
+    // A mode would not do: root writes through 0555 (R9). No user, root included, can remove a non-empty directory with
+    // unlink or open it as a file, so the probe cannot be made whoever runs the start.
     const first = openAuditStore(auditFromEnv(kit.env));
     assert.ok(first !== undefined);
     rowsOf(first, 1);
     await first.close();
     const before = readFileSync(kit.log, "utf8");
-    fs.chmodSync(kit.dir, 0o555);
+    const probe = `${kit.log}.unsynced.probe`;
+    fs.mkdirSync(probe);
+    writeFileSync(`${probe}/held`, "");
     let refused: string;
     try {
       refused = await starts(kit);
     } finally {
-      fs.chmodSync(kit.dir, 0o755);
+      fs.rmSync(probe, { recursive: true, force: true });
     }
     console.log(`AUDIT R8 a start where no marker can be made → ${refused}`);
-    assert.match(refused, /unsynced marker cannot be written beside it .*EACCES/, "the start refuses, naming the place");
+    assert.match(refused, /unsynced marker cannot be written beside it \(.*\.unsynced\.probe: (EISDIR|EPERM)\)/, "the start refuses, naming the place");
     assert.equal(readFileSync(kit.log, "utf8"), before, "no row was written");
   });
 });
