@@ -50,9 +50,9 @@ const GATES = {
   // dependencies installed, then what its `walkthrough` script runs. Named only: a whole run needs no harness install.
   walkthrough: [...BUILD, tsc("dev/as-harness", "tsconfig.json"), { name: "walkthrough", cwd: join(ROOT, "dev/as-harness"), entry: join(ROOT, "dev/as-harness/walkthrough.ts"), args: [] }],
 };
-/** Every gate, in the order a whole run takes them: all but the ones that are only run by name. */
-const ORDER = Object.keys(GATES).filter((gate) => gate !== "walkthrough");
+/** The gates run only by name, and every gate in the order a whole run takes them: all the others. */
 const NAMED_ONLY = ["walkthrough"];
+const ORDER = Object.keys(GATES).filter((gate) => !NAMED_ONLY.includes(gate));
 
 /** @param {string} why @returns {never} */
 const fail = (why) => {
