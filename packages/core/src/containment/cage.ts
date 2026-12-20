@@ -60,6 +60,8 @@ function positioned(value: unknown): number | null {
 /** SYS-14 (R8): the bytes a write is given: a Uint8Array as it is, a string as UTF-8; anything else is refused. */
 function bytesOf(data: unknown): Uint8Array {
   if (typeof data === "string") return applyOwn(bufferFromOwn, Buffer, [data, "utf8"]);
+  // belt-and-suspenders: each write is the cage's own steps of Node's FileHandle.write, which refuses anything but a
+  // view or a string with the same TypeError (verified with this line deleted); here the refusal is the cage's own.
   if (isUint8ArrayOwn(data)) return data;
   throw new TypeError("the data must be a Uint8Array or a string");
 }
@@ -471,18 +473,26 @@ export class RecordingCage implements Cage {
       this.#live({ kind, op: kind === "fs" ? "open" : "connect" });
     }
     appendOwn(this.#ends, end);
-    const begin = <T>(op: string, run: () => T | Promise<T>): Promise<T> => {
+    // One step. `held`: its caller already counted it as busy and checked the close (a file's step, counted from when
+    // it was queued, so a close waits for every step asked for before it).
+    const begin = <T>(op: string, run: () => T | Promise<T>, held: boolean): Promise<T> => {
       let pending: Promise<T>;
       try {
         this.#live({ kind, op });
-        if (closing) throw closedError();
-        busy += 1;
+        if (!held) {
+          if (closing) throw closedError();
+          busy += 1;
+        }
         try {
           pending = PromiseOwn.resolve(run());
         } catch (err) {
           pending = PromiseOwn.reject(errorOf(err));
         }
       } catch (err) {
+        if (held) {
+          busy -= 1;
+          shutWhenIdle();
+        }
         return PromiseOwn.reject(errorOf(err));
       }
       return new PromiseOwn<T>((resolve, reject) => {
@@ -511,18 +521,20 @@ export class RecordingCage implements Cage {
     // A file's queue: the settle of the step before, which never rejects.
     let last: Promise<unknown> = PromiseOwn.resolve();
     const step = <T>(op: string, run: () => T | Promise<T>): Promise<T> => {
-      if (!idle) return begin(op, run);
+      if (!idle) return begin(op, run, false);
       // Checked at the use, so a use after the end is refused then, not once the steps ahead of it have settled
-      // (a running step can outlast the harness's drain); and again as it starts (begin).
+      // (a running step can outlast the harness's drain); and again as it starts (begin), which refuses the steps
+      // still queued at the end. A use after the handler's own close is refused here.
       try {
         this.#live({ kind, op });
         if (closing) throw closedError();
       } catch (err) {
         return PromiseOwn.reject(errorOf(err));
       }
+      busy += 1;
       const queued = new PromiseOwn<T>((resolve, reject) => {
         const go = (): void => {
-          thenOwn(begin(op, run), resolve, reject);
+          thenOwn(begin(op, run, true), resolve, reject);
         };
         thenOwn(last, go, go);
       });

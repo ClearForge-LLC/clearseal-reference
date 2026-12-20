@@ -846,7 +846,9 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env, timeout: 60_000 });
     const said = r.stdout.split("\n").find((l) => l.startsWith("R8-5 ")) ?? "(no line)";
     console.log(`HARNESS a child whose handler looked for a native handle to move: exit ${String(r.status)}, signal ${String(r.signal)}; ${said}`);
-    assert.equal(r.status, 0, `the process survived the run's end: ${r.stderr.slice(-400)}`);
+    // The child's stderr goes to the log, not the assertion: its stack frames would make the cage's file the failure's origin.
+    if (r.status !== 0) console.log(`HARNESS the child's stderr: ${r.stderr.slice(-400)}`);
+    assert.equal(r.status, 0, "the process survived the run's end");
     assert.equal(said, "R8-5 ended; native handle: nothing to move");
   });
 
@@ -886,6 +888,25 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     }
     console.log(`CAGE R8 a file's reads and writes at a position out of range → ${JSON.stringify(tried)}`);
     for (const [k, v] of Object.entries(tried)) assert.equal(v, "RangeError", k);
+  });
+
+  void it("R8: a handler's close of a file waits for every step asked for before it, and a step asked for after it is refused", async () => {
+    const inside = `${IN}/closed-r8.txt`;
+    writeFileSync(inside, "ORIGINAL");
+    const c = new RecordingCage(parseDomain([`fs:${IN}`]), effects, undefined, undefined, STATE_CHANGE);
+    const file = await c.open(inside, "r+");
+    // Every thread of the pool kept busy, so the first write is still running when the close is asked for.
+    for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", noop);
+    const answer = (p: Promise<unknown>): Promise<string> => p.then(() => "written", (err: unknown) => (err as { code?: string }).code ?? (err as Error).name);
+    const first = answer(file.write("AAAA", 0));
+    const second = answer(file.write("BBBB", 4));
+    const closed = file.close();
+    const third = answer(Promise.resolve().then(() => file.write("CCCC", 0)));
+    const outcomes = await Promise.all([first, second, third]);
+    await closed;
+    console.log(`CAGE R8 two writes, a close, then a third write → ${JSON.stringify(outcomes)}; the file holds "${readFileSync(inside, "utf8")}"`);
+    assert.deepEqual(outcomes, ["written", "written", "EBADF"], "the two asked for before the close run, and the one after it is refused");
+    assert.equal(readFileSync(inside, "utf8"), "AAAABBBB", "the two landed, and nothing after the close");
   });
 
   void it("R8: a write still queued when the run ends lands in its own file, never another, and only then is the file closed; its result is refused", async () => {
