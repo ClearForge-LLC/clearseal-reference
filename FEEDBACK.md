@@ -1485,7 +1485,7 @@ one lives only in the tests' code.
 ### 17.5 Gates (on the build host, in a capped scope)
 
 - `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's and the teaching package's 126 files
-  and 1,955 tests, with seven skipped as declared; the spikes' 69 and 8; the subset's 5. The deletion runner's
+  and 1,956 tests, with seven skipped as declared; the spikes' 69 and 8; the subset's 5. The deletion runner's
   self-test passes.
 - The deletion rows (§17.3).
 - The red proof against `7bb4ed5`'s source with this branch's tests: the three R9-1 tests and the R9-2 test, each red by
