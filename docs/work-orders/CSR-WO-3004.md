@@ -1,8 +1,9 @@
 # CSR-WO-3004 — Edition lockdown
 
-> **Status: written; waits for the outside review of `v0.3.0-rc.1` and the gate's go.** The gate ruled (2026-12-18):
-> merge #163, then this work order, before `CSR-WO-3000` (amended); and (2026-12-20) an outside review of the frozen,
-> tagged `main` lands before it starts. `-3003`'s FEEDBACK §18 lists the items it inherits under F40.
+> **Status: built, parked for the external red team.** Started on the gate's go of 2026-12-20, after the outside
+> review of `v0.3.0-rc.1`. Item 8 stopped at its flag-and-stop, with the question in the PR's FEEDBACK. The gate ruled
+> (2026-12-18): merge #163, then this work order, before `CSR-WO-3000` (amended). `-3003`'s FEEDBACK §18 lists the
+> items it inherits under F40.
 >
 > **Security-critical.** It changes how every edition is loaded and what the node's own process lets edition code
 > touch. The architect reviews it, and an external red team runs before merge.
@@ -80,7 +81,8 @@ exactly what remains.
 ### 4. `defaultCageFor` (F-N5)
 
 `pinning/registry.ts`'s `defaultCageFor` builds a live effect for any domain its caller passes. Restrict it to
-domains the node admitted at the pin gate, or stop exporting it from the package entry. Test.
+domains the node admitted at the pin gate, or stop exporting it from the package entry. Test. Do both, first: a
+domain no admitted tool declares is refused before any effect is built, and the package entry no longer names it.
 
 ### 5. A cage's operations in flight at its call's end (F40)
 
@@ -117,6 +119,29 @@ privilege; flag and stop if neither does. Test with a stub that leaves a process
 
 Under item 2 the timer's prototype is frozen and an inherited accessor cannot be added; confirm with the timer
 reproduction, and keep `timerHolds` as a labelled layer.
+
+### 10. A request state's expiry
+
+A request state whose expiry is not a finite number is refused, never left open forever; the rule says so beside
+MR-4 and MR-5.
+
+### 11. The validation queue's bound
+
+A job waits in the validation queue no longer than an absolute bound drawn from the pool's limits, and a pool left
+with no worker refuses every queued and later job at once.
+
+### 12. Test limits, and CI's push trigger
+
+The binding's tests give a child that answers a limit its instrumentation meets, and CI runs a push only on `main`,
+under the same check names.
+
+### 13. The README's status
+
+The README's status line says which phases are built and which is in progress.
+
+### 14. The tags in the CHANGELOG
+
+The CHANGELOG lists each existing tag beside its commit, without moving an entry, and this work order's entry.
 
 ## Tests
 

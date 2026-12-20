@@ -5,7 +5,8 @@ standard for LLM-access nodes: one core that implements every control the standa
 by a test that shows each control refusing, and three editions built on it — a **teaching** edition
 to read, and quickly deployable **Linux host** and **Windows host** editions to run.
 
-**Status:** P0 and P1 are built; P2 (the rest of the core, and the teaching edition) is in progress.
+**Status:** P0, P1 and P2 (the rest of the core, and the teaching edition) are built; `v0.3.0-rc.1` is P2's
+pre-release. P3, the Linux host edition, is in progress.
 A control counts as built only when its row in [`docs/architecture.md`](docs/architecture.md) §8 reads
 *built*. Release integrity is enforced at start, with a stated limit (§6, §8, and [`SECURITY.md`](SECURITY.md)).
 

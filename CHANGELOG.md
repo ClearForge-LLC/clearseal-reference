@@ -16,6 +16,15 @@ produce attestations too: `gh attestation verify <tarball> --repo
 ClearForge-LLC/clearseal-reference --source-ref refs/tags/<tag> --signer-workflow
 ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
 
+
+## Tags
+
+The tags so far, each beside the commit it names. These lines record tags that already exist; no entry below moved.
+
+- `v0.1`: `ClearForge-LLC/clearseal-reference@92ef214661544ed22e8e471f9feac7e8e2f1a8ce`
+- `v0.2`: `ClearForge-LLC/clearseal-reference@9421cce7f076edca488bc30161d7d6b41e1a7cc0`
+- `v0.3.0-rc.1`, a pre-release, frozen for an outside review: `ClearForge-LLC/clearseal-reference@26f9bfece93090bf337b9bf3a2161f509e92ce1d`
+
 ## [Unreleased]
 
 ### Added
@@ -412,6 +421,16 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       for CSR-WO-3004 (F40);
     - a must-run path that names a file with no declared skip fails the run;
     - the test of a marker place the store cannot prove holds for root too.
+- **CSR-WO-3004:** edition lockdown. The node refuses code from strings and freezes the language's intrinsics, the
+  Node prototypes and the global bindings the core relies on, checked by `startNode` before the first edition import;
+  `defaultCageFor` refuses a domain no admitted tool declares, and the package entry stops exporting it; each stated
+  in-process route is closed by an edition-shaped test or restated with its reason; dispatch waits, within the call's
+  limit, for the operations a call's cage still has in flight; the call's token across shared code is chosen and
+  tested; one verifier helper serves the node and the delegated approver. Also: a request state's expiry must be a
+  finite number; a job waits for a validation worker no longer than a fixed bound, and a pool that has lost every
+  worker refuses at once; the binding's tests give honest children a limit their instrumentation meets, and CI runs a
+  push only on `main`. Holding the child's process group by something that cannot be reused stopped at the work
+  order's flag-and-stop; nothing for it is built.
 
 ### Changed
 
