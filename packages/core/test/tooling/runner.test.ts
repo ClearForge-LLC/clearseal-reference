@@ -14,10 +14,9 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 type Run = { nodeOptions?: string; execArgv?: string[]; args?: string[]; cwd?: string; env?: Record<string, string>; relative?: boolean };
 /** The environment the runner is started with: this process's, without what a test process of its own carries. */
 const baseEnv = (extra: Record<string, string> = {}): Record<string, string | undefined> => {
-  // A fresh run, as from a shell: no NODE_* variable (Node's test runner sets its own in this process), then `extra`.
-  const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name)));
-  delete env["CLEARSEAL_SYSTEMD_TESTS"];
-  delete env["CLEARSEAL_MUST_RUN"];
+  // A fresh run, as from a shell: no NODE_* variable (Node's test runner sets its own in this process), and none of
+  // the job's CLEARSEAL_* settings (its real devices, its must-run list), then `extra`.
+  const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name) && !name.startsWith("CLEARSEAL_")));
   return { ...env, ...extra };
 };
 const runner = (glob: string, o: Run = {}): { status: number | null; out: string } => {
