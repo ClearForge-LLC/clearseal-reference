@@ -1286,7 +1286,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.equal(s.argv().length, 1, "and it ran once");
   });
 
-  void it("R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timeout)", async () => {
+  void it("R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timer-not-held since R5)", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();
     const LIMIT = 2468;
@@ -1308,7 +1308,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     }
     const took = Date.now() - started;
     console.log(`SYSTEMD stolen limit: ${outcome} after ${String(took)} ms (limit ${String(LIMIT)})`);
-    assert.equal(outcome, "timeout", "the call was stopped as at its limit");
+    assert.equal(outcome, "timer-not-held", "the call was refused, as its limit could not stop it");
     withinBound(took < 1500, `refused ${String(took)} ms in: it waited for a limit that never comes`);
   });
 
@@ -1334,7 +1334,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.equal(alive, true, "the limit sent a kill to the number of a child Node had already reaped");
   });
 
-  void it("R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timeout) with nothing spawned, so no restart's outcome is left unknown", async () => {
+  void it("R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timer-not-held since R5) with nothing spawned, so no restart's outcome is left unknown", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();
     const SHOW = 2467;
@@ -1367,8 +1367,36 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.equal(spawns, 0, "a program was spawned under a limit that could not stop it in time");
     assert.deepEqual(s.argv(), [], "nothing ran");
     for (const o of outcomes) {
-      assert.match(o, /^timeout: .*nothing spawned/);
+      assert.match(o, /^timer-not-held: .*nothing spawned/);
       assert.doesNotMatch(o, /outcome is unknown/);
     }
+  });
+});
+
+void describe("R5: a limit that does not hold has its own reason", () => {
+  void it("R5: a call whose limit's timer does not hold is refused timer-not-held, nothing run; a call that reaches its limit is still timeout", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const HELD_NOT = 2471;
+    const noop = (): void => undefined;
+    Object.defineProperty(Object.prototype, "_onTimeout", {
+      configurable: true,
+      get: () => noop,
+      set(this: { _idleTimeout?: unknown }, value: unknown) {
+        if (this._idleTimeout === HELD_NOT) return;
+        Object.defineProperty(this, "_onTimeout", { value, writable: true, configurable: true, enumerable: true });
+      },
+    });
+    const reason = (p: Promise<unknown>): Promise<string> => p.then(() => "ran", (err: unknown) => (err instanceof ServiceRefusal ? err.reason : (err as Error).name));
+    let notHeld: string;
+    try {
+      notHeld = await reason(open(s.programs, { show: HELD_NOT }).unit("slow.service", policy).show());
+    } finally {
+      delete (Object.prototype as Record<string, unknown>)["_onTimeout"];
+    }
+    const reached = await reason(open(s.programs, { show: 300 }).unit("slow.service", policy).show());
+    console.log(`SYSTEMD a limit not held → ${notHeld}; a limit reached → ${reached}`);
+    assert.equal(notHeld, "timer-not-held", "nothing ran: not the row of a call stopped at its limit");
+    assert.equal(reached, "timeout");
   });
 });

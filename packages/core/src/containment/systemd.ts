@@ -92,7 +92,7 @@ export const SERVICE_OUTPUT_CAP: Readonly<Record<ServiceOperation, number>> = Ob
 export const CHILD_ENV_PAIR = "LANG=C";
 
 /** Why a call was refused, as the audit row records it. */
-export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed";
+export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "timer-not-held" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed";
 
 /** A call the binding refused, or one whose program failed. The message is the caller's; the reason is the
  *  audit row's. A restart refused for `timeout` once systemctl ran has an unknown outcome: systemctl was stopped at
@@ -498,7 +498,7 @@ export class SystemdBinding {
       const name = basenameOwn(program.path);
       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,
       // so no inherited property is an option and no for…in builds the environment (SYS-5, R1). detached: the child
-      // leads its own process group, so a limit stops it and anything it started.
+      // leads its own process group, which a limit kills by number only until Node has reaped the child (SYS-7, R4).
       // belt-and-suspenders: spawnObserved (below) refuses while any subscriber is on Node's channels. Node publishes
       // the options at the spawn's start, before it reads them, so against a subscriber that appears after that check
       // (only code that replaced ChildProcess.prototype.spawn can arrange one) each field Node reads is fixed, the
@@ -527,7 +527,8 @@ export class SystemdBinding {
         reject(r);
       };
       if (!timerHolds(timer, atLimit, limit)) {
-        early(new ServiceRefusal(op, unit, "timeout", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
+        // R5: its own reason, apart from a limit reached: nothing ran, so no outcome is unknown.
+        early(new ServiceRefusal(op, unit, "timer-not-held", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
         return;
       }
       // R2: no spawn while Node's child_process channels can hand the child to anyone (spawnObserved), checked in the
