@@ -382,6 +382,18 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
     - an unavailable verdict must be a plain object with a retry-after in range, else the verifier broke its contract
       (`unavailable-malformed`, auth G6);
     - verify on a journal export decodes only its anchor lines (AU-31).
+  - Re-test fix round R7:
+    - the reach harness's handle wrapper is removed: a run ends through the facade and cage end dispatch uses, and
+      the core cage guards each file handle and socket it gives on the object itself and closes or destroys it at its
+      end, so a handle reached as a receiver, a listener's `this` or a member is refused (SYS-14);
+    - a failed fsync of the audit log leaves a synced marker, and the next start refuses until `npm run audit --
+      recover` cuts the log to its last signed row and records the cut as an `audit-recovered` row (AU-9);
+    - CI runs its gates with Node directly (`scripts/check.mjs`), never through npm; the npm configuration pre-check
+      is removed, and the runner no longer passes over npm's `NODE_EXE`;
+    - no test returns early on a platform, and a check keeps it so; the runner names the declared tests that ran, and
+      CI's Linux job requires its real-device tests to run;
+    - the oracle's interpreter must compute a digest of a fresh nonce, runs isolated with named variables only, and
+      on CI is a fixed path the workflow sets up.
 
 ### Changed
 
