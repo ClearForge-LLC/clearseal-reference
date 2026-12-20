@@ -17,6 +17,7 @@ const baseEnv = (extra: Record<string, string> = {}): Record<string, string | un
   // A fresh run, as from a shell: no NODE_* variable (Node's test runner sets its own in this process), then `extra`.
   const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name)));
   delete env["CLEARSEAL_SYSTEMD_TESTS"];
+  delete env["CLEARSEAL_MUST_RUN"];
   return { ...env, ...extra };
 };
 const runner = (glob: string, o: Run = {}): { status: number | null; out: string } => {

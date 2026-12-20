@@ -119,6 +119,7 @@ export const DECLARED_SKIPS = Object.freeze({
     group(
       onWindows,
       "a program that answers the version probe as Python 3 would, and is no Python, is refused",
+      "a program that prints exactly what the R6 probe expected, whatever it is asked, is refused",
     ),
   ),
   "packages/core/test/release/digest.test.ts": groups(

@@ -79,10 +79,16 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | { 
     for (const f of report.findings) out(`  ${f.kind}  ${f.where}  ${f.detail}`);
     return 1;
   }
-  // Step 2: cut, and record the cut as a row.
+  // Step 2: cut, and record the cut as a row. The cut takes a descriptor opened without O_APPEND: Windows opens an
+  // appending one for appends alone, and refuses it a truncation (EPERM).
+  const cut = openOperatorFile("AUDIT_LOG", log, true, false);
+  try {
+    ftruncateSync(cut, Buffer.byteLength(signedText, "utf8"));
+  } finally {
+    closeSync(cut);
+  }
   const fd = openOperatorFile("AUDIT_LOG", log, true);
   try {
-    ftruncateSync(fd, Buffer.byteLength(signedText, "utf8"));
     const found = rows.length - m.count;
     const shaped = shapeRow("audit-recovered", { count: m.count, written: m.seq - m.count, found, error: m.error }, NO_DIGEST);
     const line = rowLine({ seq: m.count, time: new Date().toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: m.count === 0 ? GENESIS : lineHash(signed[m.count - 1] as string) });

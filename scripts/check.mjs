@@ -23,7 +23,7 @@ const RUNNER = join(ROOT, "scripts/test.mjs");
 
 /** The variables a step is given, by name; any other is dropped. The tests read CLEARSEAL_* for their real-device
  *  legs, the release recipe its output path; the rest are the platform's own. */
-const PASSED = ["PATH", "Path", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TMPDIR", "TEMP", "TMP", "SystemRoot", "SYSTEMROOT", "windir", "LANG", "LC_ALL", "XDG_RUNTIME_DIR", "NODE_DISABLE_COMPILE_CACHE", "RELEASE_RECIPE_OUT"];
+const PASSED = ["PATH", "Path", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TMPDIR", "TEMP", "TMP", "SystemRoot", "SYSTEMROOT", "windir", "SystemDrive", "ProgramData", "ProgramFiles", "ALLUSERSPROFILE", "PUBLIC", "USERNAME", "USERDOMAIN", "HOMEDRIVE", "HOMEPATH", "COMPUTERNAME", "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG", "LC_ALL", "XDG_RUNTIME_DIR", "NODE_DISABLE_COMPILE_CACHE", "RELEASE_RECIPE_OUT"];
 const env = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => value !== undefined && (PASSED.includes(name) || name.startsWith("CLEARSEAL_"))));
 
 /** @typedef {{ readonly name: string, readonly cwd?: string, readonly entry: string, readonly args: readonly string[] } | { readonly name: string, readonly run: () => void }} Step */
