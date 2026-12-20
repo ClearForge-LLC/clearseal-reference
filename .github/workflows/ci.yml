@@ -37,6 +37,13 @@ jobs:
           # polkitd reads a new rule file on its own; the measurement waited this long before relying on it.
           sleep 3
           echo "CLEARSEAL_SYSTEMD_TESTS=1" >> "$GITHUB_ENV"
+      # CSR-WO-3003 R5 (AU-20): a small tmpfs, the runner's own, for packages/core/test/audit/tmpfs-real.test.ts, which
+      # fills it so the disk cuts a log row inside a character. Elsewhere that test skips, counted by name.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo -n mkdir -p /mnt/clearseal-tmpfs
+          sudo -n mount -t tmpfs -o "size=64k,mode=0700,uid=$(id -u),gid=$(id -g)" clearseal-tmpfs /mnt/clearseal-tmpfs
+          echo "CLEARSEAL_TMPFS=/mnt/clearseal-tmpfs" >> "$GITHUB_ENV"
       - run: npm run check
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}

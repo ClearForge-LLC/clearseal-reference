@@ -58,6 +58,10 @@ const DECLARED_SKIPS = Object.freeze({
     ]),
     holds: () => process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
   }),
+  "packages/core/test/audit/tmpfs-real.test.ts": Object.freeze({
+    tests: Object.freeze(["on a small tmpfs the log fills, a row the disk cuts inside a character reads as a torn final line (exit 3)"]),
+    holds: () => process.platform !== "linux" || process.env["CLEARSEAL_TMPFS"] === undefined,
+  }),
 });
 /** A file's path as DECLARED_SKIPS spells it. */
 const repoPath = (/** @type {string} */ file) => path.relative(process.cwd(), path.resolve(file)).split(path.sep).join("/");
