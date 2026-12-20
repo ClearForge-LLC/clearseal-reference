@@ -76,7 +76,8 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
   });
 
   void it("R8-3: the dev-as-walkthrough job runs its gates through scripts/check.mjs with node", () => {
-    const text = readFileSync(join(WORKFLOWS, "ci.yml"), "utf8");
+    // Windows checks the workflow out with CRLF (only packages/ is pinned to LF).
+    const text = readFileSync(join(WORKFLOWS, "ci.yml"), "utf8").replace(/\r\n/g, "\n");
     const job = /\n {2}dev-as-walkthrough:\n([\s\S]*?)(?=\n {2}[A-Za-z0-9_-]+:\n|$)/.exec(text)?.[1] ?? "";
     assert.notEqual(job, "", "ci.yml has a dev-as-walkthrough job");
     assert.match(job, /^\s*- run: node scripts\/check\.mjs walkthrough$/m, "the walkthrough job runs the walkthrough gate with node");

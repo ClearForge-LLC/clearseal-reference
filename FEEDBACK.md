@@ -1370,7 +1370,11 @@ and F84 stand.
   `PATH`. So is a 12th, R8-3's directive test, which makes a git repository, and the image has no git. None involves
   the binding, and 39 binding tests print SYS-2's refusal.
 - The leak gate: passes its self-test, the tree and the history.
-- CI: runs on the push that carries this section; the pull request's checks hold its result.
+- **CI's first run of this round** (`7bb4ed5`): every job green on ubuntu, every deletion shard, the walkthrough job
+  (now through `check.mjs`), the leak gate, the audit and provenance; red on Windows on one test. R8-3's walkthrough
+  test found no job, because Windows checks the workflow out with CRLF (only `packages/` is pinned to LF) and its
+  pattern was anchored on LF. The test now reads the workflow's line endings as LF, the same assertion, and passes
+  against a CRLF copy. The next run's result is in the pull request's checks.
 
 ### 16.6 Adversarial pass: an independent change review, and a second read
 
