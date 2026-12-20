@@ -1,0 +1,13 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index dadfd92..3e07f92 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -173,7 +173,7 @@ for (const raw of (process.env["CLEARSEAL_MUST_RUN"] ?? "").split(",").map((f) =
+     problems.push(`CLEARSEAL_MUST_RUN names ${raw}, which is outside the repository`);
+     continue;
+   }
+-  mustRun.push(rel);
++  mustRun.push(raw);
+   if (!existsSync(path.resolve(rel))) problems.push(`CLEARSEAL_MUST_RUN names ${rel}, which does not exist`);
+ }
+ const held = mustRun.filter((f) => own.some((o) => repoPath(o) === f));

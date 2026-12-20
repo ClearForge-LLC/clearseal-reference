@@ -1,16 +1,16 @@
 diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 1990279..3d2ebd4 100644
+index efcc42a..4e93fe4 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -357,7 +357,6 @@ export class RecordingCage implements Cage {
+@@ -418,7 +418,6 @@ export class RecordingCage implements Cage {
      this.#readOnly = policy?.capabilityClass === "read_only";
      this.#onService = onService;
      this.#onRevoked = onRevoked;
 -    freezeOwn(this);
    }
  
-   /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every handle it gave (a
-@@ -834,7 +833,6 @@ export class RecordingCage implements Cage {
+   /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on everything it gave (a
+@@ -1014,7 +1013,6 @@ export class RecordingCage implements Cage {
    }
  }
  

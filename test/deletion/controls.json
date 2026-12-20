@@ -14618,25 +14618,6 @@
       ]
     },
     {
-      "id": "cage-handle-guarded",
-      "section8": "Reach harness",
-      "control": "CSR-WO-3003 R7, SYS-14: each file handle and socket the core cage gives is guarded on the object itself, so after the cage ends every method that reaches through it refuses, however the handler reached the handle: as a method's receiver, a listener's this, or a member (the stub leaves the methods unchecked)",
-      "touches": [
-        "packages/core/src/containment/cage.ts"
-      ],
-      "stub": "stubs/cage-handle-guarded.patch",
-      "tests": [
-        "packages/core/test/containment/corrections.test.ts",
-        "packages/core/test/transport/call-bounds.test.ts"
-      ],
-      "mustFail": [
-        "a file handle reached as a method's receiver, a listener's this, or through a member of a stream built from it, is refused after the return, writes nothing, and fails the tool; the stream itself writes nothing",
-        "a socket reached as a method's receiver, a listener's this, or through its own handle's owner member, sends nothing after the return, is refused, and fails the tool",
-        "a file handle and a service handle the run's own cage gave, kept and used after the handler returned, are refused, reach nothing, and fail the tool",
-        "R7: a file handle kept as a method's receiver, used after its call was answered, is refused, writes nothing, and is the node's cage-revoked row"
-      ]
-    },
-    {
       "id": "cage-handle-ended",
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R7, SYS-14: the core cage's end closes each file handle and destroys each socket it gave, for what no guard sees (the stub runs no end)",
@@ -14648,7 +14629,7 @@
         "packages/core/test/containment/corrections.test.ts"
       ],
       "mustFail": [
-        "what no guard sees reaches nothing either: the run's end closes a kept file handle, so its descriptor no longer names the file, and destroys a kept socket"
+        "what no guard sees reaches nothing either: the run's end closes the file the cage kept for a handler, and destroys the connection"
       ]
     },
     {
@@ -14663,7 +14644,7 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-9 (R7): the failed fsync leaves a synced marker beside the anchor naming the last signed count, the rows written and the failure; the next start refuses until the recovery step",
+        "AU-9 (R7): the failed fsync leaves a synced marker (beside the log since R8) naming the last signed count, the rows written and the failure; the next start refuses until the recovery step",
         "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
       ]
     },
@@ -14679,7 +14660,7 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-9 (R7): the failed fsync leaves a synced marker beside the anchor naming the last signed count, the rows written and the failure; the next start refuses until the recovery step",
+        "AU-9 (R7): the failed fsync leaves a synced marker (beside the log since R8) naming the last signed count, the rows written and the failure; the next start refuses until the recovery step",
         "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
       ]
     },
@@ -14836,36 +14817,6 @@
       ]
     },
     {
-      "id": "cage-socket-closed-natively",
-      "section8": "Reach harness",
-      "control": "CSR-WO-3003 R7, SYS-14: the cage's end closes a socket through Node's own destroy and native close, read at load, whatever the handler set on the socket (the stub calls the socket's own destroy, if it has one)",
-      "touches": [
-        "packages/core/src/containment/cage.ts"
-      ],
-      "stub": "stubs/cage-socket-closed-natively.patch",
-      "tests": [
-        "packages/core/test/containment/corrections.test.ts"
-      ],
-      "mustFail": [
-        "a kept socket whose destroy the handler took away, and whose _destroy it made do nothing, still has its native handle closed at the run's end"
-      ]
-    },
-    {
-      "id": "cage-socket-handle-taken",
-      "section8": "Reach harness",
-      "control": "CSR-WO-3003 R7, SYS-14: the cage's socket end also closes the native handle it read when it gave the socket, with that handle's own close read then, so a native handle the handler took off the socket before the end is closed too (the stub leaves it open)",
-      "touches": [
-        "packages/core/src/containment/cage.ts"
-      ],
-      "stub": "stubs/cage-socket-handle-taken.patch",
-      "tests": [
-        "packages/core/test/containment/corrections.test.ts"
-      ],
-      "mustFail": [
-        "a kept socket whose native handle the handler took off it before the end still has that handle closed: its peer sees the connection close"
-      ]
-    },
-    {
       "id": "cage-ends-late-handle",
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R7, SYS-14: a handle an open still in flight hands over after the cage ended is ended as it lands (the stub keeps it for an end that already ran)",
@@ -14939,6 +14890,275 @@
       "mustFail": [
         "R7-4: a declared test that ran is named as run; one that must run on this job (CLEARSEAL_MUST_RUN) and skipped fails the run"
       ]
+    },
+    {
+      "id": "cage-gives-no-handle",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): the cage's open gives a handler its own object over the file, never Node's FileHandle",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R8: the file and the connection a handler is given are frozen objects with no prototype and no symbol member, whose members are their methods alone; neither can be cloned or transferred",
+        "R8: a copy made by transfer, a stream built from the file, and the prototype's write while a long read is in flight write nothing after the run; the late uses are refused and fail the tool",
+        "R8: what one tool kept from its run writes nothing into its domain from another tool's run: the copy was never made, and the kept file is refused",
+        "R8-5: a handler finds no native handle on what it holds, so none can be moved away before the run's end, and the end never aborts the process",
+        "R8: through dispatch, a copy made by transfer, a stream, and the prototype's write while a long read is in flight write nothing after the call; the file's own late write and the read are the node's cage-revoked rows",
+        "R8: tool B writes nothing into tool A's domain through what A kept from its call: the copy was never made, and B's write through A's file is refused and is the node's cage-revoked row"
+      ],
+      "stub": "stubs/cage-gives-no-handle.patch"
+    },
+    {
+      "id": "cage-socket-no-handle",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): the cage's connect gives a handler its own object over the connection, never Node's socket",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R8: the file and the connection a handler is given are frozen objects with no prototype and no symbol member, whose members are their methods alone; neither can be cloned or transferred",
+        "R8: a copy of a connection made by transfer sends nothing after the run; the connection's own late write is refused and fails the tool",
+        "R8: through dispatch, a copy of a connection made by transfer sends nothing after the call; the connection's own late write is the node's cage-revoked row"
+      ],
+      "stub": "stubs/cage-socket-no-handle.patch"
+    },
+    {
+      "id": "cage-file-sealed",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): the file object a handler holds is frozen",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: the file and the connection a handler is given are frozen objects with no prototype and no symbol member, whose members are their methods alone; neither can be cloned or transferred"
+      ],
+      "stub": "stubs/cage-file-sealed.patch"
+    },
+    {
+      "id": "cage-socket-sealed",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): the connection object a handler holds is frozen",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: the file and the connection a handler is given are frozen objects with no prototype and no symbol member, whose members are their methods alone; neither can be cloned or transferred"
+      ],
+      "stub": "stubs/cage-socket-sealed.patch"
+    },
+    {
+      "id": "cage-step-checks-call",
+      "section8": "Reach harness",
+      "control": "SYS-14, SYS-15 (R8): each step of a file or connection checks the call first: live, and its own",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R8: what one tool kept from its run writes nothing into its domain from another tool's run: the copy was never made, and the kept file is refused",
+        "R7: a file a call kept, used after its call was answered, is refused, writes nothing, and is the node's cage-revoked row",
+        "R8: tool B writes nothing into tool A's domain through what A kept from its call: the copy was never made, and B's write through A's file is refused and is the node's cage-revoked row"
+      ],
+      "stub": "stubs/cage-step-checks-call.patch"
+    },
+    {
+      "id": "cage-inflight-refused",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a step that settles after the end is refused and heard by onRevoked",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R8: a write still queued when the run ends lands in its own file, never another, and only then is the file closed; its result is refused",
+        "R8: through dispatch, a write still queued when the call ends lands in its own file and no other, is refused, and is the node's cage-revoked row"
+      ],
+      "stub": "stubs/cage-inflight-refused.patch"
+    },
+    {
+      "id": "cage-file-bytes-checked",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's writes take bytes or a string only, so each step is bounded",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: a file's write methods take bytes or a string and nothing else: an async iterable, a stream or an object is refused before anything is written"
+      ],
+      "stub": "stubs/cage-file-bytes-checked.patch"
+    },
+    {
+      "id": "cage-file-closed-at-end",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): the cage closes the file it kept for a handler at its end",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "what no guard sees reaches nothing either: the run's end closes the file the cage kept for a handler, and destroys the connection"
+      ],
+      "stub": "stubs/cage-file-closed-at-end.patch"
+    },
+    {
+      "id": "cage-socket-destroyed-at-end",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): the cage destroys the connection it kept for a handler at its end",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "what no guard sees reaches nothing either: the run's end closes the file the cage kept for a handler, and destroys the connection"
+      ],
+      "stub": "stubs/cage-socket-destroyed-at-end.patch"
+    },
+    {
+      "id": "marker-beside-log",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "AU-9 (R8): the unsynced marker is written beside the log",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R8): a failed fsync's marker sits next to the log, and a start refuses one found there or where R7 wrote it, beside the anchor file"
+      ],
+      "stub": "stubs/marker-beside-log.patch"
+    },
+    {
+      "id": "start-refuses-r7-marker",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "AU-9 (R8): a start and recover also look where R7 wrote the marker, beside the anchor file",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R8): a failed fsync's marker sits next to the log, and a start refuses one found there or where R7 wrote it, beside the anchor file"
+      ],
+      "stub": "stubs/start-refuses-r7-marker.patch"
+    },
+    {
+      "id": "recover-two-markers",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "AU-9 (R8): recover refuses two markers and changes nothing",
+      "touches": [
+        "packages/core/src/audit/recover.ts"
+      ],
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R8): `audit recover` finds a marker where R7 wrote it, and refuses to choose between two"
+      ],
+      "stub": "stubs/recover-two-markers.patch"
+    },
+    {
+      "id": "marker-failure-reported",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "AU-9 (R8): a marker that could not be written is named in the error every later caller gets",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R8): when the marker cannot be written either, the append and every later use of the store say so"
+      ],
+      "stub": "stubs/marker-failure-reported.patch"
+    },
+    {
+      "id": "marker-place-proven",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "AU-9 (R8): the store proves at start that it can make the marker beside the log",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R8): a store whose marker cannot be made beside its log refuses to start, and writes nothing"
+      ],
+      "stub": "stubs/marker-place-proven.patch"
+    },
+    {
+      "id": "directives-empty-fails",
+      "section8": "Control-deletion job",
+      "control": "R8-3: the directive check fails when it scans no file",
+      "touches": [
+        "scripts/check-directives.mjs"
+      ],
+      "tests": [
+        "packages/core/test/tooling/check.test.ts"
+      ],
+      "mustFail": [
+        "R8-3: check-directives fails when it scans no file"
+      ],
+      "stub": "stubs/directives-empty-fails.patch"
+    },
+    {
+      "id": "runner-must-run-normalised",
+      "section8": "Control-deletion job",
+      "control": "R8-4: a must-run path is held in the repository-relative form the runner matches",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "R8-4: a must-run path spelled with ./, as an absolute path in the repository, or with backslashes is still enforced"
+      ],
+      "stub": "stubs/runner-must-run-normalised.patch"
+    },
+    {
+      "id": "runner-must-run-inside",
+      "section8": "Control-deletion job",
+      "control": "R8-4: a must-run path outside the repository fails the run",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "R8-4: a must-run path that does not resolve inside the repository is refused"
+      ],
+      "stub": "stubs/runner-must-run-inside.patch"
     }
   ]
 }

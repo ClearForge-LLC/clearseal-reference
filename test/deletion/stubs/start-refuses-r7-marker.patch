@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index bfd7e3d..bcc0ba1 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -98,7 +98,7 @@ export function unsyncedMarkerPath(log: string): string {
+ /** AU-9 (R8): every place a marker about this log may be: beside the log, and where R7 wrote it, beside the anchor
+  *  file. A start refuses when any holds one. */
+ export function unsyncedMarkerPlaces(log: string, anchorFile?: string): string[] {
+-  return anchorFile === undefined || `${anchorFile}.unsynced` === unsyncedMarkerPath(log) ? [unsyncedMarkerPath(log)] : [unsyncedMarkerPath(log), `${anchorFile}.unsynced`];
++  return anchorFile === undefined || anchorFile !== undefined ? [unsyncedMarkerPath(log)] : [unsyncedMarkerPath(log), `${anchorFile}.unsynced`];
+ }
+ 
+ /** AU-9 (R8): shows that a marker can be written at `marker` before the store writes a row: a file made new beside

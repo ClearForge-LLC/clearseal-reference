@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index 17dbcdf..9b8d5b6 100644
+index bfd7e3d..6eb7de9 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -244,7 +244,7 @@ export class JsonLinesStore implements AuditStore {
-       if (unsyncedMarkerPresent(this.#marker)) throw new AuditConfigError(`an fsync of the audit log failed in an earlier run (${this.#marker}): rows after its last checkpoint may not be on disk. Run \`npm run audit -- recover\` before the node writes more`);
+@@ -283,7 +283,7 @@ export class JsonLinesStore implements AuditStore {
+       }
        if (options.anchor instanceof FileAnchor && fileIdentity(options.anchor.fd) === fileIdentity(this.#fd)) throw new AuditConfigError("AUDIT_LOG and AUDIT_ANCHOR name the same file: the anchor is a separate file");
        for (const f of options.forbidden ?? []) {
 -        if (fileIdentity(this.#fd) === f.identity) throw new AuditConfigError(`AUDIT_LOG is the same file as ${f.setting}: the log is its own file`);

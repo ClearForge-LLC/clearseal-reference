@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index bfd7e3d..50b63d2 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -404,7 +404,7 @@ export class JsonLinesStore implements AuditStore {
+         writeUnsyncedMarker(this.#marker, { count: this.#checkpointedCount, start: this.#start, seq: this.#seq, error: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
+         unsynced = new LogUnsynced(err);
+       } catch (markerErr) {
+-        unsynced = new LogUnsynced(err, markerErr);
++        unsynced = new LogUnsynced(err, markerErr === markerErr ? undefined : markerErr);
+       }
+       this.#logUnsynced = unsynced;
+       throw unsynced;

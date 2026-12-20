@@ -1,16 +1,12 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index 936c090..8d1f1f8 100644
+index bfd7e3d..a01a1ee 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -366,11 +366,6 @@ export class JsonLinesStore implements AuditStore {
-       // R7: a durable record of the failure, beside the anchor, so the next start refuses until the recovery step. If
-       // it too cannot be written, the store has stopped all the same; what the next start can then know is stated (AU-9).
+@@ -401,7 +401,6 @@ export class JsonLinesStore implements AuditStore {
        const code = (err as { code?: unknown } | null)?.code;
--      try {
+       let unsynced: LogUnsynced;
+       try {
 -        writeUnsyncedMarker(this.#marker, { count: this.#checkpointedCount, start: this.#start, seq: this.#seq, error: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
--      } catch {
--        // Stated: a device that refuses this write too is outside the store's reach.
--      }
-       throw unsynced;
-     }
-   }
+         unsynced = new LogUnsynced(err);
+       } catch (markerErr) {
+         unsynced = new LogUnsynced(err, markerErr);

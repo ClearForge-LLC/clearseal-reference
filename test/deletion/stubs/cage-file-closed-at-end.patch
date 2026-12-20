@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index efcc42a..79aab1b 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -654,7 +654,7 @@ export class RecordingCage implements Cage {
+   #file(handle: FileHandle): CageFile {
+     const own = handle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+     const [readOp, writeOp, statOp, truncateOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["truncate"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
+-    const { step, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
++    const { step, close } = this.#hold("fs", () => closeOp === undefined, true);
+     const read = (op: string, buffer: Uint8Array, offset: number, length: number, position: number | null): Promise<number> =>
+       step(op, async () => ((await applyOwn(readOp as () => Promise<{ bytesRead: number }>, handle, [buffer, offset, length, position])).bytesRead));
+     const write = (op: string, bytes: Uint8Array, offset: number, length: number, position: number | null): Promise<number> =>

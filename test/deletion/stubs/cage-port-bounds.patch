@@ -1,7 +1,9 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index efcc42a..7d8dbc0 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -603,9 +603,6 @@ export class RecordingCage implements Cage {
-   connect(host: string, port: number): Promise<Socket> {
+@@ -867,9 +867,6 @@ export class RecordingCage implements Cage {
+   connect(host: string, port: number): Promise<CageSocket> {
      try {
        this.#live({ kind: "net", op: "connect" });
 -      if (!Number.isInteger(port) || port < 1 || port > 65535) {

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index bfd7e3d..6ac573a 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -276,7 +276,7 @@ export class JsonLinesStore implements AuditStore {
+       }
+       // AU-9 (R8): a failed fsync is recorded only if the marker can be written, so the store starts only where it can.
+       try {
+-        proveMarkerPlace(this.#marker);
++        if (this.#marker === "") proveMarkerPlace(this.#marker);
+       } catch (err) {
+         const code = (err as { code?: unknown } | null)?.code;
+         throw new AuditConfigError(`the audit log's unsynced marker cannot be written beside it (${this.#marker}.probe: ${typeof code === "string" ? code : "unknown"}): a failed fsync of the log could not be recorded for the next start (AU-9)`);

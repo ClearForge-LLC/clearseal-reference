@@ -1,12 +1,13 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index 17dbcdf..ab0f7b5 100644
+index bfd7e3d..13a4600 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -241,7 +241,6 @@ export class JsonLinesStore implements AuditStore {
-     try {
-       // AU-9 (R7): an earlier run's fsync of this log failed. The rows after its last checkpoint may be in the page
-       // cache only, so nothing is adopted or signed until the recovery step has checked and cut them.
--      if (unsyncedMarkerPresent(this.#marker)) throw new AuditConfigError(`an fsync of the audit log failed in an earlier run (${this.#marker}): rows after its last checkpoint may not be on disk. Run \`npm run audit -- recover\` before the node writes more`);
-       if (options.anchor instanceof FileAnchor && fileIdentity(options.anchor.fd) === fileIdentity(this.#fd)) throw new AuditConfigError("AUDIT_LOG and AUDIT_ANCHOR name the same file: the anchor is a separate file");
-       for (const f of options.forbidden ?? []) {
-         if (fileIdentity(this.#fd) === f.identity) throw new AuditConfigError(`AUDIT_LOG is the same file as ${f.setting}: the log is its own file`);
+@@ -272,7 +272,7 @@ export class JsonLinesStore implements AuditStore {
+       // beside the log and where R7 wrote it, beside the anchor file.
+       const places = unsyncedMarkerPlaces(options.log, options.anchor instanceof FileAnchor ? options.anchor.path : undefined);
+       for (const place of places) {
+-        if (unsyncedMarkerPresent(place)) throw new AuditConfigError(`an fsync of the audit log failed in an earlier run (${place}): rows after its last checkpoint may not be on disk. Run \`npm run audit -- recover\` before the node writes more`);
++        if (unsyncedMarkerPresent(place) && place === "") throw new AuditConfigError(`an fsync of the audit log failed in an earlier run (${place}): rows after its last checkpoint may not be on disk. Run \`npm run audit -- recover\` before the node writes more`);
+       }
+       // AU-9 (R8): a failed fsync is recorded only if the marker can be written, so the store starts only where it can.
+       try {
