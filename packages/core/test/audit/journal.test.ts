@@ -382,7 +382,8 @@ void describe("CSR-WO-3003 R1: audit verify on a journal export, bounded and com
       let reads = 0;
       let passes = 0;
       decoder.decode = function (this: unknown, input?: unknown, options?: unknown): string {
-        if (input === log) reads++;
+        // R5: the complete lines are decoded as a view of the log's bytes.
+        if (input instanceof Uint8Array && input.buffer === log.buffer) reads++;
         return Reflect.apply(decode, this, [input, options]);
       };
       strings.split = function (this: unknown, ...args: unknown[]): string[] {
@@ -658,5 +659,142 @@ void describe("CSR-WO-3003 R4: the file anchor writes each checkpoint line whole
     assert.equal(text.endsWith("\n"), false);
     assert.ok(text.length > 400, "part of the line was written");
     assert.throws(() => new JsonLinesStore({ log: kit.log, anchor: new MemoryAnchor(), anchorText: readFileSync(kit.anchor), digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 }), /anchor's final line is torn/);
+  });
+});
+
+/** R5: the next fsync of `fd` alone throws EIO, as a failing disk would, after its write went through. Returns the
+ *  restore. */
+function failNextFsync(fd: number): () => void {
+  const real = fs.fsyncSync;
+  let armed = true;
+  const failing = function (this: unknown, ...a: unknown[]): void {
+    if (armed && a[0] === fd) {
+      armed = false;
+      throw Object.assign(new Error("EIO: i/o error, fsync"), { code: "EIO" });
+    }
+    Reflect.apply(real, this, a);
+  };
+  fs.fsyncSync = failing;
+  syncBuiltinESMExports();
+  return () => {
+    fs.fsyncSync = real;
+    syncBuiltinESMExports();
+  };
+}
+
+/** R5: as a full disk does inside a character: the next write on `fd` takes its bytes up to and including the first
+ *  byte of its first multi-byte character, and the write after it fails (ENOSPC). */
+function cutInsideCharacter(fd: number): () => void {
+  const real = fs.writeSync;
+  let step = 0;
+  const failing = function (this: unknown, ...a: unknown[]): number {
+    if (a[0] === fd && step === 0) {
+      step = 1;
+      const whole = typeof a[1] === "string" ? Buffer.from(a[1], "utf8") : (a[1] as Buffer).subarray(typeof a[2] === "number" ? a[2] : 0);
+      const first = whole.findIndex((b) => b >= 0xc0);
+      return Reflect.apply(real, this, [fd, whole.subarray(0, first + 1)]) as number;
+    }
+    if (a[0] === fd && step === 1) {
+      step = 2;
+      throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    }
+    return Reflect.apply(real, this, a) as number;
+  };
+  fs.writeSync = failing;
+  syncBuiltinESMExports();
+  return () => {
+    fs.writeSync = real;
+    syncBuiltinESMExports();
+  };
+}
+
+void describe("CSR-WO-3003 R5: a checkpoint line written whole counts as written, though its fsync failed (AU-3, AU-24)", () => {
+  void it("AU-3, AU-24 (R5): the store stops after the failed fsync and repeats no checkpoint; the anchor verifies without a replay, and the next start accepts it and goes on", async () => {
+    const kit = auditKit();
+    const anchor = new FileAnchor(kit.anchor);
+    const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
+    rowsOf(s, 2); // the first checkpoint, synced
+    rowsOf(s, 1, 2);
+    const restore = failNextFsync(anchor.fd);
+    let thrown = "";
+    try {
+      rowsOf(s, 1, 3); // due the second checkpoint: written whole, its fsync fails
+    } catch (err) {
+      thrown = (err as Error).message;
+    } finally {
+      restore();
+    }
+    let after = "";
+    try {
+      rowsOf(s, 1, 4);
+    } catch (err) {
+      after = (err as Error).message;
+    }
+    await s.close();
+    const seqs = readFileSync(kit.anchor, "utf8").trimEnd().split("\n").map((l) => (JSON.parse(l) as { seq: number }).seq);
+    const first = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
+    console.log(`AUDIT a checkpoint whose fsync failed: append threw "${thrown}"; the next "${after}"; anchor seqs ${JSON.stringify(seqs)}; verify exit ${String(first.exitCode)} ${JSON.stringify(first.findings.map((f) => f.kind))}`);
+    assert.match(thrown, /checkpoint line was written, but its fsync failed \(EIO/, "the failed fsync is the append's error, naming the line as written");
+    assert.match(after, /last checkpoint was written but not synced: the store writes nothing after it/, "the store takes no row after it");
+    assert.deepEqual(seqs, [0, 1], "each checkpoint once: close signed nothing again under the unsynced line's seq");
+    assert.deepEqual([first.exitCode, first.findings.map((f) => f.kind)], [0, []], "verify reads the honest sequence clean, with no replay");
+    // The next start reads the line as the anchor's last checkpoint (AU-24) and goes on from it.
+    const again = openAuditStore(auditFromEnv(kit.env));
+    assert.ok(again !== undefined, "a file-anchored store");
+    rowsOf(again, 2, 4);
+    await again.close();
+    const second = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
+    assert.deepEqual([second.exitCode, second.findings.map((f) => f.kind)], [0, []], "and the next run's checkpoints follow it without a replay");
+  });
+});
+
+void describe("CSR-WO-3003 R5: a final line cut inside a character is a torn line, not tampering (AU-20)", () => {
+  void it("AU-20 (R5): a log row the disk cut inside a multi-byte character reads as a torn final line (exit 3), and the next start refuses it as torn; invalid bytes in a complete line, or a torn row a checkpoint counts, are still tampering", () => {
+    const kit = auditKit();
+    const s = new JsonLinesStore({ log: kit.log, anchor: new MemoryAnchor(), anchorText: "", digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 1000, checkpointMs: 3_600_000 });
+    rowsOf(s, 1);
+    const restore = cutInsideCharacter(s.logFd);
+    let thrown = "";
+    try {
+      s.append("tool-call", { tool: "notes.read", outcome: "ok", args: "a".repeat(64), principal: "renée" });
+    } catch (err) {
+      thrown = (err as Error).message;
+    } finally {
+      restore();
+    }
+    const bytes = readFileSync(kit.log);
+    const report = verifyAudit(bytes, "", kit.allowlist);
+    console.log(`AUDIT a row cut inside a character: append threw "${thrown}"; the log ends in byte 0x${(bytes.at(-1) ?? 0).toString(16)}; verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((f) => f.kind))}`);
+    assert.match(thrown, /ENOSPC/);
+    assert.ok((bytes.at(-1) ?? 0) >= 0xc0, "the bytes on disk end inside a character");
+    assert.deepEqual([report.exitCode, report.findings.map((f) => f.kind)], [3, ["torn-final-line"]], "a torn final line, whatever its bytes, and nothing else");
+    assert.throws(() => openAuditStore(auditFromEnv({ ...kit.env, AUDIT_ANCHOR: join(kit.dir, "fresh-anchor.jsonl") })), /final line is torn/, "the next start refuses it as torn (AU-20)");
+    const whole = bytes.subarray(0, bytes.lastIndexOf(0x0a) + 1);
+    assert.equal(verifyAudit(Buffer.concat([whole, Buffer.from([0xff]), Buffer.from("\n")]), "", kit.allowlist).exitCode, 1, "invalid bytes in a complete line are tampering");
+    // A row a checkpoint counts, cut inside a character after the fact: the checkpoint covers a row the log does not
+    // hold whole, which no crash makes (the log is synced before each checkpoint).
+    const other = auditKit();
+    const mem = new MemoryAnchor();
+    const c = new JsonLinesStore({ log: other.log, anchor: mem, anchorText: "", digester: keyedDigester(other.digestKid, other.digestKey), signer: signerFromPem(other.kid, other.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
+    rowsOf(c, 1);
+    c.append("tool-call", { tool: "notes.read", outcome: "ok", args: "a".repeat(64), principal: "renée" });
+    const counted = readFileSync(other.log);
+    const cut = counted.subarray(0, counted.lastIndexOf(Buffer.from("é", "utf8")) + 1);
+    assert.equal(verifyAudit(cut, `${mem.lines.join("\n")}\n`, other.allowlist).exitCode, 1, "a torn row a checkpoint counts is tampering");
+  });
+
+  void it("AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)", () => {
+    if (process.platform !== "linux") {
+      assert.notEqual(process.platform, "linux");
+      return;
+    }
+    const kit = auditKit();
+    const said = JSON.parse(execFileSync("/bin/sh", ["-c", `trap '' XFSZ; ulimit -f 1; exec "$0" "$1" "$2"`, process.execPath, fileURLToPath(new URL("./log-fsize.ts", import.meta.url)), kit.log], { encoding: "utf8" })) as string;
+    const bytes = readFileSync(kit.log);
+    const report = verifyAudit(bytes, "", kit.allowlist);
+    console.log(`AUDIT a log row under ulimit -f: ${said}; ${String(bytes.length)} bytes, the last 0x${(bytes.at(-1) ?? 0).toString(16)}; verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((f) => f.kind))}`);
+    assert.equal(said, "EFBIG");
+    assert.ok((bytes.at(-1) ?? 0) >= 0x80 && !bytes.includes(0x0a), "the one row ends inside a character, with no newline");
+    assert.deepEqual([report.exitCode, report.findings.map((f) => f.kind)], [3, ["torn-final-line"]]);
   });
 });

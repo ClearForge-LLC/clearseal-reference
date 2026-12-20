@@ -58,14 +58,26 @@ interface ParsedRow {
 }
 
 /** Decodes a file's bytes as UTF-8, strictly: an invalid sequence is a finding, never a replacement
- *  character, so the text hashed is the bytes on disk and no row has two byte spellings (AU-1, AU-16). */
+ *  character, so the text hashed is the bytes on disk and no row has two byte spellings (AU-1, AU-16).
+ *  R5: only complete lines are decoded so. A final line with no newline is torn whatever its bytes (a full disk can
+ *  cut a row inside a character): one that is not valid UTF-8 reads as TORN_TAIL, which no check can parse, so it is
+ *  reported as a torn final line and never read as a row. */
 const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const TORN_TAIL = "\uFFFD";
 export function decodeStrict(input: string | Uint8Array): string | undefined {
   if (typeof input === "string") return input;
+  const end = input.lastIndexOf(0x0a) + 1;
+  let complete: string;
   try {
-    return UTF8.decode(input);
+    complete = UTF8.decode(input.subarray(0, end));
   } catch {
     return undefined;
+  }
+  if (end === input.length) return complete;
+  try {
+    return complete + UTF8.decode(input.subarray(end));
+  } catch {
+    return complete + TORN_TAIL;
   }
 }
 

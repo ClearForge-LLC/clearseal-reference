@@ -77,6 +77,14 @@ function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => void): 
   }
 }
 
+/** R5: a checkpoint line the anchor wrote whole, whose fsync then failed (AU-3, AU-24). */
+export class AnchorUnsynced extends Error {
+  constructor(cause: unknown) {
+    super(`the audit anchor's checkpoint line was written, but its fsync failed (${cause instanceof Error ? cause.message : "unknown"}): the store writes nothing more (AU-3, AU-24)`, { cause });
+    this.name = "AnchorUnsynced";
+  }
+}
+
 /** A file anchor: a separate operator-named file, opened append-only (AU-11). */
 export class FileAnchor implements AnchorSink {
   readonly #fd: number;
@@ -93,13 +101,18 @@ export class FileAnchor implements AnchorSink {
   }
   /** One checkpoint line, written whole (R4, as the log's rows are), then fsync-ed. After a torn line it writes
    *  nothing and throws, so the torn line stays the anchor's last: `audit verify` names it (exit 3) and the next
-   *  start refuses the anchor (AU-20). */
+   *  start refuses the anchor (AU-20). R5: a line written whole whose fsync fails throws AnchorUnsynced: the line is
+   *  in the file, so the store counts it as written and stops. */
   append(line: string): void {
     if (this.#torn) throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");
     writeWhole(this.#fd, Buffer.from(`${line}\n`, "utf8"), "anchor", () => {
       this.#torn = true;
     });
-    fsyncSync(this.#fd);
+    try {
+      fsyncSync(this.#fd);
+    } catch (err) {
+      throw new AnchorUnsynced(err);
+    }
   }
   close(): void {
     closeSync(this.#fd);
@@ -148,6 +161,8 @@ export class JsonLinesStore implements AuditStore {
   #closed = false;
   /** AU-3 (R3): set when a write failed after part of a row was written; no row follows a torn one. */
   #torn = false;
+  /** AU-3, AU-24 (R5): set when a checkpoint line was written but its fsync failed; the store writes nothing after it. */
+  #unsynced = false;
   #resumed: { fromSeq: number; unanchored: number } | undefined;
 
   constructor(options: JsonLinesStoreOptions) {
@@ -226,6 +241,7 @@ export class JsonLinesStore implements AuditStore {
   append(event: string, fields: AuditFields): void {
     if (this.#closed) throw new Error("the audit store is closed");
     if (this.#torn) throw new Error("the audit log ends in a torn row: the store writes nothing after it (AU-3, AU-20)");
+    if (this.#unsynced) throw new Error("the audit anchor's last checkpoint was written but not synced: the store writes nothing after it (AU-3, AU-24)");
     // AU-33 (R3): the adoption counts as recorded only once its row is written. A write that throws (ENOSPC) leaves
     // it pending, so this run signs nothing for rows it never recorded adopting, and its next row tries again.
     const r = this.#resumed;
@@ -281,7 +297,17 @@ export class JsonLinesStore implements AuditStore {
     fsyncSync(this.#fd);
     const unsigned = { kid: this.#signer.kid, seq: this.#checkpointSeq, head: this.#prev, count: this.#seq, time: new Date(this.#now()).toISOString() };
     const sig = Buffer.from(this.#signer.sign(checkpointPayload(unsigned))).toString("base64url");
-    this.#anchor.append(checkpointLine({ ...unsigned, sig }));
+    try {
+      this.#anchor.append(checkpointLine({ ...unsigned, sig }));
+    } catch (err) {
+      if (!(err instanceof AnchorUnsynced)) throw err;
+      // R5: the line is in the anchor though not synced, so it counts as written: close then signs nothing again under
+      // its seq (checkpoint-replayed). The store writes no row after it.
+      this.#checkpointSeq += 1;
+      this.#checkpointedCount = this.#seq;
+      this.#unsynced = true;
+      throw err;
+    }
     this.#checkpointSeq += 1;
     this.#checkpointedCount = this.#seq;
   }
