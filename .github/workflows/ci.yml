@@ -58,20 +58,27 @@ jobs:
           sudo -n mkdir -p /mnt/clearseal-tmpfs
           sudo -n mount -t tmpfs -o "size=64k,mode=0700,uid=$(id -u),gid=$(id -g)" clearseal-tmpfs /mnt/clearseal-tmpfs
           echo "CLEARSEAL_TMPFS=/mnt/clearseal-tmpfs" >> "$GITHUB_ENV"
-      # CSR-WO-3003 R7 (AU-9): a small ext4 file system with no journal, on a loop device whose backing file sits on a
-      # small tmpfs, both the runner's user's, for packages/core/test/audit/writeback-real.test.ts. The test fills the
-      # tmpfs so the log's next pages never reach the backing file and the log's fsync fails. Elsewhere it skips,
-      # counted by name.
+      # CSR-WO-3003 R7 (AU-9): a small ext4 file system with no journal, the runner's user's, on a device-mapper device
+      # over a loop device, for packages/core/test/audit/writeback-real.test.ts. Two scripts, named to the test, switch
+      # the device to the error table (every request fails) and back. A loop device over a full tmpfs does not do: on
+      # this kernel it lost rows while every fsync reported success, and logged no I/O error (FEEDBACK F83). Elsewhere
+      # the test skips, counted by name.
       - if: runner.os == 'Linux'
         run: |
-          sudo -n mkdir -p /mnt/clearseal-wb-backing /mnt/clearseal-wb
-          sudo -n mount -t tmpfs -o "size=8m,mode=0700,uid=$(id -u),gid=$(id -g)" clearseal-wb-backing /mnt/clearseal-wb-backing
-          truncate -s 4m /mnt/clearseal-wb-backing/disk.img
-          dev=$(sudo -n losetup --find --show /mnt/clearseal-wb-backing/disk.img)
-          sudo -n mkfs.ext4 -q -O ^has_journal -E "root_owner=$(id -u):$(id -g)" "$dev"
-          sudo -n mount "$dev" /mnt/clearseal-wb
+          img="$RUNNER_TEMP/clearseal-wb.img"
+          truncate -s 16m "$img"
+          dev=$(sudo -n losetup --find --show "$img")
+          size=$(sudo -n blockdev --getsz "$dev")
+          echo "0 $size linear $dev 0" | sudo -n dmsetup create clearseal-wb
+          sudo -n mkfs.ext4 -q -O ^has_journal -E "root_owner=$(id -u):$(id -g)" /dev/mapper/clearseal-wb
+          sudo -n mkdir -p /mnt/clearseal-wb
+          sudo -n mount -o errors=continue /dev/mapper/clearseal-wb /mnt/clearseal-wb
+          printf '#!/bin/sh\nset -e\nsudo -n dmsetup suspend --nolockfs clearseal-wb\necho "0 %s error" | sudo -n dmsetup load clearseal-wb\nsudo -n dmsetup resume clearseal-wb\n' "$size" > "$RUNNER_TEMP/clearseal-wb-fail"
+          printf '#!/bin/sh\nset -e\nsudo -n dmsetup suspend --nolockfs clearseal-wb\necho "0 %s linear %s 0" | sudo -n dmsetup load clearseal-wb\nsudo -n dmsetup resume clearseal-wb\n' "$size" "$dev" > "$RUNNER_TEMP/clearseal-wb-mend"
+          chmod 0755 "$RUNNER_TEMP/clearseal-wb-fail" "$RUNNER_TEMP/clearseal-wb-mend"
           echo "CLEARSEAL_WRITEBACK=/mnt/clearseal-wb" >> "$GITHUB_ENV"
-          echo "CLEARSEAL_WRITEBACK_BACKING=/mnt/clearseal-wb-backing" >> "$GITHUB_ENV"
+          echo "CLEARSEAL_WRITEBACK_FAIL=$RUNNER_TEMP/clearseal-wb-fail" >> "$GITHUB_ENV"
+          echo "CLEARSEAL_WRITEBACK_MEND=$RUNNER_TEMP/clearseal-wb-mend" >> "$GITHUB_ENV"
       # CSR-WO-3003 R7: on this job the real-device tests must run, not skip: the runner fails the run if any declared
       # test of these files skipped here, and names every declared test that ran.
       - if: runner.os == 'Linux'
@@ -81,15 +88,15 @@ jobs:
       - run: node scripts/check.mjs
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}
-      # CSR-WO-3003 R7 (AU-9): what the kernel saw under the write-back test's loop device, printed whatever the gate's
-      # result: the kernel, the loop device's settings, and the kernel log's last lines.
+      # CSR-WO-3003 R7 (AU-9): what the kernel saw under the write-back test's device, printed whatever the gate's
+      # result: the kernel, the loop and device-mapper settings, and the kernel log's lines about them.
       - if: always() && runner.os == 'Linux'
         run: |
           uname -r
           losetup -l || true
           findmnt /mnt/clearseal-wb || true
-          sudo -n dmsetup targets || true
-          sudo -n dmesg | tail -n 80 || true
+          sudo -n dmsetup table || true
+          sudo -n dmesg | grep -E "loop|dm-|device-mapper|EXT4|I/O error" | tail -n 60 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: recipe-${{ matrix.os }}

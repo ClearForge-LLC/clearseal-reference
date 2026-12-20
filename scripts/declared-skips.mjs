@@ -31,8 +31,8 @@ export const DECLARED_SKIPS = Object.freeze({
   ),
   "packages/core/test/audit/writeback-real.test.ts": groups(
     group(
-      () => process.platform !== "linux" || process.env["CLEARSEAL_WRITEBACK"] === undefined || process.env["CLEARSEAL_WRITEBACK_BACKING"] === undefined,
-      "on a loop device whose backing tmpfs is full, the log's fsync fails, the marker is left beside the anchor, and the next start refuses; the recovery step then cuts what the disk never took",
+      () => process.platform !== "linux" || process.env["CLEARSEAL_WRITEBACK"] === undefined || process.env["CLEARSEAL_WRITEBACK_FAIL"] === undefined || process.env["CLEARSEAL_WRITEBACK_MEND"] === undefined,
+      "on a device that fails every write, the log's fsync fails, the marker is left beside the anchor, and the next start refuses; the recovery step then cuts what the disk never took",
     ),
   ),
   "packages/core/test/audit/journal.test.ts": groups(
