@@ -1,15 +1,19 @@
 diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 7359dc4..faeaecd 100644
+index c88c42f..9b6db74 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -394,11 +394,7 @@ export class RecordingCage implements Cage {
-       // Node's own destroy and close, read at load: a socket whose `destroy` or `_destroy` the handler replaced, or
-       // whose state it marked destroyed, still has its native handle closed.
+@@ -398,15 +398,7 @@ export class RecordingCage implements Cage {
+       const native = target["_handle"];
+       const nativeClose = typeof native === "object" && native !== null ? (native as Record<string, unknown>)["close"] : undefined;
        end = () => {
 -        try {
 -          applyOwn(destroySocketOwn, target, []);
 -        } finally {
--          if (target["_handle"] !== null && target["_handle"] !== undefined) applyOwn(closeSocketOwn, target, [null, () => undefined]);
+-          try {
+-            if (target["_handle"] !== null && target["_handle"] !== undefined) applyOwn(closeSocketOwn, target, [null, () => undefined]);
+-          } finally {
+-            if (typeof nativeClose === "function") applyOwn(nativeClose as () => unknown, native, []);
+-          }
 -        }
 +        if (typeof target["destroy"] === "function") applyOwn(destroySocketOwn, target, []);
        };

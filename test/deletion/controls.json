@@ -14851,6 +14851,21 @@
       ]
     },
     {
+      "id": "cage-socket-handle-taken",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R7, SYS-14: the cage's socket end also closes the native handle it read when it gave the socket, with that handle's own close read then, so a native handle the handler took off the socket before the end is closed too (the stub leaves it open)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-socket-handle-taken.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "a kept socket whose native handle the handler took off it before the end still has that handle closed: its peer sees the connection close"
+      ]
+    },
+    {
       "id": "cage-ends-late-handle",
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R7, SYS-14: a handle an open still in flight hands over after the cage ended is ended as it lands (the stub keeps it for an end that already ran)",
