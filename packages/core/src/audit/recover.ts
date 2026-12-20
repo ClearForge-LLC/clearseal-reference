@@ -11,8 +11,8 @@
 //   2. the log is cut to those rows (a torn tail included), an `audit-recovered` row is appended naming the count, the
 //      rows written after it, the rows found after it and the failure, and the log is fsync-ed;
 //   3. the marker is removed, last, and its directory fsync-ed.
-// A run cut short after step 2 finds its own row in place and only finishes step 3. The next start adopts the
-// recovery row as any unanchored row (AU-25) and signs over it.
+// A run cut short after step 2 is run again to the same end: its cut takes its own earlier row off with the rest. The
+// next start adopts the recovery row as any unanchored row (AU-25) and signs over it.
 
 import { closeSync, fsyncSync, ftruncateSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 
@@ -64,14 +64,6 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | { 
   }
   const signed = rows.slice(0, m.count);
   const signedText = signed.map((r) => `${r}\n`).join("");
-  const own = rows[m.count];
-  let ownRow: { event?: unknown; fields?: { count?: unknown } } | undefined;
-  try {
-    ownRow = own === undefined ? undefined : (parseCanonicalJson(own) as typeof ownRow);
-  } catch {
-    ownRow = undefined;
-  }
-  const already = rows.length === m.count + 1 && ownRow?.event === "audit-recovered" && ownRow.fields?.count === m.count;
   // Step 1: what the last checkpoint signed must verify clean, with nothing after it.
   const report = "file" in anchor ? verifyAudit(signedText, readFileSync(anchor.file), allowlist) : verifyJournalAudit(signedText, readFileSync(anchor.journalExport), allowlist);
   if (report.exitCode !== 0) {
@@ -79,26 +71,24 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | { 
     for (const f of report.findings) out(`  ${f.kind}  ${f.where}  ${f.detail}`);
     return 1;
   }
-  // Step 2: cut, and record the cut as a row. Skipped when a run cut short already did both.
-  if (!already) {
-    const fd = openOperatorFile("AUDIT_LOG", log, true);
-    try {
-      ftruncateSync(fd, Buffer.byteLength(signedText, "utf8"));
-      const found = rows.length - m.count;
-      const shaped = shapeRow("audit-recovered", { count: m.count, written: m.seq - m.count, found, error: m.error }, NO_DIGEST);
-      const line = rowLine({ seq: m.count, time: new Date().toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: m.count === 0 ? GENESIS : lineHash(signed[m.count - 1] as string) });
-      const bytes = Buffer.from(`${line}\n`, "utf8");
-      // O_APPEND: the row lands at the end the cut made.
-      if (writeAll(fd, bytes) !== bytes.length) throw new Error("the recovery row was not written whole");
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
+  // Step 2: cut, and record the cut as a row.
+  const fd = openOperatorFile("AUDIT_LOG", log, true);
+  try {
+    ftruncateSync(fd, Buffer.byteLength(signedText, "utf8"));
+    const found = rows.length - m.count;
+    const shaped = shapeRow("audit-recovered", { count: m.count, written: m.seq - m.count, found, error: m.error }, NO_DIGEST);
+    const line = rowLine({ seq: m.count, time: new Date().toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: m.count === 0 ? GENESIS : lineHash(signed[m.count - 1] as string) });
+    const bytes = Buffer.from(`${line}\n`, "utf8");
+    // O_APPEND: the row lands at the end the cut made.
+    if (writeAll(fd, bytes) !== bytes.length) throw new Error("the recovery row was not written whole");
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
   }
   // Step 3: the marker goes last.
   unlinkSync(marker);
   syncDirectoryOf(marker);
-  out(`audit recover: ok — the log cut to its ${String(m.count)} signed row(s); ${String(m.seq - m.count)} row(s) written after them may not have reached the disk (${m.error}); the recovery row follows them${already ? " (it was already in place)" : ""}; the marker is removed`);
+  out(`audit recover: ok — the log cut to its ${String(m.count)} signed row(s); ${String(m.seq - m.count)} row(s) written after them may not have reached the disk (${m.error}); the recovery row follows them; the marker is removed`);
   return 0;
 }
 
