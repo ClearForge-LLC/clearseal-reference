@@ -14219,7 +14219,7 @@
     {
       "id": "runner-any-failure-fails",
       "section8": "Control-deletion job",
-      "control": "CSR-WO-3003 R5, rule 2: every failure Node reports, of a test, a suite or a hook at any depth, fails the run whatever the counts say (the stub leaves the counts alone to decide)",
+      "control": "CSR-WO-3003 R5, rule 2: every failure Node reports, of a test, a suite or a hook at any depth, fails the run, clean counts or not (the stub leaves the counts alone to decide)",
       "touches": [
         "scripts/test.mjs"
       ],

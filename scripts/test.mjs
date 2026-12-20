@@ -7,7 +7,7 @@
 //      choose could filter, rerun or reshape the run. The test processes get the runner's environment without any
 //      NODE_* variable.
 //   2. **Any failure fails the run.** Every failure Node reports (a test, a suite, a hook, at any depth) fails it,
-//      whatever the counts say, and the counts must also be clean: Node's counts hold no suites and no hooks.
+//      even when the counts are clean; the counts must be clean as well, but they hold no suites and no hooks.
 //   3. **Only a plain pass passes.** A test or suite marked todo or expected to fail, and any skip not declared,
 //      fails the run. As before, no files, or a file that passed no tests, fails it.
 // The one exception is DECLARED_SKIPS: each declared file runs on its own, so a skip there is known to come from the

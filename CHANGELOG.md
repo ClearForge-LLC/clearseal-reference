@@ -365,8 +365,8 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       `retryAfterS` that is no number is ignored (auth G6);
     - a checkpoint line written whole counts as written though its fsync failed, and the store then writes nothing
       (AU-3, AU-24); only complete lines are decoded, so a final line cut inside a character is torn (AU-20);
-    - the reach harness ends the cage its handler held, made or handed, at the handler's settle, and a later use is a
-      red result (SYS-14);
+    - the reach harness ends the cage its handler held, made or handed, at the handler's settle; a use after that fails
+      the tool (SYS-14);
     - a limit whose timer does not hold is refused `timer-not-held`, apart from a limit reached (SYS-7);
     - the containment rules' stated limits are written at class level.
 
