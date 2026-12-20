@@ -923,7 +923,6 @@ log-unsynced-flush
 log-unsynced-latch
 log-unsynced-no-sign
 runner-env-refused
-npm-config-checked
 runner-skip-while-holds
 oracle-python-full-path
 oracle-python-cpython

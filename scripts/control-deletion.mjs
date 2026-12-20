@@ -148,7 +148,7 @@ const wallClock = (e) => e.name.includes(WALL_CLOCK_TAG) || e.failureType === "t
 /** Controls that live outside a package's source: the supply-boundary checker, the leak gate, whose
  *  history-until entry is proven by deletion (CSR-WO-2012 §1.16, the owner's ruling of 2026-11-30), and this
  *  runner's own `[wall-clock]` rule (CSR-WO-2017 I2): a stub edits the copy's runner, which the copy's tests ask. */
-const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs", "scripts/control-deletion.mjs", "scripts/test.mjs", "scripts/declared-skips.mjs", "scripts/check-npm-config.mjs", "packages/core/test/pinning/harness.ts"];
+const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs", "scripts/control-deletion.mjs", "scripts/test.mjs", "scripts/declared-skips.mjs", "packages/core/test/pinning/harness.ts"];
 
 // The runner's own red-proofs: each manifest holds one row built to be wrong, and the runner must
 // fail on it, for that reason. Run first in CI, so a runner that stopped telling red from green

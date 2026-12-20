@@ -158,7 +158,7 @@ void describe("CSR-WO-3003 R5: the runner runs only with what it sets, any failu
   });
 
   void it("rule 1: no NODE_* variable the runner was started with reaches a test process", () => {
-    const r = runner(`${FIX}/runner-env.ts`, { env: { NODE_DISABLE_COMPILE_CACHE: "1", NODE_EXE: process.execPath } });
+    const r = runner(`${FIX}/runner-env.ts`, { env: { NODE_DISABLE_COMPILE_CACHE: "1" } });
     console.log(`RUNNER a NODE_* variable → exit ${String(r.status)}: ${/test: 1 file.*/.exec(r.out)?.[0] ?? failLine(r.out)}`);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /test: 1 file\(s\), 1 test\(s\) passed/);
@@ -224,7 +224,7 @@ void it("show, restart and journal a transient unit the test made", (t) => { t.s
   });
 });
 
-void describe("CSR-WO-3003 R6: the runner refuses its own risky environment, and npm's script shell is checked before npm runs", () => {
+void describe("CSR-WO-3003 R6: the runner refuses its own risky environment", () => {
   for (const [name, extra] of [
     ["a compile cache", { NODE_COMPILE_CACHE: join(tmpdir(), "clearseal-cache") }],
     ["a NODE_* variable no allowlist names", { NODE_PENDING_DEPRECATION: "1" }],
@@ -270,29 +270,33 @@ void it(${JSON.stringify(name)}, (t) => { t.skip("not run: whatever the platform
     assert.equal(r.status, 1, r.out);
     assert.ok(r.out.includes(`test: FAIL — a skipped test, declared nowhere: ${file} :: ${name} (not run: whatever the platform)`), r.out);
   });
+});
 
-  const check = (cwd: string, extra: Record<string, string> = {}): { status: number | null; out: string } => {
-    const r = spawnSync(process.execPath, [join(ROOT, "scripts/check-npm-config.mjs")], { cwd, env: baseEnv(extra), encoding: "utf8", timeout: 120_000, shell: false });
-    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+void describe("CSR-WO-3003 R7: per job, the runner names the declared tests that ran, and a job can require them to run", () => {
+  const file = "packages/core/test/audit/tmpfs-real.test.ts";
+  const name = "on a small tmpfs the log fills, a row the disk cuts inside a character reads as a torn final line (exit 3)";
+  /** The declared file's path under another root, holding its declared test: one that runs, or one that skips. */
+  const planted = (skips: boolean): string => {
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-runner-"));
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    // With a test that passes: a run that passes nothing fails whatever it skipped.
+    writeFileSync(join(dir, file), `import { it } from "node:test";
+void it("passes", () => undefined);
+void it(${JSON.stringify(name)}, ${skips ? `(t) => { t.skip("not run: no tmpfs here"); }` : "() => undefined"});
+`);
+    return dir;
   };
-  void it("check-npm-config: a script-shell or node-options set in a .npmrc, or in the environment, fails it; none passes it", () => {
-    const clean = mkdtempSync(join(tmpdir(), "clearseal-npmrc-"));
-    writeFileSync(join(clean, ".npmrc"), "fund=false\n");
-    const shell = mkdtempSync(join(tmpdir(), "clearseal-npmrc-"));
-    writeFileSync(join(shell, ".npmrc"), `script-shell=${process.platform === "win32" ? "C:\\Windows\\System32\\whoami.exe" : "/bin/true"}\n`);
-    const options = mkdtempSync(join(tmpdir(), "clearseal-npmrc-"));
-    writeFileSync(join(options, ".npmrc"), "node-options=--no-warnings\n");
-    const results = {
-      clean: check(clean),
-      ".npmrc script-shell": check(shell),
-      ".npmrc node-options": check(options),
-      "environment script-shell": check(clean, { NPM_CONFIG_SCRIPT_SHELL: "/bin/sh" }),
-    };
-    console.log(`NPM CONFIG ${Object.entries(results).map(([k, r]) => `${k} → exit ${String(r.status)}`).join("; ")}`);
-    assert.equal(results.clean.status, 0, results.clean.out);
-    assert.match(results[".npmrc script-shell"].out, /npm's configuration sets script-shell/);
-    assert.match(results[".npmrc node-options"].out, /npm's configuration sets node-options/);
-    assert.match(results["environment script-shell"].out, /npm's configuration sets script-shell/, "npm reads its environment variables as configuration");
-    for (const k of [".npmrc script-shell", ".npmrc node-options", "environment script-shell"] as const) assert.equal(results[k].status, 1, k);
+
+  void it("R7-4: a declared test that ran is named as run; one that must run on this job (CLEARSEAL_MUST_RUN) and skipped fails the run", () => {
+    const ran = runner(file, { cwd: planted(false), relative: true, env: { CLEARSEAL_MUST_RUN: file } });
+    const skipped = runner(file, { cwd: planted(true), relative: true });
+    const required = runner(file, { cwd: planted(true), relative: true, env: { CLEARSEAL_MUST_RUN: file } });
+    console.log(`RUNNER a declared test that ran → exit ${String(ran.status)}; one that skipped → exit ${String(skipped.status)}; one required here that skipped → exit ${String(required.status)}: ${failLine(required.out)}`);
+    assert.equal(ran.status, 0, ran.out);
+    assert.ok(ran.out.includes(`test: declared, and ran here — ${file} :: ${name}`), ran.out);
+    assert.equal(skipped.status, 0, "a declared skip, where its condition holds, is still allowed when no job requires it");
+    assert.ok(skipped.out.includes(`test: skipped as declared — ${file} :: ${name}`), skipped.out);
+    assert.equal(required.status, 1, required.out);
+    assert.ok(required.out.includes(`test: FAIL — a test that must run on this job did not: ${file} :: ${name}`), required.out);
   });
 });

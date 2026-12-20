@@ -14549,21 +14549,6 @@
       ]
     },
     {
-      "id": "npm-config-checked",
-      "section8": "Control-deletion job",
-      "control": "CSR-WO-3003 R6: before any npm command, CI checks with Node directly that npm's configuration (every .npmrc and its environment variables) sets no script-shell and no node-options (the stub passes whatever is set)",
-      "touches": [
-        "scripts/check-npm-config.mjs"
-      ],
-      "stub": "stubs/npm-config-checked.patch",
-      "tests": [
-        "packages/core/test/tooling/runner.test.ts"
-      ],
-      "mustFail": [
-        "check-npm-config: a script-shell or node-options set in a .npmrc, or in the environment, fails it; none passes it"
-      ]
-    },
-    {
       "id": "runner-skip-while-holds",
       "section8": "Control-deletion job",
       "control": "CSR-WO-3003 R6, rule 3: a declared skip counts only while its own test's condition holds, so a test of this platform's that skips fails the run (the stub counts it whatever the condition)",

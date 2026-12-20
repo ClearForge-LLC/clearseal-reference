@@ -5,8 +5,8 @@
 //      option of its own (execArgv), when the runner is given anything but one glob, or when a Node config file is in the
 //      working directory. Node hands a parent's options to every test process, so an option the runner did not
 //      choose could filter, rerun or reshape the run. R6: it refuses too when its own environment carries any other
-//      NODE_* variable but NODE_DISABLE_COMPILE_CACHE and npm's NODE_EXE, or npm's script-shell or node-options
-//      setting. The test processes get the runner's environment without any NODE_* variable.
+//      NODE_* variable but NODE_DISABLE_COMPILE_CACHE, or npm's script-shell or node-options setting. The test
+//      processes get the runner's environment without any NODE_* variable.
 //   2. **Any failure fails the run.** Every failure Node reports (a test, a suite, a hook, at any depth) fails it,
 //      even when the counts are clean; the counts must be clean as well, but they hold no suites and no hooks.
 //   3. **Only a plain pass passes.** A test or suite marked todo or expected to fail, and any skip not declared,
@@ -21,8 +21,8 @@
 // reports, as Node relays it. Test code that prints what imitates the reporter, or that ends its own process early,
 // is for code review to catch, as is a test whose body runs in a worker or child process with its output captured:
 // the runner sees only the test's own result, and no control of its is built for these. npm decides what `npm run`
-// starts before the runner runs, so CI checks npm's configuration first, with Node directly
-// (scripts/check-npm-config.mjs).
+// starts before the runner runs, so CI never runs it through npm: scripts/check.mjs runs the gates with Node directly
+// (R7), and npm's own configuration is outside the gate.
 //
 // Usage: node scripts/test.mjs [glob]   (default: packages/*/test/**/*.test.ts)
 
@@ -46,9 +46,9 @@ if (existsSync("node.config.json")) refuse("a Node config file (node.config.json
 // R6: rule 1 holds for the runner's own environment too. Any NODE_* variable steers this process as NODE_OPTIONS does
 // (a compile cache can stand in for the runner's own code), and npm's script-shell and node-options settings decide
 // what npm starts in its place. Passed over by name: NODE_DISABLE_COMPILE_CACHE, which CI sets so that no cache is
-// read; NODE_EXE, which npm's Windows launcher sets to the Node it runs and which Node itself never reads; and
-// NODE_OPTIONS, which its own refusal above judges.
-const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE", "NODE_EXE", "NODE_OPTIONS"]);
+// read, and NODE_OPTIONS, which its own refusal above judges. R7: CI runs the runner from scripts/check.mjs, which
+// passes no npm variable, so npm's Windows launcher's NODE_EXE (passed over in R6) never reaches it.
+const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE", "NODE_OPTIONS"]);
 const steering = Object.entries(process.env)
   .filter(([name, value]) => value !== "" && ((/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name)))
   .map(([name]) => name);
@@ -76,6 +76,9 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/
 const perFile = new Map();
 /** The declared skips this run, by the file the runner passed. @type {Map<string, string[]>} */
 const declared = new Map();
+/** R7: the declared tests that ran, by file: the run says, per CI job, which of them did not skip there. */
+/** @type {Map<string, string[]>} */
+const ranDeclared = new Map();
 /** @type {string[]} */
 const problems = [];
 /** @type {Counts[]} */
@@ -103,7 +106,10 @@ async function runFiles(list, own) {
   stream.on("test:pass", (data) => {
     if (data.todo !== undefined && data.todo !== false) problems.push(`a ${kind(data)} marked todo: ${where(data)} :: ${data.name}`);
     if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
-    if (data.skip === undefined || data.skip === false) return;
+    if (data.skip === undefined || data.skip === false) {
+      if (own !== undefined && kind(data) === "test" && (DECLARED_SKIPS[repoPath(own)] ?? []).some((g) => g.tests.includes(data.name))) ranDeclared.set(own, [...(ranDeclared.get(own) ?? []), data.name]);
+      return;
+    }
     const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
     if (own === undefined || kind(data) !== "test" || !declaredSkip(repoPath(own), data.name)) {
       problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
@@ -151,10 +157,28 @@ for (const file of files) {
 if (passed === 0) {
   problems.push("zero tests passed");
 }
+// R7: CLEARSEAL_MUST_RUN names declared files (comma-separated repository paths) whose declared tests must all run on
+// this job, as CI's Linux job names the real-manager, tmpfs and write-back tests. A run holding none of them is not
+// judged; one holding some must hold them all, and each of their declared tests must have run.
+const mustRun = (process.env["CLEARSEAL_MUST_RUN"] ?? "").split(",").map((f) => f.trim()).filter((f) => f !== "");
+const held = mustRun.filter((f) => own.some((o) => repoPath(o) === f));
+if (held.length > 0) {
+  for (const f of mustRun) {
+    const file = own.find((o) => repoPath(o) === f);
+    if (file === undefined) {
+      problems.push(`CLEARSEAL_MUST_RUN names ${f}, which this run does not hold`);
+      continue;
+    }
+    for (const g of DECLARED_SKIPS[f] ?? []) {
+      for (const name of g.tests) if (!(ranDeclared.get(file) ?? []).includes(name)) problems.push(`a test that must run on this job did not: ${f} :: ${name}`);
+    }
+  }
+}
 
 const skippedLines = [...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`));
 console.log(`test: ${files.length} file(s), ${passed} test(s) passed${skippedLines.length > 0 ? `, ${skippedLines.length} skipped as declared` : ""}`);
 for (const line of skippedLines) console.log(line);
+for (const [file, names] of ranDeclared) for (const n of names) console.log(`test: declared, and ran here — ${repoPath(file)} :: ${n}`);
 if (problems.length > 0) {
   for (const p of problems) console.error(`test: FAIL — ${p}`);
   process.exit(1);

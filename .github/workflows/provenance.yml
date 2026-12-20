@@ -34,7 +34,7 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci
-      - run: npm run build
+      - run: node scripts/check.mjs build
       # packages/* only: a private workspace elsewhere (a spike) is not a release artifact; npm's
       # "private" blocks publishing, not packing.
       - run: mkdir release && npm pack --workspace packages --pack-destination release

@@ -27,8 +27,6 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: node --version
-      # CSR-WO-3003 R6: before any npm command, with Node directly: npm's script-shell and node-options are unset.
-      - run: node scripts/check-npm-config.mjs
       - run: npm ci
       # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
       # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
@@ -50,7 +48,27 @@ jobs:
           sudo -n mkdir -p /mnt/clearseal-tmpfs
           sudo -n mount -t tmpfs -o "size=64k,mode=0700,uid=$(id -u),gid=$(id -g)" clearseal-tmpfs /mnt/clearseal-tmpfs
           echo "CLEARSEAL_TMPFS=/mnt/clearseal-tmpfs" >> "$GITHUB_ENV"
-      - run: npm run check
+      # CSR-WO-3003 R7 (AU-9): a small ext4 file system with no journal, on a loop device whose backing file sits on a
+      # small tmpfs, both the runner's user's, for packages/core/test/audit/writeback-real.test.ts. The test fills the
+      # tmpfs so the log's next pages never reach the backing file and the log's fsync fails. Elsewhere it skips,
+      # counted by name.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo -n mkdir -p /mnt/clearseal-wb-backing /mnt/clearseal-wb
+          sudo -n mount -t tmpfs -o "size=8m,mode=0700,uid=$(id -u),gid=$(id -g)" clearseal-wb-backing /mnt/clearseal-wb-backing
+          truncate -s 4m /mnt/clearseal-wb-backing/disk.img
+          dev=$(sudo -n losetup --find --show /mnt/clearseal-wb-backing/disk.img)
+          sudo -n mkfs.ext4 -q -O ^has_journal -E "root_owner=$(id -u):$(id -g)" "$dev"
+          sudo -n mount "$dev" /mnt/clearseal-wb
+          echo "CLEARSEAL_WRITEBACK=/mnt/clearseal-wb" >> "$GITHUB_ENV"
+          echo "CLEARSEAL_WRITEBACK_BACKING=/mnt/clearseal-wb-backing" >> "$GITHUB_ENV"
+      # CSR-WO-3003 R7: on this job the real-device tests must run, not skip: the runner fails the run if any declared
+      # test of these files skipped here, and names every declared test that ran.
+      - if: runner.os == 'Linux'
+        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts" >> "$GITHUB_ENV"
+      # CSR-WO-3003 R7: the gates run with Node directly, never through npm, whose own configuration (a script shell, a
+      # workspaces setting, a shell taken from PATH or ComSpec) could make `npm run` exit 0 having run nothing.
+      - run: node scripts/check.mjs
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -137,7 +155,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --self-test
       # The shards partition the manifest: total, disjoint and deterministic (CSR-WO-2008a §1.2).
       - run: node scripts/test.mjs "scripts/control-deletion.test.mjs"
@@ -162,7 +180,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --shard "${{ matrix.shard }}/${{ needs.control-deletion-plan.outputs.n }}"
 
   # The job named control-deletion: green only if the plan, the self-test and every shard succeeded.
