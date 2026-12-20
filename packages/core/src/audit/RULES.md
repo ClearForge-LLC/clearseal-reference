@@ -326,7 +326,11 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   - A log begun under the file anchor and continued under the journal reads its earlier runs' starts as
     `checkpoint-dropped` (exit 4): their checkpoints are in the anchor file, not the journal.
   - Code running in the node's process can write to its standard output. Lines it forges fail their signatures and
-    read as tampering, and so a false alarm is possible. That code could equally write to a file anchor.
+    read as tampering, and so a false alarm is possible. **Re-read for CSR-WO-3004:** still open, by design. An
+    edition reaches neither `process` nor the console's streams (node/RULES.md NODE-2, NODE-3), but it may print
+    through the console, which writes to standard output; the anchor's own writes go through a write read at load. A
+    forged line is never an accepted checkpoint. Code the operator loads with the node could equally write to a file
+    anchor.
   - **A known exception (FEEDBACK F35).** A later run's first checkpoint dropped from the export reads clean (exit 0),
     not `checkpoint-dropped`, when its checkpoint carries on without a gap from the earlier run's last. The next checkpoint covers the
     dropped one's rows, so no row goes unanchored and nothing is hidden; only the notice that AU-12's window widened

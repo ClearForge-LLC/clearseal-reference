@@ -128,52 +128,50 @@ serves an `svc:` entry does not start.
   hint). The edition's install gives the node's user the journal's group.
 - A unit name of 256 characters is outside the grammar: systemd 259 rewrites one and then fails it (canonical form A14).
 - **Code in the node's process (SYS-13 to SYS-15; the in-process edition class).** Code that runs in the node's
-  process, an edition at load or a handler during a call, can change built-ins that the cage, the binding and
-  dispatch still read at call time, and can reach Node's own modules. Containment against such code is architecture
-  §7's open item, decided by the gate for a separate lockdown work order. This one does not start it. Under that
-  class, by name:
+  process, an edition at load or a handler during a call, could change built-ins that the cage, the binding and
+  dispatch read at call time, and could reach Node's own modules. **Since CSR-WO-3004** the node refuses code from
+  strings (node/RULES.md NODE-2) and freezes the built-ins, and every object behind a global name, before the first
+  edition import (NODE-3). Each member of the class, as it was stated, is now closed or still open with its reason. The
+  tests named are in `packages/teaching/test/lockdown.test.ts`, where an installed edition the supply boundary admits
+  tries each route at its import and in a call:
   - **The cage's fs and net checks read built-ins at call time** (FEEDBACK F21): array, string, regular-expression
-    and path methods. Replacing one can turn a refused fs or net reach into an allowed one, with no
-    `containment-refused` row. `Cage.list`'s bound is counted the same way.
-  - **The binding's child and streams.** Node's own events, streams and child process look up what they call at each
-    use (SYS-13), and a returned value's `then` is read when a promise resolves with it. The binding cannot capture
-    what Node calls. Replacing such a member changes what the binding reads from its child, or hands its child to the
-    replacer, who can then falsify what a call reports or signal the child.
-  - **The spawn's channels, past their shape.** SYS-5's check reads each child_process channel's shape. Code that
-    replaces the channels' methods or the spawn itself, and so subscribes after the check, is the class above; the
-    fixed options and the read-back are what is left against it, and they do not cover the child itself.
-  - **Inherited accessors that Node's own constructors assign through.** Node's constructors assign fields to the
-    objects they make, so an accessor for such a name on a prototype takes the assignment, on a child, a socket or a
-    timer. R3 checks a limit's callback and delay fields (`timerHolds`) and the child's handle. Node's timer list
-    reads further fields that `timerHolds` does not check, and one of them can hold a call past its limit while the
-    check passes; CSR-WO-3004 closes it. Every other such field, and those after their check, are this class, Node's
-    own assignments after the binding's check among them (F38).
-  - **A resolved value's `then`, on a verdict** (FEEDBACK F42). A verifier's verdict is a plain object, so resolving
-    a promise with it reads `then` through `Object.prototype`, and an inherited `then` can turn a refusal into a
-    verdict of its choosing. The verifier's own promise reads it, before any code of the core's can (auth G6).
-  - **`async_hooks` hooks.** An init hook receives each resource Node makes, some after any check the binding can
-    make, so a hook can change what the child is or what it reports, or a timer after its check (F39). An edition reaches `async_hooks` only through the
-    Function-constructor route below, since the supply boundary lets it import `node:path` and `node:url` alone
-    (`ALLOWED_BUILTINS`); a dependency, or an agent loaded with the node, reaches it directly. Closing it needs the
-    spawn out of process, or the lockdown work order.
-  - **`child_process` itself.** The Function constructor reaches `process` from any function value, with no import,
-    and from there any built-in module, `child_process` included, which spawns anything the node's user may run. The supply boundary's import checks cannot see it, and the reach
-    harness's shim is what sees such a spawn.
-  - **Timers and races outside a call's end.** SYS-14 captures the clock, the race and the signals that end a call,
-    and the server's verifier deadline. These still read `setTimeout`, `clearTimeout`, `Promise.race` or
-    `Promise.all` at call time: the schema pool's
-    timers (`transport/schema-pool.ts`), the JWKS fetch deadline (`auth/jwks.ts`), the approval notifier's deadline
-    (`approval/notifier.ts`), the approval book's waits (`approval/book.ts`), the refusal bursts' window
-    (`transport/bursts.ts`), the approval listener's address check (`approval/listener.ts`) and the reach harness's
-    settle (`containment/harness.ts`). In dispatch itself, the handler's start (`Promise.resolve().then`), its abort
-    controller (`AbortController` and its `abort`) and the client-disconnect listener (`addEventListener`) are read at
-    call time. None of them ends or revokes a call: the limit's timer and race do. Each `await` also reads
-    `Promise.prototype.then` (and a promise's `constructor`) at call time.
-  - **A call's context** (SYS-15) follows any async resource created during the call (a timer, queue, pooled socket,
-    emitter), and any function wrapped by `AsyncResource.bind` or `AsyncLocalStorage.snapshot`. Code shared between
-    calls can therefore run another call's closure inside it.
+    and path methods, and `Cage.list`'s count. **Closed by NODE-3:** the prototypes are frozen, and so are the
+    `node:path` and `node:url` module objects an edition may import (Node's own `join` and `relative` call members of
+    the path object). "NODE-3 (item 2): edition code replaces no shared method…".
+  - **The binding's child and streams.** Node's events, streams and child process look up what they call at each use
+    (SYS-13), and a resolved value's `then` is read when a promise resolves with it. **Closed by NODE-2 and NODE-3:**
+    their prototypes are frozen, no edition reaches their modules without `process`, and no `then` can be added to
+    `Object.prototype`. "NODE-3 (item 2): Node's own prototypes and an async_hooks init hook are out of the edition's
+    reach…", "NODE-3 (items 2 and 9): edition code adds no accessor to Object.prototype or to a timer's prototype…".
+  - **The spawn's channels, past their shape.** **Closed by NODE-2 and NODE-3:** `ChildProcess.prototype` and the
+    diagnostics `Channel` prototype are frozen and their modules out of reach. The same tests.
+  - **Inherited accessors that Node's own constructors assign through** (F38), on a child, a socket or a timer, the
+    limit timer's further fields included. **Closed by NODE-3:** `Object.prototype` and the timer's prototype are
+    frozen, so no accessor can be added (item 9: "NODE-3 (items 2 and 9)…"). `timerHolds` and the child's handle check
+    stay as labelled layers with their rows.
+  - **A resolved value's `then`, on a verdict** (FEEDBACK F42, auth G6). **Closed by NODE-3**, as above.
+  - **`async_hooks` hooks** (F39). **Closed by NODE-2:** an edition reaches `async_hooks` only through `process`. A
+    dependency the operator installed, or an agent loaded with the node, reaches it directly: that is the launcher's
+    trust (README, the hardened launcher), not the edition's, so the binding stays in process.
+  - **`child_process` itself**, through code made from a string. **Closed by NODE-2.** "NODE-2 (item 1): edition code
+    makes no code from a string…".
+  - **Timers and races outside a call's end**: the schema pool's timers, the JWKS deadline, the approval notifier,
+    book and listener, the bursts' window, the reach harness's settle, and dispatch's own start, abort controller and
+    disconnect listener read `setTimeout`, `clearTimeout`, `Promise.race`, `Promise.all`, `Promise.prototype.then` or
+    `AbortController` at call time. **Closed by NODE-3:** each is a frozen intrinsic or a fixed global binding.
+  - **Found while closing the class** (CSR-WO-3004, measured): the global `console`, through which the core writes its
+    audit seam and whose setters redirect where it writes; the clock the rate limiter reads (`performance`); and the
+    shared WebCrypto instance a getter hands out (`crypto.subtle`), whose methods the token library calls at each
+    verification. **Closed by NODE-3**: "NODE-3 (item 2): the console, the clock, the random source and the shared
+    WebCrypto behind the global names are frozen…".
+  - **A call's context** (SYS-15) follows any async resource created during a call. It is no built-in but code shared
+    between calls, so the lockdown does not close it: SYS-17 states the choice for it.
+  - **Still open, with reasons:** `EventEmitter.prototype`'s capture-rejections default (NODE-3's limit: Node assigns it
+    on every emitter); code the operator loads before the entry (the launcher's trust); and the reach harness, which
+    shims Node's own routes and so runs only in a process no node has locked down.
 
-  Within that class, SYS-13 holds for the binding's own code: every method it calls was read at load.
+  The captures at load (SYS-13, R2) and the shape checks (`timerHolds`, the child's handle, SYS-5's channel shapes)
+  stay under the lockdown, labelled, each with its deletion row.
 - **The reach harness sees a run until its settle** (stated, R4). After a handler returns, the harness waits one
   turn of the event loop and 25 ms, and takes its shim off. A direct reach the handler left behind that lands after
   that is not seen, and the tool can pass. A use of the cage the handler held, or of anything the core cage gave, is refused from its settle
