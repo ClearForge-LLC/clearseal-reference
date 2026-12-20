@@ -198,5 +198,9 @@
   {
     "control": "SYS-14 (R8): the cage closes a file only once its own steps have settled (containment/cage.ts, #hold)",
     "reason": "belt-and-suspenders, labelled at the site: Node's FileHandle.close also waits for that handle's operations in flight, so with the wait deleted the queued-write tests stay green (verified with the stub applied); the wait keeps the order the cage states its own"
+  },
+  {
+    "control": "SYS-14 (R8): a file's writes take bytes or a string only (containment/cage.ts, bytesOf)",
+    "reason": "belt-and-suspenders, labelled at the site: each write is the cage's own steps of Node's FileHandle.write, which refuses anything but a view or a string with the same TypeError; with the check deleted the R8 argument test stays green (verified with the stub applied). It was a control while the cage's writeFile was Node's own, which accepts an iterable or a stream"
   }
 ]

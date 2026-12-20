@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 30e9802..9e6e84a 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -531,7 +531,6 @@ export class RecordingCage implements Cage {
+       } catch (err) {
+         return PromiseOwn.reject(errorOf(err));
+       }
+-      busy += 1;
+       const queued = new PromiseOwn<T>((resolve, reject) => {
+         const go = (): void => {
+           thenOwn(begin(op, run, true), resolve, reject);

@@ -951,7 +951,6 @@ cage-file-sealed
 cage-socket-sealed
 cage-step-checks-call
 cage-inflight-refused
-cage-file-bytes-checked
 cage-file-closed-at-end
 cage-socket-destroyed-at-end
 marker-beside-log
@@ -962,3 +961,9 @@ marker-place-proven
 directives-empty-fails
 runner-must-run-normalised
 runner-must-run-inside
+cage-file-checked-at-use
+cage-file-steps-serial
+cage-file-step-bounded
+cage-file-counts-checked
+cage-step-after-close
+cage-file-close-waits-queue

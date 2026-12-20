@@ -12917,9 +12917,9 @@
       ],
       "mustFail": [
         "the run's cage itself is revoked at the settle, before the drain: the factory's own reference to it, used 2 ms after the return, is refused",
-        "a file handle reached as a method's receiver, a listener's this, or through a member of a stream built from it, is refused after the return, writes nothing, and fails the tool; the stream itself writes nothing",
-        "a socket reached as a method's receiver, a listener's this, or through its own handle's owner member, sends nothing after the return, is refused, and fails the tool",
-        "what no guard sees reaches nothing either: the run's end closes a kept file handle, so its descriptor no longer names the file, and destroys a kept socket"
+        "R8: a copy made by transfer, a stream built from the file, and the prototype's write while a long read is in flight write nothing after the run; the late uses are refused and fail the tool",
+        "R8: a copy of a connection made by transfer sends nothing after the run; the connection's own late write is refused and fails the tool",
+        "what no guard sees reaches nothing either: the run's end closes the file the cage kept for a handler, and destroys the connection"
       ]
     },
     {
@@ -14437,8 +14437,7 @@
       ],
       "mustFail": [
         "a read_only tool's use of a handed cage after its run settled is refused, reaches nothing, and fails the tool",
-        "a file handle reached as a method's receiver, a listener's this, or through a member of a stream built from it, is refused after the return, writes nothing, and fails the tool; the stream itself writes nothing",
-        "a socket reached as a method's receiver, a listener's this, or through its own handle's owner member, sends nothing after the return, is refused, and fails the tool"
+        "R8: a copy made by transfer, a stream built from the file, and the prototype's write while a long read is in flight write nothing after the run; the late uses are refused and fail the tool"
       ]
     },
     {
@@ -14963,7 +14962,7 @@
     {
       "id": "cage-step-checks-call",
       "section8": "Reach harness",
-      "control": "SYS-14, SYS-15 (R8): each step of a file or connection checks the call first: live, and its own",
+      "control": "SYS-14, SYS-15 (R8): each step of a file or connection checks the call as it starts: live, and its own",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
@@ -14972,9 +14971,9 @@
         "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "R8: what one tool kept from its run writes nothing into its domain from another tool's run: the copy was never made, and the kept file is refused",
-        "R7: a file a call kept, used after its call was answered, is refused, writes nothing, and is the node's cage-revoked row",
-        "R8: tool B writes nothing into tool A's domain through what A kept from its call: the copy was never made, and B's write through A's file is refused and is the node's cage-revoked row"
+        "R8: a copy of a connection made by transfer sends nothing after the run; the connection's own late write is refused and fails the tool",
+        "R8: a file's steps run one at a time and of at most 64 KiB: of a long write and two more the handler never awaited, at most one step lands after the run's end, and every one is refused",
+        "R8: through dispatch, a copy of a connection made by transfer sends nothing after the call; the connection's own late write is the node's cage-revoked row"
       ],
       "stub": "stubs/cage-step-checks-call.patch"
     },
@@ -14994,21 +14993,6 @@
         "R8: through dispatch, a write still queued when the call ends lands in its own file and no other, is refused, and is the node's cage-revoked row"
       ],
       "stub": "stubs/cage-inflight-refused.patch"
-    },
-    {
-      "id": "cage-file-bytes-checked",
-      "section8": "Reach harness",
-      "control": "SYS-14 (R8): a file's writes take bytes or a string only, so each step is bounded",
-      "touches": [
-        "packages/core/src/containment/cage.ts"
-      ],
-      "tests": [
-        "packages/core/test/containment/corrections.test.ts"
-      ],
-      "mustFail": [
-        "R8: a file's write methods take bytes or a string and nothing else: an async iterable, a stream or an object is refused before anything is written"
-      ],
-      "stub": "stubs/cage-file-bytes-checked.patch"
     },
     {
       "id": "cage-file-closed-at-end",
@@ -15159,6 +15143,96 @@
         "R8-4: a must-run path that does not resolve inside the repository is refused"
       ],
       "stub": "stubs/runner-must-run-inside.patch"
+    },
+    {
+      "id": "cage-file-checked-at-use",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's use is checked at the use, so a use after the end is refused then, not behind a running step",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: a file's use after the run's end is refused at the use, not once the step still running on that file has settled"
+      ],
+      "stub": "stubs/cage-file-checked-at-use.patch"
+    },
+    {
+      "id": "cage-file-steps-serial",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's steps run one at a time, so at the end at most one is running",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: a file's steps run one at a time and of at most 64 KiB: of a long write and two more the handler never awaited, at most one step lands after the run's end, and every one is refused"
+      ],
+      "stub": "stubs/cage-file-steps-serial.patch"
+    },
+    {
+      "id": "cage-file-step-bounded",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's read or write runs as steps of at most 64 KiB",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: a file's steps run one at a time and of at most 64 KiB: of a long write and two more the handler never awaited, at most one step lands after the run's end, and every one is refused"
+      ],
+      "stub": "stubs/cage-file-step-bounded.patch"
+    },
+    {
+      "id": "cage-file-counts-checked",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's offsets, lengths and positions are safe integers in range, or the read or write is refused",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: a file's positions are whole numbers in range, or the read or write is refused before anything is read or written"
+      ],
+      "stub": "stubs/cage-file-counts-checked.patch"
+    },
+    {
+      "id": "cage-step-after-close",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's use after the handler's own close is refused",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: a handler's close of a file waits for every step asked for before it, and a step asked for after it is refused"
+      ],
+      "stub": "stubs/cage-step-after-close.patch"
+    },
+    {
+      "id": "cage-file-close-waits-queue",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's step counts as busy from when it is queued, so a close waits for every step asked for before it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R8: a handler's close of a file waits for every step asked for before it, and a step asked for after it is refused"
+      ],
+      "stub": "stubs/cage-file-close-waits-queue.patch"
     }
   ]
 }

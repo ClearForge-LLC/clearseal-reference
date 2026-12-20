@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 30e9802..50ad5fe 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -521,7 +521,7 @@ export class RecordingCage implements Cage {
+     // A file's queue: the settle of the step before, which never rejects.
+     let last: Promise<unknown> = PromiseOwn.resolve();
+     const step = <T>(op: string, run: () => T | Promise<T>): Promise<T> => {
+-      if (!idle) return begin(op, run, false);
++      if (!idle || idle) return begin(op, run, false);
+       // Checked at the use, so a use after the end is refused then, not once the steps ahead of it have settled
+       // (a running step can outlast the harness's drain); and again as it starts (begin), which refuses the steps
+       // still queued at the end. A use after the handler's own close is refused here.
