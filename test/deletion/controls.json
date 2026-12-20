@@ -12907,7 +12907,7 @@
     {
       "id": "harness-revokes-cage",
       "section8": "Reach harness",
-      "control": "CSR-WO-3003 R1, R6, R7, SYS-14: the reach harness ends each run's cage at the settle through the core's own cage end, with every handle it gave, before the drain and so before its shim comes off (the stub leaves it live)",
+      "control": "CSR-WO-3003 R1, R6, R7, SYS-14: the reach harness ends each run's cage at the settle through the cage end the core itself provides, with every handle it gave, before the drain and so before its shim comes off (the stub leaves it live)",
       "touches": [
         "packages/core/src/containment/harness.ts"
       ],

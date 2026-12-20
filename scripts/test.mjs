@@ -22,7 +22,7 @@
 // is for code review to catch, as is a test whose body runs in a worker or child process with its output captured:
 // the runner sees only the test's own result, and no control of its is built for these. npm decides what `npm run`
 // starts before the runner runs, so CI never runs it through npm: scripts/check.mjs runs the gates with Node directly
-// (R7), and npm's own configuration is outside the gate.
+// (R7), and what npm is configured to do lies beyond the gate.
 //
 // Usage: node scripts/test.mjs [glob]   (default: packages/*/test/**/*.test.ts)
 

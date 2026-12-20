@@ -364,7 +364,7 @@ export class JsonLinesStore implements AuditStore {
       const unsynced = new LogUnsynced(err);
       this.#logUnsynced = unsynced;
       // R7: a durable record of the failure, beside the anchor, so the next start refuses until the recovery step. If
-      // it cannot be written either, the store has still stopped; what the next start can then know is stated (AU-9).
+      // it too cannot be written, the store has stopped all the same; what the next start can then know is stated (AU-9).
       const code = (err as { code?: unknown } | null)?.code;
       try {
         writeUnsyncedMarker(this.#marker, { count: this.#checkpointedCount, start: this.#start, seq: this.#seq, error: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
