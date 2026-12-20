@@ -1375,6 +1375,11 @@ and F84 stand.
   test found no job, because Windows checks the workflow out with CRLF (only `packages/` is pinned to LF) and its
   pattern was anchored on LF. The test now reads the workflow's line endings as LF, the same assertion, and passes
   against a CRLF copy. The next run's result is in the pull request's checks.
+- **CI's second run** (`ea74152`): the pull-request run green on every job, ubuntu and Windows. The push run's
+  deletion shard 12 stopped at its baseline: the harness test of the routes to a kept file asserted that the long read's
+  refusal was in the verdict, and on that runner the read settled after the harness's drain, which F92 states it may.
+  No stub ran. The assertion is removed; the read's refusal is still asserted in that test, and its row through
+  dispatch, where no drain applies.
 
 ### 16.6 Adversarial pass: an independent change review, and a second read
 

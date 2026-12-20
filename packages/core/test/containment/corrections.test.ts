@@ -755,7 +755,8 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     assert.equal(read, "CageRevoked", "the read still running at the end is refused");
     assert.equal(verdicts[0]?.pass, false, "the late uses are a red result");
     assert.ok(verdicts[0].undeclared.some((o) => o.via === "cage" && o.sink === "write, after its run settled"), JSON.stringify(verdicts[0].undeclared));
-    assert.ok(verdicts[0].undeclared.some((o) => o.via === "cage" && o.sink === "readFile, after its run settled"), JSON.stringify(verdicts[0].undeclared));
+    // The long read settles after the end, and only by chance before the harness's drain ends (F92): its refusal is
+    // asserted above, and through dispatch, where it is always the node's row (call-bounds.test.ts).
   });
 
   void it("R8: a copy of a connection made by transfer sends nothing after the run; the connection's own late write is refused and fails the tool", async () => {
