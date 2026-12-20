@@ -16,6 +16,7 @@ import { after, describe, it } from "node:test";
 import { moduleLoadingFlags, runNode } from "../../src/node/cli.ts";
 import { SettingsError } from "../../src/node/settings.ts";
 import { cleanEnv, ENTRY_SOURCE, REPO, startProcess, TEACHING_CONFIG, unauthenticatedStatus } from "./process.ts";
+import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-preload-"));
 const ESM = join(DIR, "preload.mjs");
@@ -38,7 +39,7 @@ after(() => {
 async function run(label: string, flags: readonly string[], nodeOptions?: string): Promise<{ url: string | undefined; output: string; code: number | null; ran: boolean }> {
   rmSync(MARKER, { force: true });
   const env = cleanEnv({ ...TEACHING_CONFIG, ...(nodeOptions === undefined ? {} : { NODE_OPTIONS: nodeOptions }) });
-  const node = await startProcess(process.execPath, [...flags, ENTRY_SOURCE], env, { cwd: REPO });
+  const node = await startProcess(process.execPath, [...LOCKDOWN_FLAGS, ...flags, ENTRY_SOURCE], env, { cwd: REPO });
   try {
     const status = node.url === undefined ? undefined : await unauthenticatedStatus(node.url);
     const lines = node.output.split("\n").filter((l) => l.includes("PRELOAD RAN") || l.startsWith("clearseal-node"));

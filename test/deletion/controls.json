@@ -2176,7 +2176,7 @@
         "packages/core/test/node/installed.test.ts"
       ],
       "mustFail": [
-        "the built entry's first line is #!/usr/bin/env node, and npm installs it as the command",
+        "the built entry's first line is #!/usr/bin/env -S node with the lockdown flag, and npm installs it as the command",
         "run by its npm bin path, it listens"
       ]
     },

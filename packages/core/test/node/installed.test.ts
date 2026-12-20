@@ -20,6 +20,7 @@ import { after, before, describe, it } from "node:test";
 
 import { distributionDigest, distributionListing, listingText } from "../../src/release/digest.ts";
 import { cleanEnv, REPO, startProcess, TEACHING_CONFIG, unauthenticatedStatus } from "./process.ts";
+import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 import { installPrefix, packedPaths, recipeRoot } from "./release-root.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-installed-"));
@@ -64,7 +65,7 @@ void describe("CSR-WO-2019a: the release recipe (release/RULES.md), run on every
       writeFileSync(`${out}.digest`, `${digest}\n`);
       writeFileSync(`${out}.listing`, listingText(listing));
     }
-    await listens("by the recipe's launcher, node <root>/node_modules/@clearseal/core/dist/node/cli.js", process.execPath, [join(root, "node_modules", "@clearseal", "core", "dist", "node", "cli.js")]);
+    await listens("by the recipe's launcher, node <root>/node_modules/@clearseal/core/dist/node/cli.js", process.execPath, [...LOCKDOWN_FLAGS, join(root, "node_modules", "@clearseal", "core", "dist", "node", "cli.js")]);
   });
 });
 
@@ -84,9 +85,10 @@ void describe("CSR-WO-2020: the core and the edition are listed as npm installs 
 });
 
 void describe("CSR-WO-1007c §1.1: the installed clearseal-node command starts a node", () => {
-  void it("the built entry's first line is #!/usr/bin/env node, and npm installs it as the command", () => {
+  void it("the built entry's first line is #!/usr/bin/env -S node with the lockdown flag, and npm installs it as the command", () => {
     const installed = join(PREFIX, "node_modules", "@clearseal", "core", "dist", "node", "cli.js");
-    assert.equal(readFileSync(installed, "utf8").split("\n", 1)[0], "#!/usr/bin/env node");
+    // NODE-2: the command itself carries the lockdown flag (npm's Windows shim reads `env -S` and passes the flag on).
+    assert.equal(readFileSync(installed, "utf8").split("\n", 1)[0], `#!/usr/bin/env -S node ${LOCKDOWN_FLAGS.join(" ")}`);
     assert.ok(existsSync(join(PREFIX, "node_modules", ".bin", process.platform === "win32" ? "clearseal-node.cmd" : "clearseal-node")), "npm linked no clearseal-node command");
   });
 
@@ -100,7 +102,7 @@ void describe("CSR-WO-1007c §1.1: the installed clearseal-node command starts a
     const entry = join(PREFIX, "node_modules", "@clearseal", "core", "dist", "node", "cli.js");
     if (process.platform !== "win32") {
       // npm's own link: exactly what the re-test ran.
-      await listens("as node node_modules/.bin/clearseal-node", process.execPath, [join(PREFIX, "node_modules", ".bin", "clearseal-node")]);
+      await listens("as node node_modules/.bin/clearseal-node", process.execPath, [...LOCKDOWN_FLAGS, join(PREFIX, "node_modules", ".bin", "clearseal-node")]);
     } else {
       // Windows: npm writes shims, not links, so the test makes one: a file link where the runner allows
       // it, and otherwise a junction to the entry's directory, which needs no privilege. Either way the
@@ -108,12 +110,12 @@ void describe("CSR-WO-1007c §1.1: the installed clearseal-node command starts a
       const link = join(DIR, "clearseal-node.js");
       try {
         symlinkSync(entry, link, "file");
-        await listens("as node <a file link to dist/node/cli.js>", process.execPath, [link]);
+        await listens("as node <a file link to dist/node/cli.js>", process.execPath, [...LOCKDOWN_FLAGS, link]);
       } catch (err) {
         if ((err as { code?: unknown }).code !== "EPERM") throw err;
         const junction = join(DIR, "entry-junction");
         symlinkSync(dirname(entry), junction, "junction");
-        await listens("as node <a junction to dist/node>/cli.js (file links need a privilege this runner lacks)", process.execPath, [join(junction, "cli.js")]);
+        await listens("as node <a junction to dist/node>/cli.js (file links need a privilege this runner lacks)", process.execPath, [...LOCKDOWN_FLAGS, join(junction, "cli.js")]);
       }
     }
   });

@@ -249,7 +249,8 @@ const steps: Step[] = [
         ...authEnv, AUTH_AUDIENCE: RESOURCE, AUTH_CLOCK_SKEW_S: "0",
         TEACHING_RESOURCE_URL: RESOURCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: String(nodePort),
       };
-      nodeChild = launch("node", [CLI], env);
+      // NODE-2 (core node/lockdown.ts, LOCKDOWN_FLAGS): every start of the node refuses code from strings.
+      nodeChild = launch("node", ["--disallow-code-generation-from-strings", CLI], env);
       await waitFor(nodeChild, (l) => l.some((x) => x.includes("listening")), "listening");
       const authShown = Object.entries(env).filter(([k]) => k.startsWith("AUTH_")).map(([k, v]) => `${k}=${v}`).join("\n");
       return `${nodeChild.log.filter((l) => !l.startsWith("[audit-seam] audit-unanchored")).join("\n")}\nthe AUTH_* settings it was given:\n${authShown}`;

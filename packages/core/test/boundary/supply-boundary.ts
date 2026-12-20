@@ -45,6 +45,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
+import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
+
 export interface Finding {
   /** The file, relative to the edition's directory (or the entry, for an export). */
   file: string;
@@ -370,7 +372,7 @@ function checkExports(dir: string): Finding[] {
   const failed = (detail: string): Finding[] => [{ file: "package.json", rule: "check-failed", detail: `the export check did not complete: ${detail}` }];
   let out: string;
   try {
-    out = execFileSync(process.execPath, [CHILD, dir], { encoding: "utf8", env, input: nonce, stdio: ["pipe", "pipe", "pipe"] });
+    out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, CHILD, dir], { encoding: "utf8", env, input: nonce, stdio: ["pipe", "pipe", "pipe"] });
   } catch (err) {
     // An edition that crashes the check, or exits it early, is refused, not waved through.
     const e = err as { stderr?: string; message?: string };

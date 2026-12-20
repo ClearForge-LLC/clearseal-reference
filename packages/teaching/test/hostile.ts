@@ -26,6 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildManifest, type PinnableTool, serializeManifest } from "@clearseal/core";
 
 import { temporaries } from "./node.ts";
+import { LOCKDOWN_FLAGS } from "../../core/src/node/lockdown.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
@@ -139,7 +140,7 @@ export interface Started {
  * it listens or exits. This is the operator's own command: nothing of the edition's runs before it.
  */
 export function startNodeProcess(env: Record<string, string>): Promise<Started> {
-  const child = spawn(process.execPath, [NODE_ENTRY], { env: { PATH: process.env["PATH"] ?? "", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, NODE_ENTRY], { env: { PATH: process.env["PATH"] ?? "", ...env }, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   return new Promise((resolve) => {
     const done = (port: number | undefined): void => {

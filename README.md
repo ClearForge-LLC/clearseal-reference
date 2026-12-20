@@ -80,7 +80,9 @@ hardened:
   `EnvironmentFile=`, or `env -i` with an explicit list. Under `env -i` nothing is inherited. Under systemd the
   manager's own environment still is (`DefaultEnvironment=`, `systemctl set-environment`), so keep it clean, or name
   what to drop with `UnsetEnvironment=`.
-- **Fixed flags:** `node --disable-sigusr1 <root>/node_modules/@clearseal/core/dist/node/cli.js`, by absolute paths.
+- **Fixed flags:** `node --disable-sigusr1 --disallow-code-generation-from-strings <root>/node_modules/@clearseal/core/dist/node/cli.js`,
+  by absolute paths. The second flag is the lockdown's (NODE-2): a node that can still make code from a string does
+  not start.
 - **The release root read-only**, mounted only at its own path, and a working directory outside it.
 - **The launcher file outside the root**, writable only by the operator.
 
@@ -101,7 +103,7 @@ Environment=AUDIT_DIGEST_KEY_ID=digest-1
 Environment=AUDIT_SIGNING_KEY_FILE=/etc/clearseal/audit-signing.pem
 Environment=AUDIT_SIGNING_KEY_ID=checkpoint-1
 # ... the edition's and the auth settings, each on its own line.
-ExecStart=/usr/bin/node --disable-sigusr1 /opt/clearseal/release/node_modules/@clearseal/core/dist/node/cli.js
+ExecStart=/usr/bin/node --disable-sigusr1 --disallow-code-generation-from-strings /opt/clearseal/release/node_modules/@clearseal/core/dist/node/cli.js
 ReadOnlyPaths=/opt/clearseal/release
 NoNewPrivileges=yes
 ```

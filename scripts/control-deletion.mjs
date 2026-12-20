@@ -130,6 +130,9 @@ const SELF = import.meta.filename;
 const TSC = path.join(REPO, "node_modules", "typescript", "bin", "tsc");
 const BUILT_PACKAGES = ["packages/core", "packages/teaching"];
 const ROW_TIMEOUT_MS = 240_000;
+/** NODE-2 (packages/core/src/node/lockdown.ts, LOCKDOWN_FLAGS): a row's tests run as scripts/test.mjs runs them, in a
+ *  process that refuses code from strings, so a test that starts a node in-process starts it locked down. */
+const LOCKDOWN_FLAGS = ["--disallow-code-generation-from-strings"];
 /**
  * CSR-WO-2017 I2: a test whose verdict is a wall-clock budget (a speed claim, not a control) carries this tag in
  * its name. The baseline does not decide on one: it runs, and its outcome is ignored, because a loaded shared
@@ -458,7 +461,7 @@ async function build(dir) {
 async function runTests(dir, tests) {
   const env = { ...process.env };
   delete env["NODE_TEST_CONTEXT"];
-  const r = await run(process.execPath, ["--test", `--test-reporter=${SELF}`, "--test-reporter-destination=stdout", ...tests], { cwd: dir, env, timeoutMs: ROW_TIMEOUT_MS });
+  const r = await run(process.execPath, [...LOCKDOWN_FLAGS, "--test", `--test-reporter=${SELF}`, "--test-reporter-destination=stdout", ...tests], { cwd: dir, env, timeoutMs: ROW_TIMEOUT_MS });
   if (r.timedOut) return { events: [], error: `timed out after ${String(ROW_TIMEOUT_MS)} ms` };
   /** @type {TestLine[]} */
   const events = [];

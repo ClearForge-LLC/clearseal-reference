@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --disallow-code-generation-from-strings
 // The node's entry (CSR-WO-1007b §1.1): `clearseal-node`, the only way a node starts. The order here is
 // the control, and it is the whole point of this file:
 //
@@ -251,20 +251,22 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     }
   }
   // Only now the rest of the core. A load the hook refuses here is recorded as the check's own refusal is.
-  let core: [typeof import("./settings.ts"), typeof import("./start.ts")];
+  let core: [typeof import("./settings.ts"), typeof import("./start.ts"), typeof import("./lockdown.ts")];
   try {
-    core = [await import("./settings.ts"), await import("./start.ts")];
+    core = [await import("./settings.ts"), await import("./start.ts"), await import("./lockdown.ts")];
   } catch (err) {
     if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified?.contains);
     throw err;
   }
-  const [{ captureSettings }, { PreparedNode, startNode }] = core;
+  const [{ captureSettings }, { PreparedNode, startNode }, { lockDown }] = core;
   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
   // bytes it read, so the gate parses what was verified.
   const settings = captureSettings(frozen);
   const prepared = PreparedNode.prepare(settings, {}, verified);
   try {
-    // 3: the edition, by name.
+    // 3: the lockdown (NODE-2, NODE-3): no string becomes code, and the built-ins the core and Node share with an edition
+    // are frozen, before any of the edition's code runs. Then the edition, by name.
+    await lockDown();
     let mod: Record<string, unknown>;
     try {
       mod = (await import(settings.editionName)) as Record<string, unknown>;

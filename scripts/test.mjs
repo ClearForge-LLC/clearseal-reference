@@ -6,7 +6,8 @@
 //      working directory. Node hands a parent's options to every test process, so an option the runner did not
 //      choose could filter, rerun or reshape the run. R6: it refuses too when its own environment carries any other
 //      NODE_* variable but NODE_DISABLE_COMPILE_CACHE, or npm's script-shell or node-options setting. The test
-//      processes get the runner's environment without any NODE_* variable.
+//      processes get the runner's environment without any NODE_* variable, and one option the runner sets: V8's refusal
+//      of code from strings (CSR-WO-3004, NODE-2), so a test that starts a node in-process starts it locked down.
 //   2. **Any failure fails the run.** Every failure Node reports (a test, a suite, a hook, at any depth) fails it,
 //      even when the counts are clean; the counts must be clean as well, but they hold no suites and no hooks.
 //   3. **Only a plain pass passes.** A test or suite marked todo or expected to fail, and any skip not declared,
@@ -91,7 +92,9 @@ const totals = [];
  * @param {string | undefined} own
  */
 async function runFiles(list, own) {
-  const stream = run({ files: list, env });
+  // NODE-2 (packages/core/src/node/lockdown.ts, LOCKDOWN_FLAGS): every test process refuses code from strings, as every
+  // start of the node does, so a test that starts a node in-process starts it locked down. The one option the runner sets.
+  const stream = run({ files: list, env, execArgv: ["--disallow-code-generation-from-strings"] });
   const ownKey = own === undefined ? undefined : repoPath(own);
   /** Where an event is from: the file the runner passed when it ran one file, else the file Node names. */
   const where = (/** @type {{ file?: string }} */ data) => ownKey ?? (data.file === undefined ? "(no file)" : repoPath(data.file));

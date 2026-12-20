@@ -3,7 +3,9 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["**/node_modules/", "**/dist/", "**/coverage/"] },
+  // The lockdown probe is hostile edition code, not control source: it replaces built-ins on purpose, so no type-aware
+  // rule admits it. It is held to the edition's own rules instead: its test asserts the supply boundary finds nothing.
+  { ignores: ["**/node_modules/", "**/dist/", "**/coverage/", "packages/teaching/test/fixtures/lockdown-probe/index.js"] },
   js.configs.recommended,
   {
     // Every script and module extension, so no file in control source can sit outside the

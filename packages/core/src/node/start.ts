@@ -30,6 +30,7 @@ import { resolveReal } from "../containment/cage.ts";
 import { within } from "../containment/within.ts";
 import { type Admission, PinGate } from "../pinning/gate.ts";
 import { ManifestError, type PinnableTool } from "../pinning/manifest.ts";
+import { lockDown } from "./lockdown.ts";
 import { type ManifestFile, readManifestFile } from "./manifest-file.ts";
 import { PinnedRegistry } from "../pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../transport/config.ts";
@@ -497,6 +498,9 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
  * the edition's schema, or a drifted, unpinned or removed tool under the strict default.
  */
 export async function startNode(edition: Edition | ConfiguredEdition, prepared: PreparedNode): Promise<RunningTransport> {
+  // NODE-3: the process is locked down before any of the edition's values is read (the entry did it before the edition's
+  // import; a caller that started here is locked now), and refused otherwise.
+  await lockDown();
   if (typeof edition !== "object" || edition === null || !(Array.isArray(edition.definitions) || typeof edition.definitions === "function") || typeof edition.configSchema !== "object" || edition.configSchema === null) {
     throw new NodeStartError("startNode takes an edition's definitions and configSchema");
   }

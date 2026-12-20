@@ -20,6 +20,7 @@ import { auditKit } from "../audit/keys.ts";
 import { ONLY_POSIX } from "../fixtures/platform.ts";
 import { releaseKeys } from "../release/tree.ts";
 import { cleanEnv, REPO, startProcess, type Started, TEACHING_CONFIG } from "./process.ts";
+import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 import { installPrefix, recipeRoot } from "./release-root.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-release-start-"));
@@ -71,7 +72,7 @@ function env(files: { manifest: string; keys?: string }, extra: Record<string, s
 
 /** Starts the node by the recipe's launcher. */
 async function start(root: string, environment: Record<string, string>): Promise<Started> {
-  return startProcess(process.execPath, [at(root, "node_modules/@clearseal/core/dist/node/cli.js")], environment, { cwd: DIR });
+  return startProcess(process.execPath, [...LOCKDOWN_FLAGS, at(root, "node_modules/@clearseal/core/dist/node/cli.js")], environment, { cwd: DIR });
 }
 
 /** A start that must be refused by name: exit 1, the reason in the refusal and in its audit row. */
@@ -267,7 +268,7 @@ void describe("no inspector on a verified node (RI-36)", () => {
     const t = tree();
     const files = sign(t);
     // Spawned here, not by startProcess, so that stderr is read after the node listens.
-    const child = spawn(process.execPath, [at(t.root, "node_modules/@clearseal/core/dist/node/cli.js")], { env: env(files), cwd: DIR, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, at(t.root, "node_modules/@clearseal/core/dist/node/cli.js")], { env: env(files), cwd: DIR, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     child.stdout.on("data", (c: Buffer) => (output += c.toString("utf8")));
     child.stderr.on("data", (c: Buffer) => (output += c.toString("utf8")));
@@ -293,7 +294,7 @@ void describe("the documented launcher (README, the launcher is the boundary)", 
     const readme = readFileSync(join(REPO, "README.md"), "utf8").replaceAll("\r\n", "\n");
     const unit = /```ini\n([\s\S]*?)```/.exec(readme)?.[1] ?? "";
     const exec = /^ExecStart=(.*)$/m.exec(unit)?.[1] ?? "";
-    assert.match(exec, /^\S*node --disable-sigusr1 \S+\/node_modules\/@clearseal\/core\/dist\/node\/cli\.js$/, `the launcher's command: ${exec}`);
+    assert.match(exec, /^\S*node --disable-sigusr1 --disallow-code-generation-from-strings \S+\/node_modules\/@clearseal\/core\/dist\/node\/cli\.js$/, `the launcher's command: ${exec}`);
     assert.doesNotMatch(unit, /^EnvironmentFile=/m, "no environment read from a file");
     assert.match(unit, /^ReadOnlyPaths=/m, "the release root mounted read-only");
     // The flags the unit fixes, on a verified node: none of the entry's refusals rejects them.

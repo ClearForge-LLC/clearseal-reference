@@ -1,0 +1,172 @@
+// CSR-WO-3004 items 1 and 2 (node/RULES.md NODE-2, NODE-3): the node's lockdown, from the core's side. The test runner
+// starts every test process with V8's refusal of code from strings (scripts/test.mjs), as every start of the node
+// carries it; this file starts a node in its own process, so the process is locked down from that start on, and the
+// assertions after it read what any edition loaded later would find. The edition-shaped reproductions are in
+// packages/teaching/test/lockdown.test.ts.
+
+import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { ChildProcess, spawnSync } from "node:child_process";
+import diagnostics from "node:diagnostics_channel";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Duplex, PassThrough, Readable, Transform, Writable } from "node:stream";
+import { after, before, describe, it } from "node:test";
+
+import { startNodeFromEnv } from "../../src/node/start.ts";
+import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
+import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
+import { tag } from "../fixtures/tools.ts";
+import { cleanEnv, ENTRY_SOURCE, REPO, startProcess, TEACHING_CONFIG } from "./process.ts";
+
+const DIR = mkdtempSync(join(tmpdir(), "clearseal-lockdown-"));
+const configSchema = {
+  type: "object",
+  "x-clearseal-env-prefix": "LDT_",
+  properties: { LDT_RESOURCE_URL: { type: "string", "x-clearseal-setting": "resource-url" }, LDT_PORT: { type: "string", "x-clearseal-setting": "port", default: "0" } },
+  required: ["LDT_RESOURCE_URL"],
+  additionalProperties: false,
+};
+const pinned: PinnableTool[] = [{ name: "echo", description: "an echo", inputSchema: { type: "object" }, capability: tag("echo"), handler: () => Promise.resolve({ content: [] }) }];
+let issuer: TestIssuer;
+let env: NodeJS.ProcessEnv;
+
+before(async () => {
+  issuer = await TestIssuer.start();
+  const manifest = join(DIR, "manifest.json");
+  writeFileSync(manifest, serializeManifest(buildManifest(pinned)));
+  const ca = join(DIR, "ca.pem");
+  writeFileSync(ca, issuer.ca);
+  env = { RELEASE_INTEGRITY: "off", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifest, LDT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
+});
+after(async () => {
+  await issuer.close();
+  rmSync(DIR, { recursive: true, force: true });
+});
+
+/** Whether `obj` holds against edition code: frozen, or, for EventEmitter.prototype, sealed with every member read-only
+ *  but Node's capture-rejections default (NODE-3's stated limit). */
+function locked(obj: object): boolean {
+  if (Object.isFrozen(obj)) return true;
+  if (obj !== EventEmitter.prototype || Object.isExtensible(obj)) return false;
+  return Reflect.ownKeys(obj).every((k) => {
+    const d = Object.getOwnPropertyDescriptor(obj, k) as PropertyDescriptor;
+    return d.configurable === false && (!("value" in d) || d.writable === false || (typeof k === "symbol" && k.description === "kCapture"));
+  });
+}
+
+const objects = (list: [string, unknown][]): [string, object][] => list.map(([name, obj]) => [name, obj as object]);
+
+/** One sample from each group the lockdown holds, as an edition could reach it, by name. */
+function groups(): { intrinsics: [string, object][]; node: [string, object][]; globals: string[] } {
+  const proto = Object.getPrototypeOf as (o: unknown) => object;
+  const timer = setTimeout(() => undefined, 1_000_000);
+  clearTimeout(timer);
+  const asyncGen = async function* (): AsyncGenerator<number> {
+    yield await Promise.resolve(1);
+  };
+  const asyncFn = async (): Promise<number> => {
+    return await Promise.resolve(0);
+  };
+  const handle = (new ChildProcess() as unknown as { _handle: object | null })._handle;
+  return {
+    intrinsics: objects([
+      ["Object.prototype", Object.prototype], ["Function.prototype", proto(() => 0)], ["Array.prototype", Array.prototype], ["String.prototype", String.prototype],
+      ["RegExp.prototype", RegExp.prototype], ["Promise", Promise], ["Promise.prototype", Promise.prototype], ["Map.prototype", Map.prototype],
+      ["WeakMap.prototype", WeakMap.prototype], ["Set.prototype", Set.prototype], ["%IteratorPrototype%", proto(proto([][Symbol.iterator]()))],
+      ["%ArrayIteratorPrototype%", proto([][Symbol.iterator]())], ["%AsyncIteratorPrototype%", proto(proto(proto(asyncGen())))], ["%TypedArray%", proto(Uint8Array)],
+      ["%TypedArray%.prototype", proto(Uint8Array.prototype)], ["Error.prototype", Error.prototype], ["TypeError", TypeError], ["JSON", JSON], ["Math", Math],
+      ["Atomics", Atomics], ["Intl", Intl], ["Intl.DateTimeFormat.prototype", Intl.DateTimeFormat.prototype], ["%AsyncFunction.prototype%", proto(asyncFn)],
+    ]),
+    node: objects([
+      ["EventEmitter.prototype", EventEmitter.prototype], ["EventEmitter", EventEmitter], ["the diagnostics Channel's prototype", proto(diagnostics.channel("lockdown-test"))],
+      ["ChildProcess.prototype", ChildProcess.prototype], ...(handle === null ? [] : [["the child's native handle's prototype", proto(handle)] as [string, unknown]]),
+      ["Timeout.prototype", proto(timer)], ["AsyncLocalStorage.prototype", AsyncLocalStorage.prototype], ["Readable.prototype", Readable.prototype],
+      ["Writable.prototype", Writable.prototype], ["Duplex.prototype", Duplex.prototype], ["Transform.prototype", Transform.prototype], ["PassThrough.prototype", PassThrough.prototype],
+      ["Buffer", Buffer], ["Buffer.prototype", Buffer.prototype], ["URL.prototype", URL.prototype], ["AbortController.prototype", AbortController.prototype],
+      ["AbortSignal", AbortSignal], ["AbortSignal.prototype", AbortSignal.prototype], ["EventTarget.prototype", EventTarget.prototype],
+    ]),
+    globals: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "Promise", "AbortSignal", "AbortController", "Buffer", "URL", "fetch", "Object", "Array", "Function", "Reflect", "JSON"],
+  };
+}
+
+/** The names in each group that would still hold an edition's change. */
+function open(): string[] {
+  const g = groups();
+  const out: string[] = [];
+  for (const [name, obj] of [...g.intrinsics, ...g.node]) if (!locked(obj)) out.push(name);
+  for (const name of g.globals) {
+    const d = Object.getOwnPropertyDescriptor(globalThis, name);
+    if (d === undefined || d.configurable !== false || ("value" in d && d.writable !== false)) out.push(`the global ${name}`);
+  }
+  return out;
+}
+
+void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
+  void it("NODE-2 (item 1): clearseal-node started without --disallow-code-generation-from-strings refuses to start, naming the flag", async () => {
+    const node = await startProcess(process.execPath, [ENTRY_SOURCE], cleanEnv({ ...TEACHING_CONFIG }), { cwd: REPO });
+    await node.stop();
+    console.log(`LOCKDOWN without the flag: ${node.output.trim().split("\n").filter((l) => l.startsWith("clearseal-node")).join(" | ")}; exit ${String(node.code)}`);
+    assert.equal(node.url, undefined, `a node started though a string can become code: ${node.output}`);
+    assert.match(node.output, /LockdownError: a string can still become code in this process: start clearseal-node with --disallow-code-generation-from-strings/);
+  });
+
+  void it("NODE-3 (item 2): startNode locks its process down before it reads the edition: every group is frozen or fixed when the edition's definitions are first read", async () => {
+    let atFirstRead: string[] | undefined;
+    const edition = {
+      get definitions(): PinnableTool[] {
+        atFirstRead ??= open();
+        return pinned;
+      },
+      configSchema,
+    };
+    const node = await startNodeFromEnv(edition, env, { audit: () => undefined });
+    await node.close();
+    console.log(`LOCKDOWN at the edition's first read, still open: ${JSON.stringify(atFirstRead)}`);
+    assert.deepEqual(atFirstRead, [], "a group an edition could still change when its code first ran");
+    assert.deepEqual(open(), []);
+  });
+
+  void it("NODE-3: under the lockdown an assignment to an inherited name lands on the object itself, and Node's emitters, streams and timers still serve", async () => {
+    // Ordered after a start, so this process is locked down (the test above, or this one's own start).
+    const node = await startNodeFromEnv({ definitions: pinned, configSchema }, env, { audit: () => undefined });
+    await node.close();
+    const o: Record<string, unknown> = {};
+    o["toString"] = (): string => "own";
+    assert.ok(Object.hasOwn(o, "toString"), "the override accessor defines the name on the object");
+    assert.equal(`${o as unknown as string}`, "own");
+    const e = new EventEmitter();
+    let heard = 0;
+    e.on("x", () => heard++);
+    e.emit("x");
+    assert.equal(heard, 1);
+    const chunks: string[] = [];
+    await new Promise<void>((resolve) => {
+      const r = Readable.from(["a", "b"]);
+      r.on("data", (c: string) => chunks.push(c));
+      r.on("end", resolve);
+    });
+    assert.deepEqual(chunks, ["a", "b"]);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    assert.throws(() => {
+      (Array.prototype as unknown as Record<string, unknown>)["probe"] = 1;
+    }, TypeError);
+  });
+
+  void it("NODE-3: a process the lockdown has not frozen is refused before an edition import, and so is one where a string can still become code", () => {
+    const script = `import { verifyLockdown } from ${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)};\ntry { verifyLockdown(); console.log("passed"); } catch (e) { console.log(e.name + ": " + e.message); }`;
+    const run = (flags: string[]): string => {
+      const r = spawnSync(process.execPath, [...flags, "--input-type=module", "-e", script], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    const unfrozen = run(["--disallow-code-generation-from-strings"]);
+    const strings = run([]);
+    console.log(`LOCKDOWN verify, flag on and nothing frozen → ${unfrozen}; flag off → ${strings}`);
+    assert.match(unfrozen, /^LockdownError: the node's process is not locked down/);
+    assert.match(strings, /^LockdownError: a string can still become code/);
+  });
+});
+
