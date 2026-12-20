@@ -94,6 +94,9 @@ export function openState(key: Uint8Array | undefined, token: unknown, binding: 
   if (!isPlainObject(payload)) throw refused("malformed");
   const { principal, method, tool, args, exp } = payload;
   if (principal !== binding.principal || method !== binding.method || tool !== binding.tool || args !== binding.args) throw refused("issued for a different request");
-  if (typeof exp !== "number" || now >= exp) throw refused("expired");
+  // belt-and-suspenders: CSR-WO-3004 item 10: an expiry that is no finite number never expires, so it is refused before
+  // it is compared. The strict parser above already refuses a number that is not finite (measured: `1e999` is
+  // "malformed"), so no sealed state reaches this with one.
+  if (typeof exp !== "number" || !Number.isFinite(exp) || now >= exp) throw refused("expired");
   return (payload["state"] ?? null) as JsonValue;
 }
