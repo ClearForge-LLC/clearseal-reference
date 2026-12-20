@@ -85,7 +85,13 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
           assert.equal(r.status, pinned === "0.0.0" ? 1 : 0, `${route}: ${pinned === "0.0.0" ? "a failing step leaves the gate red" : "a passing step passes it"}\n${out}`);
         }
       }
+      // A step whose entry file is missing leaves the gate red too.
+      rmSync(join(dir, "scripts/check-node.mjs"));
+      const missing = spawnSync(process.execPath, [join(dir, "scripts/check.mjs"), "node"], { cwd: dir, env: process.env, encoding: "utf8", shell: false });
+      results.push(`check-node.mjs missing → exit ${String(missing.status)}`);
       console.log(`CHECK ${results.join("; ")}`);
+      assert.equal(missing.status, 1, `a missing step fails the gate\n${missing.stdout}${missing.stderr}`);
+      assert.match(missing.stderr, /check: FAIL — node: check-node did not exit 0/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

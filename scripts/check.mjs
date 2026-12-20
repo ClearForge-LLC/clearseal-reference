@@ -7,12 +7,12 @@
 // shell comes from PATH or ComSpec, and a workspace setting can make `--workspaces` run nothing, each leaving
 // `npm run check` at exit 0 with nothing run. So CI runs this file with `node`, and this file runs each step by
 // spawning this same Node on a tool's own entry file, with a fixed argument vector, no shell, and an environment of
-// named variables only. A step that exits other than 0, ends on a signal, or whose entry file is missing fails the
-// gate, and so does a gate that did not run every one of its steps. `npm run check` calls this file too, as a local
-// convenience; npm's own configuration is then outside the gate.
+// named variables only. A step that does not exit 0 fails the gate: one that ends on a signal, cannot start, or whose
+// entry file is missing exits otherwise. `npm run check` calls this file too, as a local convenience; npm's own
+// configuration is then outside the gate.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,7 +45,8 @@ const GATES = {
   test: [tests("scripts/deletion-coverage.test.mjs"), tests(""), tests("spikes/0102-envelope/test/*.test.ts"), tests("spikes/0101-approval/test/*.test.ts")],
   subset: [tests("packages/core/test/pinning/subset.test.ts")],
 };
-const ORDER = ["node", "typecheck", "lint", "build", "test", "subset"];
+/** Every gate, in the order a whole run takes them. */
+const ORDER = Object.keys(GATES);
 
 /** @param {string} why @returns {never} */
 const fail = (why) => {
@@ -60,24 +61,16 @@ if (asked.length > 1 || (asked.length === 1 && !Object.hasOwn(GATES, asked[0] ??
 const gates = asked.length === 1 ? asked : ORDER;
 
 let ran = 0;
-let planned = 0;
 for (const gate of gates) {
-  const steps = GATES[gate] ?? [];
-  planned += steps.length;
-  for (const step of steps) {
+  for (const step of GATES[gate] ?? []) {
     if ("run" in step) {
       step.run();
-      ran++;
-      continue;
+    } else {
+      console.log(`check: ${gate}: ${step.name}`);
+      const r = spawnSync(process.execPath, [step.entry, ...step.args], { cwd: step.cwd ?? ROOT, env, stdio: "inherit", shell: false });
+      if (r.status !== 0) fail(`${gate}: ${step.name} did not exit 0 (${r.error?.message ?? r.signal ?? `exit ${String(r.status)}`})`);
     }
-    if (!existsSync(step.entry)) fail(`${gate}: ${step.name}: its entry file ${step.entry} is missing`);
-    console.log(`check: ${gate}: ${step.name}`);
-    const r = spawnSync(process.execPath, [step.entry, ...step.args], { cwd: step.cwd ?? ROOT, env, stdio: "inherit", shell: false });
-    if (r.error !== undefined) fail(`${gate}: ${step.name} did not start (${r.error.message})`);
-    if (r.signal !== null) fail(`${gate}: ${step.name} ended on ${r.signal}`);
-    if (r.status !== 0) fail(`${gate}: ${step.name} exited ${String(r.status)}`);
     ran++;
   }
 }
-if (ran !== planned) fail(`${String(ran)} of ${String(planned)} steps ran`);
 console.log(`check: ${gates.join(", ")}: ${String(ran)} step(s), each exited 0`);
