@@ -968,9 +968,7 @@ cage-file-counts-checked
 cage-step-after-close
 cage-file-close-waits-queue
 cage-open-truncate-checks-call
-cage-list-checks-call
 runner-must-run-declared
-cage-list-failure-refused
 cage-factory-admission-only
 cage-factory-admitted-domain
 cage-factory-own-domain
@@ -990,3 +988,12 @@ lockdown-override
 lockdown-error-constructor
 lockdown-verify-frozen
 lockdown-verify-globals
+dispatch-waits-inflight
+dispatch-wait-bounded
+cage-outcome-after-end
+cage-file-steps-waited
+cage-service-tracked
+cage-late-refusal-revoked
+replace-rename-sync
+open-truncate-sync
+file-truncate-bounded

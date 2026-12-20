@@ -1,12 +1,11 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 30e9802..9d545c4 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -478,7 +478,6 @@ export class RecordingCage implements Cage {
-     const begin = <T>(op: string, run: () => T | Promise<T>, held: boolean): Promise<T> => {
+@@ -574,8 +574,6 @@ export class RecordingCage implements Cage {
        let pending: Promise<T>;
        try {
--        this.#live({ kind, op });
+         // A held step was checked as it was asked for and is in flight; a connection's step starts here.
+-        if (held) this.#live({ kind, op });
+-        else this.#enter({ kind, op });
          if (!held) {
            if (closing) throw closedError();
            busy += 1;

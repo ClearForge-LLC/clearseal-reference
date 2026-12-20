@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 30e9802..0ad3a08 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -527,7 +527,6 @@ export class RecordingCage implements Cage {
+@@ -624,7 +624,6 @@ export class RecordingCage implements Cage {
        // still queued at the end. A use after the handler's own close is refused here.
        try {
-         this.#live({ kind, op });
+         this.#enter({ kind, op });
 -        if (closing) throw closedError();
        } catch (err) {
          return PromiseOwn.reject(errorOf(err));

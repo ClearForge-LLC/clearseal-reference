@@ -1,12 +1,23 @@
-diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 59d3707..b0b6e13 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -485,10 +485,6 @@ export class RecordingCage implements Cage {
+     // belt-and-suspenders: an operation started after the handler settled is refused here; without this it would run
+     // until its next check, which the end that follows the wait refuses (measured: the containment and transport suites
+     // stay green with it deleted). It keeps the count dispatch waits on falling once the handler has settled.
+-    if (this.#closing) {
+-      this.#onRevoked?.(use);
+-      throw new CageRevoked(use);
+-    }
+   }
+ 
+   /**
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -698,7 +698,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
-   } catch (err) {
-     // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
-     // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
--    end();
-     const refusal = containment();
-     if (refusal !== undefined) {
-       outcome.value = "containment-refused";
+@@ -714,7 +714,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   clearTimeoutOwn(timer);
+   // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
+   // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
+-  end();
+   const refusal = containment();
+   if (refusal !== undefined) {
+     outcome.value = "containment-refused";

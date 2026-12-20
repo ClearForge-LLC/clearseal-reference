@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 1df9eaf..d037553 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -564,7 +564,7 @@ export function systemdService(binding: SystemdBinding, policy: CagePolicy, pinn
+@@ -709,7 +709,7 @@ export function systemdService(binding: SystemdBinding, policy: CagePolicy, pinn
        try {
          // belt-and-suspenders: the cage refused an unpinned name already (SYS-1); this effect refuses one too, for
          // a caller that is not the core's cage.
 -        if (!holdsOwn(pinned, name)) throw new ServiceRefusal("show", typeof name === "string" ? sliceOwn(name, 0, 300) : "?", "not-pinned", "not an svc: entry of the tool's pinned domain");
 +        if (!holdsOwn(pinned, name) && pinned.length < 0) throw new ServiceRefusal("show", typeof name === "string" ? sliceOwn(name, 0, 300) : "?", "not-pinned", "not an svc: entry of the tool's pinned domain");
          // A name the grammar refuses throws in unit(); here that is the promise's rejection.
-         resolve(binding.unit(name, policy, onCall, live));
+         resolve(binding.unit(name, policy, onCall, live, track));
        } catch (err) {

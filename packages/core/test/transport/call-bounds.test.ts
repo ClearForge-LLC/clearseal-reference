@@ -847,6 +847,33 @@ void describe("CSR-WO-3004 item 5: dispatch waits for its cage's operations in f
     assert.ok(audits.some((a) => a.startsWith('tool-call {"tool":"leaver","outcome":"ok"')), audits.join(", "));
   });
 
+  void it("SYS-14 (item 5): a file's write its handler did not await, alone in flight, is waited for and lands before the call is answered", async () => {
+    const p = place();
+    let outcome = "never started";
+    const tool: PinnableTool = { name: "writer_left", description: "Starts a write and returns.", inputSchema: { type: "object" }, capability: tag("writer_left", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(p.file, "r+");
+      // The write waits for the pool, so it is still queued when the handler returns.
+      void busyPool();
+      void file.write("LATE", 0).then(() => (outcome = "written"), (err: unknown) => (outcome = nameOf(err)));
+      return text("returned");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits);
+    let status: number;
+    let atAnswer: string[];
+    try {
+      status = (await modern(t, "tools/call", { name: "writer_left", arguments: {} })).status;
+      atAnswer = [readFileSync(p.file, "utf8"), outcome];
+    } finally {
+      await t.close();
+    }
+    p.done();
+    console.log(`ITEM5 a write left in flight, at the answer: ${JSON.stringify(atAnswer)}`);
+    assert.equal(status, 200, audits.join(", "));
+    assert.deepEqual(atAnswer, ["LATEINAL", "written"], "the write landed, and was answered, before the call was");
+    assert.ok(!audits.some((a) => a.startsWith("cage-revoked ")), audits.join(", "));
+  });
+
   void it("SYS-14 (item 5): a refusal an operation the handler did not await meets is its call's: the call is containment-refused and the refusal's row comes before the call's", async () => {
     const p = place();
     // The open's descriptor turns out to be a FIFO 50 ms after the handler returned.

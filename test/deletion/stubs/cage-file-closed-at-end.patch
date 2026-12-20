@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 76c7e7c..2021afb 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -676,7 +676,7 @@ export class RecordingCage implements Cage {
+@@ -801,7 +801,7 @@ export class RecordingCage implements Cage {
    #file(handle: FileHandle): CageFile {
      const own = handle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
-     const [readOp, writeOp, statOp, truncateOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["truncate"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
+     const [readOp, writeOp, statOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
 -    const { step, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
 +    const { step, close } = this.#hold("fs", () => closeOp === undefined, true);
      // Each read or write runs as steps of at most STEP_BYTES, so what lands after the end is bounded by the cage, not by

@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -706,7 +706,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   if (failed === undefined || !(failed.err instanceof HandlerTimeout)) {
+     RecordingCage.close(cageOfCall);
+     try {
+-      await raceOwn(RecordingCage.settled(cageOfCall), deadline);
++      await RecordingCage.settled(cageOfCall);
+     } catch (err) {
+       failed = { err };
+     }

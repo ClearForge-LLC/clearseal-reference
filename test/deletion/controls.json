@@ -12789,7 +12789,7 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked"
+        "SYS-14 (R1, item 5): a restart still in flight at its call's limit never spawns; its outcome row says revoked"
       ]
     },
     {
@@ -12804,7 +12804,7 @@
         "packages/core/test/containment/systemd.test.ts"
       ],
       "mustFail": [
-        "SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked"
+        "SYS-14 (R1, item 5): a restart still in flight at its call's limit never spawns; its outcome row says revoked"
       ]
     },
     {
@@ -12868,7 +12868,7 @@
       ],
       "mustFail": [
         "SYS-14 (R1): a handle or facade kept past its call refuses every operation from a later call, spawns nothing, and its rows name no tool",
-        "SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked"
+        "SYS-14 (R1, item 5): a restart still in flight at its call's limit never spawns; its outcome row says revoked"
       ]
     },
     {
@@ -13622,7 +13622,7 @@
         "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "R3: a replace its handler did not await is refused before its rename once the call has ended: the file is whole, no temporary file is left, and the use is the node's cage-revoked row"
+        "R3, item 5: a replace still in flight at its call's limit is refused before its rename: the file is whole, no temporary file is left, and the use is the node's cage-revoked row"
       ]
     },
     {
@@ -13643,8 +13643,9 @@
     {
       "id": "dispatch-end-at-read-ok",
       "section8": "Reach harness",
-      "control": "CSR-WO-3003 R3, SYS-14: after a handler returns, the cage ends in the same synchronous step as its reaches are read (the stub leaves the end to the caller's finally)",
+      "control": "CSR-WO-3003 R3, SYS-14: after a handler returns, the cage ends in the same synchronous step as its reaches are read (the stub leaves the end to the caller's finally) Since CSR-WO-3004 item 5 one end follows the wait on both paths, and the closing check on entry (cage.ts #enter, labelled) alone also holds this: a new operation after the handler settled is refused before it records anything. The stub deletes both (measured: either alone leaves the tests green).",
       "touches": [
+        "packages/core/src/containment/cage.ts",
         "packages/core/src/transport/dispatch.ts"
       ],
       "stub": "stubs/dispatch-end-at-read-ok.patch",
@@ -13658,8 +13659,9 @@
     {
       "id": "dispatch-end-at-read-throw",
       "section8": "Reach harness",
-      "control": "CSR-WO-3003 R3, SYS-14: after a handler throws or reaches its limit, the cage ends in the same synchronous step as its reaches are read (the stub leaves the end to the caller's finally)",
+      "control": "CSR-WO-3003 R3, SYS-14: after a handler throws or reaches its limit, the cage ends in the same synchronous step as its reaches are read (the stub leaves the end to the caller's finally) Since CSR-WO-3004 item 5 one end follows the wait on both paths, and the closing check on entry (cage.ts #enter, labelled) alone also holds this: a new operation after the handler settled is refused before it records anything. The stub deletes both (measured: either alone leaves the tests green).",
       "touches": [
+        "packages/core/src/containment/cage.ts",
         "packages/core/src/transport/dispatch.ts"
       ],
       "stub": "stubs/dispatch-end-at-read-throw.patch",
@@ -14990,7 +14992,7 @@
       ],
       "mustFail": [
         "R8: a write still queued when the run ends lands in its own file, never another, and only then is the file closed; its result is refused",
-        "R8: through dispatch, a write still queued when the call ends lands in its own file and no other, is refused, and is the node's cage-revoked row"
+        "R8, item 5: through dispatch, a write still queued at its call's limit lands in its own file and no other, is refused, and is the node's cage-revoked row"
       ],
       "stub": "stubs/cage-inflight-refused.patch"
     },
@@ -15245,24 +15247,9 @@
         "packages/core/test/transport/call-bounds.test.ts"
       ],
       "mustFail": [
-        "R9: an open in w its handler did not await truncates nothing once the call has ended: the file is whole, and the open is the node's cage-revoked row"
+        "R9, item 5: an open in w still in flight at its call's limit truncates nothing: the file is whole, and the open is the node's cage-revoked row"
       ],
       "stub": "stubs/cage-open-truncate-checks-call.patch"
-    },
-    {
-      "id": "cage-list-checks-call",
-      "section8": "Reach harness",
-      "control": "SYS-14, SYS-15 (R9): a list checks its call again before its read and before its answer (both deleted: each refuses what the other would)",
-      "touches": [
-        "packages/core/src/containment/cage.ts"
-      ],
-      "tests": [
-        "packages/core/test/transport/call-bounds.test.ts"
-      ],
-      "mustFail": [
-        "R9: a list its handler did not await answers nothing once the call has ended, and is the node's cage-revoked row"
-      ],
-      "stub": "stubs/cage-list-checks-call.patch"
     },
     {
       "id": "runner-must-run-declared",
@@ -15278,21 +15265,6 @@
         "R9: a must-run path that names an existing file with no declared skip is refused, as nothing could hold it to run"
       ],
       "stub": "stubs/runner-must-run-declared.patch"
-    },
-    {
-      "id": "cage-list-failure-refused",
-      "section8": "Reach harness",
-      "control": "SYS-14, SYS-15 (R9): a list that fails once its call has ended is refused and heard, not its error",
-      "touches": [
-        "packages/core/src/containment/cage.ts"
-      ],
-      "tests": [
-        "packages/core/test/transport/call-bounds.test.ts"
-      ],
-      "mustFail": [
-        "R9: a list its handler did not await that fails once the call has ended is refused, not its error, and is the node's cage-revoked row"
-      ],
-      "stub": "stubs/cage-list-failure-refused.patch"
     },
     {
       "id": "cage-factory-admission-only",
@@ -15579,6 +15551,144 @@
       ],
       "mustFail": [
         "NODE-3: the check does not trust the walk: a lockdown whose freeze did nothing, or a global binding it could not fix, is refused"
+      ]
+    },
+    {
+      "id": "dispatch-waits-inflight",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: when the handler settles, dispatch closes its cage and waits for the operations in flight before it ends the cage and reads its reaches",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-waits-inflight.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): operations a handler did not await are waited for and are its call's: a replace, an open in w, a list and a queued write have landed when the call is answered, and no row follows the call's own",
+        "SYS-14 (item 5): a refusal an operation the handler did not await meets is its call's: the call is containment-refused and the refusal's row comes before the call's",
+        "SYS-14 (item 5): a restart its handler did not await is waited for: it spawns within its call, and its rows come before the call's own"
+      ]
+    },
+    {
+      "id": "dispatch-wait-bounded",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: the wait for operations in flight races the call's limit, so one that never settles does not hold the call",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-wait-bounded.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): a call whose handler returned while an operation it started never settles is answered at its limit, and the operation's late outcome is the node's cage-revoked row"
+      ]
+    },
+    {
+      "id": "cage-outcome-after-end",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: an operation's outcome that arrives after its cage ended, an answer or a failure, is refused as a use after the end (proven on Linux, where the deletion job runs, by a list whose open fails after the end; the list's answer after the end has a labelled layer of its own, the check before the read)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-outcome-after-end.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R9, item 5: a list still in flight at its call's limit that then fails is refused, not its error, and is the node's cage-revoked row"
+      ]
+    },
+    {
+      "id": "cage-file-steps-waited",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: a file's step is counted in flight from when it is asked for, so dispatch waits for it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-file-steps-waited.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): a file's write its handler did not await, alone in flight, is waited for and lands before the call is answered"
+      ]
+    },
+    {
+      "id": "cage-service-tracked",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: each service operation runs as the cage's own, counted in flight, so dispatch waits for it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-service-tracked.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): a restart its handler did not await is waited for: it spawns within its call, and its rows come before the call's own"
+      ]
+    },
+    {
+      "id": "cage-late-refusal-revoked",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: a refusal an operation's check meets after the cage ended is the node's cage-revoked row, never a containment-refused row after the call's own",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-late-refusal-revoked.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): a refusal an operation meets after its call ended at its limit is the node's cage-revoked row, never a containment-refused row after the call's own"
+      ]
+    },
+    {
+      "id": "replace-rename-sync",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: a replace's rename runs synchronously in the step of its last check, so it never starts before the end and lands after it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-rename-sync.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): a paced replace or open in w whose call reaches its limit at each of the operation's steps never changes the file after the call's end, in 30 trials"
+      ]
+    },
+    {
+      "id": "open-truncate-sync",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: an open's truncation runs synchronously in the step of its last check, so it never starts before the end and lands after it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/open-truncate-sync.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): a paced replace or open in w whose call reaches its limit at each of the operation's steps never changes the file after the call's end, in 30 trials"
+      ]
+    },
+    {
+      "id": "file-truncate-bounded",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004 item 5, SYS-14: a file's truncate grows it by at most one step's bytes",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/file-truncate-bounded.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (item 5): a file's truncate grows it by at most one step's bytes"
       ]
     }
   ]

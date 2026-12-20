@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1027,7 +1027,7 @@ export class RecordingCage implements Cage {
+       if (this.#effects.rename !== undefined) await this.#effects.rename(temp, normalized).catch(refusedRename);
+       else {
+         try {
+-          renameSyncOwn(temp, normalized);
++          await (await import("node:fs/promises")).rename(temp, normalized);
+         } catch (err) {
+           refusedRename(err);
+         }

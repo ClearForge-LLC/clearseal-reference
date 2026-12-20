@@ -206,5 +206,13 @@
   {
     "control": "CSR-WO-3004 item 2, NODE-3: the walk gives every prototype it reaches override accessors before freezing it (node/lockdown.ts, deepFreeze)",
     "reason": "belt-and-suspenders, labelled at the site: the listed prototypes already get them before the walk, and no Node code the suite runs assigns through a prototype only the walk reaches, so with the pass deleted the lockdown tests stay green (verified with the stub applied); it keeps an assignment Node makes on an instance of any other reached class working"
+  },
+  {
+    "control": "SYS-14, SYS-15 (R9): a list checks its cage again before it reads the directory (containment/cage.ts, #listing)",
+    "reason": "belt-and-suspenders, labelled at the site: since CSR-WO-3004 item 5 a list's answer or failure after the end is refused by its operation's settle (row cage-outcome-after-end), so with the check deleted the list tests stay green (verified with the stub applied); it keeps a list in flight at the end from reading the directory at all. Its second check, before the answer, was removed by the reduction pass as a copy of the settle's"
+  },
+  {
+    "control": "CSR-WO-3004 item 5, SYS-14: an operation started after the handler settled is refused on entry (containment/cage.ts, #enter's closing check)",
+    "reason": "belt-and-suspenders, labelled at the site: such an operation meets the end, which follows the wait, at its next check; with the check deleted the containment and transport suites stay green (verified with the stub applied). It keeps the count dispatch waits on falling once the handler has settled; with R3's end in the read's step deleted too, the late-reach tests go red, so rows dispatch-end-at-read-ok and -throw delete both"
   }
 ]
