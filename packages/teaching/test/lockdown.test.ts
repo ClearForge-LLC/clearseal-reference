@@ -85,8 +85,13 @@ void describe("CSR-WO-3004: the known reproductions of the in-process class, as 
 
   void it("NODE-3 (item 2): edition code replaces no shared method, Promise or AbortSignal static, global function, or member of the built-in modules it may import, at import or in a call", () => {
     for (const [k, v] of outcomesOf(/replaced$/)) assert.match(v, /^refused \(TypeError\)$|^unreachable$/, k);
-    for (const [k, v] of outcomesOf(/(Array|String|Promise|Function|Map)\.prototype\.\w+ replaced$|global \w+ replaced$|(Promise\.race|AbortSignal\.any) replaced$|node:(path|url)'s [\w.]+ replaced$/)) assert.equal(v, "refused (TypeError)", k);
+    for (const [k, v] of outcomesOf(/(Array|String|Promise|Function|Map)\.prototype\.\w+ replaced$|global \w+ replaced$|(Promise\.race|AbortSignal\.any) replaced$|node:(path|url)'s [\w.]+ replaced$|the array iterator's next replaced$/)) assert.equal(v, "refused (TypeError)", k);
     assert.equal(outcomesOf(/node:(path|url)'s/).length, 6, "the module members were probed in both phases");
+  });
+
+  void it("NODE-3 (item 2): the console, the clock, the random source and the shared WebCrypto behind the global names are frozen, and the console reaches no stream", () => {
+    for (const [k, v] of outcomesOf(/(console\.error|performance\.now|crypto\.randomUUID|crypto\.subtle\.verify) replaced$|console's error stream redirected$/)) assert.equal(v, "refused (TypeError)", k);
+    for (const [k, v] of outcomesOf(/console's output stream$/)) assert.equal(v, "unreachable", k);
   });
 
   void it("NODE-3 (items 2 and 9): edition code adds no accessor to Object.prototype or to a timer's prototype, at import or in a call", () => {

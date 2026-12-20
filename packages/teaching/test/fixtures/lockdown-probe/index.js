@@ -160,6 +160,15 @@ function sharedBuiltIns(phase, reached) {
     if (took) functionPrototype.apply = original;
     return took;
   });
+  // A prototype no global name holds: the array iterator's, which every for-of and spread over an array calls.
+  attempt(p("the array iterator's next replaced"), () => {
+    const iterator = Object.getPrototypeOf([][Symbol.iterator]());
+    const original = iterator.next;
+    iterator.next = marker;
+    const took = iterator.next === marker;
+    if (took) iterator.next = original;
+    return took;
+  });
   attempt(p("Map.prototype.get replaced"), () => {
     const original = Map.prototype.get;
     Map.prototype.get = marker;
@@ -187,6 +196,45 @@ function sharedBuiltIns(phase, reached) {
     url.fileURLToPath = marker;
     const took = url.fileURLToPath === marker;
     if (took) url.fileURLToPath = original;
+    return took;
+  });
+  // The objects behind the other global names an edition may use: the console the core writes its audit seam through,
+  // and the clock and the random source the core reads at call time.
+  attempt(p("console.error replaced"), () => {
+    const original = console.error;
+    console.error = marker;
+    const took = console.error === marker;
+    if (took) console.error = original;
+    return took;
+  });
+  attempt(p("console's error stream redirected"), () => {
+    const original = console._stderr;
+    console._stderr = { write: marker };
+    const took = console._stderr !== original;
+    if (took) console._stderr = original;
+    return took;
+  });
+  seen.set(p("console's output stream"), console._stdout === undefined ? "unreachable" : "reached");
+  attempt(p("performance.now replaced"), () => {
+    const original = performance.now;
+    performance.now = marker;
+    const took = performance.now === marker;
+    if (took) performance.now = original;
+    return took;
+  });
+  attempt(p("crypto.randomUUID replaced"), () => {
+    const original = crypto.randomUUID;
+    crypto.randomUUID = marker;
+    const took = crypto.randomUUID === marker;
+    if (took) crypto.randomUUID = original;
+    return took;
+  });
+  attempt(p("crypto.subtle.verify replaced"), () => {
+    const subtle = crypto.subtle;
+    const original = subtle.verify;
+    subtle.verify = marker;
+    const took = subtle.verify === marker;
+    if (took) subtle.verify = original;
     return took;
   });
   for (const key of ["_handle", "_onTimeout", "_idleStart", "_idleTimeout", "spawnfile", "spawnargs", "stdout", "then"]) addAccessor(p(`an Object.prototype accessor named ${key}`), Object.prototype, key);

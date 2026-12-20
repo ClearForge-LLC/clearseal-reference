@@ -46,6 +46,17 @@ after(async () => {
   rmSync(DIR, { recursive: true, force: true });
 });
 
+/** A node started in this process; a start that throws is this test's failed assertion, naming the error. */
+async function started(edition: Parameters<typeof startNodeFromEnv>[0]): Promise<Awaited<ReturnType<typeof startNodeFromEnv>>> {
+  let error: unknown;
+  const node = await startNodeFromEnv(edition, env, { audit: () => undefined }).catch((err: unknown) => {
+    error = err;
+    return undefined;
+  });
+  assert.ok(node !== undefined, `the node started: ${String(error)}`);
+  return node;
+}
+
 /** Whether `obj` holds against edition code: frozen, or, for EventEmitter.prototype, sealed with every member read-only
  *  but Node's capture-rejections default (NODE-3's stated limit). */
 function locked(obj: object): boolean {
@@ -122,7 +133,7 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
       },
       configSchema,
     };
-    const node = await startNodeFromEnv(edition, env, { audit: () => undefined });
+    const node = await started(edition);
     await node.close();
     console.log(`LOCKDOWN at the edition's first read, still open: ${JSON.stringify(atFirstRead)}`);
     assert.deepEqual(atFirstRead, [], "a group an edition could still change when its code first ran");
@@ -131,7 +142,7 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
 
   void it("NODE-3: under the lockdown an assignment to an inherited name lands on the object itself, and Node's emitters, streams and timers still serve", async () => {
     // Ordered after a start, so this process is locked down (the test above, or this one's own start).
-    const node = await startNodeFromEnv({ definitions: pinned, configSchema }, env, { audit: () => undefined });
+    const node = await started({ definitions: pinned, configSchema });
     await node.close();
     const o: Record<string, unknown> = {};
     o["toString"] = (): string => "own";
@@ -180,10 +191,29 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
       return r.stdout.trim();
     };
     const unfrozen = run("Object.freeze = (o) => o;");
-    const unfixed = run("let t = setTimeout; Object.defineProperty(globalThis, 'setTimeout', { get: () => t, set: (v) => { t = v; }, configurable: false });");
+    const unfixed = run("let q = queueMicrotask; Object.defineProperty(globalThis, 'queueMicrotask', { get: () => q, set: (v) => { q = v; }, configurable: false });");
     console.log(`LOCKDOWN a freeze that did nothing → ${unfrozen}; a global the walk could not fix → ${unfixed}`);
     assert.match(unfrozen, /^LockdownError: Object\.prototype is not frozen/);
-    assert.match(unfixed, /^LockdownError: the global setTimeout can still be replaced/);
+    assert.match(unfixed, /^LockdownError: the global queueMicrotask can still be replaced/);
+  });
+
+  void it("NODE-3: a test process the lockdown froze still reports a failed assertion to the runner as an assertion", () => {
+    // Node's error serializer names an error's class by its prototype's `constructor` descriptor; the deletion job and
+    // every red-proof read a failure's kind from it.
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-lockdown-runner-"));
+    try {
+      const file = join(dir, "locked.test.mjs");
+      writeFileSync(file, `import assert from "node:assert/strict";\nimport { it } from "node:test";\nimport { lockDown } from ${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)};\nit("fails", async () => { await lockDown(); assert.equal(1, 2); });\n`);
+      const runner = `import { run } from "node:test";\nconst s = run({ files: [${JSON.stringify(file)}], execArgv: ["--disallow-code-generation-from-strings"] });\ns.on("test:fail", (e) => { if (e.nesting === 0) console.log(JSON.stringify({ type: e.details.error.failureType, code: e.details.error.cause?.code })); });\ns.on("data", () => {});`;
+      // A file, not -e: run() hands its own process's options to the test's, and -e would run this runner there again.
+      const runnerFile = join(dir, "runner.mjs");
+      writeFileSync(runnerFile, runner);
+      const r = spawnSync(process.execPath, [runnerFile], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "" } });
+      console.log(`LOCKDOWN a failed assertion from a locked process: ${r.stdout.trim()}`);
+      assert.deepEqual(JSON.parse(r.stdout.trim() || "null"), { type: "testCodeFailure", code: "ERR_ASSERTION" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
