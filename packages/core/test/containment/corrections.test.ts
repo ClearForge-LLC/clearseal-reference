@@ -872,6 +872,22 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     for (const [k, v] of Object.entries(tried)) assert.equal(v, "TypeError", k);
   });
 
+  void it("R8: a file's positions are whole numbers in range, or the read or write is refused before anything is read or written", async () => {
+    const inside = `${IN}/positions-r8.txt`;
+    const c = new RecordingCage(parseDomain([`fs:${IN}`]), effects, undefined, undefined, STATE_CHANGE);
+    const tried: Record<string, string> = {};
+    for (const [name, position] of [["negative", -1], ["fractional", 1.5], ["a string", "2"], ["past the safe range", 2 ** 60]] as const) {
+      writeFileSync(inside, "ORIGINAL");
+      const file = await c.open(inside, "r+");
+      const loose = file as unknown as { write: (...a: unknown[]) => Promise<unknown>; read: (...a: unknown[]) => Promise<unknown> };
+      tried[`write ${name}`] = await loose.write(Buffer.from("LATE"), 0, 4, position).then(() => readFileSync(inside, "utf8"), (err: unknown) => (err as Error).name);
+      tried[`read ${name}`] = await loose.read(Buffer.alloc(4), 0, 4, position).then(() => "read", (err: unknown) => (err as Error).name);
+      await file.close();
+    }
+    console.log(`CAGE R8 a file's reads and writes at a position out of range → ${JSON.stringify(tried)}`);
+    for (const [k, v] of Object.entries(tried)) assert.equal(v, "RangeError", k);
+  });
+
   void it("R8: a write still queued when the run ends lands in its own file, never another, and only then is the file closed; its result is refused", async () => {
     const inside = `${IN}/queued-r8.txt`;
     const other = `${IN}/other-r8.txt`;
