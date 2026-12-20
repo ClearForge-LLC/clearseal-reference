@@ -15,11 +15,11 @@ const WIN = process.platform === "win32";
 
 /**
  * Opens an operator-named file and returns its descriptor. `create` opens it for appending, creating
- * it (mode 0600) if it does not exist (R7: or for writing at any offset when `append` is false, as
+ * it (mode 0600) if it does not exist (R7: or for writing at any offset when `appending` is false, as
  * `audit recover`'s cut needs on Windows); otherwise it is opened read-only and must exist. Throws
  * AuditConfigError naming the setting.
  */
-export function openOperatorFile(setting: string, path: string, create: boolean, append = true): number {
+export function openOperatorFile(setting: string, path: string, create: boolean, appending = true): number {
   if (!isAbsolute(path)) throw new AuditConfigError(`${setting} must be an absolute path`);
   if (WIN) {
     let link = false;
@@ -30,7 +30,7 @@ export function openOperatorFile(setting: string, path: string, create: boolean,
     }
     if (link) throw new AuditConfigError(`${setting} is a symbolic link: the audit reads and writes regular files`);
   }
-  const flags = create ? constants.O_RDWR | (append ? constants.O_APPEND : 0) | constants.O_CREAT : constants.O_RDONLY;
+  const flags = create ? constants.O_RDWR | (appending ? constants.O_APPEND : 0) | constants.O_CREAT : constants.O_RDONLY;
   let fd: number;
   try {
     fd = openSync(path, flags | (WIN ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK), 0o600);
