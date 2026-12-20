@@ -81,6 +81,15 @@ jobs:
       - run: node scripts/check.mjs
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}
+      # CSR-WO-3003 R7 (AU-9): what the kernel saw under the write-back test's loop device, printed whatever the gate's
+      # result: the kernel, the loop device's settings, and the kernel log's last lines.
+      - if: always() && runner.os == 'Linux'
+        run: |
+          uname -r
+          losetup -l || true
+          findmnt /mnt/clearseal-wb || true
+          sudo -n dmsetup targets || true
+          sudo -n dmesg | tail -n 80 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: recipe-${{ matrix.os }}

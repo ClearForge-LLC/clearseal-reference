@@ -1092,7 +1092,7 @@ control it adds (§15.3). No real service was touched: every binding test runs s
 **The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
 one lives only in the tests' code.
 
-**Two items need a decision before merge** (F70, F71), and one reverses a ratified limit (F69).
+**Four items need a decision before merge**: F83 first (CI's write-back measurement contradicts the R7-2 claim), then F70, F71 and F82; F69 reverses a ratified limit.
 
 ### 15.1 Item · class · fix · test · row
 
@@ -1147,7 +1147,7 @@ one lives only in the tests' code.
 | F70 | Under the journal anchor, a store knows only the checkpoints it signed itself. A run on a log that already had rows, whose fsync failed before its own first checkpoint, leaves a marker whose count is not the log's signed count. Recover refuses it with any export and changes nothing, so the start stays refused until the operator decides by hand (`audit verify`) and removes the marker. This was the change review's Medium: without the refusal, an export lacking the earlier checkpoints let recover cut signed rows. A fresh log whose first fsync fails now recovers (nothing was ever signed) | `audit/recover.ts`, `audit/store.ts` | ruling's recovery incomplete in one case, safe | Either the journal-anchored store learns the earlier count at start, or recover takes its cut point from an export the operator vouches for | Yes |
 | F71 | The ruling named a start that refuses on a missing close when the marker cannot be written. No such rule exists, and adding one would reverse AU-25: every crash resume would refuse. A device that refuses the marker too leaves the next start adopting the unanchored rows as before; it is stated as outside the store's reach | `audit/store.ts`, AU-9 | ruling's shape not built | Keep AU-25's resume; or rule that a missing close refuses | Yes |
 | F72 | Recover cuts the rows after the last checkpoint rather than re-reading them past the page cache: Node has no direct read. Those rows are lost to the cut and counted in the `audit-recovered` row | `audit/recover.ts` | stated choice | None | No |
-| F73 | The write-back measurement runs only on CI's Linux job: a loop device whose backing file sits on a tmpfs the test fills, set up with `sudo -n` on the hosted runner. It is not in a private namespace (the runner is a throwaway VM); on the build host, which has no root, AU-9 is proven by fault injection alone. CI's Linux job must run it (`CLEARSEAL_MUST_RUN`); its result is in the PR | `.github/workflows/ci.yml`, `writeback-real.test.ts` | measurement placement | None | No |
+| F73 | The write-back measurement runs only on CI's Linux job: a loop device whose backing file sits on a tmpfs the test fills, set up with `sudo -n` on the hosted runner. It is not in a private namespace (the runner is a throwaway VM); on the build host, which has no root, AU-9 is proven by fault injection alone. CI's Linux job must run it (`CLEARSEAL_MUST_RUN`). What it measured is F83 | `.github/workflows/ci.yml`, `writeback-real.test.ts` | measurement placement | None | No |
 | F74 | Routes the core cage's accessors do not see (the descriptor's number, a method taken from the prototype, a stream built over the handle) are stopped by the end's close or destroy alone: no row, and no red in the harness. The in-process class | `containment/cage.ts` | stated limit | CSR-WO-3004 | No |
 | F75 | The R6 test of a handle a factory's cage gave was removed with the wrapper. `makeCage` now receives the run's `onRevoked` as a third argument, and a factory that passes it to its `RecordingCage` has that cage's late handle uses fail the tool; the restored test fails on `5d5e863`, by an assertion of its own. No edition passes `makeCage` today | `containment/harness.ts` | coverage restored | None | No |
 | F76 | The ruling's "a core leak through those routes is a core finding": dispatch handed the same handles, which outlived the call. Fixed in the core, with a dispatch test | `containment/cage.ts`, `call-bounds.test.ts` | core finding, fixed | None | No |
@@ -1157,6 +1157,7 @@ one lives only in the tests' code.
 | F80 | The interpreter's identity is what it computes, not a line it prints; a program built to compute what the probe asks would still pass. On CI it rests on the fixed path the workflow sets up; locally, on `python3` from PATH unless `CLEARSEAL_PYTHON` names one | `test/pinning/harness.ts` | stated residue | None | No |
 | F81 | A handle whose own member is non-configurable cannot be guarded: the cage's open then throws a `TypeError` and the handle is still closed at the end (fail closed). Only a test's fake did this; it now sets its member as Node's own are set | `containment/cage.ts`, `post-open.test.ts` | observation | None | No |
 | F82 | Minting: every push of this round minted its token through the other connector, as F64 records, narrowed to this repository and revoked after each push. The operator asked that this file keep naming that connector; F64 keeps its name out of this public repository under the identifier rule. The two instructions conflict, and the name is given to the operator directly until they rule | push path | process, instructions in conflict | The operator's ruling | Yes |
+| F83 | On CI's loop device over a full tmpfs, the second run's flush did not fail: no marker, and the next start ran. Read past the cache, 15 of the 71 rows the cache held were on the device. After the next run the device held 29 rows and `verify` exited 1 (`truncated-behind-checkpoint`). So the device lost rows while every fsync, the log's own included, reported success, and a later run signed over the gap. R7-2's marker reacts to a failed fsync only; a loss no fsync reports is outside its reach, like F71's device. Whether the kernel logged an I/O error, and so whether the rig or the kernel's reporting is at fault, is being read from CI's kernel log | `audit/store.ts`, `writeback-real.test.ts`, AU-9 | measurement contradicts the claim | Find the cause; if the rig, fail the device's requests outright (a device-mapper error table); if the kernel, state the class in AU-9 | Yes |
 
 Not in R7, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49, F53 and F54 stand;
 F52 is settled by R7-1 (one facade).
@@ -1190,7 +1191,13 @@ F52 is settled by R7-1 (one facade).
   - On Windows, `ssh-keygen` exited 255 under the gate's named variables. Each step now also gets Windows' own
     system variables (`SystemDrive`, `ProgramData`, `USERNAME`, `HOMEDRIVE`, `HOMEPATH`, `PATHEXT` and the like); none
     steers Node.
-- CI on every platform, Windows included, on the push after those fixes: the PR carries its result.
+- **CI's second run** (`eb6dd0a`): Windows green; the Linux test job red on two counts.
+  - The runner's tests still inherited the job's real-device settings (`CLEARSEAL_TMPFS`), so a planted declared skip
+    no longer held. They now drop every `CLEARSEAL_*` variable; reproduced with the job's settings and fixed.
+  - The write-back test reached its measurement and failed it (F83). A step now prints, whatever the gate's result,
+    the kernel, the loop device's settings and the kernel log, and the marker's expected `seq` is corrected to 71 (the
+    second run's `audit-resumed` row).
+- The real-manager and tmpfs tests are named as run on the Linux job ("declared, and ran here").
 
 ### 15.6 Adversarial pass: an independent change review
 
