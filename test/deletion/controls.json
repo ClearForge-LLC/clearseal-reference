@@ -11474,7 +11474,8 @@
         "packages/core/test/release/attach.test.ts"
       ],
       "mustFail": [
-        "a release error's message carries every control and format character escaped"
+        "a release error's message carries every control and format character escaped",
+        "a tree's link with a forged line in its name is refused printably, by the digest command"
       ],
       "stub": "stubs/release-messages-printable.patch"
     },
