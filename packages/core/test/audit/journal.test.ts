@@ -773,7 +773,7 @@ void describe("CSR-WO-3003 R6: only the export's anchor lines are decoded (AU-31
 });
 
 void describe("CSR-WO-3003 R6: a failed fsync of the log stops the store (AU-9)", () => {
-  void it("AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step", async () => {
+  void it("AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step", () => {
     const kit = auditKit();
     const anchor = new FileAnchor(kit.anchor);
     const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
