@@ -13,9 +13,13 @@ export interface Principal {
  *  `unavailable` says the verifier could not judge the token at all (its issuer's key set is
  *  unreachable): the transport answers 503 with Retry-After, so a correct client keeps its token
  *  (CSR-WO-1003a §1.1). It is the verdict's field, never inferred from `reason`. */
+/** The error codes a refusal may carry (RFC 6750 §3.1), the one list. */
+const ERROR_CODES = Object.freeze(["invalid_request", "invalid_token", "insufficient_scope"] as const);
+type ErrorCode = (typeof ERROR_CODES)[number];
+
 export type Verdict =
   | { ok: true; principal: Principal }
-  | { ok: false; error?: "invalid_request" | "invalid_token" | "insufficient_scope"; reason?: string; unavailable?: { readonly retryAfterS: number } };
+  | { ok: false; error?: ErrorCode; reason?: string; unavailable?: { readonly retryAfterS: number } };
 
 export interface Verifier {
   verify(headers: IncomingHttpHeaders): Promise<Verdict>;
@@ -23,10 +27,6 @@ export interface Verifier {
 
 /** Why a verifier's answer breaks its contract (auth/CHECKS.md G6), as the `verifier-contract` reason names it. */
 export type ContractBreach = "verifier-threw" | "not-a-verdict" | "verdict-unreadable" | "ok-without-principal" | "error-not-a-code";
-
-/** The error codes a refusal may carry (RFC 6750 §3.1). */
-const ERROR_CODES: readonly string[] = Object.freeze(["invalid_request", "invalid_token", "insufficient_scope"]);
-type ErrorCode = NonNullable<Extract<Verdict, { ok: false }>["error"]>;
 
 /** The refusal reasons the core's own verifier gives (`auth/verifier.ts` takes its reasons from this type), the one
  *  list (R5): a refused verdict's `reason` is kept only when it is one of these. */
@@ -59,7 +59,7 @@ export function readVerdict(answer: unknown): ReadVerdict {
       return { kind: "principal", principal: Object.freeze(served), id };
     }
     const error = v["error"];
-    if (error !== undefined && !(typeof error === "string" && ERROR_CODES.includes(error))) return { kind: "contract", reason: "error-not-a-code" };
+    if (error !== undefined && !(typeof error === "string" && (ERROR_CODES as readonly string[]).includes(error))) return { kind: "contract", reason: "error-not-a-code" };
     const reason = v["reason"];
     const unavailable = v["unavailable"];
     const retryAfterS = unavailable === undefined ? undefined : (unavailable as Record<string, unknown>)["retryAfterS"];
