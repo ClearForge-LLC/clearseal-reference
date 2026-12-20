@@ -111,18 +111,15 @@ function gatedCage(m: Moments, target: string, source: string, gates: Record<str
       if (path !== source || mode !== "r") return handle;
       const role = `r${String(++reads)}`;
       m.mark(`${role}.open`);
-      return new Proxy(handle, {
-        get(h, prop) {
-          const value: unknown = Reflect.get(h, prop, h);
-          if (typeof value !== "function") return value;
-          if (prop !== "close") return (value as (...a: unknown[]) => unknown).bind(h);
-          return async () => {
-            await gate(`${role}.close`);
-            await h.close();
-            m.mark(`${role}.close`);
-          };
+      // The cage's file is frozen (SYS-14, R8), so the close is gated on a wrapper with the same methods.
+      return {
+        ...handle,
+        close: async () => {
+          await gate(`${role}.close`);
+          await handle.close();
+          m.mark(`${role}.close`);
         },
-      });
+      };
     },
     replace: async (path, bytes) => {
       if (path !== target) return real.replace(path, bytes);
