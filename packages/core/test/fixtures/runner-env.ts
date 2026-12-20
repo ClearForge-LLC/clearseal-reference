@@ -6,4 +6,5 @@ import { it } from "node:test";
 
 void it("sees no NODE_* variable of the runner's", () => {
   assert.equal(process.env["NODE_DISABLE_COMPILE_CACHE"], undefined);
+  assert.equal(process.env["NODE_EXE"], undefined);
 });

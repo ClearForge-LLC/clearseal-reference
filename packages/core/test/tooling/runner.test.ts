@@ -158,7 +158,7 @@ void describe("CSR-WO-3003 R5: the runner runs only with what it sets, any failu
   });
 
   void it("rule 1: no NODE_* variable the runner was started with reaches a test process", () => {
-    const r = runner(`${FIX}/runner-env.ts`, { env: { NODE_DISABLE_COMPILE_CACHE: "1" } });
+    const r = runner(`${FIX}/runner-env.ts`, { env: { NODE_DISABLE_COMPILE_CACHE: "1", NODE_EXE: process.execPath } });
     console.log(`RUNNER a NODE_* variable → exit ${String(r.status)}: ${/test: 1 file.*/.exec(r.out)?.[0] ?? failLine(r.out)}`);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /test: 1 file\(s\), 1 test\(s\) passed/);

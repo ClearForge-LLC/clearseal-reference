@@ -5,8 +5,8 @@
 //      option of its own (execArgv), when the runner is given anything but one glob, or when a Node config file is in the
 //      working directory. Node hands a parent's options to every test process, so an option the runner did not
 //      choose could filter, rerun or reshape the run. R6: it refuses too when its own environment carries any other
-//      NODE_* variable but NODE_DISABLE_COMPILE_CACHE, or npm's script-shell or node-options setting. The test processes
-//      get the runner's environment without any NODE_* variable.
+//      NODE_* variable but NODE_DISABLE_COMPILE_CACHE and npm's NODE_EXE, or npm's script-shell or node-options
+//      setting. The test processes get the runner's environment without any NODE_* variable.
 //   2. **Any failure fails the run.** Every failure Node reports (a test, a suite, a hook, at any depth) fails it,
 //      even when the counts are clean; the counts must be clean as well, but they hold no suites and no hooks.
 //   3. **Only a plain pass passes.** A test or suite marked todo or expected to fail, and any skip not declared,
@@ -46,8 +46,9 @@ if (existsSync("node.config.json")) refuse("a Node config file (node.config.json
 // R6: rule 1 holds for the runner's own environment too. Any NODE_* variable steers this process as NODE_OPTIONS does
 // (a compile cache can stand in for the runner's own code), and npm's script-shell and node-options settings decide
 // what npm starts in its place. Passed over by name: NODE_DISABLE_COMPILE_CACHE, which CI sets so that no cache is
-// read, and NODE_OPTIONS, which its own refusal above judges.
-const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE", "NODE_OPTIONS"]);
+// read; NODE_EXE, which npm's Windows launcher sets to the Node it runs and which Node itself never reads; and
+// NODE_OPTIONS, which its own refusal above judges.
+const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE", "NODE_EXE", "NODE_OPTIONS"]);
 const steering = Object.entries(process.env)
   .filter(([name, value]) => value !== "" && ((/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name)))
   .map(([name]) => name);
