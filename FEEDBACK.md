@@ -1521,3 +1521,88 @@ Reduction pass (diff): nothing to remove in code · 0 duplicates · 0 dead paths
   - both `list` checks: on Linux each refuses a case the other does not, and the row deletes both;
   - the runner's existence check and its declared check: they never fire together, and each judges an entry the other
     cannot.
+
+## 18. R10: text only, after the sixth re-test
+
+One reviewer re-tested `f5e3a0a` and closed R8's facade (its regression tests held), R9's rule for must-run entries
+and R9's marker test as root. What was left is the F40 class: work the cage had queued on the thread pool ahead of a
+call's end that finishes once the end has passed. The gate ruled F40 a stated limit (2026-12-18), to be built in full
+by CSR-WO-3004. The one defect R10 fixes is in the text: what SYS-14, and the docstring of `CageRevoked`, said went
+beyond the code. **R10 changes text only.** It changes no code, no test and no deletion row, and every stub still applies to the
+tree unchanged.
+
+**The disclosure rule holds for this section.** Each entry names the kind of behaviour and its remedy; how to
+reproduce one lives only in the tests' code.
+
+**Decisions before merge are unchanged from §16**: F83, F88, F70, F71 and F69.
+
+### 18.1 What was stated
+
+- **SYS-14** (`containment/RULES.md`):
+  - What the end refuses: a use after it, and a step that reaches its check after it, audited; nothing starts and
+    nothing spawns.
+  - That work already queued ahead of the end may finish after it, within the call's own domain, and that Limits says
+    which of its outcomes are refused and which reach the handler.
+  - An `open` whose truncation began before the end completes it after the end; one that reaches its check after the
+    end is refused and leaves the file whole.
+  - A `list` refused at either of its checks reads no further or answers nothing; one whose last check passed ahead of
+    the end can still return its names after it. A `list` that fails after the end is still refused (R9).
+  - Per file at most one step lands after the end. A read or a write moves at most 64 KiB; a facade's `truncate` is
+    one step to any length, so the 64 KiB bound is no longer claimed for it.
+  - F40's remainder adds what the reviewer found: the open's truncation, the outcome of an `open` that fails or of a
+    `replace` that settles after the end, and the `list` that answers after its last check. It also adds what the
+    independent read found (§18.4): a `connect` that fails after the end, an open's late refusal row, a service
+    operation already running at the end, and a handler's close that was waiting when the end came.
+  - The evidence column's two R9 titles about an open and a list are marked as covering an open or a list that
+    reaches its check after the end. The titles stay as they are, because deletion rows name them.
+- **`CageRevoked`'s docstring** (`containment/cage.ts`) now says what it is thrown for, and that not every outcome of
+  work queued ahead of the end is refused with it.
+- **The `#file` docstring** repeated the 64 KiB bound for every step; it now gives the bound for reads and writes and
+  names truncate as unbounded. It is a comment in the same file, read with SYS-14, and no stub uses it as context.
+- **The R9 changelog line** said neither operation acts after the end; it now says neither starts that step after it.
+
+### 18.2 The reviewer's items, stated under F40 for CSR-WO-3004
+
+| # | Item | Where | Type | Fix suggested for CSR-WO-3004 | Decision-needed |
+|---|---|---|---|---|---|
+| F98 | An `open` that truncates checks the cage right before the truncation, but that truncation is itself queued work: one started ahead of the end completes after it, so a file can be emptied once the call is over, within the call's domain | `containment/cage.ts` (`#openChecked`), SYS-14 | stated under F40 | Do the truncation (and `replace`'s rename) synchronously, with a function captured at load, right after the live check, so nothing destructive is left queued across the end | No |
+| F99 | A `list` that got past its last check ahead of the end still waits for its directory handle to close before it answers, so its names can reach the handler after the end | `containment/cage.ts` (`#listing`), SYS-14 | stated under F40 | Run the live check once more after that close, just before the answer | No |
+| F100 | An `open` that fails after the end, and a `replace` whose success or failure arrives after the end, reach the handler as they are: no `CageRevoked`, no row. (An `open` whose file arrives after the end is already refused, and so is a `list` that fails then.) | `containment/cage.ts` (`open`, `replace`), SYS-14 | stated under F40 | Give `open` and `replace` the same settle wrapper `list` has since R9: an outcome that is not already a cage refusal passes through the live check first | No |
+| F101 | A facade's `truncate` is a single step of any length, so the "at most 64 KiB lands after the end" bound held for reads and writes only, not for it | `containment/cage.ts` (`#file`), SYS-14 | stated under F40 | None was suggested; the bound is now claimed for reads and writes only | No |
+
+**Left as is, for CSR-WO-3004.** Two comments in `cage.ts` say the same as the old text: the one at the open's
+truncation check, and the one at the list's read check. Each lies in a deletion stub's context, so changing either
+would mean regenerating that row, which R10 rules out. Once F98 and F99 are built, both become true.
+
+**F95 superseded in part.** §17.4's F95 says an open truncates nothing after the end; F98 replaces that sentence.
+
+### 18.3 Gates (on the build host, in a capped scope)
+
+- `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's and the teaching package's 126 files
+  and 1,956 tests, with seven skipped as declared; the spikes' 69 and 8; the subset's 5.
+- No row changed: every stub applies to the changed tree, and the coverage detector is green. Nothing R10 changed
+  is a line a stub deletes.
+- The leak gate: `--tree` and `--history`, clean.
+- CI: in the pull request's checks.
+
+### 18.4 Adversarial pass: an independent read of the text against the code
+
+- **The read.** A fresh read-only reviewer (the `security-reviewer` agent) read SYS-14 and both docstrings after the
+  change, sentence by sentence, against `cage.ts`, `facade.ts` and `systemd.ts`. Every changed sentence was true. It
+  found four places where SYS-14 still claimed more than the code did, at Low, none a vulnerability. Each is now
+  stated in SYS-14:
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F102 | A service operation already running at the end (`show`, `journal`, or a restart past its check before the spawn) finishes, is answered to its handler and writes its `ended` row: its check is at its start only | `containment/systemd.ts`, SYS-14 | stated under F40 | CSR-WO-3004: the same settle wrapper as F100, for service answers | No |
+| F103 | A `connect` that fails after the end rejects as itself; only one that succeeds is refused. A later check of an open in flight that finds a refusal writes a `containment-refused` row after the call's answer, as a `replace`'s does | `containment/cage.ts` (`#connected`, `#openChecked`), SYS-14 | stated under F40 | CSR-WO-3004: with F100 | No |
+| F104 | A handler's own close, waiting when the end comes, resolves after it, unrefused. SYS-14 read as if its answer were refused; that sentence now names the late step's answer | `containment/cage.ts` (`#hold`), SYS-14 | stated under F40 | None: it only closes the handler's own file | No |
+| F105 | The evidence column quoted the two R9 titles without their scope | SYS-14 | text | Fixed: scope added beside the titles | No |
+
+- It confirmed the two comments left in §18.2 are false today, as stated there, and pointed at F95 (above).
+- It saw no text addressed to a reviewer in the data.
+
+### 18.5 Reduction pass (diff)
+
+Reduction pass (diff): nothing to remove. The diff is text only, and each sentence it changes states one fact once.
+SYS-14 is the rule; the two docstrings and the changelog point at it.
