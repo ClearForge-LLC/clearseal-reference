@@ -14,7 +14,7 @@ import { Readable } from "node:stream";
 import { after, before, describe, it } from "node:test";
 import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
 
-import { type Cage, type CageEffects, type CagePolicy, type CageSocket, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
+import { type Cage, type CageEffects, type CageFile, type CagePolicy, type CageSocket, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
 import { type Domain, parseDomain } from "../../src/containment/domain.ts";
 import { formatVerdicts, type HarnessTool, runReachHarness } from "../../src/containment/harness.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
@@ -925,6 +925,27 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     assert.deepEqual(answered, ["CageRevoked", "CageRevoked", "CageRevoked"], "each write, landed or not, is refused");
     assert.ok(landed.byteLength <= 65536, `at most one step of 64 KiB landed after the end, not ${String(landed.byteLength)} bytes`);
     assert.ok(landed.every((b) => b === 0x41), "and only from the first write: the others never started");
+  });
+
+  void it("R8: a file's use after the run's end is refused at the use, not once the step still running on that file has settled", async () => {
+    const inside = `${IN}/refused-at-use-r8.txt`;
+    writeFileSync(inside, "ORIGINAL");
+    let kept: CageFile | undefined;
+    let first: Promise<string> = Promise.resolve("never started");
+    const settled: string[] = [];
+    const keeper: HarnessTool = { name: "sc_at_use_r8", domain: [`fs:${IN}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      kept = await ctx.cage.open(inside, "r+");
+      // Every thread of the pool kept busy, so this write is still running when the run ends.
+      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", noop);
+      first = kept.write("LATE", 0).then(() => "written", (err: unknown) => (err as Error).name).finally(() => settled.push("running step"));
+      return { content: [] };
+    } };
+    await runReachHarness([keeper], { effects });
+    const late = Promise.resolve().then(() => (kept as CageFile).write("NEXT", 0)).then(() => "written", (err: unknown) => (err as Error).name).finally(() => settled.push("late use"));
+    const outcomes = await Promise.all([late, first]);
+    console.log(`HARNESS a use after the end while a step still runs → ${outcomes[0]}; settled in the order ${JSON.stringify(settled)}`);
+    assert.equal(outcomes[0], "CageRevoked", "the late use is refused");
+    assert.deepEqual(settled, ["late use", "running step"], "at the use, before the step still running settles");
   });
 
   void it("what no guard sees reaches nothing either: the run's end closes the file the cage kept for a handler, and destroys the connection", async () => {

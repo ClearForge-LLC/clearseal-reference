@@ -512,6 +512,8 @@ export class RecordingCage implements Cage {
     let last: Promise<unknown> = PromiseOwn.resolve();
     const step = <T>(op: string, run: () => T | Promise<T>): Promise<T> => {
       if (!idle) return begin(op, run);
+      // Checked at the use, so a use after the end is refused then, not once the steps ahead of it have settled
+      // (a running step can outlast the harness's drain); and again as it starts (begin).
       try {
         this.#live({ kind, op });
         if (closing) throw closedError();
