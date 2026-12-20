@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/recover.ts b/packages/core/src/audit/recover.ts
+index d35c882..ea98953 100644
+--- a/packages/core/src/audit/recover.ts
++++ b/packages/core/src/audit/recover.ts
+@@ -67,7 +67,7 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | {
+   // Step 1: what the last checkpoint signed must verify clean, with nothing after it. Under the journal anchor a run
+   // knows only the checkpoints it signed itself: one that signed none on a log that already had rows never knew the
+   // log's signed count, so no count is cut to.
+-  if ("journalExport" in anchor && m.count < m.start) {
++  if ("journalExport" in anchor && m.count < 0) {
+     out(`audit recover: FAILED — the run signed no checkpoint of its own on a log of ${String(m.start)} row(s), and under the journal anchor it never knew the log's signed count: nothing was changed; decide by hand (audit verify)`);
+     return 1;
+   }

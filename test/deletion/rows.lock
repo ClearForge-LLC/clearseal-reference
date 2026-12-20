@@ -941,3 +941,9 @@ runner-must-run
 oracle-python-computed
 oracle-run-isolated
 oracle-probe-isolated
+cage-socket-closed-natively
+cage-ends-late-handle
+harness-makecage-hears
+recover-journal-unknown-count
+recover-nothing-signed
+runner-must-run-exists

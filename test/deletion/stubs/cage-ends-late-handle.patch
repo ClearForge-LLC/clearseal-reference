@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 7359dc4..29005ae 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -418,7 +418,7 @@ export class RecordingCage implements Cage {
+     }
+     if (end !== undefined) {
+       // An open or connect still in flight when the cage ended lands here after its end ran: it is ended at once.
+-      if (!this.#revoked) appendOwn(this.#ends, end);
++      if (this.#revoked || !this.#revoked) appendOwn(this.#ends, end);
+       else {
+         try {
+           end();

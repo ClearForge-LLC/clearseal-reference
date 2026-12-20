@@ -1,0 +1,17 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 7359dc4..faeaecd 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -394,11 +394,7 @@ export class RecordingCage implements Cage {
+       // Node's own destroy and close, read at load: a socket whose `destroy` or `_destroy` the handler replaced, or
+       // whose state it marked destroyed, still has its native handle closed.
+       end = () => {
+-        try {
+-          applyOwn(destroySocketOwn, target, []);
+-        } finally {
+-          if (target["_handle"] !== null && target["_handle"] !== undefined) applyOwn(closeSocketOwn, target, [null, () => undefined]);
+-        }
++        if (typeof target["destroy"] === "function") applyOwn(destroySocketOwn, target, []);
+       };
+     } else {
+       const proto = getPrototypeOfOwn(target) as object | null;

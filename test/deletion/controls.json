@@ -14834,6 +14834,96 @@
       "mustFail": [
         "code on PYTHONPATH (a sitecustomize) never runs inside the oracle or its probe"
       ]
+    },
+    {
+      "id": "cage-socket-closed-natively",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R7, SYS-14: the cage's end closes a socket through Node's own destroy and native close, read at load, whatever the handler set on the socket (the stub calls the socket's own destroy, if it has one)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-socket-closed-natively.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "a kept socket whose destroy the handler took away, and whose _destroy it made do nothing, still has its native handle closed at the run's end"
+      ]
+    },
+    {
+      "id": "cage-ends-late-handle",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R7, SYS-14: a handle an open still in flight hands over after the cage ended is ended as it lands (the stub keeps it for an end that already ran)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-ends-late-handle.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "a file handle still being opened when the run ended is closed as it lands"
+      ]
+    },
+    {
+      "id": "harness-makecage-hears",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R7: the reach harness hands a cage factory the run's onRevoked, so a late use of a handle its cage gave fails the tool (the stub hands it one that hears nothing)",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-makecage-hears.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "R7: a file handle a factory's RecordingCage gave, kept and used after the handler returned, is refused, writes nothing, and fails the tool when the factory hands the cage the run's onRevoked"
+      ]
+    },
+    {
+      "id": "recover-journal-unknown-count",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R7, AU-9: under the journal anchor, recover refuses a marker whose count is below the rows its run started with, a count the run never knew (the stub cuts to it)",
+      "touches": [
+        "packages/core/src/audit/recover.ts"
+      ],
+      "stub": "stubs/recover-journal-unknown-count.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R7): under the journal anchor, a run whose fsync failed before its own first checkpoint never knew the log's signed count: recover refuses with any export and changes nothing"
+      ]
+    },
+    {
+      "id": "recover-nothing-signed",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R7, AU-9: recover takes a count of 0 against an anchor with no checkpoint as clean: nothing was ever signed (the stub refuses it forever)",
+      "touches": [
+        "packages/core/src/audit/recover.ts"
+      ],
+      "stub": "stubs/recover-nothing-signed.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R7): on a log nothing ever signed, a failed first fsync is recovered too: the cut leaves only the recovery row, and the next start runs"
+      ]
+    },
+    {
+      "id": "runner-must-run-exists",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R7: a file CLEARSEAL_MUST_RUN names that does not exist fails the run (the stub lets its removal lift the rule)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-must-run-exists.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "R7-4: a declared test that ran is named as run; one that must run on this job (CLEARSEAL_MUST_RUN) and skipped fails the run"
+      ]
     }
   ]
 }
