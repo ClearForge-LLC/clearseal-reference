@@ -10,7 +10,7 @@
 // in P3 and P4). The core ships the interfaces, a JSON-lines store, a file anchor and an in-memory
 // anchor for tests; the OS-log stores land with their editions.
 
-import { closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { type AuditRow, type Checkpoint, checkpointLine, checkpointPayload, GENESIS, lineHash, rowLine } from "./chain.ts";
@@ -78,18 +78,42 @@ export function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => 
   }
 }
 
-/** R6: an fsync of the log that failed (AU-9): its rows may not be on disk. */
+/** R6: an fsync of the log that failed (AU-9): its rows may not be on disk. R8: when the marker could not be written
+ *  either, the error says so, to every caller after it: the next start cannot know of the failure. */
 export class LogUnsynced extends Error {
-  constructor(cause: unknown) {
-    super(`an fsync of the audit log failed (${cause instanceof Error ? cause.message : "unknown"}): its rows may not be on disk, so the store writes no row and signs no checkpoint after it (AU-9)`, { cause });
+  constructor(cause: unknown, marker?: unknown) {
+    const markerCode = (marker as { code?: unknown } | null | undefined)?.code;
+    const unrecorded = marker === undefined ? "" : `; the marker that tells the next start could not be written either (${typeof markerCode === "string" ? markerCode : "unknown"}), so stop the node and recover by hand`;
+    super(`an fsync of the audit log failed (${cause instanceof Error ? cause.message : "unknown"}): its rows may not be on disk, so the store writes no row and signs no checkpoint after it (AU-9)${unrecorded}`, { cause });
     this.name = "LogUnsynced";
   }
 }
 
-/** AU-9 (R7): where a store records that an fsync of its log failed: beside the anchor file, or beside the log when
- *  the anchor is not a file (the journal). The recovery step (`audit recover`) reads it at the same place. */
-export function unsyncedMarkerPath(log: string, anchorFile?: string): string {
-  return `${anchorFile ?? log}.unsynced`;
+/** AU-9 (R8): where a store records that an fsync of its log failed: beside the log, whose rows it is about. The
+ *  recovery step (`audit recover`) reads it there. */
+export function unsyncedMarkerPath(log: string): string {
+  return `${log}.unsynced`;
+}
+
+/** AU-9 (R8): every place a marker about this log may be: beside the log, and where R7 wrote it, beside the anchor
+ *  file. A start refuses when any holds one. */
+export function unsyncedMarkerPlaces(log: string, anchorFile?: string): string[] {
+  return anchorFile === undefined || `${anchorFile}.unsynced` === unsyncedMarkerPath(log) ? [unsyncedMarkerPath(log)] : [unsyncedMarkerPath(log), `${anchorFile}.unsynced`];
+}
+
+/** AU-9 (R8): shows that a marker can be written at `marker` before the store writes a row: a file made new beside
+ *  it, written, fsync-ed with its directory, then removed. Throws if any step fails. One left by a run cut short
+ *  between the make and the remove is removed first. */
+export function proveMarkerPlace(marker: string): void {
+  const probe = `${marker}.probe`;
+  try {
+    unlinkSync(probe);
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== "ENOENT") throw err;
+  }
+  writeUnsyncedMarker(probe, { count: 0, start: 0, seq: 0, error: "PROBE" });
+  unlinkSync(probe);
+  syncDirectoryOf(probe);
 }
 
 /** AU-9 (R7): what the marker holds: the count the last checkpoint signed, as far as the run knew it, the rows the log
@@ -229,7 +253,7 @@ export class JsonLinesStore implements AuditStore {
   /** AU-9 (R6): the failed fsync of the log, once one failed; the store writes and signs nothing after it. */
   #logUnsynced: LogUnsynced | undefined;
   #resumed: { fromSeq: number; unanchored: number } | undefined;
-  /** AU-9 (R7): where the store records a failed fsync of its log. */
+  /** AU-9 (R8): where the store records a failed fsync of its log: beside the log. */
   readonly #marker: string;
   /** The rows the log held when this run started (AU-9, the marker). */
   readonly #start: number;
@@ -240,12 +264,23 @@ export class JsonLinesStore implements AuditStore {
     this.#signer = options.signer;
     this.#rowsEvery = options.checkpointRows;
     this.#now = options.now ?? Date.now;
-    this.#marker = unsyncedMarkerPath(options.log, options.anchor instanceof FileAnchor ? options.anchor.path : undefined);
+    this.#marker = unsyncedMarkerPath(options.log);
     this.#fd = openOperatorFile("AUDIT_LOG", options.log, true);
     try {
       // AU-9 (R7): an earlier run's fsync of this log failed. The rows after its last checkpoint may be in the page
-      // cache only, so nothing is adopted or signed until the recovery step has checked and cut them.
-      if (unsyncedMarkerPresent(this.#marker)) throw new AuditConfigError(`an fsync of the audit log failed in an earlier run (${this.#marker}): rows after its last checkpoint may not be on disk. Run \`npm run audit -- recover\` before the node writes more`);
+      // cache only, so nothing is adopted or signed until the recovery step has checked and cut them. R8: looked for
+      // beside the log and where R7 wrote it, beside the anchor file.
+      const places = unsyncedMarkerPlaces(options.log, options.anchor instanceof FileAnchor ? options.anchor.path : undefined);
+      for (const place of places) {
+        if (unsyncedMarkerPresent(place)) throw new AuditConfigError(`an fsync of the audit log failed in an earlier run (${place}): rows after its last checkpoint may not be on disk. Run \`npm run audit -- recover\` before the node writes more`);
+      }
+      // AU-9 (R8): a failed fsync is recorded only if the marker can be written, so the store starts only where it can.
+      try {
+        proveMarkerPlace(this.#marker);
+      } catch (err) {
+        const code = (err as { code?: unknown } | null)?.code;
+        throw new AuditConfigError(`the audit log's unsynced marker cannot be written beside it (${this.#marker}.probe: ${typeof code === "string" ? code : "unknown"}): a failed fsync of the log could not be recorded for the next start (AU-9)`);
+      }
       if (options.anchor instanceof FileAnchor && fileIdentity(options.anchor.fd) === fileIdentity(this.#fd)) throw new AuditConfigError("AUDIT_LOG and AUDIT_ANCHOR name the same file: the anchor is a separate file");
       for (const f of options.forbidden ?? []) {
         if (fileIdentity(this.#fd) === f.identity) throw new AuditConfigError(`AUDIT_LOG is the same file as ${f.setting}: the log is its own file`);
@@ -361,16 +396,17 @@ export class JsonLinesStore implements AuditStore {
     try {
       fsyncSync(this.#fd);
     } catch (err) {
-      const unsynced = new LogUnsynced(err);
-      this.#logUnsynced = unsynced;
-      // R7: a durable record of the failure, beside the anchor, so the next start refuses until the recovery step. If
-      // it too cannot be written, the store has stopped all the same; what the next start can then know is stated (AU-9).
+      // R7: a durable record of the failure, beside the log (R8), so the next start refuses until the recovery step. R8:
+      // if it cannot be written, the error every caller gets from here on says so (AU-9).
       const code = (err as { code?: unknown } | null)?.code;
+      let unsynced: LogUnsynced;
       try {
         writeUnsyncedMarker(this.#marker, { count: this.#checkpointedCount, start: this.#start, seq: this.#seq, error: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
-      } catch {
-        // Stated: a device that refuses this write too is outside the store's reach.
+        unsynced = new LogUnsynced(err);
+      } catch (markerErr) {
+        unsynced = new LogUnsynced(err, markerErr);
       }
+      this.#logUnsynced = unsynced;
       throw unsynced;
     }
   }

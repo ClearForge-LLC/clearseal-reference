@@ -38,7 +38,7 @@ const device = (script: string | undefined): void => {
 };
 
 void describe("CSR-WO-3003 R7: a failed fsync of the log on a real device (AU-9)", () => {
-  void it("on a device that fails every write, the log's fsync fails, the marker is left beside the anchor, and the next start refuses; the recovery step then cuts what the disk never took", { skip: MOUNT === undefined || FAIL === undefined || MEND === undefined ? notRun() : false }, async () => {
+  void it("on a device that fails every write, the log's fsync fails, the marker beside the log cannot be synced either and the failure says so, and the next start refuses; the recovery step then cuts what the disk never took", { skip: MOUNT === undefined || FAIL === undefined || MEND === undefined ? notRun() : false }, async () => {
     const kit = auditKit();
     const dir = mkdtempSync(join(MOUNT ?? "", "au9-"));
     const env = { ...kit.env, AUDIT_LOG: join(dir, "audit.jsonl"), AUDIT_CHECKPOINT_ROWS: "100000" };
@@ -66,7 +66,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log on a real device (AU-9)
       // The device is whole again: what would a later start see?
       device(MEND);
       failed = false;
-      const marker = `${kit.anchor}.unsynced`;
+      const marker = `${env.AUDIT_LOG}.unsynced`;
       const markerText = existsSync(marker) ? readFileSync(marker, "utf8").trim() : "absent";
       // What a later start would have seen before R7: a fresh descriptor's fsync succeeds, and the cache holds rows the
       // disk does not.
@@ -104,6 +104,8 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log on a real device (AU-9)
       const report = verifyAudit(final, readFileSync(kit.anchor), kit.allowlist);
       console.log(`AUDIT write-back failure on a device-mapper error table: flush → ${failure}\n  marker ${markerText}; a fresh descriptor's fsync → ${freshSync}; rows through the cache ${String(cached)}, on disk ${onDisk < 0 ? `unread (${directError})` : String(onDisk)}; the next start → ${refused}\n  recover → exit ${String(code)}: ${out.join(" | ")}\n  after the next run, read past the cache: ${String(rows(final))} rows, verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((x) => x.kind))}`);
       assert.match(failure, /an fsync of the audit log failed \((EIO|ENOSPC)/, "the device's failure reaches the store");
+      // R8: the marker sits beside the log, on the same failing device, so its own fsync fails and the error says so.
+      assert.match(failure, /the marker that tells the next start could not be written either \((EIO|ENOSPC)\)/, "the unsynced marker's failure reaches the store too");
       assert.match(markerText, /^\{"count":10,"error":"(EIO|ENOSPC)","seq":71,"start":10\}$/, "the marker names the last signed count, the rows written and the failure");
       assert.equal(freshSync, "ok", "measured: a later descriptor's fsync reports success");
       assert.ok(onDisk >= 0 && onDisk < cached, `measured: the cache holds rows the disk does not ${directError}`);

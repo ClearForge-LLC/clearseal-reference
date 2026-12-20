@@ -32,7 +32,7 @@ export const DECLARED_SKIPS = Object.freeze({
   "packages/core/test/audit/writeback-real.test.ts": groups(
     group(
       () => process.platform !== "linux" || process.env["CLEARSEAL_WRITEBACK"] === undefined || process.env["CLEARSEAL_WRITEBACK_FAIL"] === undefined || process.env["CLEARSEAL_WRITEBACK_MEND"] === undefined,
-      "on a device that fails every write, the log's fsync fails, the marker is left beside the anchor, and the next start refuses; the recovery step then cuts what the disk never took",
+      "on a device that fails every write, the log's fsync fails, the marker beside the log cannot be synced either and the failure says so, and the next start refuses; the recovery step then cuts what the disk never took",
     ),
   ),
   "packages/core/test/audit/journal.test.ts": groups(
@@ -43,6 +43,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)",
       "AU-28 (R2): by fstat, a real FIFO or regular file JOURNAL_STREAM names is refused, and a connected Unix socket is accepted",
     ),
+    group(onWindows, "AU-9 (R8): a store whose marker cannot be made beside its log refuses to start, and writes nothing"),
   ),
   "packages/core/test/auth/corrections.test.ts": groups(
     group(

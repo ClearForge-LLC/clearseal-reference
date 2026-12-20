@@ -2,8 +2,8 @@
 //
 //   npm run audit -- recover --log <file> (--anchor <file> | --anchor-journal <export>) --keys <allowlist.json>
 //
-// The store that saw the failure stopped and left a marker (store.ts, beside the anchor file, or beside the log under
-// the journal anchor) naming the count its last checkpoint signed. The rows after that count may be in the page cache
+// The store that saw the failure stopped and left a marker (store.ts: beside the log since R8, beside the anchor file
+// before) naming the count its last checkpoint signed. The rows after that count may be in the page cache
 // only: a later fsync can report success for them though the disk never took them. Node gives no read that bypasses
 // the page cache, so this step does not re-read them; it cuts them. In order, each step safe to run again:
 //   1. the log's first `count` rows must verify clean against the anchor, as `audit verify` checks them, with nothing
@@ -22,7 +22,7 @@ import { AuditConfigError, openOperatorFile } from "./files.ts";
 import { verifyJournalAudit } from "./journal.ts";
 import { shapeRow } from "./policy.ts";
 import type { KeyEntry } from "./signer.ts";
-import { syncDirectoryOf, type UnsyncedMarker, unsyncedMarkerPath, unsyncedMarkerPresent, writeWhole } from "./store.ts";
+import { syncDirectoryOf, type UnsyncedMarker, unsyncedMarkerPath, unsyncedMarkerPlaces, unsyncedMarkerPresent, writeWhole } from "./store.ts";
 import { decodeStrict, verifyAudit } from "./verify.ts";
 import { parseCanonicalJson } from "../pinning/canonical.ts";
 
@@ -47,11 +47,14 @@ const refuseDigest = (): string => {
 const NO_DIGEST: Digester = { kid: "none", args: refuseDigest, value: refuseDigest };
 
 export function recoverAudit(log: string, anchor: { readonly file: string } | { readonly journalExport: string }, allowlist: readonly KeyEntry[], out: (line: string) => void): number {
-  const marker = unsyncedMarkerPath(log, "file" in anchor ? anchor.file : undefined);
-  if (!unsyncedMarkerPresent(marker)) {
-    out(`audit recover: no unsynced marker at ${marker}: nothing to recover`);
+  // R8: beside the log, or where R7 wrote it, beside the anchor file. Two markers are two failures: decided by hand.
+  const found = unsyncedMarkerPlaces(log, "file" in anchor ? anchor.file : undefined).filter(unsyncedMarkerPresent);
+  if (found.length === 0) {
+    out(`audit recover: no unsynced marker at ${unsyncedMarkerPath(log)}: nothing to recover`);
     return 2;
   }
+  if (found.length > 1) throw new AuditConfigError(`two unsynced markers (${found.join(", ")}): decide by hand`);
+  const marker = found[0] as string;
   const m = readMarker(marker);
   const text = decodeStrict(readFileSync(log));
   if (text === undefined) throw new AuditConfigError("AUDIT_LOG is not valid UTF-8 before its last line: decide by hand");

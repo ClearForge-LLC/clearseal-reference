@@ -24,7 +24,7 @@ import { FileAnchor, JsonLinesStore, MemoryAnchor } from "../../src/audit/store.
 import { verifyAudit } from "../../src/audit/verify.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
-import { ONLY_LINUX } from "../fixtures/platform.ts";
+import { ONLY_LINUX, ONLY_POSIX } from "../fixtures/platform.ts";
 
 /** What one run writes to standard output: anchor and mirror lines, as the journal would hold them. */
 class Captured {
@@ -825,6 +825,124 @@ void describe("CSR-WO-3003 R6: a failed fsync of the log stops the store (AU-9)"
   });
 });
 
+void describe("CSR-WO-3003 R8: the unsynced marker's place is proven at start, sits beside the log, and a marker that cannot be written is an error (AU-9)", () => {
+  /** A file-anchored store whose log's fsync fails before its second checkpoint, as in the R7 tests below; `alsoMarker`
+   *  fails the marker's own fsync too. What the append and each later use of the store threw. */
+  const failing = async (kit: AuditKit, alsoMarker: boolean): Promise<string[]> => {
+    const anchor = new FileAnchor(kit.anchor);
+    const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
+    rowsOf(s, 3);
+    const real = fs.fsyncSync;
+    let logFailed = false;
+    fs.fsyncSync = function (this: unknown, ...a: unknown[]): void {
+      if ((a[0] === s.logFd && !logFailed) || (alsoMarker && logFailed)) {
+        logFailed = true;
+        throw Object.assign(new Error("EIO: i/o error, fsync"), { code: "EIO" });
+      }
+      Reflect.apply(real, this, a);
+    };
+    syncBuiltinESMExports();
+    const said: string[] = [];
+    const use = (f: () => void): void => {
+      try {
+        f();
+        said.push("accepted");
+      } catch (err) {
+        said.push((err as Error).message);
+      }
+    };
+    try {
+      use(() => {
+        rowsOf(s, 1, 3);
+      });
+    } finally {
+      fs.fsyncSync = real;
+      syncBuiltinESMExports();
+    }
+    use(() => {
+      rowsOf(s, 1, 4);
+    });
+    use(() => {
+      s.flush();
+    });
+    await s.close();
+    return said;
+  };
+  const starts = async (kit: AuditKit): Promise<string> => {
+    try {
+      await openAuditStore(auditFromEnv(kit.env))?.close();
+      return "started";
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+
+  void it("AU-9 (R8): the marker is written beside the log, and a start refuses one found there or where R7 wrote it, beside the anchor file", async () => {
+    const kit = auditKit();
+    await failing(kit, false);
+    const besideLog = fs.existsSync(`${kit.log}.unsynced`);
+    const besideAnchor = fs.existsSync(`${kit.anchor}.unsynced`);
+    console.log(`AUDIT R8 marker beside the log ${String(besideLog)}, beside the anchor ${String(besideAnchor)}`);
+    assert.deepEqual([besideLog, besideAnchor], [true, false], "the marker sits beside the log");
+    const there = await starts(kit);
+    // The same marker where R7 wrote it.
+    fs.renameSync(`${kit.log}.unsynced`, `${kit.anchor}.unsynced`);
+    const earlier = await starts(kit);
+    console.log(`AUDIT R8 a start with the marker beside the log → ${there}; with it where R7 wrote it → ${earlier}`);
+    assert.match(there, /failed in an earlier run/, "a start refuses the marker beside the log");
+    assert.match(earlier, /failed in an earlier run/, "and the one R7 left beside the anchor file");
+  });
+
+  void it("AU-9 (R8): `audit recover` finds a marker where R7 wrote it, and refuses to choose between two", async () => {
+    const kit = auditKit();
+    await failing(kit, false);
+    // The one marker the failure left, wherever this store writes it, at both places.
+    const left = [`${kit.log}.unsynced`, `${kit.anchor}.unsynced`].find((m) => fs.existsSync(m)) ?? "";
+    const marker = readFileSync(left);
+    for (const place of [`${kit.log}.unsynced`, `${kit.anchor}.unsynced`]) writeFileSync(place, marker);
+    const lines: string[] = [];
+    const twoCode = runAudit(["recover", "--log", kit.log, "--anchor", kit.anchor, "--keys", kit.keysFile], (l) => lines.push(l), (l) => lines.push(l));
+    const two = `exit ${String(twoCode)}: ${lines.join(" | ")}`;
+    lines.length = 0;
+    const logAfterTwo = readFileSync(kit.log, "utf8");
+    fs.unlinkSync(`${kit.log}.unsynced`);
+    const one = runAudit(["recover", "--log", kit.log, "--anchor", kit.anchor, "--keys", kit.keysFile], (l) => lines.push(l), (l) => lines.push(l));
+    console.log(`AUDIT R8 recover with two markers → ${two}; with R7's alone → exit ${String(one)}: ${lines.join(" | ")}`);
+    assert.match(two, /^exit 2: .*two unsynced markers.*decide by hand/, "two markers are decided by hand");
+    assert.equal(logAfterTwo.trimEnd().split("\n").length, 4, "and nothing was cut");
+    assert.equal(one, 0, "R7's marker alone is recovered");
+    assert.equal(fs.existsSync(`${kit.anchor}.unsynced`), false, "and removed");
+  });
+
+  void it("AU-9 (R8): when the marker cannot be written either, the append and every later use of the store say so", async () => {
+    const kit = auditKit();
+    const said = await failing(kit, true);
+    console.log(`AUDIT R8 the log's fsync and the marker's failed: ${JSON.stringify(said)}`);
+    assert.equal(said.length, 3);
+    for (const [i, m] of said.entries()) assert.match(m, /an fsync of the audit log failed \(EIO.*the marker that tells the next start could not be written either \(EIO\)/, `use ${String(i)}`);
+  });
+
+  void it("AU-9 (R8): a store whose marker cannot be made beside its log refuses to start, and writes nothing", { skip: ONLY_POSIX }, async () => {
+    const kit = auditKit();
+    // A first run makes the log and the anchor; then nothing new can be made in their directory.
+    const first = openAuditStore(auditFromEnv(kit.env));
+    assert.ok(first !== undefined);
+    rowsOf(first, 1);
+    await first.close();
+    const before = readFileSync(kit.log, "utf8");
+    fs.chmodSync(kit.dir, 0o555);
+    let refused: string;
+    try {
+      refused = await starts(kit);
+    } finally {
+      fs.chmodSync(kit.dir, 0o755);
+    }
+    console.log(`AUDIT R8 a start where no marker can be made → ${refused}`);
+    assert.match(refused, /unsynced marker cannot be written beside it .*EACCES/, "the start refuses, naming the place");
+    assert.equal(readFileSync(kit.log, "utf8"), before, "no row was written");
+  });
+});
+
 void describe("CSR-WO-3003 R5: a final line cut inside a character is a torn line, not tampering (AU-20)", () => {
   void it("AU-20 (R5): a log row the disk cut inside a multi-byte character reads as a torn final line (exit 3), and the next start refuses it as torn; invalid bytes in a complete line, or a torn row a checkpoint counts, are still tampering", () => {
     const kit = auditKit();
@@ -897,10 +1015,10 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
   };
   const events = (kit: AuditKit): string[] => readFileSync(kit.log, "utf8").trimEnd().split("\n").map((l) => (JSON.parse(l) as { event: string }).event);
 
-  void it("AU-9 (R7): the failed fsync leaves a synced marker beside the anchor naming the last signed count, the rows written and the failure; the next start refuses until the recovery step", async () => {
+  void it("AU-9 (R7): the failed fsync leaves a synced marker (beside the log since R8) naming the last signed count, the rows written and the failure; the next start refuses until the recovery step", async () => {
     const kit = auditKit();
     await failed(kit);
-    const marker = `${kit.anchor}.unsynced`;
+    const marker = `${kit.log}.unsynced`;
     const present = fs.existsSync(marker);
     let refused = "started";
     try {
@@ -910,7 +1028,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
       refused = (err as Error).message;
     }
     console.log(`AUDIT after a failed log fsync: marker ${present ? readFileSync(marker, "utf8").trim() : "absent"}; the next start → ${refused}`);
-    assert.ok(present, "a marker beside the anchor");
+    assert.ok(present, "a marker beside the log");
     assert.deepEqual(JSON.parse(readFileSync(marker, "utf8")), { count: 2, error: "EIO", seq: 4, start: 0 }, "the last signed count, the rows at the run's start and at the failure, and the failure");
     assert.match(refused, /fsync of the audit log failed in an earlier run.*audit -- recover/, "the next start refuses, naming the recovery step");
   });
@@ -926,7 +1044,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
     assert.equal(r.code, 0, r.out);
     assert.deepEqual(after, ["tool-call", "tool-call", "audit-recovered"], "the two signed rows, then the recovery's own row");
     assert.deepEqual([recovered.seq, recovered.principal, recovered.fields], [2, "node", { count: 2, error: "EIO", found: 2, written: 2 }], "it names what it cut and why");
-    assert.equal(fs.existsSync(`${kit.anchor}.unsynced`), false, "the marker is gone");
+    assert.equal(fs.existsSync(`${kit.log}.unsynced`), false, "the marker is gone");
     const again = openAuditStore(auditFromEnv(kit.env));
     assert.ok(again !== undefined, "the next start runs");
     rowsOf(again, 1, 9);
@@ -948,7 +1066,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /does not verify up to its last signed row/);
     assert.deepEqual(readFileSync(kit.log), before, "the log is unchanged");
-    assert.ok(fs.existsSync(`${kit.anchor}.unsynced`), "the marker stays");
+    assert.ok(fs.existsSync(`${kit.log}.unsynced`), "the marker stays");
   });
 
   void it("AU-9 (R7): on a log nothing ever signed, a failed first fsync is recovered too: the cut leaves only the recovery row, and the next start runs", async () => {
@@ -964,7 +1082,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
       restore();
     }
     await s.close();
-    const marker = `${kit.anchor}.unsynced`;
+    const marker = `${kit.log}.unsynced`;
     const written = fs.existsSync(marker) ? readFileSync(marker, "utf8").trim() : "(none)";
     const r = recover(kit);
     console.log(`AUDIT a new log's first fsync failed: the marker ${written}; recover → exit ${String(r.code)}: ${r.out}`);
@@ -1019,7 +1137,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
   void it("AU-9 (R7): a recovery cut short after its row, before the marker went, is run again to the same end: one recovery row", async () => {
     const kit = auditKit();
     await failed(kit);
-    const marker = `${kit.anchor}.unsynced`;
+    const marker = `${kit.log}.unsynced`;
     assert.ok(fs.existsSync(marker), "the failed fsync left its marker");
     const kept = readFileSync(marker);
     assert.equal(recover(kit).code, 0);
