@@ -9,7 +9,8 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const SETTINGS = ["script-shell", "node-options"];
-const fail = (why) => {
+/** @returns {never} */
+const fail = (/** @type {string} */ why) => {
   console.error(`check-npm-config: FAIL — ${why}; npm must start scripts with its own shell and no Node options`);
   process.exit(1);
 };

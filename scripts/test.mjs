@@ -49,9 +49,8 @@ if (existsSync("node.config.json")) refuse("a Node config file (node.config.json
 // read, and NODE_OPTIONS, which its own refusal above judges.
 const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE", "NODE_OPTIONS"]);
 const steering = Object.entries(process.env)
-  .filter(([, value]) => value !== undefined && value !== "")
-  .map(([name]) => name)
-  .filter((name) => (/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name));
+  .filter(([name, value]) => value !== "" && ((/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name)))
+  .map(([name]) => name);
 if (steering.length > 0) refuse(`its environment carries ${steering.sort().join(", ")}`);
 
 const pattern = args[0] ?? "packages/*/test/**/*.test.ts";
@@ -105,7 +104,7 @@ async function runFiles(list, own) {
     if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
     if (data.skip === undefined || data.skip === false) return;
     const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
-    if (ownKey === undefined || kind(data) !== "test" || !declaredSkip(ownKey, data.name)) {
+    if (own === undefined || kind(data) !== "test" || !declaredSkip(repoPath(own), data.name)) {
       problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
       return;
     }

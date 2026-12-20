@@ -132,4 +132,4 @@ export const DECLARED_SKIPS = Object.freeze({
 /** Whether a skip of `name` in `file` (a path from the repository root, with forward slashes) is declared, and its
  *  condition holds. */
 export const declaredSkip = (/** @type {string} */ file, /** @type {string} */ name) =>
-  Object.hasOwn(DECLARED_SKIPS, file) && DECLARED_SKIPS[file].some((g) => g.tests.includes(name) && g.holds());
+  Object.hasOwn(DECLARED_SKIPS, file) && (DECLARED_SKIPS[file] ?? []).some((g) => g.tests.includes(name) && g.holds());

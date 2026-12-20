@@ -227,7 +227,9 @@ interface ExportLine {
 const PREFIX_BYTES = Buffer.from(ANCHOR_PREFIX, "utf8");
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 /** An anchor line's text, decoded strictly; one that is not UTF-8 reads as a marker no check parses, so it is named as
- *  a malformed checkpoint (or, cut short at the end, a torn line) and never read as one. */
+ *  a malformed checkpoint (or, cut short at the end, a torn line) and never read as one.
+ *  belt-and-suspenders: the checkpoint's form and signature checks already refuse such a line decoded loosely; the
+ *  strict decode keeps any byte respelling out of what they read, as AU-1 does for the log. */
 const anchorText = (bytes: Uint8Array): string => {
   try {
     return STRICT_UTF8.decode(bytes);

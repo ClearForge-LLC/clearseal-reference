@@ -205,7 +205,9 @@ void describe("CSR-WO-2012: the runner's output reaches a slow pipe whole", () =
 void describe("CSR-WO-3003 R6: the baseline admits a skip only where the suite declares it, while its condition holds", () => {
   /** A skipped test's line, as the reporter records it. */
   const skipped = (/** @type {string} */ file, /** @type {string} */ name) => ({ outcome: /** @type {"pass"} */ ("pass"), name, file, skip: true, todo: false, failureType: undefined, assertion: false, origin: undefined, cause: undefined });
+  /** @type {[string, string]} */
   const windows = ["packages/core/test/containment/adversary-windows.test.ts", "CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows"];
+  /** @type {[string, string]} */
   const posix = ["packages/core/test/containment/regular-files.test.ts", "a socket and a device are refused naming their type"];
   // The one of the two that skips on this platform, and the one that must run here.
   const [elsewhere, here] = process.platform === "win32" ? [posix, windows] : [windows, posix];
@@ -220,6 +222,6 @@ void describe("CSR-WO-3003 R6: the baseline admits a skip only where the suite d
     };
     console.log(`DELETION baseline over one skip: ${Object.entries(results).map(([k, p]) => `${k} → ${String(p.length)} problem(s)`).join("; ")}`);
     assert.deepEqual(results["declared"], []);
-    for (const k of ["condition not holding", "another file", "another name"]) assert.match(results[k][0] ?? "", /is skipped on the unpatched tree/, k);
+    for (const k of ["condition not holding", "another file", "another name"]) assert.match(results[k]?.[0] ?? "", /is skipped on the unpatched tree/, k);
   });
 });
