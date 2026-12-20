@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/audit/recover.ts b/packages/core/src/audit/recover.ts
-index d35c882..b874cee 100644
+index 2831cbb..015c7ee 100644
 --- a/packages/core/src/audit/recover.ts
 +++ b/packages/core/src/audit/recover.ts
 @@ -74,11 +74,6 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | {
@@ -11,6 +11,6 @@ index d35c882..b874cee 100644
 -    for (const f of report.findings) out(`  ${f.kind}  ${f.where}  ${f.detail}`);
 -    return 1;
 -  }
-   // Step 2: cut, and record the cut as a row.
-   const fd = openOperatorFile("AUDIT_LOG", log, true);
-   try {
+   // Step 2: cut, and record the cut as a row. The cut takes a descriptor opened without O_APPEND: Windows opens an
+   // appending one for appends alone, and refuses it a truncation (EPERM).
+   const cut = openOperatorFile("AUDIT_LOG", log, true, false);
