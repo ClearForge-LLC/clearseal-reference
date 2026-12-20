@@ -1176,7 +1176,21 @@ F52 is settled by R7-1 (one facade).
   which the image lacks), and rule 1's npm route, which runs `node` by name with none on the image's `PATH`; none
   involves the binding, and 39 binding tests print SYS-2's refusal.
 - The leak gate passes its self-test, the tree and the history.
-- CI on every platform, Windows included: the PR carries its result.
+- **CI's first run of this round failed, on five counts, each fixed in the next push:**
+  - On Windows, `audit recover` could not cut. Node opens an `O_APPEND` file there for appends alone, and the
+    truncation was refused (EPERM). The cut now takes a descriptor of its own opened without `O_APPEND` (the operator
+    file check unchanged), and the row is then appended as before. The step had never worked on Windows; the journal
+    tests found it.
+  - The runner's own tests spawn runners that inherited the job's `CLEARSEAL_MUST_RUN`, so their fixture runs failed
+    it. Those tests now drop it, as they already drop `CLEARSEAL_SYSTEMD_TESTS`.
+  - The write-back measurement never reached its assertions. The runner image's `dd` (Ubuntu 26.04 ships the Rust
+    rewrite) refused `iflag=direct`. The test now reads past the cache with `O_DIRECT` through the job's own Python
+    (`-I`, `PATH` alone) into a page-aligned buffer, and reports a read it cannot make rather than stopping there.
+  - The R7 oracle test's Windows skip was not declared: added to the skip list.
+  - On Windows, `ssh-keygen` exited 255 under the gate's named variables. Each step now also gets Windows' own
+    system variables (`SystemDrive`, `ProgramData`, `USERNAME`, `HOMEDRIVE`, `HOMEPATH`, `PATHEXT` and the like); none
+    steers Node.
+- CI on every platform, Windows included, on the push after those fixes: the PR carries its result.
 
 ### 15.6 Adversarial pass: an independent change review
 
