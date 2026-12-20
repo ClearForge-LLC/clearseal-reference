@@ -846,3 +846,112 @@ Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths
   the path, which test A6 holds; the function's own comment says only why it is no export.
 - **Kept:** `readVerdict`'s `id` beside `principal`, which carries the string already checked so the approver never
   reads `principal.id` again.
+
+## 13. R5: the last re-test fix round
+
+Two reviewers re-tested `e616445`. Both answered no to the priority question, and R4-1, R4-3, R4-4 and R4-6 held.
+R5-1 to R5-7 are fixed on this branch, and R5-8 is stated in the rules files. Each fix has a committed test that
+fails on `e616445` by its own assertion and passes here, and a deletion row for each control it adds (§13.3). No real
+service was touched: every binding test runs stub programs.
+
+**The disclosure rule (the gate's ruling for R5) governs this section.** Each entry here gives the kind of defect and the
+remedy; how to reproduce one, route by route, lives only in the tests' code. In this push the rules files' stated limits were
+cut to class level as well (§13.2). §9 to §12 stand as written.
+
+### 13.1 Item · class · fix · test · row
+
+| R5 | Class | Fix | Test (red on `e616445`, green here) | Deletion row |
+|---|---|---|---|---|
+| R5-1 | Runner verdict: a run could pass with a test that did not, through settings the runner did not make, failures outside its counts, or passes that were not plain | `scripts/test.mjs` rebuilt on three rules, not one more flag. **Only what it sets:** it refuses a non-empty `NODE_OPTIONS`, any option given to Node itself, anything but one glob, and a Node config file in its working directory; the test processes get its environment without any `NODE_*` variable. **Any failure fails the run:** every failure event Node reports (a test, a suite, a hook, at any depth) fails it, and the counts must also be clean. **Only a plain pass passes:** todo, expected failure and any undeclared skip fail it. A declared file runs on its own, so a declared skip is matched by the path the runner passed and the exact declared name, never by the file an event names | `tooling/runner.test.ts` "CSR-WO-3003 R5: the runner runs only with what it sets…": rule 1 (five tests), rule 2 (one, over six fixtures), rule 3 (four) | `runner-node-options-refused`, `runner-node-own-options-refused`, `runner-one-glob-only`, `runner-config-file-refused`, `runner-env-without-node-vars`, `runner-any-failure-fails`, `runner-todo-fails`, `runner-expect-failure-fails`, `runner-skip-by-own-file`, `runner-skip-exact-name`; `runner-filter-refused` and `runner-suite-skip-counted` regenerated |
+| R5-2 | Principal identity: what was served and audited could differ from what was checked | `readVerdict` returns a frozen copy with no prototype holding the id as checked. The transport serves and audits the copy alone, and the delegated approver uses the same id (G6) | `refusal-audit.test.ts` "R5: the principal served and audited is the copy checked…" (two tests) | `verdict-principal-copied` |
+| R5-3 | Checkpoint count: a whole anchor line whose sync failed was signed again later | A checkpoint line written whole counts as written though its fsync failed (`AnchorUnsynced`): the store counts it and writes nothing more. The next start reads the anchor by AU-24's rule, stated (AU-3, AU-24) | `journal.test.ts` "AU-3, AU-24 (R5): the store stops after the failed fsync…" (an fsync seam on the anchor) | `anchor-unsynced-counts`, `anchor-unsynced-stops` |
+| R5-4 | Torn-tail classification: a crash-shaped final row could be reported as tampering | Only complete lines are decoded, strictly; bytes after the last newline are a torn tail, valid UTF-8 or not, and one that is not UTF-8 is never read as a row (AU-20). One function serves the store's start, `audit verify` and the journal reading | `journal.test.ts` "AU-20 (R5): a log row the disk cut inside a multi-byte character…" (a write seam) and, on Linux, "AU-20 (R5): under a real file-size limit (ulimit -f)…" (F50) | `utf8-complete-lines` |
+| R5-5 | Verdict reading: a refusal's fields were taken without their types checked | Each field is read once and type-checked; none is converted later. `error` absent or an RFC 6750 code, else `verifier-contract` (`error-not-a-code`), on the approval routes as at the transport. `reason` kept only when it is one of the core verifier's reasons (`REFUSAL_REASONS`, the one list, which that verifier's type follows), else dropped. `retryAfterS` kept only when it is a number | `refusal-audit.test.ts` "R5: a refused verdict's fields are type-checked when read…" (five); `delegated-verifier.test.ts` "R5: a delegated approver's refusal is read as the transport reads one" | `verdict-error-a-code`, `verdict-reason-known`, `verdict-retry-after-number` |
+| R5-6 | Harness lifetime: a cage supplied to the harness outlived its run | The harness gives each run's handler its cage behind a flag of its own, as dispatch's facade does, and ends it at the handler's settle whatever cage is behind it. A later use is refused, reaches nothing, and is a red result; verdicts are decided after the last run | `corrections.test.ts` "R5: the harness ends whatever cage a run's handler held when the handler settles…" | `harness-handed-cage-ends`, `harness-late-use-red` |
+| R5-7 | Refusal reasons: two different causes shared one reason | A limit whose timer does not hold is refused `timer-not-held`; a limit reached stays `timeout` (SYS-7) | `systemd.test.ts` "R5: a call whose limit's timer does not hold is refused timer-not-held…" | `systemd-timer-not-held-reason` |
+| R5-8 | Rules text | Stated (§13.2) | (statement only) | (none) |
+
+### 13.2 R5-8: what was stated
+
+- **G6 after R5-2 and R5-5** (`auth/CHECKS.md`): the copy served, the fields type-checked as read, the one list of
+  reasons, and what a refusal's `error` may be.
+- **SYS-13's call-time reads at class level** (`containment/RULES.md`): the two lookups made on purpose, then the class
+  (Node's own child-process, events and streams code, and the refusal paths after the decision to refuse), with the
+  members found named as examples of it, not as a list.
+- **SYS-14 after R4 and R5**: the binding's limit is checked before the spawn (R4) and refused `timer-not-held` (R5);
+  the reach harness ends the cage its handler held, whatever cage is behind it.
+- **SYS-7**: `timer-not-held` beside `timeout`. **AU-3, AU-20, AU-24**: the unsynced checkpoint, complete-line decoding,
+  and the next start after a failed fsync, stated.
+- **The stale comment** near the binding's group kill now says what a limit kills since R4.
+- **The disclosure rule on the stated limits:** each per-route recipe in the containment limits (spellings,
+  measured timings, members by name) was cut to its class and its consequence; one sentence in SYS-5's text
+  likewise. The rules files were searched for the rest. The tests keep the detail.
+
+### 13.3 Deletion rows
+
+- **20 new rows**, one for each control R5 adds (§13.1). Each stub was generated from the committed tree, one hunk,
+  and applies and builds; each turns every test it names red by assertion.
+- **14 existing stubs regenerated**, because the code they edit moved: 12 with the same deletion, and two rewritten
+  against the rebuilt runner with the same effect (`runner-filter-refused`, which now deletes rule 1's four
+  refusals, and `runner-suite-skip-counted`). `runner-filter-refused`'s control line names rule 1. The renamed
+  R3 and R4 binding tests are renamed in their rows too.
+- **Rerun as well:** every row over a file this round changed (its `touches` or its `tests`): 198 rows, the new ones
+  among them, all red by assertion on every test each names. After the reduction pass (§13.7) two stubs over its
+  line were regenerated with the same deletions, and the eight rows over `transport/verifier.ts` were run again,
+  all red. After the text was put in the builder's own words, `audit-utf8-strict` was regenerated over its new comment
+  with the same deletion, and the 27 rows over `audit/verify.ts`, `containment/harness.ts` and the runner's
+  refusals were run again, then the runner's 12 rows after its comment changed: all red. The two rows over `containment/reach.test.ts`, whose temporary root is fixed,
+  ran in one stream.
+- **Coverage:** the detector is green over the real repository.
+
+### 13.4 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F50 | The ruling asked for R5-4's real-disk test on a small tmpfs on Linux. Mounting one needs a mount namespace, which this build host refuses to an unprivileged user, and CI's runners would need the same. The test uses a real file-size limit (`ulimit -f`) instead: the kernel itself takes the row short, inside a character, as a full tmpfs would | `audit/journal.test.ts`, `test/audit/log-fsize.ts` | deviation from the ruling's test, flagged | Accept the file-size limit as the kernel-level short write; the seam test covers the shape on every platform | Yes: the gate confirms the substitute |
+| F51 | Of the runner routes R5-1 named, one already failed the run on Node 24.21 through the counts; every other route passed it on `e616445`. Rule 2 covers that one by its event as well, and its fixture is kept | `tooling/runner.test.ts` | measurement | None | No |
+| F52 | The reach harness's new cage wrapper and dispatch's cage facade are one shape (six methods, each behind a live check) with different checks. Merging them would change dispatch's facade, which is outside this round | `containment/harness.ts`, `transport/dispatch.ts` | reduction, not applied | One wrapper taking the check, at the next change to the facade | No |
+| F53 | G6's row restates what `readVerdict`'s own comment says, and earlier rounds' FEEDBACK rows restate it again | `auth/CHECKS.md`, `transport/verifier.ts` | prose duplication | Trim at the next docs pass, keeping one home | No |
+| F54 | `readVerdict` still returns the checked id beside the principal (kept in §12.7 so the approver never read `principal.id` again). Since R5 the principal is a frozen copy holding that id, so the field restates it | `transport/verifier.ts`; read in `approval/listener.ts`, `ceiling/routes.ts` | reduction, not applied | Read `principal.id` and drop the field when those files next change | No |
+
+Not in R5, as ruled: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43 and F49 stand.
+
+### 13.5 Gates (on the build host, in a capped scope)
+
+- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 122 files and 1,869 tests, with the
+  two real-manager tests skipped as declared, and the rest. The runner's own tests (21) are among them.
+- The deletion rows (§13.3): the 20 new rows and every row over the files this round changed, all red by assertion.
+- The red proof: each R5 test, and the two R3 and R4 binding tests whose expected reason R5 changed, was run against
+  `e616445`'s source with this branch's tests: 25 tests, each red by its own assertion.
+- The canonical vectors regenerate with no diff.
+- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
+  no `systemctl`, on this branch's source. Of 1,871 tests, 1,859 passed and the two real-manager tests skipped as
+  declared. The 10 failures are the same 10 as in R2 to R4: tests of git and `ssh-keygen`, which the image lacks, and
+  none involves the binding. 39 binding tests, R5's among them, print SYS-2's refusal in place of their
+  service-manager assertions. A first run with the tree mounted read-only failed more: tests that plant files in the
+  tree. Run with the tree writable, as on the host, only the 10 remain.
+- The leak gate passes its self-test, the tree and the history.
+- CI runs on this push on every platform, Windows included; the PR carries its result.
+
+### 13.6 Adversarial pass: an independent change review, and probes
+
+- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `e616445` to
+  the rules commit, with the threat model this round assumes (a remote client and a third-party verifier, a failing
+  disk and an offline editor, a contributor's test file and CI environment, a tool handler). It found nothing: no
+  finding, no hardening item. Its four threat-model notes match this round's rules text (G6, the runner's rules,
+  AU-3 and AU-20, SYS-14).
+- **Its one open inference**, that a runner started inside a test context runs no file and so fails closed, was
+  checked: it exits 1, "passed no tests".
+- **The builder's probes.** Every runner route R5-1 named was run against `e616445`'s runner (F51) and against this
+  one, which fails each. The R5-3 and R5-4 shapes were run through the seams and, for R5-4, a real file-size limit.
+
+### 13.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): ±0 lines (one copy of a list gone) · 1 duplicate removed · 0 dead paths removed · 4 protected kept · 3 findings above (F52, F53, F54).
+- **Applied:** the RFC 6750 codes were stated twice in `transport/verifier.ts` (the verdict type and the list the
+  read checks); the list is now the one statement and the type is taken from it.
+- **Not applied:** merging the harness's cage wrapper with dispatch's facade (F52), and dropping `readVerdict`'s `id` (F54); each changes files outside this round.
+- **Kept:** the verdicts' copies of each run's reaches, which hold them against a late use after the harness
+  decided; the counts check beside the per-event rules, which catches a missing summary; the R5 binding test beside
+  the renamed R3 and R4 tests, the only one asserting that a limit reached stays `timeout`; one runner fixture per
+  failure kind.
