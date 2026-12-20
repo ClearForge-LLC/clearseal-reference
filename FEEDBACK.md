@@ -1079,3 +1079,129 @@ Reduction pass (diff): −2 net lines in the change and one copy of the npm sett
   both `test/fixtures/platform.ts` and the skip list, each the other's cross-check, which `runner-skip-while-holds`
   proves.
 
+
+## 15. R7: the fix round after the third re-test
+
+Both reviewers re-tested `5d5e863` and again answered no to the priority question. The three Mediums left each lay in
+machinery this PR had built for its own use, so this round takes machinery out rather than adding to it: the
+harness's per-handle wrapper, CI's path through npm, and the npm configuration pre-check are gone. R7-1 to R7-5 are
+fixed on this branch, and R7-6 is stated in the rules files, the runner's header, CONTRIBUTING and the changelog. Each
+fix has a committed test that, on `5d5e863`, fails an assertion of its own and passes here, and a deletion row for each
+control it adds (§15.3). No real service was touched: every binding test runs stub programs.
+
+**The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
+one lives only in the tests' code.
+
+**Two items need a decision before merge** (F70, F71), and one reverses a ratified limit (F69).
+
+### 15.1 Item · class · fix · test · row
+
+| R7 | Class | Fix | Test (red on `5d5e863`, green here) | Deletion row |
+|---|---|---|---|---|
+| R7-1 | Harness lifetime: the harness's own wrapper handed the real handle back through a method's return value, a listener's `this` and an object member | The wrapper is deleted. The harness runs each run as dispatch runs a call: its own call token, the core cage bound to it, the facade dispatch uses (moved to `containment/facade.ts`, F52's one mechanism), and the facade and core cage revoked at the settle. The core cage guards each file handle and socket it gives on the object itself (each reaching method an own accessor that checks the cage) and closes or destroys it at its end. The same leak in dispatch, where such handles outlived the call (a stated SYS-14 limit), is fixed in the core by the same change (F76) | `corrections.test.ts`: a file and a socket reached as a receiver, as a listener's `this` and through a member, used after the return, each refused and red; what no guard sees is closed at the end. `call-bounds.test.ts`: a handle kept as a receiver past its call is the node's `cage-revoked` row | `cage-handle-guarded`, `cage-handle-ended`; `harness-late-use-red`, `harness-revokes-cage`, `harness-handed-cage-ends` re-proven; `harness-handle-wrapped` withdrawn with the wrapper |
+| R7-2 | Audit durability: after a failed fsync of the log, the next start took the rows the page cache still held, fsync-ed them with success and signed them | The failure writes a marker beside the anchor (beside the log under the journal anchor), created exclusively, fsync-ed with its directory, naming the run's known signed count, its starting rows, the rows written and the error. A start that finds it refuses. `npm run audit -- recover` verifies the signed prefix, cuts the log there, appends an `audit-recovered` row, fsyncs, and removes the marker last; a rerun reaches the same end (F72) | `journal.test.ts`: the four "AU-9 (R7)" tests, and the R6 AU-9 test's new tail (the start refuses); the review's two (F70, §15.6). `writeback-real.test.ts` measures it on CI's Linux job (F73) | `log-unsynced-marker`, `start-refuses-unsynced`, `recover-verifies-first`, `recover-cuts`, `recover-marker-removed`, `recover-journal-unknown-count`, `recover-nothing-signed` |
+| R7-3 | Gate trust: how npm was configured could let `npm run check` report success without running a gate | `scripts/check.mjs` runs every gate (the Node version, typecheck, lint, build, the runner, the subset) by spawning this Node on each tool's entry file with a fixed argument list, no shell and named variables only, and fails on any step that does not exit 0. CI's test, deletion and provenance jobs call it with `node`; `npm run check` calls it too, locally. The npm pre-check and its row are removed | `check.test.ts`: no workflow runs a gate through npm; under each route (a script shell set to `undefined` or holding a line break, the workspaces and if-present settings together, a shell planted on PATH and in ComSpec) a failing step leaves the gate red and a passing one is seen to run; a missing step fails it; steering options or variables are refused | `check-step-exit`, `check-options-refused`, `check-gate-name`; `npm-config-checked` withdrawn |
+| R7-4 | Silent passes: six tests still returned early on a platform | Each converted: split into a declared skip, made a declared skip whole, or rewritten to assert the platform's refusal (F77). A check fails any test file or helper that returns before asserting under a platform condition. The runner names, per job, every declared test that ran and every one that skipped, and `CLEARSEAL_MUST_RUN` makes CI's Linux job fail unless the real-manager, tmpfs and write-back tests ran | `early-return.test.ts` (red on `5d5e863`, naming the six); `runner.test.ts` "R7-4: …" | `runner-must-run`, `runner-must-run-exists`; `early-return.test.ts` listed as no control's proof (it checks the tests) |
+| R7-5 | Oracle trust: a two-line program passed the interpreter probe, and a module on `PYTHONPATH` was loaded by the oracle | The probe asks the candidate for the SHA-256 of a fresh nonce with its implementation and major version, so a printed line fails. The probe and the oracle itself run with `-I` and named variables only (PATH, and SYSTEMROOT on Windows). CI sets up a fixed interpreter and names it in `CLEARSEAL_PYTHON`; the vectors' regeneration uses it too (F80) | `vectors.test.ts`: a program printing what the R6 probe expected is refused; a sitecustomize on PYTHONPATH runs in neither | `oracle-python-computed`, `oracle-run-isolated`, `oracle-probe-isolated`; `oracle-python-cpython` repointed |
+| R7-6 | Rules text | Stated (§15.2) | (statement only) | (none) |
+
+### 15.2 R7-6: what was stated
+
+- **SYS-14 and the harness's limit**, after R7-1: the harness ends a run through dispatch's own path; the core cage
+  guards its handles on the object and ends them; the routes only the close stops are named, unheard (F74); a cage
+  factory's handles are red only when the factory passes the run's `onRevoked` (F75).
+- **AU-9, and when a start refuses**, following R7-2: the marker, its contents and place, the start's refusal, the recovery's four
+  steps, why it cuts rather than re-reads, the journal-anchor case it refuses (F70), and the device class outside reach:
+  one that loses written data and then accepts no write at all, the marker's included (F71).
+- **The runner's trust model**, in its header and CONTRIBUTING: CI starts the gates with Node itself, and how npm is
+  configured is beyond what the gate checks.
+- **"Never returned from early"**, in CONTRIBUTING, now true and kept true by the early-return check.
+
+### 15.3 Deletion rows
+
+- **20 new rows**, one for each control this round adds that a test can see: the 14 of §15.1 and the 6 the change
+  review's fixes add (`cage-socket-closed-natively`, `cage-ends-late-handle`, `harness-makecage-hears`,
+  `recover-journal-unknown-count`, `recover-nothing-signed`, `runner-must-run-exists`). Each stub was generated from the
+  committed tree in a scratch worktree, one hunk, built there, and turns every test it names red by assertion.
+  `scripts/check.mjs` is named as a test-code control in the deletion runner.
+- **Two rows withdrawn**, each with the mechanism it proved: `harness-handle-wrapped` (the wrapper) and
+  `npm-config-checked` (the npm pre-check). `rows.lock` drops both in the same change.
+- **Stubs regenerated** where the code they edit moved: 23, the same deletions. The three facade rows now touch
+  `containment/facade.ts`; `log-unsynced-latch` edits a line R7 made separate; `oracle-python-cpython` now takes any
+  program that exits 0, its R6 meaning under R7's probe.
+- **Rerun:** every row over a file this round changed: 291 rows, each red by assertion at the end, in at most six capped streams, with the rows over `containment/reach.test.ts` (whose temporary root is fixed) in one. The rows over the files the review's fixes and the reduction then changed ran again: all red. The first full run found four misses, each
+  fixed: two R7 tests that reached the next start before asserting the step's effects (reordered); a CNT-2 test whose
+  fake member could not be guarded (now configurable, F81); and `release-messages-printable`, which never proved the
+  forged-link test the R7-4 split separated out (F78).
+- **Coverage:** the detector is green; `writeback-real.test.ts` and `early-return.test.ts` are listed as no control's
+  proof, with their reasons.
+
+### 15.4 Findings · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F69 | R7-1 removes a limit SYS-14 stated and the gate ratified: a file handle or socket a call opened stayed usable after the call. The core cage now guards and ends them, under dispatch as in the harness. An edition that kept such a handle across calls on purpose now gets `CageRevoked` | `containment/cage.ts`, `containment/RULES.md` SYS-14 | ratified limit reversed | Ratify the new behaviour | Yes |
+| F70 | Under the journal anchor, a store knows only the checkpoints it signed itself. A run on a log that already had rows, whose fsync failed before its own first checkpoint, leaves a marker whose count is not the log's signed count. Recover refuses it with any export and changes nothing, so the start stays refused until the operator decides by hand (`audit verify`) and removes the marker. This was the change review's Medium: without the refusal, an export lacking the earlier checkpoints let recover cut signed rows. A fresh log whose first fsync fails now recovers (nothing was ever signed) | `audit/recover.ts`, `audit/store.ts` | ruling's recovery incomplete in one case, safe | Either the journal-anchored store learns the earlier count at start, or recover takes its cut point from an export the operator vouches for | Yes |
+| F71 | The ruling named a start that refuses on a missing close when the marker cannot be written. No such rule exists, and adding one would reverse AU-25: every crash resume would refuse. A device that refuses the marker too leaves the next start adopting the unanchored rows as before; it is stated as outside the store's reach | `audit/store.ts`, AU-9 | ruling's shape not built | Keep AU-25's resume; or rule that a missing close refuses | Yes |
+| F72 | Recover cuts the rows after the last checkpoint rather than re-reading them past the page cache: Node has no direct read. Those rows are lost to the cut and counted in the `audit-recovered` row | `audit/recover.ts` | stated choice | None | No |
+| F73 | The write-back measurement runs only on CI's Linux job: a loop device whose backing file sits on a tmpfs the test fills, set up with `sudo -n` on the hosted runner. It is not in a private namespace (the runner is a throwaway VM); on the build host, which has no root, AU-9 is proven by fault injection alone. CI's Linux job must run it (`CLEARSEAL_MUST_RUN`); its result is in the PR | `.github/workflows/ci.yml`, `writeback-real.test.ts` | measurement placement | None | No |
+| F74 | Routes the core cage's accessors do not see (the descriptor's number, a method taken from the prototype, a stream built over the handle) are stopped by the end's close or destroy alone: no row, and no red in the harness. A socket's native handle the handler took off the socket before the end (clearing its `_handle`, found by the second read of the change review) is not closed at all. The in-process class | `containment/cage.ts` | stated limit | CSR-WO-3004 | No |
+| F75 | The R6 test of a handle a factory's cage gave was removed with the wrapper. `makeCage` now receives the run's `onRevoked` as a third argument, and a factory that passes it to its `RecordingCage` has that cage's late handle uses fail the tool; the restored test fails on `5d5e863`, by an assertion of its own. No edition passes `makeCage` today | `containment/harness.ts` | coverage restored | None | No |
+| F76 | The ruling's "a core leak through those routes is a core finding": dispatch handed the same handles, which outlived the call. Fixed in the core, with a dispatch test | `containment/cage.ts`, `call-bounds.test.ts` | core finding, fixed | None | No |
+| F77 | The early-return check is wider than asked: it also fails a bare return that skips later assertions on a platform. It found six: one split into an `ONLY_LINUX` part, two split with a declared skip on the other side, one made a declared skip whole, one rewritten as if/else, one that now records a diagnostic on Windows and asserts elsewhere. One split renamed a test that a row named, and the row follows it | test files, `scripts/declared-skips.mjs` | inventory | None | No |
+| F78 | The forged-link test (split out by R7-4) has no row: a release error is made printable twice, in `ReleaseError` and again by the release CLI's output, so deleting either leaves it green. Before the split, its row's stub turned the combined test red through its other half only | `release/digest.ts`, `release/cli.ts` | layered control, no row | Label one layer `belt-and-suspenders:` or drop one | No |
+| F79 | Not every CI step goes through `check.mjs`: the dev walkthrough job (a development harness, not a gate) and the bill of materials still run npm. The runner no longer passes over npm's `NODE_EXE` (F67's exception, now unneeded); `check.mjs` allows it by name so a local Windows `npm run check` runs. Tests that look for npm or a Windows shell fall back to npm beside Node and to `cmd.exe` when `npm_execpath` and `ComSpec` are not passed | `.github/workflows/ci.yml`, `scripts/check.mjs` | scope note | None | No |
+| F80 | The interpreter's identity is what it computes, not a line it prints; a program built to compute what the probe asks would still pass. On CI it rests on the fixed path the workflow sets up; locally, on `python3` from PATH unless `CLEARSEAL_PYTHON` names one | `test/pinning/harness.ts` | stated residue | None | No |
+| F81 | A handle whose own member is non-configurable cannot be guarded: the cage's open then throws a `TypeError` and the handle is still closed at the end (fail closed). Only a test's fake did this; it now sets its member as Node's own are set | `containment/cage.ts`, `post-open.test.ts` | observation | None | No |
+| F82 | Minting: every push of this round minted its token through the other connector, as F64 records, narrowed to this repository and revoked after each push. The operator asked that this file keep naming that connector; F64 keeps its name out of this public repository under the identifier rule. The two instructions conflict, and the name is given to the operator directly until they rule | push path | process, instructions in conflict | The operator's ruling | Yes |
+
+Not in R7, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49, F53 and F54 stand;
+F52 is settled by R7-1 (one facade).
+
+### 15.5 Gates (on the build host, in a capped scope)
+
+- `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's 126 files and 1,925 tests, with seven
+  skipped as declared (the two real-manager tests, the tmpfs and write-back tests, and three Windows-only tests); the
+  spikes' 69 and 8; the subset's 5; the coverage detector's 21. The deletion runner's self-test and its own 19 tests, and
+  `.github/scripts`' 215.
+- The deletion rows (§15.3).
+- The red proof: every R7 test, run against `5d5e863`'s source with this branch's tests: 21 tests red, each failing an
+  assertion of its own (the early-return check's nine self-tests on synthetic sources hold there, as they should).
+- The canonical vectors regenerate with no diff, run as CI now runs them (`-I`).
+- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and no
+  `systemctl`: 1,914 passed, 7 skipped as declared. The 10 failures of every round are there (git and `ssh-keygen`,
+  which the image lacks), and rule 1's npm route, which runs `node` by name with none on the image's `PATH`; none
+  involves the binding, and 39 binding tests print SYS-2's refusal.
+- The leak gate passes its self-test, the tree and the history.
+- CI on every platform, Windows included: the PR carries its result.
+
+### 15.6 Adversarial pass: an independent change review
+
+- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `5d5e863`, with
+  the rules files and the northstar as the threat model (an edition's handler inside the node, a hostile environment
+  around CI). Two findings: a Low (the cage's socket end read the handler-writable `destroy`, so a handler could turn
+  it off) and a Medium (F70: under the journal anchor a recovery could cut signed rows, given an export without them).
+  Three hardening items: a handle that lands after the end was never ended; `check.mjs` judged only `NODE_OPTIONS`; and
+  recover's error said nothing changed after its cut.
+- **All five acted on**, each with a test red before its fix and a row: the end calls Node's own destroy and native
+  close, read at load; a late handle is ended as it lands; `check.mjs` takes the runner's `NODE_*` rule; recover's error
+  says to run it again; under the journal anchor a count the run never knew is refused (F70). Its note that removing the
+  must-run files would quietly lift the rule is fixed too (`runner-must-run-exists`).
+- **A second read**, after the last code change, of everything since the first (the five fixes, the `makeCage`
+  argument, the must-run file check, the reduction): it found no way for recover to cut signed rows, under either
+  anchor or with a forged marker short of write access beside the log, and confirmed each fix. One Low: a socket whose
+  `_handle` the handler took and cleared before the end keeps its native handle open. That is the in-process class;
+  it is stated in SYS-14's limits and F74, not built this round (the scope rule: a further round on the safeguard goes
+  to CSR-WO-3004).
+
+### 15.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+
+Reduction pass (diff): about −30 lines net · 3 duplicates removed · 3 dead paths removed · 0 protected kept · 2 findings below.
+- **Applied:** recover writes its row with the store's own `writeWhole` (its weaker copy removed); `check.mjs`'s
+  typecheck list built from its workspace list; recover's already-done branch removed (a rerun's cut takes its own
+  earlier row off); `check.mjs`'s separate checks for a missing entry, a spawn error, a signal and a step count folded
+  into the one exit check that already caught each; the store's latch made one line.
+- **Not applied (outside the diff):** the workspaces' own `build` and `typecheck` scripts, which nothing but the tour's
+  core build calls now; the `dist` removal written in them and in `check.mjs`.
+- **Kept, unlabelled, reported:** the `NODE_*` refusal in both `check.mjs` and the runner, and three environment
+  allowlists (the gate's, the runner's, the oracle's): each is its own gate and its own row's line.
