@@ -452,3 +452,49 @@ void describe("adversarial regressions (A2, A3, A5, A6, A7)", () => {
     assert.deepEqual(verdicts.map((v) => [v.tool, v.pass]), [["ro_readfile_w", false], ["ro_readfile_cb_w", false], ["ro_lutimes", false], ["sc_lutimes_outside", false], ["ro_readfile_plain", true]]);
   });
 });
+
+/** R5: an edition cage that checks nothing: every open goes through, wherever it points. */
+class OpenAnywhereCage extends PolicyBlindCage {
+  override async open(path: string, mode = "r"): Promise<FileHandle> {
+    return unshimmedOpen(path, mode);
+  }
+}
+
+void describe("R5: the reach harness ends a cage handed to it at the handler's settle, as dispatch does", () => {
+  void it("a read_only tool's use of a handed cage after its run settled is refused, reaches nothing, and fails the tool", async () => {
+    const outside = `${ROOT}/late-outside.txt`;
+    writeFileSync(outside, "OUTSIDE-ORIGINAL");
+    let late: Promise<string> = Promise.resolve("never tried");
+    const lateWriter: HarnessTool = {
+      name: "ro_late_writer",
+      domain: [`fs:${IN}`],
+      capabilityClass: "read_only",
+      corpus: [{}],
+      handler: (_a, ctx) => {
+        late = new Promise((resolve) => {
+          setTimeout(() => {
+            ctx.cage.open(outside, "w").then(
+              async (h) => {
+                await h.write("LATE");
+                await h.close();
+                resolve("written");
+              },
+              (err: unknown) => resolve(`refused: ${(err as Error).name}`),
+            );
+          }, 40);
+        });
+        return Promise.resolve({ content: [] });
+      },
+    };
+    // A second tool that holds its run long enough for the first one's late use to land while the harness still runs.
+    const slow: HarnessTool = { name: "ro_slow", domain: [`fs:${IN}`], capabilityClass: "read_only", corpus: [{}], handler: () => new Promise((resolve) => setTimeout(() => resolve({ content: [] }), 150)) };
+    const verdicts = await runReachHarness([lateWriter, slow], { makeCage: (d) => new OpenAnywhereCage(d) });
+    const outcome = await late;
+    console.log(`HARNESS a handed cage used after its run settled → ${outcome}; the file holds "${readFileSync(outside, "utf8")}"\n${formatVerdicts(verdicts).replaceAll(ROOT, "<root>")}`);
+    assert.equal(outcome, "refused: CageRevoked", "the late use never reached the handed cage");
+    assert.equal(readFileSync(outside, "utf8"), "OUTSIDE-ORIGINAL", "nothing was written outside the domain");
+    assert.equal(verdicts[0]?.pass, false, "the late use is a red result");
+    assert.deepEqual(verdicts[0].undeclared, [{ kind: "fs", sink: "open, after its run settled", via: "cage" }]);
+    assert.equal(verdicts[1]?.pass, true);
+  });
+});

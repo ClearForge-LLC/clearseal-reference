@@ -25,7 +25,7 @@ import { randomBytes } from "node:crypto";
 
 import { constants } from "node:fs";
 
-import { type Cage, type CageEffects, type CagePolicy, cagePolicy, ContainmentRefusal, isReadOnlyMode, type Reach, RecordingCage, resolveReal, withService } from "./cage.ts";
+import { type Cage, type CageEffects, type CagePolicy, cagePolicy, CageRevoked, ContainmentRefusal, isReadOnlyMode, type Reach, RecordingCage, resolveReal, withService } from "./cage.ts";
 import { within } from "./within.ts";
 import { type Domain, parseDomain } from "./domain.ts";
 import { holdsOwn } from "./own.ts";
@@ -44,7 +44,8 @@ export interface HarnessTool {
 }
 
 export interface Observed {
-  kind: "fs" | "net" | "svc" | "spawn";
+  /** `cage` for a read of the cage's own record after its run settled (R5). */
+  kind: "fs" | "net" | "svc" | "spawn" | "cage";
   sink: string;
   via: "cage" | "shim";
   /** For fs: present, and true, when the reach writes (a mutating open mode or function). For a spawn: true
@@ -268,6 +269,49 @@ const drain = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 25));
 };
 
+/** R5: the cage a run's handler holds: the run's own, made or handed through `makeCage`, behind a flag of the
+ *  harness's, as dispatch's facade is (SYS-14). Once `end` is called every operation refuses (`CageRevoked`) before it
+ *  reaches the cage, and is reported to `late`, which makes it a red result. */
+function runCage(cage: Cage, late: (o: Observed) => void): { readonly cage: Cage; readonly end: () => void } {
+  let ended = false;
+  const live = (kind: Observed["kind"] & ("fs" | "net" | "svc" | "cage"), op: string): void => {
+    if (!ended) return;
+    late({ kind, sink: `${op}, after its run settled`, via: "cage" });
+    throw new CageRevoked({ kind, op });
+  };
+  return {
+    cage: Object.freeze({
+      open: async (path: string, mode?: string) => {
+        live("fs", "open");
+        return cage.open(path, mode);
+      },
+      replace: async (path: string, bytes: Uint8Array) => {
+        live("fs", "replace");
+        return cage.replace(path, bytes);
+      },
+      list: async (path: string) => {
+        live("fs", "list");
+        return cage.list(path);
+      },
+      connect: async (host: string, port: number) => {
+        live("net", "connect");
+        return cage.connect(host, port);
+      },
+      service: async (name: string) => {
+        live("svc", "service");
+        return cage.service(name);
+      },
+      reached: () => {
+        live("cage", "reached");
+        return cage.reached();
+      },
+    }),
+    end: () => {
+      ended = true;
+    },
+  };
+}
+
 /** Runs the harness over the tools, one at a time. A second run while one is active is refused:
  *  the shim is process-wide. */
 export async function runReachHarness(tools: readonly HarnessTool[], options: HarnessOptions = {}): Promise<ToolVerdict[]> {
@@ -281,7 +325,7 @@ export async function runReachHarness(tools: readonly HarnessTool[], options: Ha
 }
 
 async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): Promise<ToolVerdict[]> {
-  const verdicts: ToolVerdict[] = [];
+  const runs: { tool: string; reaches: Observed[]; undeclared: Observed[] }[] = [];
   // A principal id no tool can recognize, so no tool can tell it is being watched.
   const principal = { id: randomBytes(12).toString("base64url") };
   for (const tool of tools) {
@@ -296,8 +340,13 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
       const binding = options.binding;
       const effects = binding === undefined ? options.effects : withService(systemdService(binding, policy, domain.services), options.effects);
       const cage = options.makeCage?.(domain, policy) ?? new RecordingCage(domain, effects, undefined, undefined, policy);
+      // R5: a use of the cage after the run settled is refused and red, from this tool's later runs or another's.
+      const held = runCage(cage, (o) => {
+        reaches.push(o);
+        undeclared.push(o);
+      });
       const shim = installShim();
-      const ctx: CallContext = { principal, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage };
+      const ctx: CallContext = { principal, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage: held.cage };
       try {
         await tool.handler(args, ctx);
         completed++;
@@ -305,6 +354,8 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
         // A handler that fails is not the harness's verdict; its reaches are.
         if (!(err instanceof ContainmentRefusal) && !(err instanceof Error)) throw err;
       } finally {
+        // R5: the cage the handler held ends at its settle, as dispatch ends it, whatever cage is behind it.
+        held.end();
         await drain();
         // SYS-14 (R1): the run's cage ends before the shim comes off, so a handle the handler kept cannot spawn later,
         // unseen by the shim.
@@ -324,10 +375,10 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
     // A null domain declares nothing, so any reach it makes is undeclared: "zero reaches" follows.
     // A tool that never completed a run proved nothing about its reaches.
     if (completed === 0) undeclared.push({ kind: "spawn", sink: "(no run completed: the corpus never exercised the tool)", via: "shim" });
-    const pass = undeclared.length === 0;
-    verdicts.push({ tool: tool.name, pass, reaches, undeclared });
+    runs.push({ tool: tool.name, reaches, undeclared });
   }
-  return verdicts;
+  // R5: every verdict is decided after the last run's settle, so a late cage use from any earlier run is in it.
+  return runs.map((r) => ({ tool: r.tool, pass: r.undeclared.length === 0, reaches: [...r.reaches], undeclared: [...r.undeclared] }));
 }
 
 /** One line per tool, for a transcript. */
