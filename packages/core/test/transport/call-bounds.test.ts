@@ -902,6 +902,35 @@ void describe("CSR-WO-3004 item 5: dispatch waits for its cage's operations in f
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"open"}'), audits.join(", "));
   });
 
+  void it("SYS-14 (item 5): a call whose handler returned while an operation it started never settles is answered at its limit, and the operation's late outcome is the node's cage-revoked row", async () => {
+    const p = place();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    let late: Promise<string> = Promise.resolve("never started");
+    const tool: PinnableTool = { name: "left_open", description: "Starts an open behind a gate and returns.", inputSchema: { type: "object" }, capability: tag("left_open", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      late = ctx.cage.open(p.file, "r").then(() => "opened", nameOf);
+      return Promise.resolve(text("returned"));
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits, { handlerTimeoutMs: LIMIT_MS }, undefined, effectsWith({ delay: () => gate }));
+    let status: number | string;
+    let outcome: string;
+    try {
+      status = await within(modern(t, "tools/call", { name: "left_open", arguments: {} }).then((r) => r.status), 3000, "unanswered at 3 s");
+      release();
+      outcome = await within(late, 5000, "unsettled");
+    } finally {
+      release();
+      await t.close();
+    }
+    p.done();
+    console.log(`ITEM5 an operation that never settles: the call ${String(status)}; the open ${outcome}`);
+    assert.equal(status, 500, "the call was answered at its limit");
+    assert.ok(audits.some((a) => a.startsWith('handler-timeout {"tool":"left_open"')), audits.join(", "));
+    assert.equal(outcome, "CageRevoked", "the open that landed after the end was refused");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"open"}'), audits.join(", "));
+  });
+
   void it("SYS-14 (item 5): a paced replace or open in w whose call reaches its limit at each of the operation's steps never changes the file after the call's end, in 30 trials", async () => {
     const linux = process.platform === "linux";
     // The stats each operation's checks make before its destructive step: the open's (two on Linux, one elsewhere),

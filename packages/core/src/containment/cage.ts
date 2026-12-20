@@ -482,6 +482,9 @@ export class RecordingCage implements Cage {
    *  is #live alone, so an operation in flight runs on while dispatch waits for it. */
   #enter(use: RevokedUse): void {
     this.#live(use);
+    // belt-and-suspenders: an operation started after the handler settled is refused here; without this it would run
+    // until its next check, which the end that follows the wait refuses (measured: the containment and transport suites
+    // stay green with it deleted). It keeps the count dispatch waits on falling once the handler has settled.
     if (this.#closing) {
       this.#onRevoked?.(use);
       throw new CageRevoked(use);
