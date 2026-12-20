@@ -4,6 +4,8 @@
 
 import type { IncomingHttpHeaders } from "node:http";
 
+import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
+
 export interface Principal {
   /** A stable identifier for the caller; bound into sealed request state. */
   readonly id: string;
@@ -83,5 +85,38 @@ export function readVerdict(answer: unknown): ReadVerdict {
     return { kind: "refused", error: error as ErrorCode | undefined, reason: typeof reason === "string" && (REFUSAL_REASONS as readonly string[]).includes(reason) ? (reason as RefusalReason) : undefined, unavailable: unavailable !== undefined, retryAfterS };
   } catch {
     return { kind: "contract", reason: "verdict-unreadable" };
+  }
+}
+
+/** The verifier deadline's own answer (R4): no verifier can return it, so an answer of "timeout" is not mistaken for
+ *  the deadline. One for both callers since CSR-WO-3004 item 7 (F49). */
+export const TIMED_OUT: unique symbol = Symbol("verifier-timeout");
+
+/**
+ * A verifier's answer to `headers` within `limitMs` (CSR-WO-3004 item 7, F44): the one adopt, deadline, race and clear
+ * for the node's own verifier (transport/server.ts) and a delegated approver's (approval/service.ts).
+ * - The answer is adopted first, as a native promise's resolve adopts it (R3): a verdict, a native promise or any
+ *   thenable, through its own then. A throw, a rejection or a throwing then rejects: the caller's contract breach.
+ * - The clock and the race are captured at load (R2), so a handler that replaced setTimeout or Promise.race cannot hold
+ *   a request here. A timer an inherited setter steered (timerHolds, R3) holds no limit: the limit is reached at once.
+ * - The timer is cleared however the race ends.
+ * Resolves with the answer, unread (the caller reads it once, readVerdict), or with TIMED_OUT.
+ */
+export async function verifyWithin(verifier: Verifier, headers: IncomingHttpHeaders, limitMs: number): Promise<unknown> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new PromiseOwn<typeof TIMED_OUT>((resolve) => {
+    const atLimit = (): void => {
+      resolve(TIMED_OUT);
+    };
+    timer = setTimeoutOwn(atLimit, limitMs);
+    if (!timerHolds(timer, atLimit, limitMs)) atLimit();
+  });
+  const answer = new PromiseOwn<unknown>((resolve) => {
+    resolve(verifier.verify(headers));
+  });
+  try {
+    return await raceOwn<unknown>(answer, deadline);
+  } finally {
+    clearTimeoutOwn(timer);
   }
 }

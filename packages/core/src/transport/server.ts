@@ -32,7 +32,7 @@ import { isJsonContentType } from "./headers.ts";
 import { JsonParseError, parseJsonStrict } from "./json.ts";
 import { AUDITED_REFUSALS, audited, classify, INTERNAL_ERROR, INVALID_REQUEST, PARSE_ERROR, Refusal, type RequestId } from "./jsonrpc.ts";
 import { PinnedRegistry, PinRefusedError } from "../pinning/registry.ts";
-import { type Principal, readVerdict, type Verifier } from "./verifier.ts";
+import { type Principal, readVerdict, TIMED_OUT, type Verifier, verifyWithin } from "./verifier.ts";
 import { JwtVerifier, jwtVerifierFromEnv } from "../auth/verifier.ts";
 import { ephemeralDigester } from "../audit/digest.ts";
 import { checkRateLimit, DEFAULT_RATE_LIMIT, RateLimiter, type RateLimitSettings } from "../rate-limit/limiter.ts";
@@ -40,7 +40,6 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
-import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
@@ -137,10 +136,6 @@ function refuse(res: ServerResponse, refusal: Refusal, id?: RequestId): void {
 // JSON-RPC errors that dispatch returns for a well-formed request are not HTTP-level refusals here:
 // their status is the era's, and their audit events are dispatch's own.
 const REASONS = new WeakMap<Refusal, string>();
-
-/** The verifier deadline's own answer (R4): no verifier can return it, so an answer of "timeout" is not mistaken for
- *  the deadline. */
-const TIMED_OUT: unique symbol = Symbol("verifier-timeout");
 
 /** Characters JSON leaves raw that break a line, drive a terminal or reorder what a reader sees:
  *  DEL and the C1 controls (NEL, CSI, OSC among them), the line and paragraph separators, and every
@@ -355,31 +350,15 @@ export async function startTransport(options: TransportOptions): Promise<Running
   /** Runs the verifier under its deadline. Dispatch needs ok === true and a non-empty principal
    *  id; anything else never dispatches (F4). */
   const authenticate = async (req: IncomingMessage): Promise<Principal> => {
-    let timer: NodeJS.Timeout | undefined;
-    // R2: the clock and the race are captured at load, as dispatch's are: a handler that replaced setTimeout or
-    // Promise.race would otherwise hold every later request here, before it reaches dispatch's own limit.
-    const deadline = new PromiseOwn<typeof TIMED_OUT>((resolve) => {
-      const atLimit = (): void => {
-        resolve(TIMED_OUT);
-      };
-      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
-      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
-      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
-    });
-    // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
-    // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its
-    // contract: refused, as its own row.
-    const answer = new PromiseOwn<unknown>((resolve) => {
-      resolve(verifier.verify(req.headers));
-    });
+    // R2, R3, CSR-WO-3004 item 7: adopted, under the verifier's deadline captured at load, through the helper the
+    // delegated approver's verifier shares (verifyWithin). A throw, a rejection or a throwing then is the verifier
+    // breaking its contract: refused, as its own row.
     let answered: unknown;
     try {
-      answered = await raceOwn<unknown>(answer, deadline);
+      answered = await verifyWithin(verifier, req.headers, limits.verifierTimeoutMs);
     } catch {
       bursts.audit("verifier-contract", { reason: "verifier-threw" });
       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
-    } finally {
-      clearTimeoutOwn(timer);
     }
     if (answered === TIMED_OUT) {
       bursts.audit("verifier-timeout", { limitMs: limits.verifierTimeoutMs });
