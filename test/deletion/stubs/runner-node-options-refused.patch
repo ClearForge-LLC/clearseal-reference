@@ -1,5 +1,5 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0f05cfe..3780fba 100644
+index e87ce8e..2e09e89 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
 @@ -38,7 +38,6 @@ const refuse = (/** @type {string} */ why) => {

@@ -1,5 +1,5 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0f05cfe..f127687 100644
+index e87ce8e..90092a2 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
 @@ -41,7 +41,6 @@ const nodeOptions = process.env["NODE_OPTIONS"];

@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0f05cfe..4d10ad5 100644
+index e87ce8e..8e51585 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -69,7 +69,7 @@ if (files.length === 0) {
+@@ -70,7 +70,7 @@ if (files.length === 0) {
  const repoPath = (/** @type {string} */ file) => path.relative(process.cwd(), path.resolve(file)).split(path.sep).join("/");
  
  /** The test processes' environment (rule 1): the runner's own, without any variable that steers Node. */

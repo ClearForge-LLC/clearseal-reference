@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0f05cfe..2cea2b8 100644
+index e87ce8e..9bba663 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -101,7 +101,6 @@ async function runFiles(list, own) {
+@@ -102,7 +102,6 @@ async function runFiles(list, own) {
    });
    stream.on("test:pass", (data) => {
      if (data.todo !== undefined && data.todo !== false) problems.push(`a ${kind(data)} marked todo: ${where(data)} :: ${data.name}`);

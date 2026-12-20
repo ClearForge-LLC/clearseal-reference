@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0f05cfe..53d8172 100644
+index e87ce8e..bfc7ce7 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -105,7 +105,6 @@ async function runFiles(list, own) {
+@@ -106,7 +106,6 @@ async function runFiles(list, own) {
      if (data.skip === undefined || data.skip === false) return;
      const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
      if (own === undefined || kind(data) !== "test" || !declaredSkip(repoPath(own), data.name)) {

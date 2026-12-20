@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0f05cfe..c958b0f 100644
+index e87ce8e..45641a3 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -104,13 +104,14 @@ async function runFiles(list, own) {
+@@ -105,13 +105,14 @@ async function runFiles(list, own) {
      if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
      if (data.skip === undefined || data.skip === false) return;
      const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
