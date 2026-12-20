@@ -138,8 +138,9 @@ export interface RevokedUse {
   readonly unit?: string;
 }
 
-/** SYS-14 (R1): a cage, or anything it gave, used after the call that held it settled. No step starts; a step already
- *  running at the end (at most one per file, of at most 64 KiB) completes, and its answer is refused with this. */
+/** SYS-14 (R1): a cage, or anything it gave, used after the call that held it settled, or a step that reached its check
+ *  after that. Work queued on the thread pool ahead of the end may finish once it is over, within the call's own domain,
+ *  and not every outcome of such work is refused with this (SYS-14's limits, FEEDBACK F40). */
 export class CageRevoked extends Error {
   override name = "CageRevoked";
   constructor(use: RevokedUse) {
@@ -684,8 +685,8 @@ export class RecordingCage implements Cage {
    *  close over it and call the methods its own prototype had at the open. readFile and writeFile are the cage's own
    *  loops of single steps, so the call is checked before every read or write. At the cage's end no new step starts;
    *  a step already running settles, its result is refused and heard by `onRevoked`, and the handle is closed then,
-   *  never under it. Steps run one at a time and of at most STEP_BYTES, so at most one step of at most 64 KiB lands after the end
-   *  (FEEDBACK §16). */
+   *  never under it. Steps run one at a time, so at most one step lands after the end; a read or a write moves at most
+   *  STEP_BYTES, a truncate any length (FEEDBACK §16, F40). */
   #file(handle: FileHandle): CageFile {
     const own = handle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
     const [readOp, writeOp, statOp, truncateOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["truncate"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
