@@ -375,14 +375,21 @@ walkthrough's job is optional, so it does not block a merge.
 would need proven as a fixture.
 **Depends on:** P2; `-3001` also on release integrity (built) and P6's `-6001` (the entitlement map's file).
 **Order** (the gate, 2026-12-16; `-3000` first by the gate's word of 2026-12-17; `-3003` inserted 2026-12-17 from `-3000`'s
-stop): `-3003` → `-3000` (amended) → `-6000` → `-6001` → `-3002` → `-3001`. `-6000` goes as soon as its inputs are in place.
+stop; `-3004` inserted 2026-12-18): `-3003` → `-3004` → `-3000` (amended) → `-6000` → `-6001` → `-3002` → `-3001`. `-6000`
+goes as soon as its inputs are in place. Between `-3003` and `-3004`, `main` is frozen and tagged `v0.3.0-rc.1` for an
+outside review (the gate, 2026-12-20).
 **Invariants in play:** N1, N6, N7, N8.
 **Work orders:**
-- `CSR-WO-3003` — (written 2026-12-17; security-critical, external red team before merge) core seams the edition needs,
+- `CSR-WO-3003` — (built, merged `c0fdd7c` 2026-12-20, PR #163, after an external red team and ten fix rounds) core seams the edition needs,
   from `-3000`'s stop (PR #161): a core-owned systemd binding behind `cage.service` (show, restart, journal for a pinned
   unit; fixed programs and argument vectors; G1), the journal as the audit anchor with a best-effort row mirror (G2),
   the `svc:` grammar widened as canonical form version 3 (G3), `Cage.list`, an edition's definitions built from its
   validated settings before pinning, and the supply-boundary `cage` kind matched to the interface.
+- `CSR-WO-3004` — (written 2026-12-18; security-critical, external red team before merge; waits for the outside review
+  of `v0.3.0-rc.1`) edition lockdown: no code from strings, frozen intrinsics and the prototypes and globals the core
+  reads before the first edition import, the stated in-process limits re-read and closed or restated,
+  `defaultCageFor` restricted, a cage's work in flight at its call's end (F40), the call token across shared code
+  (F33), one verifier helper, and a process left in the child's group held by something that cannot be reused.
 - `CSR-WO-3000` — (written 2026-12-16; stopped 2026-12-17 at its flag-and-stop, PR #161; amended the same day, built on
   `-3003`) the tool set: status, journal, processes, disk and network summaries, file
   operations fenced to a configured root (real-path resolution, beneath-only, no final symlink
@@ -627,6 +634,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2022` | The audit covers what the workspaces depend on | Not planned; added 2026-12-14 from `-2021`'s FEEDBACK F1 (every audit line carried `--workspaces=false`); put first in the backlog by the gate on 2026-12-16 |
 | `CSR-WO-2023` | The two test flakes and the interop spike's lockfile | Not planned; the gate's backlog of 2026-12-14, two of its items in one work order |
 | `CSR-WO-3003` | Core seams for the Linux edition: the systemd binding, the journal anchor, the `svc:` grammar, `Cage.list`, settings-built definitions | Not planned; added 2026-12-17 when `-3000` stopped because the core could not express six of its ten tools |
+| `CSR-WO-3004` | Edition lockdown: code from strings refused, shared built-ins frozen before any edition loads, and the deferred in-process and in-flight limits | Not planned; added 2026-12-18 when `-3003`'s red team showed that edition code in the node's process could reach past the core's own checks |
 | `CSR-WO-6000`, `-6001` | P6's spike and build, placed inside P3's order | Planned as intent at genesis; numbered 2026-12-16 when the gate placed them |
 
 ## Amendments
@@ -671,6 +679,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-16 | The order from here, by the gate: `-2023` (the two flakes and the interop spike's lockfile) → `-6000` (entitlement spike) → `-3000` → `-6001` (entitlement build) → `-3002` → `-3001` (amended). The portable-name rule for the release listing moves to P4. `-3001` is amended: the hardened launcher, a signed release at install, a slot for the entitlement map's file, and issuer recipes with one audience per node; the issuer a deployment uses is the gate's call at `-3001`. Installing the finished server on an operator's own machine is a deployment, tracked outside this repository, not a phase of it. | The gate, 2026-12-16, relayed with its Allow |
 | 2026-12-16 | `-2023` merged (`2160d99`, PR #158): three test flakes fixed at their measured causes in the tests, the interop spike re-locked (one Critical cleared), and §8's *No URL credential path* built with its own deletion row. `-6000` written; it waits on the gate's inputs. Backlog from `-2023`: a 40 ms deadline test that load on Windows breaks (F7), a baseline flake in `p1-exit.test.ts` (F8), two development harnesses that hand on a released port (F4), and three test-strength items (F9–F11). For the gate: audit the spike lockfiles in the `audit` job as dev scope, or delete a spike's lockfile once its record is final (F6). | `-2023`'s FEEDBACK |
 | 2026-12-17 | `-3000` fired first (the gate's word), and stopped at its flag-and-stop (PR #161): six of its ten tools need the core to run a fixed program, list a directory or take settings into its definitions, and the journal cannot be the row store. The gate's rulings: a core-owned systemd binding (G1), the journal as the anchor with §5 and P3's exit clause amended (G2), the `svc:` grammar widened (G3). `-3003` added before `-3000`, which is amended. | The gate, 2026-12-17, relayed with its Allow; `-3000`'s FEEDBACK |
+| 2026-12-20 | `-3003` merged (`c0fdd7c`, PR #163) after an external red team and ten fix rounds. The gate's rulings in that span: the in-process edition class goes to `-3004`, inserted before `-3000`; limits text names a class, never an exploit recipe; a security-critical PR merges once its re-test finds no High or Medium, its Lows going to the next work order; a handle a call opened ends with that call; `main` is frozen and tagged `v0.3.0-rc.1` for an outside review before `-3004` starts. | The gate, 2026-12-18 to 2026-12-20, relayed with its Allow; `-3003`'s FEEDBACK |
 
 ## Provenance
 

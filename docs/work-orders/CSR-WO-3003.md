@@ -1,6 +1,8 @@
 # CSR-WO-3003 — Core seams for the Linux edition
 
-> **Status: written; fireable on the gate's rulings of 2026-12-17 (G1, G2, G3).** From `CSR-WO-3000`'s flag-and-stop
+> **Status: built, merged `c0fdd7c` (PR #163) on 2026-12-20, after an external red team and ten fix rounds (R1–R10,
+> recorded at class level in its FEEDBACK §9–§18), on the gate's rulings and its stopping rule.** Kept below as it was
+> fired. Fired on the gate's rulings of 2026-12-17 (G1, G2, G3). From `CSR-WO-3000`'s flag-and-stop
 > (PR #161, its FEEDBACK §0–§2, F1–F7). The Linux edition needs five things the core does not have. This work order
 > builds them in the core, and `CSR-WO-3000` (amended) then builds the edition on them.
 >
