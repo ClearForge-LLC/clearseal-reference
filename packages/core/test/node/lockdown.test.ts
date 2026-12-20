@@ -116,6 +116,26 @@ function open(): string[] {
 }
 
 void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
+  void it("NODE-3: a test process the lockdown froze still reports a failed assertion to the runner as an assertion", () => {
+    // Node's error serializer names an error's class by its prototype's `constructor` descriptor; the deletion job and
+    // every red-proof read a failure's kind from it. First in this file, while this process is not yet locked down, so
+    // its own failure reaches the runner as an assertion either way.
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-lockdown-runner-"));
+    try {
+      const file = join(dir, "locked.test.mjs");
+      writeFileSync(file, `import assert from "node:assert/strict";\nimport { it } from "node:test";\nimport { lockDown } from ${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)};\nit("fails", async () => { await lockDown(); assert.equal(1, 2); });\n`);
+      const runner = `import { run } from "node:test";\nconst s = run({ files: [${JSON.stringify(file)}], execArgv: ["--disallow-code-generation-from-strings"] });\ns.on("test:fail", (e) => { if (e.nesting === 0) console.log(JSON.stringify({ type: e.details.error.failureType, code: e.details.error.cause?.code })); });\ns.on("data", () => {});`;
+      // A file, not -e: run() hands its own process's options to the test's, and -e would run this runner there again.
+      const runnerFile = join(dir, "runner.mjs");
+      writeFileSync(runnerFile, runner);
+      const r = spawnSync(process.execPath, [runnerFile], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "" } });
+      console.log(`LOCKDOWN a failed assertion from a locked process: ${r.stdout.trim()}`);
+      assert.deepEqual(JSON.parse(r.stdout.trim() || "null"), { type: "testCodeFailure", code: "ERR_ASSERTION" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   void it("NODE-2 (item 1): clearseal-node started without --disallow-code-generation-from-strings refuses to start, naming the flag", async () => {
     const node = await startProcess(process.execPath, [ENTRY_SOURCE], cleanEnv({ ...TEACHING_CONFIG }), { cwd: REPO });
     await node.stop();
@@ -210,23 +230,5 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(unfixed, /^LockdownError: the global queueMicrotask can still be replaced/);
   });
 
-  void it("NODE-3: a test process the lockdown froze still reports a failed assertion to the runner as an assertion", () => {
-    // Node's error serializer names an error's class by its prototype's `constructor` descriptor; the deletion job and
-    // every red-proof read a failure's kind from it.
-    const dir = mkdtempSync(join(tmpdir(), "clearseal-lockdown-runner-"));
-    try {
-      const file = join(dir, "locked.test.mjs");
-      writeFileSync(file, `import assert from "node:assert/strict";\nimport { it } from "node:test";\nimport { lockDown } from ${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)};\nit("fails", async () => { await lockDown(); assert.equal(1, 2); });\n`);
-      const runner = `import { run } from "node:test";\nconst s = run({ files: [${JSON.stringify(file)}], execArgv: ["--disallow-code-generation-from-strings"] });\ns.on("test:fail", (e) => { if (e.nesting === 0) console.log(JSON.stringify({ type: e.details.error.failureType, code: e.details.error.cause?.code })); });\ns.on("data", () => {});`;
-      // A file, not -e: run() hands its own process's options to the test's, and -e would run this runner there again.
-      const runnerFile = join(dir, "runner.mjs");
-      writeFileSync(runnerFile, runner);
-      const r = spawnSync(process.execPath, [runnerFile], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "" } });
-      console.log(`LOCKDOWN a failed assertion from a locked process: ${r.stdout.trim()}`);
-      assert.deepEqual(JSON.parse(r.stdout.trim() || "null"), { type: "testCodeFailure", code: "ERR_ASSERTION" });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });
 
