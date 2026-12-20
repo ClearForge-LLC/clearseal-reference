@@ -6,12 +6,12 @@
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { open as openFile, type FileHandle, opendir as opendirFile, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
-import { connect as netConnect, type Socket } from "node:net";
+import { connect as netConnect, Socket as NetSocket, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
-import { appendOwn, freezeOwn, holdsOwn } from "./own.ts";
+import { appendOwn, applyOwn, errorOf, freezeOwn, holdsOwn, methodOf, PromiseOwn, thenOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation } from "./systemd.ts";
 import { within } from "./within.ts";
 
@@ -23,6 +23,18 @@ const accessOwn = accessSync;
 const realpathNativeOwn = realpathSync.native;
 const opendirOwn = opendirFile;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
+const definePropertyOwn = Object.defineProperty;
+const getPrototypeOfOwn = Object.getPrototypeOf;
+const ownKeysOwn = Reflect.ownKeys;
+const descriptorOwn = Object.getOwnPropertyDescriptor;
+const isExtensibleOwn = Object.isExtensible;
+const destroySocketOwn = methodOf<(this: NetSocket) => unknown>(NetSocket.prototype, "destroy");
+
+/** SYS-14 (R7): the socket methods that send or connect, on the socket itself and on the stream path every write takes
+ *  (`_write`, `_writev`), so a write through `Writable.prototype.write` is guarded too. */
+const SOCKET_GUARDED = ["write", "end", "connect", "_write", "_writev"];
+/** SYS-14 (R7): a file handle's methods that are not reaches: the rest of its prototype's methods are guarded. */
+const FILE_SPARED = ["constructor", "getAsyncId"];
 
 const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
 
@@ -84,7 +96,7 @@ export function isReadOnlyMode(mode: string): boolean {
   return mode === "r";
 }
 
-/** A use of a cage, or of a service handle it gave, after its call settled (SYS-14), or from another call (SYS-15:
+/** A use of a cage, or of a handle it gave, after its call settled (SYS-14), or from another call (SYS-15:
  *  `foreign`). */
 export interface RevokedUse {
   /** The sink kind; `cage` for a read of the cage's own record (`reached`, R3). */
@@ -330,6 +342,8 @@ export class RecordingCage implements Cage {
   readonly #onRevoked: ((use: RevokedUse) => void) | undefined;
   #revoked = false;
   #call: object | undefined;
+  /** SYS-14 (R7): how to end each file handle and socket this cage gave, run when it is revoked. */
+  readonly #ends: (() => void)[] = [];
 
   /** `realRoots`, when given, are the domain's roots already resolved (see recordingCageFactory);
    *  `onRefused` hears every refusal as it happens. `policy` carries the tool's class: a read_only tool's cage opens
@@ -346,11 +360,84 @@ export class RecordingCage implements Cage {
     freezeOwn(this);
   }
 
-  /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every service handle it
-   *  gave, refuses (CageRevoked) with nothing reached or spawned, heard by `onRevoked` alone. Dispatch calls this for
-   *  its own cage; on any other object it does nothing. */
+  /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every handle it gave (a
+   *  service unit; since R7 a file handle and a socket too), refuses (CageRevoked) with nothing reached or spawned,
+   *  heard by `onRevoked` alone; and (R7) each file handle it gave is closed and each socket destroyed, so what no
+   *  guard sees reaches nothing either. Dispatch and the reach harness call this for their own cage; on any other
+   *  object it does nothing. */
   static revoke(cage: unknown): void {
-    if (typeof cage === "object" && cage !== null && #revoked in cage) cage.#revoked = true;
+    if (typeof cage !== "object" || cage === null || !(#revoked in cage) || cage.#revoked) return;
+    cage.#revoked = true;
+    for (let i = 0; i < cage.#ends.length; i++) {
+      try {
+        (cage.#ends[i] as () => void)();
+      } catch {
+        // An end that throws (a handle already closed) leaves the others to end.
+      }
+    }
+  }
+
+  /** SYS-14 (R7): a file handle or socket this cage gives, guarded on the object itself, not behind a wrapper: each
+   *  method that reaches through it is an accessor of its own that checks the cage first. So the handle a method
+   *  returns as its receiver, a listener's `this`, and the handle any member leads back to, are all this one object,
+   *  guarded alike. The accessor keeps whatever function is set on it (Node sets `write` itself when a socket's read
+   *  side ends) behind the same check. Its end, run at revoke, is read here, before the handler holds the handle. */
+  #give<T>(handle: T, kind: "fs" | "net"): T {
+    if (typeof handle !== "object" || handle === null) return handle;
+    const target = handle as Record<PropertyKey, unknown>;
+    const names: PropertyKey[] = [];
+    if (kind === "net") {
+      for (const name of SOCKET_GUARDED) appendOwn(names, name);
+      appendOwn(this.#ends, () => {
+        if (typeof target["destroy"] === "function") applyOwn(destroySocketOwn, target, []);
+      });
+    } else {
+      const proto = getPrototypeOfOwn(target) as object | null;
+      if (proto !== null) {
+        const keys = ownKeysOwn(proto);
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i] as PropertyKey;
+          if (typeof key === "string" && !holdsOwn(FILE_SPARED, key) && typeof descriptorOwn(proto, key)?.value === "function") appendOwn(names, key);
+        }
+      }
+      const close = target["close"];
+      if (typeof close === "function") {
+        appendOwn(this.#ends, () => {
+          thenOwn(PromiseOwn.resolve(applyOwn(close as () => unknown, target, [])), () => undefined, () => undefined);
+        });
+      }
+    }
+    if (!isExtensibleOwn(target)) return handle;
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i] as string;
+      let inner = target[name];
+      if (typeof inner !== "function") continue;
+      const op = name.charAt(0) === "_" ? name.slice(1) : name;
+      const guarded = (self: unknown, args: unknown[]): unknown => {
+        if (kind === "fs") {
+          try {
+            this.#live({ kind, op });
+          } catch (err) {
+            return PromiseOwn.reject(errorOf(err));
+          }
+        } else {
+          this.#live({ kind, op });
+        }
+        return applyOwn(inner as (...a: unknown[]) => unknown, self, args);
+      };
+      definePropertyOwn(target, name, {
+        configurable: false,
+        enumerable: false,
+        get: () =>
+          function (this: unknown, ...args: unknown[]): unknown {
+            return guarded(this, args);
+          },
+        set: (next: unknown) => {
+          inner = next;
+        },
+      });
+    }
+    return handle;
   }
 
   /** SYS-15 (R2): binds a cage to the call `token` names (call.ts), once. Every later operation on it, and on every
@@ -474,6 +561,12 @@ export class RecordingCage implements Cage {
    * in between the check and the open is followed. That race is the edition OS cage's job.
    */
   async open(path: string, mode = "r"): Promise<FileHandle> {
+    return this.#give(await this.#openChecked(path, mode), "fs");
+  }
+
+  /** `open`'s checks and open, without the guard (R7): `replace` holds its temporary file's handle itself and never
+   *  gives it to a handler. */
+  async #openChecked(path: string, mode: string): Promise<FileHandle> {
     this.#live({ kind: "fs", op: "open" });
     const { normalized, flags } = this.#admit(path, mode);
     // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
@@ -596,7 +689,7 @@ export class RecordingCage implements Cage {
     const mode = modeAt(normalized);
     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
-    const handle = await this.open(temp, "wx");
+    const handle = await this.#openChecked(temp, "wx");
     let renamed = false;
     try {
       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
@@ -644,10 +737,15 @@ export class RecordingCage implements Cage {
       const name = host.toLowerCase();
       const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === port));
       this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed });
-      return this.#effects.connect(name, port);
+      return this.#connected(this.#effects.connect(name, port));
     } catch (err) {
       return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
+  }
+
+  /** SYS-14 (R7): the socket a connect made, guarded before the handler holds it. */
+  async #connected(socket: Promise<Socket>): Promise<Socket> {
+    return this.#give(await socket, "net");
   }
 
   service(name: string): Promise<unknown> {

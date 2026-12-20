@@ -5,9 +5,10 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import type { EventEmitter } from "node:events";
 import fs, { constants, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile } from "node:fs/promises";
-import type { Socket } from "node:net";
+import { type AddressInfo, connect as netConnect, createServer, type Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
 
 import { type Cage, type CageEffects, type CagePolicy, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
@@ -520,7 +521,13 @@ void describe("R6: the harness ends every handle its cage gave when the handler 
         raws.push(h);
         return h;
       },
-      service: (name) => Promise.resolve({ restart: () => (restarts.push(name), Promise.resolve("restarted")) }),
+      // As the systemd binding does (SYS-14): each operation checks the cage's own live check first (R7: the core's
+      // end, not a wrapper of the harness's, is what refuses it).
+      service: (name, _onService, live) => Promise.resolve({ restart: () => {
+        live?.("restart");
+        restarts.push(name);
+        return Promise.resolve("restarted");
+      } }),
     };
     let late: Promise<string[]> = Promise.resolve([]);
     const keeper: HarnessTool = { name: "sc_keeper", domain: [`fs:${IN}`, "svc:web.service"], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
@@ -538,8 +545,8 @@ void describe("R6: the harness ends every handle its cage gave when the handler 
       assert.deepEqual(restarts, [], "the kept service handle restarted nothing");
       assert.equal(verdicts[0]?.pass, false, "the late uses are a red result");
       assert.deepEqual(verdicts[0].undeclared, [
-        { kind: "fs", sink: "file handle write, after its run settled", via: "cage" },
-        { kind: "svc", sink: "service handle restart, after its run settled", via: "cage" },
+        { kind: "fs", sink: "write, after its run settled", via: "cage" },
+        { kind: "svc", sink: "restart, after its run settled", via: "cage" },
       ]);
     } finally {
       for (const h of raws) await h.close().catch(() => undefined);
@@ -559,34 +566,112 @@ void describe("R6: the harness ends every handle its cage gave when the handler 
     console.log(`HARNESS the factory's reference to the run's cage, used 2 ms after the return → ${JSON.stringify(outcome)}`);
     assert.deepEqual(outcome, ["CageRevoked"], "revoked before the drain");
   });
+});
 
-  void it("a file handle a handed cage gave, kept and used after the handler returned, is refused, writes nothing, and fails the tool", async () => {
-    const outside = `${ROOT}/late-outside-r6.txt`;
-    writeFileSync(outside, "OUTSIDE-ORIGINAL");
-    const raws: FileHandle[] = [];
-    class KeepingCage extends OpenAnywhereCage {
-      override async open(path: string, mode = "r"): Promise<FileHandle> {
-        const h = await super.open(path, mode);
-        raws.push(h);
-        return h;
-      }
-    }
+void describe("R7: a kept handle is ended by the core's own cage end, however the handler reached it", () => {
+  /** A loopback listener (127.0.0.1 only) that keeps every byte it receives. */
+  const listener = async (): Promise<{ port: number; got: () => string; close: () => Promise<void> }> => {
+    let got = "";
+    const conns: Socket[] = [];
+    const server = createServer((s) => {
+      conns.push(s);
+      s.on("data", (d: Buffer) => {
+        got += d.toString("utf8");
+      });
+      s.on("error", () => undefined);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    // Its end ends every connection, so a client the cage left open never holds the test.
+    return { port, got: () => got, close: () => new Promise((resolve) => {
+      for (const c of conns) c.destroy();
+      server.close(() => { resolve(); });
+    }) };
+  };
+  /** Each late use, 2 ms after the handler returned: its outcome, and for a stream the error it ended with. */
+  const lateUses = (uses: (() => unknown)[]): Promise<string[]> =>
+    new Promise((resolve) => {
+      setTimeout(() => {
+        void Promise.allSettled(uses.map((u) => Promise.resolve().then(u))).then((rs) => {
+          resolve(rs.map((r) => (r.status === "fulfilled" ? "done" : (r.reason as Error).name)));
+        });
+      }, 2);
+    });
+  const streamWrite = (w: NodeJS.WritableStream): Promise<void> =>
+    new Promise((resolve, reject) => {
+      w.on("error", reject);
+      w.write("LATE", (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+  const noop = (): void => undefined;
+
+  void it("a file handle reached as a method's receiver, a listener's this, or through a member of a stream built from it, is refused after the return, writes nothing, and fails the tool; the stream itself writes nothing", async () => {
+    const inside = `${IN}/kept-r7.txt`;
+    writeFileSync(inside, "ORIGINAL");
     let late: Promise<string[]> = Promise.resolve([]);
-    const keeper: HarnessTool = { name: "sc_handed_keeper", domain: [`fs:${IN}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
-      const file = await ctx.cage.open(outside, "r+");
-      late = lateUses([() => file.write("LATE", 0)]);
+    const keeper: HarnessTool = { name: "sc_routes_file", domain: [`fs:${IN}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(inside, "r+");
+      // A FileHandle is an EventEmitter at run time, though its type does not say so.
+      const events = file as unknown as EventEmitter;
+      const asReceiver = events.on("r7", noop) as unknown as FileHandle;
+      const asThis: FileHandle[] = [];
+      events.once("r7", function (this: FileHandle) {
+        asThis.push(this);
+      });
+      events.emit("r7");
+      const stream = file.createWriteStream({ start: 0, autoClose: false });
+      // The stream holds the handle as a member of its own: the real handle, reached without calling it.
+      const viaMember = Object.getOwnPropertySymbols(stream).map((k) => (stream as unknown as Record<symbol, unknown>)[k]).find((v) => v === file) as FileHandle;
+      late = lateUses([() => asReceiver.write("LATE", 0), () => (asThis[0] as FileHandle).write("LATE", 0), () => viaMember.write("LATE", 0), () => streamWrite(stream)]);
+      return { content: [] };
+    } };
+    const verdicts = await runReachHarness([keeper], { effects });
+    const outcome = await late;
+    console.log(`HARNESS a kept file handle by receiver, this and stream, 2 ms after the return → ${JSON.stringify(outcome)}; the file holds "${readFileSync(inside, "utf8")}"\n${formatVerdicts(verdicts).replaceAll(ROOT, "<root>")}`);
+    assert.deepEqual(outcome.slice(0, 3), ["CageRevoked", "CageRevoked", "CageRevoked"], "each route to the handle refused, as the cage's own end");
+    assert.notEqual(outcome[3], "done", "the stream, its handle closed at the end, writes nothing");
+    assert.equal(readFileSync(inside, "utf8"), "ORIGINAL", "nothing was written");
+    assert.equal(verdicts[0]?.pass, false, "the late uses are a red result");
+    assert.deepEqual(verdicts[0].undeclared.filter((o) => o.via === "cage"), Array.from({ length: 3 }, () => ({ kind: "fs", sink: "write, after its run settled", via: "cage" })));
+  });
+
+  void it("a socket reached as a method's receiver, a listener's this, or through its own handle's owner member, sends nothing after the return, is refused, and fails the tool", async () => {
+    const peer = await listener();
+    let late: Promise<string[]> = Promise.resolve([]);
+    // The cage judges the name; the effect connects to the loopback address alone.
+    const net: CageEffects = { ...effects, connect: (_host, port) => new Promise((resolve, reject) => {
+      const s = netConnect({ host: "127.0.0.1", port });
+      s.once("connect", () => { resolve(s); });
+      s.once("error", reject);
+    }) };
+    const keeper: HarnessTool = { name: "sc_routes_socket", domain: [`host:peer.test:${String(peer.port)}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const sock = await ctx.cage.connect("peer.test", peer.port);
+      sock.on("error", noop);
+      const asReceiver = sock.setNoDelay(true);
+      const asThis: Socket[] = [];
+      sock.once("r7", function (this: Socket) {
+        asThis.push(this);
+      });
+      sock.emit("r7");
+      const inner = (sock as unknown as { _handle: object })._handle;
+      const owner = Object.getOwnPropertySymbols(inner).map((k) => (inner as Record<symbol, unknown>)[k]).find((v) => typeof v === "object" && v !== null && "write" in v) as Socket;
+      sock.write("EARLY");
+      late = lateUses([() => asReceiver.write("LATE1"), () => (asThis[0] as Socket).write("LATE2"), () => owner.write("LATE3")]);
       return { content: [] };
     } };
     try {
-      const verdicts = await runReachHarness([keeper], { makeCage: (d) => new KeepingCage(d) });
+      const verdicts = await runReachHarness([keeper], { effects: net });
       const outcome = await late;
-      console.log(`HARNESS a handed cage's kept file handle used 2 ms after the return → ${JSON.stringify(outcome)}; the file holds "${readFileSync(outside, "utf8")}"`);
-      assert.deepEqual(outcome, ["CageRevoked"]);
-      assert.equal(readFileSync(outside, "utf8"), "OUTSIDE-ORIGINAL", "nothing was written");
-      assert.equal(verdicts[0]?.pass, false);
-      assert.deepEqual(verdicts[0].undeclared, [{ kind: "fs", sink: "file handle write, after its run settled", via: "cage" }]);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      console.log(`HARNESS a kept socket by receiver, this and owner member, 2 ms after the return → ${JSON.stringify(outcome)}; the peer got "${peer.got()}"\n${formatVerdicts(verdicts)}`);
+      assert.deepEqual(outcome, ["CageRevoked", "CageRevoked", "CageRevoked"], "each route refused, as the cage's own end");
+      assert.equal(peer.got(), "EARLY", "only what was sent before the return arrived");
+      assert.equal(verdicts[0]?.pass, false, "the late uses are a red result");
+      assert.deepEqual(verdicts[0].undeclared.filter((o) => o.via === "cage"), Array.from({ length: 3 }, () => ({ kind: "net", sink: "write, after its run settled", via: "cage" })));
     } finally {
-      for (const h of raws) await h.close().catch(() => undefined);
+      await peer.close();
     }
   });
 });

@@ -24,8 +24,8 @@ import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArg
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
-import { type Cage, type CageFactory, CageForeign, CageRevoked, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
-import { inCall, runInCall } from "../containment/call.ts";
+import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
+import { cageFacade, type Facade } from "../containment/facade.ts";
 import { anySignalOwn, applyOwn, clearTimeoutOwn, methodOf, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
@@ -863,64 +863,3 @@ function toolComplete(era: Era, given: Record<string, unknown>, ctx: DispatchCon
 }
 
 export type { JsonValue };
-
-/** What a handler holds as its cage: a frozen plain object whose six methods call dispatch's own
- *  cage. It has no constructor of its own and no path back to the cage object. */
-function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, call: object): Facade {
-  let revoked = false;
-  // SYS-14 (R1): once revoked, each operation refuses before it reaches the cage, as the node's row. SYS-15 (R2): so
-  // does a use from another call, or from outside every call, while this one runs.
-  const live = (kind: RevokedUse["kind"], op: string): void => {
-    if (revoked) {
-      const use: RevokedUse = { kind, op };
-      onRevoked(use);
-      throw new CageRevoked(use);
-    }
-    if (!inCall(call)) {
-      const use: RevokedUse = { kind, op, foreign: true };
-      onRevoked(use);
-      throw new CageForeign(use);
-    }
-  };
-  return {
-    cage: Object.freeze({
-      open: async (path: string, mode?: string) => {
-        live("fs", "open");
-        return cage.open(path, mode);
-      },
-      replace: async (path: string, bytes: Uint8Array) => {
-        live("fs", "replace");
-        return cage.replace(path, bytes);
-      },
-      list: async (path: string) => {
-        live("fs", "list");
-        return cage.list(path);
-      },
-      connect: async (host: string, port: number) => {
-        live("net", "connect");
-        return cage.connect(host, port);
-      },
-      service: async (name: string) => {
-        live("svc", "service");
-        return cage.service(name);
-      },
-      // R3: as every other method, only for its own call while that call runs.
-      reached: () => {
-        live("cage", "reached");
-        return cage.reached();
-      },
-    }),
-    revoke: () => {
-      revoked = true;
-    },
-    run: (fn) => runInCall(call, fn),
-  };
-}
-
-/** The handler's cage for one call, and its end (SYS-14). */
-interface Facade {
-  readonly cage: Cage;
-  readonly revoke: () => void;
-  /** Runs `fn` inside the call's token (SYS-15). */
-  readonly run: <T>(fn: () => T) => T;
-}

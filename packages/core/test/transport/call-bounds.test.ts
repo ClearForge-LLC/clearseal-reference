@@ -453,3 +453,31 @@ function stealOnTimeout(limit: number): () => void {
     delete (Object.prototype as Record<string, unknown>)["_onTimeout"];
   };
 }
+
+void describe("CSR-WO-3003 R7: a file handle a call kept is ended with the call, however the handler reached it (SYS-14)", () => {
+  void it("R7: a file handle kept as a method's receiver, used after its call was answered, is refused, writes nothing, and is the node's cage-revoked row", async () => {
+    const p = place();
+    let kept: { write: (s: string, at: number) => Promise<unknown> } | undefined;
+    const tool: PinnableTool = { name: "keeper_r7", description: "Keeps its file handle as a method's receiver.", inputSchema: { type: "object" }, capability: tag("keeper_r7", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(p.file, "r+");
+      // A FileHandle is an EventEmitter at run time: `on` returns its receiver, the handle itself.
+      kept = (file as unknown as { on: (e: string, f: () => void) => typeof kept }).on("r7", () => undefined);
+      return text("kept");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits);
+    let late: string;
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "keeper_r7", arguments: {} })).status, 200);
+      late = kept === undefined ? "never kept" : await kept.write("LATE", 0).then(() => "written", nameOf);
+    } finally {
+      await t.close();
+    }
+    const after = readFileSync(p.file, "utf8");
+    p.done();
+    console.log(`R7 a call's file handle kept as a receiver, used after the call → ${late}; the file holds "${after}"`);
+    assert.equal(late, "CageRevoked", "refused as the call's own cage end");
+    assert.equal(after, "ORIGINAL", "nothing was written");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
+  });
+});
