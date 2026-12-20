@@ -100,6 +100,7 @@ show)
   case "$last" in
     alias.service) printf 'Id=other.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
     slow.service) /bin/sleep 5 ;;
+    paced.service) /bin/sleep 1 ;;
     setsid.service) /usr/bin/setsid /bin/sleep 6 & exec /bin/sleep 30 ;;
     capsetsid.service) /usr/bin/setsid /bin/sleep 6 & i=0; while [ $i -lt 4000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exec /bin/sleep 30 ;;
     group.service) /bin/sleep 30 & printf '%s' $! > "$d/group.pid"; exec /bin/sleep 30 ;;
@@ -768,7 +769,7 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.deepEqual(late, ['cage-revoked {"kind":"svc","op":"restart","unit":"web.service"}', 'cage-revoked {"kind":"svc","op":"show","unit":"web.service"}', 'cage-revoked {"kind":"svc","op":"journal","unit":"web.service"}', 'cage-revoked {"kind":"svc","op":"service"}', 'cage-revoked {"kind":"fs","op":"open"}', 'cage-revoked {"kind":"fs","op":"replace"}', 'cage-revoked {"kind":"fs","op":"list"}', 'cage-revoked {"kind":"net","op":"connect"}'], "each late use is the node's row, naming no tool and no principal");
   });
 
-  void it("SYS-14 (R1): a restart its handler did not await never spawns once the call has settled; its outcome row says revoked", async () => {
+  void it("SYS-14 (item 5): a restart its handler did not await is waited for: it spawns within its call, and its rows come before the call's own", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();
     const binding = open(s.programs);
@@ -781,19 +782,49 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     const audits: string[] = [];
     const registry = pinForTest([fire], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
     const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    let atAnswer: string[][];
     try {
       assert.equal((await modern(t, "tools/call", { name: "fire", arguments: {} })).status, 200);
+      atAnswer = s.argv();
+      assert.equal(await settled, "restarted");
+    } finally {
+      await t.close();
+    }
+    console.log(`SYSTEMD an unawaited restart: ${audits.filter((a) => /^(cage-revoked|service-call|tool-call) /.test(a)).map((a) => a.slice(0, 90)).join(" | ")}`);
+    assert.deepEqual(atAnswer.map((a) => a[0]), ["show", "restart"], "its show and its restart ran before the call was answered");
+    const call = audits.findIndex((a) => a.startsWith('tool-call {"tool":"fire","outcome":"ok"'));
+    assert.ok(call !== -1 && audits.findIndex((a) => a.includes('"op":"restart"') && a.includes('"outcome":"ok"')) < call, audits.join(", "));
+    assert.equal(audits.length, call + 1, `no row after the call's own: ${audits.join(", ")}`);
+  });
+
+  void it("SYS-14 (R1, item 5): a restart still in flight at its call's limit never spawns; its outcome row says revoked", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs);
+    let settled: Promise<unknown> = Promise.resolve();
+    // paced.service's show takes a second, past the call's limit, so the restart reaches its spawn after the end.
+    const fire: PinnableTool = { name: "fire", description: "Restarts paced.", inputSchema: { type: "object" }, capability: tag("fire", { capability_class: "state_change", containment_domain: ["svc:paced.service"] }), handler: async (_a, ctx) => {
+      const h = (await ctx.cage.service("paced.service")) as UnitHandle;
+      settled = h.restart().then(() => "restarted", (err: unknown) => (err as Error).name);
+      await settled;
+      return { content: [] };
+    } };
+    const audits: string[] = [];
+    const registry = pinForTest([fire], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, handlerTimeoutMs: 300 } }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "fire", arguments: {} })).status, 500, "the call ended at its limit");
       assert.equal(await settled, "CageRevoked");
     } finally {
       await t.close();
     }
-    console.log(`SYSTEMD unawaited restart: ${audits.filter((a) => /^(cage-revoked|service-call) /.test(a)).join(" | ")}`);
-    assert.deepEqual(s.argv(), [SHOW_VECTOR], "its show ran in the call; its restart never spawned");
-    assert.ok(audits.includes('cage-revoked {"kind":"svc","op":"restart","unit":"web.service"}'));
+    console.log(`SYSTEMD a restart at its call's limit: ${audits.filter((a) => /^(cage-revoked|service-call|handler-timeout) /.test(a)).join(" | ")}`);
+    assert.deepEqual(s.argv().map((a) => a[0]), ["show"], "its show ran; its restart never spawned");
+    assert.ok(audits.some((a) => a.startsWith('handler-timeout {"tool":"fire"')), audits.join(", "));
+    assert.ok(audits.includes('cage-revoked {"kind":"svc","op":"restart","unit":"paced.service"}'), audits.join(", "));
     assert.ok(!audits.some((a) => a.includes('"phase":"started"')), "no started row: nothing was about to spawn");
     assert.ok(audits.some((a) => a.startsWith("service-call ") && a.includes('"reason":"revoked"')), "the call's own restart ended refused, as revoked");
   });
-
   void it("SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included", { skip: ONLY_LINUX }, async () => {
     // No binding here: this test's guard is R1's, unchanged.
     let kept: { open: (p: string, m?: string) => Promise<unknown>; list: (p: string) => Promise<unknown> } | undefined;

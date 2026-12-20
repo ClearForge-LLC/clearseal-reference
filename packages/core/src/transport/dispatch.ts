@@ -693,38 +693,45 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     return audited(new Refusal(500, INTERNAL_ERROR, `The tool reached outside its containment domain (${REACH_KIND[kind]})`));
   };
   let result: unknown;
+  let failed: { err: unknown } | undefined;
   try {
     result = await raceOwn(running, deadline);
   } catch (err) {
-    // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
-    // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
-    end();
-    const refusal = containment();
-    if (refusal !== undefined) {
-      outcome.value = "containment-refused";
-      throw refusal;
-    }
-    if (err instanceof HandlerTimeout) {
-      timeout.abort(new Error("handler timeout"));
-      const disconnected = ctx.signal.aborted;
-      outcome.value = disconnected ? "client-disconnect" : "handler-timeout";
-      ctx.audit(disconnected ? "client-disconnect" : "handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
-      throw audited(new Refusal(500, INTERNAL_ERROR, disconnected ? "The client disconnected" : "The tool call timed out"));
-    }
-    // Whatever a handler throws, even a Refusal, becomes the same opaque error: its text and code
-    // never reach the client (F12).
-    ctx.audit("handler-error", { ...target.subject });
-    throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call failed"));
-  } finally {
-    clearTimeoutOwn(timer);
+    failed = { err };
   }
+  // SYS-14 (CSR-WO-3004 item 5): the handler has settled. No new operation starts on its cage, and those still in
+  // flight (one it did not await, a file step, a directory's read, a service operation) are waited for within the
+  // call's limit, so their outcomes are this call's. One still in flight at the limit is the limit's case: the call
+  // fails as timed out, the cage has ended (atLimit), and the late outcome is the node's cage-revoked.
+  if (failed === undefined || !(failed.err instanceof HandlerTimeout)) {
+    RecordingCage.close(cageOfCall);
+    try {
+      await raceOwn(RecordingCage.settled(cageOfCall), deadline);
+    } catch (err) {
+      failed = { err };
+    }
+  }
+  clearTimeoutOwn(timer);
+  // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
+  // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
   end();
   const refusal = containment();
   if (refusal !== undefined) {
     outcome.value = "containment-refused";
     throw refusal;
   }
-  return result;
+  if (failed === undefined) return result;
+  if (failed.err instanceof HandlerTimeout) {
+    timeout.abort(new Error("handler timeout"));
+    const disconnected = ctx.signal.aborted;
+    outcome.value = disconnected ? "client-disconnect" : "handler-timeout";
+    ctx.audit(disconnected ? "client-disconnect" : "handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
+    throw audited(new Refusal(500, INTERNAL_ERROR, disconnected ? "The client disconnected" : "The tool call timed out"));
+  }
+  // Whatever a handler throws, even a Refusal, becomes the same opaque error: its text and code
+  // never reach the client (F12).
+  ctx.audit("handler-error", { ...target.subject });
+  throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call failed"));
 }
 
 /** The approval gate's answer when the call may not run; undefined when a grant was redeemed. */
