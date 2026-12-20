@@ -39,7 +39,7 @@ const clean = (/** @type {string} */ dir) => ({ name: `remove ${dir}/dist`, run:
 /** @type {Readonly<Record<string, readonly Step[]>>} */
 const GATES = {
   node: [{ name: "check-node", entry: join(ROOT, "scripts/check-node.mjs"), args: [] }],
-  typecheck: [tsc(".", "tsconfig.json"), tsc("packages/core", "tsconfig.json"), tsc("packages/core", "test/sdk-client/tsconfig.json"), tsc("packages/teaching", "tsconfig.json"), tsc("spikes/0100-protocol", "tsconfig.json"), tsc("spikes/0102-envelope", "tsconfig.json"), tsc("spikes/0101-approval", "tsconfig.json")],
+  typecheck: [tsc(".", "tsconfig.json"), ...WORKSPACES.map((d) => tsc(d, "tsconfig.json")), tsc("packages/core", "test/sdk-client/tsconfig.json")],
   lint: [{ name: "eslint", entry: ESLINT, args: ["--max-warnings", "0", "."] }, { name: "check-directives", entry: join(ROOT, "scripts/check-directives.mjs"), args: [] }],
   build: [clean("packages/core"), tsc("packages/core", "tsconfig.build.json"), clean("packages/teaching"), tsc("packages/teaching", "tsconfig.build.json"), ...WORKSPACES.slice(2).map((d) => tsc(d, "tsconfig.json"))],
   test: [tests("scripts/deletion-coverage.test.mjs"), tests(""), tests("spikes/0102-envelope/test/*.test.ts"), tests("spikes/0101-approval/test/*.test.ts")],

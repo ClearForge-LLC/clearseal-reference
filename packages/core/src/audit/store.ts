@@ -61,7 +61,7 @@ export class MemoryAnchor implements AnchorSink {
  *  (a short count, then an error), so this writes on after a short count until the line is whole or a write throws.
  *  It throws that error, or its own for a write that took nothing, and calls `torn` first when part of the line was
  *  already written: the file then ends in a torn line. */
-function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => void): void {
+export function writeWhole(fd: number, bytes: Buffer, what: string, torn: () => void): void {
   for (let done = 0; done < bytes.length; ) {
     let n: number;
     try {

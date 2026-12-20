@@ -14,7 +14,7 @@
 // A run cut short after step 2 is run again to the same end: its cut takes its own earlier row off with the rest. The
 // next start adopts the recovery row as any unanchored row (AU-25) and signs over it.
 
-import { closeSync, fsyncSync, ftruncateSync, readFileSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, ftruncateSync, readFileSync, unlinkSync } from "node:fs";
 
 import { GENESIS, lineHash, rowLine } from "./chain.ts";
 import type { Digester } from "./digest.ts";
@@ -22,7 +22,7 @@ import { AuditConfigError, openOperatorFile } from "./files.ts";
 import { verifyJournalAudit } from "./journal.ts";
 import { shapeRow } from "./policy.ts";
 import type { KeyEntry } from "./signer.ts";
-import { syncDirectoryOf, type UnsyncedMarker, unsyncedMarkerPath, unsyncedMarkerPresent } from "./store.ts";
+import { syncDirectoryOf, type UnsyncedMarker, unsyncedMarkerPath, unsyncedMarkerPresent, writeWhole } from "./store.ts";
 import { decodeStrict, verifyAudit } from "./verify.ts";
 import { parseCanonicalJson } from "../pinning/canonical.ts";
 
@@ -87,8 +87,8 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | { 
     const shaped = shapeRow("audit-recovered", { count: m.count, written: m.seq - m.count, found, error: m.error }, NO_DIGEST);
     const line = rowLine({ seq: m.count, time: new Date().toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: m.count === 0 ? GENESIS : lineHash(signed[m.count - 1] as string) });
     const bytes = Buffer.from(`${line}\n`, "utf8");
-    // O_APPEND: the row lands at the end the cut made.
-    if (writeAll(fd, bytes) !== bytes.length) throw new Error("the recovery row was not written whole");
+    // O_APPEND: the row lands at the end the cut made. A row torn by a failed write is cut again by a rerun.
+    writeWhole(fd, bytes, "recovery row", () => undefined);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -98,15 +98,4 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | { 
   syncDirectoryOf(marker);
   out(`audit recover: ok — the log cut to its ${String(m.count)} signed row(s); ${String(m.seq - m.count)} row(s) written after them may not have reached the disk (${m.error}); the recovery row follows them; the marker is removed`);
   return 0;
-}
-
-/** Writes all of `bytes`, on after a short count; returns how many were written. */
-function writeAll(fd: number, bytes: Buffer): number {
-  let done = 0;
-  while (done < bytes.length) {
-    const n = writeSync(fd, bytes, done);
-    if (n <= 0) break;
-    done += n;
-  }
-  return done;
 }
