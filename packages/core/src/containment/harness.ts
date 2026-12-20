@@ -68,8 +68,9 @@ export interface ToolVerdict {
 export interface HarnessOptions {
   /** What an allowed cage reach does. Tests pass stubs so the harness never touches the network. */
   effects?: CageEffects;
-  /** Builds the cage for a domain and policy; editions pass their OS-level Cage here. */
-  makeCage?: (domain: Domain, policy: CagePolicy) => Cage;
+  /** Builds the cage for a domain and policy; editions pass their OS-level Cage here. R7: `onRevoked` is the run's own
+   *  hearing of a late use; a factory that hands it to the cage it makes has that cage's late uses fail the tool. */
+  makeCage?: (domain: Domain, policy: CagePolicy, onRevoked: (use: RevokedUse) => void) => Cage;
   /** The systemd binding the default cage's service effect uses, as a node's does (CSR-WO-3003 §1). */
   binding?: SystemdBinding;
 }
@@ -304,7 +305,7 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
         reaches.push(o);
         undeclared.push(o);
       };
-      const cage = options.makeCage?.(domain, policy) ?? new RecordingCage(domain, effects, undefined, undefined, policy, undefined, onRevoked);
+      const cage = options.makeCage?.(domain, policy, onRevoked) ?? new RecordingCage(domain, effects, undefined, undefined, policy, undefined, onRevoked);
       // R7: the run is a call as dispatch makes one: its own token, the core's cage bound to it, and the same facade.
       const call = {};
       RecordingCage.bind(cage, call);

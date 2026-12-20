@@ -55,7 +55,9 @@ export function runAudit(argv: readonly string[], out: (line: string) => void = 
     try {
       return recoverAudit(log, anchor === undefined ? { journalExport: journal as string } : { file: anchor }, parseAllowlist(readFileSync(keys, "utf8")), out);
     } catch (e) {
-      err(`audit recover: ${e instanceof Error ? e.message : "cannot read its inputs"}; nothing was removed`);
+      // Not "nothing changed": a failure after the cut (the row's write, an fsync, the marker's removal) leaves the log
+      // cut. Run again, the step reaches the same end.
+      err(`audit recover: ${e instanceof Error ? e.message : "cannot read its inputs"}; if it stopped after its cut, run it again once the cause is fixed: it reaches the same end`);
       return 2;
     }
   }

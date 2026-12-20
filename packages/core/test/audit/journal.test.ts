@@ -911,7 +911,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
     }
     console.log(`AUDIT after a failed log fsync: marker ${present ? readFileSync(marker, "utf8").trim() : "absent"}; the next start → ${refused}`);
     assert.ok(present, "a marker beside the anchor");
-    assert.deepEqual(JSON.parse(readFileSync(marker, "utf8")), { count: 2, error: "EIO", seq: 4 }, "the last signed count, the rows written, and the failure");
+    assert.deepEqual(JSON.parse(readFileSync(marker, "utf8")), { count: 2, error: "EIO", seq: 4, start: 0 }, "the last signed count, the rows at the run's start and at the failure, and the failure");
     assert.match(refused, /fsync of the audit log failed in an earlier run.*audit -- recover/, "the next start refuses, naming the recovery step");
   });
 
@@ -921,16 +921,18 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
     const r = recover(kit);
     const after = events(kit);
     const recovered = JSON.parse(readFileSync(kit.log, "utf8").trimEnd().split("\n")[2] ?? "{}") as { seq: number; principal: string; fields: Record<string, unknown> };
+    console.log(`AUDIT recover → exit ${String(r.code)}: ${r.out}\n  the log then: ${JSON.stringify(after)}`);
+    // What the step did, asserted before the next start, which refuses a log or a marker the step left wrong.
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(after, ["tool-call", "tool-call", "audit-recovered"], "the two signed rows, then the recovery's own row");
+    assert.deepEqual([recovered.seq, recovered.principal, recovered.fields], [2, "node", { count: 2, error: "EIO", found: 2, written: 2 }], "it names what it cut and why");
+    assert.equal(fs.existsSync(`${kit.anchor}.unsynced`), false, "the marker is gone");
     const again = openAuditStore(auditFromEnv(kit.env));
     assert.ok(again !== undefined, "the next start runs");
     rowsOf(again, 1, 9);
     await again.close();
     const report = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
-    console.log(`AUDIT recover → exit ${String(r.code)}: ${r.out}\n  the log then: ${JSON.stringify(after)}; after the next run verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((f) => f.kind))}`);
-    assert.equal(r.code, 0, r.out);
-    assert.deepEqual(after, ["tool-call", "tool-call", "audit-recovered"], "the two signed rows, then the recovery's own row");
-    assert.deepEqual([recovered.seq, recovered.principal, recovered.fields], [2, "node", { count: 2, error: "EIO", found: 2, written: 2 }], "it names what it cut and why");
-    assert.equal(fs.existsSync(`${kit.anchor}.unsynced`), false, "the marker is gone");
+    console.log(`AUDIT after the next run verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((f) => f.kind))}`);
     assert.deepEqual([report.exitCode, report.findings.map((f) => f.kind)], [0, []], "the next run signs over the recovery row");
   });
 
@@ -947,6 +949,71 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker
     assert.match(r.out, /does not verify up to its last signed row/);
     assert.deepEqual(readFileSync(kit.log), before, "the log is unchanged");
     assert.ok(fs.existsSync(`${kit.anchor}.unsynced`), "the marker stays");
+  });
+
+  void it("AU-9 (R7): on a log nothing ever signed, a failed first fsync is recovered too: the cut leaves only the recovery row, and the next start runs", async () => {
+    const kit = auditKit();
+    const anchor = new FileAnchor(kit.anchor);
+    const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
+    const restore = failNextFsync(s.logFd);
+    try {
+      rowsOf(s, 2); // due the first checkpoint: the log's first fsync fails
+    } catch {
+      // The failed fsync: the store has stopped.
+    } finally {
+      restore();
+    }
+    await s.close();
+    const marker = `${kit.anchor}.unsynced`;
+    const written = fs.existsSync(marker) ? readFileSync(marker, "utf8").trim() : "(none)";
+    const r = recover(kit);
+    console.log(`AUDIT a new log's first fsync failed: the marker ${written}; recover → exit ${String(r.code)}: ${r.out}`);
+    assert.equal(written, JSON.stringify({ count: 0, error: "EIO", seq: 2, start: 0 }));
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(events(kit), ["audit-recovered"], "the unsigned rows cut, the recovery's own row in their place");
+    assert.equal(fs.existsSync(marker), false, "the marker is gone");
+    const again = openAuditStore(auditFromEnv(kit.env));
+    assert.ok(again !== undefined, "the next start runs");
+    await again.close();
+  });
+
+  void it("AU-9 (R7): under the journal anchor, a run whose fsync failed before its own first checkpoint never knew the log's signed count: recover refuses with any export and changes nothing", async () => {
+    const kit = auditKit();
+    const first = new Captured();
+    const a = store(kit, first);
+    rowsOf(a, 6); // two checkpoints, at 3 and 6, in the journal only
+    await a.close();
+    const second = new Captured();
+    const b = store(kit, second);
+    // A resumed log is due its first checkpoint at once: the log's fsync before it, this run's first, fails.
+    const restore = failNextFsync(b.logFd);
+    try {
+      rowsOf(b, 1, 6);
+    } catch {
+      // The failed fsync: the store has stopped.
+    } finally {
+      restore();
+    }
+    await b.close();
+    const marker = `${kit.log}.unsynced`;
+    assert.ok(fs.existsSync(marker), "the failed fsync left its marker beside the log");
+    const before = readFileSync(kit.log, "utf8");
+    const written = readFileSync(marker, "utf8").trim();
+    const exported = join(kit.dir, "anchor-export.txt");
+    const run = (text: string): { code: number; out: string } => {
+      writeFileSync(exported, text);
+      const lines: string[] = [];
+      const code = runAudit(["recover", "--log", kit.log, "--anchor-journal", exported, "--keys", kit.keysFile], (l) => lines.push(l), (l) => lines.push(l));
+      return { code, out: lines.join("\n") };
+    };
+    // The whole journal, and one cut to this run's lines, which hold no checkpoint at all.
+    const whole = run([...first.out, ...second.out].join(""));
+    const windowed = run(["clearseal-node: started\n", ...second.out].join(""));
+    console.log(`AUDIT journal anchor, the run's fsync failed before its first checkpoint: the marker ${written}; recover with the whole journal → exit ${String(whole.code)}: ${whole.out}; with this run's lines only → exit ${String(windowed.code)}: ${windowed.out}`);
+    assert.equal(windowed.code, 1, windowed.out);
+    assert.equal(whole.code, 1, whole.out);
+    assert.equal(readFileSync(kit.log, "utf8"), before, "no signed row was cut");
+    assert.ok(fs.existsSync(marker), "the marker stays");
   });
 
   void it("AU-9 (R7): a recovery cut short after its row, before the marker went, is run again to the same end: one recovery row", async () => {

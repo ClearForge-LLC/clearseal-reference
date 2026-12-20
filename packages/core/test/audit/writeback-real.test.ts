@@ -95,7 +95,7 @@ void describe("CSR-WO-3003 R7: a failed fsync of the log on a real device (AU-9)
       const report = verifyAudit(final, readFileSync(kit.anchor), kit.allowlist);
       console.log(`AUDIT write-back failure on a loop device (${String(bsize)}-byte pages, ${String(bavail)} free before the filler): flush → ${failure}\n  marker ${markerText}; a fresh descriptor's fsync → ${freshSync}; rows through the cache ${String(cached)}, on disk ${String(onDisk)}; the next start → ${refused}\n  recover → exit ${String(code)}: ${out.join(" | ")}\n  after the next run, read past the cache: ${String(rows(final))} rows, verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((x) => x.kind))}`);
       assert.match(failure, /an fsync of the audit log failed \((EIO|ENOSPC)/, "the device's failure reaches the store");
-      assert.match(markerText, /^\{"count":10,"error":"(EIO|ENOSPC)","seq":70\}$/, "the marker names the last signed count, the rows written and the failure");
+      assert.match(markerText, /^\{"count":10,"error":"(EIO|ENOSPC)","seq":70,"start":10\}$/, "the marker names the last signed count, the rows written and the failure");
       assert.equal(freshSync, "ok", "measured: a later descriptor's fsync reports success");
       assert.ok(onDisk < cached, "measured: the cache holds rows the disk does not");
       assert.match(refused, /failed in an earlier run/, "the next start refuses");

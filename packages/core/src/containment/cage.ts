@@ -29,6 +29,8 @@ const ownKeysOwn = Reflect.ownKeys;
 const descriptorOwn = Object.getOwnPropertyDescriptor;
 const isExtensibleOwn = Object.isExtensible;
 const destroySocketOwn = methodOf<(this: NetSocket) => unknown>(NetSocket.prototype, "destroy");
+/** Node's own close of a socket's native handle, which `destroy` reaches through the socket's `_destroy` member. */
+const closeSocketOwn = methodOf<(this: NetSocket, err: null, cb: () => void) => unknown>(NetSocket.prototype, "_destroy");
 
 /** SYS-14 (R7): the socket methods that send or connect, on the socket itself and on the stream path every write takes
  *  (`_write`, `_writev`), so a write through `Writable.prototype.write` is guarded too. */
@@ -386,11 +388,18 @@ export class RecordingCage implements Cage {
     if (typeof handle !== "object" || handle === null) return handle;
     const target = handle as Record<PropertyKey, unknown>;
     const names: PropertyKey[] = [];
+    let end: (() => void) | undefined;
     if (kind === "net") {
       for (const name of SOCKET_GUARDED) appendOwn(names, name);
-      appendOwn(this.#ends, () => {
-        if (typeof target["destroy"] === "function") applyOwn(destroySocketOwn, target, []);
-      });
+      // Node's own destroy and close, read at load: a socket whose `destroy` or `_destroy` the handler replaced, or
+      // whose state it marked destroyed, still has its native handle closed.
+      end = () => {
+        try {
+          applyOwn(destroySocketOwn, target, []);
+        } finally {
+          if (target["_handle"] !== null && target["_handle"] !== undefined) applyOwn(closeSocketOwn, target, [null, () => undefined]);
+        }
+      };
     } else {
       const proto = getPrototypeOfOwn(target) as object | null;
       if (proto !== null) {
@@ -402,9 +411,20 @@ export class RecordingCage implements Cage {
       }
       const close = target["close"];
       if (typeof close === "function") {
-        appendOwn(this.#ends, () => {
+        end = () => {
           thenOwn(PromiseOwn.resolve(applyOwn(close as () => unknown, target, [])), () => undefined, () => undefined);
-        });
+        };
+      }
+    }
+    if (end !== undefined) {
+      // An open or connect still in flight when the cage ended lands here after its end ran: it is ended at once.
+      if (!this.#revoked) appendOwn(this.#ends, end);
+      else {
+        try {
+          end();
+        } catch {
+          // As at revoke: an end that throws leaves the handle to its guard.
+        }
       }
     }
     if (!isExtensibleOwn(target)) return handle;

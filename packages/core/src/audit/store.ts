@@ -92,10 +92,12 @@ export function unsyncedMarkerPath(log: string, anchorFile?: string): string {
   return `${anchorFile ?? log}.unsynced`;
 }
 
-/** AU-9 (R7): what the marker holds: the count the last checkpoint signed, the rows the log held at the failure, and
- *  the failure's code. */
+/** AU-9 (R7): what the marker holds: the count the last checkpoint signed, as far as the run knew it, the rows the log
+ *  held when the run started and at the failure, and the failure's code. Under the journal anchor a run knows only
+ *  the checkpoints it signed itself, so a `count` below `start` there is not the log's signed count. */
 export interface UnsyncedMarker {
   readonly count: number;
+  readonly start: number;
   readonly seq: number;
   readonly error: string;
 }
@@ -116,7 +118,7 @@ export function syncDirectoryOf(path: string): void {
 export function writeUnsyncedMarker(path: string, marker: UnsyncedMarker): void {
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
   try {
-    writeWhole(fd, Buffer.from(`${canonicalJson({ count: marker.count, error: marker.error, seq: marker.seq })}\n`, "utf8"), "unsynced marker", () => undefined);
+    writeWhole(fd, Buffer.from(`${canonicalJson({ count: marker.count, error: marker.error, seq: marker.seq, start: marker.start })}\n`, "utf8"), "unsynced marker", () => undefined);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -229,6 +231,8 @@ export class JsonLinesStore implements AuditStore {
   #resumed: { fromSeq: number; unanchored: number } | undefined;
   /** AU-9 (R7): where the store records a failed fsync of its log. */
   readonly #marker: string;
+  /** The rows the log held when this run started (AU-9, the marker). */
+  readonly #start: number;
 
   constructor(options: JsonLinesStoreOptions) {
     this.digester = options.digester;
@@ -300,6 +304,7 @@ export class JsonLinesStore implements AuditStore {
     // A resumed log: the first row of this run says how many rows it adopted after the last checkpoint.
     // Rows there could have been rewritten while the node was down (the unkeyed chain cannot tell), and
     // this run's next checkpoint will cover them, so the adoption is recorded where verify's reader sees it.
+    this.#start = this.#seq;
     this.#resumed = this.#seq > 0 ? { fromSeq: this.#seq, unanchored: this.#seq - this.#checkpointedCount } : undefined;
     this.#timer = setInterval(() => {
       this.#checkpointIfPending();
@@ -362,7 +367,7 @@ export class JsonLinesStore implements AuditStore {
       // it cannot be written either, the store has still stopped; what the next start can then know is stated (AU-9).
       const code = (err as { code?: unknown } | null)?.code;
       try {
-        writeUnsyncedMarker(this.#marker, { count: this.#checkpointedCount, seq: this.#seq, error: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
+        writeUnsyncedMarker(this.#marker, { count: this.#checkpointedCount, start: this.#start, seq: this.#seq, error: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
       } catch {
         // Stated: a device that refuses this write too is outside the store's reach.
       }

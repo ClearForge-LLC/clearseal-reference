@@ -291,6 +291,7 @@ void it(${JSON.stringify(name)}, ${skips ? `(t) => { t.skip("not run: no tmpfs h
     const ran = runner(file, { cwd: planted(false), relative: true, env: { CLEARSEAL_MUST_RUN: file } });
     const skipped = runner(file, { cwd: planted(true), relative: true });
     const required = runner(file, { cwd: planted(true), relative: true, env: { CLEARSEAL_MUST_RUN: file } });
+    const gone = runner(file, { cwd: planted(false), relative: true, env: { CLEARSEAL_MUST_RUN: `${file},packages/core/test/audit/removed.test.ts` } });
     console.log(`RUNNER a declared test that ran → exit ${String(ran.status)}; one that skipped → exit ${String(skipped.status)}; one required here that skipped → exit ${String(required.status)}: ${failLine(required.out)}`);
     assert.equal(ran.status, 0, ran.out);
     assert.ok(ran.out.includes(`test: declared, and ran here — ${file} :: ${name}`), ran.out);
@@ -298,5 +299,7 @@ void it(${JSON.stringify(name)}, ${skips ? `(t) => { t.skip("not run: no tmpfs h
     assert.ok(skipped.out.includes(`test: skipped as declared — ${file} :: ${name}`), skipped.out);
     assert.equal(required.status, 1, required.out);
     assert.ok(required.out.includes(`test: FAIL — a test that must run on this job did not: ${file} :: ${name}`), required.out);
+    assert.equal(gone.status, 1, gone.out);
+    assert.ok(gone.out.includes("test: FAIL — CLEARSEAL_MUST_RUN names packages/core/test/audit/removed.test.ts, which does not exist"), gone.out);
   });
 });

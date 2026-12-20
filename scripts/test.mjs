@@ -159,8 +159,10 @@ if (passed === 0) {
 }
 // R7: CLEARSEAL_MUST_RUN names declared files (comma-separated repository paths) whose declared tests must all run on
 // this job, as CI's Linux job names the real-manager, tmpfs and write-back tests. A run holding none of them is not
-// judged; one holding some must hold them all, and each of their declared tests must have run.
+// judged; one holding some must hold them all, and each of their declared tests must have run. A named file that does
+// not exist fails every run, so removing the file does not quietly lift the rule.
 const mustRun = (process.env["CLEARSEAL_MUST_RUN"] ?? "").split(",").map((f) => f.trim()).filter((f) => f !== "");
+for (const f of mustRun) if (!existsSync(path.resolve(f))) problems.push(`CLEARSEAL_MUST_RUN names ${f}, which does not exist`);
 const held = mustRun.filter((f) => own.some((o) => repoPath(o) === f));
 if (held.length > 0) {
   for (const f of mustRun) {

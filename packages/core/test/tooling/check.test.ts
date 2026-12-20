@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const WORKFLOWS = join(ROOT, ".github/workflows");
+/** This process's environment without its NODE_* variables (node:test sets its own), which the gate refuses. */
+const ENV = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name)));
 
 /** Every `run:` command of every workflow, one line each, with its file. */
 function runLines(): { file: string; line: string }[] {
@@ -45,7 +47,7 @@ function routes(fake: string): Record<string, Record<string, string>> {
     "npm's script-shell set to the string undefined": { npm_config_script_shell: "undefined" },
     "npm's script-shell with a newline in it": { npm_config_script_shell: `${fake}\n--version` },
     "npm's workspaces setting with if-present": { npm_config_workspaces: "true", npm_config_if_present: "true" },
-    "a shell planted first on PATH, and in ComSpec": { PATH: `${fake}${process.platform === "win32" ? ";" : ":"}${process.env["PATH"] ?? ""}`, ComSpec: join(fake, "cmd.cmd") },
+    "a shell planted first on PATH, and in ComSpec": { PATH: `${fake}${process.platform === "win32" ? ";" : ":"}${ENV["PATH"] ?? ""}`, ComSpec: join(fake, "cmd.cmd") },
   };
 }
 
@@ -77,7 +79,7 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
       for (const [route, extra] of Object.entries(routes(fake))) {
         for (const pinned of [process.version.slice(1), "0.0.0"]) {
           writeFileSync(join(dir, ".node-version"), `${pinned}\n`);
-          const r = spawnSync(process.execPath, [join(dir, "scripts/check.mjs"), "node"], { cwd: dir, env: { ...process.env, ...extra }, encoding: "utf8", shell: false });
+          const r = spawnSync(process.execPath, [join(dir, "scripts/check.mjs"), "node"], { cwd: dir, env: { ...ENV, ...extra }, encoding: "utf8", shell: false });
           const out = `${r.stdout}${r.stderr}`;
           const ran = /check-node: (FAIL|\d)/.test(out);
           results.push(`${route}, .node-version ${pinned} → exit ${String(r.status)}${ran ? ", check-node ran" : ", nothing ran"}`);
@@ -87,7 +89,7 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
       }
       // A step whose entry file is missing leaves the gate red too.
       rmSync(join(dir, "scripts/check-node.mjs"));
-      const missing = spawnSync(process.execPath, [join(dir, "scripts/check.mjs"), "node"], { cwd: dir, env: process.env, encoding: "utf8", shell: false });
+      const missing = spawnSync(process.execPath, [join(dir, "scripts/check.mjs"), "node"], { cwd: dir, env: ENV, encoding: "utf8", shell: false });
       results.push(`check-node.mjs missing → exit ${String(missing.status)}`);
       console.log(`CHECK ${results.join("; ")}`);
       assert.equal(missing.status, 1, `a missing step fails the gate\n${missing.stdout}${missing.stderr}`);
@@ -97,12 +99,15 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
     }
   });
 
-  void it("R7-3: the gate refuses a Node steered by options it did not choose, and a gate name it does not know", () => {
-    const steered = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "node"], { cwd: ROOT, env: { ...process.env, NODE_OPTIONS: "--no-warnings" }, encoding: "utf8" });
-    const unknown = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "nothing"], { cwd: ROOT, env: process.env, encoding: "utf8" });
-    console.log(`CHECK NODE_OPTIONS → exit ${String(steered.status)}; an unknown gate → exit ${String(unknown.status)}`);
+  void it("R7-3: the gate refuses a Node steered by options or a NODE_* variable it did not choose, and a gate name it does not know", () => {
+    const steered = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "node"], { cwd: ROOT, env: { ...ENV, NODE_OPTIONS: "--no-warnings" }, encoding: "utf8" });
+    const cached = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "node"], { cwd: ROOT, env: { ...ENV, NODE_COMPILE_CACHE: join(tmpdir(), "clearseal-check-cache") }, encoding: "utf8" });
+    const unknown = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "nothing"], { cwd: ROOT, env: ENV, encoding: "utf8" });
+    console.log(`CHECK NODE_OPTIONS → exit ${String(steered.status)}; NODE_COMPILE_CACHE → exit ${String(cached.status)}; an unknown gate → exit ${String(unknown.status)}`);
     assert.equal(steered.status, 1);
-    assert.match(steered.stderr, /check: FAIL — Node was given options/);
+    assert.match(steered.stderr, /check: FAIL — Node was given options \(execArgv or NODE_OPTIONS\)/);
+    assert.equal(cached.status, 1);
+    assert.match(cached.stderr, /check: FAIL — Node was given options \(execArgv or NODE_COMPILE_CACHE\)/);
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /check: FAIL — it takes one gate name or none/);
   });

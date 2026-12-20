@@ -36,8 +36,8 @@ function readMarker(path: string): UnsyncedMarker {
     throw new AuditConfigError(`the unsynced marker (${path}) is not one the store writes: decide by hand`);
   }
   const m = parsed as Partial<UnsyncedMarker> | null;
-  if (typeof m !== "object" || m === null || !isCount(m.count) || !isCount(m.seq) || m.seq < m.count || typeof m.error !== "string" || !/^[A-Za-z0-9_]{1,32}$/.test(m.error)) throw new AuditConfigError(`the unsynced marker (${path}) is not one the store writes: decide by hand`);
-  return { count: m.count, seq: m.seq, error: m.error };
+  if (typeof m !== "object" || m === null || !isCount(m.count) || !isCount(m.start) || !isCount(m.seq) || m.seq < m.count || m.seq < m.start || typeof m.error !== "string" || !/^[A-Za-z0-9_]{1,32}$/.test(m.error)) throw new AuditConfigError(`the unsynced marker (${path}) is not one the store writes: decide by hand`);
+  return { count: m.count, start: m.start, seq: m.seq, error: m.error };
 }
 
 /** A digester for the recovery row, whose fields are all bare: any use of it is a fault here. */
@@ -64,9 +64,17 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | { 
   }
   const signed = rows.slice(0, m.count);
   const signedText = signed.map((r) => `${r}\n`).join("");
-  // Step 1: what the last checkpoint signed must verify clean, with nothing after it.
+  // Step 1: what the last checkpoint signed must verify clean, with nothing after it. Under the journal anchor a run
+  // knows only the checkpoints it signed itself: one that signed none on a log that already had rows never knew the
+  // log's signed count, so no count is cut to.
+  if ("journalExport" in anchor && m.count < m.start) {
+    out(`audit recover: FAILED — the run signed no checkpoint of its own on a log of ${String(m.start)} row(s), and under the journal anchor it never knew the log's signed count: nothing was changed; decide by hand (audit verify)`);
+    return 1;
+  }
   const report = "file" in anchor ? verifyAudit(signedText, readFileSync(anchor.file), allowlist) : verifyJournalAudit(signedText, readFileSync(anchor.journalExport), allowlist);
-  if (report.exitCode !== 0) {
+  // A count of 0 against an anchor that holds no checkpoint at all: nothing was ever signed, and that is clean here.
+  const nothingSigned = m.count === 0 && report.exitCode === 4 && report.findings.length === 0 && report.checkpoints === 0;
+  if (report.exitCode !== 0 && !nothingSigned) {
     out(`audit recover: FAILED — the log does not verify up to its last signed row (${String(m.count)}): nothing was changed; decide by hand (audit verify)`);
     for (const f of report.findings) out(`  ${f.kind}  ${f.where}  ${f.detail}`);
     return 1;

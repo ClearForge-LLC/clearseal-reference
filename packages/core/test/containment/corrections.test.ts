@@ -566,6 +566,24 @@ void describe("R6: the harness ends every handle its cage gave when the handler 
     console.log(`HARNESS the factory's reference to the run's cage, used 2 ms after the return → ${JSON.stringify(outcome)}`);
     assert.deepEqual(outcome, ["CageRevoked"], "revoked before the drain");
   });
+
+  void it("R7: a file handle a factory's RecordingCage gave, kept and used after the handler returned, is refused, writes nothing, and fails the tool when the factory hands the cage the run's onRevoked", async () => {
+    const inside = `${IN}/kept-r7-made.txt`;
+    writeFileSync(inside, "ORIGINAL");
+    let late: Promise<string[]> = Promise.resolve([]);
+    const tool: HarnessTool = { name: "sc_made_handle", domain: [`fs:${IN}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(inside, "r+");
+      late = lateUses([() => file.write("LATE", 0)]);
+      return { content: [] };
+    } };
+    const verdicts = await runReachHarness([tool], { makeCage: (d, p, onRevoked) => new RecordingCage(d, effects, undefined, undefined, p, undefined, onRevoked) });
+    const outcome = await late;
+    console.log(`HARNESS a factory cage's file handle, used 2 ms after the return → ${JSON.stringify(outcome)}; the file holds "${readFileSync(inside, "utf8")}"\n${formatVerdicts(verdicts).replaceAll(ROOT, "<root>")}`);
+    assert.deepEqual(outcome, ["CageRevoked"]);
+    assert.equal(readFileSync(inside, "utf8"), "ORIGINAL");
+    assert.equal(verdicts[0]?.pass, false, "the late use is a red result");
+    assert.deepEqual(verdicts[0].undeclared.filter((o) => o.via === "cage"), [{ kind: "fs", sink: "write, after its run settled", via: "cage" }]);
+  });
 });
 
 void describe("R7: a kept handle is ended by the core's own cage end, however the handler reached it", () => {
@@ -717,5 +735,59 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     } finally {
       await peer.close();
     }
+  });
+
+  void it("a kept socket whose destroy the handler took away, and whose _destroy it made do nothing, still has its native handle closed at the run's end", async () => {
+    const peer = await listener();
+    let made: Socket | undefined;
+    const net: CageEffects = { ...effects, connect: (_host, port) => new Promise((resolve, reject) => {
+      const s = netConnect({ host: "127.0.0.1", port });
+      made = s;
+      s.once("connect", () => { resolve(s); });
+      s.once("error", reject);
+    }) };
+    const keeper: HarnessTool = { name: "sc_routes_undestroyed", domain: [`host:peer.test:${String(peer.port)}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const sock = await ctx.cage.connect("peer.test", peer.port);
+      sock.on("error", noop);
+      const own = sock as unknown as Record<string, unknown>;
+      own["destroy"] = undefined;
+      own["_destroy"] = (err: Error | null, cb: (e: Error | null) => void): void => {
+        cb(err);
+      };
+      return { content: [] };
+    } };
+    try {
+      await runReachHarness([keeper], { effects: net });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const handle = (made as unknown as { _handle: unknown })._handle;
+      console.log(`HARNESS a kept socket with its destroy taken away: its native handle is ${handle === null || handle === undefined ? "closed" : "open"}`);
+      assert.ok(handle === null || handle === undefined, "the socket's native handle was closed at the run's end");
+    } finally {
+      await peer.close();
+    }
+  });
+
+  void it("a file handle still being opened when the run ended is closed as it lands", async () => {
+    const inside = `${IN}/kept-r7-late.txt`;
+    writeFileSync(inside, "ORIGINAL");
+    // The handle as the effect made it, read here, not through anything the handler was given.
+    let made: FileHandle | undefined;
+    const late: CageEffects = { ...effects, open: async (path, flags) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      made = await effects.open(path, flags);
+      return made;
+    } };
+    let pending: Promise<unknown> = Promise.resolve();
+    const keeper: HarnessTool = { name: "sc_routes_inflight", domain: [`fs:${IN}`], capabilityClass: "state_change", corpus: [{}], handler: (_a, ctx) => {
+      // Not awaited: the open lands after the handler returned and the run ended.
+      pending = ctx.cage.open(inside, "r+").catch(() => undefined);
+      return Promise.resolve({ content: [] });
+    } };
+    await runReachHarness([keeper], { effects: late });
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const fd = (made as FileHandle).fd;
+    console.log(`HARNESS a file handle that landed after the run ended: its descriptor is ${fd === -1 ? "closed" : String(fd)}`);
+    assert.equal(fd, -1, "the handle was closed as it landed");
   });
 });
