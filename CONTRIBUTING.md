@@ -40,6 +40,6 @@ model: it refuses a silent pass that comes from its environment, its arguments, 
 Node's own test controls, and it trusts what each test process reports. Test code that prints
 what imitates the reporter, ends its own process early, or runs its body in a worker or child
 process whose output it captures is caught by review, not by the runner. A test of one platform's behaviour is skipped
-elsewhere and declared in the runner's `DECLARED_SKIPS`, never returned from early. Run it as CI
-does, with no `NODE_*` variable set and no `script-shell` or `node-options` in npm's
-configuration.
+elsewhere and declared in `scripts/declared-skips.mjs`, never returned from early. Run it as CI
+does, with no `NODE_*` variable set but the few the runner names, and no `script-shell` or
+`node-options` in npm's configuration.
