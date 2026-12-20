@@ -315,6 +315,16 @@ void it(${JSON.stringify(name)}, ${skips ? `(t) => { t.skip("not run: no tmpfs h
     }
   });
 
+  void it("R9: a must-run path that names an existing file with no declared skip is refused, as nothing could hold it to run", () => {
+    const dir = planted(false);
+    const plain = "packages/core/test/audit/plain.test.ts";
+    writeFileSync(join(dir, plain), `import { it } from "node:test";\nvoid it("passes", () => undefined);\n`);
+    const r = runner(file, { cwd: dir, relative: true, env: { CLEARSEAL_MUST_RUN: plain } });
+    console.log(`RUNNER a must-run path with no declared skip → exit ${String(r.status)}: ${failLine(r.out)}`);
+    assert.equal(r.status, 1, `an entry no rule can judge passed silently: ${r.out}`);
+    assert.ok(r.out.includes(`test: FAIL — CLEARSEAL_MUST_RUN names ${plain}, which declares no skip, so nothing could hold it to run`), r.out);
+  });
+
   void it("R8-4: a must-run path that does not resolve inside the repository is refused", () => {
     // An existing file outside the working directory, by an absolute path and by a path that climbs out.
     const dir = planted(false);
