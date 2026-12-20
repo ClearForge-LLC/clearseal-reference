@@ -1,9 +1,9 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index e87ce8e..bfc7ce7 100644
+index b7c39e4..b6df403 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -106,7 +106,6 @@ async function runFiles(list, own) {
-     if (data.skip === undefined || data.skip === false) return;
+@@ -112,7 +112,6 @@ async function runFiles(list, own) {
+     }
      const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
      if (own === undefined || kind(data) !== "test" || !declaredSkip(repoPath(own), data.name)) {
 -      problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);

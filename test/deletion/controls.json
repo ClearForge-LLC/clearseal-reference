@@ -12895,7 +12895,7 @@
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R1, SYS-14: the facade a handler holds is revoked by a flag of its own when the call settles, whatever cage is behind it (the stub never sets it)",
       "touches": [
-        "packages/core/src/transport/dispatch.ts"
+        "packages/core/src/containment/facade.ts"
       ],
       "stub": "stubs/dispatch-facade-revoked.patch",
       "tests": [
@@ -12908,7 +12908,7 @@
     {
       "id": "harness-revokes-cage",
       "section8": "Reach harness",
-      "control": "CSR-WO-3003 R1, R6, SYS-14: the reach harness revokes each run's cage at the settle, before the drain and so before its shim comes off, for any reference to it the handler's facade does not cover (the stub leaves it live)",
+      "control": "CSR-WO-3003 R1, R6, R7, SYS-14: the reach harness ends each run's cage at the settle through the core's own cage end, with every handle it gave, before the drain and so before its shim comes off (the stub leaves it live)",
       "touches": [
         "packages/core/src/containment/harness.ts"
       ],
@@ -12917,7 +12917,10 @@
         "packages/core/test/containment/corrections.test.ts"
       ],
       "mustFail": [
-        "the run's cage itself is revoked at the settle, before the drain: the factory's own reference to it, used 2 ms after the return, is refused"
+        "the run's cage itself is revoked at the settle, before the drain: the factory's own reference to it, used 2 ms after the return, is refused",
+        "a file handle reached as a method's receiver, a listener's this, or through a member of a stream built from it, is refused after the return, writes nothing, and fails the tool; the stream itself writes nothing",
+        "a socket reached as a method's receiver, a listener's this, or through its own handle's owner member, sends nothing after the return, is refused, and fails the tool",
+        "what no guard sees reaches nothing either: the run's end closes a kept file handle, so its descriptor no longer names the file, and destroys a kept socket"
       ]
     },
     {
@@ -13304,7 +13307,7 @@
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R2, SYS-15: the facade a handler holds refuses another call's use while its own call runs, whatever cage is behind it (the stub never refuses)",
       "touches": [
-        "packages/core/src/transport/dispatch.ts"
+        "packages/core/src/containment/facade.ts"
       ],
       "stub": "stubs/facade-foreign-check.patch",
       "tests": [
@@ -13628,7 +13631,7 @@
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R3, SYS-14, SYS-15: the facade's reached is live and bound to its call like every other method (the stub reads the record for anyone, any time)",
       "touches": [
-        "packages/core/src/transport/dispatch.ts"
+        "packages/core/src/containment/facade.ts"
       ],
       "stub": "stubs/facade-reached-live.patch",
       "tests": [
@@ -14425,7 +14428,7 @@
     {
       "id": "harness-late-use-red",
       "section8": "Reach harness",
-      "control": "CSR-WO-3003 R5: a use of a run's cage after its settle is a red result for its tool (the stub refuses it but leaves the verdict green)",
+      "control": "CSR-WO-3003 R5, R7: a use of a run's cage, or of a handle it gave, after its settle is a red result for its tool (the stub refuses it but leaves the verdict green)",
       "touches": [
         "packages/core/src/containment/harness.ts"
       ],
@@ -14434,7 +14437,9 @@
         "packages/core/test/containment/corrections.test.ts"
       ],
       "mustFail": [
-        "a read_only tool's use of a handed cage after its run settled is refused, reaches nothing, and fails the tool"
+        "a read_only tool's use of a handed cage after its run settled is refused, reaches nothing, and fails the tool",
+        "a file handle reached as a method's receiver, a listener's this, or through a member of a stream built from it, is refused after the return, writes nothing, and fails the tool; the stream itself writes nothing",
+        "a socket reached as a method's receiver, a listener's this, or through its own handle's owner member, sends nothing after the return, is refused, and fails the tool"
       ]
     },
     {
@@ -14452,22 +14457,6 @@
         "R5: a call whose limit's timer does not hold is refused timer-not-held, nothing run; a call that reaches its limit is still timeout",
         "R3: a binding limit whose timer an inherited _onTimeout setter took is reached at once: the call is stopped and refused (timer-not-held since R5)",
         "R4: a limit whose timer does not hold is refused before the spawn: show and restart are refused (timer-not-held since R5) with nothing spawned, so no restart's outcome is left unknown"
-      ]
-    },
-    {
-      "id": "harness-handle-wrapped",
-      "section8": "Reach harness",
-      "control": "CSR-WO-3003 R6, SYS-14: the reach harness puts every handle a run's cage gives (a file, a socket, a service unit) behind the run's flag, so a use after the run settled is refused and red, its operation named (the stub hands the handle over bare)",
-      "touches": [
-        "packages/core/src/containment/harness.ts"
-      ],
-      "stub": "stubs/harness-handle-wrapped.patch",
-      "tests": [
-        "packages/core/test/containment/corrections.test.ts"
-      ],
-      "mustFail": [
-        "a file handle and a service handle the run's own cage gave, kept and used after the handler returned, are refused, reach nothing, and fail the tool",
-        "a file handle a handed cage gave, kept and used after the handler returned, is refused, writes nothing, and fails the tool"
       ]
     },
     {
@@ -14582,7 +14571,7 @@
     {
       "id": "oracle-python-cpython",
       "section8": "Canonicalizer from a written spec, cross-language vectors",
-      "control": "CSR-WO-3003 R6: the oracle cross-check runs only an interpreter that says, isolated, that it is CPython 3 (the stub takes any program whose answer ends in 3)",
+      "control": "CSR-WO-3003 R6, R7: the oracle cross-check runs only an interpreter whose isolated answer to its probe names CPython 3 (the stub takes any program that exits 0)",
       "touches": [
         "packages/core/test/pinning/harness.ts"
       ],
@@ -14591,7 +14580,8 @@
         "packages/core/test/pinning/vectors.test.ts"
       ],
       "mustFail": [
-        "a program that answers the version probe as Python 3 would, and is no Python, is refused"
+        "a program that answers the version probe as Python 3 would, and is no Python, is refused",
+        "a program that prints exactly what the R6 probe expected, whatever it is asked, is refused"
       ]
     },
     {
@@ -14626,6 +14616,224 @@
         "500: unavailable as a retry-after above an hour, one row for one request",
         "500: unavailable as a retry-after of Infinity, one row for one request",
         "500: unavailable as a retry-after of NaN, one row for one request"
+      ]
+    },
+    {
+      "id": "cage-handle-guarded",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R7, SYS-14: each file handle and socket the core cage gives is guarded on the object itself, so after the cage ends every method that reaches through it refuses, however the handler reached the handle: as a method's receiver, a listener's this, or a member (the stub leaves the methods unchecked)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-handle-guarded.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "a file handle reached as a method's receiver, a listener's this, or through a member of a stream built from it, is refused after the return, writes nothing, and fails the tool; the stream itself writes nothing",
+        "a socket reached as a method's receiver, a listener's this, or through its own handle's owner member, sends nothing after the return, is refused, and fails the tool",
+        "a file handle and a service handle the run's own cage gave, kept and used after the handler returned, are refused, reach nothing, and fail the tool",
+        "R7: a file handle kept as a method's receiver, used after its call was answered, is refused, writes nothing, and is the node's cage-revoked row"
+      ]
+    },
+    {
+      "id": "cage-handle-ended",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3003 R7, SYS-14: the core cage's end closes each file handle and destroys each socket it gave, for what no guard sees (the stub runs no end)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-handle-ended.patch",
+      "tests": [
+        "packages/core/test/containment/corrections.test.ts"
+      ],
+      "mustFail": [
+        "what no guard sees reaches nothing either: the run's end closes a kept file handle, so its descriptor no longer names the file, and destroys a kept socket"
+      ]
+    },
+    {
+      "id": "log-unsynced-marker",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R7, AU-9: a failed fsync of the log leaves a synced marker beside the anchor naming the last signed count, the rows written and the failure (the stub writes none)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/log-unsynced-marker.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R7): the failed fsync leaves a synced marker beside the anchor naming the last signed count, the rows written and the failure; the next start refuses until the recovery step",
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
+      ]
+    },
+    {
+      "id": "start-refuses-unsynced",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R7, AU-9: a start that finds the unsynced marker refuses until the recovery step (the stub adopts the log)",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "stub": "stubs/start-refuses-unsynced.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R7): the failed fsync leaves a synced marker beside the anchor naming the last signed count, the rows written and the failure; the next start refuses until the recovery step",
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
+      ]
+    },
+    {
+      "id": "recover-verifies-first",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R7, AU-9: `audit recover` changes nothing unless the log verifies clean up to its last signed row (the stub cuts regardless)",
+      "touches": [
+        "packages/core/src/audit/recover.ts"
+      ],
+      "stub": "stubs/recover-verifies-first.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R7): `audit recover` refuses a log that does not verify up to its last signed row, and changes nothing"
+      ]
+    },
+    {
+      "id": "recover-cuts",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R7, AU-9: `audit recover` cuts the log to its last signed row before it records the cut (the stub appends after the unsynced rows)",
+      "touches": [
+        "packages/core/src/audit/recover.ts"
+      ],
+      "stub": "stubs/recover-cuts.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R7): `audit recover` checks the log up to its last signed row, cuts the rows after it, records that as a row, and removes the marker last; the next start runs and anchors it",
+        "AU-9 (R7): a recovery cut short after its row, before the marker went, is run again to the same end: one recovery row"
+      ]
+    },
+    {
+      "id": "recover-marker-removed",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3003 R7, AU-9: `audit recover` removes the marker, last, so the next start runs (the stub leaves it)",
+      "touches": [
+        "packages/core/src/audit/recover.ts"
+      ],
+      "stub": "stubs/recover-marker-removed.patch",
+      "tests": [
+        "packages/core/test/audit/journal.test.ts"
+      ],
+      "mustFail": [
+        "AU-9 (R7): `audit recover` checks the log up to its last signed row, cuts the rows after it, records that as a row, and removes the marker last; the next start runs and anchors it",
+        "AU-9 (R7): a recovery cut short after its row, before the marker went, is run again to the same end: one recovery row"
+      ]
+    },
+    {
+      "id": "check-step-exit",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R7: CI's gate (scripts/check.mjs) fails on any step that does not exit 0, a missing step included, whatever npm's configuration (the stub goes on)",
+      "touches": [
+        "scripts/check.mjs"
+      ],
+      "stub": "stubs/check-step-exit.patch",
+      "tests": [
+        "packages/core/test/tooling/check.test.ts"
+      ],
+      "mustFail": [
+        "R7-3: under each route, the gate runs its step: a failing step leaves it red and a passing step is seen to run"
+      ]
+    },
+    {
+      "id": "check-options-refused",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R7: CI's gate refuses a Node given options it did not choose (the stub runs on)",
+      "touches": [
+        "scripts/check.mjs"
+      ],
+      "stub": "stubs/check-options-refused.patch",
+      "tests": [
+        "packages/core/test/tooling/check.test.ts"
+      ],
+      "mustFail": [
+        "R7-3: the gate refuses a Node steered by options it did not choose, and a gate name it does not know"
+      ]
+    },
+    {
+      "id": "check-gate-name",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R7: CI's gate refuses a gate name it does not know (the stub runs whatever it is given)",
+      "touches": [
+        "scripts/check.mjs"
+      ],
+      "stub": "stubs/check-gate-name.patch",
+      "tests": [
+        "packages/core/test/tooling/check.test.ts"
+      ],
+      "mustFail": [
+        "R7-3: the gate refuses a Node steered by options it did not choose, and a gate name it does not know"
+      ]
+    },
+    {
+      "id": "runner-must-run",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3003 R7: a declared test of a file CLEARSEAL_MUST_RUN names that skipped fails the run (the stub lets it skip)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-must-run.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "R7-4: a declared test that ran is named as run; one that must run on this job (CLEARSEAL_MUST_RUN) and skipped fails the run"
+      ]
+    },
+    {
+      "id": "oracle-python-computed",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R7: the oracle's probe asks the interpreter to compute a digest of a fresh nonce, so a program that prints a fixed line is refused (the stub takes the printed name alone)",
+      "touches": [
+        "packages/core/test/pinning/harness.ts"
+      ],
+      "stub": "stubs/oracle-python-computed.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "a program that prints exactly what the R6 probe expected, whatever it is asked, is refused"
+      ]
+    },
+    {
+      "id": "oracle-run-isolated",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R7: the oracle itself runs isolated (-I) with named variables only, so no PYTHONPATH code runs inside it (the stub runs it with the environment)",
+      "touches": [
+        "packages/core/test/pinning/harness.ts"
+      ],
+      "stub": "stubs/oracle-run-isolated.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "code on PYTHONPATH (a sitecustomize) never runs inside the oracle or its probe"
+      ]
+    },
+    {
+      "id": "oracle-probe-isolated",
+      "section8": "Canonicalizer from a written spec, cross-language vectors",
+      "control": "CSR-WO-3003 R7: the oracle's probe runs isolated (-I) with named variables only, so no PYTHONPATH code runs inside it (the stub runs it with the environment)",
+      "touches": [
+        "packages/core/test/pinning/harness.ts"
+      ],
+      "stub": "stubs/oracle-probe-isolated.patch",
+      "tests": [
+        "packages/core/test/pinning/vectors.test.ts"
+      ],
+      "mustFail": [
+        "code on PYTHONPATH (a sitecustomize) never runs inside the oracle or its probe"
       ]
     }
   ]

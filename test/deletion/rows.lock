@@ -917,7 +917,6 @@ utf8-complete-lines
 harness-handed-cage-ends
 harness-late-use-red
 systemd-timer-not-held-reason
-harness-handle-wrapped
 log-unsynced-append
 log-unsynced-flush
 log-unsynced-latch
@@ -928,3 +927,17 @@ oracle-python-full-path
 oracle-python-cpython
 verdict-unavailable-plain
 verdict-unavailable-range
+cage-handle-guarded
+cage-handle-ended
+log-unsynced-marker
+start-refuses-unsynced
+recover-verifies-first
+recover-cuts
+recover-marker-removed
+check-step-exit
+check-options-refused
+check-gate-name
+runner-must-run
+oracle-python-computed
+oracle-run-isolated
+oracle-probe-isolated

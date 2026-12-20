@@ -1,0 +1,13 @@
+diff --git a/scripts/check.mjs b/scripts/check.mjs
+index 59aadd3..7b1819d 100644
+--- a/scripts/check.mjs
++++ b/scripts/check.mjs
+@@ -57,7 +57,7 @@ const fail = (why) => {
+ // Steered as the runner is (scripts/test.mjs rule 1): options this process did not choose reach every step it starts.
+ if (process.execArgv.length > 0 || (process.env["NODE_OPTIONS"] ?? "") !== "") fail("Node was given options (execArgv or NODE_OPTIONS); the gates run only with what this file sets");
+ const asked = process.argv.slice(2);
+-if (asked.length > 1 || (asked.length === 1 && !Object.hasOwn(GATES, asked[0] ?? ""))) fail(`it takes one gate name or none (${ORDER.join(", ")}), not ${JSON.stringify(asked)}`);
++if (asked.length > 1) fail(`it takes one gate name or none (${ORDER.join(", ")}), not ${JSON.stringify(asked)}`);
+ const gates = asked.length === 1 ? asked : ORDER;
+ 
+ let ran = 0;

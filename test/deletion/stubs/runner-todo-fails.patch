@@ -1,12 +1,12 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index e87ce8e..8bf318c 100644
+index b7c39e4..376e38c 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -101,7 +101,6 @@ async function runFiles(list, own) {
+@@ -104,7 +104,6 @@ async function runFiles(list, own) {
      problems.push(`a ${kind(data)} failed: ${where(data)} :: ${data.name}`);
    });
    stream.on("test:pass", (data) => {
 -    if (data.todo !== undefined && data.todo !== false) problems.push(`a ${kind(data)} marked todo: ${where(data)} :: ${data.name}`);
      if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
-     if (data.skip === undefined || data.skip === false) return;
-     const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
+     if (data.skip === undefined || data.skip === false) {
+       if (own !== undefined && kind(data) === "test" && (DECLARED_SKIPS[repoPath(own)] ?? []).some((g) => g.tests.includes(data.name))) ranDeclared.set(own, [...(ranDeclared.get(own) ?? []), data.name]);

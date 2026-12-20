@@ -1,5 +1,9 @@
 [
   {
+    "path": "packages/core/test/audit/writeback-real.test.ts",
+    "reason": "a measurement on a real loop device that only CI's Linux job sets up: on the deletion runners its one test skips as declared, so no stub could turn it red here; the marker and the start rule it measures are proven by log-unsynced-marker and start-refuses-unsynced"
+  },
+  {
     "path": "packages/core/test/tooling/early-return.test.ts",
     "reason": "a check on the tests themselves, not on a source file: it reads test files and asserts none returns early on a platform, so there is no control line a stub could delete"
   },

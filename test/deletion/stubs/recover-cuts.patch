@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/audit/recover.ts b/packages/core/src/audit/recover.ts
+index 50550c3..7fb66a7 100644
+--- a/packages/core/src/audit/recover.ts
++++ b/packages/core/src/audit/recover.ts
+@@ -74,7 +74,6 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | {
+   // Step 2: cut, and record the cut as a row.
+   const fd = openOperatorFile("AUDIT_LOG", log, true);
+   try {
+-    ftruncateSync(fd, Buffer.byteLength(signedText, "utf8"));
+     const found = rows.length - m.count;
+     const shaped = shapeRow("audit-recovered", { count: m.count, written: m.seq - m.count, found, error: m.error }, NO_DIGEST);
+     const line = rowLine({ seq: m.count, time: new Date().toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: m.count === 0 ? GENESIS : lineHash(signed[m.count - 1] as string) });

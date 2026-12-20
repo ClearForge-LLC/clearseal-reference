@@ -1,0 +1,20 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 1990279..3ca4827 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -414,15 +414,6 @@ export class RecordingCage implements Cage {
+       if (typeof inner !== "function") continue;
+       const op = name.charAt(0) === "_" ? name.slice(1) : name;
+       const guarded = (self: unknown, args: unknown[]): unknown => {
+-        if (kind === "fs") {
+-          try {
+-            this.#live({ kind, op });
+-          } catch (err) {
+-            return PromiseOwn.reject(errorOf(err));
+-          }
+-        } else {
+-          this.#live({ kind, op });
+-        }
+         return applyOwn(inner as (...a: unknown[]) => unknown, self, args);
+       };
+       definePropertyOwn(target, name, {

@@ -1,0 +1,18 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 1990279..8cee421 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -368,13 +368,6 @@ export class RecordingCage implements Cage {
+   static revoke(cage: unknown): void {
+     if (typeof cage !== "object" || cage === null || !(#revoked in cage) || cage.#revoked) return;
+     cage.#revoked = true;
+-    for (let i = 0; i < cage.#ends.length; i++) {
+-      try {
+-        (cage.#ends[i] as () => void)();
+-      } catch {
+-        // An end that throws (a handle already closed) leaves the others to end.
+-      }
+-    }
+   }
+ 
+   /** SYS-14 (R7): a file handle or socket this cage gives, guarded on the object itself, not behind a wrapper: each

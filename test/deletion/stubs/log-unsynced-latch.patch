@@ -1,14 +1,12 @@
 diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
-index 3bf3224..295dbf5 100644
+index 17dbcdf..4e5ecbe 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -297,8 +297,7 @@ export class JsonLinesStore implements AuditStore {
-     try {
+@@ -357,7 +357,6 @@ export class JsonLinesStore implements AuditStore {
        fsyncSync(this.#fd);
      } catch (err) {
--      this.#logUnsynced = new LogUnsynced(err);
--      throw this.#logUnsynced;
-+      throw new LogUnsynced(err);
-     }
-   }
- 
+       const unsynced = new LogUnsynced(err);
+-      this.#logUnsynced = unsynced;
+       // R7: a durable record of the failure, beside the anchor, so the next start refuses until the recovery step. If
+       // it cannot be written either, the store has still stopped; what the next start can then know is stated (AU-9).
+       const code = (err as { code?: unknown } | null)?.code;

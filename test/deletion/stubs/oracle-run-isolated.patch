@@ -1,0 +1,13 @@
+diff --git a/packages/core/test/pinning/harness.ts b/packages/core/test/pinning/harness.ts
+index a8e287a..5dbc8f0 100644
+--- a/packages/core/test/pinning/harness.ts
++++ b/packages/core/test/pinning/harness.ts
+@@ -120,7 +120,7 @@ function asciiJson(value: unknown): string {
+ /** The oracle's answers, one subprocess for the whole batch. */
+ export function oracleAnswers(requests: readonly Request[]): Result[] {
+   const input = requests.map((r) => asciiJson(r)).join("\n") + "\n";
+-  const run = spawnSync(pythonCommand(), ["-I", ORACLE, "serve"], { input, maxBuffer: 1 << 30, env: PYTHON_ENV });
++  const run = spawnSync(pythonCommand(), [ORACLE, "serve"], { input, maxBuffer: 1 << 30 });
+   if (run.status !== 0) throw new Error(`the oracle failed (status ${String(run.status)}): ${run.stderr.toString("utf8").slice(0, 2000)}`);
+   const lines = run.stdout.toString("utf8").split("\n").filter((l) => l !== "");
+   if (lines.length !== requests.length) throw new Error(`the oracle answered ${String(lines.length)} of ${String(requests.length)} requests`);
