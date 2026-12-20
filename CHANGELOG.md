@@ -394,6 +394,17 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       CI's Linux job requires its real-device tests to run;
     - the oracle's interpreter must compute a digest of a fresh nonce, runs isolated with named variables only, and
       on CI is a fixed path the workflow sets up.
+  - Re-test fix round R8:
+    - a handler holds a frozen, prototype-less object over a file or connection the cage keeps to itself, never Node's
+      handle: it cannot be cloned or posted, its methods check their arguments and the call before each single read
+      or write, and at the end a step already queued settles in its own file, is refused and audited, and only then
+      is the file closed; R7's per-handle accessors are removed (SYS-14);
+    - the audit store proves at start that it can make its unsynced marker, writes it beside the log, looks for it
+      there and where R7 wrote it, and a marker it cannot write is named in every later error (AU-9);
+    - the development walkthrough runs through `scripts/check.mjs` with Node, a test fails any other npm step in a
+      workflow, and the directive check fails when it finds no file;
+    - the early-return lint is stated as best effort and finds more forms; a must-run path is resolved inside the
+      repository, and one outside it fails the run.
 
 ### Changed
 

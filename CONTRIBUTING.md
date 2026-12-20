@@ -32,11 +32,14 @@ tag.
 
 ## Checks every change must pass
 
-`npm ci && npm run check` (the Node version, typecheck, lint, build, tests) and `npm run leak-gate`. CI runs the
-gates as `node scripts/check.mjs`, never through npm: that file starts each tool by its own entry file with a fixed
-argument list and no shell, and fails on any step that does not exit 0. `npm run check` calls the same file, as a
-local convenience; npm's own configuration (its script shell, its workspaces setting) is outside the gate. CI also
-publishes a bill of materials and a vulnerability-audit summary on every run.
+`npm ci && npm run check` (the Node version, typecheck, lint, build, tests) and `npm run leak-gate`. CI runs every
+gate as `node scripts/check.mjs`, never through npm, the development walkthrough's too (`node scripts/check.mjs
+walkthrough`, which needs `dev/as-harness` installed and so runs only when named): that file starts each tool by its
+own entry file with a fixed argument list and no shell, and fails on any step that does not exit 0. npm runs only the
+installs, the bill of materials, the vulnerability audit and the pack, each named in a test that fails on any other
+npm, npx, pnpm or yarn step in a workflow. `npm run check` calls the same file, as a local convenience; npm's own
+configuration (its script shell, its workspaces setting) is outside the gate. CI also publishes a bill of materials
+and a vulnerability-audit summary on every run.
 
 The tests run through `scripts/test.mjs`, which passes a run only on plain passes. Its trust
 model: it refuses a silent pass that comes from its environment, its arguments, a config file or

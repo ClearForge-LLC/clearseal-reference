@@ -877,7 +877,7 @@ void describe("CSR-WO-3003 R8: the unsynced marker's place is proven at start, s
     }
   };
 
-  void it("AU-9 (R8): the marker is written beside the log, and a start refuses one found there or where R7 wrote it, beside the anchor file", async () => {
+  void it("AU-9 (R8): a failed fsync's marker sits next to the log, and a start refuses one found there or where R7 wrote it, beside the anchor file", async () => {
     const kit = auditKit();
     await failing(kit, false);
     const besideLog = fs.existsSync(`${kit.log}.unsynced`);

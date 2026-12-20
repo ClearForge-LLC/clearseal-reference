@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs, { constants, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile } from "node:fs/promises";
 import { type AddressInfo, connect as netConnect, createServer, Socket } from "node:net";
+import { Readable } from "node:stream";
 import { after, before, describe, it } from "node:test";
 import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
 
@@ -847,6 +848,28 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
     console.log(`HARNESS a child whose handler looked for a native handle to move: exit ${String(r.status)}, signal ${String(r.signal)}; ${said}`);
     assert.equal(r.status, 0, `the process survived the run's end: ${r.stderr.slice(-400)}`);
     assert.equal(said, "R8-5 ended; native handle: nothing to move");
+  });
+
+  void it("R8: a file's write methods take bytes or a string and nothing else: an async iterable, a stream or an object is refused before anything is written", async () => {
+    const inside = `${IN}/args-r8.txt`;
+    writeFileSync(inside, "ORIGINAL");
+    const c = new RecordingCage(parseDomain([`fs:${IN}`]), effects, undefined, undefined, STATE_CHANGE);
+    const file = await c.open(inside, "r+");
+    // Each would have Node's own writeFile write until it ends: no step the cage can bound.
+    async function* chunks(): AsyncGenerator<string> {
+      yield await Promise.resolve("LATE");
+      yield "R";
+    }
+    const tried: Record<string, string> = {};
+    const loose = file as unknown as { writeFile: (d: unknown) => Promise<unknown>; write: (d: unknown) => Promise<unknown> };
+    for (const [name, data] of [["async iterable", chunks()], ["stream", Readable.from(["LATE"])], ["object", { toString: () => "LATE" }]] as const) {
+      tried[`writeFile ${name}`] = await loose.writeFile(data).then(() => "written", (err: unknown) => (err as Error).name);
+      tried[`write ${name}`] = await loose.write(data).then(() => "written", (err: unknown) => (err as Error).name);
+    }
+    await file.close();
+    console.log(`CAGE R8 a file's writes given other things → ${JSON.stringify(tried)}; the file holds "${readFileSync(inside, "utf8")}"`);
+    assert.equal(readFileSync(inside, "utf8"), "ORIGINAL", "nothing was written");
+    for (const [k, v] of Object.entries(tried)) assert.equal(v, "TypeError", k);
   });
 
   void it("R8: a write still queued when the run ends lands in its own file, never another, and only then is the file closed; its result is refused", async () => {

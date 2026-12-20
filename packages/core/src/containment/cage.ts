@@ -403,7 +403,7 @@ export class RecordingCage implements Cage {
   readonly #onRevoked: ((use: RevokedUse) => void) | undefined;
   #revoked = false;
   #call: object | undefined;
-  /** SYS-14 (R7): how to end each file handle and socket this cage gave, run when it is revoked. */
+  /** SYS-14 (R7, R8): how to end each file and socket this cage holds for a handler, run when it is revoked. */
   readonly #ends: (() => void)[] = [];
 
   /** `realRoots`, when given, are the domain's roots already resolved (see recordingCageFactory);
@@ -421,11 +421,11 @@ export class RecordingCage implements Cage {
     freezeOwn(this);
   }
 
-  /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on every handle it gave (a
-   *  service unit; since R7 a file handle and a socket too), refuses (CageRevoked) with nothing reached or spawned,
-   *  heard by `onRevoked` alone; and (R7) each file handle it gave is closed and each socket destroyed, so what no
-   *  guard sees reaches nothing either. Dispatch and the reach harness call this for their own cage; on any other
-   *  object it does nothing. */
+  /** SYS-14 (R1): ends a cage once its call has settled. Every later operation on it, and on everything it gave (a
+   *  service unit; since R8 the file and connection objects of #file and #connected), refuses (CageRevoked) with
+   *  nothing reached or spawned, heard by `onRevoked` alone. Each socket it holds is destroyed now, and each file
+   *  closed once no step of it is running (#hold). Dispatch and the reach harness call this for their own cage; on
+   *  any other object it does nothing. */
   static revoke(cage: unknown): void {
     if (typeof cage !== "object" || cage === null || !(#revoked in cage) || cage.#revoked) return;
     cage.#revoked = true;
