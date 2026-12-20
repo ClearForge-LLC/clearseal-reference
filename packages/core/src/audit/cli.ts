@@ -3,7 +3,12 @@
 //   npm run audit -- verify --log <file> --anchor <file> --keys <allowlist.json>
 //   npm run audit -- verify --log <file> --anchor-journal <export> --keys <allowlist.json>
 //
-// The second reads a journal anchor (AUDIT_ANCHOR_SINK=stdout-journal, AU-31) as the journal exports it:
+//   npm run audit -- recover --log <file> (--anchor <file> | --anchor-journal <export>) --keys <allowlist.json>
+//
+// `recover` is the step after a failed fsync of the log (AU-9, R7; recover.ts): exit 0 when it cut and recorded, 1
+// when the log does not verify up to its last signed row (nothing changed), 2 with no marker or on a usage error.
+//
+// The journal form reads a journal anchor (AUDIT_ANCHOR_SINK=stdout-journal, AU-31) as the journal exports it:
 //
 //   journalctl _SYSTEMD_UNIT=<unit>.service --output=cat --no-pager > anchor-export.txt
 //
@@ -21,9 +26,10 @@ import { pathToFileURL } from "node:url";
 
 import { parseAllowlist } from "./signer.ts";
 import { verifyJournalAudit } from "./journal.ts";
+import { recoverAudit } from "./recover.ts";
 import { verifyAudit } from "./verify.ts";
 
-const USAGE = "usage: npm run audit -- verify --log <file> (--anchor <file> | --anchor-journal <export>) --keys <allowlist.json>";
+const USAGE = "usage: npm run audit -- (verify | recover) --log <file> (--anchor <file> | --anchor-journal <export>) --keys <allowlist.json>";
 
 export function runAudit(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error): number {
   const [command, ...rest] = argv;
@@ -41,9 +47,17 @@ export function runAudit(argv: readonly string[], out: (line: string) => void = 
   const anchor = opts.get("--anchor");
   const journal = opts.get("--anchor-journal");
   const keys = opts.get("--keys");
-  if (command !== "verify" || log === undefined || (anchor === undefined) === (journal === undefined) || keys === undefined) {
+  if ((command !== "verify" && command !== "recover") || log === undefined || (anchor === undefined) === (journal === undefined) || keys === undefined) {
     err(USAGE);
     return 2;
+  }
+  if (command === "recover") {
+    try {
+      return recoverAudit(log, anchor === undefined ? { journalExport: journal as string } : { file: anchor }, parseAllowlist(readFileSync(keys, "utf8")), out);
+    } catch (e) {
+      err(`audit recover: ${e instanceof Error ? e.message : "cannot read its inputs"}; nothing was removed`);
+      return 2;
+    }
   }
   let report: ReturnType<typeof verifyAudit>;
   try {

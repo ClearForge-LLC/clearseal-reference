@@ -10,7 +10,8 @@
 // in P3 and P4). The core ships the interfaces, a JSON-lines store, a file anchor and an in-memory
 // anchor for tests; the OS-log stores land with their editions.
 
-import { closeSync, fsyncSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, writeSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { type AuditRow, type Checkpoint, checkpointLine, checkpointPayload, GENESIS, lineHash, rowLine } from "./chain.ts";
 import { canonicalJson, parseCanonicalJson } from "../pinning/canonical.ts";
@@ -85,6 +86,55 @@ export class LogUnsynced extends Error {
   }
 }
 
+/** AU-9 (R7): where a store records that an fsync of its log failed: beside the anchor file, or beside the log when
+ *  the anchor is not a file (the journal). The recovery step (`audit recover`) reads it at the same place. */
+export function unsyncedMarkerPath(log: string, anchorFile?: string): string {
+  return `${anchorFile ?? log}.unsynced`;
+}
+
+/** AU-9 (R7): what the marker holds: the count the last checkpoint signed, the rows the log held at the failure, and
+ *  the failure's code. */
+export interface UnsyncedMarker {
+  readonly count: number;
+  readonly seq: number;
+  readonly error: string;
+}
+
+/** fsyncs the directory `path` names, so a name made or removed in it is on disk. Windows has no directory fsync. */
+export function syncDirectoryOf(path: string): void {
+  if (process.platform === "win32") return;
+  const fd = openSync(dirname(path), constants.O_RDONLY);
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** AU-9 (R7): writes the marker whole, as a new file it never follows, fsyncs it and its directory. Throws if any step
+ *  fails. */
+export function writeUnsyncedMarker(path: string, marker: UnsyncedMarker): void {
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
+  try {
+    writeWhole(fd, Buffer.from(`${canonicalJson({ count: marker.count, error: marker.error, seq: marker.seq })}\n`, "utf8"), "unsynced marker", () => undefined);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  syncDirectoryOf(path);
+}
+
+/** Whether anything is at the marker's name: a file, a link or anything else counts. */
+export function unsyncedMarkerPresent(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return false;
+    throw err;
+  }
+}
+
 /** R5: a checkpoint line the anchor wrote whole, whose fsync then failed (AU-3, AU-24). */
 export class AnchorUnsynced extends Error {
   constructor(cause: unknown) {
@@ -96,12 +146,15 @@ export class AnchorUnsynced extends Error {
 /** A file anchor: a separate operator-named file, opened append-only (AU-11). */
 export class FileAnchor implements AnchorSink {
   readonly #fd: number;
+  /** The anchor's path: the unsynced marker sits beside it (AU-9, R7). */
+  readonly path: string;
   /** AU-3 (R4): set when a write failed after part of a checkpoint line was written; nothing follows a torn line. */
   #torn = false;
   /** The anchor's bytes when it was opened, for the start-time check (AU-24). */
   readonly existing: Buffer;
   constructor(path: string, setting = "AUDIT_ANCHOR") {
     this.#fd = openOperatorFile(setting, path, true);
+    this.path = path;
     this.existing = readFileSync(this.#fd);
   }
   get fd(): number {
@@ -174,6 +227,8 @@ export class JsonLinesStore implements AuditStore {
   /** AU-9 (R6): the failed fsync of the log, once one failed; the store writes and signs nothing after it. */
   #logUnsynced: LogUnsynced | undefined;
   #resumed: { fromSeq: number; unanchored: number } | undefined;
+  /** AU-9 (R7): where the store records a failed fsync of its log. */
+  readonly #marker: string;
 
   constructor(options: JsonLinesStoreOptions) {
     this.digester = options.digester;
@@ -181,8 +236,12 @@ export class JsonLinesStore implements AuditStore {
     this.#signer = options.signer;
     this.#rowsEvery = options.checkpointRows;
     this.#now = options.now ?? Date.now;
+    this.#marker = unsyncedMarkerPath(options.log, options.anchor instanceof FileAnchor ? options.anchor.path : undefined);
     this.#fd = openOperatorFile("AUDIT_LOG", options.log, true);
     try {
+      // AU-9 (R7): an earlier run's fsync of this log failed. The rows after its last checkpoint may be in the page
+      // cache only, so nothing is adopted or signed until the recovery step has checked and cut them.
+      if (unsyncedMarkerPresent(this.#marker)) throw new AuditConfigError(`an fsync of the audit log failed in an earlier run (${this.#marker}): rows after its last checkpoint may not be on disk. Run \`npm run audit -- recover\` before the node writes more`);
       if (options.anchor instanceof FileAnchor && fileIdentity(options.anchor.fd) === fileIdentity(this.#fd)) throw new AuditConfigError("AUDIT_LOG and AUDIT_ANCHOR name the same file: the anchor is a separate file");
       for (const f of options.forbidden ?? []) {
         if (fileIdentity(this.#fd) === f.identity) throw new AuditConfigError(`AUDIT_LOG is the same file as ${f.setting}: the log is its own file`);
@@ -298,6 +357,14 @@ export class JsonLinesStore implements AuditStore {
       fsyncSync(this.#fd);
     } catch (err) {
       this.#logUnsynced = new LogUnsynced(err);
+      // R7: a durable record of the failure, beside the anchor, so the next start refuses until the recovery step. If
+      // it cannot be written either, the store has still stopped; what the next start can then know is stated (AU-9).
+      const code = (err as { code?: unknown } | null)?.code;
+      try {
+        writeUnsyncedMarker(this.#marker, { count: this.#checkpointedCount, seq: this.#seq, error: typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "unknown" });
+      } catch {
+        // Stated: a device that refuses this write too is outside the store's reach.
+      }
       throw this.#logUnsynced;
     }
   }

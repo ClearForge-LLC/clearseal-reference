@@ -12,7 +12,7 @@ const offWindows = () => process.platform !== "win32";
  * The skips allowed, by file, exact test name and condition (CSR-WO-3003 R3, R5, R6). Each test listed skips, saying
  * why, while its condition holds, so the count says it did not run; where the condition does not hold it must run, and
  * a skip fails as any other. The real-manager tests need the CI runner's polkit rule and CLEARSEAL_SYSTEMD_TESTS=1, the
- * tmpfs test its mount; R6: a test of one platform's behaviour skips on the others (test/fixtures/platform.ts).
+ * tmpfs test its mount, the write-back test (R7) its loop device; R6: a test of one platform's behaviour skips on the others (test/fixtures/platform.ts).
  * @type {Readonly<Record<string, readonly { readonly tests: readonly string[], readonly holds: () => boolean }[]>>}
  */
 export const DECLARED_SKIPS = Object.freeze({
@@ -27,6 +27,12 @@ export const DECLARED_SKIPS = Object.freeze({
     group(
       () => process.platform !== "linux" || process.env["CLEARSEAL_TMPFS"] === undefined,
       "on a small tmpfs the log fills, a row the disk cuts inside a character reads as a torn final line (exit 3)",
+    ),
+  ),
+  "packages/core/test/audit/writeback-real.test.ts": groups(
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_WRITEBACK"] === undefined || process.env["CLEARSEAL_WRITEBACK_BACKING"] === undefined,
+      "on a loop device whose backing tmpfs is full, the log's fsync fails, the marker is left beside the anchor, and the next start refuses; the recovery step then cuts what the disk never took",
     ),
   ),
   "packages/core/test/audit/journal.test.ts": groups(

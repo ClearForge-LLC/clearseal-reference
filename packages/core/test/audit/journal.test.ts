@@ -771,7 +771,7 @@ void describe("CSR-WO-3003 R6: only the export's anchor lines are decoded (AU-31
 });
 
 void describe("CSR-WO-3003 R6: a failed fsync of the log stops the store (AU-9)", () => {
-  void it("AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows", async () => {
+  void it("AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step", async () => {
     const kit = auditKit();
     const anchor = new FileAnchor(kit.anchor);
     const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
@@ -817,13 +817,9 @@ void describe("CSR-WO-3003 R6: a failed fsync of the log stops the store (AU-9)"
     assert.match(after, /an fsync of the audit log failed \(EIO.*writes no row and signs no checkpoint after it/, "a later append throws the same failure");
     assert.match(flushed, /an fsync of the audit log failed \(EIO/, "and so does a later flush");
     assert.deepEqual([report.exitCode, report.findings.map((f) => f.kind), report.unanchored], [4, [], 2], "the two rows after it are unanchored, never signed");
-    // On the next start, the log runs past the anchor's last checkpoint, so its rows are adopted.
-    const again = openAuditStore(auditFromEnv(kit.env));
-    assert.ok(again !== undefined, "a file-anchored store");
-    rowsOf(again, 1, 5);
-    await again.close();
-    const second = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
-    assert.deepEqual([second.exitCode, second.findings.map((f) => f.kind)], [0, []], "the next run anchors them");
+    // R7: the rows after the checkpoint may be in the page cache only, so the next start adopts nothing until the
+    // recovery step (the R7 tests below).
+    assert.throws(() => openAuditStore(auditFromEnv(kit.env)), /failed in an earlier run/, "the next start refuses");
   });
 });
 
@@ -871,5 +867,97 @@ void describe("CSR-WO-3003 R5: a final line cut inside a character is a torn lin
     assert.equal(said, "EFBIG");
     assert.ok((bytes.at(-1) ?? 0) >= 0x80 && !bytes.includes(0x0a), "the one row ends inside a character, with no newline");
     assert.deepEqual([report.exitCode, report.findings.map((f) => f.kind)], [3, ["torn-final-line"]]);
+  });
+});
+
+void describe("CSR-WO-3003 R7: a failed fsync of the log leaves a durable marker, and the next start waits for a recovery step (AU-9)", () => {
+  /** A file-anchored store, two rows checkpointed, two more written, and the log's fsync before the next checkpoint
+   *  failed: the rows after the checkpoint are in the page cache, and may not be on disk. */
+  const failed = async (kit: AuditKit): Promise<void> => {
+    const anchor = new FileAnchor(kit.anchor);
+    const s = new JsonLinesStore({ log: kit.log, anchor, anchorText: anchor.existing, digester: keyedDigester(kit.digestKid, kit.digestKey), signer: signerFromPem(kit.kid, kit.signingPem), checkpointRows: 2, checkpointMs: 3_600_000 });
+    rowsOf(s, 2);
+    rowsOf(s, 1, 2);
+    const restore = failNextFsync(s.logFd);
+    try {
+      rowsOf(s, 1, 3);
+    } catch {
+      // The failed fsync: the store has stopped.
+    } finally {
+      restore();
+    }
+    await s.close();
+  };
+  const recover = (kit: AuditKit): { code: number; out: string } => {
+    const lines: string[] = [];
+    const code = runAudit(["recover", "--log", kit.log, "--anchor", kit.anchor, "--keys", kit.keysFile], (l) => lines.push(l), (l) => lines.push(l));
+    return { code, out: lines.join("\n") };
+  };
+  const events = (kit: AuditKit): string[] => readFileSync(kit.log, "utf8").trimEnd().split("\n").map((l) => (JSON.parse(l) as { event: string }).event);
+
+  void it("AU-9 (R7): the failed fsync leaves a synced marker beside the anchor naming the last signed count, the rows written and the failure; the next start refuses until the recovery step", async () => {
+    const kit = auditKit();
+    await failed(kit);
+    const marker = `${kit.anchor}.unsynced`;
+    const present = fs.existsSync(marker);
+    let refused = "started";
+    try {
+      const again = openAuditStore(auditFromEnv(kit.env));
+      await again?.close();
+    } catch (err) {
+      refused = (err as Error).message;
+    }
+    console.log(`AUDIT after a failed log fsync: marker ${present ? readFileSync(marker, "utf8").trim() : "absent"}; the next start → ${refused}`);
+    assert.ok(present, "a marker beside the anchor");
+    assert.deepEqual(JSON.parse(readFileSync(marker, "utf8")), { count: 2, error: "EIO", seq: 4 }, "the last signed count, the rows written, and the failure");
+    assert.match(refused, /fsync of the audit log failed in an earlier run.*audit -- recover/, "the next start refuses, naming the recovery step");
+  });
+
+  void it("AU-9 (R7): `audit recover` checks the log up to its last signed row, cuts the rows after it, records that as a row, and removes the marker last; the next start runs and anchors it", async () => {
+    const kit = auditKit();
+    await failed(kit);
+    const r = recover(kit);
+    const after = events(kit);
+    const recovered = JSON.parse(readFileSync(kit.log, "utf8").trimEnd().split("\n")[2] ?? "{}") as { seq: number; principal: string; fields: Record<string, unknown> };
+    const again = openAuditStore(auditFromEnv(kit.env));
+    assert.ok(again !== undefined, "the next start runs");
+    rowsOf(again, 1, 9);
+    await again.close();
+    const report = verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist);
+    console.log(`AUDIT recover → exit ${String(r.code)}: ${r.out}\n  the log then: ${JSON.stringify(after)}; after the next run verify exit ${String(report.exitCode)} ${JSON.stringify(report.findings.map((f) => f.kind))}`);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(after, ["tool-call", "tool-call", "audit-recovered"], "the two signed rows, then the recovery's own row");
+    assert.deepEqual([recovered.seq, recovered.principal, recovered.fields], [2, "node", { count: 2, error: "EIO", found: 2, written: 2 }], "it names what it cut and why");
+    assert.equal(fs.existsSync(`${kit.anchor}.unsynced`), false, "the marker is gone");
+    assert.deepEqual([report.exitCode, report.findings.map((f) => f.kind)], [0, []], "the next run signs over the recovery row");
+  });
+
+  void it("AU-9 (R7): `audit recover` refuses a log that does not verify up to its last signed row, and changes nothing", async () => {
+    const kit = auditKit();
+    await failed(kit);
+    const lines = readFileSync(kit.log, "utf8").split("\n");
+    lines[0] = (lines[0] ?? "").replace('"p0"', '"pX"');
+    writeFileSync(kit.log, lines.join("\n"));
+    const before = readFileSync(kit.log);
+    const r = recover(kit);
+    console.log(`AUDIT recover over an edited signed row → exit ${String(r.code)}: ${r.out.split("\n")[0] ?? ""}`);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /does not verify up to its last signed row/);
+    assert.deepEqual(readFileSync(kit.log), before, "the log is unchanged");
+    assert.ok(fs.existsSync(`${kit.anchor}.unsynced`), "the marker stays");
+  });
+
+  void it("AU-9 (R7): a recovery cut short after its row, before the marker went, is run again to the same end: one recovery row", async () => {
+    const kit = auditKit();
+    await failed(kit);
+    const marker = `${kit.anchor}.unsynced`;
+    const kept = readFileSync(marker);
+    assert.equal(recover(kit).code, 0);
+    writeFileSync(marker, kept);
+    const again = recover(kit);
+    console.log(`AUDIT recover run again over its own row → exit ${String(again.code)}: ${again.out}; the log ${JSON.stringify(events(kit))}`);
+    assert.equal(again.code, 0, again.out);
+    assert.deepEqual(events(kit), ["tool-call", "tool-call", "audit-recovered"], "one recovery row");
+    assert.equal(fs.existsSync(marker), false);
   });
 });

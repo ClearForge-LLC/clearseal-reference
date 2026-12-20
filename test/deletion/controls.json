@@ -14481,7 +14481,7 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
       ]
     },
     {
@@ -14496,7 +14496,7 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
       ]
     },
     {
@@ -14511,7 +14511,7 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
       ]
     },
     {
@@ -14526,7 +14526,7 @@
         "packages/core/test/audit/journal.test.ts"
       ],
       "mustFail": [
-        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; the next start adopts the unanchored rows"
+        "AU-9 (R6): after the log's fsync fails, every later append and flush throws it and nothing more is signed, at close included; since R7 the next start refuses until the recovery step"
       ]
     },
     {

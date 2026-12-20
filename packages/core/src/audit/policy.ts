@@ -93,6 +93,8 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   // CSR-WO-3003 §2 (audit/RULES.md AU-29): the rows whose journal mirror failed since the last checkpoint.
   "audit-mirror-failed": { principal: "node", fields: { count: "int" } },
   "audit-resumed": { principal: "node", fields: { fromSeq: "int", unanchored: "int" } },
+  // AU-9 (R7): `audit recover` cut the log to its last signed count after a failed fsync, and says what it cut.
+  "audit-recovered": { principal: "node", fields: { count: "int", written: "int", found: "int", error: "code" } },
   // CSR-WO-2017 §1.1: every event the core emits is here (AU-26).
   "approval-approver-default": { principal: "node", fields: { approver: "principal" } },
   "approval-capacity-burst": { principal: "node", fields: { refused: "int" } },
