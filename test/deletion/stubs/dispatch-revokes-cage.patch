@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 147c093..337d823 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -616,7 +616,6 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
+     // service handle it gave. A later use is refused and audited as the node's (cage-revoked), never as this call's.
+     const end = (): void => {
+       facade.revoke();
+-      RecordingCage.revoke(callCtx.cage);
+     };
+     try {
+       result = await runHandlerOnce(target, args, callCtx, ctx, outcome, facade, end);

@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+# CSR-WO-3003 R6: no Node here reads or writes a compile cache. scripts/test.mjs refuses every other NODE_* variable.
+env:
+  NODE_DISABLE_COMPILE_CACHE: "1"
+
 jobs:
   test:
     strategy:
@@ -23,10 +27,76 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: node --version
+      # CSR-WO-3003 R7: the oracle cross-check's interpreter, at the fixed path this step sets up and names in
+      # CLEARSEAL_PYTHON; the check runs it isolated (-I) with named variables only (packages/core/test/pinning).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: "3.12"
+      - shell: bash
+        env:
+          PYTHON_PATH: ${{ steps.python.outputs.python-path }}
+        run: echo "CLEARSEAL_PYTHON=$PYTHON_PATH" >> "$GITHUB_ENV"
       - run: npm ci
-      - run: npm run check
+      # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
+      # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
+      # and nothing else, measured on this runner (a restart of any other unit stays refused); the tests run with
+      # CLEARSEAL_SYSTEMD_TESTS=1 only where it is installed. The runner's user reads the system journal
+      # (groups adm and systemd-journal, measured). Windows runs neither: the binding is Linux's.
+      - if: runner.os == 'Linux'
+        run: |
+          printf '%s\n' 'polkit.addRule(function(action, subject) {' \
+            '  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "runner" && /^clearseal-test-[a-z0-9-]+\.service$/.test(action.lookup("unit") || "")) { return polkit.Result.YES; }' \
+            '});' | sudo -n tee /etc/polkit-1/rules.d/50-clearseal-test-units.rules
+          # polkitd reads a new rule file on its own; the measurement waited this long before relying on it.
+          sleep 3
+          echo "CLEARSEAL_SYSTEMD_TESTS=1" >> "$GITHUB_ENV"
+      # CSR-WO-3003 R5 (AU-20): a small tmpfs, the runner's own, for packages/core/test/audit/tmpfs-real.test.ts, which
+      # fills it so the disk cuts a log row inside a character. Elsewhere that test skips, counted by name.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo -n mkdir -p /mnt/clearseal-tmpfs
+          sudo -n mount -t tmpfs -o "size=64k,mode=0700,uid=$(id -u),gid=$(id -g)" clearseal-tmpfs /mnt/clearseal-tmpfs
+          echo "CLEARSEAL_TMPFS=/mnt/clearseal-tmpfs" >> "$GITHUB_ENV"
+      # CSR-WO-3003 R7 (AU-9): a small ext4 file system with no journal, the runner's user's, on a device-mapper device
+      # over a loop device, for packages/core/test/audit/writeback-real.test.ts. Two scripts, named to the test, switch
+      # the device to the error table (every request fails) and back. A loop device over a full tmpfs does not do: on
+      # this kernel it lost rows while every fsync reported success, and logged no I/O error (FEEDBACK F83). Elsewhere
+      # the test skips, counted by name.
+      - if: runner.os == 'Linux'
+        run: |
+          img="$RUNNER_TEMP/clearseal-wb.img"
+          truncate -s 16m "$img"
+          dev=$(sudo -n losetup --find --show "$img")
+          size=$(sudo -n blockdev --getsz "$dev")
+          echo "0 $size linear $dev 0" | sudo -n dmsetup create clearseal-wb
+          sudo -n mkfs.ext4 -q -O ^has_journal -E "root_owner=$(id -u):$(id -g)" /dev/mapper/clearseal-wb
+          sudo -n mkdir -p /mnt/clearseal-wb
+          sudo -n mount -o errors=continue /dev/mapper/clearseal-wb /mnt/clearseal-wb
+          printf '#!/bin/sh\nset -e\nsudo -n dmsetup suspend --nolockfs clearseal-wb\necho "0 %s error" | sudo -n dmsetup load clearseal-wb\nsudo -n dmsetup resume clearseal-wb\n' "$size" > "$RUNNER_TEMP/clearseal-wb-fail"
+          printf '#!/bin/sh\nset -e\nsudo -n dmsetup suspend --nolockfs clearseal-wb\necho "0 %s linear %s 0" | sudo -n dmsetup load clearseal-wb\nsudo -n dmsetup resume clearseal-wb\n' "$size" "$dev" > "$RUNNER_TEMP/clearseal-wb-mend"
+          chmod 0755 "$RUNNER_TEMP/clearseal-wb-fail" "$RUNNER_TEMP/clearseal-wb-mend"
+          echo "CLEARSEAL_WRITEBACK=/mnt/clearseal-wb" >> "$GITHUB_ENV"
+          echo "CLEARSEAL_WRITEBACK_FAIL=$RUNNER_TEMP/clearseal-wb-fail" >> "$GITHUB_ENV"
+          echo "CLEARSEAL_WRITEBACK_MEND=$RUNNER_TEMP/clearseal-wb-mend" >> "$GITHUB_ENV"
+      # CSR-WO-3003 R7: on this job the real-device tests must run, not skip: the runner fails the run if any declared
+      # test of these files skipped here, and names every declared test that ran.
+      - if: runner.os == 'Linux'
+        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts" >> "$GITHUB_ENV"
+      # CSR-WO-3003 R7: the gates run with Node directly, never through npm, whose own configuration (a script shell, a
+      # workspaces setting, a shell taken from PATH or ComSpec) could make `npm run` exit 0 having run nothing.
+      - run: node scripts/check.mjs
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}
+      # CSR-WO-3003 R7 (AU-9): what the kernel saw under the write-back test's device, printed whatever the gate's
+      # result: the kernel, the loop and device-mapper settings, and the kernel log's lines about them.
+      - if: always() && runner.os == 'Linux'
+        run: |
+          uname -r
+          losetup -l || true
+          findmnt /mnt/clearseal-wb || true
+          sudo -n dmsetup table || true
+          sudo -n dmesg | grep -E "loop|dm-|device-mapper|EXT4|I/O error" | tail -n 60 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: recipe-${{ matrix.os }}
@@ -34,10 +104,13 @@ jobs:
           if-no-files-found: error
       # CSR-WO-1000: the canonical-form vectors are written only by the Python oracle. Regenerate
       # them and fail on any difference from the committed file. This runs on Linux, where the
-      # checkout keeps the file's line endings as committed. CSR-WO-2009: the oracle writes version 2;
-      # version 1's file is frozen, unwritten, and the vectors test holds every tool vector to it.
+      # checkout keeps the file's line endings as committed. CSR-WO-3003: the oracle writes version 3;
+      # version 1's and version 2's files are frozen, unwritten, and the vectors test holds every tool
+      # vector to them.
+      # R7: the interpreter the oracle cross-check uses, set up above, run isolated.
       - if: runner.os == 'Linux'
-        run: python3 packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
+        run: |
+          "$CLEARSEAL_PYTHON" -I packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v3.json packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
 
   # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
   # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two
@@ -110,7 +183,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --self-test
       # The shards partition the manifest: total, disjoint and deterministic (CSR-WO-2008a §1.2).
       - run: node scripts/test.mjs "scripts/control-deletion.test.mjs"
@@ -135,7 +208,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --shard "${{ matrix.shard }}/${{ needs.control-deletion-plan.outputs.n }}"
 
   # The job named control-deletion: green only if the plan, the self-test and every shard succeeded.
@@ -178,9 +251,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm ci --prefix dev/as-harness
-      # The harness's own types, with its dependencies installed (the root lint checks it without them).
-      - run: npx tsc -p dev/as-harness
-      - run: npm --prefix dev/as-harness run walkthrough
+      # With node, as every gate: the build, then the harness's types and its walkthrough (scripts/check.mjs).
+      - run: node scripts/check.mjs walkthrough
 
   leak-gate:
     runs-on: ubuntu-latest

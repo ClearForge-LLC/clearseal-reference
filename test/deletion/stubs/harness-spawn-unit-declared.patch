@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -240,7 +240,7 @@ function installShim(): { log: Observed[]; uninstall: () => void } {
+ function declared(o: Observed, domain: Domain): boolean {
+   if (o.kind === "svc") return holdsOwn(domain.services, o.sink);
+   // SYS-11: the systemd binding's own spawn, for a unit the tool's domain names; no other child process.
+-  if (o.kind === "spawn") return o.unit !== undefined && holdsOwn(domain.services, o.unit);
++  if (o.kind === "spawn") return o.unit !== undefined;
+   if (o.kind === "fs") {
+     const p = o.sink.replace(/\\/g, "/");
+     if (!posix.isAbsolute(p)) return false;

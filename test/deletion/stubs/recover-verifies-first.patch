@@ -1,0 +1,16 @@
+diff --git a/packages/core/src/audit/recover.ts b/packages/core/src/audit/recover.ts
+index 2831cbb..015c7ee 100644
+--- a/packages/core/src/audit/recover.ts
++++ b/packages/core/src/audit/recover.ts
+@@ -74,11 +74,6 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | {
+   const report = "file" in anchor ? verifyAudit(signedText, readFileSync(anchor.file), allowlist) : verifyJournalAudit(signedText, readFileSync(anchor.journalExport), allowlist);
+   // A count of 0 against an anchor that holds no checkpoint at all: nothing was ever signed, and that is clean here.
+   const nothingSigned = m.count === 0 && report.exitCode === 4 && report.findings.length === 0 && report.checkpoints === 0;
+-  if (report.exitCode !== 0 && !nothingSigned) {
+-    out(`audit recover: FAILED — the log does not verify up to its last signed row (${String(m.count)}): nothing was changed; decide by hand (audit verify)`);
+-    for (const f of report.findings) out(`  ${f.kind}  ${f.where}  ${f.detail}`);
+-    return 1;
+-  }
+   // Step 2: cut, and record the cut as a row. The cut takes a descriptor opened without O_APPEND: Windows opens an
+   // appending one for appends alone, and refuses it a truncation (EPERM).
+   const cut = openOperatorFile("AUDIT_LOG", log, true, false);

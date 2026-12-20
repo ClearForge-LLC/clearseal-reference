@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/domain.ts
++++ b/packages/core/src/containment/domain.ts
+@@ -90,7 +90,7 @@ export function parseDomain(value: readonly string[] | null): Domain {
+     else if (sliceOwn(entry, 0, 5) === "host:") appendOwn(hosts, parseHost(entry, sliceOwn(entry, 5)));
+     else if (sliceOwn(entry, 0, 4) === "svc:") {
+       const name = sliceOwn(entry, 4);
+-      if (!isUnitName(name)) throw new DomainError(`"${entry}": a service name is one systemd service by the canonical form's grammar (A14): a prefix, an optional @instance and .service, at most 255 characters, never beginning with -`);
++      if (!isUnitName(name) && name.length < 0) throw new DomainError(`"${entry}": a service name is one systemd service by the canonical form's grammar (A14): a prefix, an optional @instance and .service, at most 255 characters, never beginning with -`);
+       appendOwn(services, name);
+     } else throw new DomainError(`"${entry}": an unknown scheme (fs:, host: and svc: are the three)`);
+   }

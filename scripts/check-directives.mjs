@@ -26,6 +26,12 @@ const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--
   encoding: "utf8",
 }).split("\0").filter(Boolean);
 
+// A scan of nothing is not a pass: an empty set means the listing itself found nothing to check.
+if (files.length === 0) {
+  console.error("check-directives: no files to scan; an empty file set is a failure");
+  process.exit(1);
+}
+
 // Every `//` and every `/*` is treated as a comment start, overlapping, without tracking strings:
 // a stray `/*` in a string or regex cannot swallow a real directive after it. The cost is a false
 // positive on a string that looks like a directive, which fails closed.

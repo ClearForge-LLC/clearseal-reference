@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/verify.ts b/packages/core/src/audit/verify.ts
+index 2ecd431..d300aaf 100644
+--- a/packages/core/src/audit/verify.ts
++++ b/packages/core/src/audit/verify.ts
+@@ -77,7 +77,7 @@ export function decodeStrict(input: string | Uint8Array): string | undefined {
+   try {
+     return complete + UTF8.decode(input.subarray(end));
+   } catch {
+-    return complete + TORN_TAIL;
++    return undefined;
+   }
+ }
+ 

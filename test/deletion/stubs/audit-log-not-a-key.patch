@@ -1,7 +1,9 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index bfd7e3d..6eb7de9 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -127,7 +127,7 @@ export class JsonLinesStore implements AuditStore {
-     try {
+@@ -283,7 +283,7 @@ export class JsonLinesStore implements AuditStore {
+       }
        if (options.anchor instanceof FileAnchor && fileIdentity(options.anchor.fd) === fileIdentity(this.#fd)) throw new AuditConfigError("AUDIT_LOG and AUDIT_ANCHOR name the same file: the anchor is a separate file");
        for (const f of options.forbidden ?? []) {
 -        if (fileIdentity(this.#fd) === f.identity) throw new AuditConfigError(`AUDIT_LOG is the same file as ${f.setting}: the log is its own file`);

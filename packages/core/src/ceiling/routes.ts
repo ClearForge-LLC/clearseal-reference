@@ -123,12 +123,18 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
     // WIN-13: a window is decided by a person through its link and code, never by a delegated approver. L6
     // (CSR-WO-2012): only a verified approver's attempt is a row of its own; anyone else is counted.
     const verdict = await service.verifyDelegated(req.headers);
-    if (verdict === undefined || verdict === "timeout" || !verdict.ok) {
+    // G6 (R4): a verifier that broke its contract is counted by its reason and charged, as on the approval routes.
+    if (verdict !== undefined && verdict !== "timeout" && verdict.kind === "contract") {
+      service.noteUnauthenticated(verdict.reason);
+      fail(500, { error: "internal" });
+      return true;
+    }
+    if (verdict === undefined || verdict === "timeout" || verdict.kind !== "principal") {
       service.noteUnauthenticated();
       fail(401, { error: "unauthenticated" });
       return true;
     }
-    service.windowRefused(requests[1] ?? "", windows.policySha256, verdict.principal.id);
+    service.windowRefused(requests[1] ?? "", windows.policySha256, verdict.id);
     fail(403, { error: "human-required" });
     return true;
   }

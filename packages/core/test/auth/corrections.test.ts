@@ -26,6 +26,7 @@ import { legacyHeaders, modern, modernBody, modernHeaders, raw, type Reply, star
 import { selfSigned } from "./cert.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "./issuer.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
 let issuer: TestIssuer;
 let clock = Math.floor(Date.now() / 1000) * 1000;
@@ -454,8 +455,7 @@ void describe("adversarial A2, A3, A5, A6, A9", () => {
     }
   });
 
-  void it("A9: a FIFO is refused at once, without blocking the start", () => {
-    if (process.platform === "win32") return; // no FIFOs; the regular-file check stands
+  void it("A9: a FIFO is refused at once, without blocking the start", { skip: ONLY_POSIX }, () => {
     const fifo = join(scratch, "a9.fifo");
     execFileSync("mkfifo", [fifo]);
     const t = performance.now();

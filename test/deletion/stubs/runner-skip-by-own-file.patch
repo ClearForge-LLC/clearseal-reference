@@ -1,0 +1,22 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index b7c39e4..affa130 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -111,13 +111,14 @@ async function runFiles(list, own) {
+       return;
+     }
+     const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
+-    if (own === undefined || kind(data) !== "test" || !declaredSkip(repoPath(own), data.name)) {
++    const byEvent = data.file === undefined ? undefined : repoPath(data.file);
++    if (byEvent === undefined || kind(data) !== "test" || !declaredSkip(byEvent, data.name)) {
+       problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
+       return;
+     }
+-    const list = declared.get(own) ?? [];
++    const list = declared.get(own ?? path.resolve(data.file ?? "")) ?? [];
+     list.push(named);
+-    declared.set(own, list);
++    declared.set(own ?? path.resolve(data.file ?? ""), list);
+   });
+   for await (const chunk of stream.compose(spec)) {
+     process.stdout.write(chunk);

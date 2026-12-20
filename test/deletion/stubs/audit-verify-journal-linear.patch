@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
+index 15235d2..9c38fa1 100644
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -306,7 +306,7 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
+     let text = "";
+     for (const l of run) text += `${l.text}\n`;
+     if (r === runs.length - 1 && torn) text = text.slice(0, -1);
+-    const report = checkAnchor(log.lines, text, keys);
++    const report = checkAnchor(checkLog(logText).lines, text, keys);
+     for (const f of report.findings) {
+       const at = run[Number(/\d+$/.exec(f.where)?.[0] ?? 1) - 1] ?? first;
+       // A run that does not start at 0 is the dropped-checkpoint case, reported above: the anchor pass's

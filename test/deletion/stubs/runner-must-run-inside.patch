@@ -1,0 +1,15 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index cd59ba6..5867b53 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -169,10 +169,6 @@ const mustRun = [];
+ for (const raw of (process.env["CLEARSEAL_MUST_RUN"] ?? "").split(",").map((f) => f.trim()).filter((f) => f !== "")) {
+   const posix = raw.replaceAll("\\", "/");
+   const rel = path.relative(process.cwd(), path.resolve(posix)).split(path.sep).join("/");
+-  if (rel === "" || rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) {
+-    problems.push(`CLEARSEAL_MUST_RUN names ${raw}, which is outside the repository`);
+-    continue;
+-  }
+   mustRun.push(rel);
+   if (!existsSync(path.resolve(rel))) problems.push(`CLEARSEAL_MUST_RUN names ${rel}, which does not exist`);
+   // R9: only a file DECLARED_SKIPS names can be held to run its declared tests; any other entry would never be judged.

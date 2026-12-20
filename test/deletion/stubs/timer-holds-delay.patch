@@ -1,0 +1,16 @@
+diff --git a/packages/core/src/containment/own.ts b/packages/core/src/containment/own.ts
+index 0d591c0..1040421 100644
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -134,7 +134,10 @@ const TIMEOUT_MAX = 2 ** 31 - 1;
+ export function timerHolds(timer: object, fn: unknown, ms: number): boolean {
+   const onTimeout = descriptorOf(timer, "_onTimeout");
+   const idle = descriptorOf(timer, "_idleTimeout");
+-  return onTimeout !== undefined && hasOwnOwn(onTimeout, "value") && onTimeout.value === fn && idle !== undefined && hasOwnOwn(idle, "value") && idle.value === (ms >= 1 && ms <= TIMEOUT_MAX ? ms : 1);
++  return onTimeout !== undefined && hasOwnOwn(onTimeout, "value") && onTimeout.value === fn;
++  void idle;
++  void ms;
++  void TIMEOUT_MAX;
+ }
+ export const isSafeIntegerOwn = Number.isSafeInteger;
+ export const floorOwn = Math.floor;

@@ -1,7 +1,9 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 1990279..8a43cf8 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -474,7 +474,6 @@ export class RecordingCage implements Cage {
-     const handle = await this.open(temp, "wx");
+@@ -692,7 +692,6 @@ export class RecordingCage implements Cage {
+     const handle = await this.#openChecked(temp, "wx");
      let renamed = false;
      try {
 -      if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);

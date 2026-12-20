@@ -219,7 +219,7 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
 
   void it("a delegated listing at start is a row by name", async () => {
     const kit = auditKit();
-    const contained = make("contained", tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue"] }));
+    const contained = make("contained", tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["host:queue.example.invalid:443"] }));
     const manifest = join(DIR, "delegation-manifest.json");
     writeFileSync(manifest, serializeManifest(buildManifest([contained])));
     const hash = pinnedHash([contained], "contained");
@@ -228,7 +228,7 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     await t.close();
     const rows = rowsOf(kit);
     assert.deepEqual(rows.filter((r) => r.event === "unlisted" || r.principal === "unattributed"), [], "no row is unlisted or unattributed");
-    byName(rows.find((r) => r.event === "approval-delegation-contained"), "approval-delegation-contained", "node", ["tool", "hash", "domain"], { tool: "contained", hash, domain: "svc:fixture-queue" });
+    byName(rows.find((r) => r.event === "approval-delegation-contained"), "approval-delegation-contained", "node", ["tool", "hash", "domain"], { tool: "contained", hash, domain: "host:queue.example.invalid:443" });
     verified(kit, readFileSync(kit.anchor));
     pastes.push(`DELEGATION end to end: approval-delegation-contained by node {tool, hash, domain}; audit verify exit 0`);
   });

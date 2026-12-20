@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 76c7e7c..c03d8ad 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -732,7 +732,7 @@ export class RecordingCage implements Cage {
+       await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
+     };
+     methods["close"] = () => close("close");
+-    return freezeOwn(methods) as unknown as CageFile;
++    return methods as unknown as CageFile;
+   }
+ 
+   /** `open`'s checks and open, before the facade: `replace` holds its temporary file's handle itself and never gives

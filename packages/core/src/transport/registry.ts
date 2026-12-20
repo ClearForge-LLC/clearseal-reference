@@ -13,7 +13,7 @@ import { isPlainObject } from "./jsonrpc.ts";
 import { walkSchema } from "./schema-walk.ts";
 import type { SchemaFailure } from "./schema.ts";
 import type { Principal } from "./verifier.ts";
-import type { Cage, Reach } from "../containment/cage.ts";
+import type { Cage, CageFactory } from "../containment/cage.ts";
 import type { PromptArgument } from "../pinning/manifest.ts";
 import type { ParsedTemplate } from "./primitives.ts";
 
@@ -84,7 +84,7 @@ export interface RegisteredTool {
   validate: (args: unknown) => ValidationVerdict | Promise<ValidationVerdict>;
   paramHeaders: readonly ParamHeader[];
   /** A fresh cage for one call, built from the tool's pinned domain. Absent: an empty domain. */
-  newCage?: (onRefused?: (reach: Reach) => void) => Cage;
+  newCage?: CageFactory;
   /** Present when the tool's pinned tag is `elevated`: every call needs a grant (CSR-WO-2001), and
    *  `humanOnly` when only a human may decide it (approval/RULES.md APR-6). */
   approval?: Readonly<{ humanOnly: boolean }>;
@@ -104,7 +104,7 @@ export interface PinningStatus {
 export interface RegisteredResource {
   readonly definition: Readonly<{ uri: string; name: string; description: string; mimeType: string }>;
   readonly handler: ResourceHandler;
-  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+  readonly newCage: CageFactory;
 }
 
 /** One template variable's checks, compiled when the node is built (transport/RESOURCES.md TR-6). */
@@ -125,7 +125,7 @@ export interface RegisteredTemplate {
    *  A longer URI is never matched against it, so no URI is scanned or decoded past what could pass. */
   readonly maxUriLength: number;
   readonly handler: ResourceHandler;
-  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+  readonly newCage: CageFactory;
 }
 
 /** A registered prompt: what prompts/list serves (its arguments in canonical order), its handler and
@@ -133,7 +133,7 @@ export interface RegisteredTemplate {
 export interface RegisteredPrompt {
   readonly definition: Readonly<{ name: string; description: string; arguments: readonly Readonly<PromptArgument>[] }>;
   readonly handler: PromptHandler;
-  readonly newCage: (onRefused?: (reach: Reach) => void) => Cage;
+  readonly newCage: CageFactory;
 }
 
 /** The resources, resource templates and prompts a node serves, each list in manifest order (by URI

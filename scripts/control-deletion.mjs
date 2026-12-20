@@ -59,6 +59,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { declaredSkip } from "./declared-skips.mjs";
+
 /**
  * @typedef {object} Row
  * @property {string} id
@@ -146,7 +148,7 @@ const wallClock = (e) => e.name.includes(WALL_CLOCK_TAG) || e.failureType === "t
 /** Controls that live outside a package's source: the supply-boundary checker, the leak gate, whose
  *  history-until entry is proven by deletion (CSR-WO-2012 §1.16, the owner's ruling of 2026-11-30), and this
  *  runner's own `[wall-clock]` rule (CSR-WO-2017 I2): a stub edits the copy's runner, which the copy's tests ask. */
-const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs", "scripts/control-deletion.mjs"];
+const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs", "scripts/control-deletion.mjs", "scripts/test.mjs", "scripts/check.mjs", "scripts/check-directives.mjs", "scripts/declared-skips.mjs", "packages/core/test/pinning/harness.ts"];
 
 // The runner's own red-proofs: each manifest holds one row built to be wrong, and the runner must
 // fail on it, for that reason. Run first in CI, so a runner that stopped telling red from green
@@ -338,7 +340,8 @@ export function loadManifest(file) {
 
 /**
  * What keeps the unpatched tree from being a baseline: a file that ran no tests, a test that failed, was skipped or
- * is todo, a row's named test that is missing or did not pass. A `WALL_CLOCK_TAG` test's outcome is not one, and
+ * is todo, a row's named test that is missing or did not pass. A skip the suite declares (scripts/declared-skips.mjs),
+ * while its condition holds, is no such thing (R6: a test of another platform's behaviour skips here). A `WALL_CLOCK_TAG` test's outcome is not one, and
  * nor is a suite's failure that is only its subtests' (each failing subtest is reported on its own).
  * @param {TestLine[]} events
  * @param {Row[]} rows
@@ -353,7 +356,7 @@ export function baselineProblems(events, rows, allTests) {
     if (e.outcome !== "pass" && wallClock(e)) continue;
     if (e.outcome !== "pass") {
       if (e.failureType !== "subtestsFailed") problems.push(`${e.file}: "${e.name}" fails on the unpatched tree (${String(e.failureType)}${e.cause === undefined ? "" : `, ${e.cause}`})`);
-    } else if (e.skip || e.todo) problems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
+    } else if (e.todo || (e.skip && !declaredSkip(e.file, e.name))) problems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
   }
   for (const row of rows) {
     for (const name of row.mustFail) {

@@ -1,0 +1,13 @@
+diff --git a/scripts/check.mjs b/scripts/check.mjs
+index 0ea6dd7..632a3fa 100644
+--- a/scripts/check.mjs
++++ b/scripts/check.mjs
+@@ -66,7 +66,7 @@ const fail = (why) => {
+ const steering = Object.keys(process.env).filter((name) => /^NODE_/i.test(name) && name !== "NODE_DISABLE_COMPILE_CACHE" && name !== "NODE_EXE");
+ if (process.execArgv.length > 0 || steering.length > 0) fail(`Node was given options (execArgv or ${steering.sort().join(", ") || "none"}); the gates run only with what this file sets`);
+ const asked = process.argv.slice(2);
+-if (asked.length > 1 || (asked.length === 1 && !Object.hasOwn(GATES, asked[0] ?? ""))) fail(`it takes one gate name or none (${[...ORDER, ...NAMED_ONLY].join(", ")}), not ${JSON.stringify(asked)}`);
++if (asked.length > 1) fail(`it takes one gate name or none (${[...ORDER, ...NAMED_ONLY].join(", ")}), not ${JSON.stringify(asked)}`);
+ const gates = asked.length === 1 ? asked : ORDER;
+ 
+ let ran = 0;

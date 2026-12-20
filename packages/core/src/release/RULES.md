@@ -540,7 +540,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
 - **RI-37** **Workers and child processes outside the pool: stated, with a tripwire.** A `Worker` started by listed
   code other than the pool would get none of the hooks and no `--no-addons`, and a child process gets no hook at all.
   - No shipped module does it. That is held by a CI tripwire over the modules the node loads at start: none but the
-    pool, the check and the worker's own module names `worker_threads`, and none names `child_process`.
+    pool, the check and the worker's own module names `worker_threads`, and none names `child_process` but the
+    systemd binding (CSR-WO-3003 §1, the gate's G1), which spawns only `/usr/bin/systemctl` and `/usr/bin/journalctl`,
+    checked root-owned at start and before every spawn (containment/RULES.md SYS-3): never node, so no hook is missed.
   - Wrapping `worker_threads.Worker` instead was not built. A faithful wrap would have to rewrite `workerData` and
     `eval` for workers that no shipped code starts, and a child process cannot be held in-process at all.
 

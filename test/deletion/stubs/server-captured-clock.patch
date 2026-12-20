@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 6ecfd97..b806e2e 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -362,7 +362,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+       const atLimit = (): void => {
+         resolve(TIMED_OUT);
+       };
+-      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
++      timer = setTimeout(atLimit, limits.verifierTimeoutMs);
+       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
+       if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
+     });

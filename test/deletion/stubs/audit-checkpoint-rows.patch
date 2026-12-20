@@ -1,9 +1,11 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index a7ef5d5..7c48ea8 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -204,7 +204,7 @@ export class JsonLinesStore implements AuditStore {
-     writeSync(this.#fd, `${line}\n`);
-     this.#seq += 1;
-     this.#prev = lineHash(line);
+@@ -218,7 +218,7 @@ export class JsonLinesStore implements AuditStore {
+ 
+   /** A checkpoint at the row interval (AU-9). */
+   #checkpointIfDue(): void {
 -    if (this.#seq - this.#checkpointedCount >= this.#rowsEvery) this.#checkpoint();
 +    if (this.#seq - this.#checkpointedCount >= this.#rowsEvery && this.#seq < 0) this.#checkpoint();
    }

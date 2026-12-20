@@ -1,7 +1,7 @@
 --- a/packages/core/src/audit/verify.ts
 +++ b/packages/core/src/audit/verify.ts
-@@ -128,7 +128,7 @@ export function verifyAudit(logInput: string | Uint8Array, anchorInput: string |
-     }
+@@ -143,7 +143,7 @@ export function checkLog(logText: string): LogPass {
+     if (r.value["event"] === "audit-resumed" && i > 0) resumedAt.push(i);
      return { seq, prev };
    });
 -  if (log.torn !== undefined) {

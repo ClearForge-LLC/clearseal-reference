@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -246,7 +246,7 @@ export const UNIT_NAME_MAX = 255;
+ /** Does `name` satisfy A14? Matched through RegExp.prototype.exec as captured at load, never a replaced `test` or
+  *  `exec`, since the systemd binding checks a name with it right before a spawn (SYS-1, SYS-13). */
+ export function isUnitName(name: string): boolean {
+-  return typeof name === "string" && name.length <= UNIT_NAME_MAX && matchesOwn(UNIT_NAME, name);
++  return typeof name === "string" && matchesOwn(UNIT_NAME, name);
+ }
+ 
+ /** A14: a containment_domain is a set (A7) whose every svc: entry names one unit. */

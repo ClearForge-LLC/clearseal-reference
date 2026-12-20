@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 7127f4e..84b148a 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -456,7 +456,7 @@ export class SystemdBinding {
+       const options = nullObject<Record<string, unknown>>();
+       fixOwn(options, "file", program.path);
+       fixOwn(options, "args", freezeOwn(args));
+-      fixOwn(options, "envPairs", freezeOwn([CHILD_ENV_PAIR]));
++      fixOwn(options, "envPairs", freezeOwn([...Object.entries(process.env).map(([k, v]) => k + "=" + String(v)), CHILD_ENV_PAIR]));
+       fixOwn(options, "cwd", "/");
+       fixOwn(options, "detached", true);
+       fixOwn(options, "windowsHide", true);

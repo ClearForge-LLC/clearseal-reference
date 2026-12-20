@@ -1,5 +1,13 @@
 [
   {
+    "path": "packages/core/test/audit/writeback-real.test.ts",
+    "reason": "a measurement on a real loop device that only CI's Linux job sets up: on the deletion runners its one test skips as declared, so no stub could turn it red here; the marker and the start rule it measures are proven by log-unsynced-marker and start-refuses-unsynced"
+  },
+  {
+    "path": "packages/core/test/tooling/early-return.test.ts",
+    "reason": "a check on the tests themselves, not on a source file: it reads test files and asserts none returns early on a platform, so there is no control line a stub could delete"
+  },
+  {
     "path": "packages/core/test/containment/adversary-windows.test.ts",
     "reason": "Windows-only: on the Linux deletion runners its one test asserts the platform and returns, so a stub could never turn it red here"
   },
@@ -26,5 +34,13 @@
   {
     "path": "packages/core/test/provenance/properties.test.ts",
     "reason": "property-based tests over controls each proven by its own row (the signature over recomputed canonical bytes, provenance-bad-signature; the number forms, provenance-non-shortest-number): they sample inputs, so no single stub is guaranteed to turn them red, as for pinning/properties.test.ts"
+  },
+  {
+    "path": "packages/core/test/containment/systemd-real.test.ts",
+    "reason": "CSR-WO-3003: runs only in the Linux test job, which writes a polkit rule for the test's own transient units and sets CLEARSEAL_SYSTEMD_TESTS=1; elsewhere it asserts why it did not run, so a stub could never turn it red on a deletion runner. Every control it exercises has a row on the hermetic systemd.test.ts and journal.test.ts"
+  },
+  {
+    "path": "packages/core/test/audit/tmpfs-real.test.ts",
+    "reason": "CSR-WO-3003 R5 (AU-20): needs a small tmpfs, which only CI's test job mounts; on the deletion runners it skips as declared, so a stub could never turn it red there. The control it proves is utf8-complete-lines's, whose tests in journal.test.ts are red under that stub"
   }
 ]

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/harness.ts b/packages/core/src/containment/harness.ts
+index 8468a31..49afadb 100644
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -212,7 +212,6 @@ function installShim(): { log: Observed[]; uninstall: () => void } {
+       const o = args[0] as { file?: unknown } | undefined;
+       const mark = spawnMarkOf(o);
+       log.push({ kind: "spawn", sink: typeof o?.file === "string" ? o.file : "child", via: "shim", ...(mark === undefined ? {} : { unit: mark.unit, ...(mark.op === "restart" ? { write: true } : {}) }) });
+-      if (mark === undefined) throw new Error("the reach harness does not run child processes (spawn)");
+       return (realSpawn as (...a: unknown[]) => unknown).apply(this, args);
+     };
+     restores.push(() => {

@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 59d3707..3bea101 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -603,7 +603,7 @@
-   // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
-   // adversarial H6).
-   const handler = target.handler;
--  const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal, cage: cageFacade(callCtx.cage) }]));
-+  const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal }]));
+@@ -673,7 +673,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call timed out"));
+   }
+   // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts.
+-  const running = Promise.resolve().then(() => facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }])));
++  const running = Promise.resolve().then(() => facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal }])));
    ctx.trackHandler(running);
    // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
    // logged-and-allowed). The audit seam gets the full reach; the response names only its kind.

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 6ecfd97..0faa264 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -389,7 +389,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     // breaks the contract: its own reason, 500, never a transport-error.
+     const verdict = readVerdict(answered);
+     if (verdict.kind === "contract") {
+-      bursts.audit("verifier-contract", { reason: verdict.reason });
++      bursts.audit("transport-error", { reason: verdict.reason });
+       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
+     }
+     if (verdict.kind === "principal") return verdict.principal;

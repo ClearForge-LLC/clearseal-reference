@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/node/settings.ts b/packages/core/src/node/settings.ts
+index a133097..7fb0913 100644
+--- a/packages/core/src/node/settings.ts
++++ b/packages/core/src/node/settings.ts
+@@ -139,7 +139,7 @@ export function captureSettings(env: NodeJS.ProcessEnv): Settings {
+     pinStrict: pinStrictFromEnv(frozen),
+     execToolsForbidden: execToolsForbiddenFromEnv(frozen),
+     get requestStateKey(): Uint8Array | undefined {
+-      return key === undefined ? undefined : Uint8Array.from(key);
++      return key;
+     },
+     audit: auditFromEnv(frozen),
+     verifier: jwtVerifierFromEnv(frozen),

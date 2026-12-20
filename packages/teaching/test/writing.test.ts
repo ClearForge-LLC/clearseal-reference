@@ -17,8 +17,8 @@ import { MAX_APPROVAL_CALL_BYTES } from "../../core/src/transport/dispatch.ts";
 import { APPROVABLE_TEXT, NOTE_NAME } from "../src/notes.ts";
 import { APPROVAL_AUDIENCE, approvalOf, cleanup, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, textOf, TestIssuer, windowPolicy } from "./node.ts";
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
+import { ONLY_POSIX } from "../../core/test/fixtures/platform.ts";
 
-const POSIX = process.platform !== "win32";
 let issuer: TestIssuer;
 let node: Node | undefined;
 let root: string;
@@ -456,12 +456,7 @@ void describe("§1.2, CSR-WO-2013 §1.6: no writing tool truncates or writes thr
     assert.ok(live().lines.some((l) => l.startsWith('containment-refused {"tool":"notes.replace","kind":"fs"') && l.includes('"fileType":"directory"')));
   });
 
-  void it("a FIFO is refused without blocking", async () => {
-    if (!POSIX) {
-      // Windows has no FIFO in the file system: nothing can be planted, so nothing can block (measured).
-      console.log(`WINDOWS-MEASURE platform=${process.platform} a FIFO: none can be made in the file system here`);
-      return;
-    }
+  void it("a FIFO is refused without blocking", { skip: ONLY_POSIX }, async () => {
     execFileSync("mkfifo", [`${root}/fifo.md`]);
     const t0 = performance.now();
     const fifo = await approved("notes.replace", { name: "fifo.md", text: "x" });
@@ -500,6 +495,7 @@ void describe("a hard link removed after notes.replace's check (D2 closed; READM
       connect: (host, port) => real.connect(host, port),
       service: (name) => real.service(name),
       replace: (path, bytes) => real.replace(path, bytes),
+      list: (dir) => real.list(dir),
       reached: () => real.reached(),
     };
     const replace = definitionsFor(root).find((d) => d.name === "notes.replace");

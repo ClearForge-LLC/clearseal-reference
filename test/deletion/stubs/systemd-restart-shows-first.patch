@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -363,7 +363,7 @@ export class SystemdBinding {
+               }
+               // SYS-8 first: the unit restarted is the unit pinned, not one its name is an alias of.
+               thenOwn(
+-                this.#show(unit, "restart"),
++                new PromiseOwn<UnitStatus>((res) => res(undefined as never)),
+                 () => {
+                   // SYS-14 (R1): the call may have settled while the show ran (a restart not awaited), so the handle must
+                   // still be live at the spawn itself. SYS-9 (R1): the intent row before the spawn; a hook that cannot

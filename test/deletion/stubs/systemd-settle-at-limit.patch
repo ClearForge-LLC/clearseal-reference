@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 87a52fb..d656550 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -621,9 +621,6 @@ export class SystemdBinding {
+       // are let go of here.
+       const halt = (r: ServiceRefusal): void => {
+         stop(r);
+-        if (stdout !== null && stdout !== undefined) stdout.destroy();
+-        if (stderr !== null && stderr !== undefined) stderr.destroy();
+-        settle(refusal, "");
+       };
+       limitReached = (): void => {
+         halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));

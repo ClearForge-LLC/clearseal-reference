@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/journal.ts b/packages/core/src/audit/journal.ts
+index 15235d2..dca073b 100644
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -111,7 +111,7 @@ export function blockingStdoutRefusal(fdinfo: () => string = () => readFileSync(
+   }
+   const flags = /^flags:\s*([0-7]+)$/m.exec(info)?.[1];
+   if (flags === undefined) return "standard output's flags cannot be read back, so a write to it cannot be shown to be bounded";
+-  return (parseInt(flags, 8) & O_NONBLOCK) === 0 ? "standard output is still a blocking stream after the node opened it, so a stalled journal would hold a write past its budget" : undefined;
++  return (parseInt(flags, 8) & O_NONBLOCK) < 0 ? "standard output is still a blocking stream after the node opened it, so a stalled journal would hold a write past its budget" : undefined;
+ }
+ 
+ /**

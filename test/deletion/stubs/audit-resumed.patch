@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index a7ef5d5..79a07c2 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -192,7 +192,7 @@ export class JsonLinesStore implements AuditStore {
- 
-   append(event: string, fields: AuditFields): void {
-     if (this.#closed) throw new Error("the audit store is closed");
--    if (this.#resumed !== undefined) {
-+    if (this.#resumed !== undefined && this.#seq < 0) {
-       const r = this.#resumed;
+@@ -197,7 +197,7 @@ export class JsonLinesStore implements AuditStore {
+     // AU-33 (R3): the adoption counts as recorded only once its row is written. A write that throws (ENOSPC) leaves
+     // it pending, so this run signs nothing for rows it never recorded adopting, and its next row tries again.
+     const r = this.#resumed;
+-    if (r !== undefined) {
++    if (r !== undefined && this.#seq < 0) {
+       this.#appendRow("audit-resumed", r);
        this.#resumed = undefined;
-       this.append("audit-resumed", r);
+       this.#checkpointIfDue();

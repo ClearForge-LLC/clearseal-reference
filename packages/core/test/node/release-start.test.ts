@@ -17,6 +17,7 @@ import { distributionDigest, distributionListing } from "../../src/release/diges
 import { releaseKeyEntry } from "../../src/release/keys.ts";
 import { signBuild } from "../../src/release/sign.ts";
 import { auditKit } from "../audit/keys.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 import { releaseKeys } from "../release/tree.ts";
 import { cleanEnv, REPO, startProcess, type Started, TEACHING_CONFIG } from "./process.ts";
 import { installPrefix, recipeRoot } from "./release-root.ts";
@@ -261,7 +262,8 @@ void describe("the re-test's native-addon demonstration (RI-33, RI-34)", () => {
 });
 
 void describe("no inspector on a verified node (RI-36)", () => {
-  void it("SIGUSR1 opens no inspector on a verified node", async () => {
+  // Windows has no SIGUSR1: the entry installs no listener there, and this signal cannot be sent.
+  void it("SIGUSR1 opens no inspector on a verified node", { skip: ONLY_POSIX }, async () => {
     const t = tree();
     const files = sign(t);
     // Spawned here, not by startProcess, so that stderr is read after the node listens.
@@ -274,8 +276,6 @@ void describe("no inspector on a verified node (RI-36)", () => {
       const t0 = Date.now();
       while (!output.includes("listening on") && Date.now() - t0 < 20_000) await new Promise((r) => setTimeout(r, 50));
       assert.match(output, /listening on/, output);
-      // Windows has no SIGUSR1: the entry installs no listener there, and this signal cannot be sent.
-      if (process.platform === "win32") return;
       process.kill(child.pid as number, "SIGUSR1");
       await new Promise((r) => setTimeout(r, 1_500));
       assert.doesNotMatch(output, /Debugger listening/, `no inspector was opened:\n${output}`);

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/harness.ts b/packages/core/src/containment/harness.ts
+index f1cb3c6..e3dd5be 100644
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -305,7 +305,7 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
+         reaches.push(o);
+         undeclared.push(o);
+       };
+-      const cage = options.makeCage?.(domain, policy, onRevoked) ?? new RecordingCage(domain, effects, undefined, undefined, policy, undefined, onRevoked);
++      const cage = options.makeCage?.(domain, policy, () => undefined) ?? new RecordingCage(domain, effects, undefined, undefined, policy, undefined, onRevoked);
+       // R7: the run is a call as dispatch makes one: its own token, the core's cage bound to it, and the same facade.
+       const call = {};
+       RecordingCage.bind(cage, call);

@@ -1,6 +1,8 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 1f3a954..6e9c5fd 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -484,9 +484,6 @@ export class RecordingCage implements Cage {
+@@ -599,9 +599,6 @@ export class RecordingCage implements Cage {
        if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
        await handle.writeFile(bytes);
        await handle.sync();
@@ -8,5 +10,5 @@
 -        this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
 -      }
        if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
-       await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
-         // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
+       // SYS-14, SYS-15 (R3): the cage is live, for this call, again here, with no await before the rename starts: a
+       // replace its handler did not await never lands after the call ended. Refused, the temporary file is removed

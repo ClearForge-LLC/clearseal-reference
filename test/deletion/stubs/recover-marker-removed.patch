@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/recover.ts b/packages/core/src/audit/recover.ts
+index 50550c3..4b5e263 100644
+--- a/packages/core/src/audit/recover.ts
++++ b/packages/core/src/audit/recover.ts
+@@ -86,8 +86,6 @@ export function recoverAudit(log: string, anchor: { readonly file: string } | {
+     closeSync(fd);
+   }
+   // Step 3: the marker goes last.
+-  unlinkSync(marker);
+-  syncDirectoryOf(marker);
+   out(`audit recover: ok — the log cut to its ${String(m.count)} signed row(s); ${String(m.seq - m.count)} row(s) written after them may not have reached the disk (${m.error}); the recovery row follows them; the marker is removed`);
+   return 0;
+ }

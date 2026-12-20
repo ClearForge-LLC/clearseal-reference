@@ -23,7 +23,8 @@ import { pathToFileURL } from "node:url";
 
 import { byIdentity, objectHash } from "./canonical.ts";
 import { PinGate } from "./gate.ts";
-import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED } from "./manifest.ts";
+import { builtEdition, type ConfiguredEdition, editionSettings, readEditionConfig } from "../node/start.ts";
+import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED, VERSION_2_REFUSED } from "./manifest.ts";
 
 export type DiffStatus = "unchanged" | "drifted" | "new" | "removed" | "duplicate";
 export interface DiffLine {
@@ -63,13 +64,15 @@ export function diffManifest(manifestText: string | undefined, definitions: Defi
   return lines.sort((a, b) => byIdentity(a.name, b.name));
 }
 
-/** True when the text is a manifest refused only for being version 1. */
-function isVersion1(text: string): boolean {
+/** The rule refusing the text when it is a manifest refused only for being an earlier version: A10-1 (version 1)
+ *  or A10-3 (canonical form version 2); undefined otherwise. */
+function earlierVersion(text: string): string | undefined {
   try {
     parseManifest(text);
-    return false;
+    return undefined;
   } catch (e) {
-    return e instanceof ManifestError && e.message === VERSION_1_REFUSED;
+    if (!(e instanceof ManifestError)) return undefined;
+    return e.message === VERSION_1_REFUSED ? "version 1, which is refused (A10-1)" : e.message === VERSION_2_REFUSED ? "canonical form version 2, which is refused (A10-3)" : undefined;
   }
 }
 
@@ -109,15 +112,24 @@ function parseArgs(argv: readonly string[]): Args {
   return { command, definitions, manifest, yes };
 }
 
-async function loadDefinitions(path: string): Promise<DefinitionsInput> {
-  const mod = (await import(pathToFileURL(resolve(path)).href)) as { definitions?: unknown };
-  const d = mod.definitions;
+async function loadDefinitions(path: string, env: NodeJS.ProcessEnv): Promise<DefinitionsInput> {
+  const mod = (await import(pathToFileURL(resolve(path)).href)) as { definitions?: unknown; configSchema?: unknown };
+  let d = mod.definitions;
+  // NODE-1 (CSR-WO-3003 §5, F4): definitions built from settings are built here as the node builds them, from the
+  // edition's variables in this environment, validated by its schema: run pin with the node's environment, and the
+  // manifest pins what that node will serve.
+  if (typeof d === "function") {
+    const schema = mod.configSchema;
+    if (typeof schema !== "object" || schema === null) throw new Error(`${path} exports definitions(settings) but no configSchema to validate the settings by`);
+    readEditionConfig(schema as Record<string, unknown>, env);
+    d = builtEdition({ definitions: d as ConfiguredEdition["definitions"], configSchema: schema as Record<string, unknown> }, editionSettings(schema as Record<string, unknown>, env)).definitions;
+  }
   if (!Array.isArray(d) && (typeof d !== "object" || d === null || !Array.isArray((d as { tools?: unknown }).tools))) throw new Error(`${path} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}`);
   return d as DefinitionsInput;
 }
 
 /** Runs one command; returns the exit code. Output goes through `out`, errors through `err`. */
-export async function runPin(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error): Promise<number> {
+export async function runPin(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error, env: NodeJS.ProcessEnv = process.env): Promise<number> {
   let args: Args;
   try {
     args = parseArgs(argv);
@@ -126,7 +138,7 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
     return 2;
   }
   try {
-    const definitions = await loadDefinitions(args.definitions);
+    const definitions = await loadDefinitions(args.definitions, env);
     const exists = existsSync(args.manifest);
     const text = exists ? readFileSync(args.manifest, "utf8") : undefined;
     if (args.command === "verify") {
@@ -139,9 +151,9 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
       out(`verify: ${String(admission.admitted.length)} admitted, ${String(admission.refused.length)} refused`);
       return admission.refused.length === 0 ? 0 : 1;
     }
-    const version1 = text !== undefined && isVersion1(text);
-    if (version1) out(`the manifest at ${args.manifest} is version 1, which is refused (A10-1): every entry is listed as new, and approve replaces it`);
-    const lines = diffManifest(version1 ? undefined : text, definitions);
+    const earlier = text === undefined ? undefined : earlierVersion(text);
+    if (earlier !== undefined) out(`the manifest at ${args.manifest} is ${earlier}: every entry is listed as new, and approve replaces it`);
+    const lines = diffManifest(earlier !== undefined ? undefined : text, definitions);
     if (!exists) out(`no manifest at ${args.manifest}: every entry is new`);
     out(formatDiff(lines));
     const changed = lines.some((l) => l.status !== "unchanged");

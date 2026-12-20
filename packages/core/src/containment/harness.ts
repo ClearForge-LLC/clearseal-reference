@@ -25,9 +25,12 @@ import { randomBytes } from "node:crypto";
 
 import { constants } from "node:fs";
 
-import { type Cage, type CageEffects, type CagePolicy, cagePolicy, ContainmentRefusal, type Reach, READ_ONLY_MODES, RecordingCage, resolveReal } from "./cage.ts";
+import { type Cage, type CageEffects, type CagePolicy, cagePolicy, ContainmentRefusal, isReadOnlyMode, type Reach, RecordingCage, resolveReal, type RevokedUse, withService } from "./cage.ts";
+import { cageFacade } from "./facade.ts";
 import { within } from "./within.ts";
 import { type Domain, parseDomain } from "./domain.ts";
+import { holdsOwn } from "./own.ts";
+import { spawnMarkOf, type SystemdBinding, systemdService } from "./systemd.ts";
 import type { CallContext, Tool } from "../transport/registry.ts";
 
 export interface HarnessTool {
@@ -42,11 +45,15 @@ export interface HarnessTool {
 }
 
 export interface Observed {
-  kind: "fs" | "net" | "svc" | "spawn";
+  /** `cage` for a read of the cage's own record after its run settled (R5). */
+  kind: "fs" | "net" | "svc" | "spawn" | "cage";
   sink: string;
   via: "cage" | "shim";
-  /** For fs: present, and true, when the reach writes (a mutating open mode or function). */
+  /** For fs: present, and true, when the reach writes (a mutating open mode or function). For a spawn: true
+   *  when the systemd binding's restart made it (SYS-11). */
   write?: boolean;
+  /** For a spawn the systemd binding made, by its mark: the unit it was for (SYS-11). Absent for any other. */
+  unit?: string;
 }
 
 export interface ToolVerdict {
@@ -61,8 +68,11 @@ export interface ToolVerdict {
 export interface HarnessOptions {
   /** What an allowed cage reach does. Tests pass stubs so the harness never touches the network. */
   effects?: CageEffects;
-  /** Builds the cage for a domain and policy; editions pass their OS-level Cage here. */
-  makeCage?: (domain: Domain, policy: CagePolicy) => Cage;
+  /** Builds the cage for a domain and policy; editions pass their OS-level Cage here. R7: `onRevoked` is the run's own
+   *  hearing of a late use; a factory that hands it to the cage it makes has that cage's late uses fail the tool. */
+  makeCage?: (domain: Domain, policy: CagePolicy, onRevoked: (use: RevokedUse) => void) => Cage;
+  /** The systemd binding the default cage's service effect uses, as a node's does (CSR-WO-3003 §1). */
+  binding?: SystemdBinding;
 }
 
 const require = createRequire(import.meta.url);
@@ -195,10 +205,24 @@ function installShim(): { log: Observed[]; uninstall: () => void } {
   wrap(require("node:worker_threads") as Mutable, "Worker", (args) => {
     log.push({ kind: "spawn", sink: `worker:${String(args[0])}`, via: "shim" });
   }, true);
-  wrap((require("node:child_process") as { ChildProcess: { prototype: Mutable } }).ChildProcess.prototype, "spawn", (args) => {
-    const o = args[0] as { file?: unknown } | undefined;
-    log.push({ kind: "spawn", sink: typeof o?.file === "string" ? o.file : "child", via: "shim" });
-  }, true);
+  // CSR-WO-3003 §1 (SYS-11): every child process passes through here. One the systemd binding made, known by
+  // its mark (the binding's own options object, by identity, marked for that one spawn: R1), is recorded with
+  // its unit, as a write when it restarts, and runs; `declared` admits it only for a unit in the tool's domain.
+  // Any other is recorded with no unit and refused, as before.
+  const childProto = (require("node:child_process") as { ChildProcess: { prototype: Mutable } }).ChildProcess.prototype;
+  const realSpawn = childProto["spawn"];
+  if (typeof realSpawn === "function") {
+    childProto["spawn"] = function (this: unknown, ...args: unknown[]): unknown {
+      const o = args[0] as { file?: unknown } | undefined;
+      const mark = spawnMarkOf(o);
+      log.push({ kind: "spawn", sink: typeof o?.file === "string" ? o.file : "child", via: "shim", ...(mark === undefined ? {} : { unit: mark.unit, ...(mark.op === "restart" ? { write: true } : {}) }) });
+      if (mark === undefined) throw new Error("the reach harness does not run child processes (spawn)");
+      return (realSpawn as (...a: unknown[]) => unknown).apply(this, args);
+    };
+    restores.push(() => {
+      childProto["spawn"] = realSpawn;
+    });
+  }
   for (const name of SPAWN_FUNCTIONS) {
     wrap(require("node:child_process") as Mutable, name, (args) => {
       log.push({ kind: "spawn", sink: String(args[0]), via: "shim" });
@@ -214,10 +238,12 @@ function installShim(): { log: Observed[]; uninstall: () => void } {
   };
 }
 
-/** Is an observed reach inside the domain? Names, never addresses. A child process never is: it
- *  is no kind of declared sink, so it falls through to false. */
+/** Is an observed reach inside the domain? Names, never addresses. A child process is only when the
+ *  systemd binding made it for a declared unit (SYS-11). */
 function declared(o: Observed, domain: Domain): boolean {
-  if (o.kind === "svc") return domain.services.includes(o.sink);
+  if (o.kind === "svc") return holdsOwn(domain.services, o.sink);
+  // SYS-11: the systemd binding's own spawn, for a unit the tool's domain names; no other child process.
+  if (o.kind === "spawn") return o.unit !== undefined && holdsOwn(domain.services, o.unit);
   if (o.kind === "fs") {
     const p = o.sink.replace(/\\/g, "/");
     if (!posix.isAbsolute(p)) return false;
@@ -235,7 +261,7 @@ function declared(o: Observed, domain: Domain): boolean {
 }
 
 /** A cage's fs reach writes unless its mode is a read mode; a missing mode counts as a write. */
-const fromCage = (r: Reach): Observed => ({ kind: r.kind, sink: r.sink, via: "cage", ...(r.kind === "fs" && (r.mode === undefined || !READ_ONLY_MODES.has(r.mode)) ? { write: true } : {}) });
+const fromCage = (r: Reach): Observed => ({ kind: r.kind, sink: r.sink, via: "cage", ...(r.kind === "fs" && (r.mode === undefined || !isReadOnlyMode(r.mode)) ? { write: true } : {}) });
 
 let running = false;
 
@@ -258,7 +284,7 @@ export async function runReachHarness(tools: readonly HarnessTool[], options: Ha
 }
 
 async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): Promise<ToolVerdict[]> {
-  const verdicts: ToolVerdict[] = [];
+  const runs: { tool: string; reaches: Observed[]; undeclared: Observed[] }[] = [];
   // A principal id no tool can recognize, so no tool can tell it is being watched.
   const principal = { id: randomBytes(12).toString("base64url") };
   for (const tool of tools) {
@@ -270,16 +296,33 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
     const undeclared: Observed[] = [];
     let completed = 0;
     for (const args of tool.corpus.length === 0 ? [{}] : tool.corpus) {
-      const cage = options.makeCage?.(domain, policy) ?? new RecordingCage(domain, options.effects, undefined, undefined, policy);
+      const binding = options.binding;
+      const effects = binding === undefined ? options.effects : withService(systemdService(binding, policy, domain.services), options.effects);
+      // R5, R7: a use of the cage, or of a handle it gave, after the run settled, or from outside the run, is the
+      // node's cage-revoked (or cage-foreign) and a red result, from this tool's later runs or another's.
+      const onRevoked = (use: RevokedUse): void => {
+        const o: Observed = { kind: use.kind, sink: `${use.op}, ${use.foreign === true ? "from outside its run" : "after its run settled"}`, via: "cage" };
+        reaches.push(o);
+        undeclared.push(o);
+      };
+      const cage = options.makeCage?.(domain, policy, onRevoked) ?? new RecordingCage(domain, effects, undefined, undefined, policy, undefined, onRevoked);
+      // R7: the run is a call as dispatch makes one: its own token, the core's cage bound to it, and the same facade.
+      const call = {};
+      RecordingCage.bind(cage, call);
+      const facade = cageFacade(cage, onRevoked, call);
       const shim = installShim();
-      const ctx: CallContext = { principal, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage };
+      const ctx: CallContext = { principal, signal: new AbortController().signal, protocolVersion: "2026-07-28", clientCapabilities: {}, cage: facade.cage };
       try {
-        await tool.handler(args, ctx);
+        await facade.run(() => tool.handler(args, ctx));
         completed++;
       } catch (err) {
         // A handler that fails is not the harness's verdict; its reaches are.
         if (!(err instanceof ContainmentRefusal) && !(err instanceof Error)) throw err;
       } finally {
+        // SYS-14 (R7): the run ends as dispatch ends a call: the facade the handler held, whatever cage is behind it,
+        // and the core's own cage with every handle it gave. Before the drain, and so before the shim comes off.
+        facade.revoke();
+        RecordingCage.revoke(cage);
         await drain();
         shim.uninstall();
       }
@@ -296,10 +339,10 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
     // A null domain declares nothing, so any reach it makes is undeclared: "zero reaches" follows.
     // A tool that never completed a run proved nothing about its reaches.
     if (completed === 0) undeclared.push({ kind: "spawn", sink: "(no run completed: the corpus never exercised the tool)", via: "shim" });
-    const pass = undeclared.length === 0;
-    verdicts.push({ tool: tool.name, pass, reaches, undeclared });
+    runs.push({ tool: tool.name, reaches, undeclared });
   }
-  return verdicts;
+  // R5: every verdict is decided after the last run's settle, so a late cage use from any earlier run is in it.
+  return runs.map((r) => ({ tool: r.tool, pass: r.undeclared.length === 0, reaches: [...r.reaches], undeclared: [...r.undeclared] }));
 }
 
 /** One line per tool, for a transcript. */

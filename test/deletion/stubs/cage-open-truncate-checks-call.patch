@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 88eb96a..8a00dab 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -804,7 +804,6 @@ export class RecordingCage implements Cage {
+         // SYS-14, SYS-15 (R9): the open's one destructive step. The cage is live, for this call, again here, with no
+         // await before the truncation starts: an open its handler did not await never truncates after the call ended.
+         // Refused, the handle is closed, and the use is the node's row.
+-        this.#live({ kind: "fs", op: "open" });
+         await handle.truncate(0);
+       } catch (err) {
+         await handle.close();

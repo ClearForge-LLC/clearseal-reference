@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 57b5f7b..8ae4443 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -484,7 +484,7 @@ export class SystemdBinding {
+       // (only code that replaced ChildProcess.prototype.spawn can arrange one) each field Node reads is fixed, the
+       // lists are frozen, and the object takes no new property (no uid or gid). stdio takes Node's own one write (its
+       // normalised form) and ignores any later one (R2).
+-      const options = nullObject<Record<string, unknown>>();
++      const options: Record<string, unknown> = {};
+       fixOwn(options, "file", program.path);
+       fixOwn(options, "args", freezeOwn(args));
+       fixOwn(options, "envPairs", freezeOwn([CHILD_ENV_PAIR]));

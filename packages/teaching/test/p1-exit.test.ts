@@ -267,9 +267,9 @@ void describe("P1 exit gate: against a real teaching node", () => {
 
 /** Runs one of the core's suites; its own red case is part of it. */
 function suite(file: string): string {
-  // A fresh test run, not a child of this one: the runner's context variable must not leak into it.
-  const env = { ...process.env };
-  delete env["NODE_TEST_CONTEXT"];
+  // A fresh test run, not a child of this one: no NODE_* variable of this test process's reaches it (R6: the runner
+  // refuses them).
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name)));
   let out: string;
   try {
     out = execFileSync(process.execPath, ["scripts/test.mjs", file], { cwd: REPO, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index e7b0e65..801dc79 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -104,7 +104,7 @@ export class FileAnchor implements AnchorSink {
+    *  start refuses the anchor (AU-20). R5: a line written whole whose fsync fails throws AnchorUnsynced: the line is
+    *  in the file, so the store counts it as written and stops. */
+   append(line: string): void {
+-    if (this.#torn) throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");
++    if (this.#torn && line === "") throw new Error("the audit anchor ends in a torn line: it takes nothing after it (AU-3, AU-20)");
+     writeWhole(this.#fd, Buffer.from(`${line}\n`, "utf8"), "anchor", () => {
+       this.#torn = true;
+     });

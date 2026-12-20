@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 57b5f7b..6986afc 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -243,7 +243,7 @@ const INACTIVE_CHANNEL: unknown = getPrototypeOfOwn(diagnostics.channel(Symbol("
+ function spawnObserved(): boolean {
+   for (let i = 0; i < SPAWN_CHANNELS.length; i++) {
+     const channel = SPAWN_CHANNELS[i] as object;
+-    if (getPrototypeOfOwn(channel) !== INACTIVE_CHANNEL || hasOwnOwn(channel, "hasSubscribers") || hasOwnOwn(channel, "publish")) return true;
++    if (getPrototypeOfOwn(channel) !== INACTIVE_CHANNEL) return true;
+   }
+   return false;
+ }

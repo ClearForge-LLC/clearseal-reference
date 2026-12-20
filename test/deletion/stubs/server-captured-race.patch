@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
+index 6ecfd97..b2e23a1 100644
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -374,7 +374,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     });
+     let answered: unknown;
+     try {
+-      answered = await raceOwn<unknown>(answer, deadline);
++      answered = await Promise.race([answer, deadline]);
+     } catch {
+       bursts.audit("verifier-contract", { reason: "verifier-threw" });
+       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));

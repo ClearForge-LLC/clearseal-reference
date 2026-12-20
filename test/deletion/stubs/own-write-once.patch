@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/own.ts b/packages/core/src/containment/own.ts
+index 3ea9c89..c8dcd05 100644
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -47,7 +47,6 @@ export function writeOnceOwn(target: object, key: string, initial: unknown, sett
+   const descriptor = nullObject<PropertyDescriptor>();
+   descriptor.get = () => value;
+   descriptor.set = (next: unknown) => {
+-    if (written) return;
+     written = true;
+     value = settle(next);
+   };

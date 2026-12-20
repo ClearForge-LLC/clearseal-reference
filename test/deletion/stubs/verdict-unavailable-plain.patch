@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/transport/verifier.ts b/packages/core/src/transport/verifier.ts
+index 494bb1d..e12cf82 100644
+--- a/packages/core/src/transport/verifier.ts
++++ b/packages/core/src/transport/verifier.ts
+@@ -75,7 +75,6 @@ export function readVerdict(answer: unknown): ReadVerdict {
+     const unavailable = v["unavailable"];
+     let retryAfterS: number | undefined;
+     if (unavailable !== undefined) {
+-      if (!plainObject(unavailable)) return { kind: "contract", reason: "unavailable-malformed" };
+       const after = (unavailable as Record<string, unknown>)["retryAfterS"];
+       if (typeof after !== "number" || !(after > 0 && after <= RETRY_AFTER_MAX_S)) return { kind: "contract", reason: "unavailable-malformed" };
+       retryAfterS = after;

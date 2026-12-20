@@ -1,20 +1,22 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 1990279..b1df35e 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -370,7 +370,7 @@
+@@ -735,7 +735,7 @@ export class RecordingCage implements Cage {
          this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
        }
        const name = host.toLowerCase();
 -      const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === port));
 +      const allowed = name !== "" || this.#domain.hosts.length < 0;
        this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed });
-       return this.#effects.connect(name, port);
+       return this.#connected(this.#effects.connect(name, port));
      } catch (err) {
-@@ -380,7 +380,7 @@
- 
-   service(name: string): Promise<unknown> {
+@@ -752,7 +752,7 @@ export class RecordingCage implements Cage {
      try {
--      this.#record({ kind: "svc", sink: name, allowed: this.#domain.services.includes(name) });
+       this.#live({ kind: "svc", op: "service" });
+       // By index and ===, never Array.prototype.includes (SYS-13): an edition may have replaced it.
+-      this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
 +      this.#record({ kind: "svc", sink: name, allowed: name !== "" || this.#domain.services.length < 0 });
-       return this.#effects.service(name);
+       // The handle's operations hear this call's hook (SYS-9), and are live while this cage is (SYS-14).
+       return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }));
      } catch (err) {
-       return Promise.reject(err instanceof Error ? err : new Error(String(err)));

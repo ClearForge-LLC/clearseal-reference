@@ -1,0 +1,160 @@
+// The skips the suite declares (CSR-WO-3003 R3, R5, R6), read by the test runner (scripts/test.mjs), which counts a
+// skip only as declared here, and by the control-deletion runner, whose baseline admits exactly these skips and no
+// other. One list, so the two cannot disagree.
+
+/** A group of declared skips: the tests named, while `holds` is true. */
+const group = (/** @type {() => boolean} */ holds, /** @type {string[]} */ ...tests) => Object.freeze({ tests: Object.freeze(tests), holds });
+const groups = (/** @type {{ readonly tests: readonly string[], readonly holds: () => boolean }[]} */ ...list) => Object.freeze(list);
+const onWindows = () => process.platform === "win32";
+const offLinux = () => process.platform !== "linux";
+const offWindows = () => process.platform !== "win32";
+/**
+ * The skips allowed, by file, exact test name and condition (CSR-WO-3003 R3, R5, R6). Each test listed skips, saying
+ * why, while its condition holds, so the count says it did not run; where the condition does not hold it must run, and
+ * a skip fails as any other. The real-manager tests need the CI runner's polkit rule and CLEARSEAL_SYSTEMD_TESTS=1, the
+ * tmpfs test its mount, the write-back test (R7) its loop device; R6: a test of one platform's behaviour skips on the others (test/fixtures/platform.ts).
+ * @type {Readonly<Record<string, readonly { readonly tests: readonly string[], readonly holds: () => boolean }[]>>}
+ */
+export const DECLARED_SKIPS = Object.freeze({
+  "packages/core/test/containment/systemd-real.test.ts": groups(
+    group(
+      () => process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
+      "show, restart and journal a transient unit the test made, through the real programs; the unit is stopped after",
+      "two runs anchor to the journal; the export verifies clean, a dropped checkpoint is exit 4, a truncation exit 1",
+    ),
+  ),
+  "packages/core/test/audit/tmpfs-real.test.ts": groups(
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_TMPFS"] === undefined,
+      "on a small tmpfs the log fills, a row the disk cuts inside a character reads as a torn final line (exit 3)",
+    ),
+  ),
+  "packages/core/test/audit/writeback-real.test.ts": groups(
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_WRITEBACK"] === undefined || process.env["CLEARSEAL_WRITEBACK_FAIL"] === undefined || process.env["CLEARSEAL_WRITEBACK_MEND"] === undefined,
+      "on a device that fails every write, the log's fsync fails, the marker beside the log cannot be synced either and the failure says so, and the next start refuses; the recovery step then cuts what the disk never took",
+    ),
+  ),
+  "packages/core/test/audit/journal.test.ts": groups(
+    group(
+      offLinux,
+      "AU-28 (R1): a journal that stops reading fails an anchor write at its budget, and the write never blocks",
+      "AU-3 (R4): under a real file-size limit (ulimit -f) the file anchor's write is short and then fails: the append fails, the next writes nothing, and the next start refuses the torn anchor",
+      "AU-20 (R5): under a real file-size limit (ulimit -f), a row cut inside a character reads as a torn final line (exit 3)",
+      "AU-28 (R2): by fstat, a real FIFO or regular file JOURNAL_STREAM names is refused, and a connected Unix socket is accepted",
+    ),
+    group(onWindows, "AU-9 (R8): a store whose marker cannot be made beside its log refuses to start, and writes nothing"),
+  ),
+  "packages/core/test/auth/corrections.test.ts": groups(
+    group(
+      onWindows,
+      "A9: a FIFO is refused at once, without blocking the start",
+    ),
+  ),
+  "packages/core/test/containment/adversarial.test.ts": groups(
+    group(
+      offLinux,
+      "A3: the opened descriptor is checked after the open: a file swapped in from outside is closed and refused",
+    ),
+    group(
+      onWindows,
+      "A2: a dangling symlink leaf is refused, and nothing is created outside the root on write",
+      "R-1: a symlink swapped into the leaf between check and open cannot create or truncate a file outside the root (O_NOFOLLOW)",
+      "A4: a direct read through an in-root symlink to outside fails the tool",
+    ),
+  ),
+  "packages/core/test/containment/adversary-windows.test.ts": groups(
+    group(
+      offWindows,
+      "CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows",
+    ),
+  ),
+  "packages/core/test/containment/corrections.test.ts": groups(
+    group(
+      onWindows,
+      "swap-then-open through dispatch in w, a and wx: the victim is byte-identical, the call fails with the containment error, and exactly one audit line names the sink",
+      "the cage records the kernel's refusal and throws ContainmentRefusal, not the raw ELOOP",
+      "WO §5.4: a handler that catches the refusal and returns success still fails the call, and the audit line is written",
+    ),
+  ),
+  "packages/core/test/containment/reach.test.ts": groups(
+    group(
+      onWindows,
+      "WO §5.1: a symlink inside the root that points outside it is refused (POSIX: the real path is checked)",
+    ),
+  ),
+  "packages/core/test/containment/regular-files.test.ts": groups(
+    group(
+      onWindows,
+      "a FIFO inside the root is refused as a fifo, for reading and for writing, at once",
+      "a socket and a device are refused naming their type",
+      "a FIFO or a socket swapped in between the lstat and the open is refused, and the open does not wait",
+      "a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot",
+    ),
+  ),
+  "packages/core/test/containment/systemd.test.ts": groups(
+    group(
+      offLinux,
+      "SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included",
+    ),
+  ),
+  "packages/core/test/containment/truncate.test.ts": groups(
+    group(
+      offWindows,
+      "CNT-11 on Windows (D9, as measured on the CI runner): a w open of a hidden file is EPERM through Node's own open(w), from its CREATE_ALWAYS, and opens and is emptied through the cage",
+    ),
+  ),
+  "packages/core/test/containment/windows-links.test.ts": groups(
+    group(
+      onWindows,
+      "adversarial A9: a link to a directory whose real path is longer than PATH_MAX is refused before a write open truncates anything outside",
+    ),
+  ),
+  "packages/core/test/node/operator-files.test.ts": groups(
+    group(
+      onWindows,
+      "resolved through links: a root that is a link to the directory holding the audit files refuses start",
+    ),
+  ),
+  "packages/core/test/pinning/vectors.test.ts": groups(
+    group(
+      onWindows,
+      "a program that answers the version probe as Python 3 would, and is no Python, is refused",
+      "a program that prints exactly what the R6 probe expected, whatever it is asked, is refused",
+    ),
+  ),
+  "packages/core/test/release/digest.test.ts": groups(
+    group(
+      onWindows,
+      "an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to",
+      "a pipe inside a package is refused",
+    ),
+    group(
+      offWindows,
+      "a junction to a volume GUID path is refused, though lstat reports it as a directory",
+    ),
+  ),
+  "packages/core/test/release/attach.test.ts": groups(
+    group(
+      onWindows,
+      "a tree's link with a forged line in its name is refused printably, by the digest command",
+    ),
+  ),
+  "packages/core/test/node/release-start.test.ts": groups(
+    group(
+      onWindows,
+      "SIGUSR1 opens no inspector on a verified node",
+    ),
+  ),
+  "packages/teaching/test/writing.test.ts": groups(
+    group(
+      onWindows,
+      "a FIFO is refused without blocking",
+    ),
+  ),
+});
+
+/** Whether a skip of `name` in `file` (a path from the repository root, with forward slashes) is declared, and its
+ *  condition holds. */
+export const declaredSkip = (/** @type {string} */ file, /** @type {string} */ name) =>
+  Object.hasOwn(DECLARED_SKIPS, file) && (DECLARED_SKIPS[file] ?? []).some((g) => g.tests.includes(name) && g.holds());
