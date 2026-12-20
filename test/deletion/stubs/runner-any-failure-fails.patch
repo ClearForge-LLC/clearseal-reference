@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0ab565c..30393ac 100644
+index 0f05cfe..55b9d79 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -97,9 +97,6 @@ async function runFiles(list, own) {
+@@ -96,9 +96,6 @@ async function runFiles(list, own) {
      if (data.file === undefined) totals.push(data.counts);
      else perFile.set(path.resolve(data.file), data.counts);
    });

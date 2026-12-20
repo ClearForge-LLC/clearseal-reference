@@ -283,7 +283,7 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
     only the anchor lines are decoded, strictly, so an anchor line that is not UTF-8 is a malformed checkpoint and a
     cut last one is torn. Before R6 the export was decoded whole, so one byte that was not UTF-8 in any other line
     failed the verify (exit 1) with no checkpoint read. Red-proof: "AU-31 (R6): a line that is not UTF-8 and not an
-    anchor line is ignored…" [journal-export-anchor-strict].
+    anchor line is ignored…".
   - The checkpoints are cut into runs of consecutive `seq`. Each run is checked by the anchor pass `verifyAudit` uses
     (form, key, window, signature, head, truncation), so journal mode adds no second copy of those checks.
   - **The work is linear in the log and the export together (R1).** The log is read and checked once

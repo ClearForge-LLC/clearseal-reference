@@ -1,11 +1,11 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0ab565c..709f5cf 100644
+index 0f05cfe..f1ce53d 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -52,7 +52,6 @@ const steering = Object.entries(process.env)
-   .filter(([, value]) => value !== undefined && value !== "")
-   .map(([name]) => name)
-   .filter((name) => (/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name));
+@@ -51,7 +51,6 @@ const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE", "NODE_OPTIONS"]
+ const steering = Object.entries(process.env)
+   .filter(([name, value]) => value !== "" && ((/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name)))
+   .map(([name]) => name);
 -if (steering.length > 0) refuse(`its environment carries ${steering.sort().join(", ")}`);
  
  const pattern = args[0] ?? "packages/*/test/**/*.test.ts";

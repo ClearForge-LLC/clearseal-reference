@@ -178,7 +178,9 @@ serves an `svc:` entry does not start.
   that is not seen, and the tool can pass. A use of the cage the handler held, or of any handle it gave, is refused from its settle
   on, whatever cage is behind it (R5, R6, SYS-14). It is a red result for its tool when it lands before the harness returns its
   verdicts, which it decides after the last run; one that lands later is still refused and reaches nothing, but no
-  verdict already returned changes.
+  verdict already returned changes. The flag covers the handles themselves, not what the handler built from one
+  before its settle (a stream over a file handle, say): such an object acts on the handle's resource with no check of
+  the harness's, the in-process class.
 - **More lines than asked.** `journal` can return more than `lines` lines: journalctl prints a message that holds a
   newline as several lines.
 - **Hard links.** Where `fs.protected_hardlinks` is 0, any local user can hard-link a program and so change its change

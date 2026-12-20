@@ -1,12 +1,12 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 0ab565c..aac47e3 100644
+index 0f05cfe..2cea2b8 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -102,7 +102,6 @@ async function runFiles(list, own) {
+@@ -101,7 +101,6 @@ async function runFiles(list, own) {
    });
    stream.on("test:pass", (data) => {
      if (data.todo !== undefined && data.todo !== false) problems.push(`a ${kind(data)} marked todo: ${where(data)} :: ${data.name}`);
 -    if (Reflect.get(data, "expectFailure") !== undefined && Reflect.get(data, "expectFailure") !== false) problems.push(`a ${kind(data)} expected to fail: ${where(data)} :: ${data.name}`);
      if (data.skip === undefined || data.skip === false) return;
      const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
-     if (ownKey === undefined || kind(data) !== "test" || !declaredSkip(ownKey, data.name)) {
+     if (own === undefined || kind(data) !== "test" || !declaredSkip(repoPath(own), data.name)) {

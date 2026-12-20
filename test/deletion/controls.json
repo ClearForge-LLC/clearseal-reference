@@ -12847,11 +12847,12 @@
       ],
       "stub": "stubs/cage-revoke-handles.patch",
       "tests": [
-        "packages/core/test/containment/systemd.test.ts"
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/core/test/containment/corrections.test.ts"
       ],
       "mustFail": [
         "SYS-14 (R1): a handle or facade kept past its call refuses every operation from a later call, spawns nothing, and its rows name no tool",
-        "SYS-14 (R1): the reach harness ends each run's cage before its shim comes off, so a kept handle cannot spawn unseen"
+        "the run's cage itself is revoked at the settle, before the drain: the factory's own reference to it, used 2 ms after the return, is refused"
       ]
     },
     {
@@ -14639,21 +14640,6 @@
         "500: unavailable as a retry-after above an hour, one row for one request",
         "500: unavailable as a retry-after of Infinity, one row for one request",
         "500: unavailable as a retry-after of NaN, one row for one request"
-      ]
-    },
-    {
-      "id": "journal-export-anchor-strict",
-      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
-      "control": "CSR-WO-3003 R6, AU-31: an anchor line of a journal export is decoded strictly, so one that is not UTF-8 is a malformed checkpoint (the stub decodes it loosely)",
-      "touches": [
-        "packages/core/src/audit/journal.ts"
-      ],
-      "stub": "stubs/journal-export-anchor-strict.patch",
-      "tests": [
-        "packages/core/test/audit/journal.test.ts"
-      ],
-      "mustFail": [
-        "AU-31 (R6): a line that is not UTF-8 and not an anchor line is ignored as any other; an anchor line that is not UTF-8 is a malformed checkpoint, and one cut at the end is torn"
       ]
     }
   ]

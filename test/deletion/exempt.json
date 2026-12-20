@@ -189,6 +189,6 @@
   },
   {
     "control": "Verify on a journal export decodes only its anchor lines (audit/journal.ts, anchorLinesOfExport, CSR-WO-3003 R6, AU-31)",
-    "reason": "an absence: R6 removed the decode of the whole export, and no code decodes any other line, so a stub would have to add one back. The proof is the AU-31 (R6) test in packages/core/test/audit/journal.test.ts, red on the R5 head by its assertion that lines of other output that are not UTF-8 change nothing; the strict decode of the anchor lines themselves is row journal-export-anchor-strict"
+    "reason": "an absence and a layer. R6 removed the decode of the whole export, and no code decodes any other line, so a stub would have to add one back. The strict decode of an anchor line is a layer: decoded loosely, a line that is not UTF-8 still fails the checkpoint's form or signature check (measured with the stub applied), so no test can tell the two apart. The proof is the AU-31 (R6) test in packages/core/test/audit/journal.test.ts, red on the R5 head by its assertion that lines of other output that are not UTF-8 change nothing"
   }
 ]
