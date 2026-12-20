@@ -970,3 +970,4 @@ cage-file-close-waits-queue
 cage-open-truncate-checks-call
 cage-list-checks-call
 runner-must-run-declared
+cage-list-failure-refused

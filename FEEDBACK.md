@@ -1435,7 +1435,7 @@ one lives only in the tests' code.
 
 | R9 | Class | Fix | Test (red on `7bb4ed5`, green here) | Deletion row |
 |---|---|---|---|---|
-| R9-1 | Call lifetime: an operation begun before the end could still act after it | An `open` that truncates checks its cage again, live and for its own call, immediately before the truncation, with no `await` between, as `replace` checks before its rename: refused, its handle closed and the file whole. A `list` checks again before it reads the directory and before it answers. Up to its first `await`, each runs on its entry's check. `replace`'s temporary-file write is stated under F40 (F93) | `call-bounds.test.ts`: "R9: an open in w its handler did not await truncates nothing…", "R9: a list its handler did not await answers nothing…", each through dispatch and each the node's `cage-revoked` row | `cage-open-truncate-checks-call`, `cage-list-checks-call` |
+| R9-1 | Call lifetime: an operation begun before the end could still act after it | An `open` that truncates checks its cage again, live and for its own call, immediately before the truncation, with no `await` between, as `replace` checks before its rename: refused, its handle closed and the file whole. A `list` checks again before it reads the directory and before it answers, and a `list` that fails after the end is refused, not its error (F97). Up to its first `await`, each runs on its entry's check. `replace`'s temporary-file write is stated under F40 (F93) | `call-bounds.test.ts`: "R9: an open in w its handler did not await truncates nothing…", "R9: a list its handler did not await answers nothing…", "R9: a list its handler did not await that fails once the call has ended is refused…" (red on `7bb4ed5` and on the head before it), each through dispatch and each the node's `cage-revoked` row | `cage-open-truncate-checks-call`, `cage-list-checks-call`, `cage-list-failure-refused` |
 | R9-2 | Silent passes: a must-run entry that could never match passed | An entry that names a file `DECLARED_SKIPS` does not name fails the run: nothing could hold it to run | `runner.test.ts` "R9: a must-run path that names an existing file with no declared skip is refused…" | `runner-must-run-declared`; `runner-must-run-exists` re-proven (§17.3) |
 | R9-3 | Test validity: the marker-place test passed only for a user that a mode stops | The probe's name holds a non-empty directory, which no user, root included, can unlink or open as a file. The title and its row are unchanged | As root in a capped container: `7bb4ed5`'s form fails (the start went ahead), this one passes (F94) | `marker-place-proven` re-proven |
 | R9-4 | Rules text | Stated (§17.2) | (statement only) | (none) |
@@ -1456,17 +1456,20 @@ one lives only in the tests' code.
 
 ### 17.3 Deletion rows
 
-- **Three new rows**, one for each control R9 adds that a test can see: `cage-open-truncate-checks-call`,
-  `cage-list-checks-call`, `runner-must-run-declared`. Each stub was generated from the committed tree in a scratch
+- **Four new rows**, one for each control R9 adds that a test can see: `cage-open-truncate-checks-call`,
+  `cage-list-checks-call`, `cage-list-failure-refused`, `runner-must-run-declared`. Each stub was generated from the committed tree in a scratch
   worktree and turns its test red by assertion.
   - `cage-list-checks-call` deletes both of the list's new checks, in two hunks. Each check alone refuses what the
     other would: on Linux the check before the read refuses first, and the check before the answer covers a read
-    that began before the end, and Windows, where nothing awaits before the read.
+    that began before the end, and Windows, where nothing awaits before the read. Measured: with either removed alone
+    both list tests pass; with both removed they fail.
 - **`runner-must-run-exists` re-proven.** Since R9 an entry with no declared skip fails on that rule, so the R7 test's
   missing file, which was not declared, would have failed either way: red for the wrong reason. The test now names a
   declared file the tree lacks, alone, which only the existence check judges. Its stub was regenerated, along with
-  two other runner stubs whose context moved.
-- **Rerun:** every row over a file changed since the last full run, 140 rows, each red by assertion, in at most six capped streams, with the rows over `containment/reach.test.ts` in one. The whole manifest ran at R8's end (§16.5).
+  two other runner stubs whose context moved, and `cage-list-trailing-slash`, now in the list's private method.
+- **Rerun:** every row over a file changed since the last full run, 140 rows, each red by assertion, in at most six
+  capped streams, with the rows over `containment/reach.test.ts` in one; after F97's fix, every row over `cage.ts` and
+  `call-bounds.test.ts` again, 69 rows, each red by assertion. The whole manifest ran at R8's end (§16.5).
 - **Coverage:** the detector is green.
 
 ### 17.4 Findings · where · type · recommendation · decision-needed
@@ -1477,7 +1480,7 @@ one lives only in the tests' code.
 | F94 | The marker-place test is proven for root in a capped container (rootless, uid 0 inside): with `7bb4ed5`'s mode-based form the start went ahead; with the directory it refuses (EISDIR). Not run as the host's root, which this host's agents never are | `journal.test.ts` | measurement | None | No |
 | F95 | An `open` submitted before the end can still create an empty file where its mode allows. The open's syscall is issued on the entry check, with no `await` before it, and once the pool runs it the call may have ended. It truncates nothing after the end (R9-1) | `containment/cage.ts` | stated under F40 | CSR-WO-3004 | No |
 | F96 | CI's push run of `ea74152` failed one deletion shard at its baseline. A harness test asserted that a long read's refusal reached the verdict; on that runner the read settled after the drain, which F92 states it may. The assertion was removed in its own push before R9 (§16.5), and its refusal is still asserted there and through dispatch. Flagged because it removes an assertion: the property it held is one the design says it does not guarantee | `corrections.test.ts` | flaky assertion removed | Confirm | No |
-| F97 | A `list` already reading the directory at the end reads on to its end, at most its bound of names, and answers nothing. If that read fails, or passes the bound, its caller gets that error rather than `CageRevoked`: one bit of the directory's size, or an errno, inside the domain its call was admitted to. Read only. Stated under F40 | `containment/cage.ts`, SYS-14 | stated under F40 | CSR-WO-3004 | No |
+| F97 | A `list` that failed once its call had ended, its directory's open or read failing or passing the bound, gave its caller that error, unheard: the error skipped the check before the answer. The ruling refuses a late result whatever it is, so it is fixed, not stated: `list` passes any error that is not already a cage refusal through the live check, and it is `CageRevoked`, audited once. A `list` already reading at the end still reads on, read only, to the end of the directory, and is stated under F40 | `containment/cage.ts`, SYS-14 | fixed (R9-1); remainder stated under F40 | None; the read-on is CSR-WO-3004's | No |
 
 ### 17.5 Gates (on the build host, in a capped scope)
 
@@ -1485,8 +1488,10 @@ one lives only in the tests' code.
   and 1,955 tests, with seven skipped as declared; the spikes' 69 and 8; the subset's 5. The deletion runner's
   self-test passes.
 - The deletion rows (§17.3).
-- The red proof against `7bb4ed5`'s source with this branch's tests: the two R9-1 tests and the R9-2 test, each red by
+- The red proof against `7bb4ed5`'s source with this branch's tests: the three R9-1 tests and the R9-2 test, each red by
   an assertion of its own; R9-3 as root in a container (F94).
+- The three R9-1 tests rely on a busy thread pool, so they ran 30 times, six at once in a capped scope: every run
+  passed all three.
 - The leak gate: `--tree` and `--history`, clean.
 - CI: `ec7d22f` (F96's fix alone, before R9): the push run, the pull-request run and provenance green on every job,
   ubuntu and Windows, all 22 deletion shards. This round's head: in the pull request's checks.
@@ -1500,11 +1505,11 @@ one lives only in the tests' code.
     the checked truncation follows. `replace` opens its temporary file in `wx`.
   - Neither `list` check leaks a descriptor.
   - CI's own must-run entries are all declared.
-- **Two sentences made exact.** It named two things the text said too broadly, each stated now under F40:
-  - a `list` already reading at the end reads on and answers nothing, and an error from that read reaches its caller
-    as itself (F97);
+- **One fix, one sentence made exact.** It named two things the text said too broadly:
+  - a `list` already reading at the end reads on and answers nothing, but an error from that read reached its caller
+    as itself. The ruling refuses every late result, so this was fixed (F97), with a test and a row;
   - a `replace`'s temporary file is also chmod-ed and synced, and CNT-8 leaves it where its directory has come to
-    resolve outside every root (F93).
+    resolve outside every root, now stated under F40 (F93).
 - The reviewer saw no text addressed to a reviewer in the data.
 
 ### 17.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)

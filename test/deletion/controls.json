@@ -15278,6 +15278,21 @@
         "R9: a must-run path that names an existing file with no declared skip is refused, as nothing could hold it to run"
       ],
       "stub": "stubs/runner-must-run-declared.patch"
+    },
+    {
+      "id": "cage-list-failure-refused",
+      "section8": "Reach harness",
+      "control": "SYS-14, SYS-15 (R9): a list that fails once its call has ended is refused and heard, not its error",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R9: a list its handler did not await that fails once the call has ended is refused, not its error, and is the node's cage-revoked row"
+      ],
+      "stub": "stubs/cage-list-failure-refused.patch"
     }
   ]
 }
