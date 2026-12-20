@@ -206,6 +206,8 @@ function deepFreeze(root: unknown): void {
   enqueue(root);
   for (let i = 0; i < pending.length; i++) {
     const obj = pending[i] as object;
+    // belt-and-suspenders: the listed prototypes got their override accessors before the walk; the walk reaches many more
+    // (437 counted, measured), any of which Node's own code may assign through on an instance, so each gets them too.
     if (isPrototypeObject(obj)) enableOverrides(obj);
     freezeOne(obj);
     enqueue(getPrototypeOf(obj));

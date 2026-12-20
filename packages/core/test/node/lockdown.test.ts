@@ -161,6 +161,19 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     });
     assert.deepEqual(chunks, ["a", "b"]);
     await new Promise((resolve) => setTimeout(resolve, 1));
+    // Node's web streams assign `constructor` on an internal stream whose prototype only the walk reaches (fetch tees a
+    // request's body this way).
+    const bytes = new ReadableStream({ type: "bytes", start: (c) => {
+      c.enqueue(new Uint8Array([1]));
+      c.close();
+    } });
+    assert.doesNotThrow(() => bytes.tee(), "a byte stream tees under the lockdown");
+    // A prototype with no constructor of its own, the array iterator's: its `next` is overridden on an iterator.
+    const iterator = [1][Symbol.iterator]() as unknown as Record<string, unknown>;
+    assert.doesNotThrow(() => {
+      iterator["next"] = () => ({ done: true, value: undefined });
+    }, "an assignment to an iterator's inherited next lands on the iterator");
+    assert.ok(Object.hasOwn(iterator, "next"));
     assert.throws(() => {
       (Array.prototype as unknown as Record<string, unknown>)["probe"] = 1;
     }, TypeError);
