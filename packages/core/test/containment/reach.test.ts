@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import type { Socket } from "node:net";
+import { Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
 
 import { type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
@@ -26,7 +26,7 @@ import { ONLY_POSIX } from "../fixtures/platform.ts";
 /** Allowed network reaches never leave the process in tests. */
 const effects: CageEffects = {
   open: (path, mode) => import("node:fs/promises").then((fsp) => fsp.open(path, mode)),
-  connect: () => Promise.resolve({ end: () => undefined } as unknown as Socket),
+  connect: () => Promise.resolve(new Socket()),
   service: (name) => Promise.resolve({ name }),
 };
 

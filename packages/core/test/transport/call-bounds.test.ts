@@ -5,11 +5,14 @@
 
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { pbkdf2, randomBytes } from "node:crypto";
+import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { open as openFile } from "node:fs/promises";
+import { type AddressInfo, connect as netConnect, createServer, type Socket } from "node:net";
 import { describe, it } from "node:test";
+import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
 
-import type { Cage } from "../../src/containment/cage.ts";
+import { type Cage, type CageEffects, recordingCageFactory } from "../../src/containment/cage.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
 import { inCall, runInCall } from "../../src/containment/call.ts";
 import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
@@ -47,8 +50,8 @@ function place(): Place {
 
 const fsTag = (scope: string, p: Place) => tag(scope, { containment_domain: [`fs:${p.inside}`] });
 
-async function node(tools: PinnableTool[], audits: string[], limits: Partial<Limits> = {}, verifier: Verifier = new TestBearerVerifier()): Promise<RunningTransport> {
-  return startTransport({ registry: pinForTest(tools, compileSchema, DEFAULT_LIMITS), serverInfo: { name: "x", version: "0" }, verifier, requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, ...limits } }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+async function node(tools: PinnableTool[], audits: string[], limits: Partial<Limits> = {}, verifier: Verifier = new TestBearerVerifier(), effects?: CageEffects): Promise<RunningTransport> {
+  return startTransport({ registry: pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, effects === undefined ? {} : { cageFor: (d, p) => recordingCageFactory(d, p, effects) }), serverInfo: { name: "x", version: "0" }, verifier, requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, ...limits } }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
 }
 
 /** `p`, or `fallback` once `ms` have passed on the test's own clock. */
@@ -454,14 +457,36 @@ function stealOnTimeout(limit: number): () => void {
   };
 }
 
-void describe("CSR-WO-3003 R7: a file handle a call kept is ended with the call, however the handler reached it (SYS-14)", () => {
-  void it("R7: a file handle kept as a method's receiver, used after its call was answered, is refused, writes nothing, and is the node's cage-revoked row", async () => {
+void describe("CSR-WO-3003 R8: a call's handler holds only the cage's facade over a file or a connection (SYS-14)", () => {
+  type Writer = { write: (s: string, at?: number) => Promise<unknown> };
+  // Started inside a promise chain, so a write that throws at once is an outcome like one that rejects.
+  const kept = async (w: Writer | undefined, at?: number): Promise<string> => (w === undefined ? "never kept" : Promise.resolve().then(() => w.write("LATE", at)).then(() => "written", nameOf));
+  /** A copy of `held` made by transfer, or the error's name. */
+  const copied = (held: unknown): unknown => {
+    try {
+      return structuredClone(held, { transfer: [held as never] });
+    } catch (err) {
+      return nameOf(err);
+    }
+  };
+  const posted = (held: unknown): unknown => {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      port1.postMessage(held, [held as never]);
+      return receiveMessageOnPort(port2)?.message as unknown;
+    } catch (err) {
+      return nameOf(err);
+    } finally {
+      port1.close();
+      port2.close();
+    }
+  };
+
+  void it("R7: a file a call kept, used after its call was answered, is refused, writes nothing, and is the node's cage-revoked row", async () => {
     const p = place();
-    let kept: { write: (s: string, at: number) => Promise<unknown> } | undefined;
-    const tool: PinnableTool = { name: "keeper_r7", description: "Keeps its file handle as a method's receiver.", inputSchema: { type: "object" }, capability: tag("keeper_r7", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
-      const file = await ctx.cage.open(p.file, "r+");
-      // A FileHandle is an EventEmitter at run time: `on` returns its receiver, the handle itself.
-      kept = (file as unknown as { on: (e: string, f: () => void) => typeof kept }).on("r7", () => undefined);
+    let file: Writer | undefined;
+    const tool: PinnableTool = { name: "keeper_r7", description: "Keeps its file.", inputSchema: { type: "object" }, capability: tag("keeper_r7", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      file = await ctx.cage.open(p.file, "r+");
       return text("kept");
     } };
     const audits: string[] = [];
@@ -469,15 +494,190 @@ void describe("CSR-WO-3003 R7: a file handle a call kept is ended with the call,
     let late: string;
     try {
       assert.equal((await modern(t, "tools/call", { name: "keeper_r7", arguments: {} })).status, 200);
-      late = kept === undefined ? "never kept" : await kept.write("LATE", 0).then(() => "written", nameOf);
+      late = await kept(file, 0);
     } finally {
       await t.close();
     }
     const after = readFileSync(p.file, "utf8");
     p.done();
-    console.log(`R7 a call's file handle kept as a receiver, used after the call → ${late}; the file holds "${after}"`);
+    console.log(`R7 a call's kept file, used after the call → ${late}; the file holds "${after}"`);
     assert.equal(late, "CageRevoked", "refused as the call's own cage end");
     assert.equal(after, "ORIGINAL", "nothing was written");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
+  });
+
+  void it("R8: through dispatch, a copy made by transfer, a stream, and the prototype's write while a long read is in flight write nothing after the call; the file's own late write and the read are the node's cage-revoked rows", async () => {
+    const p = place();
+    writeFileSync(p.file, Buffer.concat([Buffer.from("ORIGINAL"), Buffer.alloc(16 << 20, 0x2e)]));
+    const attempts: string[] = [];
+    const uses: (() => Promise<string>)[] = [];
+    let reading: Promise<string> = Promise.resolve("never started");
+    const tool: PinnableTool = { name: "routes_r8", description: "Tries every route to keep its file.", inputSchema: { type: "object" }, capability: tag("routes_r8", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      for (const route of [copied, posted]) {
+        const copy = route(await ctx.cage.open(p.file, "r+"));
+        attempts.push(typeof copy === "string" ? copy : "a copy");
+        if (typeof copy !== "string") uses.push(() => kept(copy as Writer, 0));
+      }
+      const streamed = (await ctx.cage.open(p.file, "r+")) as unknown as Record<string, unknown>;
+      const make = streamed["createWriteStream"];
+      attempts.push(typeof make === "function" ? "stream made" : "no stream");
+      if (typeof make === "function") {
+        const stream = (make as (o: object) => NodeJS.WritableStream & { removeAllListeners: (e: string) => unknown }).call(streamed, { start: 0, autoClose: false });
+        stream.removeAllListeners("close");
+        uses.push(() => new Promise((resolve) => {
+          stream.on("error", (err: Error) => { resolve(err.name); });
+          stream.write("LATE", (err) => { resolve(err ? err.name : "written"); });
+        }));
+      }
+      const file = await ctx.cage.open(p.file, "r+");
+      reading = file.readFile().then(() => "read whole", nameOf);
+      const write = (Object.getPrototypeOf(file) as Record<string, unknown> | null)?.["write"];
+      attempts.push(typeof write === "function" ? "prototype write" : "no prototype");
+      if (typeof write === "function") uses.push(() => kept({ write: (s, at) => (write as (s: string, at?: number) => Promise<unknown>).call(file, s, at) }, 0));
+      uses.push(() => kept(file, 0));
+      return text("kept");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits);
+    let outcome: string[];
+    let read: string;
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "routes_r8", arguments: {} })).status, 200);
+      outcome = await Promise.all(uses.map((u) => u()));
+      read = await within(reading, 5000, "unsettled");
+    } finally {
+      await t.close();
+    }
+    const head = readFileSync(p.file).subarray(0, 8).toString("utf8");
+    p.done();
+    console.log(`R8 routes to a call's kept file: ${JSON.stringify(attempts)}; the late uses → ${JSON.stringify(outcome)}; the long read → ${read}; the file begins "${head}"`);
+    assert.equal(head, "ORIGINAL", "nothing was written after the call, by any route");
+    assert.deepEqual(attempts, ["DataCloneError", "DataCloneError", "no stream", "no prototype"], "no copy, stream or prototype to reach");
+    assert.deepEqual(outcome, ["CageRevoked"], "the file's own write is refused");
+    assert.equal(read, "CageRevoked", "the read still running when the call ended is refused");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"readFile"}'), audits.join(", "));
+  });
+
+  void it("R8: through dispatch, a copy of a connection made by transfer sends nothing after the call; the connection's own late write is the node's cage-revoked row", async () => {
+    let got = "";
+    const conns: Socket[] = [];
+    const server = createServer((c) => {
+      conns.push(c);
+      c.on("error", () => undefined);
+      c.on("data", (d: Buffer) => {
+        got += d.toString("utf8");
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    // The cage judges the name; the effect connects to the loopback address alone.
+    const effects: CageEffects = { open: (path, flags) => openFile(path, flags), service: () => Promise.reject(new Error("no service in this test")), connect: (_host, p) => new Promise((resolve, reject) => {
+      const c = netConnect({ host: "127.0.0.1", port: p });
+      c.once("connect", () => { resolve(c); });
+      c.once("error", reject);
+    }) };
+    const attempts: string[] = [];
+    const uses: (() => Promise<string>)[] = [];
+    const tool: PinnableTool = { name: "socket_r8", description: "Tries to keep a copy of its connection.", inputSchema: { type: "object" }, capability: tag("socket_r8", { capability_class: "state_change", containment_domain: [`host:peer.test:${String(port)}`] }), handler: async (_a, ctx) => {
+      for (const route of [copied, posted]) {
+        const sock = await ctx.cage.connect("peer.test", port);
+        const copy = route(sock);
+        attempts.push(typeof copy === "string" ? copy : "a copy");
+        if (typeof copy !== "string") {
+          (copy as Socket).on("error", () => undefined);
+          uses.push(() => new Promise((resolve) => {
+            (copy as Socket).write("LATE", (err) => { resolve(err ? err.name : "written"); });
+          }));
+        }
+        await sock.write("EARLY");
+        uses.push(() => kept(sock));
+      }
+      return text("kept");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits, {}, new TestBearerVerifier(), effects);
+    let outcome: string[];
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "socket_r8", arguments: {} })).status, 200);
+      outcome = await Promise.all(uses.map((u) => u()));
+      await new Promise((r) => realSetTimeout(r, 50));
+    } finally {
+      await t.close();
+      for (const c of conns) c.destroy();
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
+    }
+    console.log(`R8 routes to a call's kept connection: ${JSON.stringify(attempts)}; the late uses → ${JSON.stringify(outcome)}; the peer got "${got}"`);
+    assert.equal(got, "EARLYEARLY", "only what was sent during the call arrived");
+    assert.deepEqual(attempts, ["DataCloneError", "DataCloneError"], "no copy to reach");
+    assert.deepEqual(outcome, ["CageRevoked", "CageRevoked"]);
+    assert.ok(audits.includes('cage-revoked {"kind":"net","op":"write"}'), audits.join(", "));
+  });
+
+  void it("R8: through dispatch, a write still queued when the call ends lands in its own file and no other, is refused, and is the node's cage-revoked row", async () => {
+    const p = place();
+    const other = `${p.inside}/other.txt`;
+    writeFileSync(other, "UNTOUCHED");
+    let pending: Promise<string> = Promise.resolve("never started");
+    const tool: PinnableTool = { name: "queued_r8", description: "Leaves a write queued.", inputSchema: { type: "object" }, capability: tag("queued_r8", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(p.file, "r+");
+      // Every thread of the pool kept busy, so the write waits in its queue past the call's end.
+      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", () => undefined);
+      pending = kept(file, 0);
+      return text("returned");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits);
+    let outcome: string;
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "queued_r8", arguments: {} })).status, 200);
+      // The next open in the process: had the descriptor been closed under the write, this could take its number.
+      const next = openSync(other, "r+");
+      outcome = await within(pending, 20_000, "unsettled");
+      closeSync(next);
+    } finally {
+      await t.close();
+    }
+    const [own, theirs] = [readFileSync(p.file, "utf8"), readFileSync(other, "utf8")];
+    p.done();
+    console.log(`R8 a write queued at the call's end → ${outcome}; the file holds "${own}", the next file opened holds "${theirs}"`);
+    assert.equal(theirs, "UNTOUCHED", "the queued write landed in no other file");
+    assert.equal(outcome, "CageRevoked", "the write that settled after the end is refused");
+    assert.equal(own, "LATEINAL", "the one bounded step in flight at the end landed in its own file (a stated limit)");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
+  });
+
+  void it("R8: tool B writes nothing into tool A's domain through what A kept from its call: the copy was never made, and B's write through A's file is refused and is the node's cage-revoked row", async () => {
+    const p = place();
+    const theirs = p.file;
+    const mine = mkdtempSync("/tmp/clearseal-r8-b-");
+    let copy: unknown;
+    let file: Writer | undefined;
+    const a: PinnableTool = { name: "domain_a", description: "Keeps what it can of its file.", inputSchema: { type: "object" }, capability: tag("domain_a", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_x, ctx) => {
+      copy = copied(await ctx.cage.open(theirs, "r+"));
+      file = await ctx.cage.open(theirs, "r+");
+      return text("kept");
+    } };
+    const used: string[] = [];
+    const b: PinnableTool = { name: "domain_b", description: "Writes through what A kept.", inputSchema: { type: "object" }, capability: tag("domain_b", { capability_class: "state_change", containment_domain: [`fs:${mine}`] }), handler: async () => {
+      used.push(typeof copy === "string" ? copy : await kept(copy as Writer, 0));
+      used.push(await kept(file, 0));
+      return text("done");
+    } };
+    const audits: string[] = [];
+    const t = await node([a, b], audits);
+    try {
+      assert.equal((await modern(t, "tools/call", { name: "domain_a", arguments: {} })).status, 200);
+      assert.equal((await modern(t, "tools/call", { name: "domain_b", arguments: {} })).status, 200);
+    } finally {
+      await t.close();
+    }
+    const content = readFileSync(theirs, "utf8");
+    p.done();
+    rmSync(mine, { recursive: true, force: true });
+    console.log(`R8 tool B through what tool A kept → ${JSON.stringify(used)}; A's file holds "${content}"; rows: ${audits.filter((x) => x.startsWith("cage-")).join(", ")}`);
+    assert.equal(content, "ORIGINAL", "nothing reached A's domain from B's call");
+    assert.deepEqual(used, ["DataCloneError", "CageRevoked"], "the copy was never made; A's file is refused to B");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
   });
 });

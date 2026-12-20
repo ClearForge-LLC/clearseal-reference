@@ -4,14 +4,15 @@
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { accessSync, constants, lstatSync, readlinkSync, realpathSync, type Stats } from "node:fs";
+import { isUint8Array } from "node:util/types";
 import { open as openFile, type FileHandle, opendir as opendirFile, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, Socket as NetSocket, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
-import { appendOwn, applyOwn, errorOf, freezeOwn, holdsOwn, methodOf, PromiseOwn, thenOwn } from "./own.ts";
+import { appendOwn, applyOwn, errorOf, freezeOwn, holdsOwn, methodOf, nullObject, PromiseOwn, thenOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation } from "./systemd.ts";
 import { within } from "./within.ts";
 
@@ -23,20 +24,48 @@ const accessOwn = accessSync;
 const realpathNativeOwn = realpathSync.native;
 const opendirOwn = opendirFile;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
-const definePropertyOwn = Object.defineProperty;
-const getPrototypeOfOwn = Object.getPrototypeOf;
-const ownKeysOwn = Reflect.ownKeys;
-const descriptorOwn = Object.getOwnPropertyDescriptor;
-const isExtensibleOwn = Object.isExtensible;
 const destroySocketOwn = methodOf<(this: NetSocket) => unknown>(NetSocket.prototype, "destroy");
 /** Node's own close of a socket's native handle, which `destroy` reaches through the socket's `_destroy` member. */
-const closeSocketOwn = methodOf<(this: NetSocket, err: null, cb: () => void) => unknown>(NetSocket.prototype, "_destroy");
+const writeSocketOwn = methodOf<(this: NetSocket, data: Uint8Array, cb: (err?: Error | null) => void) => boolean>(NetSocket.prototype, "write");
+const endSocketOwn = methodOf<(this: NetSocket, cb: () => void) => unknown>(NetSocket.prototype, "end");
+const readSocketOwn = methodOf<(this: NetSocket) => Uint8Array | null>(NetSocket.prototype, "read");
+const onOwn = methodOf<(this: NetSocket, event: string, fn: (...a: unknown[]) => void) => unknown>(NetSocket.prototype, "on");
+const onceOwn = methodOf<(this: NetSocket, event: string, fn: () => void) => unknown>(NetSocket.prototype, "once");
+const offOwn = methodOf<(this: NetSocket, event: string, fn: () => void) => unknown>(NetSocket.prototype, "removeListener");
+const isUint8ArrayOwn = isUint8Array;
+const bufferFromOwn = methodOf<(this: unknown, text: string, encoding: string) => Buffer>(Buffer, "from");
+const bufferConcatOwn = methodOf<(this: unknown, list: readonly Uint8Array[]) => Buffer>(Buffer, "concat");
+const bufferAllocOwn = methodOf<(this: unknown, size: number) => Buffer>(Buffer, "allocUnsafe");
+const isEncodingOwn = methodOf<(this: unknown, e: string) => boolean>(Buffer, "isEncoding");
+const toStringOwn = methodOf<(this: Buffer, e: string) => string>(Buffer.prototype as object, "toString");
+const isSafeIntegerOwn = Number.isSafeInteger;
 
-/** SYS-14 (R7): the socket methods that send or connect, on the socket itself and on the stream path every write takes
- *  (`_write`, `_writev`), so a write through `Writable.prototype.write` is guarded too. */
-const SOCKET_GUARDED = ["write", "end", "connect", "_write", "_writev"];
-/** SYS-14 (R7): a file handle's methods that are not reaches: the rest of its prototype's methods are guarded. */
-const FILE_SPARED = ["constructor", "getAsyncId"];
+/** SYS-14 (R8): a step on a facade its holder already closed: refused as Node refuses a closed descriptor. */
+function closedError(): Error {
+  const err = new Error("the handle was closed") as Error & { code: string };
+  err.code = "EBADF";
+  return err;
+}
+
+/** SYS-14 (R8): a count argument of a CageFile method: a safe integer from 0 to `max`, or the default when absent. */
+function counted(value: unknown, fallback: number, max: number, what: string): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== "number" || !isSafeIntegerOwn(value) || value < 0 || value > max) throw new RangeError(`${what} must be an integer from 0 to ${String(max)}`);
+  return value;
+}
+
+/** SYS-14 (R8): a position argument: null (the file's own position), or a safe non-negative integer. */
+function positioned(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  return counted(value, 0, Number.MAX_SAFE_INTEGER, "a position");
+}
+
+/** SYS-14 (R8): the bytes a write is given: a Uint8Array as it is, a string as UTF-8; anything else is refused. */
+function bytesOf(data: unknown): Uint8Array {
+  if (typeof data === "string") return applyOwn(bufferFromOwn, Buffer, [data, "utf8"]);
+  if (isUint8ArrayOwn(data)) return data;
+  throw new TypeError("the data must be a Uint8Array or a string");
+}
 
 const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
 
@@ -140,15 +169,45 @@ export class ContainmentRefusal extends Error {
   }
 }
 
+/** SYS-14 (R8): a file the cage opened, as a handler holds it. Not Node's `FileHandle`: a frozen object with no
+ *  prototype and no symbol members, whose methods close over the handle the cage keeps to itself. It cannot be cloned
+ *  or transferred (`structuredClone` throws), and none of its members leads to a handle, a descriptor or a stream.
+ *  Each method checks its arguments when called and runs as single bounded steps (one read or one write of at most
+ *  the bytes it was given), each checked first against the cage's call: live, and that call. */
+export interface CageFile {
+  read(buffer: Uint8Array, offset?: number, length?: number, position?: number | null): Promise<{ bytesRead: number; buffer: Uint8Array }>;
+  /** A string is written whole, as UTF-8, at `position` (the second argument); bytes as `offset`, `length`, `position`. */
+  write(data: Uint8Array | string, offsetOrPosition?: number | null, length?: number, position?: number | null): Promise<{ bytesWritten: number }>;
+  readFile(encoding: BufferEncoding): Promise<string>;
+  readFile(): Promise<Buffer>;
+  writeFile(data: Uint8Array | string): Promise<void>;
+  stat(): Promise<Stats>;
+  truncate(length?: number): Promise<void>;
+  sync(): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** SYS-14 (R8): a connection the cage made, as a handler holds it: the same shape as CageFile, over a socket the cage
+ *  keeps to itself. `read` gives the next bytes received, or null once the peer has ended. */
+export interface CageSocket {
+  write(data: Uint8Array | string): Promise<void>;
+  read(): Promise<Uint8Array | null>;
+  end(): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** SYS-14 (R8): the most bytes one step of readFile or writeFile reads or writes. */
+const STEP_BYTES = 65536;
+
 export interface Cage {
-  open(path: string, mode?: string): Promise<FileHandle>;
+  open(path: string, mode?: string): Promise<CageFile>;
   /** Writes `bytes` as the whole file at `path`, atomically or not at all: a temporary file in the same
    *  directory, renamed over the path (CSR-WO-2013 §1.1; containment/RULES.md CNT-4…CNT-10). */
   replace(path: string, bytes: Uint8Array): Promise<void>;
   /** The names in the directory at `path`, sorted, judged as a read-mode open of it is (CSR-WO-3003 §4; RULES.md
    *  CNT-13 to CNT-15): a directory beneath a root, no link at the leaf, at most LIST_MAX_ENTRIES names. */
   list(path: string): Promise<readonly string[]>;
-  connect(host: string, port: number): Promise<Socket>;
+  connect(host: string, port: number): Promise<CageSocket>;
   service(name: string): Promise<unknown>;
   /** Every reach this cage saw, allowed or refused, in order. */
   reached(): readonly Reach[];
@@ -379,93 +438,86 @@ export class RecordingCage implements Cage {
     }
   }
 
-  /** SYS-14 (R7): a file handle or socket this cage gives, guarded on the object itself, not behind a wrapper: each
-   *  method that reaches through it is an accessor of its own that checks the cage first. So the handle a method
-   *  returns as its receiver, a listener's `this`, and the handle any member leads back to, are all this one object,
-   *  guarded alike. The accessor keeps whatever function is set on it (Node sets `write` itself when a socket's read
-   *  side ends) behind the same check. Its end, run at revoke, is read here, before the handler holds the handle. */
-  #give<T>(handle: T, kind: "fs" | "net"): T {
-    if (typeof handle !== "object" || handle === null) return handle;
-    const target = handle as Record<PropertyKey, unknown>;
-    const names: PropertyKey[] = [];
-    let end: (() => void) | undefined;
-    if (kind === "net") {
-      for (const name of SOCKET_GUARDED) appendOwn(names, name);
-      // Node's own destroy and close, read at load: a socket whose `destroy` or `_destroy` the handler replaced, or
-      // whose state it marked destroyed, still has its native handle closed. The native handle and its close are read
-      // here too, so one the handler takes off the socket (its `_handle` cleared or swapped) is closed as well; a
-      // second close of a native handle does nothing.
-      const native = target["_handle"];
-      const nativeClose = typeof native === "object" && native !== null ? (native as Record<string, unknown>)["close"] : undefined;
-      end = () => {
-        try {
-          applyOwn(destroySocketOwn, target, []);
-        } finally {
-          try {
-            if (target["_handle"] !== null && target["_handle"] !== undefined) applyOwn(closeSocketOwn, target, [null, () => undefined]);
-          } finally {
-            if (typeof nativeClose === "function") applyOwn(nativeClose as () => unknown, native, []);
-          }
-        }
-      };
-    } else {
-      const proto = getPrototypeOfOwn(target) as object | null;
-      if (proto !== null) {
-        const keys = ownKeysOwn(proto);
-        for (let i = 0; i < keys.length; i++) {
-          const key = keys[i] as PropertyKey;
-          if (typeof key === "string" && !holdsOwn(FILE_SPARED, key) && typeof descriptorOwn(proto, key)?.value === "function") appendOwn(names, key);
-        }
+  /** SYS-14 (R8): the steps of one handle the cage holds behind a facade, and its end. `step` runs one operation:
+   *  it checks the call first (#live), and an operation that settles after the cage's end is refused, heard by
+   *  `onRevoked` like any use after the end, whatever it would have answered. `shut` closes the handle; `idle` says
+   *  whether it must wait until no step is running (a file: a descriptor closed under a step can be reused by the next
+   *  open before the step runs, and the step then lands in that other file, measured in FEEDBACK §16) or may run at
+   *  once (a socket: its writes run on this thread, and a destroy cancels them). The end is added to the cage's ends;
+   *  one that lands after the cage ended is shut at once and refused. */
+  #hold(kind: "fs" | "net", shut: () => unknown, idle: boolean): { step: <T>(op: string, run: () => T | Promise<T>) => Promise<T>; close: (op: string) => Promise<void> } {
+    let busy = 0;
+    let closing = false;
+    let started = false;
+    let done!: () => void;
+    const closed = new PromiseOwn<void>((resolve) => {
+      done = resolve;
+    });
+    const shutWhenIdle = (): void => {
+      if (!closing || started || (idle && busy > 0)) return;
+      started = true;
+      try {
+        thenOwn(PromiseOwn.resolve(shut()), done, done);
+      } catch {
+        done();
       }
-      const close = target["close"];
-      if (typeof close === "function") {
-        end = () => {
-          thenOwn(PromiseOwn.resolve(applyOwn(close as () => unknown, target, [])), () => undefined, () => undefined);
+    };
+    const end = (): void => {
+      closing = true;
+      shutWhenIdle();
+    };
+    if (this.#revoked) {
+      end();
+      this.#live({ kind, op: kind === "fs" ? "open" : "connect" });
+    }
+    appendOwn(this.#ends, end);
+    const step = <T>(op: string, run: () => T | Promise<T>): Promise<T> => {
+      let pending: Promise<T>;
+      try {
+        this.#live({ kind, op });
+        if (closing) throw closedError();
+        busy += 1;
+        try {
+          pending = PromiseOwn.resolve(run());
+        } catch (err) {
+          pending = PromiseOwn.reject(errorOf(err));
+        }
+      } catch (err) {
+        return PromiseOwn.reject(errorOf(err));
+      }
+      return new PromiseOwn<T>((resolve, reject) => {
+        const settle = (answer: () => void): void => {
+          busy -= 1;
+          if (this.#revoked) {
+            const use: RevokedUse = { kind, op };
+            this.#onRevoked?.(use);
+            reject(new CageRevoked(use));
+          } else {
+            answer();
+          }
+          shutWhenIdle();
         };
-      }
-    }
-    if (end !== undefined) {
-      // An open or connect still in flight when the cage ended lands here after its end ran: it is ended at once.
-      if (!this.#revoked) appendOwn(this.#ends, end);
-      else {
-        try {
-          end();
-        } catch {
-          // As at revoke: an end that throws leaves the handle to its guard.
-        }
-      }
-    }
-    if (!isExtensibleOwn(target)) return handle;
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i] as string;
-      let inner = target[name];
-      if (typeof inner !== "function") continue;
-      const op = name.charAt(0) === "_" ? name.slice(1) : name;
-      const guarded = (self: unknown, args: unknown[]): unknown => {
-        if (kind === "fs") {
-          try {
-            this.#live({ kind, op });
-          } catch (err) {
-            return PromiseOwn.reject(errorOf(err));
-          }
-        } else {
-          this.#live({ kind, op });
-        }
-        return applyOwn(inner as (...a: unknown[]) => unknown, self, args);
-      };
-      definePropertyOwn(target, name, {
-        configurable: false,
-        enumerable: false,
-        get: () =>
-          function (this: unknown, ...args: unknown[]): unknown {
-            return guarded(this, args);
-          },
-        set: (next: unknown) => {
-          inner = next;
-        },
+        thenOwn(pending, (value) => {
+          settle(() => {
+            resolve(value);
+          });
+        }, (reason) => {
+          settle(() => {
+            reject(errorOf(reason));
+          });
+        });
       });
-    }
-    return handle;
+    };
+    const close = (op: string): Promise<void> => {
+      try {
+        this.#live({ kind, op });
+      } catch (err) {
+        return PromiseOwn.reject(errorOf(err));
+      }
+      end();
+      return closed;
+    };
+    return { step, close };
   }
 
   /** SYS-15 (R2): binds a cage to the call `token` names (call.ts), once. Every later operation on it, and on every
@@ -588,8 +640,62 @@ export class RecordingCage implements Cage {
    * The kernel layers do not: there is no O_NOFOLLOW and no post-open path check, so a link swapped
    * in between the check and the open is followed. That race is the edition OS cage's job.
    */
-  async open(path: string, mode = "r"): Promise<FileHandle> {
-    return this.#give(await this.#openChecked(path, mode), "fs");
+  async open(path: string, mode = "r"): Promise<CageFile> {
+    return this.#file(await this.#openChecked(path, mode));
+  }
+
+  /** SYS-14 (R8): the CageFile over a handle this cage opened. The handle never leaves the cage: the facade's methods
+   *  close over it and call the methods its own prototype had at the open. readFile and writeFile are the cage's own
+   *  loops of single steps, so the call is checked before every read or write. At the cage's end no new step starts;
+   *  a step already running settles, its result is refused and heard by `onRevoked`, and the handle is closed then,
+   *  never under it. So at most that one step, of at most the bytes it was given, lands after the end (FEEDBACK §16). */
+  #file(handle: FileHandle): CageFile {
+    const own = handle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+    const [readOp, writeOp, statOp, truncateOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["truncate"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
+    const { step, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
+    const read = (op: string, buffer: Uint8Array, offset: number, length: number, position: number | null): Promise<number> =>
+      step(op, async () => ((await applyOwn(readOp as () => Promise<{ bytesRead: number }>, handle, [buffer, offset, length, position])).bytesRead));
+    const write = (op: string, bytes: Uint8Array, offset: number, length: number, position: number | null): Promise<number> =>
+      step(op, async () => ((await applyOwn(writeOp as () => Promise<{ bytesWritten: number }>, handle, [bytes, offset, length, position])).bytesWritten));
+    const methods: Record<string, (...a: unknown[]) => Promise<unknown>> = nullObject();
+    methods["read"] = async (buffer: unknown, offset?: unknown, length?: unknown, position?: unknown) => {
+      if (!isUint8ArrayOwn(buffer)) throw new TypeError("read needs a Uint8Array to read into");
+      const at = counted(offset, 0, buffer.byteLength, "an offset");
+      const bytesRead = await read("read", buffer, at, counted(length, buffer.byteLength - at, buffer.byteLength - at, "a length"), positioned(position));
+      return { bytesRead, buffer };
+    };
+    methods["write"] = async (data: unknown, offsetOrPosition?: unknown, length?: unknown, position?: unknown) => {
+      const bytes = bytesOf(data);
+      if (typeof data === "string") return { bytesWritten: await write("write", bytes, 0, bytes.byteLength, positioned(offsetOrPosition)) };
+      const at = counted(offsetOrPosition ?? undefined, 0, bytes.byteLength, "an offset");
+      return { bytesWritten: await write("write", bytes, at, counted(length, bytes.byteLength - at, bytes.byteLength - at, "a length"), positioned(position)) };
+    };
+    methods["readFile"] = async (encoding?: unknown) => {
+      if (encoding !== undefined && (typeof encoding !== "string" || !applyOwn(isEncodingOwn, Buffer, [encoding]))) throw new TypeError("readFile takes an encoding name or nothing");
+      const chunks: Uint8Array[] = [];
+      for (;;) {
+        const chunk = applyOwn(bufferAllocOwn, Buffer, [STEP_BYTES]);
+        const n = await read("readFile", chunk, 0, STEP_BYTES, null);
+        if (n === 0) break;
+        appendOwn(chunks, chunk.subarray(0, n));
+      }
+      const whole = applyOwn(bufferConcatOwn, Buffer, [chunks]);
+      return encoding === undefined ? whole : applyOwn(toStringOwn, whole, [encoding]);
+    };
+    methods["writeFile"] = async (data: unknown) => {
+      const bytes = bytesOf(data);
+      for (let at = 0; at < bytes.byteLength; ) at += await write("writeFile", bytes, at, bytes.byteLength - at < STEP_BYTES ? bytes.byteLength - at : STEP_BYTES, null);
+    };
+    methods["stat"] = () => step("stat", () => applyOwn(statOp as () => Promise<unknown>, handle, []));
+    methods["truncate"] = async (length?: unknown) => {
+      const to = counted(length, 0, Number.MAX_SAFE_INTEGER, "a length");
+      await step("truncate", () => applyOwn(truncateOp as (n: number) => Promise<unknown>, handle, [to]));
+    };
+    methods["sync"] = async () => {
+      await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
+    };
+    methods["close"] = () => close("close");
+    return freezeOwn(methods) as unknown as CageFile;
   }
 
   /** `open`'s checks and open, without the guard (R7): `replace` holds its temporary file's handle itself and never
@@ -756,7 +862,7 @@ export class RecordingCage implements Cage {
     }
   }
 
-  connect(host: string, port: number): Promise<Socket> {
+  connect(host: string, port: number): Promise<CageSocket> {
     try {
       this.#live({ kind: "net", op: "connect" });
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -771,9 +877,53 @@ export class RecordingCage implements Cage {
     }
   }
 
-  /** SYS-14 (R7): the socket a connect made, guarded before the handler holds it. */
-  async #connected(socket: Promise<Socket>): Promise<Socket> {
-    return this.#give(await socket, "net");
+  /** SYS-14 (R8): the CageSocket over the socket a connect made. The socket never leaves the cage; Node's own methods,
+   *  read at load, are called on it. It is read in paused mode, and an error on it is kept for the next step rather
+   *  than thrown. At the cage's end it is destroyed at once. */
+  async #connected(made: Promise<Socket>): Promise<CageSocket> {
+    const socket = await made;
+    let failure: Error | undefined;
+    applyOwn(onOwn, socket, ["error", (err: unknown) => {
+      failure ??= errorOf(err);
+    }]);
+    const { step, close } = this.#hold("net", () => applyOwn(destroySocketOwn, socket, []), false);
+    const next = (): Promise<Uint8Array | null> =>
+      new PromiseOwn((resolve, reject) => {
+        const attempt = (): void => {
+          applyOwn(offOwn, socket, ["readable", attempt]);
+          applyOwn(offOwn, socket, ["close", attempt]);
+          if (failure !== undefined) {
+            reject(failure);
+            return;
+          }
+          const chunk = applyOwn(readSocketOwn, socket, []);
+          if (chunk !== null) resolve(chunk);
+          else if (socket.readableEnded || socket.destroyed) resolve(null);
+          else {
+            applyOwn(onceOwn, socket, ["readable", attempt]);
+            applyOwn(onceOwn, socket, ["close", attempt]);
+          }
+        };
+        attempt();
+      });
+    const methods: Record<string, (...a: unknown[]) => Promise<unknown>> = nullObject();
+    methods["write"] = async (data: unknown) => {
+      const bytes = bytesOf(data);
+      await step("write", () => new PromiseOwn<void>((resolve, reject) => {
+        applyOwn(writeSocketOwn, socket, [bytes, (err?: Error | null) => {
+          if (err) reject(err);
+          else resolve();
+        }]);
+      }));
+    };
+    methods["read"] = () => step("read", next);
+    methods["end"] = () => step("end", () => new PromiseOwn<void>((resolve) => {
+      applyOwn(endSocketOwn, socket, [() => {
+        resolve();
+      }]);
+    }));
+    methods["close"] = () => close("close");
+    return freezeOwn(methods) as unknown as CageSocket;
   }
 
   service(name: string): Promise<unknown> {

@@ -178,7 +178,7 @@ void describe("CNT-11: no truncation before the post-open checks pass (CSR-WO-20
 
   void it("CNT-11 on Windows (D9, as measured on the CI runner): a w open of a hidden file is EPERM through Node's own open(w), from its CREATE_ALWAYS, and opens and is emptied through the cage", { skip: ONLY_WINDOWS }, () => {
     return (async () => {
-      const outcome = async (f: () => Promise<FileHandle>): Promise<string> => {
+      const outcome = async (f: () => Promise<{ close(): Promise<void> }>): Promise<string> => {
         try {
           await (await f()).close();
           return "opened";

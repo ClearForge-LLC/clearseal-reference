@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs, { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
-import type { Socket } from "node:net";
+import { Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
 
 import { type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
@@ -25,7 +25,7 @@ mkdirSync("/tmp", { recursive: true });
 const ROOT = mkdtempSync("/tmp/clearseal-reach-a-");
 const IN = `${ROOT}/in`;
 const OUT = `${ROOT}/out/secret.txt`;
-const effects: CageEffects = { open: (p, m) => openFile(p, m), connect: () => Promise.resolve({ end: () => undefined } as unknown as Socket), service: () => Promise.resolve({}) };
+const effects: CageEffects = { open: (p, m) => openFile(p, m), connect: () => Promise.resolve(new Socket()), service: () => Promise.resolve({}) };
 const cage = (entries: string[] | null, e: CageEffects = effects): RecordingCage => new RecordingCage(parseDomain(entries), e);
 
 before(() => {

@@ -46,7 +46,7 @@ export const fetchStatus: PinnableTool = {
   capability: tag("status", { containment_domain: ["host:status.example.invalid:443"] }),
   handler: async (_args, ctx) => {
     const socket = await ctx.cage.connect("status.example.invalid", 443);
-    socket.end();
+    await socket.end();
     return text("connected");
   },
 };

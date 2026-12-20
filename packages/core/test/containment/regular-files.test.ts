@@ -9,10 +9,10 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile } from "node:fs/promises";
-import { createServer, type Server, type Socket } from "node:net";
+import { createServer, type Server, Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
 
-import { type CageEffects, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
+import { type CageEffects, type CageFile, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
@@ -76,7 +76,7 @@ function swapBeforeOpen(swap: (path: string) => void | Promise<void>): CageEffec
       await swap(p);
       return openFile(p, flags);
     },
-    connect: () => Promise.resolve({ end: () => undefined } as unknown as Socket),
+    connect: () => Promise.resolve(new Socket()),
     service: () => Promise.resolve({}),
   };
 }
@@ -170,7 +170,7 @@ void describe("CSR-WO-1006 §1.2: regular files only, and the open never waits",
 
   void it("a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot", { timeout: TIMEOUT_MS * 4, skip: ONLY_POSIX }, async () => {
     const audits: string[] = [];
-    const reader = { name: "fifo.read", description: "reads a named file", inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false }, capability: tag("fifo", { containment_domain: [`fs:${ROOT}`] }), handler: async (a: Record<string, unknown>, ctx: { cage: { open(p: string, m?: string): Promise<FileHandle> } }) => {
+    const reader = { name: "fifo.read", description: "reads a named file", inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false }, capability: tag("fifo", { containment_domain: [`fs:${ROOT}`] }), handler: async (a: Record<string, unknown>, ctx: { cage: { open(p: string, m?: string): Promise<CageFile> } }) => {
       const h = await ctx.cage.open(String(a["path"]), "r");
       try {
         return { content: [{ type: "text", text: await h.readFile("utf8") }] };
