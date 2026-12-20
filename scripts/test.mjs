@@ -28,18 +28,19 @@ const refuse = (/** @type {string} */ why) => {
 const nodeOptions = process.env["NODE_OPTIONS"];
 if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set (${nodeOptions})`);
 if (process.execArgv.length > 0) refuse(`Node was given options (${process.execArgv.join(" ")})`);
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && (args[0] === undefined || args[0] === "" || args[0].startsWith("-")))) refuse(`it takes one glob and nothing else (${args.join(" ")})`);
+if (existsSync("node.config.json")) refuse("a Node config file (node.config.json) is in the working directory");
 // R6: rule 1 holds for the runner's own environment too. Any NODE_* variable steers this process as NODE_OPTIONS does
 // (a compile cache can stand in for the runner's own code), and npm's script-shell and node-options settings decide
-// what npm starts in its place. Allowed by name: NODE_DISABLE_COMPILE_CACHE, which CI sets so that no cache is read.
-const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE"]);
+// what npm starts in its place. Passed over by name: NODE_DISABLE_COMPILE_CACHE, which CI sets so that no cache is
+// read, and NODE_OPTIONS, which its own refusal above judges.
+const ALLOWED_ENV = Object.freeze(["NODE_DISABLE_COMPILE_CACHE", "NODE_OPTIONS"]);
 const steering = Object.entries(process.env)
   .filter(([, value]) => value !== undefined && value !== "")
   .map(([name]) => name)
   .filter((name) => (/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name));
 if (steering.length > 0) refuse(`its environment carries ${steering.sort().join(", ")}`);
-const args = process.argv.slice(2);
-if (args.length > 1 || (args.length === 1 && (args[0] === undefined || args[0] === "" || args[0].startsWith("-")))) refuse(`it takes one glob and nothing else (${args.join(" ")})`);
-if (existsSync("node.config.json")) refuse("a Node config file (node.config.json) is in the working directory");
 
 const pattern = args[0] ?? "packages/*/test/**/*.test.ts";
 const files = globSync(pattern).map((f) => path.resolve(f)).sort();
