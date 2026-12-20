@@ -4,7 +4,7 @@
 // timer captured before anything was replaced.
 
 import assert from "node:assert/strict";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import { pbkdf2, randomBytes } from "node:crypto";
 import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
@@ -1030,5 +1030,96 @@ void describe("CSR-WO-3004 item 5: dispatch waits for its cage's operations in f
     assert.equal(status, 200, audits.join(", "));
     assert.equal(outcome, "RangeError", "a truncate growing a file by more than a step is refused");
     assert.equal(content, "OR", "within a step, and shrinking, it truncates");
+  });
+});
+
+void describe("CSR-WO-3004 item 6: code shared between calls, and the call's token (SYS-15)", () => {
+  /** Two tools sharing one queue, as code shared between calls in one edition would: the first call starts the queue's
+   *  pump (a timer, so the pump carries the first call's token) and holds until released; the second puts `job` on it
+   *  and answers with the job's outcome. */
+  function sharedQueue(p: Place, job: (ctx: { cage: Cage }, kept: Cage | undefined) => () => Promise<string>): { tools: PinnableTool[]; release: () => void; started: Promise<void> } {
+    const jobs: (() => Promise<void>)[] = [];
+    let kept: Cage | undefined;
+    let release = (): void => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    let markStarted = (): void => undefined;
+    const started = new Promise<void>((r) => (markStarted = r));
+    const first: PinnableTool = { name: "pump", description: "Runs the shared queue.", inputSchema: { type: "object" }, capability: tag("pump", { capability_class: "state_change", containment_domain: [`fs:${p.inside}/a`] }), handler: async (_a, ctx) => {
+      kept = ctx.cage;
+      const timer = setInterval(() => {
+        const next = jobs.shift();
+        if (next !== undefined) void next();
+      }, 5);
+      markStarted();
+      await held;
+      clearInterval(timer);
+      return text("pumped");
+    } };
+    const second: PinnableTool = { name: "submit", description: "Puts a job on the shared queue.", inputSchema: { type: "object" }, capability: tag("submit", { capability_class: "state_change", containment_domain: [`fs:${p.inside}/b`] }), handler: (_a, ctx) =>
+      new Promise((resolve) => {
+        const run = job(ctx, kept);
+        jobs.push(() => run().then((outcome) => resolve(text(outcome))));
+      }) };
+    return { tools: [first, second], release, started };
+  }
+  async function twoCalls(p: Place, job: (ctx: { cage: Cage }, kept: Cage | undefined) => () => Promise<string>): Promise<{ outcome: string; first: number; audits: string[] }> {
+    mkdirSync(`${p.inside}/a`);
+    mkdirSync(`${p.inside}/b`);
+    const q = sharedQueue(p, job);
+    const audits: string[] = [];
+    const t = await node(q.tools, audits);
+    let outcome: string;
+    let firstStatus: number;
+    try {
+      const first = modern(t, "tools/call", { name: "pump", arguments: {} });
+      await q.started;
+      const r = await modern(t, "tools/call", { name: "submit", arguments: {} });
+      outcome = String((JSON.parse(r.text) as { result?: { content?: { text?: string }[] } }).result?.content?.[0]?.text);
+      q.release();
+      firstStatus = (await first).status;
+    } finally {
+      q.release();
+      await t.close();
+    }
+    return { outcome, first: firstStatus, audits };
+  }
+
+  void it("SYS-15 (item 6): an honest queue shared between calls that runs each job in its submitter's context serves each call through its own cage", async () => {
+    const p = place();
+    const { outcome, first, audits } = await twoCalls(p, (ctx) => AsyncResource.bind(() => ctx.cage.replace(`${p.inside}/b/out.txt`, new TextEncoder().encode("B")).then(() => "written", nameOf)));
+    const written = readFileSync(`${p.inside}/b/out.txt`, "utf8");
+    p.done();
+    console.log(`ITEM6 a bound job on a shared queue: ${outcome}`);
+    assert.equal(outcome, "written");
+    assert.equal(written, "B");
+    assert.equal(first, 200, "the first call is unaffected");
+    assert.ok(!audits.some((a) => a.startsWith("cage-foreign ")), audits.join(", "));
+  });
+
+  void it("SYS-15 (item 6): a naive queue shared between calls runs a later call's job under the first call's token, where the later call's own cage refuses it (cage-foreign) and nothing is reached", async () => {
+    const p = place();
+    const { outcome, first, audits } = await twoCalls(p, (ctx) => () => ctx.cage.replace(`${p.inside}/b/out.txt`, new TextEncoder().encode("B")).then(() => "written", nameOf));
+    const left = readdirSync(`${p.inside}/b`);
+    p.done();
+    console.log(`ITEM6 a job on a naive shared queue: ${outcome}`);
+    assert.equal(outcome, "CageForeign", "the job's use of its own call's cage, under another call's token, is refused");
+    assert.deepEqual(left, [], "nothing was written");
+    assert.ok(audits.includes('cage-foreign {"kind":"fs","op":"replace"}'), audits.join(", "));
+    assert.equal(first, 200, "the first call is unaffected");
+  });
+
+  void it("SYS-15 (item 6): a hostile queue that runs a later call's job through the first call's cage acts as the first call, only inside the first call's domain, and the later call's domain is not reached", async () => {
+    const p = place();
+    const { outcome, first, audits } = await twoCalls(p, (_ctx, kept) => () => {
+      if (kept === undefined) return Promise.resolve("no cage kept");
+      return kept.replace(`${p.inside}/b/out.txt`, new TextEncoder().encode("B")).then(() => "written into b", (err: unknown) => (err instanceof Error ? err.name : String(err)));
+    });
+    const left = readdirSync(`${p.inside}/b`);
+    p.done();
+    console.log(`ITEM6 a hostile job through the first call's cage: ${outcome}; ${audits.filter((a) => /^(containment-refused|cage-) /.test(a)).join(" | ")}`);
+    assert.equal(outcome, "ContainmentRefusal", "the first call's cage refuses the later call's domain");
+    assert.deepEqual(left, [], "nothing was written into the later call's domain");
+    assert.ok(audits.some((a) => a.startsWith('containment-refused {"tool":"pump"')), "the refusal is the first call's, in its own row");
+    assert.equal(first, 500, "and it fails the first call, as its own undeclared reach");
   });
 });
