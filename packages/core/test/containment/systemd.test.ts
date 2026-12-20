@@ -380,7 +380,9 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
   void it("SYS-7: a non-zero exit, a signal, a slow child and a loud one are each refused by name", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();
-    const binding = open(s.programs, { show: 300 });
+    // CSR-WO-3004 item 12: the children that answer run under the default limit; only the slow one meets a short one.
+    const binding = open(s.programs);
+    const short = open(s.programs, { show: 300 });
     // Through journal first: its output is the caller's lines, so nothing but these checks refuses them.
     const read = { lines: 10, sinceSeconds: 60 };
     await refusedWith(binding.unit("fail.service", policy).journal(read), "exit");
@@ -389,7 +391,7 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     await refusedWith(binding.unit("fail.service", policy).show(), "exit");
     await refusedWith(binding.unit("signal.service", policy).show(), "signal");
     const t0 = performance.now();
-    await refusedWith(binding.unit("slow.service", policy).show(), "timeout");
+    await refusedWith(short.unit("slow.service", policy).show(), "timeout");
     withinBound(performance.now() - t0 < 3000, "the slow child, and the grandchild holding its pipes, were stopped at the limit");
     await refusedWith(binding.unit("loud.service", policy).show(), "output-cap");
     await refusedWith(binding.unit("dup.service", policy).show(), "malformed-output");
@@ -600,7 +602,9 @@ void describe("CSR-WO-3003 R1: the binding's spawn against hostile built-ins (SY
   void it("SYS-13 (R1): from a pinned name to a settled show, journal and restart, the binding's own code calls no replaceable built-in method", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();
-    const binding = open(s.programs, { show: 300 });
+    // CSR-WO-3004 item 12: every built-in method is wrapped here, which slows each show; 2 s is a limit the honest shows
+    // meet under that instrumentation, and slow.service (5 s) still reaches it.
+    const binding = open(s.programs, { show: 2000 });
     const cage = cageOver(binding, ["svc:fail.service", "svc:slow.service", "svc:web.service"]);
     // Every function-valued property of the built-ins a caller can replace, wrapped to note its immediate caller.
     const applyOwn = Reflect.apply;
@@ -1005,7 +1009,8 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     if (!SERVES) return refusedHere();
     const s = stubs();
     const events: ServiceCall[] = [];
-    const binding = open(s.programs, { show: 300 });
+    // CSR-WO-3004 item 12: the default limit; the show is refused at its spawn, not at a limit.
+    const binding = open(s.programs);
     let pid: number | undefined;
     const swap = (message: unknown): void => {
       const child = (message as { process: { spawnargs: unknown; pid?: number } }).process;

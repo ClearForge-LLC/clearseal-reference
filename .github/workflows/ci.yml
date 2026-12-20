@@ -1,7 +1,9 @@
 name: ci
 
+# CSR-WO-3004 item 12: a push runs here only on main; a branch's commits run once, as its pull request.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
