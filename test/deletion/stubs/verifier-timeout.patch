@@ -1,16 +1,11 @@
-diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index 6ecfd97..ba69428 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -362,9 +362,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
-       const atLimit = (): void => {
-         resolve(TIMED_OUT);
-       };
--      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
-+      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs * 30);
-       // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
--      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
-+      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs * 30)) atLimit();
-     });
-     // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
-     // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its
+@@ -355,7 +355,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     // breaking its contract: refused, as its own row.
+     let answered: unknown;
+     try {
+-      answered = await verifyWithin(verifier, req.headers, limits.verifierTimeoutMs);
++      answered = await verifyWithin(verifier, req.headers, limits.verifierTimeoutMs * 30);
+     } catch {
+       bursts.audit("verifier-contract", { reason: "verifier-threw" });
+       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));

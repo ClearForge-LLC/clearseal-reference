@@ -13257,36 +13257,6 @@
       ]
     },
     {
-      "id": "server-captured-race",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3003 R2, SYS-14: the server's verifier deadline races by the captured then, never Promise.race, so a replaced Promise.race holds no request before dispatch (the stub calls Promise.race)",
-      "touches": [
-        "packages/core/src/transport/server.ts"
-      ],
-      "stub": "stubs/server-captured-race.patch",
-      "tests": [
-        "packages/core/test/containment/systemd.test.ts"
-      ],
-      "mustFail": [
-        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any"
-      ]
-    },
-    {
-      "id": "server-captured-clock",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3003 R2, SYS-14: the server's verifier deadline is setTimeout as captured at load, so a verifier that never answers is timed out though setTimeout was replaced (the stub reads the global at call time)",
-      "touches": [
-        "packages/core/src/transport/server.ts"
-      ],
-      "stub": "stubs/server-captured-clock.patch",
-      "tests": [
-        "packages/core/test/containment/systemd.test.ts"
-      ],
-      "mustFail": [
-        "R2: a verifier that never answers is still timed out at its limit, though setTimeout and clearTimeout were replaced"
-      ]
-    },
-    {
       "id": "cage-foreign-check",
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R2, SYS-15: the core's cage, and every service handle it gave, refuse a use from another call, or from outside every call, while their own call runs (the stub never refuses)",
@@ -13454,25 +13424,6 @@
       ]
     },
     {
-      "id": "server-verifier-adopted",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3003 R3, auth G6: the verifier's answer is adopted as a native promise's resolve adopts it, then raced, so a thenable or a plain verdict authenticates (the stub races the answer as returned)",
-      "touches": [
-        "packages/core/src/transport/server.ts"
-      ],
-      "stub": "stubs/server-verifier-adopted.patch",
-      "tests": [
-        "packages/core/test/transport/refusal-audit.test.ts"
-      ],
-      "mustFail": [
-        "200: a thenable that answers a verdict",
-        "200: a plain verdict"
-      ],
-      "checks": [
-        "G6"
-      ]
-    },
-    {
       "id": "server-verifier-contract",
       "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
       "control": "CSR-WO-3003 R3, auth G6: a verifier that throws, rejects or whose then throws is refused as its own verifier-contract line, reason verifier-threw (the stub drops the line)",
@@ -13486,81 +13437,6 @@
       "mustFail": [
         "500: a thenable whose then throws",
         "500: a verifier that throws"
-      ]
-    },
-    {
-      "id": "server-timer-holds",
-      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3003 R3, SYS-14: a verifier deadline whose timer does not hold its callback and delay (an inherited _onTimeout setter) is reached at once (the stub never finds it steered)",
-      "touches": [
-        "packages/core/src/transport/server.ts"
-      ],
-      "stub": "stubs/server-timer-holds.patch",
-      "tests": [
-        "packages/core/test/transport/call-bounds.test.ts"
-      ],
-      "mustFail": [
-        "R3: a verifier deadline whose timer an inherited _onTimeout setter took is reached at once (503), not never"
-      ]
-    },
-    {
-      "id": "approval-verifier-adopted",
-      "section8": "Approval gate; grant ≠ redemption; expiry",
-      "control": "CSR-WO-3003 R3, auth G6: the delegated approver's verifier answer is adopted before the captured race, so a thenable or a plain verdict is taken as the verdict (the stub races the answer as returned)",
-      "touches": [
-        "packages/core/src/approval/service.ts"
-      ],
-      "stub": "stubs/approval-verifier-adopted.patch",
-      "tests": [
-        "packages/core/test/approval/delegated-verifier.test.ts"
-      ],
-      "mustFail": [
-        "a thenable, a plain verdict and a native promise are each taken as the verdict"
-      ]
-    },
-    {
-      "id": "approval-captured-clock",
-      "section8": "Approval gate; grant ≠ redemption; expiry",
-      "control": "CSR-WO-3003 R3, SYS-14: the delegated approver's 5 s bound is setTimeout as captured at load (the stub reads the global at call time)",
-      "touches": [
-        "packages/core/src/approval/service.ts"
-      ],
-      "stub": "stubs/approval-captured-clock.patch",
-      "tests": [
-        "packages/core/test/approval/delegated-verifier.test.ts"
-      ],
-      "mustFail": [
-        "one that never answers is timed out at 5 s, though setTimeout and Promise.race were replaced when it was asked"
-      ]
-    },
-    {
-      "id": "approval-captured-race",
-      "section8": "Approval gate; grant ≠ redemption; expiry",
-      "control": "CSR-WO-3003 R3, SYS-14: the delegated approver's bound races on the captured then, never Promise.race (the stub calls Promise.race)",
-      "touches": [
-        "packages/core/src/approval/service.ts"
-      ],
-      "stub": "stubs/approval-captured-race.patch",
-      "tests": [
-        "packages/core/test/approval/delegated-verifier.test.ts"
-      ],
-      "mustFail": [
-        "one that never answers is timed out at 5 s, though setTimeout and Promise.race were replaced when it was asked"
-      ]
-    },
-    {
-      "id": "approval-timer-holds",
-      "section8": "Approval gate; grant ≠ redemption; expiry",
-      "control": "CSR-WO-3003 R3, SYS-14: the delegated approver's 5 s timer that does not hold its callback and delay is reached at once (the stub never finds it steered)",
-      "touches": [
-        "packages/core/src/approval/service.ts"
-      ],
-      "stub": "stubs/approval-timer-holds.patch",
-      "tests": [
-        "packages/core/test/approval/delegated-verifier.test.ts"
-      ],
-      "mustFail": [
-        "one whose 5 s timer an inherited _onTimeout setter took is timed out at once, not never"
       ]
     },
     {
@@ -15689,6 +15565,78 @@
       ],
       "mustFail": [
         "SYS-14 (item 5): a file's truncate grows it by at most one step's bytes"
+      ]
+    },
+    {
+      "id": "verifier-helper-adopted",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 item 7 (F44, F49): one helper for the node's own verifier and a delegated approver's (transport/verifier.ts, verifyWithin): the verifier's answer is adopted as a native promise's resolve adopts it, so a thenable or a plain verdict is taken (G6, R3). Retires rows server-verifier-adopted and approval-verifier-adopted, which held the same control in each copy",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verifier-helper-adopted.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts",
+        "packages/core/test/transport/refusal-audit.test.ts"
+      ],
+      "mustFail": [
+        "200: a thenable that answers a verdict",
+        "200: a plain verdict",
+        "a thenable, a plain verdict and a native promise are each taken as the verdict"
+      ],
+      "checks": [
+        "G6"
+      ]
+    },
+    {
+      "id": "verifier-helper-captured-clock",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 item 7 (F44, F49): one helper for the node's own verifier and a delegated approver's (transport/verifier.ts, verifyWithin): the verifier's deadline is armed on the clock captured at load (R2). Retires rows server-captured-clock and approval-captured-clock, which held the same control in each copy",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verifier-helper-captured-clock.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a verifier that never answers is still timed out at its limit, though setTimeout and clearTimeout were replaced",
+        "one that never answers is timed out at 5 s, though setTimeout and Promise.race were replaced when it was asked"
+      ]
+    },
+    {
+      "id": "verifier-helper-captured-race",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 item 7 (F44, F49): one helper for the node's own verifier and a delegated approver's (transport/verifier.ts, verifyWithin): the verifier's answer is raced against its deadline by the race captured at load (R2). Retires rows server-captured-race and approval-captured-race, which held the same control in each copy",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verifier-helper-captured-race.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any",
+        "one that never answers is timed out at 5 s, though setTimeout and Promise.race were replaced when it was asked"
+      ]
+    },
+    {
+      "id": "verifier-helper-timer-holds",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 item 7 (F44, F49): one helper for the node's own verifier and a delegated approver's (transport/verifier.ts, verifyWithin): a deadline whose timer an inherited setter steered is reached at once (timerHolds, R3). Retires rows server-timer-holds and approval-timer-holds, which held the same control in each copy",
+      "touches": [
+        "packages/core/src/transport/verifier.ts"
+      ],
+      "stub": "stubs/verifier-helper-timer-holds.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts",
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R3: a verifier deadline whose timer an inherited _onTimeout setter took is reached at once (503), not never",
+        "one whose 5 s timer an inherited _onTimeout setter took is timed out at once, not never"
       ]
     }
   ]

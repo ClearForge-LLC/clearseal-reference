@@ -841,8 +841,6 @@ systemd-spawn-readback
 dispatch-captured-clock
 dispatch-captured-race
 dispatch-captured-signal
-server-captured-race
-server-captured-clock
 cage-foreign-check
 facade-foreign-check
 dispatch-runs-in-call
@@ -854,13 +852,7 @@ systemd-spawn-observed
 systemd-spawn-channels
 systemd-spawn-observed-shape
 store-adoption-after-write
-server-verifier-adopted
 server-verifier-contract
-server-timer-holds
-approval-verifier-adopted
-approval-captured-clock
-approval-captured-race
-approval-timer-holds
 dispatch-timer-holds
 systemd-timer-holds
 timer-holds-delay
@@ -997,3 +989,7 @@ cage-late-refusal-revoked
 replace-rename-sync
 open-truncate-sync
 file-truncate-bounded
+verifier-helper-adopted
+verifier-helper-captured-clock
+verifier-helper-captured-race
+verifier-helper-timer-holds
