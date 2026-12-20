@@ -21,7 +21,8 @@ void describe("R3: the delegated approver's verifier", () => {
     const thenable = { then: (resolve: (v: unknown) => void): void => resolve(good) };
     for (const verify of [() => thenable, () => good, () => Promise.resolve(good)]) {
       // A rejection is an outcome too, so the comparison, not the throw, decides.
-      assert.deepEqual(await service(verify).verifyDelegated({}).catch((err: unknown) => `rejected: ${(err as Error).name}`), { kind: "principal", principal: good.principal, id: "approver-1" });
+      // R5: the principal served is a copy with no prototype, holding the id checked.
+      assert.deepEqual(await service(verify).verifyDelegated({}).catch((err: unknown) => `rejected: ${(err as Error).name}`), { kind: "principal", principal: Object.assign(Object.create(null) as object, { id: "approver-1" }), id: "approver-1" });
     }
   });
 
@@ -152,5 +153,31 @@ void describe("R4: a delegated approver's verifier that breaks its contract is c
     } finally {
       await r.close();
     }
+  });
+});
+
+void describe("R5: a delegated approver's refusal is read as the transport reads one (G6)", () => {
+  void it("an error that is no RFC 6750 code breaks the contract: 500, counted as error-not-a-code, and the address's budget spent", async () => {
+    const error = {
+      toString: (): never => {
+        throw new Error("toString broke");
+      },
+    };
+    const rows: { event: string; fields: Record<string, unknown> }[] = [];
+    const s = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", host: "127.0.0.1", port: 0, listenerRateBurst: 2 }, notifier: new MemoryNotifier(), clock: () => 1_000, audit: (event, fields) => rows.push({ event, fields }), listens: true, delegatedVerifier: { verify: () => ({ ok: false, error }) } as unknown as Verifier });
+    const l = await startApprovalListener(s, { host: "127.0.0.1", port: 1 });
+    const statuses: number[] = [];
+    try {
+      for (let i = 0; i < 3; i++) {
+        const res = await fetch(`${l.url}/approval/requests/req-unknown`, { headers: { authorization: "Bearer approver:bob" } });
+        statuses.push(res.status);
+        await res.body?.cancel();
+      }
+    } finally {
+      await l.close();
+    }
+    console.log(`APPROVER a refusal whose error is no code → ${statuses.join(", ")}; rows ${JSON.stringify(rows)}`);
+    assert.deepEqual(statuses, [500, 500, 429], "each is charged to the address: the third finds its budget spent");
+    assert.deepEqual(rows, [{ event: "approval-unauthenticated-burst", fields: { principal: "unauthenticated", count: 3, windowS: 60, reasons: "error-not-a-code:3" } }], "and counted by its reason");
   });
 });

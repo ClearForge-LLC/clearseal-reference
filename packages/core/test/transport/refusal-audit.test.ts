@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { connect } from "node:net";
 import { after, before, describe, it } from "node:test";
 
-import type { Verifier } from "../../src/transport/verifier.ts";
-import { BEARER, held, modernBody, modernHeaders, raw, type Reply, start, type Started } from "./helpers.ts";
+import { readVerdict, type Verifier } from "../../src/transport/verifier.ts";
+import { BEARER, held, modern, modernBody, modernHeaders, raw, type Reply, start, type Started } from "./helpers.ts";
 
 /** Raw bytes on a socket, for what an HTTP client will not send (two Host headers). */
 function rawSocket(port: number, text: string): Promise<Reply> {
@@ -219,6 +219,83 @@ void describe("R3: the verifier's answer is adopted, as a native promise adopts 
         closed = true;
         await s.close();
         if (counted !== undefined) assert.deepEqual(s.lines, [`unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"${counted}:1"}`], "refused, and counted by its own reason");
+      } finally {
+        if (!closed) await s.close();
+      }
+    });
+  }
+});
+
+void describe("R5: the principal served and audited is the copy checked, never the verifier's object", () => {
+  void it("200: a principal whose id answers differently on a later read is served and audited under the id checked, read once", async () => {
+    let reads = 0;
+    const verdict = {
+      ok: true,
+      principal: {
+        get id(): string {
+          reads += 1;
+          return reads === 1 ? PRINCIPAL : "";
+        },
+      },
+    };
+    const s = await start({ verifier: { verify: () => verdict } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
+    try {
+      const r = await modern(s.t, "tools/call", { name: "echo", arguments: { text: "hi" } });
+      const rows = s.lines.filter((l) => l.startsWith("tool-call "));
+      console.log(`VERIFIER an id that changes after its check → ${String(r.status)}, read ${String(reads)} time(s); ${rows.join(" | ")}`);
+      assert.equal(r.status, 200);
+      assert.equal(reads, 1, "the verifier's principal was read again after its check");
+      assert.equal(rows.length, 1, "the call has its tool-call row");
+      assert.match(rows[0] ?? "", /"principal":"test-principal"/, "the row names the principal checked");
+    } finally {
+      await s.close();
+    }
+  });
+
+  void it("the read verdict's principal is a frozen copy with no prototype, holding the id as checked", () => {
+    const given = { id: PRINCIPAL, scopes: ["all"] };
+    const v = readVerdict({ ok: true, principal: given });
+    assert.equal(v.kind, "principal");
+    const p = v.kind === "principal" ? v.principal : undefined;
+    assert.notEqual(p, given, "the verifier's own object is not what is served");
+    assert.equal(Object.getPrototypeOf(p), null);
+    assert.equal(Object.isFrozen(p), true);
+    assert.deepEqual(Object.getOwnPropertyDescriptor(p, "id"), { value: PRINCIPAL, writable: false, enumerable: true, configurable: false });
+    assert.deepEqual(Reflect.ownKeys(p ?? {}), ["id"], "nothing else of the verifier's object is carried");
+  });
+});
+
+void describe("R5: a refused verdict's fields are type-checked when read; nothing of the verifier's runs after", () => {
+  const throwing = (): object => ({
+    toString: (): never => {
+      throw new Error("toString broke");
+    },
+    valueOf: (): never => {
+      throw new Error("valueOf broke");
+    },
+  });
+  const challenged = /^Bearer resource_metadata="[^"]*", error="invalid_token"$/;
+  for (const [name, verdict, status, counted, challenge] of [
+    ["an error that is an object whose conversion throws", () => ({ ok: false, error: throwing() }), 500, "error-not-a-code", undefined],
+    ["an error that is a string but no RFC 6750 code", () => ({ ok: false, error: 'invalid_token", scope="admin' }), 500, "error-not-a-code", undefined],
+    ["a reason that is an object whose conversion throws", () => ({ ok: false, error: "invalid_token", reason: throwing() }), 401, "refused", challenged],
+    ["a reason no verifier of the core's gives", () => ({ ok: false, error: "invalid_token", reason: "a reason of its own" }), 401, "refused", challenged],
+    ["a retry-after whose conversion throws", () => ({ ok: false, reason: "jwks-unavailable", unavailable: { retryAfterS: throwing() } }), 503, "jwks-unavailable", undefined],
+  ] as [string, () => unknown, number, string, RegExp | undefined][]) {
+    void it(`${String(status)}: ${name}, one row for one request`, async () => {
+      const s = await start({ verifier: { verify: verdict } as unknown as Verifier, limits: { verifierTimeoutMs: 200 } });
+      let closed = false;
+      try {
+        const r = await raw(s.t, { headers: modernHeaders("tools/list"), body: body() });
+        closed = true;
+        await s.close();
+        console.log(`VERIFIER refuses with ${name} → ${String(r.status)} ${String(r.headers["www-authenticate"] ?? "")}; ${s.lines.join(" | ")}`);
+        assert.equal(r.status, status);
+        assert.equal(s.audits.includes("transport-error"), false, "never a transport-error");
+        assert.deepEqual(s.lines, [`unauthenticated-burst {"principal":"unauthenticated","count":1,"windowS":60,"reasons":"${counted}:1"}`], "one request, counted once, by its own reason");
+        if (status === 503) assert.equal(r.headers["retry-after"], "1", "the retry-after the core chose");
+        if (challenge === undefined) assert.equal(r.headers["www-authenticate"], undefined);
+        else assert.match(r.headers["www-authenticate"] ?? "", challenge, "the challenge carries no parameter the verifier wrote");
       } finally {
         if (!closed) await s.close();
       }
