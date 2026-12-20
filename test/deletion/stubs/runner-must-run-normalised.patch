@@ -1,5 +1,5 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index dadfd92..3e07f92 100644
+index cd59ba6..a9e0b2a 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
 @@ -173,7 +173,7 @@ for (const raw of (process.env["CLEARSEAL_MUST_RUN"] ?? "").split(",").map((f) =
@@ -9,5 +9,5 @@ index dadfd92..3e07f92 100644
 -  mustRun.push(rel);
 +  mustRun.push(raw);
    if (!existsSync(path.resolve(rel))) problems.push(`CLEARSEAL_MUST_RUN names ${rel}, which does not exist`);
- }
- const held = mustRun.filter((f) => own.some((o) => repoPath(o) === f));
+   // R9: only a file DECLARED_SKIPS names can be held to run its declared tests; any other entry would never be judged.
+   else if (!Object.hasOwn(DECLARED_SKIPS, rel)) problems.push(`CLEARSEAL_MUST_RUN names ${rel}, which declares no skip, so nothing could hold it to run`);

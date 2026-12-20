@@ -1,5 +1,5 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index dadfd92..89b43e6 100644
+index cd59ba6..5867b53 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
 @@ -169,10 +169,6 @@ const mustRun = [];
@@ -12,4 +12,4 @@ index dadfd92..89b43e6 100644
 -  }
    mustRun.push(rel);
    if (!existsSync(path.resolve(rel))) problems.push(`CLEARSEAL_MUST_RUN names ${rel}, which does not exist`);
- }
+   // R9: only a file DECLARED_SKIPS names can be held to run its declared tests; any other entry would never be judged.

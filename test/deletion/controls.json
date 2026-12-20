@@ -15233,6 +15233,51 @@
         "R8: a handler's close of a file waits for every step asked for before it, and a step asked for after it is refused"
       ],
       "stub": "stubs/cage-file-close-waits-queue.patch"
+    },
+    {
+      "id": "cage-open-truncate-checks-call",
+      "section8": "Reach harness",
+      "control": "SYS-14, SYS-15 (R9): an open checks its call again immediately before it truncates",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R9: an open in w its handler did not await truncates nothing once the call has ended: the file is whole, and the open is the node's cage-revoked row"
+      ],
+      "stub": "stubs/cage-open-truncate-checks-call.patch"
+    },
+    {
+      "id": "cage-list-checks-call",
+      "section8": "Reach harness",
+      "control": "SYS-14, SYS-15 (R9): a list checks its call again before its read and before its answer (both deleted: each refuses what the other would)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "R9: a list its handler did not await answers nothing once the call has ended, and is the node's cage-revoked row"
+      ],
+      "stub": "stubs/cage-list-checks-call.patch"
+    },
+    {
+      "id": "runner-must-run-declared",
+      "section8": "Control-deletion job",
+      "control": "R9: a must-run path that names a file with no declared skip fails the run",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "R9: a must-run path that names an existing file with no declared skip is refused, as nothing could hold it to run"
+      ],
+      "stub": "stubs/runner-must-run-declared.patch"
     }
   ]
 }
