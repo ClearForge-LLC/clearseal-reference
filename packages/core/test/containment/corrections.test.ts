@@ -546,6 +546,20 @@ void describe("R6: the harness ends every handle its cage gave when the handler 
     }
   });
 
+  void it("the run's cage itself is revoked at the settle, before the drain: the factory's own reference to it, used 2 ms after the return, is refused", async () => {
+    let made: RecordingCage | undefined;
+    let late: Promise<string[]> = Promise.resolve([]);
+    const tool: HarnessTool = { name: "ro_made", domain: [`fs:${IN}`], capabilityClass: "read_only", corpus: [{}], handler: () => {
+      const raw = made as RecordingCage;
+      late = lateUses([() => raw.list(IN)]);
+      return Promise.resolve({ content: [] });
+    } };
+    await runReachHarness([tool], { makeCage: (d, p) => (made = new RecordingCage(d, effects, undefined, undefined, p)) });
+    const outcome = await late;
+    console.log(`HARNESS the factory's reference to the run's cage, used 2 ms after the return → ${JSON.stringify(outcome)}`);
+    assert.deepEqual(outcome, ["CageRevoked"], "revoked before the drain");
+  });
+
   void it("a file handle a handed cage gave, kept and used after the handler returned, is refused, writes nothing, and fails the tool", async () => {
     const outside = `${ROOT}/late-outside-r6.txt`;
     writeFileSync(outside, "OUTSIDE-ORIGINAL");

@@ -405,9 +405,8 @@ async function runAll(tools: readonly HarnessTool[], options: HarnessOptions): P
         // R5: the cage the handler held ends at its settle, as dispatch ends it, whatever cage is behind it; R6: with
         // every handle it gave.
         held.end();
-        // belt-and-suspenders: the run's own cage is revoked at the settle too, before the drain (R6), behind the
-        // facade and its handles, which refuse every later use first; SYS-14 (R1) only needed it before the shim
-        // comes off.
+        // SYS-14 (R1, R6): the run's cage itself ends at the settle too, before the drain, for any reference to it
+        // the handler's facade does not cover (a factory's own); and so before the shim comes off.
         RecordingCage.revoke(cage);
         await drain();
         shim.uninstall();
