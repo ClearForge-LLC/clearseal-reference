@@ -319,9 +319,28 @@ export type { PinRefusal };
  * open (no systemd running, a program that fails its checks, another platform), construction is refused naming
  * every such entry: a node never serves a tool whose units it cannot reach, and never fakes them. With no unit
  * named, nothing is opened and the cage's service effect stays the default refusal.
+ *
+ * CSR-WO-3004 item 4 (SYS-16): it builds a live effect only for what the pin gate admitted. It takes only
+ * PinGate.admit's own Admission (an admission-shaped object is refused before any binding opens), and the factory it
+ * returns refuses a domain and class that no admitted entry pinned, comparing the caller's entries by index and `===`
+ * against each admitted entry's own parsed domain; the cage is then built from that admitted domain and the core's own
+ * policy for the class, never from the caller's objects. It is not on the package entry (index.ts): the registry is
+ * its one caller.
  */
 export function defaultCageFor(admission: Admission, openBinding: () => SystemdBinding = () => SystemdBinding.open()): (domain: Domain, policy: CagePolicy) => CageFactory {
-  const naming = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts].filter((e) => (e.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((e) => e.name);
+  if (!isIssuedAdmission(admission)) throw new TypeError("the core's cage factory is built only from PinGate.admit's Admission");
+  const entries = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+  // Each admitted entry's (domain, class), parsed from the gate's frozen snapshot. A domain that does not parse is the
+  // registry's own refusal (ContainmentConstructionError, PrimitiveConstructionError), made when it parses it there.
+  const pinned: Readonly<{ domain: Domain; capabilityClass: string }>[] = [];
+  for (const e of entries) {
+    try {
+      pinned.push(Object.freeze({ domain: parseDomain(e.capability.containment_domain), capabilityClass: e.capability.capability_class }));
+    } catch (err) {
+      if (!(err instanceof DomainError)) throw err;
+    }
+  }
+  const naming = entries.filter((e) => (e.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((e) => e.name);
   let binding: SystemdBinding | undefined;
   if (naming.length > 0) {
     try {
@@ -331,5 +350,23 @@ export function defaultCageFor(admission: Admission, openBinding: () => SystemdB
       throw new ContainmentConstructionError(naming.join(", "), `names an svc: unit, and the systemd binding cannot open: ${err.message}`);
     }
   }
-  return (domain, policy) => recordingCageFactory(domain, policy, binding === undefined || domain.services.length === 0 ? undefined : withService(systemdService(binding, policy, domain.services)));
+  return (domain, policy) => {
+    const own = admittedDomain(pinned, domain, policy);
+    if (own === undefined) throw new ContainmentConstructionError("(not admitted)", "the core's cage factory builds a cage only for a domain and class the pin gate admitted (SYS-16)");
+    const ownPolicy = cagePolicy(own.capabilityClass);
+    return recordingCageFactory(own.domain, ownPolicy, binding === undefined || own.domain.services.length === 0 ? undefined : withService(systemdService(binding, ownPolicy, own.domain.services)));
+  };
+}
+
+/** SYS-16: the admitted (domain, class) whose pinned entries are, by index and `===`, the caller's, or undefined. */
+function admittedDomain(pinned: readonly Readonly<{ domain: Domain; capabilityClass: string }>[], domain: Domain, policy: CagePolicy): Readonly<{ domain: Domain; capabilityClass: string }> | undefined {
+  const given = domain.entries;
+  const capabilityClass = policy.capabilityClass;
+  for (const p of pinned) {
+    if (p.capabilityClass !== capabilityClass || p.domain.entries.length !== given.length) continue;
+    let same = true;
+    for (let i = 0; i < given.length && same; i++) same = p.domain.entries[i] === given[i];
+    if (same) return p;
+  }
+  return undefined;
 }

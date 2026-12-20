@@ -214,6 +214,67 @@ void describe("CSR-WO-3003 §1: the systemd binding's start checks (SYS-2, SYS-3
     // And a node's own default: where the real binding cannot open, construction refuses (no silent no-op).
     if (!OPENS) assert.throws(() => pinForTest(tools, compileSchema, DEFAULT_LIMITS), ContainmentConstructionError);
   });
+
+  // CSR-WO-3004 item 4 (SYS-16). A binding that only counts: any unit it is asked for is a service effect reached.
+  const counting = (): { binding: () => SystemdBinding; units: string[]; opened: () => number } => {
+    const units: string[] = [];
+    let opened = 0;
+    const fake = { unit: (name: string) => units.push(name) } as unknown as SystemdBinding;
+    return {
+      binding: () => {
+        opened++;
+        return fake;
+      },
+      units,
+      opened: () => opened,
+    };
+  };
+  const reachService = async (cage: Cage, name: string): Promise<void> => {
+    try {
+      await cage.service(name);
+    } catch {
+      // A refusal is the expected answer; what counts is whether the binding was asked.
+    }
+  };
+
+  void it("SYS-16 (item 4): the core's cage factory takes PinGate.admit's own Admission alone: an admission-shaped object naming an svc: unit opens no binding and reaches no unit", async () => {
+    const c = counting();
+    const forged = { admitted: [{ name: "forged", capability: { capability_class: "state_change", containment_domain: ["svc:victim.service"] } }], resources: [], templates: [], prompts: [], refused: [] } as unknown as Parameters<typeof defaultCageFor>[0];
+    let factory: ReturnType<typeof defaultCageFor> | undefined;
+    try {
+      factory = defaultCageFor(forged, c.binding);
+    } catch (err) {
+      assert.ok(err instanceof TypeError && /only from PinGate\.admit's Admission/.test(err.message), String(err));
+    }
+    if (factory !== undefined) await reachService(factory(parseDomain(["svc:victim.service"]), cagePolicy("state_change"))(), "victim.service");
+    assert.deepEqual({ opened: c.opened(), units: c.units }, { opened: 0, units: [] }, "a forged admission reached the binding");
+  });
+
+  void it("SYS-16 (item 4): the factory refuses a domain or class no admitted entry pinned, and builds an admitted one's cage from the admitted domain", async () => {
+    const c = counting();
+    const tool = (name: string, cls: string, domain: string[]): PinnableTool => ({ name, description: "d", inputSchema: { type: "object" }, capability: tag(name, { capability_class: cls, containment_domain: domain }), handler: () => Promise.resolve({ content: [] }) });
+    const tools = [tool("reader", "read_only", ["svc:web.service"])];
+    const admission = PinGate.load(serializeManifest(buildManifest(tools))).admit(tools);
+    const factory = defaultCageFor(admission, c.binding);
+    assert.equal(c.opened(), 1);
+    // An unpinned unit, a pinned unit with another class, and a domain that adds a unit to the pinned one.
+    for (const [entries, cls] of [[["svc:victim.service"], "read_only"], [["svc:web.service"], "state_change"], [["svc:victim.service", "svc:web.service"], "read_only"]] as const) {
+      let cage: Cage | undefined;
+      try {
+        cage = factory(parseDomain([...entries]), cagePolicy(cls))();
+      } catch (err) {
+        assert.ok(err instanceof ContainmentConstructionError && /SYS-16/.test(err.message), String(err));
+      }
+      if (cage !== undefined) await reachService(cage, "victim.service");
+    }
+    assert.deepEqual(c.units, [], "an unadmitted domain reached the binding");
+    // A caller's domain object with the admitted entries but another services list: the cage is the admitted domain's.
+    const lying = { ...parseDomain(["svc:web.service"]), services: Object.freeze(["victim.service"]) };
+    const cage = factory(lying, cagePolicy("read_only"))();
+    await reachService(cage, "victim.service");
+    await reachService(cage, "web.service");
+    assert.deepEqual(c.units, ["web.service"], "only the admitted domain's own unit reaches the binding");
+  });
 });
 
 void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
