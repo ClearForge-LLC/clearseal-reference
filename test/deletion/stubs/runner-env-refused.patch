@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index c0075c5..71c0869 100644
+index 0ab565c..709f5cf 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -40,7 +40,6 @@ const steering = Object.entries(process.env)
+@@ -52,7 +52,6 @@ const steering = Object.entries(process.env)
    .filter(([, value]) => value !== undefined && value !== "")
    .map(([name]) => name)
    .filter((name) => (/^NODE_/i.test(name) && !ALLOWED_ENV.includes(name.toUpperCase())) || /^npm_config_(script[-_]shell|node[-_]options)$/i.test(name));

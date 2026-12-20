@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index 83cce03..a4315fe 100644
+index 0ab565c..b0a5f0a 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -95,7 +95,6 @@ async function runFiles(list, own) {
+@@ -101,7 +101,6 @@ async function runFiles(list, own) {
      problems.push(`a ${kind(data)} failed: ${where(data)} :: ${data.name}`);
    });
    stream.on("test:pass", (data) => {

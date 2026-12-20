@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index c0075c5..103b4ed 100644
+index 0ab565c..a985263 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -27,7 +27,6 @@ const refuse = (/** @type {string} */ why) => {
+@@ -39,7 +39,6 @@ const refuse = (/** @type {string} */ why) => {
  };
  const nodeOptions = process.env["NODE_OPTIONS"];
  if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set (${nodeOptions})`);

@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index c0075c5..47d8b83 100644
+index 0ab565c..5411698 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -30,7 +30,6 @@ if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set
+@@ -42,7 +42,6 @@ if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set
  if (process.execArgv.length > 0) refuse(`Node was given options (${process.execArgv.join(" ")})`);
  const args = process.argv.slice(2);
  if (args.length > 1 || (args.length === 1 && (args[0] === undefined || args[0] === "" || args[0].startsWith("-")))) refuse(`it takes one glob and nothing else (${args.join(" ")})`);

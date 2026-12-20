@@ -1,11 +1,11 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index c0075c5..384cb45 100644
+index 0ab565c..fd5f10a 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -221,7 +221,6 @@ async function runFiles(list, own) {
+@@ -106,7 +106,6 @@ async function runFiles(list, own) {
      if (data.skip === undefined || data.skip === false) return;
      const named = `${data.name} (${typeof data.skip === "string" ? data.skip : "no reason given"})`;
-     if (own === undefined || declaration === undefined || kind(data) !== "test" || !declaration.some((g) => g.tests.includes(data.name) && g.holds())) {
+     if (ownKey === undefined || kind(data) !== "test" || !declaredSkip(ownKey, data.name)) {
 -      problems.push(`a skipped ${kind(data)}, declared nowhere: ${where(data)} :: ${kind(data) === "suite" ? "suite " : ""}${named}`);
        return;
      }

@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index c0075c5..a4cf708 100644
+index 0ab565c..6c189e9 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -29,7 +29,6 @@ const nodeOptions = process.env["NODE_OPTIONS"];
+@@ -41,7 +41,6 @@ const nodeOptions = process.env["NODE_OPTIONS"];
  if (nodeOptions !== undefined && nodeOptions !== "") refuse(`NODE_OPTIONS is set (${nodeOptions})`);
  if (process.execArgv.length > 0) refuse(`Node was given options (${process.execArgv.join(" ")})`);
  const args = process.argv.slice(2);

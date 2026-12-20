@@ -14281,7 +14281,7 @@
       "section8": "Control-deletion job",
       "control": "CSR-WO-3003 R5, rule 3: in the declared file a skip passes only under a test name declared exactly (the stub allows any name there)",
       "touches": [
-        "scripts/test.mjs"
+        "scripts/declared-skips.mjs"
       ],
       "stub": "stubs/runner-skip-exact-name.patch",
       "tests": [
@@ -14567,7 +14567,7 @@
       "section8": "Control-deletion job",
       "control": "CSR-WO-3003 R6, rule 3: a declared skip counts only while its own test's condition holds, so a test of this platform's that skips fails the run (the stub counts it whatever the condition)",
       "touches": [
-        "scripts/test.mjs"
+        "scripts/declared-skips.mjs"
       ],
       "stub": "stubs/runner-skip-while-holds.patch",
       "tests": [

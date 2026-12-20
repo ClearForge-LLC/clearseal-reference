@@ -1,8 +1,8 @@
 diff --git a/scripts/test.mjs b/scripts/test.mjs
-index c0075c5..3dc568b 100644
+index 0ab565c..88affee 100644
 --- a/scripts/test.mjs
 +++ b/scripts/test.mjs
-@@ -26,7 +26,6 @@ const refuse = (/** @type {string} */ why) => {
+@@ -38,7 +38,6 @@ const refuse = (/** @type {string} */ why) => {
    process.exit(1);
  };
  const nodeOptions = process.env["NODE_OPTIONS"];
