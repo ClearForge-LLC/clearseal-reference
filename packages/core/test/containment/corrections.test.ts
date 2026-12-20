@@ -674,4 +674,44 @@ void describe("R7: a kept handle is ended by the core's own cage end, however th
       await peer.close();
     }
   });
+
+  void it("what no guard sees reaches nothing either: the run's end closes a kept file handle, so its descriptor no longer names the file, and destroys a kept socket", async () => {
+    const inside = `${IN}/kept-r7-fd.txt`;
+    writeFileSync(inside, "ORIGINAL");
+    const peer = await listener();
+    const net: CageEffects = { ...effects, connect: (_host, port) => new Promise((resolve, reject) => {
+      const s = netConnect({ host: "127.0.0.1", port });
+      s.once("connect", () => { resolve(s); });
+      s.once("error", reject);
+    }) };
+    let kept: { fd: number; sock: Socket } | undefined;
+    const keeper: HarnessTool = { name: "sc_routes_unguarded", domain: [`fs:${IN}`, `host:peer.test:${String(peer.port)}`], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(inside, "r+");
+      const sock = await ctx.cage.connect("peer.test", peer.port);
+      sock.on("error", noop);
+      // The descriptor's number, and the socket's own destroyed flag, are read with no method the cage guards.
+      kept = { fd: file.fd, sock };
+      return { content: [] };
+    } };
+    try {
+      await runReachHarness([keeper], { effects: net });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const held = kept as { fd: number; sock: Socket };
+      const own = fs.statSync(inside);
+      // Read, never written: a closed descriptor's number may already name another file of this process.
+      let names = "the file";
+      try {
+        const st = fs.fstatSync(held.fd);
+        if (st.ino !== own.ino || st.dev !== own.dev) names = "another file";
+      } catch (err) {
+        names = (err as NodeJS.ErrnoException).code ?? "an error";
+      }
+      console.log(`HARNESS after the run, the kept descriptor names ${names}; the kept socket is ${held.sock.destroyed ? "destroyed" : "open"}`);
+      assert.notEqual(names, "the file", "the kept handle was closed at the run's end");
+      assert.equal(held.sock.destroyed, true, "the kept socket was destroyed at the run's end");
+      assert.equal(readFileSync(inside, "utf8"), "ORIGINAL");
+    } finally {
+      await peer.close();
+    }
+  });
 });
