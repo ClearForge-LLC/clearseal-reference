@@ -454,6 +454,8 @@ export class RecordingCage implements Cage {
       done = resolve;
     });
     const shutWhenIdle = (): void => {
+      // belt-and-suspenders: Node's own FileHandle.close also waits for that handle's operations in flight (measured,
+      // FEEDBACK §16); the cage issues its close only once its own steps have settled, so the order is its own.
       if (!closing || started || (idle && busy > 0)) return;
       started = true;
       try {
