@@ -211,25 +211,25 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
     if (out.length > 0) differs.push(`${key} (${out.slice(0, 3).join(", ")}${out.length > 3 ? ", …" : ""})`);
   }
   // No package the lockfile does not pin where a pinned package's dependency would resolve to it: in any workspace's
-  // or pinned package's node_modules, or at the top under a name any lockfile entry declares. A package at the top by
-  // a name nothing declares (an edition being developed, a test's fixture) is no pinned package's dependency.
-  const scan = (nodeModules: string, parentKey: string): void => {
-    if (present(nodeModules)?.isDirectory() !== true && present(nodeModules)?.isSymbolicLink() !== true) return;
-    const slots: string[] = [];
+  // or pinned package's node_modules, or at the top under a name any lockfile entry declares. The top is read by those
+  // names, never listed: a package there by a name nothing declares (an edition being developed, a test's fixture) is
+  // no pinned package's dependency, and comes and goes as it likes.
+  for (const name of names) {
+    const key = `node_modules/${name}`;
+    if (!Object.hasOwn(entries, key) && present(at(root, key)) !== undefined) differs.push(`${key} (installed and not pinned)`);
+  }
+  for (const parentKey of [...workspaces, ...packages]) {
+    if ((entries[parentKey] as Record<string, unknown>)["link"] === true || present(at(root, parentKey)) === undefined) continue;
+    const nodeModules = join(resolved(at(root, parentKey)), "node_modules");
+    if (present(nodeModules) === undefined) continue;
     for (const name of readdirSync(nodeModules)) {
       if (name.startsWith(".")) continue;
-      if (name.startsWith("@")) for (const inner of readdirSync(join(nodeModules, name))) slots.push(`${name}/${inner}`);
-      else slots.push(name);
+      for (const slot of name.startsWith("@") ? readdirSync(join(nodeModules, name)).map((inner) => `${name}/${inner}`) : [name]) {
+        const key = `${parentKey}/node_modules/${slot}`;
+        if (!Object.hasOwn(entries, key)) differs.push(`${key} (installed and not pinned)`);
+      }
     }
-    for (const name of slots) {
-      const key = `${parentKey === "" ? "" : `${parentKey}/`}node_modules/${name}`;
-      if (Object.hasOwn(entries, key)) continue;
-      if (parentKey === "" && !names.has(name)) continue;
-      differs.push(`${key} (installed and not pinned)`);
-    }
-  };
-  scan(join(root, "node_modules"), "");
-  for (const key of [...workspaces, ...packages]) if ((entries[key] as Record<string, unknown>)["link"] !== true && present(at(root, key)) !== undefined) scan(join(resolved(at(root, key)), "node_modules"), key);
+  }
   if (differs.length > 0) throw new ReleaseError(`${differs.slice(0, NAMED).join("; ")}${differs.length > NAMED ? ` and ${String(differs.length - NAMED)} more` : ""}`);
 }
 
