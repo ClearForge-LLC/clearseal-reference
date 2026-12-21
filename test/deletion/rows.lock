@@ -1066,3 +1066,5 @@ edition-builtins-frozen
 edition-manifest-agreement
 release-recipe-flag
 boundary-peer-version
+boundary-core-tree-name
+boundary-root-dirs

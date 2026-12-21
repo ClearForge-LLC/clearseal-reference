@@ -28,8 +28,8 @@ export const ALLOWED_BUILTINS: ReadonlySet<string> = new Set(["node:path", "node
 /**
  * NODE-10 (CSR-WO-3004 R4): the built-ins an edition declares it imports, from its package.json's `clearseal` block: a
  * `builtins` array, present even when empty, of distinct `node:` names, each one ALLOWED_BUILTINS holds. The one reading,
- * for the boundary (which refuses an edition whose declaration fails it, or whose file imports a built-in it did not
- * declare) and for the node (which reads it with the walk at start and refuses, at resolution, any other built-in an
+ * for the boundary (which refuses an edition whose declaration fails it, or whose file imports a built-in the
+ * declaration does not name) and for the node (which reads it with the walk at start and refuses, at resolution, any other built-in an
  * edition's file imports). Throws, naming what is wrong.
  */
 export function declaredBuiltins(manifest: unknown): readonly string[] {
@@ -196,7 +196,7 @@ export function judgeEditionResolve(url: string, parentURL: string | undefined):
   if (url.startsWith("node:")) {
     // NODE-10: Node resolves a built-in, by either spelling, to its `node:` URL; an edition's file reaches only the ones
     // its edition declared, as read at start.
-    if (from !== undefined && !from.builtins.has(url)) throw new EditionLoadRefused(`${from.name} imports ${url.slice(0, 64)}, a built-in it did not declare: an edition's files import only the built-ins its package.json declared at start (node/RULES.md NODE-10)`);
+    if (from !== undefined && !from.builtins.has(url)) throw new EditionLoadRefused(`${from.name} imports ${url.slice(0, 64)}, a built-in its package.json does not name: an edition's files import only the built-ins its package.json declared at start (node/RULES.md NODE-10)`);
     return;
   }
   if (!url.startsWith("file:")) {

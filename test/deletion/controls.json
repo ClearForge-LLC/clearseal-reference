@@ -2290,7 +2290,7 @@
     {
       "id": "boundary-binding-gyp",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-1007c §1.4, CSR-WO-3004 R4 (rule (g)): an edition's root holds only files an allowlist names beside the source the walk reads, so a file npm reads at install (a build file it runs, a lockfile that decides what it installs) is a finding",
+      "control": "CSR-WO-1007c §1.4, CSR-WO-3004 R4 (rule (g)): every entry at an edition's root but a directory is a file the walk read or one an allowlist names, so a file or link npm reads at install (a build file it runs, a lockfile that decides what it installs) is a finding",
       "touches": [
         "packages/core/test/boundary/supply-boundary.ts"
       ],
@@ -2301,7 +2301,8 @@
       "mustFail": [
         "red-proof a binding.gyp, which npm runs as node-gyp rebuild on install",
         "red-proof install-time code: a lockfile npm reads at install at the root is refused",
-        "red-proof install-time code: a file of a kind not named at the root is refused"
+        "red-proof install-time code: a file of a kind not named at the root is refused",
+        "red-proof install-time code: a build file by a licence's name at the root is refused"
       ]
     },
     {
@@ -2356,7 +2357,41 @@
         "red-proof install-time code: the core's peer given as a git spec is refused",
         "red-proof install-time code: the core's peer given as a file spec is refused",
         "red-proof install-time code: the core's peer given as a range is refused",
-        "red-proof install-time code: the core's peer given as a tag is refused"
+        "red-proof install-time code: the core's peer given as a tag is refused",
+        "red-proof install-time code: the core's peer given as a version with a leading zero is refused",
+        "red-proof install-time code: the core's peer given as a version too large to be one is refused"
+      ]
+    },
+    {
+      "id": "boundary-core-tree-name",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (g)): an edition's name is none of the core's tree, read from the core's manifest and the lockfile, so installing it takes no package's place",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-core-tree-name.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof install-time code: an edition named @clearseal/core, of the core's tree, is refused",
+        "red-proof install-time code: an edition named z-schema, of the core's tree, is refused",
+        "red-proof install-time code: an edition named ret, of the core's tree, is refused"
+      ]
+    },
+    {
+      "id": "boundary-root-dirs",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (g)): a directory at an edition's root has a plain name, so none is one npm reads at install by its extension",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-root-dirs.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof install-time code: a directory at the root by a build file's name is refused"
       ]
     },
     {

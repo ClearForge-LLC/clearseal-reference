@@ -448,9 +448,19 @@ The tags so far, each beside the commit it names. These lines record tags that a
   with that list, and a setting that keeps install-link paths is refused at start (NODE-9). The boundary reads each
   `package.json` with the strict reader (F22); the last resort holds from before the edition is imported, and no call
   is served before the node has started (SYS-19, F24). R3's adversarial pass found one High at install time, older than
-  R3; it is a flag-and-stop with the gate's question (FEEDBACK F29).
+  R3; it is a flag-and-stop with the gate's question (FEEDBACK F29). R4, by the gate's ruling, fixes it on both sides:
+  every documented install and pack command runs with scripts disabled on its own command line (RI-40), and the supply
+  boundary's install-time rule holds an edition's `package.json` and the entries at its root to allowlists,
+  with a name of none of the core's tree (rule (g)). Each edition declares the built-ins it imports; the boundary and
+  the node's load hook each refuse any other, the node's set read at start and frozen (NODE-10, F31). R4's adversarial
+  passes found three Highs in the install-time class; two are fixed in R4, and the third, the registry route, is
+  stated as RI-40's limit and is a flag-and-stop with the gate's question (FEEDBACK F34).
 
 ### Changed
+
+- **CSR-WO-3004 R4:** an edition's `package.json` must declare `clearseal.builtins`, the `node:` built-ins it imports
+  (possibly none), and may declare only what rule (g)'s allowlist names; its root may hold only the entries the
+  allowlist names. An edition without the declaration is refused by the boundary and at start (NODE-10).
 
 - **CSR-WO-2020:** the release digest covers the files npm packs of the core and the edition whatever their `files`
   say: a top-level README, LICENSE, LICENCE or COPYING, by npm's own rule (RI-9). Any other top-level entry of either

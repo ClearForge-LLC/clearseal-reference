@@ -83,6 +83,33 @@ The kickoff's rule is to stop on a new Critical or High, so R3 parks here with t
 it in an R4 of this work order (the boundary refuses that route, or the documented install runs no install-time code,
 or both), or in its own. R3's own scope is built and green (§11).
 
+**R4 (ruled by the gate after R3's stop, with F31 ruled in).** Built on both sides, with red-proofs and deletion rows
+(§12):
+- **F29:** every install and pack command the repository documents runs with scripts disabled, on its own command
+  line (RI-40), measured to need no install script anywhere in the installed trees. The supply boundary's install-time
+  rule is now an allowlist: of the keys an edition's `package.json` may declare, the script names, the core as its one
+  peer by an exact version, the clearseal block, the entries its root may hold, and a name of none of the core's tree;
+- **F31:** each edition and test fixture declares the built-ins it imports (`clearseal.builtins`), a subset of what the
+  boundary allows. The boundary refuses a declaration outside that set and an undeclared import; the node reads the
+  declaration with the walk at start, freezes it, and its hook refuses any other built-in an edition's file imports
+  (NODE-10).
+
+R4's first adversarial pass found a High in R4's own allowlist before it was pushed (F32: values and files npm acts on
+at install that the first allowlist admitted). It was fixed in R4, and a second pass attacked the fix. That pass found
+two more Highs in the same class, one fixed in R4 (F35, a name that takes a package's place), one not fixable by any
+rule over the package the boundary reads (F34), with a Medium and Lows, fixed (§12.4).
+
+**Stop (R4's second adversarial pass, reproduced by the builder).**
+- **F34, High:** installed by name from a registry, npm follows the registry's copy of an edition's fields, not the
+  package the boundary read, so what the boundary admitted need not be what npm installs, or which package it
+  installs as the core. Reproduced against a loopback registry with scripts disabled. The documented recipe installs
+  checked tarballs and holds; the gap is the registry route, now stated as RI-40's limit.
+
+The kickoff's rule is to stop on a new Critical or High, so R4 stops here with the question for the gate (§1, F34): bind
+the documented install to the checked tarballs (the core named beside the edition) and state the registry route as a
+limit; or check, at start, that the installed core and its tree are the ones the operator checked; or give it its own
+work order. R4's own scope is built and green (§12).
+
 Every other item is built. The other stop conditions did not fire:
 - every dependency of the core and of the reference editions runs under the frozen built-ins, unchanged (§0.2);
 - code from strings is refused on every start path, on Linux and Windows (§0.1);
@@ -165,9 +192,16 @@ Every other item is built. The other stop conditions did not fire:
 | F26 | Under the same setting, a listed module can be evaluated twice by a second spelling of its path; the bytes are the hashed ones | NODE-9 | Low; closed by F25's refusal | None beyond F25 | No; logged |
 | F27 | NODE-9's text said a package `imports` map always lands on a file; it can land on a built-in, which the hook admits like any `node:` import (the boundary refuses the specifier statically) | `node/RULES.md` | Low; the text corrected (R3) | Stated as measured | No; logged |
 | F28 | The static boundary admits a few import spellings that the node then refuses at load (a search or hash on a file, a value import of the core, a path through the process's own root), so such an edition passes the boundary and never starts. It fails closed | `test/boundary/supply-boundary.ts` | Low; open | Refuse the same spellings statically, so the two layers agree | No; logged |
-| F29 | **Stop (R3's adversarial pass, measured by the builder).** Installing an edition the supply boundary admits can run code at install time, before any node exists, by a route the boundary's install-time rule does not read. Measured with the documented install command; the boundary reports no finding. Older than R3 | `test/boundary/supply-boundary.ts`, the documented install | High; open | The boundary refuses that route, or the documented install runs no install-time code, or both | **Yes**: R4 of this WO, or its own |
+| F29 | **Stop (R3's adversarial pass, measured by the builder).** Installing an edition the supply boundary admits can run code at install time, before any node exists, by a route the boundary's install-time rule does not read. Measured with the documented install command; the boundary reports no finding. Older than R3 | `test/boundary/supply-boundary.ts`, the documented install | High; fixed (R4) | Both, as ruled: the documented install runs no install-time code (RI-40), and the boundary refuses the route by an allowlist (rule (g)) | Ruled (R4) |
 | F30 | Lead: on CI's Windows runner, Node spells a module path otherwise than the kernel's real path (a short name) with no setting at all, the condition behind F25. NODE-9 keys by the real path and held in CI's suite there; no route was reproduced | NODE-9 | Low; lead | Measure on Windows in the next adversarial pass | No; logged |
-| F31 | NODE-9 admits every built-in at run time: what an edition's listed files may import of Node is the boundary's static rule, so the guarantee for a file holds where the boundary passed it | NODE-9 | decision, stated | Keep: a run-time built-in allowlist would also refuse what the release tests' own fixtures use | **Confirm** |
+| F31 | NODE-9 admits every built-in at run time: what an edition's listed files may import of Node is the boundary's static rule, so the guarantee for a file holds where the boundary passed it | NODE-9 | ruled, built (R4) | Each edition and fixture declares its built-ins; the boundary and the node's hook each refuse an undeclared one, the node's set frozen at start (NODE-10). The release tests' fixtures that wrote files moved their writers into core modules | Ruled (R4) |
+| F32 | **R4's first adversarial pass, on R4's unpushed head.** The first allowlist admitted values and files npm acts on at install: the core's peer by any spec, which let the edition name what npm installs as the core, and a file at the root that npm reads to decide what it installs. Measured with a plain install | rule (g) | High; fixed (R4) | The peer by an exact version only; every file at the root held to an allowlist | **Confirm:** found and fixed in the round, before any push, as part of R4-2's ruled scope |
+| F33 | NODE-10's run-time layer holds imports; a function of `process` that hands out a built-in without an import is held by the boundary alone (rule (c)), as before R4. NODE-10's text said a gap in either layer is not a gap in both, which held only for imports | `node/RULES.md` | Low; the text narrowed (R4) | Stated as measured | No; logged |
+| F34 | **Stop (R4's second adversarial pass, reproduced by the builder).** Installed by name from a registry, npm follows the registry's copy of an edition's fields, which the boundary never reads; an edition admitted from its own package can then be installed with other fields, a substitute for the core among them. Reproduced against a loopback registry with scripts disabled. The recipe's checked tarballs hold | rule (g), RI-40, the documented installs | High; open, stated as RI-40's limit | Bind the documented install to the checked tarballs with the core named beside the edition; or check at start that the installed core and its tree are the ones the operator checked; or its own WO | **Yes** |
+| F35 | **R4's second pass.** An edition named as the core or as a package of the core's tree is installed in that package's place: measured with the release rules' install command (the core's dependency resolved to the edition) and with the teaching README's (the core replaced). The core imports its tree before the lockdown, so that code would run unlocked (read) | rule (g) | High; fixed (R4) | Refuse a name of the core's tree, read from the core's manifest and the lockfile | **Confirm:** fixed in the round |
+| F36 | **R4's second pass.** An edition's root could hold an entry that npm turns into an install-time build when the package is published (a build file by a licence's name, or a directory by a build file's extension). Measured on a loopback registry: npm's build tooling ran and the install failed; no code of the edition's ran | rule (g) | Medium; fixed (R4) | Every root entry held to an allowlist: a directory by a plain name, anything else a walked file or a named kind | No; logged |
+| F37 | **R4's second pass.** The exact-version pattern admitted a value npm reads as a tag (too large) or with a leading zero. Fails closed unless the core's own publisher adds such a tag | rule (g) | Low; fixed (R4) | Refuse a leading zero and an unsafe size | No; logged |
+| F38 | **R4's passes.** The documented-install scan read a workflow's one-line commands only, Markdown only, and missed two spellings of the clean install; two spike programs' comments gave an install without the flag | `test/boundary/install-time.test.ts` | Low; fixed (R4) | The scan reads run blocks, the harness's and the spikes' programs, and both spellings; the comments carry the flag | No; logged |
 
 ## 2. What was built
 
@@ -788,3 +822,118 @@ The suites and every row on the four changed files were rerun (§11.3). **Findin
   credential. The overlap check against the private notes and the passes' reports finds no shared run in R3's new text.
 - CI runs the suite on Linux and on Windows, so NODE-9's tests run on both there; the rule's measurements are Linux's
   (NODE-9's limits).
+
+## 12. R4: install time and the declared built-ins, on R3's stop
+
+### 12.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| F29, the install | code that runs at install, before any node exists | Every install and pack command the repository documents carries `--ignore-scripts` on its own command line: the README's recipe, the release rules, CI's two workflows, the contributor's guide, the development harness, the editions' READMEs, the spikes. A command-line setting wins over the directory's `.npmrc` and the environment (measured) | RI-40 |
+| F29, the boundary | the same, refused before installing | Rule (g) is an allowlist: the keys an edition's `package.json` may declare, the script names npm runs only when asked, the core as the one peer by an exact version, the clearseal block's keys, the entries at the root (a directory by a plain name, anything else a walked file or a named kind), and a name of none of the core's tree. It brings no package: the boundary cannot see a registry's contents, so it refuses the edition rather than requiring the scripts-disabled path alone | rule (g) |
+| F31 | a built-in an edition imports at run time | `clearseal.builtins`, required (possibly empty), distinct names from the boundary's allowed set, read by one function for the boundary and the node. The boundary refuses a declaration outside the set and an undeclared import (rule (i)). The node reads the declaration from the bytes the walk hashed, at start, and freezes it; the hook refuses any other built-in an edition's file resolves, by either spelling; the `package.json` joins the signed agreement | NODE-10, NODE-9 |
+| F32, F35 to F37 (R4's passes) | values and entries npm acts on at install | As F29's boundary row | rule (g) |
+
+**Fixtures.** Every fixture the node loads declares its built-ins; the reference edition declares none. Edition payloads
+in the node's tests now leave their mark by a thrown message that imports no built-in, so NODE-10 cannot mask the check
+under test. The release tests' writers, which need a built-in no edition may declare, are core modules evaluated after
+the check, so the tests drive the same windows; the RI-32 test changes a core module, and the edition's case is NODE-9's
+tests'.
+
+**Measured (npm 11.19.0, offline).** Under a plain install, each install-time route an edition can bring ran code
+(scripts of the packages it brings, by every kind of dependency field; a build file; pack-time scripts). Under the
+flag, none did. In the installed trees, none of 243 packages and none of the harness's 61 declares an install script
+or ships a build file, and the lockfile marks none; the suite and the recipe's start run on trees installed with
+scripts disabled.
+
+**Not changed.** The records under `docs/` (the architecture, the roadmap, the published work orders) keep the commands
+they recorded.
+
+### 12.2 Tests and red-proofs
+
+- `test/boundary/install-time.test.ts` (new, 5 tests): the scan of every documented install and pack command (27 found:
+  Markdown outside the records, the workflows' commands and run blocks, the harness's and the spikes' programs); the
+  release rules state the README's recipe; the reproduction of F29's class, an edition bringing a package by each kind
+  of field: the boundary refuses it naming each field; installed by the README's own command, nothing runs; red-proof,
+  the same command with scripts left on runs every route.
+- `test/boundary/supply-boundary.test.ts`: each key outside the allowlist, each script name outside it, a second peer,
+  the core's peer as an alias, a git or file spec, a range, a tag, a leading zero or an unsafe size; a lockfile, a
+  build file, a build file by a licence's name, a file of a kind not named, and a directory by a build file's name at
+  the root; an edition named as the core, its dependency or a package that dependency brings; a field of the clearseal
+  block outside its keys. Rule (i): a declared built-in passes, an undeclared one is refused, and a declaration outside
+  the set, bare, twice or missing is refused. Each asserts its message.
+- `test/node/edition-files.test.ts` (NODE-10): started through the entry, a declared built-in loads, and an undeclared one
+  is refused at load by either spelling (the boundary finds the same edition too: for an import, no run-time route
+  exists that the static rule misses, so the red-proof shows the hook's refusal directly); a declaration outside the
+  set, missing or repeated refuses start; the declared set read at start is frozen (a declaration rewritten after the
+  walk changes nothing).
+- **By hand, on R4's first commit:** with the flag removed from the README's install, the scan and the README's own
+  install went red, and every route ran; removed from a workflow's install, the scan and the workflow-command test went
+  red (§12.3's exemption).
+
+### 12.3 Deletion rows
+
+`controls.json` went from 1,050 to 1,066 rows (16 added), with one exemption added.
+- **Added:** the allowlist's keys, the core as the one peer, its exact version, the clearseal block's keys, the core's
+  tree by name, the root's directories; rule (i)'s undeclared import and declaration; NODE-10's allowed set, required
+  declaration, distinct names, refusal at start, the hook's refusal, the frozen set; the manifest in the signed
+  agreement; the release rules' copy of the recipe's flag.
+- **Rewritten:** the install-script row is the script-name allowlist's; the build-file row is the root entries'.
+- **Exempt:** the flag in the README's recipe and in the workflows. The runner stubs package source and named test code,
+  never the README or a workflow; the scan holds them, and its by-hand red-proofs are in §12.2.
+- **Regenerated:** every stub on the boundary and the walk whose context moved.
+- **Run, ids compared** (the rows that share fixed install paths in one stream):
+  - on R4's first commit and its rows: every row on a file R4 changed or naming a test it changed, 111 rows. 109 were
+    red by their own assertion; two stubs no longer applied, their context moved by R4, and were regenerated;
+  - after the first pass's fix and the reduction: every row on the changed files, 112 rows, each red by its own
+    assertion;
+  - after the second pass's fixes: every row on the files they changed, 39 rows, each red by its own assertion.
+
+### 12.4 Adversarial passes on R4
+
+**First pass.** A fresh subagent (Opus, for judgement), in a worktree of its own at R4's first commit, attacked install
+time, the allowlist's parse, NODE-10, and R3's construction again. Its probes bound loopback only. The builder
+reproduced the High before acting.
+- **F32, High, fixed in R4:** values and files the first allowlist admitted that npm acts on at install (§1). It lay in
+  R4's own unpushed code, inside R4-2's ruled scope, so it was fixed in the round, and a second pass attacked the fix.
+- **F33, Low:** NODE-10's text overstated the run-time layer's reach (§1); narrowed.
+- **F38, Low:** gaps in the documented-install scan; closed.
+- **Held, measured:** every setting tried to undo the command-line flag (environment, the project's `.npmrc`, a script
+  shell, foreground scripts, a git dependency's own `.npmrc`); a shipped `node_modules` with no bundle field; every
+  parse variant of the keys (case, escapes, a key given twice, a byte-order mark, a prototype key, deep nesting, huge
+  numbers); every route to an undeclared built-in by import (spellings, subpaths, queries, re-exports, a dynamic
+  import after tampering with shared prototypes, `import.meta.resolve`, data and other module kinds). A bad or missing
+  declaration refused start, and the freeze held. R3's construction showed no new route.
+
+**Second pass,** on the fixed head, scoped to the value of every allowed key and every file npm reads from a package,
+with a loopback registry.
+- **F34, High, open (the stop):** the registry route (§1). Reproduced by the builder: with scripts disabled, a
+  registry's copy of an edition's fields made npm install another package as the core; the edition's own package, as
+  installed, still passes the boundary. Whether a real registry accepts such a publish was not measured.
+- **F35, High, fixed in R4:** a name that takes a package's place (§1). Reproduced by the builder with both documented
+  install commands.
+- **F36, Medium, and F37, Low, fixed in R4** (§1). The fixes for F35 to F37 were not attacked again.
+- **Held, measured:** a lockfile, a build file, a module configuration or a hidden file anywhere below the root (npm
+  read none at install); a readme that is a directory; a shipped `node_modules`; a root `.npmrc` (refused); a git
+  install of an edition with an allowed script (it did not run). By reading: the other allowed keys carry no
+  install-time action.
+
+### 12.5 Reduction pass (diff)
+
+`Reduction pass (diff): −10 net · 3 duplicates removed · 0 dead paths removed · 3 protected kept · 2 findings below`
+
+Measured per change: the single read −8, the shared helper −3, the derived list +1 (one copy fewer, one line more).
+
+A fresh read-only subagent read R4's first diff; the builder checked each claim and applied:
+- the boundary reads an edition's `package.json` once, for the entry check and the allowlist;
+- one helper for the marks edition payloads leave, shared by the two test files that had a copy each;
+- the reproduction derives its packages' names from the one list of routes.
+
+**Protected:** the two built-in layers (boundary and hook, as ruled); the Windows layers R3 restored; the test that
+restates the three allowlists, kept as a pin so a growing allowlist shows at review. **Findings, not applied:** the
+two npm helpers in the tests differ on purpose (one runs scripts, as the red-proof needs); the strict reader's depth is
+a literal on each side of the boundary, each its own layer.
+
+### 12.6 Gates
+
+GATES-PLACEHOLDER

@@ -1,11 +1,11 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -382,7 +382,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
+@@ -411,7 +411,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
    if (peers !== undefined && !(isRecord(peers) && Object.keys(peers).every((k) => k === PEER))) add(`peerDependencies: an edition's one peer is ${PEER}`);
    if (isRecord(peers) && Object.hasOwn(peers, PEER) && !(typeof peers[PEER] === "string" && PEER_VERSION.test(peers[PEER]))) add(`peerDependencies.${PEER}: ${JSON.stringify(peers[PEER]).slice(0, 64)} is not an exact version, so the edition would name what npm installs as the core`);
    const block = pkg["clearseal"];
 -  if (isRecord(block)) for (const key of Object.keys(block)) if (!CLEARSEAL_KEYS.has(key)) add(`clearseal.${key}: not a field of the clearseal block`);
 +  void block;
    for (const e of readdirSync(dir, { withFileTypes: true })) {
-     if (e.isFile() && !walked.has(e.name) && !ROOT_FILES.some((re) => re.test(e.name))) findings.push({ file: e.name, rule: "install-time", detail: "not a file an edition's root may hold (npm reads some at install: a build file it runs, a lockfile that decides what it installs); installing an edition runs none of its code or anyone else's, before any node exists" });
+     if (e.isDirectory() ? !ROOT_DIR.test(e.name) : !walked.has(e.name) && !ROOT_FILES.some((re) => re.test(e.name))) findings.push({ file: e.name, rule: "install-time", detail: "not an entry an edition's root may hold (npm reads some at install, file or directory: a build file it runs, a lockfile that decides what it installs); installing an edition runs none of its code or anyone else's, before any node exists" });
    }

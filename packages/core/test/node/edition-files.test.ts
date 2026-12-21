@@ -279,7 +279,7 @@ for (const [label, files] of [["changed", changed], ["added", added]]) {
   });
 });
 
-const NODE_10 = /a built-in it did not declare: an edition's files import only the built-ins its package.json declared at start \(node\/RULES\.md NODE-10\)/;
+const NODE_10 = /a built-in its package.json does not name: an edition's files import only the built-ins its package.json declared at start \(node\/RULES\.md NODE-10\)/;
 const USES_PATH = (spelling: string): string => `import { join as joined } from ${JSON.stringify(spelling)};\nif (joined("a", "b") === "") throw new Error("no separator");\n${EDITION}`;
 
 void describe("CSR-WO-3004 R4 (NODE-10): an edition's files import only the built-ins it declared", () => {
@@ -292,9 +292,9 @@ void describe("CSR-WO-3004 R4 (NODE-10): an edition's files import only the buil
       console.log(`NODE-10 an undeclared ${spelling}: listening ${String(o.listening)}, exit ${String(o.code)}`);
       assert.ok(!o.listening, `the node started:\n${o.output}`);
       assert.match(o.output, NODE_10, `refused by NODE-10:\n${o.output}`);
-      assert.match(o.output, /imports node:path, a built-in it did not declare/, o.output);
+      assert.match(o.output, /imports node:path, a built-in its package.json does not name/, o.output);
     }
-    // For an import there is no route the static rule does not see, so the boundary alone would also find this
+    // An import has no route the static rule misses, so the boundary alone would also find this
     // edition: the hook holds imports again, independently (NODE-10 states the one route it does not hold).
     const boundary = checkSource(join(REPO, "node_modules", "@clearseal-r3-dependency", "undeclared-node-path"));
     assert.ok(boundary.some((f) => f.rule === "builtin-undeclared"), "the static rule finds the same import");
@@ -331,7 +331,7 @@ try {
 } catch (err) {
   console.log(\`RESULT \${said(err)}\`);
 }`);
-    assert.match(out, /^RESULT EditionLoadRefused: .* imports node:path, a built-in it did not declare/m, out);
+    assert.match(out, /^RESULT EditionLoadRefused: .* imports node:path, a built-in its package.json does not name/m, out);
   });
 });
 

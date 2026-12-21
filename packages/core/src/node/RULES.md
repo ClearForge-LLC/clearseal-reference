@@ -284,7 +284,7 @@ edition before it is installed, and the lockdown holds the node's process whatev
     the edition's walk does not read is refused at load, after the check, before it runs".
 
 - **NODE-10** **An edition imports only the built-ins it declares** (CSR-WO-3004 R4; FEEDBACK F31, ruled in). Belt and
-  suspenders: the supply boundary and the load hook each hold an edition's built-ins, independently.
+  suspenders: the supply boundary holds an edition's built-ins, and so, independently, does the load hook.
   - **The declaration.** An edition's `package.json` declares, in its `clearseal` block, the built-ins its files import:
     `"builtins": [...]`, present even when empty, of distinct `node:` names, each one the boundary allows an edition
     (`ALLOWED_BUILTINS`: `node:path`, `node:url`). One reading (`declaredBuiltins` in `node/edition-files.ts`) serves the
@@ -293,8 +293,8 @@ edition before it is installed, and the lockdown holds the node's process whatev
     built-in the declaration does not name, as `builtin-undeclared`, beside its refusal of every built-in outside
     `ALLOWED_BUILTINS`.
   - **At start** the node reads the declaration from the bytes of the edition's `package.json` it hashes with the walk
-    (`editionFilesFor`), refuses to start when the reading fails, and freezes the set with the list: it is never read
-    from the tree again. On a verified release that `package.json` must be in the signed listing with the same bytes
+    (`editionFilesFor`), refuses to start when the reading fails, and freezes the set together with the list; the tree
+    is not read for it again. On a verified release that `package.json` must be in the signed listing with the same bytes
     (NODE-9's agreement).
   - **The hook** refuses, at resolution, any built-in an edition's file imports that its edition did not declare,
     whichever spelling the file used (Node resolves `path` and `node:path` alike to `node:path`), statically or by a

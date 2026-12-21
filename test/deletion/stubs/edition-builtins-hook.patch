@@ -4,8 +4,8 @@
    if (url.startsWith("node:")) {
      // NODE-10: Node resolves a built-in, by either spelling, to its `node:` URL; an edition's file reaches only the ones
      // its edition declared, as read at start.
--    if (from !== undefined && !from.builtins.has(url)) throw new EditionLoadRefused(`${from.name} imports ${url.slice(0, 64)}, a built-in it did not declare: an edition's files import only the built-ins its package.json declared at start (node/RULES.md NODE-10)`);
-+    if (Number.isNaN(0) && from !== undefined && !from.builtins.has(url)) throw new EditionLoadRefused(`${from.name} imports ${url.slice(0, 64)}, a built-in it did not declare: an edition's files import only the built-ins its package.json declared at start (node/RULES.md NODE-10)`);
+-    if (from !== undefined && !from.builtins.has(url)) throw new EditionLoadRefused(`${from.name} imports ${url.slice(0, 64)}, a built-in its package.json does not name: an edition's files import only the built-ins its package.json declared at start (node/RULES.md NODE-10)`);
++    if (Number.isNaN(0) && from !== undefined && !from.builtins.has(url)) throw new EditionLoadRefused(`${from.name} imports ${url.slice(0, 64)}, a built-in its package.json does not name: an edition's files import only the built-ins its package.json declared at start (node/RULES.md NODE-10)`);
      return;
    }
    if (!url.startsWith("file:")) {

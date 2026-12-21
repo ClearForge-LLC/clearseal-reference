@@ -193,6 +193,23 @@ Ruled by the gate after R2's stop: F21 is fixed inside this work order, structur
 R3's adversarial pass found one High at install time, outside the construction and older than R3: a flag-and-stop
 with the gate's question (FEEDBACK F29).
 
+### R4. Install time, and the declared built-ins
+
+Ruled by the gate after R3's stop: F29 is fixed inside this work order on both sides, and F31 is ruled in.
+- **R4-1.** Every documented install runs no install-time code, with scripts disabled by a setting a copy keeps,
+  measured to need no install script anywhere in the trees it installs.
+- **R4-2.** The supply boundary reads every install-time route an edition declares or brings and refuses any by an
+  allowlist; where it cannot see the contents, it refuses the edition.
+- **R4-3.** Each edition and test fixture declares its built-ins, a subset of the boundary's; the boundary refuses a
+  declaration outside it and an undeclared import, and the node's hook refuses an undeclared built-in, from a set read
+  at start and frozen.
+- **R4-4.** The reproduction tested with the documented install and with a plain one; red-proofs and deletion rows
+  for each layer; adversarial and reduction passes, reported in FEEDBACK §12.
+
+R4's passes found three Highs in the install-time class. Two are fixed in R4. The third, an install by name from a
+registry, which follows the registry's copy of an edition's fields, is stated as RI-40's limit: a flag-and-stop with
+the gate's question (FEEDBACK F34).
+
 ## Tests
 
 Every new control has a red-proof (red on the base by its own assertion) and a deletion row; the coverage detector
