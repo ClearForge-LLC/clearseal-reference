@@ -460,6 +460,16 @@ export const MODULE_FORMATS: readonly string[] = freeze(["module", "module-types
 /** Whether the load hook was tried in this thread and refused a module of another kind. */
 let kindsHeld = false;
 
+/** NODE-7's own probe: a module of another kind (JSON), from a `data:` URL, so no file is read. */
+const KIND_PROBE = "data:application/json,0";
+
+/** NODE-7: a module of `format` is served only if it is one the boundary models, or a built-in. */
+function judgeKind(url: string, format: unknown): void {
+  if (format === "builtin") return;
+  for (let i = 0; i < MODULE_FORMATS.length; i++) if (format === MODULE_FORMATS[i]) return;
+  throw new LockdownError(`${url} loads as ${String(format)}: after the lockdown the node loads only ES modules and Node's built-ins, the kinds the supply boundary models (node/RULES.md NODE-7)`);
+}
+
 /**
  * NODE-7: a load hook that refuses any module whose format, as Node itself chose it for the file it resolved, is not one
  * the boundary models. Judged on Node's own answer, so no extension, package field, file header or syntax decides it
@@ -468,21 +478,24 @@ let kindsHeld = false;
  */
 function holdModuleKinds(): void {
   registerHooks({
+    // The start check's probe is resolved and judged here, before any hook registered earlier sees it: a verified
+    // release's own hooks (RI-32, RI-33) refuse every module they did not list, a `data:` URL among them, by their own
+    // error. The probe is always refused below, whoever imports it.
+    resolve: (specifier, context, nextResolve) => (specifier === KIND_PROBE ? { url: KIND_PROBE, format: "json", shortCircuit: true } : nextResolve(specifier, context)),
     load: (url, context, nextLoad) => {
+      if (url === KIND_PROBE) judgeKind(url, "json");
       const loaded = nextLoad(url, context);
-      const format = loaded.format;
-      if (format === "builtin") return loaded;
-      for (let i = 0; i < MODULE_FORMATS.length; i++) if (format === MODULE_FORMATS[i]) return loaded;
-      throw new LockdownError(`${url} loads as ${String(format)}: after the lockdown the node loads only ES modules and Node's built-ins, the kinds the supply boundary models (node/RULES.md NODE-7)`);
+      judgeKind(url, loaded.format);
+      return loaded;
     },
   });
 }
 
-/** NODE-7: tried, never inferred from the registration: a module of another kind (JSON, from a `data:` URL, so no file is
- *  read) is refused by the hook, by name, or the hold is not counted. */
+/** NODE-7: tried, never inferred from the registration: the probe, a module of another kind, is refused by this thread's
+ *  hook, by name, or the hold is not counted. */
 async function moduleKindsRefused(): Promise<boolean> {
   try {
-    const json: string = "data:application/json,0";
+    const json: string = KIND_PROBE;
     await import(json, { with: { type: "json" } });
     return false;
   } catch (err) {
@@ -495,7 +508,7 @@ async function moduleKindsRefused(): Promise<boolean> {
 const TIMELINE_GLOBALS = freeze(["Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"] as const);
 
 /** NODE-8: what the global `performance` becomes: the clock, over the core's own capture, and nothing of the timeline. */
-const clockFacade = freeze({ __proto__: null, now: (): number => monotonicNowOwn(), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
+const clockFacade = freeze({ __proto__: null, now: freeze((): number => monotonicNowOwn()), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
 
 /** Removes the timeline globals and puts the clock in place of `performance`, before fixGlobals fixes the binding. */
 function reduceTimeline(): void {

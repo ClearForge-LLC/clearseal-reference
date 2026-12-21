@@ -643,7 +643,12 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
     } finally {
       end();
     }
-    outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
+    if (isPlainObject(result)) outcome.value = result["isError"] === true ? "tool-error" : "ok";
+    else {
+      // F20 (CSR-WO-3004 R2-6): a result that is no object is answered 500 (shapeResult); its row says so, never ok.
+      outcome.value = "handler-result";
+      ctx.audit("handler-result", { ...target.subject, reason: "no-object" });
+    }
     return result;
   } finally {
     ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: argsDigest });

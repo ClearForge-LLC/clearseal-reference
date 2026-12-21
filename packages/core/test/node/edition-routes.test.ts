@@ -484,6 +484,20 @@ void describe("CSR-WO-3004 R2: the routes R1's adversarial pass found, tried by 
     }
   });
 
+  void it("F20 (R2-6): a result that is no object is answered 500 and recorded as handler-result, never ok", async () => {
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    const t = await transport([tool("text", () => Promise.resolve("text" as unknown as { content: [] }))], audits);
+    try {
+      const res = await modern(t, "tools/call", { name: "text", arguments: {} });
+      console.log(`ROUTES a result that is no object: ${String(res.status)}; rows ${rowsOf(audits).join(", ")}`);
+      assert.equal(res.status, 500);
+      assert.deepEqual(rowsOf(audits), ["handler-result", "tool-call:handler-result", "rpc-refused"], "the call's rows say what happened, and the server records its refusal as for any other");
+      assert.equal(audits[0]?.fields["reason"], "no-object");
+    } finally {
+      await t.close();
+    }
+  });
+
   void it("F19 (R2-6): a result's own code runs inside its call: a cage use from its serialization is this call's reach, refused and recorded against it", async () => {
     const p = await probe();
     const audits: { event: string; fields: Record<string, unknown> }[] = [];

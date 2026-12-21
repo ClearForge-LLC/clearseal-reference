@@ -222,6 +222,26 @@ void describe("what loads is what was hashed (RI-32)", () => {
     assert.ok(!existsSync(marker), "the rewritten module never ran");
   });
 
+  void it("NODE-7 (CSR-WO-3004 R2-1): with the release check on, a listed and signed module of a kind the boundary does not model is refused at load, after the check, before it runs", async () => {
+    const t = tree();
+    const marker = join(t.ops, "marker");
+    writeFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/kind.cjs"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
+    const entry = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
+    writeFileSync(entry, `import "./kind.cjs";\n${readFileSync(entry, "utf8")}`);
+    const files = sign(t);
+    const node = await start(t.root, env(files));
+    try {
+      assert.equal(node.url, undefined, `the node started:\n${node.output}`);
+      assert.equal(node.code, 1, `exit ${String(node.code)}:\n${node.output}`);
+      assert.match(node.output, /\[audit-seam\] release-verified /, `the release check passed first:\n${node.output}`);
+      assert.match(node.output, /the edition @clearseal\/teaching does not load: \S*kind\.cjs loads as commonjs: after the lockdown .*NODE-7/, `refused by the module kinds:\n${node.output}`);
+      assert.ok(!existsSync(marker), "the module never ran");
+      pastes.push(`RELEASE-START ${process.platform} a signed module of another kind: verified, then refused at load by NODE-7`);
+    } finally {
+      await node.stop();
+    }
+  });
+
   void it("a schema worker module changed after the check never runs in a worker", async () => {
     const t = tree();
     const marker = rewrites(t, "node_modules/@clearseal/core/dist/transport/schema-worker.js", "");
