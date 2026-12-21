@@ -256,21 +256,22 @@ edition before it is installed, and the lockdown holds the node's process whatev
     second reader the boundary does not model; an edition's files load as JavaScript ES modules only, so its code has
     one reader. The boundary still reads an edition's TypeScript sources; the node runs what the edition ships built.
     The core's own source tree keeps the TypeScript kind (NODE-7).
-  - **No other route**, measured. A module-loading flag (`--import`, `--require`, a loader, from `NODE_OPTIONS` or the
+  - **No other route.** Measured: a module-loading flag (`--import`, `--require`, a loader, from `NODE_OPTIONS` or the
     command line) is refused at start (CSR-WO-1007c). A data file reaches no `require`: an ES module has none, and every
     other kind is NODE-7's refusal. A package `imports` map lands on a file, judged above, or on a built-in, which the
     hook admits like any `node:` import (the boundary refuses the `#` specifier statically). Links preserved
     (`--preserve-symlinks`, from the command line or `NODE_OPTIONS`, or `NODE_PRESERVE_SYMLINKS`) are refused at start
     (R3's adversarial pass): Node would name an edition's module by the path through its install link and follow that
-    link afresh at each import, so a link retargeted after the walk would lead past the list. A worker or
+    link afresh at each import, so a link retargeted after the walk would lead past the list. By reading: a worker or
     a loader of the edition's own needs `process` or a built-in the boundary refuses (`node:worker_threads`,
     `node:module`) in a file on the list, and the list is what loads: the boundary's static rules hold for every file
     the node runs of an edition. The hook does not refuse built-ins itself: on an edition the boundary was never run
     on, they are the operator's to check, as they were.
   - **Limits.** `pin approve` and `pin diff` import an edition without the lockdown (NODE-7's limits). A caller of
     `startNode` that imported the edition itself holds it to nothing here (NODE-3's limits): the rule holds on the
-    entry. A module already in Node's cache is not loaded again. The list is keyed by the kernel's real path; measured
-    on Linux, and through CI's suite on Windows, not on a case-insensitive file system elsewhere.
+    entry. A module already in Node's cache is not loaded again. The list is keyed by the kernel's real path. The adversarial
+    pass measured on Linux; CI's suite runs the tests on Windows too, where a path can be spelled two ways (a short
+    name), and they pass there; no other case-insensitive file system was tried.
   - Red-proofs (`test/node/edition-files.test.ts`): "<shape>: the edition starts; an entry, an import or a file outside
     the edition that the walk did not read is refused at start, before it runs", for the dependency tree, a folder, a
     linked install and the source tree; "an empty list, another edition's list, and the right paths with other

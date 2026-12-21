@@ -190,6 +190,9 @@ Ruled by the gate after R2's stop: F21 is fixed inside this work order, structur
   edition is imported.
 - **R3-5.** An adversarial pass against the construction and a reduction pass, reported in FEEDBACK §11.
 
+R3's adversarial pass found one High at install time, outside the construction and older than R3: a flag-and-stop
+with the gate's question (FEEDBACK F29).
+
 ## Tests
 
 Every new control has a red-proof (red on the base by its own assertion) and a deletion row; the coverage detector

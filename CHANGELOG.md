@@ -447,7 +447,8 @@ The tags so far, each beside the commit it names. These lines record tags that a
   every install shape, and refuses every other load of an edition; on a verified release the signed listing must agree
   with that list, and a setting that keeps install-link paths is refused at start (NODE-9). The boundary reads each
   `package.json` with the strict reader (F22); the last resort holds from before the edition is imported, and no call
-  is served before the node has started (SYS-19, F24).
+  is served before the node has started (SYS-19, F24). R3's adversarial pass found one High at install time, older than
+  R3; it is a flag-and-stop with the gate's question (FEEDBACK F29).
 
 ### Changed
 
