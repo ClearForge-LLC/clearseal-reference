@@ -936,4 +936,12 @@ a literal on each side of the boundary, each its own layer.
 
 ### 12.6 Gates
 
-GATES-PLACEHOLDER
+**On the parked head:**
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,075 tests in 133 files, with 7
+  skipped as declared, on a freshly built tree. The coverage detector passed 21 of 21.
+- Every row on a file R4 changed is red by its own assertion, ids compared (§12.3); after the last rewording of
+  NODE-10's refusal, the 22 rows on the walk were run again, each red.
+- The leak gate is clean on the tree and the history. No commit message or changed file names a host, a person or a
+  credential. The overlap check against the private notes finds no shared run in R4's new text; one generic phrase in
+  R4's first commit message matches one, and the commit is left as it is rather than rewriting history.
+- `main` had not moved; the branch holds it. CI runs on the pushed head, both legs; its result is in the PR.
