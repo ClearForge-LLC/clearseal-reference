@@ -460,9 +460,10 @@ The tags so far, each beside the commit it names. These lines record tags that a
   disabled (RI-41, RI-42); the supply boundary checks the bundle as a whole (rule (j)); start refuses an installed tree
   that is not its bundle's, with the release check on and off, and the repository's source tree is the one
   development tree (RI-43, RI-44). R6, by the gate's ruling on R5's stop: a development tree is held at start to the
-  repository's lockfile, each pinned package to its pinned tarball's files (RI-45, F42); and the edition must sit at its
-  own name's place, with no package of the core's tree bearing or declaring its name, checked at start with the release
-  check on and off and apart from rule (j) (RI-46, F43).
+  lockfile it carries, each pinned package to its pinned tarball's files (RI-45); and the edition must sit at its own
+  name's place, with no package of the core's tree bearing or declaring its name, checked at start with the release
+  check on and off and apart from rule (j) (RI-46, F43's start side). R6 stops on its adversarial pass: F42 stays open,
+  and RI-45 reads fewer places than Node's resolver searches (F52).
 
 ### Changed
 

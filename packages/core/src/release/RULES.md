@@ -706,8 +706,9 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   A bundle named for it refuses start. A core anywhere else outside `<root>/node_modules/@clearseal/core` is refused as
   `not-a-release`, with the check off too: linked from a folder, copied out of a workspace, or the repository installed
   as a package. The workspace is recognised by its root's `package.json` (its name and its `workspaces`), which any
-  copy of the whole workspace carries too: such a copy is a development tree, and is held to its lockfile like the
-  source tree (RI-45).
+  copy of the whole workspace carries too: such a copy is a development tree, held to the lockfile it carries
+  (RI-45), which its own writer wrote. A copy started with the check off is therefore not held to the repository
+  (FEEDBACK F42, open).
   - Red-proofs (`test/node/bundle.test.ts`): "the source tree is a development tree: it starts with no bundle, and its
     row says so; a bundle named for it refuses start"; "a core outside an install and outside the repository's
     workspace is no development tree: linked from a folder, copied elsewhere, or the repository installed as a
@@ -727,10 +728,11 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   - The pinned tarball is read from npm's default cache, where the repository's install (`npm ci --ignore-scripts`)
     left it, by its integrity, and used only once its SHA-512 is the pin: the cache is trusted for nothing. A cache
     that lacks it refuses start, and the message names the fix (that install).
-  - The lockfile is read from the tree being started. Whoever rewrites it and the packages together can already
-    rewrite the core's own source in the workspace, which nothing checks; what this holds is the install: a package
-    swapped, added, removed or drifted after that install, and a copy of the workspace whose packages are not its
-    lockfile's (FEEDBACK F42).
+  - The lockfile is read from the tree being started, so RI-45 holds the install to the tree's own lockfile: a package
+    swapped, added, removed or drifted after that install. It does not anchor the lockfile: a copy of the workspace
+    carries its own, and its writer also writes the core's source there (FEEDBACK F42, open).
+  - RI-45 reads the places this section names. Node's resolver searches more places than those, and code installed
+    there runs unchecked with the check off (FEEDBACK F52, open).
   - No load hook holds a development tree's later loads: its source is not listed, and the check is at start only.
   - Measured on this repository (219 pinned packages, 13 MB of tarballs): about a quarter of a second per start, warm.
     No result is cached: a cache key the tree's writer could not forge would cost the same reads.
@@ -751,8 +753,9 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
     `dependencies`, `optionalDependencies` and `peerDependencies` lead to, as Node resolves each from the package that
     declares it.
 
-  It is read from the installed `package.json` files, apart from the supply boundary's rule (j), so a bundle no
-  boundary checked is held too. Otherwise start is refused as `edition-place`.
+  It is read from the installed `package.json` files, apart from the supply boundary's rule (j). It holds the edition's
+  place and name, not the bytes of the core's tree: an installed tree is held to the operator's manifest, which carries
+  no mark that rule (j) passed it (the limits; FEEDBACK F50). Otherwise start is refused as `edition-place`.
   - Red-proofs (`test/release/tree-check.test.ts`): "an edition that resolves from the core to another place than its
     own name's is refused"; "an edition whose package.json names another package than its place installs is
     refused"; "a package of the core's tree that declares the edition's name is refused"; "a package of the core's tree
