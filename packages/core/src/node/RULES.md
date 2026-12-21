@@ -43,6 +43,9 @@ operator's files are containment's CNT-12.
     and indirect `eval`; a string passed to a timer is refused by Node itself (`ERR_INVALID_ARG_TYPE`).
   - Not covered: `node:vm` contexts make code from strings by their own option. An edition reaches `node:vm` only
     through `process`, which this closes.
+  - Not covered: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is not
+    JavaScript from a string, and a module reaches only the imports the edition hands it, so it gives an edition no
+    reach it did not have.
   - Red-proofs: "NODE-2 (item 1): clearseal-node started without --disallow-code-generation-from-strings refuses to
     start, naming the flag", "NODE-3: a process the lockdown has not frozen is refused before an edition import, and so
     is one where a string can still become code" (`test/node/lockdown.test.ts`); "NODE-2 (item 1): edition code makes

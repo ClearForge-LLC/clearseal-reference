@@ -429,8 +429,9 @@ The tags so far, each beside the commit it names. These lines record tags that a
   tested; one verifier helper serves the node and the delegated approver. Also: a request state's expiry must be a
   finite number; a job waits for a validation worker no longer than a fixed bound, and a pool that has lost every
   worker refuses at once; the binding's tests give honest children a limit their instrumentation meets, and CI runs a
-  push only on `main`. Holding the child's process group by something that cannot be reused stopped at the work
-  order's flag-and-stop; nothing for it is built.
+  push only on `main`. Two flag-and-stops, each with its question for the gate: holding the child's process group by
+  something that cannot be reused (nothing for it is built), and the edition routes the adversarial pass found open
+  (stated in `containment/RULES.md`).
 
 ### Changed
 

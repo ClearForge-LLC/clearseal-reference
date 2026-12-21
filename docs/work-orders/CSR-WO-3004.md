@@ -1,7 +1,8 @@
 # CSR-WO-3004 — Edition lockdown
 
-> **Status: built, parked for the external red team.** Started on the gate's go of 2026-12-20, after the outside
-> review of `v0.3.0-rc.1`. Item 8 stopped at its flag-and-stop, with the question in the PR's FEEDBACK. The gate ruled
+> **Status: built, then stopped at its flag-and-stop; parked for the gate and the external red team.** Started on the
+> gate's go of 2026-12-20, after the outside review of `v0.3.0-rc.1`. Two stops, each with its question in the PR's
+> FEEDBACK: item 8, and the adversarial pass, which found edition routes the lockdown does not close. The gate ruled
 > (2026-12-18): merge #163, then this work order, before `CSR-WO-3000` (amended). `-3003`'s FEEDBACK §18 lists the
 > items it inherits under F40.
 >
