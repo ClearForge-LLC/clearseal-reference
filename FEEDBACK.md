@@ -127,9 +127,15 @@ admits: the teaching edition's lockdown test, which tries each route at import a
 Two timing fixes:
 - Item 5's paced probe now awaits its own pool jobs in each trial. Before, a trial's pool work could overlap the next
   trial, which landed 1 of 3 replaces instead of 3 of 3.
-- Item 11's queue-bound test now uses a readiness window well past a worker's start. Under six parallel runs, a
-  400 ms window was missed, and the readiness refusal landed at the same moment as the bound's. The test's assertions
-  are unchanged; it passed six of six parallel runs and is still red on the base.
+- Item 11's queue-bound test uses a worker that answers each validation in 300 ms, so no job times out and no worker
+  is replaced. A replaced worker's readiness window was missed on the build host under six parallel runs, and again on
+  CI's first run on the pull request; each time the queue was refused for that reason at the moment of the bound. The
+  test's assertions are unchanged. It passed eight of eight parallel runs on two CPUs and is still red on the base.
+  Under that much oversubscription, an older pool test ("at a 40 ms deadline…") also fails, on the base as on the
+  branch. It is not this WO's, and it passes on CI.
+- CI's first run on the pull request found one row green: the registry's forged-admission row. Item 4's new check in
+  the cage factory refuses with words that the registry test's pattern also matched (a new layer masking an old row).
+  The test now asserts the registry's own message, and the row is red again.
 
 ## 4. Deletion rows
 
@@ -216,7 +222,7 @@ builder checked each claim:
   lint, build, test, subset. The suite passed 1,986 tests in 128 files, with 7 skipped as declared, and the coverage
   detector passed 21 of 21.
 - Deletion rows: every row on a changed file, run one row at a time or in at most four streams. Each was red by its
-  own assertion (§4). Three rows on the validation pool printed no verdict under four streams. Run alone, each was red;
+  own assertion (§4). On CI, every row runs in 22 shards (§8). Three rows on the validation pool printed no verdict under four streams. Run alone, each was red;
   the timing fix in §3 is why.
 - Leak gate `--tree` and `--history`: clean.
 - No full digest in the source, and no identifier of a host, a person or a credential, in the changed files or the
