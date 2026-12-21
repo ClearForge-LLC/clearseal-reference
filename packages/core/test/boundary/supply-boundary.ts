@@ -25,8 +25,7 @@
 //       name is none of the core's tree, so it takes no package's place; and its root holds only the entries an
 //       allowlist names, so it ships nothing npm reads at install (a build file it turns into an install script, a
 //       lockfile that decides what is installed) (CSR-WO-1007c §1.4; CSR-WO-3004 R4). These rules read the package
-//       they are given: installed by name from a registry, npm follows the registry's copy of these fields, which they
-//       never read (FEEDBACK F34);
+//       they are given; a node is installed only from a bundle that (j) checks, so they read what is installed;
 //   (h) every file these rules read, every file an import reaches, and every package entry is of a kind they model:
 //       an ES module, as Node itself would load it (its extension, the nearest package.json's `type`, a WebAssembly
 //       header on a file with no extension). Every other kind runs under run-time rules these rules do not read, and
@@ -34,6 +33,11 @@
 //   (i) every built-in a file imports is one the edition declares in its package.json (clearseal.builtins), and the
 //       declaration names only built-ins an edition may import; the node holds it to the same list at load
 //       (CSR-WO-3004 R4; node/RULES.md NODE-10, which keeps the one reading).
+//   (j) a bundle, the only install source, is checked as a whole (checkBundle; release/RULES.md RI-41): every package
+//       is the core, the edition, or a package of the core's tree as the repository's lockfile pins it, at every
+//       lockfile path; every tarball is its pin's bytes; no lockfile entry links, chooses by platform or marks install
+//       scripts; the core is this repository's; and installed as documented, the tree is the manifest's listing, the
+//       edition passes (a) to (i), and no package of the tree declares install-time code (CSR-WO-3004 R5).
 // The kinds and the one allowed value import are data in this one place.
 //
 // What this is and is not: DEFENSE IN DEPTH. Static reading of JavaScript is best effort against a
@@ -50,8 +54,9 @@
 
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { builtinModules } from "node:module";
+import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -59,6 +64,9 @@ import ts from "typescript";
 
 import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
+import { type Bundle, BUNDLE_MANIFEST, nameAt, parseBundle, sha256Hex, treeDiffers } from "../../src/release/bundle.ts";
+import { BUNDLE_INSTALL, coreTree, integrityOf, isolatedNpm } from "../../src/release/bundle-tool.ts";
+import { CORE_PACKAGE, distributionListing } from "../../src/release/digest.ts";
 import { parseJsonStrict } from "../../src/transport/json.ts";
 
 export interface Finding {
@@ -116,27 +124,13 @@ const ROOT_FILES: readonly RegExp[] = [/^package\.json$/, /^tsconfig(\.[\w-]+)?\
 /** A directory at the root is the walk's, by a plain name: npm reads some names at install whether file or directory
  *  (a build file, by its extension). */
 const ROOT_DIR = /^[\w-]+$/;
-/** The names npm installs beside an edition: the core's and every package of the core's production tree, read from the
- *  core's manifest and the repository's lockfile. An edition by one of them would be installed in that package's place,
- *  and the core would load its code as its own. */
-const CORE_TREE: ReadonlySet<string> = (() => {
-  const repo = fileURLToPath(new URL("../../../../", import.meta.url));
-  const lock = parseJsonStrict(readFileSync(join(repo, "package-lock.json"), "utf8"), 64) as { packages: Record<string, { name?: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; peerDependencies?: Record<string, string> }> };
-  const names = new Set<string>();
-  const visit = (path: string): void => {
-    const entry = lock.packages[path];
-    if (entry === undefined) throw new Error(`the lockfile holds no ${path}`);
-    for (const name of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies, ...entry.peerDependencies })) {
-      if (names.has(name)) continue;
-      names.add(name);
-      const nested = `${path}/node_modules/${name}`;
-      visit(Object.hasOwn(lock.packages, nested) ? nested : `node_modules/${name}`);
-    }
-  };
-  names.add(lock.packages["packages/core"]?.name ?? PEER);
-  visit("packages/core");
-  return names;
-})();
+/** The repository whose core and lockfile the boundary checks against. */
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+/** The core's production tree as the repository's lockfile pins it, by path: the bundle tool's one walk (RI-41). */
+const PINS = coreTree(REPO);
+/** The names npm installs beside an edition: the core's and every package of the core's tree. An edition by one of them
+ *  would be installed in that package's place, and the core would load its code as its own. */
+const CORE_TREE: ReadonlySet<string> = new Set([PEER, ...PINS.map((p) => nameAt(p.path))]);
 
 /**
  * The edition's shipped tree is what the core's walk reads (node/edition-files.ts, `editionWalk`, the one copy): every
@@ -403,7 +397,9 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
     findings.push({ file: "package.json", rule: "install-time", detail: `${detail}: installing an edition runs none of its code or anyone else's, before any node exists` });
   };
   for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
-  if (typeof pkg["name"] === "string" && CORE_TREE.has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
+  // FEEDBACK F40: a name that is no string is refused, not skipped.
+  if (typeof pkg["name"] !== "string") add("name: not a string; an edition is installed and imported by its name");
+  else if (CORE_TREE.has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
   const scripts = pkg["scripts"];
   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
   if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);
@@ -522,6 +518,145 @@ export function checkEdition(dir: string): Finding[] {
   // would run in the checker's process under rules nothing here read.
   if (source.some((f) => f.rule === "module-kind")) return source;
   return [...source, ...checkExports(dir)];
+}
+
+/** (j) The lockfile fields a bundle's entry may hold (CSR-WO-3004 R5): what a package declares and where its tarball is
+ *  in the bundle. Anything else is refused without being named here: a field by which npm would link, skip, choose by
+ *  platform, or run a package's install scripts (it runs them only where the lockfile marks them, measured). */
+const LOCK_KEYS: ReadonlySet<string> = new Set(["version", "resolved", "integrity", "license", "dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta", "engines", "bin"]);
+/** (j) The scripts npm runs of a package installed from a tarball, when scripts run at all (measured: npm 11.19.0 runs
+ *  these three, and a build file as the install script, and no other script of a dependency). The second layer under
+ *  the lockfile's own rule above: refused anywhere in a bundle's tree. */
+const INSTALL_SCRIPTS: ReadonlySet<string> = new Set(["preinstall", "install", "postinstall"]);
+
+/**
+ * (j) The bundle as a whole (CSR-WO-3004 R5; release/RULES.md RI-41, RI-42): the one input a node is installed from.
+ * - Its directory holds its manifest, package.json, lockfile and one tarball per package, and nothing else; the manifest
+ *   is held to its shape and names the two files by their SHA-256.
+ * - Its package.json names the core and the edition, each by its tarball; its lockfile names every package of the
+ *   manifest, at the manifest's path, by its version, its tarball and that tarball's SHA-512, with only the fields above.
+ * - Its packages are the core (packed from this repository, byte for byte), the edition, and the core's production tree
+ *   at exactly the repository lockfile's pins, all of them: a package no pin names is refused, and so is
+ *   a pin moved or missing.
+ * - Installed as documented (offline, scripts disabled), it is exactly the manifest's listing; the edition installed
+ *   is held to every edition rule (checkEdition), and no package of the tree declares an install script or ships a build
+ *   file.
+ */
+export function checkBundle(dir: string): Finding[] {
+  const findings: Finding[] = [];
+  const add = (file: string, detail: string): void => {
+    findings.push({ file, rule: "bundle", detail: `${detail}: a node is installed from its checked bundle, and nothing else` });
+  };
+  let bundle: Bundle;
+  try {
+    bundle = parseBundle(readFileSync(join(dir, BUNDLE_MANIFEST), "utf8"));
+  } catch (err) {
+    add(BUNDLE_MANIFEST, `${err instanceof Error ? err.message : "unreadable"}`);
+    return findings;
+  }
+  const byPath = new Map(bundle.packages.map((p) => [p.path, p] as const));
+  // The directory: the three files and one tarball per package, regular files only.
+  const tarballs = new Set(bundle.packages.map((p) => p.tarball));
+  for (const e of readdirSync(dir, { withFileTypes: true })) if (!(e.isFile() && ["package.json", "package-lock.json", BUNDLE_MANIFEST].includes(e.name)) && !(e.isDirectory() && e.name === "tarballs")) add(e.name, "not an entry of a bundle");
+  for (const e of readdirSync(join(dir, "tarballs"), { withFileTypes: true })) if (!e.isFile() || !tarballs.has(`tarballs/${e.name}`)) add(`tarballs/${e.name}`, "not the tarball of a package the manifest names");
+  const text = (f: string): string | undefined => {
+    try {
+      const bytes = readFileSync(join(dir, f));
+      if (sha256Hex(bytes) !== (f === "package.json" ? bundle.package : bundle.lockfile)) add(f, "its SHA-256 is not the manifest's");
+      return bytes.toString("utf8");
+    } catch {
+      add(f, "missing");
+      return undefined;
+    }
+  };
+  const strict = (f: string, t: string | undefined): Record<string, unknown> => {
+    try {
+      const v = t === undefined ? undefined : parseJsonStrict(t, 64);
+      if (isRecord(v)) return v;
+    } catch {
+      // Refused below.
+    }
+    add(f, "not a JSON object with unique members");
+    return {};
+  };
+  const pkg = strict("package.json", text("package.json"));
+  const lock = strict("package-lock.json", text("package-lock.json"));
+  const edition = byPath.get(`node_modules/${bundle.edition}`);
+  const core = byPath.get(`node_modules/${CORE_PACKAGE}`);
+  if (edition === undefined || core === undefined || bundle.edition === CORE_PACKAGE) {
+    add(BUNDLE_MANIFEST, "it names no core and no edition of its own");
+    return findings;
+  }
+  const dependencies = { [CORE_PACKAGE]: `file:${core.tarball}`, [bundle.edition]: `file:${edition.tarball}` };
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const sorted = (o: unknown): unknown => (isRecord(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])) : o);
+  if (Object.keys(pkg).sort().join(",") !== "dependencies,name,private" || pkg["private"] !== true || !same(sorted(pkg["dependencies"]), sorted(dependencies))) add("package.json", "it is a private package whose dependencies are the core and the edition, each by its tarball in the bundle, and nothing else");
+  const entries = isRecord(lock["packages"]) ? lock["packages"] : {};
+  if (Object.keys(lock).sort().join(",") !== "lockfileVersion,name,packages,requires" || lock["lockfileVersion"] !== 3 || lock["requires"] !== true || lock["name"] !== pkg["name"]) add("package-lock.json", "it is a version 3 lockfile of the bundle's package.json, and nothing else");
+  const top = entries[""];
+  if (!isRecord(top) || Object.keys(top).sort().join(",") !== "dependencies,name" || top["name"] !== pkg["name"] || !same(sorted(top["dependencies"]), sorted(dependencies))) add("package-lock.json", "its root entry is the bundle's package.json's");
+  // Every lockfile path, each by its own key (FEEDBACK F40): the manifest's packages and nothing else.
+  for (const [path, entry] of Object.entries(entries)) {
+    if (path === "") continue;
+    const p = byPath.get(path);
+    if (p === undefined || !isRecord(entry)) {
+      add("package-lock.json", `${path.slice(0, 200)}: a package the manifest does not name`);
+      continue;
+    }
+    for (const key of Object.keys(entry)) if (!LOCK_KEYS.has(key)) add("package-lock.json", `${path}: ${key.slice(0, 64)} is not a field a bundle's lockfile entry may hold`);
+    if (entry["version"] !== p.version || entry["resolved"] !== `file:${p.tarball}` || entry["integrity"] !== p.integrity) add("package-lock.json", `${path}: its version, tarball and integrity are not the manifest's`);
+    let bytes: Buffer | undefined;
+    try {
+      bytes = readFileSync(join(dir, ...p.tarball.split("/")));
+    } catch {
+      add(p.tarball, "missing");
+    }
+    if (bytes !== undefined && integrityOf(bytes) !== p.integrity) add(p.tarball, "its SHA-512 is not its integrity");
+  }
+  for (const p of bundle.packages) if (!Object.hasOwn(entries, p.path)) add("package-lock.json", `${p.path}: the manifest's package, not in the lockfile`);
+  // The packages: the core, the edition and the core's tree at the repository's pins, all of them and nothing else.
+  const pins = new Map(PINS.map((p) => [p.path, p] as const));
+  for (const p of bundle.packages) {
+    if (p === core || p === edition) continue;
+    const pin = pins.get(p.path);
+    if (pin === undefined) add(p.path, "a package the repository's lockfile does not pin: a bundle holds the core, the edition and the core's tree as the repository's lockfile pins it");
+    else if (pin.version !== p.version || pin.integrity !== p.integrity) add(p.path, `not the repository lockfile's pin (${pin.version})`);
+  }
+  for (const pin of PINS) if (!byPath.has(pin.path)) add(pin.path, "a package of the core's tree the bundle does not hold");
+  // Installed as documented, in scratch (offline, scripts disabled, whatever the findings so far): the listing, the
+  // edition's rules, and install-time code anywhere in the tree.
+  const scratch = mkdtempSync(join(tmpdir(), "clearseal-boundary-bundle-"));
+  try {
+    const packs = join(scratch, "packs");
+    mkdirSync(packs);
+    const [own] = JSON.parse(isolatedNpm(["pack", "--json", "--pack-destination", packs, join(REPO, "packages", "core")], scratch, scratch)) as { filename: string }[];
+    if (own === undefined || integrityOf(readFileSync(join(packs, own.filename))) !== core.integrity) add(core.tarball, "not this repository's core, as packed here");
+    const root = join(scratch, "root");
+    mkdirSync(root);
+    for (const f of ["package.json", "package-lock.json", "tarballs"]) cpSync(join(dir, f), join(root, f), { recursive: true });
+    isolatedNpm(BUNDLE_INSTALL, root, scratch);
+    rmSync(join(root, "node_modules", ".package-lock.json"), { force: true });
+    const listing = distributionListing(root, bundle.edition);
+    const differs = treeDiffers(listing, bundle);
+    if (differs !== undefined) add(BUNDLE_MANIFEST, `installed as documented, ${differs}`);
+    for (const path of listing.packages) {
+      const at = join(root, ...path.split("/"));
+      if (path === edition.path) {
+        for (const f of checkEdition(at)) findings.push({ ...f, file: `${path}/${f.file}` });
+        continue;
+      }
+      const manifest = parseJsonStrict(readFileSync(join(at, "package.json"), "utf8"), 64);
+      const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
+      for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name)) add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);
+      if (isRecord(manifest) && manifest["gypfile"] !== undefined) add(`${path}/package.json`, "gypfile: a build npm runs at install");
+      for (const name of readdirSync(at)) if (/^binding\.gyp$/i.test(name)) add(`${path}/${name}`, "a build file npm runs at install");
+    }
+  } catch (err) {
+    add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  return findings;
 }
 
 /** Every package under packages/ other than the core. */

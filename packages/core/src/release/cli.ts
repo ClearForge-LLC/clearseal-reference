@@ -9,6 +9,7 @@
 //                              --kid <kid> --commit <id> --signature <file>
 //   npm run release -- verify  --root <dir> --edition <package> --manifest <file> --keys <keyset.json> [--at <time>]
 //   npm run release -- enroll  --public <public.pem> --not-before <time> --not-after <time>
+//   npm run release -- bundle  --package <edition directory> --out <new directory> [--tarballs <dir>]
 //
 // `digest` prints the distribution digest of a built tree (and with --listing, every listed file, for
 // `diff` between two trees). `sign` computes it and writes the signed `build` block into the manifest in
@@ -17,20 +18,22 @@
 // takes the detached 64-byte signature, verifies it, and only then writes the block. `verify` checks a tree
 // offline, the check a node runs at start (RI-18). `enroll` prints a key set entry for a public key, with its
 // derived kid (RI-24). Nothing else in the manifest changes, and the block is outside manifest_hash, so no pin
-// changes.
+// changes. `bundle` writes the checked bundle a node is installed from (RI-41, bundle-tool.ts), from this repository's
+// core and lockfile and the edition's directory.
 //
 // Exits 0 on success, 1 when verify refuses or a tree cannot be listed or signed, 2 on a usage error.
 
 import { randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parseManifest, serializeManifest } from "../pinning/manifest.ts";
 import { signerFromPem, type Signer, validTime } from "../audit/signer.ts";
 import { distributionDigest, distributionListing, listingText, printable, ReleaseError, resolved, whereInRoot } from "./digest.ts";
 import { parseReleaseKeys, releaseKeyEntry } from "./keys.ts";
 import { buildPayload, signBuild, verifyBuild } from "./sign.ts";
+import { buildBundle } from "./bundle-tool.ts";
 
 /**
  * Replaces the manifest at `path` with `text`, atomically (RI-16): the text goes to a new file in the same
@@ -81,6 +84,7 @@ const USAGE = [
   "       npm run release -- attach  --root <dir> --edition <package> --manifest <file> --keys <keyset.json> --kid <kid> --commit <id> --signature <file>",
   "       npm run release -- verify  --root <dir> --edition <package> --manifest <file> --keys <keyset.json> [--at <time>]",
   "       npm run release -- enroll  --public <public.pem> --not-before <time> --not-after <time>",
+  "       npm run release -- bundle  --package <edition directory> --out <new directory> [--tarballs <dir>]",
 ].join("\n");
 
 const TREE = ["--root", "--edition", "--manifest"];
@@ -91,6 +95,7 @@ const FLAGS: Readonly<Record<string, { required: readonly string[]; optional: re
   attach: { required: [...TREE, "--keys", "--kid", "--commit", "--signature"], optional: [] },
   verify: { required: [...TREE, "--keys"], optional: ["--at"] },
   enroll: { required: ["--public", "--not-before", "--not-after"], optional: [] },
+  bundle: { required: ["--package", "--out"], optional: ["--tarballs"] },
 };
 
 /** A pure Ed25519 signature: 64 raw bytes, nothing around them (RI-30). */
@@ -118,6 +123,12 @@ export function runRelease(argv: readonly string[], out: (line: string) => void 
   }
   const get = (f: string): string => opts.get(f) as string;
   try {
+    if (command === "bundle") {
+      const tarballs = opts.get("--tarballs");
+      const bundle = buildBundle({ repo: fileURLToPath(new URL("../../../../", import.meta.url)), editionDir: resolved(get("--package")), out: resolvedNew(get("--out")), ...(tarballs === undefined ? {} : { tarballs: resolved(tarballs) }) });
+      out(`release bundle: ${bundle.edition}: ${String(bundle.packages.length)} packages, ${String(bundle.files.length)} files, written to ${resolvedNew(get("--out"))}`);
+      return 0;
+    }
     if (command === "enroll") {
       out(JSON.stringify(releaseKeyEntry(readInput(resolved(get("--public")), "the public key").toString("utf8"), get("--not-before"), get("--not-after"))));
       return 0;

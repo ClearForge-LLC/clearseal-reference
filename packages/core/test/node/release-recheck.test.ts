@@ -25,7 +25,7 @@ import inspector from "node:inspector";
 import { ValidationPool } from "../../src/transport/schema-pool.ts";
 import { AUDIENCE, ISSUER } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
-import { cleanup, releaseKeys, REPO, teachingTree, tempDir } from "../release/tree.ts";
+import { bundleOfTree, cleanup, releaseKeys, REPO, teachingTree, tempDir } from "../release/tree.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-recheck-"));
 after(() => {
@@ -76,7 +76,7 @@ void describe("a node whose tree drifted after start stops at the next worker re
     const manifestPath = join(DIR, "manifest.json");
     writeFileSync(manifestPath, serializeManifest(buildManifest([echo])));
     for (const holds of [false, true]) {
-      const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
+      const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), CLEARSEAL_BUNDLE: join(DIR, "bundle.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
       let rechecks = 0;
       const verified: VerifiedRelease = { contains: () => false, digest: "ab".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => (rechecks++, holds), holdLoads: () => undefined, digestOf: () => undefined, spawnWorker: (u) => new Worker(u) };
       const events: [string, Record<string, unknown>][] = [];
@@ -112,7 +112,7 @@ void describe("the check's own re-check (RI-27)", () => {
     writeFileSync(join(ops, "manifest.json"), serializeManifest({ ...manifest, build: signBuild({ commit: "5e".repeat(20), distributionDigest: digest, signer: signerFromPem(k.kid, k.pem), keys: k.keys }) }));
     writeFileSync(join(ops, "keys.json"), JSON.stringify(k.keys));
     const entryUrl = pathToFileURL(join(root, "node_modules", "@clearseal", "core", "dist", "node", "cli.js")).href;
-    const v = checkRelease({ entryUrl, edition: "@clearseal/teaching", manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json") });
+    const v = checkRelease({ entryUrl, edition: "@clearseal/teaching", manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json"), bundlePath: bundleOfTree(root, "@clearseal/teaching") });
     assert.equal(v.digest, digest);
     assert.equal(v.recheck(), true);
     appendFileSync(join(root, "node_modules", "z-schema", "dist", "index.js"), "\n// changed after start\n");
@@ -124,7 +124,7 @@ void describe("every start either verified its release or set RELEASE_INTEGRITY=
   void it("a start path that ran no release check refuses unless RELEASE_INTEGRITY=off, and the entry run from a source tree refuses as not a release", () => {
     const manifestPath = join(DIR, "unverified-manifest.json");
     writeFileSync(manifestPath, serializeManifest(buildManifest([echo])));
-    const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
+    const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), CLEARSEAL_BUNDLE: join(DIR, "bundle.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
     assert.throws(() => PreparedNode.prepare(captureSettings(env), { audit: () => undefined }), (err: unknown) => err instanceof NodeStartError && /no release check ran, and RELEASE_INTEGRITY is not off/.test(err.message));
     const { CLEARSEAL_RELEASE_KEYS: _keys, ...rest } = env;
     void _keys;
@@ -132,7 +132,7 @@ void describe("every start either verified its release or set RELEASE_INTEGRITY=
     assert.deepEqual(off.release, { integrity: "off" });
     void off.close();
     const source = pathToFileURL(join(REPO, "packages", "core", "src", "node", "cli.ts")).href;
-    assert.throws(() => checkRelease({ entryUrl: source, edition: "@clearseal/teaching", manifestPath, keysPath: join(DIR, "keys.json") }), (err: unknown) => err instanceof ReleaseRefused && err.reason === "not-a-release");
+    assert.throws(() => checkRelease({ entryUrl: source, edition: "@clearseal/teaching", manifestPath, keysPath: join(DIR, "keys.json"), bundlePath: join(DIR, "bundle.json") }), (err: unknown) => err instanceof ReleaseRefused && err.reason === "not-a-release");
   });
 });
 
@@ -140,7 +140,7 @@ void describe("a drift found while the node starts stops it (RI-27)", () => {
   void it("a re-check that fails before the transport is held refuses the start, and the node serves nothing", async () => {
     const manifestPath = join(DIR, "starting-manifest.json");
     writeFileSync(manifestPath, serializeManifest(buildManifest([echo])));
-    const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
+    const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), CLEARSEAL_BUNDLE: join(DIR, "bundle.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
     const verified: VerifiedRelease = { contains: () => false, digest: "cd".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => false, holdLoads: () => undefined, digestOf: () => undefined, spawnWorker: (u) => new Worker(u) };
     const events: string[] = [];
     const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e) => events.push(e) }, verified);
@@ -185,7 +185,7 @@ void describe("the schema worker holds its own loads to the listing (RI-32)", ()
     writeFileSync(join(ops, "manifest.json"), serializeManifest({ ...manifest, build: signBuild({ commit: "6f".repeat(20), distributionDigest: digest, signer: signerFromPem(k.kid, k.pem), keys: k.keys }) }));
     writeFileSync(join(ops, "keys.json"), JSON.stringify(k.keys));
     const core = join(root, "node_modules", "@clearseal", "core", "dist");
-    const v = checkRelease({ entryUrl: pathToFileURL(join(core, "node", "cli.js")).href, edition: "@clearseal/teaching", manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json") });
+    const v = checkRelease({ entryUrl: pathToFileURL(join(core, "node", "cli.js")).href, edition: "@clearseal/teaching", manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json"), bundlePath: bundleOfTree(root, "@clearseal/teaching") });
     const worker = pathToFileURL(join(core, "transport", "schema-worker.js"));
     assert.equal(await ask(v, worker), "answered", "the honest worker loads every module through the hook and answers");
     const marker = join(ops, "worker-marker");
@@ -197,7 +197,7 @@ void describe("the schema worker holds its own loads to the listing (RI-32)", ()
 });
 
 /** A signed teaching tree with `extra` files written into the core's dist before it is listed, and its check. */
-function verifiedTree(extra: Readonly<Record<string, string>> = {}): { root: string; core: string; v: VerifiedRelease; check: { entryUrl: string; manifestPath: string; keysPath: string } } {
+function verifiedTree(extra: Readonly<Record<string, string>> = {}): { root: string; core: string; v: VerifiedRelease; check: { entryUrl: string; manifestPath: string; keysPath: string; bundlePath: string } } {
   const root = teachingTree();
   const core = join(root, "node_modules", "@clearseal", "core", "dist");
   for (const [name, text] of Object.entries(extra)) writeFileSync(join(core, name), text);
@@ -207,7 +207,7 @@ function verifiedTree(extra: Readonly<Record<string, string>> = {}): { root: str
   const digest = distributionDigest(distributionListing(root, "@clearseal/teaching"), manifest.manifest_hash);
   writeFileSync(join(ops, "manifest.json"), serializeManifest({ ...manifest, build: signBuild({ commit: "7a".repeat(20), distributionDigest: digest, signer: signerFromPem(k.kid, k.pem), keys: k.keys }) }));
   writeFileSync(join(ops, "keys.json"), JSON.stringify(k.keys));
-  const check = { entryUrl: pathToFileURL(join(core, "node", "cli.js")).href, manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json") };
+  const check = { entryUrl: pathToFileURL(join(core, "node", "cli.js")).href, manifestPath: join(ops, "manifest.json"), keysPath: join(ops, "keys.json"), bundlePath: bundleOfTree(root, "@clearseal/teaching") };
   return { root, core, check, v: checkRelease({ ...check, edition: "@clearseal/teaching" }) };
 }
 
@@ -271,7 +271,7 @@ void describe("no compile cache (RI-35)", () => {
 });
 
 /** A release start's environment that reaches the entry's refusals: the check itself is never reached. */
-const releaseEnv = (extra: Readonly<Record<string, string>> = {}): Record<string, string> => ({ CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), ...extra });
+const releaseEnv = (extra: Readonly<Record<string, string>> = {}): Record<string, string> => ({ CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), CLEARSEAL_BUNDLE: join(DIR, "bundle.json"), ...extra });
 
 void describe("no OpenSSL configuration or engine setting on a verified node (RI-34)", () => {
   void it("each OpenSSL setting Node honours refuses start by name, on the command line, in NODE_OPTIONS and in the environment", async () => {

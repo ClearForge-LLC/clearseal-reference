@@ -34,7 +34,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "manifest-refused": { principal: "node", fields: { path: "config", sha256: "hex64", reason: "errname" } },
   // CSR-WO-2019 part B (release/RULES.md RI-21, RI-26, RI-27): the release check at start, and the re-check.
   "release-verified": { principal: "node", fields: { digest: "hex64", commit: "code", kid: "code", keyValidTo: "config" } },
-  "release-integrity-off": { principal: "node", fields: {} },
+  "release-integrity-off": { principal: "node", fields: { tree: "code" } },
   "release-refused": { principal: "node", fields: { reason: "code" } },
   "release-key-expiring": { principal: "node", fields: { kid: "code", keyValidTo: "config", days: "int" } },
   "release-drift": { principal: "node", fields: { digest: "hex64" } },

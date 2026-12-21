@@ -117,6 +117,7 @@ void describe("CSR-WO-1007b §1.2: the snapshot is the only environment the core
       "transport/request-state.ts": { count: 1, why: "requestStateKeyFromEnv's default parameter; the capture step passes the snapshot" },
       "pinning/registry.ts": { count: 2, why: "pinStrictFromEnv's and execToolsForbiddenFromEnv's default parameters; the capture step passes the snapshot" },
       "pinning/cli.ts": { count: 1, why: "runPin's default parameter: the operator's pin command, never a node, builds an edition's definitions(settings) from the environment it is run in (CSR-WO-3003 §5, NODE-1)" },
+      "release/bundle-tool.ts": { count: 2, why: "the operator's bundle command, never a node (release/RULES.md RI-41): npm's own path when npm runs it, and the environment it hands npm's process, npm's settings and NODE_OPTIONS dropped" },
     };
     /** A reader called with no argument reads process.env through its default: the indirect reads. */
     const READERS = ["captureSettings", "auditFromEnv", "jwtVerifierFromEnv", "requestStateKeyFromEnv", "pinStrictFromEnv", "execToolsForbiddenFromEnv"];

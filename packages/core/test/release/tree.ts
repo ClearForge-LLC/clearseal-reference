@@ -10,7 +10,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { KeyEntry } from "../../src/audit/signer.ts";
-import { NPM_ALWAYS_PACKED } from "../../src/release/digest.ts";
+import { type Bundle, BUNDLE_MANIFEST, bundleText, nameAt } from "../../src/release/bundle.ts";
+import { distributionListing, NPM_ALWAYS_PACKED } from "../../src/release/digest.ts";
 import { releaseKid } from "../../src/release/keys.ts";
 
 /** The repository root. */
@@ -159,4 +160,24 @@ export function releaseKeys(): ReleaseKeys & { readonly otherPem: string } {
     kid,
     keys: [{ kid, key: String(publicKey.export({ format: "jwk" }).x), notBefore: new Date(now - 86_400_000).toISOString(), notAfter: new Date(now + 365 * 86_400_000).toISOString() }],
   };
+}
+
+/**
+ * A bundle's manifest that agrees with the tree at `root` as it stands (release/RULES.md RI-43), written to a new file
+ * outside the root; returns its path. A synthetic tree has no tarballs, so its packages carry placeholder pins: the start
+ * check compares packages and files, and these tests reach the layer they test behind it.
+ */
+export function bundleOfTree(root: string, edition: string): string {
+  const listing = distributionListing(root, edition);
+  const bundle: Bundle = {
+    version: 1,
+    edition,
+    package: "0".repeat(64),
+    lockfile: "0".repeat(64),
+    packages: listing.packages.map((path) => ({ path, name: nameAt(path), version: "0.0.0", integrity: `sha512-${"A".repeat(86)}==`, tarball: `tarballs/${nameAt(path).replace(/^@/, "").replace("/", "-")}.tgz` })),
+    files: listing.entries.map((e) => ({ path: e.path, mode: e.mode, size: e.size, sha256: e.sha256 })),
+  };
+  const file = join(tempDir("clearseal-bundle-"), BUNDLE_MANIFEST);
+  writeFileSync(file, bundleText(bundle));
+  return file;
 }

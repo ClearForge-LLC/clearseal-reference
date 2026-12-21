@@ -1,7 +1,9 @@
 // CSR-WO-2019 part B: the node refuses to start on a distribution that is not the one released (release/RULES.md
 // RI-18…RI-28). Every test starts a real node by the recipe's launcher, `node <root>/node_modules/@clearseal/core/
-// dist/node/cli.js`, in a copy of one recipe tree (./release-root.ts), signed with a key generated at run time. A copy
-// elsewhere digests the same, so one signed manifest serves every copy that is not changed.
+// dist/node/cli.js`, in a copy of one tree installed from the teaching edition's bundle (./release-root.ts), signed with a
+// key generated at run time. A copy elsewhere digests the same, so one signed manifest serves every copy that is not
+// changed. A tree changed before it is signed is named with a bundle's manifest written for it as it stands, so the test
+// reaches the layer it tests behind the bundle's check (RI-43, whose own tests are bundle.test.ts's).
 
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -18,10 +20,10 @@ import { releaseKeyEntry } from "../../src/release/keys.ts";
 import { signBuild } from "../../src/release/sign.ts";
 import { auditKit } from "../audit/keys.ts";
 import { ONLY_POSIX } from "../fixtures/platform.ts";
-import { releaseKeys } from "../release/tree.ts";
+import { bundleOfTree, releaseKeys } from "../release/tree.ts";
 import { cleanEnv, MARKS, ranIn, REPO, startProcess, type Started, TEACHING_CONFIG } from "./process.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
-import { installPrefix, recipeRoot } from "./release-root.ts";
+import { bundleFor, installBundle, manifestOf } from "./release-root.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-release-start-"));
 const EDITION = "@clearseal/teaching";
@@ -29,11 +31,13 @@ const COMMIT = "3c".repeat(20);
 const PINNED = readFileSync(join(REPO, "pins", "teaching.json"), "utf8");
 const K = releaseKeys();
 let RECIPE = "";
+let BUNDLE = "";
 let n = 0;
 const pastes: string[] = [];
 
 before(() => {
-  RECIPE = recipeRoot(installPrefix(join(DIR, "install")), join(DIR, "recipe"));
+  BUNDLE = bundleFor(join(DIR, "install"));
+  RECIPE = installBundle(BUNDLE, join(DIR, "recipe"));
 });
 
 after(() => {
@@ -54,20 +58,23 @@ function tree(): { root: string; ops: string } {
 const at = (root: string, path: string): string => join(root, ...path.split("/"));
 
 /** The teaching manifest with its build block signed over `root`, written to `<ops>/manifest.json`, and the key set to `<ops>/keys.json`. */
-function sign(t: { root: string; ops: string }, opts: { pem?: string; kid?: string; keys?: readonly ReturnType<typeof releaseKeyEntry>[]; now?: Date } = {}): { manifest: string; keys: string } {
+function sign(t: { root: string; ops: string }, opts: { pem?: string; kid?: string; keys?: readonly ReturnType<typeof releaseKeyEntry>[]; now?: Date } = {}): { manifest: string; keys: string; bundle: string } {
   const manifest = parseManifest(PINNED);
   const keys = opts.keys ?? K.keys;
-  const digest = distributionDigest(distributionListing(t.root, EDITION), manifest.manifest_hash);
+  const listing = distributionListing(t.root, EDITION);
+  const digest = distributionDigest(listing, manifest.manifest_hash);
+  // The bundle's own manifest for the tree as installed; one written for the tree as it stands when a test changed it.
+  const unchanged = distributionDigest(distributionListing(RECIPE, EDITION), manifest.manifest_hash) === digest;
   const build = signBuild({ commit: COMMIT, distributionDigest: digest, signer: signerFromPem(opts.kid ?? K.kid, opts.pem ?? K.pem), keys, ...(opts.now === undefined ? {} : { now: opts.now }) });
   writeFileSync(join(t.ops, "manifest.json"), serializeManifest({ ...manifest, build }));
   writeFileSync(join(t.ops, "keys.json"), JSON.stringify(keys));
-  return { manifest: join(t.ops, "manifest.json"), keys: join(t.ops, "keys.json") };
+  return { manifest: join(t.ops, "manifest.json"), keys: join(t.ops, "keys.json"), bundle: unchanged ? manifestOf(BUNDLE) : bundleOfTree(t.root, EDITION) };
 }
 
 /** The node's environment: the teaching configuration with the release check on, unless `extra` says otherwise. */
-function env(files: { manifest: string; keys?: string }, extra: Record<string, string> = {}): Record<string, string> {
+function env(files: { manifest: string; keys?: string; bundle?: string }, extra: Record<string, string> = {}): Record<string, string> {
   const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY"));
-  return cleanEnv({ ...config, CLEARSEAL_MANIFEST: files.manifest, ...(files.keys === undefined ? {} : { CLEARSEAL_RELEASE_KEYS: files.keys }), ...extra });
+  return cleanEnv({ ...config, CLEARSEAL_MANIFEST: files.manifest, CLEARSEAL_BUNDLE: files.bundle ?? manifestOf(BUNDLE), ...(files.keys === undefined ? {} : { CLEARSEAL_RELEASE_KEYS: files.keys }), ...extra });
 }
 
 /** Starts the node by the recipe's launcher. */
@@ -193,14 +200,25 @@ void describe("the check runs before any covered module is evaluated (RI-18)", (
     const out = await refused("five covered modules changed", t.root, env(files), "digest-differs");
     assert.deepEqual(markers.slice(1).filter((m) => existsSync(m)), [], "no changed module ran before the refusal");
     assert.ok(!ranIn(out, "handler"), "nor the changed handler");
-    // The same tree, the check off: the edition's module runs (so its mark above would have shown, had it loaded).
-    const off = await start(t.root, env({ manifest: files.manifest }, { RELEASE_INTEGRITY: "off" }));
+    // The check off, with the bundle the tree came from: still refused before any of them runs, as not the bundle's (RI-43).
+    const offBundle = await start(t.root, env({ manifest: files.manifest }, { RELEASE_INTEGRITY: "off" }));
+    try {
+      assert.equal(offBundle.url, undefined, offBundle.output);
+      assert.match(offBundle.output, /ReleaseRefused: release integrity: bundle-differs: .*\(other bytes\)/, offBundle.output);
+      assert.deepEqual(markers.slice(1).filter((m) => existsSync(m)), [], "no changed module ran before the bundle's refusal");
+      assert.ok(!ranIn(offBundle.output, "handler"), "nor the changed handler");
+    } finally {
+      await offBundle.stop();
+    }
+    // The check off, with a bundle written for the changed tree: the edition's module runs (so its mark above would have
+    // shown, had it loaded).
+    const off = await start(t.root, env({ manifest: files.manifest, bundle: bundleOfTree(t.root, EDITION) }, { RELEASE_INTEGRITY: "off" }));
     try {
       assert.ok(ranIn(off.output, "handler"), `under RELEASE_INTEGRITY=off the changed handler ran:\n${off.output}`);
     } finally {
       await off.stop();
     }
-    pastes.push(`RELEASE-START ${process.platform} before any covered module: 5 changed modules, 0 ran before the refusal; off: the handler ran`);
+    pastes.push(`RELEASE-START ${process.platform} before any covered module: 5 changed modules, 0 ran before the refusal; off, the bundle's: 0 ran; off, a bundle of the changed tree: the handler ran`);
   });
 });
 
@@ -222,6 +240,14 @@ void describe("what loads is what was hashed (RI-32)", () => {
     const marker = rewrites(t, "node_modules/@clearseal/core/dist/node/start.js");
     const files = sign(t);
     await refused("a module rewritten after the check, then imported", t.root, env(files), "load-differs");
+    assert.ok(!existsSync(marker), "the rewritten module never ran");
+  });
+
+  void it("with the release check off, a module changed after the bundle's check and then imported is refused, and its code never runs (RI-43)", async () => {
+    const t = tree();
+    const marker = rewrites(t, "node_modules/@clearseal/core/dist/node/start.js");
+    const files = sign(t);
+    await refused("the check off: a module rewritten after the bundle's check, then imported", t.root, env({ manifest: files.manifest, bundle: bundleOfTree(t.root, EDITION) }, { RELEASE_INTEGRITY: "off" }), "load-differs");
     assert.ok(!existsSync(marker), "the rewritten module never ran");
   });
 
@@ -359,6 +385,7 @@ void describe("the documented launcher (README, the launcher is the boundary)", 
     assert.match(exec, /^\S*node --disable-sigusr1 --disallow-code-generation-from-strings \S+\/node_modules\/@clearseal\/core\/dist\/node\/cli\.js$/, `the launcher's command: ${exec}`);
     assert.doesNotMatch(unit, /^EnvironmentFile=/m, "no environment read from a file");
     assert.match(unit, /^ReadOnlyPaths=/m, "the release root mounted read-only");
+    assert.match(unit, /^Environment=CLEARSEAL_BUNDLE=\/\S+$/m, "the bundle the tree was installed from, by absolute path (RI-43)");
     // The flags the unit fixes, on a verified node: none of the entry's refusals rejects them.
     const t = tree();
     const files = sign(t);
@@ -392,7 +419,7 @@ void describe("RELEASE_INTEGRITY (RI-20)", () => {
     const node = await start(t.root, env({ manifest: join(t.ops, "manifest.json") }, { RELEASE_INTEGRITY: "off" }));
     try {
       assert.ok(node.url !== undefined, node.output);
-      assert.match(node.output, /\[audit-seam\] release-integrity-off \{\}/);
+      assert.match(node.output, /\[audit-seam\] release-integrity-off \{"tree":"bundle"\}/);
       assert.match(node.output, /RELEASE_INTEGRITY=off: no release check verified this tree/);
       assert.deepEqual((await health(node.url)).release, { integrity: "off" });
     } finally {

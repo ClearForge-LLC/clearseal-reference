@@ -302,7 +302,7 @@ export class PreparedNode {
    * manifest-loaded row is written only after the parse succeeds (CSR-WO-1007b §1.6); a manifest that
    * is read but refused writes manifest-refused with the same path and hash, and start is refused.
    */
-  static prepare(settings: Settings, options: StartNodeOptions = {}, release?: VerifiedRelease): PreparedNode {
+  static prepare(settings: Settings, options: StartNodeOptions = {}, release?: VerifiedRelease, tree: "bundle" | "development" = "development"): PreparedNode {
     // RI-20: a start the release check did not verify is an explicit RELEASE_INTEGRITY=off, never a default.
     if ((release === undefined) !== (settings.release.integrity === "off")) throw new NodeStartError(release === undefined ? "no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off (release/RULES.md RI-20)" : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");
     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
@@ -350,7 +350,7 @@ export class PreparedNode {
       }
       audit("manifest-loaded", { path: file.path, sha256 });
       // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
-      const health = releaseStarted(release, settings, audit, file.path);
+      const health = releaseStarted(release, settings, audit, file.path, tree);
       const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);
       node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
       node.#workerUrl = options.validationWorkerUrl;
@@ -375,10 +375,11 @@ function insideRootRefusal(f: { setting: string; path: string }): ReleaseRefused
  * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
  * release-integrity-off and warns on stderr, at every start.
  */
-function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, now: number = Date.now()): ReleaseHealth {
+function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, tree: "bundle" | "development", now: number = Date.now()): ReleaseHealth {
   if (release === undefined) {
-    audit("release-integrity-off", {});
-    console.error("clearseal-node: RELEASE_INTEGRITY=off: no release check verified this tree; a development setting, never a release's");
+    // RI-44: whether the tree was checked against its bundle, or is a development tree the core runs from its source in.
+    audit("release-integrity-off", { tree });
+    console.error(`clearseal-node: RELEASE_INTEGRITY=off: no release check verified this tree; a development setting, never a release's. ${tree === "bundle" ? "The installed tree is its bundle's (RI-43)." : "The core runs from its source tree, with no install to check against a bundle (RI-44)."}`);
     return Object.freeze({ integrity: "off" });
   }
   // RI-25: the release key set and the audit signing key are kept apart, by kid and by key.

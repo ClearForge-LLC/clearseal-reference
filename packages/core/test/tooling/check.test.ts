@@ -38,6 +38,9 @@ function runLines(): { file: string; line: string }[] {
       } else out.push({ file, line: cmd });
     }
   }
+  // The shell scripts the workflows run, every line but a comment (CSR-WO-3004 R5: the offline install's).
+  const scripts = join(WORKFLOWS, "..", "scripts");
+  for (const file of readdirSync(scripts).filter((f) => f.endsWith(".sh"))) for (const raw of readFileSync(join(scripts, file), "utf8").split("\n")) if (raw.trim() !== "" && !raw.trim().startsWith("#")) out.push({ file, line: raw.trim() });
   return out;
 }
 
@@ -65,6 +68,7 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
     // The fixed list. Installs and the release recipe are not gates; the audit lines are held to their exact text by the audit gate's tests.
     const NAMED: { name: string; re: RegExp }[] = [
       { name: "install", re: /^npm ci --ignore-scripts( --prefix dev\/as-harness)?$/ },
+      { name: "the bundle's documented install (release/RULES.md RI-42)", re: /^npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier$/ },
       { name: "sbom", re: /^npm sbom --sbom-format cyclonedx > sbom\.cdx\.json$/ },
       { name: "pack", re: /^mkdir release && npm pack --ignore-scripts --workspace packages --pack-destination release$/ },
       { name: "audit", re: /^s=0; npm audit --json [^|;&]* > audit-[a-z-]+\.json \|\| s=\$\?; echo "\$s" > audit-[a-z-]+\.status$/ },

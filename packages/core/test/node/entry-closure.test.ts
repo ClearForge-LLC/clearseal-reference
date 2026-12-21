@@ -37,6 +37,7 @@ const VERIFIER: readonly string[] = [
   "node/names.js",
   "pinning/canonical.js",
   "pinning/manifest-error.js",
+  "release/bundle.js",
   "release/digest.js",
   "release/keys.js",
   "release/mounts.js",

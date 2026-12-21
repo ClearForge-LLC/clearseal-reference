@@ -1,31 +1,74 @@
-// The release recipe's install, shared by the installed-command tests and the release-start tests (CSR-WO-1007c §1.1,
-// CSR-WO-2019). Every package is packed from the repository's own installed copy, and the lockfile names those
-// tarballs, so `npm ci --offline` with a private, empty cache needs neither the network nor the runner's npm cache.
-// Both packages must be built first (`npm run check` builds before it tests).
+// The documented install (release/RULES.md RI-41, RI-42; CSR-WO-3004 R5), shared by the installed-tree tests and the
+// release-start tests: the bundle tool writes the checked bundle of the teaching edition (or a fixture) from this
+// repository, and the operator's install copies its package.json, lockfile and tarballs into an empty root and runs
+// npm's clean install offline, scripts disabled, with no bin links and no development packages. The core's tree's
+// tarballs are the repository lockfile's pinned bytes, taken by their pinned URL from npm's own cache, which the
+// repository's `npm ci` filled, offline. Both packages must be built first (`npm run check` builds before it tests).
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { BUNDLE_MANIFEST } from "../../src/release/bundle.ts";
+import { BUNDLE_INSTALL, buildBundle, coreTree, isolatedNpm, npmCli } from "../../src/release/bundle-tool.ts";
 import { cleanEnv, REPO } from "./process.ts";
 
-/** The private npm cache of the current install. */
-let CACHE = "";
+export { npmCli };
 
-const PACKAGES: readonly (readonly [string, string])[] = [["@clearseal/core", "packages/core"], ["@clearseal/teaching", "packages/teaching"]];
-
-/** npm's own CLI, run by this node: no shell, and the same on both runners. */
-export function npmCli(): string {
-  const candidates = [process.env["npm_execpath"], join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"), join(dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")];
-  const found = candidates.find((c) => c !== undefined && c.endsWith("npm-cli.js") && existsSync(c));
-  assert.ok(found !== undefined, `npm's CLI is not beside ${process.execPath}`);
-  return found;
-}
+/** The private npm cache of the current test file's npm runs. */
+const CACHE = mkdtempSync(join(tmpdir(), "clearseal-npm-cache-"));
 
 export function npm(args: readonly string[], cwd: string): string {
   return execFileSync(process.execPath, [npmCli(), ...args, "--cache", CACHE, "--no-audit", "--no-fund", "--ignore-scripts"], { cwd, env: cleanEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+let TREE = "";
+/** A directory holding the core's tree's tarballs, the pinned bytes, taken once per process from npm's own cache. */
+export function treeTarballs(): string {
+  if (TREE !== "") return TREE;
+  const dir = mkdtempSync(join(tmpdir(), "clearseal-tree-"));
+  for (const pin of coreTree(REPO)) {
+    try {
+      execFileSync(process.execPath, [npmCli(), "pack", pin.resolved, "--offline", "--ignore-scripts", "--pack-destination", dir], { cwd: dir, env: cleanEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      throw new Error(`the tarball of ${pin.path} is not in npm's cache, which the tests read offline: install the repository first (npm ci --ignore-scripts fills the cache), as CI does before its tests`, { cause: err });
+    }
+  }
+  TREE = dir;
+  return dir;
+}
+
+/** The bundle of the edition in `editionDir` (the teaching edition unless named), written to `<dir>/bundle`. Returns its directory. */
+export function bundleFor(dir: string, editionDir: string = join(REPO, "packages", "teaching")): string {
+  assert.ok(existsSync(join(REPO, "packages", "core", "dist")), "packages/core/dist is missing: build before this test (npm run check builds first)");
+  const out = join(dir, "bundle");
+  mkdirSync(dir, { recursive: true });
+  buildBundle({ repo: REPO, editionDir, out, tarballs: treeTarballs() });
+  return out;
+}
+
+/** The bundle's manifest: what the operator names in CLEARSEAL_BUNDLE. */
+export const manifestOf = (bundle: string): string => join(bundle, BUNDLE_MANIFEST);
+
+/**
+ * The documented install (RI-42): the bundle's package.json, lockfile and tarballs copied into the new directory `root`,
+ * npm's clean install run there offline with scripts disabled, no bin links and no development packages, and npm's
+ * hidden lockfile removed. `args` replaces the install's arguments (a red-proof's), and `node` is flags for npm's own node
+ * process (the network guard's). Returns the root.
+ */
+export function installBundle(bundle: string, root: string, args: readonly string[] = BUNDLE_INSTALL, node: readonly string[] = []): string {
+  mkdirSync(root, { recursive: true });
+  for (const f of ["package.json", "package-lock.json", "tarballs"]) cpSync(join(bundle, f), join(root, f), { recursive: true });
+  const scratch = mkdtempSync(join(tmpdir(), "clearseal-install-"));
+  try {
+    isolatedNpm(args, root, scratch, node);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  rmSync(join(root, "node_modules", ".package-lock.json"), { force: true });
+  return root;
 }
 
 /**
@@ -38,86 +81,4 @@ export function packedPaths(dir: string, cache: string): string[] {
   const [report] = JSON.parse(out) as { files: { path: string }[] }[];
   assert.ok(report !== undefined, `npm pack --dry-run reported nothing for ${dir}`);
   return report.files.map((f) => f.path.split("\\").join("/")).sort();
-}
-
-interface LockEntry {
-  version?: string;
-  resolved?: string;
-  integrity?: string;
-  dependencies?: Record<string, string>;
-  optionalDependencies?: Record<string, string>;
-  [k: string]: unknown;
-}
-
-/** The repository lockfile's location for `name` as a dependency of `from`, and those of everything it
- *  needs, each with the fields a lockfile entry keeps (not where it came from: that is the tarball). */
-function closure(lock: Record<string, LockEntry>, from: string, name: string, out: Map<string, LockEntry>): void {
-  for (let at = from; ; ) {
-    const key = `${at === "" ? "" : `${at}/`}node_modules/${name}`;
-    const entry = lock[key];
-    if (entry !== undefined) {
-      if (out.has(key)) return;
-      const keep = ["version", "license", "dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta", "engines", "bin", "os", "cpu"];
-      out.set(key, Object.fromEntries(keep.filter((k) => k in entry).map((k) => [k, entry[k]])));
-      for (const dep of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies })) closure(lock, key, dep, out);
-      return;
-    }
-    assert.ok(at !== "", `the repository's lockfile does not resolve ${name}`);
-    const i = at.lastIndexOf("/node_modules/");
-    at = i < 0 ? "" : at.slice(0, i);
-  }
-}
-
-/**
- * The operator's install in `<dir>/prefix`: the core, the teaching edition and the core's dependencies, each packed from
- * the repository's own installed copy, under a lockfile that names those tarballs, installed offline with a private
- * cache. Returns the prefix.
- */
-export function installPrefix(dir: string): string {
-  const PACKS = join(dir, "packs");
-  const PREFIX = join(dir, "prefix");
-  CACHE = join(dir, "npm-cache");
-  mkdirSync(PACKS, { recursive: true });
-  mkdirSync(PREFIX, { recursive: true });
-  const lock = (JSON.parse(readFileSync(join(REPO, "package-lock.json"), "utf8")) as { packages: Record<string, LockEntry> }).packages;
-  // Where each package is (a lockfile key), and the directory it is packed from.
-  const entries = new Map<string, LockEntry>();
-  const sources = new Map<string, string>();
-  for (const [name, dir] of PACKAGES) {
-    assert.ok(existsSync(join(REPO, dir, "dist")), `${dir}/dist is missing: build before this test (npm run check builds first)`);
-    const pj = JSON.parse(readFileSync(join(REPO, dir, "package.json"), "utf8")) as LockEntry & { peerDependencies?: Record<string, string>; bin?: Record<string, string> };
-    entries.set(`node_modules/${name}`, { version: pj.version, ...(pj.dependencies === undefined ? {} : { dependencies: pj.dependencies }), ...(pj.peerDependencies === undefined ? {} : { peerDependencies: pj.peerDependencies }), ...(pj.bin === undefined ? {} : { bin: pj.bin }) });
-    sources.set(`node_modules/${name}`, join(REPO, dir));
-    for (const dep of Object.keys(pj.dependencies ?? {})) closure(lock, "", dep, entries);
-  }
-  for (const key of entries.keys()) if (!sources.has(key)) sources.set(key, join(REPO, key));
-  // One npm pack for all of them; --json names each tarball, in the order given.
-  const keys = [...entries.keys()];
-  const packed = JSON.parse(npm(["pack", "--json", "--pack-destination", PACKS, ...keys.map((k) => sources.get(k) as string)], PACKS)) as { name: string; filename: string }[];
-  assert.equal(packed.length, keys.length, "npm pack did not pack every package");
-  const packages: Record<string, LockEntry> = {};
-  keys.forEach((key, i) => {
-    const p = packed[i] as { name: string; filename: string };
-    assert.equal(p.name, key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length), "npm pack reported its tarballs out of order");
-    const tgz = join(PACKS, p.filename);
-    const spec = `file:${relative(PREFIX, tgz).split("\\").join("/")}`;
-    packages[key] = { ...entries.get(key), resolved: spec, integrity: `sha512-${createHash("sha512").update(readFileSync(tgz)).digest("base64")}` };
-  });
-  const deps = Object.fromEntries(PACKAGES.map(([name]) => [name, packages[`node_modules/${name}`]?.resolved as string]));
-  writeFileSync(join(PREFIX, "package.json"), JSON.stringify({ name: "operator", private: true, dependencies: deps }, null, 2));
-  writeFileSync(join(PREFIX, "package-lock.json"), JSON.stringify({ name: "operator", lockfileVersion: 3, requires: true, packages: { "": { name: "operator", dependencies: deps }, ...packages } }, null, 2));
-  npm(["ci", "--offline"], PREFIX);
-  return PREFIX;
-}
-
-/**
- * The release recipe (release/RULES.md): the prefix's tarballs and lockfile installed into the empty directory `root`
- * without development dependencies or bin links, and npm's hidden lockfile removed. Returns the root.
- */
-export function recipeRoot(prefix: string, root: string): string {
-  mkdirSync(root);
-  for (const f of ["package.json", "package-lock.json"]) writeFileSync(join(root, f), readFileSync(join(prefix, f)));
-  npm(["ci", "--offline", "--omit=dev", "--no-bin-links"], root);
-  rmSync(join(root, "node_modules", ".package-lock.json"));
-  return root;
 }

@@ -17,6 +17,7 @@ import { after, describe, it } from "node:test";
 import { checkSource, type Finding } from "./supply-boundary.ts";
 import { cleanEnv, REPO } from "../node/process.ts";
 import { npmCli } from "../node/release-root.ts";
+import { BUNDLE_INSTALL } from "../../src/release/bundle-tool.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-install-time-"));
 const show = (fs: readonly Finding[]): string => fs.map((f) => `${f.file}: ${f.rule}: ${f.detail}`).join("\n");
@@ -29,8 +30,8 @@ after(() => {
 const INSTALLS = /\bnpm\s+(ci|clean-install|ic|install|i|add|pack|rebuild|link|update|install-test|it|install-ci-test|cit|dedupe|exec|x)(?=\s|$)/;
 
 /** The documents and workflows that tell anyone how to install: every Markdown file outside the records (docs/, with the
- *  published work orders, the rulings and the roadmap; the changelog; the feedback), the workflows, and the programs of
- *  the development harness and the spikes, whose comments say how to install them. */
+ *  published work orders, the rulings and the roadmap; the changelog; the feedback), the workflows and the shell scripts
+ *  they run, and the programs of the development harness and the spikes, whose comments say how to install them. */
 function documents(): string[] {
   const out: string[] = [];
   const walk = (d: string): void => {
@@ -38,8 +39,8 @@ function documents(): string[] {
       const rel = d === "" ? e.name : `${d}/${e.name}`;
       if (e.isDirectory()) {
         // A dot directory but the workflows' is no document of the repository's (a tool's scratch, a worktree).
-        if (!["node_modules", "docs", "dist"].includes(e.name) && (!e.name.startsWith(".") || rel === ".github" || rel === ".github/workflows")) walk(rel);
-      } else if ((/\.md$/.test(e.name) && !["CHANGELOG.md", "FEEDBACK.md"].includes(rel)) || /^\.github\/workflows\/.*\.yml$/.test(rel) || (/^(dev|spikes)\/.*\.ts$/.test(rel) && !rel.includes("/node_modules/"))) out.push(rel);
+        if (!["node_modules", "docs", "dist"].includes(e.name) && (!e.name.startsWith(".") || rel === ".github" || rel === ".github/workflows" || rel === ".github/scripts")) walk(rel);
+      } else if ((/\.md$/.test(e.name) && !["CHANGELOG.md", "FEEDBACK.md"].includes(rel)) || /^\.github\/workflows\/.*\.yml$/.test(rel) || /^\.github\/scripts\/.*\.sh$/.test(rel) || (/^(dev|spikes)\/.*\.ts$/.test(rel) && !rel.includes("/node_modules/"))) out.push(rel);
     }
   };
   walk("");
@@ -65,23 +66,32 @@ function runLines(text: string): string[] {
   return out;
 }
 
-/** Each command a document gives: a workflow's run commands; elsewhere, code spans and fenced lines; each split at
+/** Each command a document gives: a workflow's run commands; a shell script's lines; elsewhere, code spans and fenced
+ *  lines; each split at
  *  `&&`, `||`, `;` and `|`. */
 function commands(rel: string): string[] {
   const text = readFileSync(join(REPO, rel), "utf8").replace(/\r\n/g, "\n");
   const spans = rel.endsWith(".yml")
     ? runLines(text)
+    : rel.endsWith(".sh")
+      ? text.split("\n").filter((l) => !l.trimStart().startsWith("#"))
     : [...[...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].flatMap((m) => (m[1] ?? "").split("\n")), ...[...text.replace(/```[\s\S]*?```/g, "").matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? "")];
   return spans.flatMap((s) => s.split(/&&|\|\||;|\|/)).map((c) => c.trim());
 }
 
-/** The README's install command (the release recipe's step 2), as the operator copies it. */
+/** The README's install command (the release recipe's step 3), as the operator copies it. */
 function recipeInstall(): string {
-  const readme = readFileSync(join(REPO, "README.md"), "utf8");
-  const m = /^2\. Install the tarballs into an empty directory with `(npm ci [^`]+)`\.$/m.exec(readme);
-  assert.ok(m?.[1] !== undefined, "the README's release recipe names its install command in step 2");
+  const readme = readFileSync(join(REPO, "README.md"), "utf8").replaceAll("\r\n", "\n");
+  const m = /^3\. Copy the bundle's `package\.json`, `package-lock\.json` and `tarballs\/` into an empty directory, and install there with `(npm ci [^`]+)`\.$/m.exec(readme);
+  assert.ok(m?.[1] !== undefined, "the README's release recipe names its install command in step 3");
   return m[1];
 }
+
+/** The bundle's documented install (RI-42), as the bundle tool and the tests run it. */
+const DOCUMENTED = `npm ${BUNDLE_INSTALL.join(" ")}`;
+
+/** The repository's own install: its lockfile, for building and testing the repository, never a node's tree. */
+const TOOLCHAIN = /^npm ci(?= )(?: (?:--ignore-scripts|--engine-strict|--prefix \S+))+$/;
 
 void describe("CSR-WO-3004 R4 (RI-40): every documented install runs no install-time code", () => {
   void it("every install and pack command the repository documents carries --ignore-scripts on its own command line", () => {
@@ -100,10 +110,26 @@ void describe("CSR-WO-3004 R4 (RI-40): every documented install runs no install-
     assert.deepEqual(missing, [], "each runs with scripts disabled on its own command line, so a copy keeps it");
   });
 
-  void it("the release rules state the README's recipe command", () => {
-    const rules = readFileSync(join(REPO, "packages", "core", "src", "release", "RULES.md"), "utf8");
-    assert.ok(rules.includes(`\`${recipeInstall()}\``), `release/RULES.md states ${recipeInstall()}`);
+  void it("every install the repository documents is the repository's own toolchain install or the bundle's documented install: none installs a node any other way (RI-42)", () => {
+    const other: string[] = [];
+    for (const rel of documents()) {
+      for (const c of commands(rel)) {
+        if (!INSTALLS.test(c) || /--package-lock-only\b/.test(c) || /\bnpm\s+pack\b/.test(c)) continue;
+        if (c !== DOCUMENTED && !TOOLCHAIN.test(c)) other.push(`${rel}: ${c}`);
+      }
+    }
+    assert.equal(recipeInstall(), DOCUMENTED, "the README's recipe installs as the bundle tool does");
+    assert.deepEqual(other, [], "a node is installed from its bundle, offline, and by nothing else");
   });
+
+  void it("the release rules state the README's recipe command", () => {
+    // The recipe's own step, not any line of the rules: RI-42 restates the command, and a copy there must not stand in
+    // for the recipe's.
+    const rules = readFileSync(join(REPO, "packages", "core", "src", "release", "RULES.md"), "utf8").replaceAll("\r\n", "\n");
+    const step = /^3\. Copy the bundle's [^\n]*\n\s+with `(npm ci [^`]+)`\.$/m.exec(rules)?.[1];
+    assert.equal(step, recipeInstall(), "release/RULES.md's recipe, step 3, installs as the README's does");
+  });
+
 });
 
 /** A package that writes `marker` when npm runs its `script`, as a file of its own (no shell quoting, on every runner). */

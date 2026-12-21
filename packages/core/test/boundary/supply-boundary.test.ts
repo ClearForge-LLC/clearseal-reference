@@ -284,6 +284,14 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
     });
   }
 
+  // FEEDBACK F40: a name that is no string is refused, not skipped past the core's tree.
+  for (const [i, name] of [42, ["ret"], null].entries()) {
+    void it(`red-proof install-time code: an edition whose name is ${JSON.stringify(name)}, no string, is refused`, () => {
+      const findings = checkSource(withFields(plant(`name-not-string-${String(i)}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), { name }));
+      assert.match(show(findings), /package\.json: install-time: name: not a string; an edition is installed and imported by its name/);
+    });
+  }
+
   void it("the files an edition's root may hold, and the source the walk reads there, are no finding", () => {
     const files = { "src/index.ts": `export const definitions = [${TOOL}];\n`, "README.md": "# r\n", "LICENSE": "l\n", "CHANGELOG.md": "c\n", "tsconfig.json": "{}\n", "tsconfig.build.json": "{}\n", "index.d.ts": "export {};\n", "helper.js": "export const helper = 1;\n" };
     const findings = checkSource(withFields(plant("root-allowed", DEFS, files), { peerDependencies: { "@clearseal/core": "0.0.0" } }));

@@ -43,7 +43,7 @@ import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { auditFromEnv, openAuditStore } from "../audit/config.ts";
-import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
+import { checkInstalled, checkRelease, type CheckedTree, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
 import { caseCollisions, editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
 import type { LastResortClass } from "./start.ts";
 
@@ -264,6 +264,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   // The release check (RI-18): before any other covered module is evaluated.
   const release = releaseSettingsFrom(frozen);
   let verified: VerifiedRelease | undefined;
+  // RI-43: the tree every later load is held to, the bundle's, with the release check on or off.
+  let tree: CheckedTree | undefined;
   if (release.integrity === "on") {
     // RI-36: no inspector on a verified node. A SIGUSR1 listener keeps Node from opening one on the signal (measured on
     // Node 24); Windows has no SIGUSR1.
@@ -283,13 +285,24 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     const diagnostics = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, isDiagnosticOutputFlag), ...((frozen["NODE_V8_COVERAGE"] ?? "") === "" ? [] : ["NODE_V8_COVERAGE (from the environment)"])];
     if (diagnostics.length > 0) throw new SettingsError(`the process was started with ${diagnostics.join(", ")}: a diagnostic output writes files where the launcher points it; start a verified node without it (release/RULES.md RI-38)`);
     try {
-      verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+      verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL, bundlePath: release.bundle as string | URL });
+      tree = verified;
       // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
       // stderr (recordRefusal), and nothing is read or written there.
       const storeFile = storeFileInsideRoot(frozen, verified.contains);
       if (storeFile !== undefined) throw new ReleaseRefused("file-inside-root", `${storeFile} (${frozen[storeFile] ?? ""}) lies inside the distribution root: every file the operator names is kept outside the tree the release check judges (RI-23)`);
       // RI-32: from here every module this thread loads is held to the listing, so what runs is what was hashed.
       verified.holdLoads();
+    } catch (err) {
+      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, err.contains);
+      throw err;
+    }
+  } else {
+    // RI-43, RI-44: with the release check off, an installed core is still its bundle's, and held to it from here; a
+    // core that runs from its source tree is a development tree, with its row at start.
+    try {
+      tree = checkInstalled({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), bundlePath: release.bundle });
+      tree?.holdLoads();
     } catch (err) {
       if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, err.contains);
       throw err;
@@ -307,7 +320,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
   // bytes it read, so the gate parses what was verified.
   const settings = captureSettings(frozen);
-  const prepared = PreparedNode.prepare(settings, {}, verified);
+  const prepared = PreparedNode.prepare(settings, {}, verified, tree === undefined ? "development" : "bundle");
   // SYS-19 (R3, F24): from here a failure is the prepared node's to record: no call is served before the node has started.
   lastResort?.bind((cls) => {
     prepared.audit("node-last-resort", { class: cls, inFlight: 0 });
@@ -315,7 +328,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   });
   try {
     // NODE-9 (CSR-WO-3004 R3): the edition's files, walked and hashed from the tree the node is about to import, before
-    // the lockdown. On a verified release the signed listing must hold each with the same bytes (importEdition).
+    // the lockdown. The checked listing (the bundle's, and on a verified release the signed one) must hold each with the
+    // same bytes (importEdition).
     let files: ReturnType<typeof editionFilesFor>;
     try {
       files = editionFilesFor(settings.editionName);
@@ -327,8 +341,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     await lockDown();
     let mod: Record<string, unknown>;
     try {
-      const v = verified;
-      mod = await importEdition(files, v === undefined ? undefined : { digestOf: (path) => v.digestOf(path), refused: (detail) => new ReleaseRefused("edition-unlisted", detail) });
+      const t = tree;
+      mod = await importEdition(files, t === undefined ? undefined : { digestOf: (path) => t.digestOf(path), refused: (detail) => new ReleaseRefused("edition-unlisted", detail) });
     } catch (err) {
       // RI-32: a module of the edition loaded with other bytes than the listed ones refuses start by that name.
       if (err instanceof ReleaseRefused) {
