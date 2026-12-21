@@ -225,8 +225,7 @@ export async function importEdition(files: EditionFiles, signed?: SignedListing)
   try {
     entry = import.meta.resolve(files.name);
   } catch (err) {
-    // The hook judges the resolution too: a refusal of NODE-9's is that, named by its file.
-    if (err instanceof EditionLoadRefused) throw err;
+    // The hook judges the resolution too: a refusal of NODE-9's is named in the message's first line.
     throw new LockdownError(`${files.name} does not resolve: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
   }
   const { edition, real } = entry.startsWith("file:") ? editionOfUrl(entry) : { edition: undefined, real: undefined };

@@ -259,6 +259,10 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   // RI-35: the V8 compile cache runs a cached compilation in place of the source the release check holds.
   const cache = frozen["NODE_COMPILE_CACHE"];
   if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
+  // NODE-9 (CSR-WO-3004 R3): with links preserved, Node names an edition's module by the path through its install link and
+  // follows that link afresh at each import, so a link retargeted after the walk leads to files the walk never read.
+  const preserved = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => name === "--preserve-symlinks"), ...((frozen["NODE_PRESERVE_SYMLINKS"] ?? "") === "" ? [] : ["NODE_PRESERVE_SYMLINKS (from the environment)"])];
+  if (preserved.length > 0) throw new SettingsError(`the process was started with ${preserved.join(", ")}: with links preserved, an edition's later imports follow its install link afresh, past the files read at start; start clearseal-node without it (node/RULES.md NODE-9)`);
   // The release check (RI-18): before any other covered module is evaluated.
   const release = releaseSettingsFrom(frozen);
   let verified: VerifiedRelease | undefined;

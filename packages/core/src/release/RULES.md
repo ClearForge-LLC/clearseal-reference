@@ -665,8 +665,8 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
 - **What is outside the root is outside the digest.** That covers:
   - the command that starts the node (a service unit, a script);
   - `NODE_OPTIONS` and the command line: module-loading flags are refused at start (CSR-WO-1007c), and the rest
-    (`--preserve-symlinks`, `--conditions`) cannot reach outside the listing, since a release holds no link and every
-    `exports` target is listed (RI-8, RI-9);
+    (`--conditions`) cannot reach outside the listing, since a release holds no link and every
+    `exports` target is listed (RI-8, RI-9); links preserved are refused at start on every node (node/RULES.md NODE-9);
   - `NODE_PATH` and Node's global folders, consulted only after the walk fails;
   - `npm start` and `npx`, which read the root's `package.json` and `.npmrc`. The documented launcher is
     `node <root>/node_modules/@clearseal/core/dist/node/cli.js`, by its absolute path, which reads neither.

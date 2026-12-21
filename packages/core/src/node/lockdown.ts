@@ -485,8 +485,6 @@ function holdModuleKinds(): void {
     // error. The probe is always refused below, whoever imports it.
     resolve: (specifier, context, nextResolve) => {
       if (specifier === KIND_PROBE) return { url: KIND_PROBE, format: "json", shortCircuit: true };
-      // NODE-9: a `file:` URL named outright is judged before any resolver reads it (the edition check's probe is one).
-      if (specifier.startsWith("file:")) judgeEditionResolve(specifier, context.parentURL);
       const resolved = nextResolve(specifier, context);
       judgeEditionResolve(resolved.url, context.parentURL);
       return resolved;

@@ -255,7 +255,11 @@ edition before it is installed, and the lockdown holds the node's process whatev
     The core's own source tree keeps the TypeScript kind (NODE-7).
   - **No other route**, measured. A module-loading flag (`--import`, `--require`, a loader, from `NODE_OPTIONS` or the
     command line) is refused at start (CSR-WO-1007c). A data file reaches no `require`: an ES module has none, and every
-    other kind is NODE-7's refusal. A package `imports` map lands on a file like any import, judged above. A worker or
+    other kind is NODE-7's refusal. A package `imports` map lands on a file, judged above, or on a built-in, which the
+    hook admits like any `node:` import (the boundary refuses the `#` specifier statically). Links preserved
+    (`--preserve-symlinks`, from the command line or `NODE_OPTIONS`, or `NODE_PRESERVE_SYMLINKS`) are refused at start
+    (R3's adversarial pass): Node would name an edition's module by the path through its install link and follow that
+    link afresh at each import, so a link retargeted after the walk would lead past the list. A worker or
     a loader of the edition's own needs `process` or a built-in the boundary refuses (`node:worker_threads`,
     `node:module`) in a file on the list, and the list is what loads: the boundary's static rules hold for every file
     the node runs of an edition. The hook does not refuse built-ins itself: on an edition the boundary was never run
@@ -269,6 +273,8 @@ edition before it is installed, and the lockdown holds the node's process whatev
     linked install and the source tree; "an empty list, another edition's list, and the right paths with other
     digests: each refuses the files of the edition itself; its own list loads it"; "a signed listing that does not hold a walked
     file with the same bytes refuses the import by the release's own refusal; one that does, admits it"; "the same path
-    with new bytes, and a new path the entry imports, are refused at load, and neither runs";
+    with new bytes, and a new path the entry imports, are refused at load, and neither runs"; "the setting that keeps
+    an install link's path, under which a later import follows a retargeted link, is refused at start, by every
+    spelling";
     (`test/node/release-start.test.ts`) "NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file
     the edition's walk does not read is refused at load, after the check, before it runs".

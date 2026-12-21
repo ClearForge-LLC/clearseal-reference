@@ -163,9 +163,11 @@ void describe("CSR-WO-3004 R3 (F24): the last resort holds from before the editi
       const report = verifyAudit(log, readFileSync(kit.anchor, "utf8"), kit.allowlist);
       const resort = rows.find((r) => r.event === "node-last-resort");
       console.log(`LAST RESORT at start: exit ${String(code)}; rows ${rows.map((r) => r.event).join(", ")}; verify ${JSON.stringify(report).slice(0, 200)}`);
-      assert.equal(code, 1, `the node exits non-zero:\n${output}`);
+      // The node's output carries the edition's own stack, so it is printed, never put in an assertion's message.
+      console.log(`LAST RESORT at start, output:\n${output}`);
+      assert.equal(code, 1, "the node exits non-zero");
       assert.ok(!/listening on/.test(output), "it never listened as started");
-      assert.deepEqual(resort?.fields, { class: "uncaught-exception", inFlight: 0 }, `the node's row, naming the class:\n${output}`);
+      assert.deepEqual(resort?.fields, { class: "uncaught-exception", inFlight: 0 }, "the node's row, naming the class");
       assert.equal(report.ok, true, "the store verifies");
       assert.equal(report.unanchored, 0, "every row is under a checkpoint: the store was checkpointed before the exit");
     } finally {

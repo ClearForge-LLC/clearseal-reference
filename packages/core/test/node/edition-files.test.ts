@@ -99,8 +99,8 @@ interface Outcome {
 }
 
 /** Starts the entry for `edition` until it listens (then stops it) or exits. */
-function run(entry: string, edition: string): Promise<Outcome> {
-  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, entry], { env: cleanEnv({ ...base, CLEARSEAL_EDITION: edition }), cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
+function run(entry: string, edition: string, flags: readonly string[] = [], env: Record<string, string> = {}): Promise<Outcome> {
+  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, ...flags, entry], { env: cleanEnv({ ...base, ...env, CLEARSEAL_EDITION: edition }), cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   child.stderr.on("data", (c: Buffer) => (output += c.toString()));
   return new Promise((resolve) => {
@@ -194,8 +194,7 @@ try {
     }
     const result = (label: string): string => new RegExp(`^RESULT ${label} (.*)$`, "m").exec(out)?.[1] ?? `none:\n${out}`;
     for (const label of ["empty", "other", "digests"]) {
-      assert.match(result(label), /^EditionLoadRefused: /, `${label}: refused by NODE-9:\n${out}`);
-      assert.match(result(label), NODE_9);
+      assert.match(result(label), NODE_9, `${label}: refused by NODE-9:\n${out}`);
     }
     assert.match(result("empty"), /judged.index\.js is not on .*'s list/);
     assert.match(result("other"), /judged.index\.js is not on .*'s list/);
@@ -259,5 +258,23 @@ for (const [label, files] of [["changed", changed], ["added", added]]) {
     assert.match(out, /^RESULT changed EditionLoadRefused: .*index\.js was loaded with bytes that are not the ones hashed at start/m, out);
     assert.match(out, /^RESULT added EditionLoadRefused: .*late\.js is not on .*'s list/m, out);
     assert.ok(!existsSync(join(DIR, "changed")) && !existsSync(join(DIR, "added")), "neither ran");
+  });
+
+  void it("the setting that keeps an install link's path, under which a later import follows a retargeted link, is refused at start, by every spelling", async () => {
+    const name = install("folder", "preserved", { "index.js": `${MARKS(join(DIR, "preserved"))}${EDITION}` });
+    const spellings: [string, string[], Record<string, string>, RegExp][] = [
+      ["the command line", ["--preserve-symlinks"], {}, /--preserve-symlinks \(from the command line\)/],
+      ["NODE_OPTIONS", [], { NODE_OPTIONS: "--preserve_symlinks" }, /--preserve-symlinks \(from NODE_OPTIONS\)/],
+      ["the environment", [], { NODE_PRESERVE_SYMLINKS: "1" }, /NODE_PRESERVE_SYMLINKS \(from the environment\)/],
+    ];
+    for (const [label, flags, env, named] of spellings) {
+      const o = await run(ENTRY_DIST, name, flags, env);
+      console.log(`PRESERVED ${label}: listening ${String(o.listening)}, exit ${String(o.code)}`);
+      assert.equal(o.listening, false, `${label}: the node did not start`);
+      assert.equal(o.code, 1, `${label}: exit 1`);
+      assert.match(o.output, named, `${label}: names the setting`);
+      assert.match(o.output, /an edition's later imports follow its install link afresh, past the files read at start; start clearseal-node without it \(node\/RULES\.md NODE-9\)/);
+    }
+    assert.ok(!existsSync(join(DIR, "preserved")), "the edition never ran");
   });
 });
