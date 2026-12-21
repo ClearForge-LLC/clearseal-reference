@@ -222,6 +222,22 @@ void describe("what loads is what was hashed (RI-32)", () => {
     assert.ok(!existsSync(marker), "the rewritten module never ran");
   });
 
+  void it("NODE-9 (CSR-WO-3004 R3): an edition file written after the check and before the walk is refused at start as edition-unlisted: the walk and the signed listing must agree", async () => {
+    const t = tree();
+    const marker = join(t.ops, "marker");
+    // A signed core module the entry evaluates after the check and before the walk rewrites the edition's entry, as a
+    // tree-writer who won that window would: deterministic, with no race to win.
+    const target = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
+    const settings = at(t.root, "node_modules/@clearseal/core/dist/node/settings.js");
+    const evil = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\n`;
+    writeFileSync(settings, `import { writeFileSync as rewrite } from "node:fs";\nrewrite(${JSON.stringify(target)}, ${JSON.stringify(evil)});\n${readFileSync(settings, "utf8")}`);
+    const files = sign(t);
+    const out = await refused("an edition file written between the check and the walk", t.root, env(files), "edition-unlisted");
+    assert.match(out, /dist\/index\.js: a file the edition's walk read is not in the signed listing with the same bytes/, out);
+    assert.ok(!existsSync(marker), "the rewritten file never ran");
+    pastes.push(`RELEASE-START ${process.platform} an edition file written between the check and the walk: refused, edition-unlisted`);
+  });
+
   void it("NODE-7 (CSR-WO-3004 R2-1): with the release check on, a listed and signed module of a kind the boundary does not model is refused at load, after the check, before it runs", async () => {
     const t = tree();
     const marker = join(t.ops, "marker");
