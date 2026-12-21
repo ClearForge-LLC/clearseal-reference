@@ -683,12 +683,14 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // (CSR-WO-3004 R1-3, R1-4): no core promise resolves with what the handler settled with. The handler's promise is
   // followed by the captured `then`, and its value is read once, as it settles (readOnce), into a box the core made.
   const running = new PromiseOwn<Settled>((resolve, reject) => {
+    // What the handler threw or rejected with, passed on as it is: it may be no Error.
+    const fail: (reason: unknown) => void = reject;
     queueMicrotaskOwn(() => {
       let returned: unknown;
       try {
         returned = facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }]));
       } catch (err) {
-        reject(err);
+        fail(err);
         return;
       }
       const settle = (value: unknown): void => {
@@ -700,9 +702,9 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
       }
       try {
         // Attaches to the promise itself; it reads the promise's `constructor`, which may throw.
-        thenOwn(returned, settle, reject);
+        thenOwn(returned, settle, fail);
       } catch (err) {
-        reject(err);
+        fail(err);
       }
     });
   });

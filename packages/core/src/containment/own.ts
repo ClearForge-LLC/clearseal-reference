@@ -184,8 +184,8 @@ export function frozenCopyOwn<T>(value: T): T {
     const v = pending[i];
     if ((typeof v !== "object" || v === null) && typeof v !== "function") continue;
     freezeOwn(v);
-    const keys = ownKeys(v as object);
-    for (let k = 0; k < keys.length; k++) appendOwn(pending, reflectGet(v as object, keys[k] as PropertyKey));
+    const keys = ownKeys(v);
+    for (let k = 0; k < keys.length; k++) appendOwn(pending, reflectGet(v, keys[k] as PropertyKey));
   }
   return copy;
 }

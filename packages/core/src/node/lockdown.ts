@@ -71,7 +71,7 @@ const clearTimeoutOwn = clearTimeout;
 const setImmediateOwn = setImmediate;
 const clearImmediateOwn = clearImmediate;
 const setIntervalOwn = setInterval;
-const bufferAllocOwn = Buffer.alloc;
+const bufferAllocOwn = getOwnPropertyDescriptor(Buffer, "alloc")?.value as (size: number) => Buffer;
 
 /** NODE-2: the flags every start of the node carries (the installed command's `#!` line, the release's unit, the
  *  documented start line, and every test that starts one): V8 refuses to make code from a string. */

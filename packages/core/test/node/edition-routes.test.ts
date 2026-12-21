@@ -211,7 +211,7 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
       for (const [name] of cases) {
         const r = await answered(modern(t, "tools/call", { name, arguments: {} }), 1_500);
         const rows = audits.filter((a) => a.fields["tool"] === name);
-        console.log(`ROUTES thenable ${name}: ${r === "no answer" ? r : String(r.status)}; rows ${rows.map((a) => `${a.event}${a.fields["outcome"] === undefined ? "" : `:${String(a.fields["outcome"])}`}`).join(",")}`);
+        console.log(`ROUTES thenable ${name}: ${r === "no answer" ? r : String(r.status)}; rows ${rows.map((a) => `${a.event}${a.fields["outcome"] === undefined ? "" : `:${JSON.stringify(a.fields["outcome"])}`}`).join(",")}`);
         assert.notEqual(r, "no answer", `${name} is answered before its limit`);
         assert.equal(r === "no answer" ? 0 : r.status, 500);
         assert.ok(rows.some((a) => a.event === "handler-result" && a.fields["reason"] === "thenable"), `${name}: a handler-result row`);
@@ -242,7 +242,7 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
     const t = await transport([tool("long", () => Promise.resolve({ content: [], extra: "x".repeat(8_192) } as never))], audits, { maxResultBytes: 4_096 });
     try {
       const r = await modern(t, "tools/call", { name: "long", arguments: {} });
-      const rows = audits.map((a) => `${a.event}:${String(a.fields["outcome"] ?? a.fields["limit"])}`);
+      const rows = audits.map((a) => `${a.event}:${JSON.stringify(a.fields["outcome"] ?? a.fields["limit"])}`);
       console.log(`ROUTES over the cap: ${String(r.status)}; rows ${rows.join(",")}`);
       assert.equal(r.status, 500);
       assert.deepEqual(rows, ["result-over-cap:4096", "tool-call:result-over-cap"], "the call's row says its result was over the cap, found before any parse");
