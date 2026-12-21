@@ -1,0 +1,20 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -536,7 +536,7 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
+   const channelPrototype = getPrototypeOf(diagnostics.channel("clearseal:lockdown")) as object;
+   // The two built-in modules an edition may import (the supply boundary's ALLOWED_BUILTINS): their module objects are
+   // shared with the core, and Node's own join and relative call members of the path object (measured).
+-  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions()];
++  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspectOptions()];
+   const constructors: object[] = [
+     EventEmitter, ChildProcess, AsyncLocalStorage, AsyncResource, Stream, Readable, Writable, Duplex, Transform, PassThrough,
+     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
+@@ -658,7 +658,7 @@ export function verifyLockdown(): void {
+     const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
+     if ((globalThis as Record<string, unknown>)[name] !== timerFacade[name]) throw new LockdownError(`the global ${name} is not the timer facade: an edition could reach a timer it did not create (node/RULES.md NODE-5)`);
+   }
+-  if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
++  if (!isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
+   for (const name of ["setImmediate", "setTimeout", "clearTimeout", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
+     const d = getOwnPropertyDescriptor(globalThis, name);
+     // An accessor the walk could not fix (one made non-configurable before it) holds only without a setter.

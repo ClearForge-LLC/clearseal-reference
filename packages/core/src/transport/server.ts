@@ -608,7 +608,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
         if (!AUDITED_REFUSALS.has(outcome.refusal)) bursts.audit("rpc-refused", { code: outcome.refusal.code, method: loggableMethod(classified.message.method), principal: principal.id });
         refuse(res, outcome.refusal, outcome.id);
       }
-      // SYS-16: the bytes dispatch measured against the cap.
+      // belt-and-suspenders: SYS-16, the bytes dispatch measured against the cap. The result was read once into data no
+      // handler holds (dispatch.ts readOnce), so serializing the body again would give the same bytes; this keeps the cap
+      // and the reply on one serialization whatever the body comes to hold.
       else sendText(res, 200, outcome.json);
     } catch (err) {
       if (err instanceof Refusal) {

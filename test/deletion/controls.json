@@ -15683,6 +15683,263 @@
       "mustFail": [
         "item 11: when no worker is left (each replacement refused), every queued job and every later one is refused at once"
       ]
+    },
+    {
+      "id": "lockdown-buffer-pool",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-1, NODE-4: the small-buffer pool is turned off before the freeze, so no small buffer is a view of memory earlier calls used (the stub leaves it on, with the check's clause for it)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-buffer-pool.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-4 (R1-1): a later call's edition code reads nothing an earlier call's token left in memory a built-in reuses"
+      ]
+    },
+    {
+      "id": "lockdown-buffer-zeroed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-1, NODE-4: both unsafe allocators answer cleared memory (the stub leaves Node's own, with the check's clause for them)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-buffer-zeroed.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-4 (R1-1): a later call's edition code reads nothing an earlier call's token left in memory a built-in reuses"
+      ]
+    },
+    {
+      "id": "lockdown-verify-buffer",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-1, NODE-4: the check refuses a start whose pool is on or whose unsafe allocators are not the cleared ones",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-buffer.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-4 to NODE-6 (R1): the check refuses a process whose unsafe allocations are not cleared, whose timer global is not the facade, or whose formatter is not frozen"
+      ]
+    },
+    {
+      "id": "lockdown-timer-facade",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-2, NODE-5: the timer globals an edition can name are the facade's, which hands out no Node timer (the stub leaves Node's, with the check's clause for them)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-timer-facade.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-5 (R1-2): an edition reaches and cancels no timer it did not create, and its call still ends at its limit",
+        "NODE-5 (R1-2): another call's limit, and a core immediate, are out of a concurrent call's reach",
+        "NODE-5 (R1-2): a timer's handle and its callback's `this` are frozen objects with no prototype and no link to Node's timer, and a clear acts only on a handle the facade issued"
+      ]
+    },
+    {
+      "id": "lockdown-timer-this",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-2, NODE-5: a timer's callback is called with the facade's handle as this, never Node's timer",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-timer-this.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-5 (R1-2): a timer's handle and its callback's `this` are frozen objects with no prototype and no link to Node's timer, and a clear acts only on a handle the facade issued"
+      ]
+    },
+    {
+      "id": "lockdown-verify-timers",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-2, NODE-5: the check refuses a start whose timer global is not the facade's",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-timers.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-4 to NODE-6 (R1): the check refuses a process whose unsafe allocations are not cleared, whose timer global is not the facade, or whose formatter is not frozen"
+      ]
+    },
+    {
+      "id": "lockdown-inspect",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-5, NODE-6: the formatter Node hands edition code is frozen with what it holds (the stub leaves it out of the walk, with the check's clause for it)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-inspect.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-6 (R1-5): the formatter Node hands an edition, and its process-wide options, take no write"
+      ]
+    },
+    {
+      "id": "lockdown-inspect-options",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-5, NODE-6: the formatter's default options, behind its accessor, are frozen (the stub leaves them out of the walk, with the check's clause for them)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-inspect-options.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-6 (R1-5): the formatter Node hands an edition, and its process-wide options, take no write"
+      ]
+    },
+    {
+      "id": "lockdown-verify-inspect",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R1-5, NODE-6: the check refuses a start whose formatter or its default options are not frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-inspect.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-4 to NODE-6 (R1): the check refuses a process whose unsafe allocations are not cleared, whose timer global is not the facade, or whose formatter is not frozen"
+      ]
+    },
+    {
+      "id": "dispatch-thenable-refused",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R1-3, SYS-16: a result that carries a then, its own or inherited, is refused as handler-result with its row",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-thenable-refused.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result"
+      ]
+    },
+    {
+      "id": "dispatch-settled-boxed",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R1-3, SYS-16: no core promise resolves with what a handler settled with: the core resolves with a box it made",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-settled-boxed.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result"
+      ]
+    },
+    {
+      "id": "dispatch-serialized-once",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3004 R1-4, SYS-16: a handler's result is serialized once, as it settles, and the core reads only the parsed copy",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-serialized-once.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (R1-4): a result is serialized once: the size cap is measured on the bytes the reply sends"
+      ]
+    },
+    {
+      "id": "dispatch-args-digest-before",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3004 R1-4, SYS-16, AU-5: the tool-call row's digest is taken before the handler runs",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-args-digest-before.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (R1-4): the tool-call row digests the arguments the client sent, whatever the handler does to them"
+      ]
+    },
+    {
+      "id": "dispatch-caps-copy",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R1-4, SYS-16, MR-8: the handler is handed a copy of the client's capabilities, and the check reads the original",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-caps-copy.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not"
+      ]
+    },
+    {
+      "id": "own-frozen-copy",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R1-4, SYS-16: the copy a handler is handed is frozen throughout (containment/own.ts frozenCopyOwn)",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/own-frozen-copy.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-16 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not"
+      ]
+    },
+    {
+      "id": "server-seam-writer",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3004 R1-5, NODE-6: the transport's default audit seam writes through its own console, not the global one",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-seam-writer.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-6 (R1-5): the audit seam writes through its own console, which edition code's console state does not reach"
+      ]
+    },
+    {
+      "id": "start-seam-writer",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3004 R1-5, NODE-6: a seam-only node writes its audit seam through the seam's own console, not the global one",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/start-seam-writer.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-6 (R1-5): a node's audit seam, seam-only, writes through its own console too"
+      ]
     }
   ]
 }

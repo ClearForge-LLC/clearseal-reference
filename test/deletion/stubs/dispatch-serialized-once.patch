@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -806,7 +806,7 @@ function readOnce(value: unknown): Settled {
+     return freezeOwn(box);
+   }
+   // Parsed data holds no function, so no `then` in it can be called: the copy is no thenable, whatever toJSON answered.
+-  box.value = text === undefined ? undefined : jsonParseOwn(text);
++  box.value = text === undefined ? undefined : value;
+   return freezeOwn(box);
+ }
+ 

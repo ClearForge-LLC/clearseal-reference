@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -692,7 +692,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+         return;
+       }
+       const settle = (value: unknown): void => {
+-        resolve(readOnce(value));
++        resolve(value as Settled);
+       };
+       if (!isPromiseOwn(returned)) {
+         settle(returned);
