@@ -115,6 +115,7 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
 
 void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a fixed bound, and a pool with no worker left refuses at once", () => {
   const HANG = new URL("../fixtures/hang-on-validate-worker.ts", import.meta.url);
+  const SLOW = new URL("../fixtures/slow-validate-worker.ts", import.meta.url);
   /** How each job came out: served (a verdict), timed out while it ran, refused while queued, or something else. */
   const outcome = (p: Promise<unknown>): Promise<string> =>
     p.then(
@@ -136,10 +137,11 @@ void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a
   });
 
   void it("item 11: a job queued past the pool's bound is refused as a timeout at the bound, not after every job ahead of it", async () => {
-    // Bound: 2 x readiness + ceil(maxInFlight / workers) x (timeout + readiness) = 2,000 + 1 x 1,300 = 3,300 ms. The
-    // readiness window is far past a worker's start even under load (a 400 ms one was missed under six parallel runs,
-    // refusing the queue for that reason at the same moment), and twenty jobs of 300 ms each outlast the bound.
-    const pool = new ValidationPool({ workers: 1, timeoutMs: 300, readyTimeoutMs: 1_000, maxInFlight: 1, workerUrl: () => HANG });
+    // Bound: 2 x readiness + ceil(maxInFlight / workers) x (timeout + readiness) = 2,000 + 1 x 2,000 = 4,000 ms. Each
+    // job is answered in 300 ms, so none times out and the one worker is never replaced: no readiness window can be
+    // missed under load after the first (a replaced worker's was, on a loaded two-CPU runner, refusing the queue for
+    // that reason at the bound's moment). Twenty jobs take 6,000 ms, so the last is still queued at the bound.
+    const pool = new ValidationPool({ workers: 1, timeoutMs: 1_000, readyTimeoutMs: 1_000, maxInFlight: 1, workerUrl: () => SLOW });
     try {
       const validate = pool.compile(SCHEMA);
       const t0 = performance.now();
@@ -148,10 +150,10 @@ void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a
       const last = await all[19];
       const took = performance.now() - t0;
       const results = await Promise.all(all);
-      console.log(`ITEM11 twenty jobs on a bound of 3,300 ms: the last ${String(last)} after ${String(Math.round(took))} ms; ${results.join(", ")}`);
+      console.log(`ITEM11 twenty jobs on a bound of 4,000 ms: the last ${String(last)} after ${String(Math.round(took))} ms; ${results.join(", ")}`);
       assert.equal(last, "queued-past-bound", "the last job was refused while queued");
-      withinBound(took < 4_100, `the last job settled ${String(Math.round(took))} ms in, past its bound`);
-      assert.equal(results[0], "ran-to-timeout", "the first job ran");
+      withinBound(took < 4_800, `the last job settled ${String(Math.round(took))} ms in, past its bound`);
+      assert.equal(results[0], "served", "the first job was served");
     } finally {
       await pool.close();
     }
