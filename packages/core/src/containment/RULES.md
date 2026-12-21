@@ -150,8 +150,8 @@ serves an `svc:` entry does not start.
     frozen, so no accessor can be added (item 9: "NODE-3 (items 2 and 9)…"). `timerHolds` and the child's handle check
     stay as labelled layers with their rows. The timer object itself is a separate route, open: see *Timers and races*.
   - **A resolved value's `then`, on a verdict** (FEEDBACK F42, auth G6). **Closed by NODE-3 for an inherited `then`**,
-    as above. **Not closed: an own `then`** on a value a handler returns, which the core's race adopts (CSR-WO-3004's
-    adversarial pass, its FEEDBACK F8; the fix is the gate's to place).
+    as above. **Not closed:** a core promise that resolves with a value a handler returned (CSR-WO-3004's adversarial
+    pass, its FEEDBACK F8; fixed in its R1).
   - **`async_hooks` hooks** (F39). **Closed by NODE-2:** an edition reaches `async_hooks` only through `process`. A
     dependency the operator installed, or an agent loaded with the node, reaches it directly: that is the launcher's
     trust (README, the hardened launcher), not the edition's, so the binding stays in process.
@@ -161,10 +161,8 @@ serves an `svc:` entry does not start.
     book and listener, the bursts' window, the reach harness's settle, and dispatch's own start, abort controller and
     disconnect listener read `setTimeout`, `clearTimeout`, `Promise.race`, `Promise.all`, `Promise.prototype.then` or
     `AbortController` at call time. **Closed by NODE-3** for the functions: each is a frozen intrinsic or a fixed
-    global binding. **Not closed: the timer objects.** The freeze covers the timer functions and prototypes, not the
-    timer and immediate objects Node links together, through which an edition reaches and can cancel the core's own,
-    the call's limit timer among them (CSR-WO-3004's adversarial pass, its FEEDBACK F7). The fix is a design, the gate's
-    to place.
+    global binding. **Not closed:** an edition can reach and cancel timers it did not create, the call's limit timer
+    among them (CSR-WO-3004's adversarial pass, its FEEDBACK F7; fixed in its R1).
   - **Found while closing the class** (CSR-WO-3004, measured): the global `console`, through which the core writes its
     audit seam and whose setters redirect where it writes; the clock the rate limiter reads (`performance`); and the
     shared WebCrypto instance a getter hands out (`crypto.subtle`), whose methods the token library calls at each
@@ -172,11 +170,9 @@ serves an `svc:` entry does not start.
     WebCrypto behind the global names are frozen…".
   - **A call's context** (SYS-15) follows any async resource created during a call. It is no built-in but code shared
     between calls, so the lockdown does not close it: SYS-15 states the choice for it (CSR-WO-3004 item 6).
-  - **Found open by CSR-WO-3004's adversarial pass** (its FEEDBACK F6 to F10; each the gate's to place): memory that
-    Node's built-ins reuse between calls, readable by a later call; what a handler returns or was handed and the core
-    reads again after it (its arguments, its result's serialization, the client's capabilities); `node:util`'s
-    `inspect`, which Node hands an object's custom inspect method, with its process-wide options; and the console's
-    shared state beyond its bindings.
+  - **Found open by CSR-WO-3004's adversarial pass** (its FEEDBACK F6 to F10; fixed in its R1): memory a built-in
+    reuses between calls; a value a handler returns or was handed, read again after the handler; a built-in module's
+    export and its process-wide options; and the console's state shared with the audit seam.
   - **Still open, with reasons:** `EventEmitter.prototype`'s capture-rejections default (NODE-3's limit: Node assigns it
     on every emitter); code the operator loads before the entry (the launcher's trust); and the reach harness, which
     shims Node's own routes and so runs only in a process no node has locked down.

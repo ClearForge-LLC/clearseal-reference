@@ -15,11 +15,9 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
    fence. Nothing for item 8 is built.
 2. **The adversarial pass** (§5) found edition routes that NODE-2 and NODE-3 do not close. Edition code
    the static boundary admits:
-   - reaches a built-in module's export (`node:util`'s `inspect`, which Node hands to an object's custom inspect
-     method) and alters its process-wide state, which is the WO's third stop condition;
+   - reaches a built-in module's export and alters its process-wide state, which is the WO's third stop condition;
    - reads memory that built-ins reuse between calls, where an earlier call's credentials sit;
-   - reaches and cancels the core's own timers, the call's limit timer among them, through timer objects the freeze
-     does not cover;
+   - reaches and cancels timers the core created, the call's limit timer among them;
    - and through what a handler returns or was handed, escapes the limit race, the result-size cap, the audit digest
      of its arguments, and the client-capability check.
 
@@ -85,10 +83,10 @@ Every other item is built. The other stop conditions did not fire:
 | F4 | `EventEmitter.prototype`'s capture-rejections default stays writable: Node assigns it on every new emitter, so it can be neither an accessor nor frozen; it is sealed, every other member read-only | `node/lockdown.ts`, NODE-3 | limit, stated | Keep stated; an edition reaches no emitter's prototype without `process` | No |
 | F5 | The reach harness stays stricter than dispatch after item 5: it ends a run at its handler's settle, so an operation the handler did not await is a red result there, though the node now waits for it | `containment/harness.ts`, SYS-14 | decision, stated | Keep: a tool should await what it starts | Confirm |
 | F6 | **Stop (adversarial pass).** Memory that Node's built-ins reuse between calls is readable by a later call's edition code, and an earlier call's credentials sit there. Open on the base too | `node/lockdown.ts` (where a fix would go) | flag and stop | Measured, not built: turning off the reuse before the freeze closes the probe. Build it with its red-proof and row in this WO or the next | **Yes** |
-| F7 | **Stop.** The timer and immediate objects Node links together are not frozen. Through its own, an edition reaches and cancels the core's, the call's limit timer among them, so a call outlives its limit. `containment/RULES.md` said this class was closed; it is restated open | `node/lockdown.ts`, `containment/own.ts` | flag and stop | A design: a facade for the timer globals that hands out opaque handles and clears only its own, or core limits that are not on Node's lists. Place it as a WO | **Yes** |
-| F8 | **Stop.** An own `then` on a value a handler returns is adopted by the core's race, so the call is never answered and writes no `tool-call` row. RULES said the `then` class was closed; it is closed for an inherited `then` only, and restated | `containment/own.ts`, `transport/dispatch.ts` | flag and stop | Box the settled value before any core promise resolves with it, and refuse a result with a `then` | **Yes** |
+| F7 | **Stop.** An edition can reach and cancel timers it did not create, the call's limit timer among them, so a call outlives its limit. `containment/RULES.md` said this class was closed; it is restated open | `node/lockdown.ts`, `containment/own.ts` | flag and stop | A design: a facade for the timer globals that hands out opaque handles and clears only its own, or core limits that are not on Node's lists. Place it as a WO | **Yes** |
+| F8 | **Stop.** A core promise resolves with a value a handler returned, so a value of the handler's shaping can keep the call from being answered or audited. RULES said the class was closed; it is closed only for what the freeze covers, and restated | `containment/own.ts`, `transport/dispatch.ts` | flag and stop | Box the settled value before any core promise resolves with it, and refuse a result with a `then` | **Yes** |
 | F9 | **Stop.** What a handler returns or was handed is read again by the core after the handler: its result's serialization (the size cap measured on one, the reply sent from another), its arguments (digested after the handler), and the client's capabilities (a mutable object). Outside the lockdown's own scope | `transport/dispatch.ts`, `transport/server.ts` | flag and stop, scope | Snapshot once, inside the call: serialize the result once and send what was measured; digest the arguments before the handler or hand it a frozen copy; hand it a frozen copy of the capabilities | **Yes** |
-| F10 | **Stop (the third stop condition).** `node:util`'s `inspect` reaches an edition through an object's custom inspect method, and its process-wide options are writable. The console's group and indent state is shared with the core's seam writes | `node/lockdown.ts` | flag and stop | Measured, not built: freezing `inspect` and its three option objects makes each write throw. For the console, a per-caller group state, or a seam that does not write through the console | **Yes** |
+| F10 | **Stop (the third stop condition).** A built-in module's export reaches an edition, and its process-wide options are writable. The core's audit seam shares the console's state with edition code | `node/lockdown.ts` | flag and stop | Measured, not built: freezing the export and its option objects. For the console, a seam writer of the core's own | **Yes** |
 
 ## 2. What was built
 
@@ -162,7 +160,7 @@ code-from-strings flag. It covered:
 - engine hooks;
 - finalization callbacks;
 - module namespaces and the override case;
-- the console's group state and `inspect.custom`.
+- the console's shared state and a built-in module's exports.
 
 The builder reproduced each finding on the branch head and ran the supply boundary over the probe handlers. The
 boundary found nothing.
@@ -172,13 +170,13 @@ boundary found nothing.
 | Finding | Severity |
 |---|---|
 | Memory that built-ins reuse between calls, holding another principal's credentials | high |
-| The core's own timers, reachable and cancellable through timer objects | medium; RULES said closed |
-| An own `then` on a handler's result defeats the limit race | medium; RULES said closed for every `then` |
+| Timers the core created, reachable and cancellable by an edition | medium; RULES said closed |
+| A core promise resolving with a handler's value, which escapes the limit | medium; RULES said closed |
 | The result-size cap, measured on one serialization and sent from another | medium |
 | Arguments digested after the handler could rewrite them | medium |
 | A forged client capability | low |
-| `node:util`'s `inspect` and its process-wide options | low; the third stop condition |
-| The console's group state, and lines forged in the seam | low |
+| A built-in module's export and its process-wide options | low; the third stop condition |
+| The console's state shared with the audit seam | low |
 | A core immediate cancelled | low |
 
 The memory route is open on the base; the others sit in code this WO did not change or only moved, apart from the
