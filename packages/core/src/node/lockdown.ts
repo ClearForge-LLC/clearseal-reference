@@ -25,8 +25,8 @@
 // measured), and is a command-line flag the core cannot verify more cheaply than its own walk.
 //
 // Three more routes go through shared state that is not a prototype (CSR-WO-3004 R1): memory a built-in reuses between
-// calls (NODE-4), timers an edition did not create (NODE-5), and a built-in module's export Node hands to edition code,
-// with its process-wide options (NODE-6). Each is closed here, before the freeze, and checked by verifyLockdown.
+// calls (NODE-4), timers an edition did not create (NODE-5), and a built-in module's export with its process-wide
+// options (NODE-6). Each is closed here, before the freeze, and checked by verifyLockdown.
 //
 // What this is not: code the operator loads with the node (a dependency's own module scope, an agent loaded with a
 // preload flag, which the entry refuses) runs before this, and anything it changed first is frozen as it left it.
@@ -275,12 +275,9 @@ function hiddenIntrinsics(): object[] {
 }
 
 /**
- * NODE-4 (CSR-WO-3004 R1-1): no memory a built-in reuses between calls. Node hands out small buffers as views of one
- * shared block (its pool), and an unsafe allocation as memory that is not cleared, which can hold what an earlier
- * buffer held: an earlier call's credentials among it (measured: with the pool off, unsafe allocations still met an
- * earlier buffer's bytes thousands of times in a run; zero-filled, never). So the pool is turned off and both unsafe
- * allocators answer cleared memory. Node's own code reads them on `Buffer` at each call, so it allocates cleared memory
- * too. Done before the freeze, which then holds them.
+ * NODE-4 (CSR-WO-3004 R1-1): no memory a built-in reuses between calls, which can hold an earlier call's credentials
+ * (measured). The pool is turned off, and both unsafe allocators answer cleared memory, for Node's own callers too
+ * (measured: the pool off alone is not enough). Done before the freeze, which then holds them.
  */
 const zeroedAllocators = freeze({
   allocUnsafe(size: number): Buffer {
@@ -316,11 +313,9 @@ function bufferReuseClosed(): boolean {
 }
 
 /**
- * NODE-5 (CSR-WO-3004 R1-2): an edition reaches and cancels no timer it did not create. Node keeps every timer and
- * immediate on lists shared by the process, each object linked to its neighbours, so a timer object an edition holds
- * leads to the core's own. The timer globals an edition can name are replaced by a facade: each hands out an opaque
- * handle (frozen, no prototype, no link to Node's object, which only the facade holds), calls its callback with the
- * handle as `this`, never Node's object, and each clear acts only on a handle it issued; anything else is ignored.
+ * NODE-5 (CSR-WO-3004 R1-2): an edition reaches and cancels no timer it did not create. The six timer globals are a
+ * facade: each set hands out an opaque handle (frozen, prototype-less; only the facade holds Node's timer behind it)
+ * and calls its callback with the handle as `this`; a clear does nothing but on a handle the facade issued.
  * A handle's own methods (`ref`, `unref`, `hasRef`, `refresh`, `close`; an immediate's first three) act on the timer
  * behind it and answer the handle, so Node's own code and the core's, which call them on what `setTimeout` returns,
  * run unchanged. The core's call limits keep the timers they captured at load (containment/own.ts), never handed out.
@@ -454,10 +449,9 @@ function installTimerFacade(): void {
 }
 
 /**
- * NODE-6 (CSR-WO-3004 R1-5): Node hands `node:util`'s `inspect` to an object's custom inspect method whenever the
- * console formats it, so edition code holds it without importing the module. It is frozen with what it holds, and so is
- * the options object its `defaultOptions` accessor answers (Node keeps it behind the accessor, out of the walk's reach),
- * so no edition changes how the process formats values.
+ * NODE-6 (CSR-WO-3004 R1-5): the formatter (`node:util`'s `inspect`) reaches edition code without an import. It is
+ * frozen with what it holds, and so are its default options, behind an accessor the walk does not follow, so no edition
+ * changes how the process formats values.
  */
 function inspectOptions(): object {
   return (getOwnPropertyDescriptor(inspect, "defaultOptions")?.get as () => object)();

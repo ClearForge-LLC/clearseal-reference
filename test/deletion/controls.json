@@ -15297,7 +15297,7 @@
     {
       "id": "lockdown-node-prototypes",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3004 items 2 and 9, NODE-3: the Node prototypes the core relies on are frozen (the stub leaves the timer's, which the check does not sample, out of the walk)",
+      "control": "CSR-WO-3004 items 2 and 9, NODE-3: the Node prototypes the core relies on are frozen (the stub leaves the timer's, which the check does not sample, out of the walk; since R1 the timer facade (NODE-5) keeps an edition from Node's timers, so the stub also leaves Node's timer globals, with the check's clause for them)",
       "touches": [
         "packages/core/src/node/lockdown.ts"
       ],
@@ -15824,7 +15824,7 @@
     {
       "id": "dispatch-thenable-refused",
       "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3004 R1-3, SYS-16: a result that carries a then, its own or inherited, is refused as handler-result with its row",
+      "control": "CSR-WO-3004 R1-3, SYS-17: a result that carries a then, its own or inherited, is refused as handler-result with its row",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],
@@ -15833,13 +15833,13 @@
         "packages/core/test/node/edition-routes.test.ts"
       ],
       "mustFail": [
-        "SYS-16 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result"
+        "SYS-17 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result"
       ]
     },
     {
       "id": "dispatch-settled-boxed",
       "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3004 R1-3, SYS-16: no core promise resolves with what a handler settled with: the core resolves with a box it made",
+      "control": "CSR-WO-3004 R1-3, SYS-17: no core promise resolves with what a handler settled with: the core resolves with a box it made",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],
@@ -15848,13 +15848,13 @@
         "packages/core/test/node/edition-routes.test.ts"
       ],
       "mustFail": [
-        "SYS-16 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result"
+        "SYS-17 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result"
       ]
     },
     {
       "id": "dispatch-serialized-once",
       "section8": "Runtime input validation against the pinned schema; output size cap",
-      "control": "CSR-WO-3004 R1-4, SYS-16: a handler's result is serialized once, as it settles, and the core reads only the parsed copy",
+      "control": "CSR-WO-3004 R1-4, SYS-17: a handler's result is serialized once, as it settles, and the core reads only the parsed copy",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],
@@ -15863,13 +15863,13 @@
         "packages/core/test/node/edition-routes.test.ts"
       ],
       "mustFail": [
-        "SYS-16 (R1-4): a result is serialized once: the size cap is measured on the bytes the reply sends"
+        "SYS-17 (R1-4): a result is serialized once: the size cap is measured on the bytes the reply sends"
       ]
     },
     {
       "id": "dispatch-args-digest-before",
       "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
-      "control": "CSR-WO-3004 R1-4, SYS-16, AU-5: the tool-call row's digest is taken before the handler runs",
+      "control": "CSR-WO-3004 R1-4, SYS-17, AU-5: the tool-call row's digest is taken before the handler runs",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],
@@ -15878,13 +15878,13 @@
         "packages/core/test/node/edition-routes.test.ts"
       ],
       "mustFail": [
-        "SYS-16 (R1-4): the tool-call row digests the arguments the client sent, whatever the handler does to them"
+        "SYS-17 (R1-4): the tool-call row digests the arguments the client sent, whatever the handler does to them"
       ]
     },
     {
       "id": "dispatch-caps-copy",
       "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3004 R1-4, SYS-16, MR-8: the handler is handed a copy of the client's capabilities, and the check reads the original",
+      "control": "CSR-WO-3004 R1-4, SYS-17, MR-8: the handler is handed a copy of the client's capabilities, and the check reads the original",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],
@@ -15893,13 +15893,13 @@
         "packages/core/test/node/edition-routes.test.ts"
       ],
       "mustFail": [
-        "SYS-16 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not"
+        "SYS-17 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not"
       ]
     },
     {
       "id": "own-frozen-copy",
       "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3004 R1-4, SYS-16: the copy a handler is handed is frozen throughout (containment/own.ts frozenCopyOwn)",
+      "control": "CSR-WO-3004 R1-4, SYS-17: the copy a handler is handed is frozen throughout (containment/own.ts frozenCopyOwn)",
       "touches": [
         "packages/core/src/containment/own.ts"
       ],
@@ -15908,7 +15908,7 @@
         "packages/core/test/node/edition-routes.test.ts"
       ],
       "mustFail": [
-        "SYS-16 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not"
+        "SYS-17 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not"
       ]
     },
     {

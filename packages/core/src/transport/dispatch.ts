@@ -117,7 +117,7 @@ export async function dispatch(classified: Classified, ctx: DispatchContext): Pr
     checkMirroredHeaders(request, ctx.headers, era);
     const result = await route(era, request, params, clientCapabilities, ctx);
     const body = { jsonrpc: "2.0" as const, id: request.id, result };
-    // SYS-16 (CSR-WO-3004 R1-4): serialized once; the cap is measured on, and the reply sends, these bytes.
+    // SYS-17 (CSR-WO-3004 R1-4): serialized once; the cap is measured on, and the reply sends, these bytes.
     const json = JSON.stringify(body);
     if (Buffer.byteLength(json) > ctx.limits.maxResultBytes) {
       ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
@@ -559,7 +559,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   RecordingCage.bind(cage, call);
   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
-  // SYS-16 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after
+  // SYS-17 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after
   // it reads what the client sent.
   const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: frozenCopyOwn(caps), cage };
   if (modern) {
@@ -613,7 +613,7 @@ function refusedArguments(era: Era, name: string, verdict: ValidationVerdict, ct
  */
 async function runHandler(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, facade: Facade): Promise<unknown> {
   const outcome = { value: "error" };
-  // SYS-16 (CSR-WO-3004 R1-4): digested before the handler runs, so the row's digest is of what the client sent, whatever
+  // SYS-17 (CSR-WO-3004 R1-4): digested before the handler runs, so the row's digest is of what the client sent, whatever
   // the handler does to the object it is handed.
   const argsDigest = ctx.digestArgs(args);
   try {
@@ -679,7 +679,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     ctx.audit("handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call timed out"));
   }
-  // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts. SYS-16
+  // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts. SYS-17
   // (CSR-WO-3004 R1-3, R1-4): no core promise resolves with what the handler settled with. The handler's promise is
   // followed by the captured `then`, and its value is read once, as it settles (readOnce), into a box the core made.
   const running = new PromiseOwn<Settled>((resolve, reject) => {
@@ -754,7 +754,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   }
   if (failed === undefined && result !== undefined) {
     if (result.refused === undefined) return result.value;
-    // SYS-16: a result that cannot be read once: one that carries a `then`, or that does not serialize.
+    // SYS-17: a result that cannot be read once: one that carries a `then`, or that does not serialize.
     outcome.value = "handler-result";
     ctx.audit("handler-result", { ...target.subject, reason: result.refused });
     // ST-5: a result that does not serialize is answered as before, by the server's last resort (500, no id, both eras).
@@ -787,7 +787,7 @@ interface Settled {
 const thenable = (value: unknown): boolean => ((typeof value === "object" && value !== null) || typeof value === "function") && "then" in value;
 
 /**
- * SYS-16 (CSR-WO-3004 R1-3, R1-4): reads what a handler settled with, once, synchronously as it settles. A value that
+ * SYS-17 (CSR-WO-3004 R1-3, R1-4): reads what a handler settled with, once, synchronously as it settles. A value that
  * carries a `then` is refused before any promise sees it. Otherwise it is serialized once (its `toJSON` and getters run
  * once, here) and parsed back, so everything the core reads of the result afterwards (its shape, its input requests,
  * the capabilities they need, its size, the reply's bytes) comes from one serialization no handler holds.

@@ -160,8 +160,7 @@ export function renderAuditLine(event: string, fields: Record<string, string | n
 }
 
 /**
- * NODE-6 (CSR-WO-3004 R1-5): the audit seam's own writer. The global console's group indentation, counters and timers
- * are shared with every caller of its methods, edition code among them, and its methods format with that state. The
+ * NODE-6 (CSR-WO-3004 R1-5): the audit seam's own writer. The global console's state is shared with edition code. The
  * seam writes through a console of its own on the same stream, made when the core loads, which no edition holds: its
  * state is the seam's, and a write that fails is ignored as the global console's is.
  */
@@ -608,7 +607,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
         if (!AUDITED_REFUSALS.has(outcome.refusal)) bursts.audit("rpc-refused", { code: outcome.refusal.code, method: loggableMethod(classified.message.method), principal: principal.id });
         refuse(res, outcome.refusal, outcome.id);
       }
-      // belt-and-suspenders: SYS-16, the bytes dispatch measured against the cap. The result was read once into data no
+      // belt-and-suspenders: SYS-17, the bytes dispatch measured against the cap. The result was read once into data no
       // handler holds (dispatch.ts readOnce), so serializing the body again would give the same bytes; this keeps the cap
       // and the reply on one serialization whatever the body comes to hold.
       else sendText(res, 200, outcome.json);

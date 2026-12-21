@@ -81,7 +81,7 @@ Kinds of field:
 | `containment-refused` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), kind (code), sink (**digest**), sinkDigest (argdigest), sinkLength (int), variables (**digest**), fileType (code) |
 | `handler-timeout`, `client-disconnect` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), limitMs (int) |
 | `handler-error` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
-| `handler-result` | `transport/dispatch.ts` (CSR-WO-3004 R1, containment/RULES.md SYS-16) | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), reason (code) |
+| `handler-result` | `transport/dispatch.ts` (CSR-WO-3004 R1, containment/RULES.md SYS-17) | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), reason (code) |
 | `legacy-input-required` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `request-state-unsealable` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `tool-call` | `transport/dispatch.ts` | caller | tool (tool), outcome (code), args (argdigest) |

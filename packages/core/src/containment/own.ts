@@ -176,7 +176,7 @@ export function anySignalOwn(a: AbortSignal, b: AbortSignal): AbortSignal {
 }
 
 /** A deep copy of `value` with every object in it frozen: what a handler is handed of the caller's own values, so what
- *  the core reads of them after the handler is what the caller sent (SYS-16). */
+ *  the core reads of them after the handler is what the caller sent (SYS-17). */
 export function frozenCopyOwn<T>(value: T): T {
   const copy = structuredCloneOwn(value);
   const pending: unknown[] = [copy];

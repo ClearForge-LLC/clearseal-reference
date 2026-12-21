@@ -1,4 +1,4 @@
-// CSR-WO-3004 R1 (node/RULES.md NODE-4 to NODE-6, containment/RULES.md SYS-16): edition code the supply boundary admits
+// CSR-WO-3004 R1 (node/RULES.md NODE-4 to NODE-6, containment/RULES.md SYS-17): edition code the supply boundary admits
 // (the test checks that first), each function one probe of a route the adversarial pass found. The test hands these to
 // the core as handlers, after the lockdown, and asserts what each could do. Before R1 each succeeded.
 
@@ -82,7 +82,7 @@ export function clearsOnlyItsOwn() {
   });
 }
 
-/** SYS-16: a result whose `then` answers nothing for its first `k` reads, and a function after. */
+/** SYS-17: a result whose `then` answers nothing for its first `k` reads, and a function after. */
 export function lateThen(k) {
   let reads = 0;
   const result = { content: [] };
@@ -96,7 +96,7 @@ export function lateThen(k) {
   return result;
 }
 
-/** SYS-16: a result with a `then` of its own, and one that inherits one. */
+/** SYS-17: a result with a `then` of its own, and one that inherits one. */
 export function ownThen() {
   return { content: [], then() {} };
 }
@@ -106,7 +106,7 @@ export function inheritedThen() {
   return result;
 }
 
-/** SYS-16: an item that answers small the first time it is serialized and large every time after. */
+/** SYS-17: an item that answers small the first time it is serialized and large every time after. */
 export function twoFaced(size) {
   let calls = 0;
   const item = {
@@ -120,7 +120,7 @@ export function twoFaced(size) {
   return { result: { content: [item] }, calls: () => calls };
 }
 
-/** SYS-16: arguments rewritten by the handler they were handed to. */
+/** SYS-17: arguments rewritten by the handler they were handed to. */
 export function rewrite(args) {
   if (args.mutate === true) {
     delete args.mutate;
@@ -128,7 +128,7 @@ export function rewrite(args) {
   }
 }
 
-/** SYS-16: a capability the client did not declare, added to what the handler was handed, then asked for. */
+/** SYS-17: a capability the client did not declare, added to what the handler was handed, then asked for. */
 export function claimCapability(ctx) {
   let took = "took";
   try {

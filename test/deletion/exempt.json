@@ -220,7 +220,7 @@
     "reason": "belt-and-suspenders, labelled at the site: the strict JSON parser before it already refuses a number out of range, so a state sealed with an infinite expiry is refused as malformed and no sealed state reaches the check with one; with the check deleted the request-state tests stay green (verified with the stub applied), and the test that seals such a state shows the parser's refusal. It keeps the expiry check correct on its own if the parser's rule ever changes"
   },
   {
-    "control": "CSR-WO-3004 R1-4, SYS-16: the reply sends the bytes dispatch measured against the result cap (transport/server.ts, sendText of outcome.json)",
+    "control": "CSR-WO-3004 R1-4, SYS-17: the reply sends the bytes dispatch measured against the result cap (transport/server.ts, sendText of outcome.json)",
     "reason": "belt-and-suspenders, labelled at the site: the result was already read once into data no handler holds (row dispatch-serialized-once), so serializing the body again gives the same bytes, and with the send of the measured bytes deleted the size-cap test stays green (verified with the stub applied). It keeps the cap and the reply on one serialization whatever the body comes to hold"
   }
 ]

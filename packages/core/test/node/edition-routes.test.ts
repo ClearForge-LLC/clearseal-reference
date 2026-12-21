@@ -1,4 +1,4 @@
-// CSR-WO-3004 R1 (node/RULES.md NODE-4 to NODE-6, containment/RULES.md SYS-16): the routes the adversarial pass found,
+// CSR-WO-3004 R1 (node/RULES.md NODE-4 to NODE-6, containment/RULES.md SYS-17): the routes the adversarial pass found,
 // each tried by edition code the supply boundary admits (fixtures/route-probe/index.js), after the lockdown, through the
 // core's own transport. Each assertion fails on the tree before R1.
 
@@ -200,7 +200,7 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
     assert.equal(await p.clearsOnlyItsOwn(), 1, "a number, a look-alike and a copy of a handle cancel nothing");
   });
 
-  void it("SYS-16 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result", async () => {
+  void it("SYS-17 (R1-3): a result that carries a `then`, its own, inherited or appearing on a later read, is answered and audited at once as handler-result", async () => {
     const p = await probe();
     // A late `then` passes the handler's own promise (its first read answers nothing); an own or inherited one is
     // returned as it is, not in a promise of the handler's, which would adopt it and never settle.
@@ -222,7 +222,7 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
     }
   });
 
-  void it("SYS-16 (R1-4): a result is serialized once: the size cap is measured on the bytes the reply sends", async () => {
+  void it("SYS-17 (R1-4): a result is serialized once: the size cap is measured on the bytes the reply sends", async () => {
     const p = await probe();
     const faced = p.twoFaced(200_000);
     const t = await transport([tool("faced", () => Promise.resolve(faced.result as never))], [], { maxResultBytes: 4_096 });
@@ -236,7 +236,7 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
     }
   });
 
-  void it("SYS-16 (R1-4): the tool-call row digests the arguments the client sent, whatever the handler does to them", async () => {
+  void it("SYS-17 (R1-4): the tool-call row digests the arguments the client sent, whatever the handler does to them", async () => {
     const p = await probe();
     const audits: { event: string; fields: Record<string, unknown> }[] = [];
     const schema = { type: "object", additionalProperties: true };
@@ -257,7 +257,7 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
     }
   });
 
-  void it("SYS-16 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not", async () => {
+  void it("SYS-17 (R1-4): a handler is handed a frozen copy of the client's capabilities, so it cannot declare one the client did not", async () => {
     const p = await probe();
     const tooks: string[] = [];
     const t = await transport([tool("honest", () => Promise.resolve((p.claimCapability({ clientCapabilities: {} } as CallContext)).result as never)), tool("liar", (_a, ctx) => {
