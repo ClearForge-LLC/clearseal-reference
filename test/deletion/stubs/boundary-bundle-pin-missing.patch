@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -622,7 +622,7 @@ export function checkBundle(dir: string): Finding[] {
+     if (pin === undefined) add(p.path, "a package the repository's lockfile does not pin: a bundle holds the core, the edition and the core's tree as the repository's lockfile pins it");
+     else if (pin.version !== p.version || pin.integrity !== p.integrity) add(p.path, `not the repository lockfile's pin (${pin.version})`);
+   }
+-  for (const pin of PINS) if (!byPath.has(pin.path)) add(pin.path, "a package of the core's tree the bundle does not hold");
++  for (const pin of PINS) if (!byPath.has(pin.path) && pin.path === "") add(pin.path, "a package of the core's tree the bundle does not hold");
+   // Installed as documented, in scratch (offline, scripts disabled, whatever the findings so far): the listing, the
+   // edition's rules, and install-time code anywhere in the tree.
+   const scratch = mkdtempSync(join(tmpdir(), "clearseal-boundary-bundle-"));

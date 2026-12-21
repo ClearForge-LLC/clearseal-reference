@@ -254,5 +254,29 @@
   {
     "control": "CSR-WO-3004 R4, RI-40: the README's release recipe and every workflow's install and pack commands carry --ignore-scripts on their own command line",
     "reason": "The deletion runner stubs package source and named test-code controls only, never the README or a workflow file. The scan that holds them is test/boundary/install-time.test.ts, which reads every documented command; the release rules' copy of the recipe has its row (release-recipe-flag). Removed by hand from the README's install, the flag's absence turned the scan and the README's own install red; removed from a workflow's install, the scan and the workflow-command test red (FEEDBACK §12.3)."
+  },
+  {
+    "control": "CLEARSEAL_BUNDLE required when the setting is read with the release check on (release/start-check.ts, releaseSettingsFrom)",
+    "reason": "a layer: with it deleted, the check reads no bundle manifest and refuses start as bundle (release-bundle-required covers the installed core with the check off); the setting only names the refusal earlier"
+  },
+  {
+    "control": "The packages and the edition compared in treeDiffers (release/bundle.ts)",
+    "reason": "a layer: a package missing or extra, or another edition's tree, is also files the bundle does not list or files not installed, refused by the file clauses, which have rows (release-bundle-file-*); these clauses name the package"
+  },
+  {
+    "control": "The bundle tool's check that its install holds exactly the packages it pins (release/bundle-tool.ts)",
+    "reason": "a layer behind npm: every tarball is refused unless it is its pin's bytes (bundle-tool-pin), and npm's clean install installs exactly the lockfile's packages; no input reaches the check"
+  },
+  {
+    "control": "The bundle check placed after the signature (release/start-check.ts, checkRelease)",
+    "reason": "an order, not a control: either order refuses a tree that is not the signed one or not the bundle's; the order decides only which reason a tampered release is refused by"
+  },
+  {
+    "control": "parseBundle's exact members and the rest of its shape (release/bundle.ts)",
+    "reason": "a strict reader: a member it does not know has no reader at start or in the boundary, and a missing or ill-typed one fails its own field's check; the two path checks have rows (bundle-parse-tarball-path, bundle-parse-package-path)"
+  },
+  {
+    "control": "The bundle-offline CI job (.github/workflows/ci.yml, .github/scripts/bundle-offline.sh)",
+    "reason": "workflow-level, not a package control: it runs the documented install and the start-side suite in a network namespace with no route out, and fails unless the namespace reaches nothing"
   }
 ]

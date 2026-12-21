@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/release/start-check.ts b/packages/core/src/release/start-check.ts
-index 4e0a67a..5d42877 100644
 --- a/packages/core/src/release/start-check.ts
 +++ b/packages/core/src/release/start-check.ts
-@@ -37,7 +37,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
-   const value = env["RELEASE_INTEGRITY"];
-   const keys = env["CLEARSEAL_RELEASE_KEYS"];
+@@ -47,7 +47,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
    const hasKeys = keys !== undefined && keys !== "";
+   const named = env["CLEARSEAL_BUNDLE"];
+   const bundle = named === undefined || named === "" ? undefined : pathOrFileUrl(named, "CLEARSEAL_BUNDLE");
 -  if (value === "off") {
 +  if (value === "off" || value === undefined) {
      if (hasKeys) throw new SettingsError("RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set: a key set named is never ignored; unset one of them");
-     return Object.freeze({ integrity: "off", keys: undefined });
+     return Object.freeze({ integrity: "off", keys: undefined, bundle });
    }

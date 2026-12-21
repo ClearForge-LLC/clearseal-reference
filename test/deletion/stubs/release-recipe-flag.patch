@@ -1,11 +1,11 @@
 --- a/packages/core/src/release/RULES.md
 +++ b/packages/core/src/release/RULES.md
-@@ -21,7 +21,7 @@ a node refuses to start on a tree that is not the one released.
+@@ -25,7 +25,7 @@ A release root is the documented install of one checked bundle, never a workspac
+    at the release's commit.
+ 2. Check it (`npm run boundary -- <bundle>`).
+ 3. Copy the bundle's `package.json`, `package-lock.json` and `tarballs/` into an empty directory, and install there
+-   with `npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier`.
++   with `npm ci --offline --omit=dev --no-bin-links --no-update-notifier`.
+ 4. Remove `node_modules/.package-lock.json`.
+ 5. Sign it (`npm run release -- sign`).
  
- A release root is a production install made from packed tarballs, never a workspace:
- 1. Pack the core and the edition (`npm pack --ignore-scripts`).
--2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links --ignore-scripts` (or
-+2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links` (or
-    `npm install --omit=dev --no-bin-links --ignore-scripts` of the tarballs).
- 3. Remove `node_modules/.package-lock.json`.
- 4. Sign it (`npm run release -- sign`).

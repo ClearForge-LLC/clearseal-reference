@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -590,7 +590,7 @@ export function checkBundle(dir: string): Finding[] {
+   const dependencies = { [CORE_PACKAGE]: `file:${core.tarball}`, [bundle.edition]: `file:${edition.tarball}` };
+   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+   const sorted = (o: unknown): unknown => (isRecord(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])) : o);
+-  if (Object.keys(pkg).sort().join(",") !== "dependencies,name,private" || pkg["private"] !== true || !same(sorted(pkg["dependencies"]), sorted(dependencies))) add("package.json", "it is a private package whose dependencies are the core and the edition, each by its tarball in the bundle, and nothing else");
++  if (Object.keys(pkg).sort().join(",") !== "dependencies,name,private" || pkg["private"] !== true) add("package.json", "it is a private package whose dependencies are the core and the edition, each by its tarball in the bundle, and nothing else");
+   const entries = isRecord(lock["packages"]) ? lock["packages"] : {};
+   if (Object.keys(lock).sort().join(",") !== "lockfileVersion,name,packages,requires" || lock["lockfileVersion"] !== 3 || lock["requires"] !== true || lock["name"] !== pkg["name"]) add("package-lock.json", "it is a version 3 lockfile of the bundle's package.json, and nothing else");
+   const top = entries[""];

@@ -16818,6 +16818,418 @@
       "mustFail": [
         "NODE-9 (CSR-WO-3004 R3): an edition file written after the check and before the walk is refused at start as edition-unlisted: the walk and the signed listing must agree"
       ]
+    },
+    {
+      "id": "release-bundle-differs",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-43): start refuses an installed tree that is not its bundle's, with the release check on and off",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-bundle-differs.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts",
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "F34: a registry whose copy of the edition's fields brings another package; the bundle's package.json and lockfile put back in the root after",
+        "F39: an honest registry where an in-range release of a package of the core's tree brings another",
+        "after the documented install, a package swapped, added or removed is refused at start",
+        "a changed core module, schema worker, dependency or handler is refused before its code runs; under RELEASE_INTEGRITY=off the handler's code does run"
+      ]
+    },
+    {
+      "id": "release-bundle-required",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-43): an installed core starts only with its bundle named, whatever RELEASE_INTEGRITY says",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-bundle-required.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "an installed core with no bundle named refuses start"
+      ]
+    },
+    {
+      "id": "release-bundle-outside-root",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-43, RI-23): the bundle's manifest the operator names lies outside the root it judges",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-bundle-outside-root.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "the bundle's manifest inside the root, or not a bundle's, refuses start"
+      ]
+    },
+    {
+      "id": "release-development-tree-workspace",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-44): a core outside an install is a development tree only as the repository's own workspace",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-development-tree-workspace.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a core outside an install and outside the repository's workspace is no development tree: linked from a folder, copied elsewhere, or the repository installed as a package, each refuses start with the check off, an unchecked package beside it"
+      ]
+    },
+    {
+      "id": "release-development-tree-no-bundle",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-44): a bundle named for the source tree refuses start",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-development-tree-no-bundle.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "the source tree is a development tree: it starts with no bundle, and its row says so; a bundle named for it refuses start"
+      ]
+    },
+    {
+      "id": "release-bundle-holds-loads-off",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-43, RI-32): with the release check off, every later load is held to the listing the bundle's check agreed",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/release-bundle-holds-loads-off.patch",
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "with the release check off, a module changed after the bundle's check and then imported is refused, and its code never runs (RI-43)"
+      ]
+    },
+    {
+      "id": "release-bundle-file-not-bundles",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-43): a file installed that the bundle does not list is a difference",
+      "touches": [
+        "packages/core/src/release/bundle.ts"
+      ],
+      "stub": "stubs/release-bundle-file-not-bundles.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "after the documented install, a package swapped, added or removed is refused at start"
+      ]
+    },
+    {
+      "id": "release-bundle-file-bytes",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-43): a file of other bytes than the bundle lists is a difference",
+      "touches": [
+        "packages/core/src/release/bundle.ts"
+      ],
+      "stub": "stubs/release-bundle-file-bytes.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "after the documented install, a package swapped, added or removed is refused at start"
+      ]
+    },
+    {
+      "id": "release-bundle-file-not-installed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-43): a file the bundle lists and the tree does not hold is a difference",
+      "touches": [
+        "packages/core/src/release/bundle.ts"
+      ],
+      "stub": "stubs/release-bundle-file-not-installed.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "after the documented install, a package swapped, added or removed is refused at start"
+      ]
+    },
+    {
+      "id": "bundle-parse-tarball-path",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-41): a bundle's manifest names each tarball inside tarballs/",
+      "touches": [
+        "packages/core/src/release/bundle.ts"
+      ],
+      "stub": "stubs/bundle-parse-tarball-path.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a manifest that names a tarball outside tarballs/, or a package by a path with a dot segment, is refused before anything is read by it"
+      ]
+    },
+    {
+      "id": "bundle-parse-package-path",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-41): a bundle's package path is node_modules/<name>, nested or not, with no dot segment",
+      "touches": [
+        "packages/core/src/release/bundle.ts"
+      ],
+      "stub": "stubs/bundle-parse-package-path.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a manifest that names a tarball outside tarballs/, or a package by a path with a dot segment, is refused before anything is read by it"
+      ]
+    },
+    {
+      "id": "bundle-tool-pin",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-41): the bundle tool takes each package of the core's tree only as the repository lockfile's pin's bytes",
+      "touches": [
+        "packages/core/src/release/bundle-tool.ts"
+      ],
+      "stub": "stubs/bundle-tool-pin.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "the bundle tool refuses a tarball of the core's tree whose bytes are not the repository lockfile's pin"
+      ]
+    },
+    {
+      "id": "bundle-tool-edition-name",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-41): the bundle tool refuses an edition by a name of the core's tree",
+      "touches": [
+        "packages/core/src/release/bundle-tool.ts"
+      ],
+      "stub": "stubs/bundle-tool-edition-name.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "an edition named as a package of the core's tree is refused by the bundle tool (rule (g) refuses the name too)"
+      ]
+    },
+    {
+      "id": "release-recipe-bundle",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R5 (RI-42): the release rules' recipe installs the bundle offline, as the README does, and every documented install is the toolchain's or the bundle's",
+      "touches": [
+        "packages/core/src/release/RULES.md"
+      ],
+      "stub": "stubs/release-recipe-bundle.patch",
+      "tests": [
+        "packages/core/test/boundary/install-time.test.ts"
+      ],
+      "mustFail": [
+        "every install the repository documents is the repository's own toolchain install or the bundle's documented install: none installs a node any other way (RI-42)",
+        "the release rules state the README's recipe command"
+      ]
+    },
+    {
+      "id": "boundary-bundle-unpinned",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): a bundle holds no package the repository's lockfile does not pin, at any lockfile path",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-unpinned.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a package the repository's lockfile does not pin is refused, wherever it installs, and so is one that declares an install script"
+      ]
+    },
+    {
+      "id": "boundary-bundle-pin-moved",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): each package of the core's tree is at the repository lockfile's version and integrity",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-pin-moved.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a pin moved or missing is refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-pin-missing",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): a bundle holds every package of the core's tree",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-pin-missing.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a pin moved or missing is refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-tarball-integrity",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): every tarball is its integrity's bytes",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-tarball-integrity.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a tarball whose bytes are not its integrity, and an entry of the directory that is not the bundle's, are refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-entries",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): a bundle's directory holds its three files and its tarballs only",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-entries.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a tarball whose bytes are not its integrity, and an entry of the directory that is not the bundle's, are refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-lock-keys",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): a lockfile entry holds only allowlisted fields, so none links, chooses by platform or marks install scripts",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-lock-keys.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a lockfile entry's field by which npm would link, choose by platform or run install scripts is refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-package-json",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): a bundle's package.json depends on the core and the edition, and nothing else",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-package-json.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "package.json naming a third package, and a manifest that does not hash its files, are refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-manifest-hash",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): the manifest hashes the bundle's package.json and lockfile",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-manifest-hash.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "package.json naming a third package, and a manifest that does not hash its files, are refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-core-repo",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): a bundle's core is this repository's, as packed here",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-core-repo.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a core that is not this repository's, as packed here, is refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-listing",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): installed as documented, the bundle is its manifest's listing",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-listing.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a manifest whose listing is not the documented install's is refused"
+      ]
+    },
+    {
+      "id": "boundary-bundle-tree-scripts",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): no package of the bundle's tree declares a script npm runs at install",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-tree-scripts.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a package the repository's lockfile does not pin is refused, wherever it installs, and so is one that declares an install script"
+      ]
+    },
+    {
+      "id": "boundary-bundle-edition-rules",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): the edition as the bundle installs it passes rules (a) to (i)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-edition-rules.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "the edition as the bundle installs it is held to its own rules: one that reads process is refused"
+      ]
+    },
+    {
+      "id": "boundary-name-string",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (g), FEEDBACK F40): an edition's name that is no string is refused, not skipped past the core's tree",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-name-string.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof install-time code: an edition whose name is 42, no string, is refused",
+      "red-proof install-time code: an edition whose name is [\"ret\"], no string, is refused",
+      "red-proof install-time code: an edition whose name is null, no string, is refused"
+      ]
     }
   ]
 }

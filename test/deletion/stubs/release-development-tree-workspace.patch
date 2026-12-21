@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -180,6 +180,7 @@ function releaseRoot(entryUrl: string): string {
+  * resolver placed anywhere else is refused, not taken for a development tree.
+  */
+ function inWorkspace(core: string): boolean {
++  if (core !== "") return true;
+   if (core.split(sep).includes("node_modules") || basename(core) !== "core" || basename(dirname(core)) !== "packages") return false;
+   try {
+     const top = parseJsonStrict(readFileSync(join(dirname(dirname(core)), "package.json"), "utf8"), 4) as { name?: unknown; workspaces?: unknown };

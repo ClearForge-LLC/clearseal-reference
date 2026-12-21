@@ -1,10 +1,8 @@
-diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index f380e51..1066853 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -234,7 +234,7 @@ export class PreparedNode {
+@@ -304,7 +304,7 @@ export class PreparedNode {
     */
-   static prepare(settings: Settings, options: StartNodeOptions = {}, release?: VerifiedRelease): PreparedNode {
+   static prepare(settings: Settings, options: StartNodeOptions = {}, release?: VerifiedRelease, tree: "bundle" | "development" = "development"): PreparedNode {
      // RI-20: a start the release check did not verify is an explicit RELEASE_INTEGRITY=off, never a default.
 -    if ((release === undefined) !== (settings.release.integrity === "off")) throw new NodeStartError(release === undefined ? "no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off (release/RULES.md RI-20)" : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");
 +    if ((release === undefined) !== (settings.release.integrity === "off") && false) throw new NodeStartError(release === undefined ? "no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off (release/RULES.md RI-20)" : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");

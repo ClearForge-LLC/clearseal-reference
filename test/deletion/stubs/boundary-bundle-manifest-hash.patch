@@ -1,0 +1,10 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -562,7 +562,6 @@ export function checkBundle(dir: string): Finding[] {
+   const text = (f: string): string | undefined => {
+     try {
+       const bytes = readFileSync(join(dir, f));
+-      if (sha256Hex(bytes) !== (f === "package.json" ? bundle.package : bundle.lockfile)) add(f, "its SHA-256 is not the manifest's");
+       return bytes.toString("utf8");
+     } catch {
+       add(f, "missing");

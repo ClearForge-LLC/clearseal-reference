@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -557,7 +557,7 @@ export function checkBundle(dir: string): Finding[] {
+   const byPath = new Map(bundle.packages.map((p) => [p.path, p] as const));
+   // The directory: the three files and one tarball per package, regular files only.
+   const tarballs = new Set(bundle.packages.map((p) => p.tarball));
+-  for (const e of readdirSync(dir, { withFileTypes: true })) if (!(e.isFile() && ["package.json", "package-lock.json", BUNDLE_MANIFEST].includes(e.name)) && !(e.isDirectory() && e.name === "tarballs")) add(e.name, "not an entry of a bundle");
++  for (const e of readdirSync(dir, { withFileTypes: true })) if (!(e.isFile() && ["package.json", "package-lock.json", BUNDLE_MANIFEST].includes(e.name)) && !(e.isDirectory() && e.name === "tarballs") && e.name === "") add(e.name, "not an entry of a bundle");
+   for (const e of readdirSync(join(dir, "tarballs"), { withFileTypes: true })) if (!e.isFile() || !tarballs.has(`tarballs/${e.name}`)) add(`tarballs/${e.name}`, "not the tarball of a package the manifest names");
+   const text = (f: string): string | undefined => {
+     try {

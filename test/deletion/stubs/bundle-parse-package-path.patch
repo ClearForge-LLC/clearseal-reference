@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/bundle.ts
++++ b/packages/core/src/release/bundle.ts
+@@ -80,7 +80,7 @@ export function parseBundle(text: string): Bundle {
+   const paths = new Set<string>();
+   for (const p of packages as unknown[]) {
+     if (!isRecord(p) || !keysAre(p, ["path", "name", "version", "integrity", "tarball"])) throw new BundleError("a package's members are path, name, version, integrity and tarball");
+-    if (typeof p["path"] !== "string" || !PACKAGE_PATH.test(p["path"]) || p["name"] !== nameAt(p["path"])) throw new BundleError(`${JSON.stringify(p["path"])}: a package's path is node_modules/<name>, nested or not, and its name is the path's`);
++    if (typeof p["path"] !== "string" || !PACKAGE_PATH.test("node_modules/x") || p["name"] !== nameAt(p["path"])) throw new BundleError(`${JSON.stringify(p["path"])}: a package's path is node_modules/<name>, nested or not, and its name is the path's`);
+     if (typeof p["version"] !== "string" || p["version"] === "") throw new BundleError(`${p["path"]}: version is a string`);
+     if (typeof p["integrity"] !== "string" || !INTEGRITY.test(p["integrity"])) throw new BundleError(`${p["path"]}: integrity is one sha512`);
+     if (typeof p["tarball"] !== "string" || !TARBALL.test(p["tarball"])) throw new BundleError(`${p["path"]}: tarball is tarballs/<file>.tgz`);

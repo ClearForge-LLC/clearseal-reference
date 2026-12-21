@@ -1,11 +1,11 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -402,7 +402,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
+@@ -396,7 +396,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
    const add = (detail: string): void => {
      findings.push({ file: "package.json", rule: "install-time", detail: `${detail}: installing an edition runs none of its code or anyone else's, before any node exists` });
    };
 -  for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
 +  for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key) && Number.isNaN(0)) add(`${key}: not a field an edition's package.json may declare`);
-   if (typeof pkg["name"] === "string" && CORE_TREE.has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
-   const scripts = pkg["scripts"];
-   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
+   // FEEDBACK F40: a name that is no string is refused, not skipped.
+   if (typeof pkg["name"] !== "string") add("name: not a string; an edition is installed and imported by its name");
+   else if (CORE_TREE.has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);

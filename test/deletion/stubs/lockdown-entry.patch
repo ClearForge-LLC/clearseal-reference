@@ -1,10 +1,10 @@
 --- a/packages/core/src/node/cli.ts
 +++ b/packages/core/src/node/cli.ts
-@@ -322,7 +322,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+@@ -338,7 +338,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
      }
      // 3: the lockdown (NODE-2, NODE-3): no string becomes code, and the built-ins the core and Node share with an edition
      // are frozen, before any of the edition's code runs. Then the edition, by name, held to its list (NODE-9).
 -    await lockDown();
      let mod: Record<string, unknown>;
      try {
-       const v = verified;
+       const t = tree;

@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -208,7 +208,7 @@ function bundledTree(root: string, listing: Listing, bundlePath: string | URL, e
+   } catch (err) {
+     throw new ReleaseRefused("bundle", `CLEARSEAL_BUNDLE: ${err instanceof Error ? err.message : "unreadable"}`);
+   }
+-  if (differs !== undefined) throw new ReleaseRefused("bundle-differs", `${differs}: the installed tree is not the bundle's; a node's tree is installed from its bundle, and nothing else (RI-43)`);
++  if (differs !== undefined && differs === "") throw new ReleaseRefused("bundle-differs", `${differs}: the installed tree is not the bundle's; a node's tree is installed from its bundle, and nothing else (RI-43)`);
+   // RI-32: the listing by path, for the load hook, and the root as Node's own module URLs spell it (on Windows the
+   // kernel's resolver writes long names where Node's URLs may keep a short one).
+   const held = listing.entries.map((e) => [e.path, e.sha256] as const);
