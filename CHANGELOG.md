@@ -442,7 +442,12 @@ The tags so far, each beside the commit it names. These lines record tags that a
   (SYS-18); input responses are copied when the request is read and handed frozen (SYS-17); a last resort answers and
   records every running call, checkpoints the store and exits, and busy work is stated as the in-process limit
   (SYS-19). R2's adversarial pass found one install shape where the allowlist is still incomplete, older than R2; it is
-  a flag-and-stop with the gate's question (FEEDBACK F21).
+  a flag-and-stop with the gate's question (FEEDBACK F21). R3, by the gate's ruling, closes that class by construction:
+  the node loads, of an edition, exactly the files the supply boundary's walk read, with the bytes hashed at start, on
+  every install shape, and refuses every other load of an edition; on a verified release the signed listing must agree
+  with that list, and a setting that keeps install-link paths is refused at start (NODE-9). The boundary reads each
+  `package.json` with the strict reader (F22); the last resort holds from before the edition is imported, and no call
+  is served before the node has started (SYS-19, F24).
 
 ### Changed
 

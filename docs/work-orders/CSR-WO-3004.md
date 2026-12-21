@@ -176,6 +176,20 @@ Ruled by the gate after R1's stop: fixed inside this work order.
 R2's adversarial pass found one install shape where R2-1's allowlist is still incomplete: a flag-and-stop with the
 gate's question (FEEDBACK F21).
 
+### R3. The edition's files, by construction
+
+Ruled by the gate after R2's stop: F21 is fixed inside this work order, structurally, since it and F15 share a cause.
+- **R3-1.** The node loads, of an edition, exactly the files the supply boundary's walk read, by real path and with
+  the bytes hashed at start, on every install shape: the dependency tree, a folder or linked install, the source tree,
+  a signed release. Every other load of an edition is refused. The list is the core's, from one walk the boundary
+  shares, made at start before the lockdown and frozen.
+- **R3-2.** On a verified release, the signed listing and the list must agree, or start is refused.
+- **R3-3.** Tests through the real entry on each shape; the hook fed an empty list, another edition's list and other
+  digests; files changed or added after the walk; deletion rows for each layer.
+- **R3-4.** F22: each `package.json` is read with the strict reader. F24: the last resort holds from before the
+  edition is imported.
+- **R3-5.** An adversarial pass against the construction and a reduction pass, reported in FEEDBACK §11.
+
 ## Tests
 
 Every new control has a red-proof (red on the base by its own assertion) and a deletion row; the coverage detector

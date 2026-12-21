@@ -60,6 +60,19 @@ refuse that kind at load as well), or in its own. Two Lows the pass found are lo
 code), with two leads (F24). R2 also found and fixed one regression of its own before parking: its first head refused
 every verified release start (§10.1).
 
+**R3 (ruled by the gate after R2's stop).** F21 is fixed in this work order, by construction rather than another rule,
+since F15 and F21 share a cause (§11):
+- **F21:** the node loads, of an edition, exactly the files the supply boundary's walk read, with the bytes it hashed at
+  start, on every install shape; everything else of an edition is refused at load. One walk serves the boundary and the
+  node; the list is the core's, made from the tree it is about to import; on a verified release the signed listing must
+  agree with it (NODE-9);
+- **F22:** the boundary reads each `package.json` with the strict reader;
+- **F24:** the last resort holds from before the edition is imported, and no call is served before the node has
+  started; the two-readers lead is closed (SYS-19, NODE-9).
+
+R3's adversarial pass, on the construction itself, found no Critical or High. It found one Medium, fixed in R3 (F25: a
+setting that keeps install-link paths, now refused at start), and three Lows and a lead, logged (F26 to F29).
+
 Every other item is built. The other stop conditions did not fire:
 - every dependency of the core and of the reference editions runs under the frozen built-ins, unchanged (§0.2);
 - code from strings is refused on every start path, on Linux and Windows (§0.1);
@@ -128,16 +141,21 @@ Every other item is built. The other stop conditions did not fire:
 | F12 | On a seam-only node, edition code writes to the same stderr through the global console, so it can write a line that looks like a seam line. With an audit store, the store is the record | `node/start.ts` | limit, stated (NODE-6) | Keep stated: an operator who needs the record runs a store | No |
 | F13 | The reach harness (`containment/harness.ts`) awaits a handler's value itself, outside dispatch, so SYS-17's read-once does not cover it | `containment/harness.ts` | limit, stated | Keep: the harness runs only in a process no node has locked down (NODE-3's limits), as a test tool | No |
 | F14 | NODE-4's cost: a small buffer from a string allocates about 20 times slower; a call through the transport took about 3 to 20% longer (§9) | `node/lockdown.ts` | cost, measured | Keep: the alternative leaves credentials readable | Confirm |
-| F15 | A kind of edition file whose run-time rules the supply boundary does not model reaches `process` after the lockdown, and from it every built-in module | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | Critical; fixed (R2), one install shape open (F21) | An allowlist of module kinds: refused statically (rule (h)) and at load (a hook the lockdown holds, checked at start) (NODE-7) | Ruled: fix in R2. **Fixed** but for F21 |
+| F15 | A kind of edition file whose run-time rules the supply boundary does not model reaches `process` after the lockdown, and from it every built-in module | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | Critical; fixed (R2), its install-shape remainder fixed by construction (R3, F21) | An allowlist of module kinds: refused statically (rule (h)) and at load (a hook the lockdown holds, checked at start) (NODE-7) | Ruled: fix in R2. **Fixed** (R3 closes the class, NODE-9) |
 | F16 | A process-wide global reports other calls' request data, credentials included, to edition code | `node/lockdown.ts`, the supply boundary | High; fixed (R2) | The timeline's globals removed at load and named in the boundary; the global clock holds the clock alone; the core reads its own capture; the other process-wide globals swept (NODE-8) | Ruled: fix in R2. **Fixed** |
 | F17 | A value the core hands a handler leads to the core's own state for the call: the handler can end its own call early, recorded as a timeout, or have a real timeout recorded as a disconnect. Only its own call | `transport/dispatch.ts`, `containment/own.ts` | Medium; fixed (R2) | A signal of the handler's own, aborted one way by dispatch, linked to no signal of the core's; the kind of the end is dispatch's own flag (SYS-18) | Ruled: fix in R2. **Fixed** |
 | F18 | One edition's failure or busy work stops the process, or holds other calls past their limits; the calls in flight get no answer and no row, or a row that says `ok` | `node/start.ts`, `transport/server.ts`, `transport/dispatch.ts` | Medium; fixed (R2), the busy-work part stated | A last resort on the entry's process: every call in flight answered and recorded, the node's row, the store checkpointed, exit 1. A result past its limit is recorded as the limit's. Busy work stated as the in-process limit with its measured bound; a process per edition is the remedy (SYS-19) | Ruled: fix in R2. **Fixed**; busy work stated |
 | F19 | A result's own code runs outside its call's context when the result is read, so a cage use from there is refused but recorded against the wrong actor | `transport/dispatch.ts` | Low; fixed (R2) | Read the result inside the call's context (SYS-17) | Ruled: fix if small. **Fixed** |
 | F20 | Leads, not reproduced as harm: a few shared objects stay writable while nothing reads them, and some process-wide state is shared between editions (a channel between editions, no reach into the core); a result that is no object is recorded `ok` and answered 500 | `node/lockdown.ts`, `transport/dispatch.ts` | Low; handled (R2) | See §10: the shared objects frozen; the process-wide state stated in NODE-8's sweep; the no-object result recorded as what it is | Ruled: fix if trivial. **Handled** |
-| F21 | **Stop (R2's adversarial pass).** On an install whose edition lies outside the dependency tree, a file of the edition that the supply boundary never reads still loads after the lockdown, and reaches `process`, the operator's files and other calls' credentials, through the real entry. Older than R2 (R1's head and `main` have it). A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8) | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | High (Critical in effect, on that install shape) ; open | The boundary reads or refuses every file the node can load, and the load layer refuses what it would not read | **Yes**: R3 of this WO, or its own |
-| F22 | The static rule (h) reads one malformed shape of `package.json` otherwise than Node does, so it misjudges a file's kind; the load hook still refuses it | `test/boundary/supply-boundary.ts` | Low; open | Read the package's fields as Node's own reader does, or refuse the shape | No; logged |
+| F21 | **Stop (R2's adversarial pass).** On an install whose edition lies outside the dependency tree, a file of the edition that the supply boundary never reads still loads after the lockdown, and reaches `process`, the operator's files and other calls' credentials, through the real entry. Older than R2 (R1's head and `main` have it). A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8) | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | High (Critical in effect, on that install shape); fixed (R3) | By construction (NODE-9): the node loads, of an edition, exactly the files the boundary's walk read, with the bytes hashed at start, on every install shape; everything else of an edition is refused at load | Ruled (after R2's stop): fix in R3, structurally, since F15 and F21 share a cause. **Fixed** |
+| F22 | The static rule (h) reads one malformed shape of `package.json` otherwise than Node does, so it misjudges a file's kind; the load hook still refuses it | `test/boundary/supply-boundary.ts` | Low; fixed (R3) | Each `package.json` read with the strict reader: a key given twice is a finding (package-json at the root, an unreadable scope below it) | Ruled: ride along in R3. **Fixed** |
 | F23 | The clock's function behind the global clock (NODE-8) was not frozen: a writable object every call reaches, a channel for edition data only (no core reader) | `node/lockdown.ts` | Low; fixed (R2) | Frozen with its object; a row | No; fixed |
-| F24 | Leads, not reproduced: a difference between two readers of the same edition file (on F21's install shape only); and a window at start, before the entry installs the last resort, in which an edition's failure would end the process without it | the supply boundary; `node/cli.ts` | Low; leads | Review with F21 | No; logged |
+| F24 | Leads, not reproduced: a difference between two readers of the same edition file (on F21's install shape only); and a window at start, before the entry installs the last resort, in which an edition's failure would end the process without it | the supply boundary; `node/cli.ts` | Low; fixed (R3) | The last resort installed by the entry before anything of the edition is imported, bound to the prepared node and then the running one; the transport answers 503 (`node-starting`) until it has started (SYS-19). The two-readers lead is closed: an edition's files load as JavaScript only (NODE-9) | Ruled: ride along in R3. **Fixed** |
+| F25 | **R3's adversarial pass.** With the operator's setting that keeps install-link paths (a flag, in `NODE_OPTIONS` or on the command line, or its environment variable), a later import of a folder or linked edition follows its install link afresh, so a link retargeted after the walk by someone with write access to its directory leads to files the walk never read, which then run | `node/cli.ts`, NODE-9 | Medium; fixed (R3) | Refuse the setting at start, by every spelling (NODE-9), with a row | No; fixed |
+| F26 | Under the same setting, a listed module can be evaluated twice by a second spelling of its path; the bytes are the hashed ones | NODE-9 | Low; closed by F25's refusal | None beyond F25 | No; logged |
+| F27 | NODE-9's text said a package `imports` map always lands on a file; it can land on a built-in, which the hook admits like any `node:` import (the boundary refuses the specifier statically) | `node/RULES.md` | Low; the text corrected (R3) | Stated as measured | No; logged |
+| F28 | The static boundary admits a few import spellings that the node then refuses at load (a search or hash on a file, a value import of the core, a path through the process's own root), so such an edition passes the boundary and never starts. It fails closed | `test/boundary/supply-boundary.ts` | Low; open | Refuse the same spellings statically, so the two layers agree | No; logged |
+| F29 | Lead, not measured: the boundary reads the edition's own install scripts, not its dependencies'. Install-time, outside NODE-9; at run time an edition's file imports nothing outside its own list | `test/boundary/supply-boundary.ts` | Low; lead | Review with the supply chain's install-time rules | No; logged |
 
 ## 2. What was built
 
@@ -593,3 +611,147 @@ that is going back to the gate anyway. All four go to the next round.
 R2's first head passed the local suite while it refused every verified start. The deletion baseline builds its own
 copy, which is why it caught the regression. A local gate now means `check.mjs`, which builds first.
 
+
+## 11. R3: the construction, on R2's stop
+
+### 11.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| F21 (with F15) | a file of an edition that the boundary never checked, loaded after the lockdown | **The list.** One walk of the edition (`node/edition-files.ts`), which the supply boundary imports and reads. At start, before the lockdown, the entry finds the edition where Node's resolver finds it, takes its root by the kernel's real path, walks it and hashes each file; the list is the core's, frozen, never taken from the edition. **The hook.** The lockdown's load hook holds the admitted list: a module under the root is on the list, with no search or hash, loads as a JavaScript ES module, with the hashed bytes; an import from one of the edition's files lands on its own list or on a built-in. **The import.** The core admits the list, proves the hook holds it (a file of the edition no walk reads must be refused), resolves the edition as Node does, refuses unless its entry is on the list, and imports it. **The agreement.** On a verified release every file of the list must be in the signed listing with the same bytes, or start is refused (`edition-unlisted`). | NODE-9; NODE-2's note; RI-32 |
+| F22 | the boundary reading a package's fields otherwise than Node | Each `package.json` read with the strict reader (a key given twice is a finding); every entry condition but `types` judged | NODE-7's limits |
+| F24 | the start window; two readers of one file | The last resort installed by the entry before the edition is imported and bound as the node grows: while it starts, it writes the node's row, closes the store and exits 1; the transport answers 503 (`node-starting`) to a request that reaches it before it has started. An edition's files load as JavaScript only, so its code has one reader | SYS-19; NODE-9 |
+| F25 (R3's pass) | a setting under which a later import follows an install link afresh | Refused at start by every spelling | NODE-9 |
+
+**Built-ins and the core's own tree keep their own rules**, stated in NODE-9: the hook does not refuse a built-in
+(the boundary's static rules hold for every file the node runs of an edition, since the list is what loads); the core's
+modules and dependencies keep NODE-7's kinds, and on a verified release RI-32 and RI-33.
+
+**Measured cost.** Walking and hashing the teaching edition's 16 files took 0.3 to 1.1 ms (seven runs, the build host).
+
+**Routes measured, closed or stated (NODE-9):** module-loading flags and `NODE_OPTIONS` (refused at start, as before);
+a data file and `require` (no `require` in an ES module, every other kind refused); a package `imports` map (a file, judged,
+or a built-in, F27); a worker or a loader of the edition's own (needs a built-in the boundary refuses, in a file on the
+list); the core's schema worker (it loads core files only and is handed edition schemas as data); a setting that keeps
+link paths (refused, F25).
+
+**The cost of the agreement.** A tree written between the release check and the walk refuses start. A release refuses
+every file it does not list (RI-9), so a tree at rest always agrees; the disagreement is the window, and it fails closed.
+
+**Changed expectation.** Two of the P1 gate's four hostile variants, whose code lies where the walk does not read, are now
+refused at start under either pin setting, before the pin gate is reached; the test says so, and the other two variants
+still reach the pin gate's refusal.
+
+### 11.2 Tests and red-proofs
+
+New: `test/node/edition-files.test.ts` (12 tests); two in `test/node/last-resort.test.ts` (F24); three in
+`test/boundary/supply-boundary.test.ts` (F22, the entry conditions); one in `test/node/release-start.test.ts` (NODE-9 on a
+signed release); the P1 gate's hostile variants restated (§11.1).
+- **Started by clearseal-node, for every install shape** (the dependency tree, a folder, a linked install, the source tree):
+  an entry, an import and a file outside the edition that the walk did not read; code from no file; a file named with a
+  search; a file of another reader's kind. Each is refused at start, before it runs, and a clean edition starts. On a
+  signed release with the check on, a listed and signed file the walk does not read is refused at load, after the check.
+- **The hook fed** an empty list, another edition's list, and the right paths with other digests: each refused; its own
+  list loads the edition. Without the lockdown's hook, the import is refused. A signed listing that disagrees refuses.
+- **After the walk:** a file changed (same path, new bytes) and a file added (a new path the entry imports): each refused
+  at load, and neither ran.
+- **F24:** an edition's failure while the node starts is the last resort's (its row, the store checkpointed, exit 1); a
+  call that reaches the transport before it has started is answered 503 and tallied, and no handler runs.
+- **F25:** the setting that keeps link paths is refused at start by flag, by `NODE_OPTIONS` and by the environment.
+
+**Run on R2's parked head:** the boundary's three tests, the four install-shape tests, the two F24 tests and the
+signed-release test each failed by their own assertion (the edition loaded, the node started, or the row was missing).
+The three tests that drive the hook from a child process failed because the module they import does not exist on R2's
+head, which proves nothing about behaviour; their deletion rows prove each check (§11.3). The cases added after that run
+(code from no file, a search, another reader's kind, the no-hook test, F25's) are proved by their rows too; F25's route
+was reproduced on R3's first commit by the pass's probe.
+
+### 11.3 Deletion rows
+
+`controls.json` went from 1,032 to 1,049 rows: 19 added, 2 of them retired before the commit, with 1 exemption added.
+- **Added (17 kept):**
+  - NODE-9: the list is the walk's; at resolution, a file off the list, an import that leaves its own list, an import
+    of no file, a search or hash; at load, the kind and the bytes; the hook's two seams in the lockdown; the probe; the
+    entry on the list; the signed agreement; the refusal of preserved links (13);
+  - SYS-19: the prepared node's last resort, and the refusal before the transport has started (2);
+  - the strict reader of `package.json`, and the entry conditions (2).
+- **Retired before the commit:** two rows whose stubs stayed green, each a layer that only restated the refusal of the
+  layer beside it (§11.5). The layers were removed with them.
+- **Rewritten:** the last resort's install row follows the install to the entry; the boundary's two walk rows touch
+  the shared walk.
+- **Exempt:** the entry's wiring of the release listing into the agreement. A disagreement needs the tree written
+  between the release check and the walk, in one start, which no test drives deterministically; the check itself has
+  its row through the import with a listing that disagrees.
+- **Regenerated:** 9 stubs on R3's changed files; two new stubs rewritten so their copy builds.
+- **Run, ids compared** (the rows that use the last resort's or the edition tests' fixed install paths in one stream):
+  - every row on a file R3 changed, or naming a test it changed: 215 rows in six streams. 211 were red by their own
+    assertion. Of the other four, one test carried the edition's own failure text in its assertion message, so the
+    runner could not tell its failure from the edition's (the test now prints it instead); one stub did not build; and
+    two were the retired rows above;
+  - after the fix for F25 and those changes, every row on the changed files or naming the changed tests: 73 rows, each
+    red by its own assertion;
+  - after the reduction pass, every row on the four files it changed: 89 rows, each red by its own assertion.
+- The coverage detector passes, 21 of 21.
+
+### 11.4 Adversarial pass on R3
+
+A fresh subagent (Opus, for judgement), in a worktree of its own at R3's first commit, attacked the construction
+through the real entry: path spellings, case and Unicode, links swapped and hard links, the process's own file
+descriptors and root, the walk-to-load window, data files reaching a loader, a second edition, the core and its
+dependencies as a stepping stone, the probe, the start window. Its probes bound loopback only. The builder reproduced
+its one finding above Low before acting on it.
+- **F25, Medium, fixed:** under the operator's setting that keeps install-link paths, a later import of a folder or
+  linked edition follows its link afresh; a link retargeted after the walk (which takes write access to the link's
+  directory) leads to a file the walk never read, which ran. Reproduced by the builder: by flag, by environment, and on
+  the linked shape; without the setting it was refused every time. A static-import race showed the same, a few starts
+  in sixty, and none without the setting. Now refused at start by every spelling, with a test and a row.
+- **F26, Low:** under the same setting, a listed module can be evaluated twice; its bytes are the hashed ones. Closed by
+  F25's refusal.
+- **F27, Low:** NODE-9's sentence on a package `imports` map was wrong (it can land on a built-in); corrected.
+- **F28, Low, open:** a few import spellings pass the static boundary and are refused by the node at load; the edition
+  then never starts. Logged.
+- **F29, lead:** the boundary does not read an edition's dependencies' install scripts. Install-time; logged.
+- **Held, measured:** every path spelling, case and normalization variant, and descriptor or root path the pass tried
+  was refused or loaded the one listed module; a link to outside was refused, a hard link inside is a listed and
+  hashed file; on every shape, a file changed, added or swapped for a link after the walk was refused at a later import;
+  every other kind, data file, `imports` target off the list, self-reference and import of the core was refused; the
+  link race without the setting started none of sixty. **Held, by reading:** the core's schema worker loads core files
+  only and is handed schemas as data; no edition file is imported before its list is admitted; the probe can only be
+  satisfied by the core's own refusal; every refusal of the hook reaches the import as a failure.
+
+No new Critical or High: R3 does not stop.
+
+### 11.5 Reduction pass (diff)
+
+`Reduction pass (diff): −8 net · 2 duplicates removed · 4 dead paths removed · 0 protected kept · 5 findings below`
+
+Two layers were found by the deletion rows: their stubs stayed green, because the layer beside each refused the same
+loads with the same message (a named rethrow of a resolution refusal; a judgement of a file URL before its
+resolution). Both were removed, and the tests now assert the refusal's message rather than its class. Then a fresh
+read-only subagent read R3's diff; the builder checked each claim and applied:
+- one copy of the last resort's classes (the entry imports the type);
+- the walk's skipped directories stated once (the boundary derives its list from the walk's);
+- an unused re-export in the boundary;
+- a clause of the load check implied by the digest comparison.
+
+The suites and every row on the four changed files were rerun (§11.3). **Findings, not applied:**
+- the entry builds the same "does not load" message twice; a helper would save no lines;
+- the entry check's list clause may be implied by the resolution hook (not verified; kept, since it is the stated
+  check);
+- five exports of the new module have no outside reader (no lines saved);
+- the entry captures three built-ins of its own that `containment/own.ts` also holds. This looks deliberate, since the
+  entry imports no covered module before the release check, but it is not labelled; the owner may label it;
+- R2's remaining reduction findings lie outside R3's diff: the dead line in dispatch's stop and the boundary's repeated
+  kind check stay for the owner. R2's unused remover went with the install's move, and its deadline constant is no
+  longer exported.
+
+### 11.6 Gates
+
+**On the parked head:**
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,031 tests in 132 files, with 7
+  skipped as declared, on a freshly built tree. The coverage detector passed 21 of 21.
+- Every row on a file R3 changed is red by its own assertion, ids compared (§11.3).
+- The leak gate is clean on the tree and the history. No commit message or changed file names a host, a person or a
+  credential. The overlap check against the private notes and the passes' reports finds no shared run in R3's new text.
+- CI runs the suite on Linux and on Windows, so NODE-9's tests run on both there; the rule's measurements are Linux's
+  (NODE-9's limits).
