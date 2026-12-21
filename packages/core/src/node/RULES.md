@@ -239,7 +239,10 @@ edition before it is installed, and the lockdown holds the node's process whatev
       added after the walk is refused, not read again);
     - an import from one of an edition's files lands on its own list or on a `node:` built-in, nothing else (a file
       beside the package, another package, the core);
-    - a module under a root that does not resolve to a real path is refused.
+    - a module under a root that does not resolve to a real path is refused;
+    - a `file:` URL named outright is judged before any resolver reads it: a verified release's hooks run inside the
+      resolver, and where the kernel's real path is spelled otherwise than Node spells the release's root (a short name
+      on Windows, measured on CI's runner), their refusal would come first and hide this rule's.
     Whatever the file's kind, extension or package field, and on every install shape: the dependency tree's own copy, a
     folder or linked install, the core's source tree, a signed release. The core's own modules, its dependencies and
     Node's built-ins keep their own rules: NODE-7's kinds, and on a verified release RI-32 and RI-33.
@@ -267,7 +270,7 @@ edition before it is installed, and the lockdown holds the node's process whatev
   - **Limits.** `pin approve` and `pin diff` import an edition without the lockdown (NODE-7's limits). A caller of
     `startNode` that imported the edition itself holds it to nothing here (NODE-3's limits): the rule holds on the
     entry. A module already in Node's cache is not loaded again. The list is keyed by the kernel's real path; measured
-    on Linux, not on a case-insensitive file system or on Windows.
+    on Linux, and through CI's suite on Windows, not on a case-insensitive file system elsewhere.
   - Red-proofs (`test/node/edition-files.test.ts`): "<shape>: the edition starts; an entry, an import or a file outside
     the edition that the walk did not read is refused at start, before it runs", for the dependency tree, a folder, a
     linked install and the source tree; "an empty list, another edition's list, and the right paths with other

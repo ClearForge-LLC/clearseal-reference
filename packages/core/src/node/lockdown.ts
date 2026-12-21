@@ -484,6 +484,10 @@ function holdModuleKinds(): void {
     // error. The probe is always refused below, whoever imports it.
     resolve: (specifier, context, nextResolve) => {
       if (specifier === KIND_PROBE) return { url: KIND_PROBE, format: "json", shortCircuit: true };
+      // NODE-9: a `file:` URL named outright (the edition check's probe) is judged before any resolver reads it. A verified
+      // release's hooks run inside nextResolve and refuse a path outside its root as Node spells it; where the kernel's
+      // real path is spelled otherwise (a short name on Windows), their refusal would come first and hide this rule's.
+      if (specifier.startsWith("file:")) judgeEditionResolve(specifier, context.parentURL);
       const resolved = nextResolve(specifier, context);
       judgeEditionResolve(resolved.url, context.parentURL);
       return resolved;

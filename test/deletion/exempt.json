@@ -250,5 +250,9 @@
   {
     "control": "CSR-WO-3004 R3, NODE-9: the entry hands importEdition the verified release listing (node/cli.ts), so the walk and the release check must agree before the edition is imported",
     "reason": "a disagreement needs the tree written between the release check and the walk, a few milliseconds apart in one start, which no test drives deterministically: the release check refuses every file it does not list (RI-9), so on a tree at rest the two always agree. The agreement check itself has its row through importEdition with a listing that disagrees (edition-signed-agreement), and the walk-to-load window behind it has its rows (edition-load-digest, lockdown-edition-load)"
+  },
+  {
+    "control": "CSR-WO-3004 R3, NODE-9: the lockdown judges a file: URL named outright before any resolver reads it (node/lockdown.ts), so on a verified release the edition check's probe is refused by NODE-9 and not first by the release's own hooks",
+    "reason": "it differs from the judgement after resolution only where Node spells the release root otherwise than the kernel's real path, which on CI is a Windows runner's short temporary directory name; the deletion job runs on Linux, where both spellings are one and the stub stays green (measured: its row run here stayed green, and removing it failed every verified start in CI's Windows suite). The probe's refusal itself has its row (edition-probe)"
   }
 ]
