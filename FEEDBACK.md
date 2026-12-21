@@ -143,6 +143,30 @@ anchor; and whether start should hold the edition's place itself, by refusing an
 depends on, or by holding the edition's directory to NODE-9 before it is admitted. R5's own scope is built, and CI
 runs on the pushed head (§13.6).
 
+**R6 (ruled by the gate after R5's stop: F42 by holding the development tree to the lockfile, F43 by the edition's
+place at start).** Two start checks, each run before the core's tree loads, the release check on and off (§14):
+- **A development tree is its lockfile's** (RI-45): each pinned package is the pinned tarball's files and bytes, each
+  workspace link leads to its workspace, and no unpinned package sits where a pinned one's dependency resolves.
+- **The edition at its own name's place** (RI-46): the edition resolves from the core to its own name's place and
+  names itself, and its name is borne or declared by no package of the core's tree, read from the installed `package.json`
+  files apart from rule (j).
+
+F43's start side is closed for the reproduced shape: a hand-written bundle with rule (j) skipped is refused at start,
+the check off and on.
+
+**Stop (R6's adversarial pass, reproduced by the builder on the pushed head).**
+- **F52, Medium:** RI-45 reads the places it models, and Node's resolver searches more. Four installs outside them
+  were each reproduced: the node started with the check off, and code nobody pinned ran before the lockdown.
+- **F42, Medium, still open:** RI-45 holds a tree to the lockfile the tree carries. A copy of the workspace carries one
+  its own writer wrote, so the copy is not held to the repository; reproduced with a copy whose lockfile pins nothing.
+
+The stopping rule is no Critical, High or Medium, so R6 stops with two questions for the gate (§1, F42 and F52): what
+anchors the lockfile for a copy of the workspace, or whether a copy started with the check off is the launcher's trust
+anchor; and whether the development check is to hold every place on each package's resolution path, with real
+directories in place of links (which changes how the deletion runner and the tests copy a tree), or is a drift
+diagnostic with its limits stated. The release rules now say what RI-45 and RI-46 hold and what they do not. CI runs on
+the pushed head (§14.6).
+
 ## 0. Measured first
 
 ### 0.1 Code from strings
@@ -232,8 +256,8 @@ runs on the pushed head (§13.6).
 | F40 | **R4's third pass.** Three Lows on the name check: a `name` that is not a string skips it (the install then fails, and Node refuses such a package at start, so it fails closed, measured); the walk over the lockfile visits a name once and looks it up only beside its parent or at the top (latent: today's lockfile is flat); on the operator's own install, the operator's dependency key decides the slot, which no rule over the edition's package sees (a limit) | rule (g) | Low; closed (R5) | A name must be a string; the core's tree is read from every lockfile path; the operator's own dependency key is gone with the operator's own install (§13.1) | No; logged |
 | F38 | **R4's passes.** The documented-install scan read a workflow's one-line commands only, Markdown only, and missed two spellings of the clean install; two spike programs' comments gave an install without the flag | `test/boundary/install-time.test.ts` | Low; fixed (R4) | The scan reads run blocks, the harness's and the spikes' programs, and both spellings; the comments carry the flag | No; logged |
 | F41 | **R5, found by the builder before any push.** The first development-tree check recognised a development tree by what it was not (no install root), so a core copied or linked outside an install started with the check off and nothing checked | `release/start-check.ts` | Medium; fixed (R5) | The development tree named positively, as the repository's own workspace; every other core outside an install refused (RI-44), with tests of the hostile shapes | **Confirm:** found and fixed in the round, in R5's own code |
-| F42 | **Stop (R5's adversarial pass, reproduced by the builder).** The development tree is recognised by its root's `package.json` (its name and workspaces), which a copy of the whole workspace carries too. Started from such a copy with the check off and no bundle, the node runs with its installed packages unchecked. Needs the launcher to choose the entry and set the check off | RI-44 | Medium; open | Recognise the workspace by more than a name it carries: its installed packages held to the repository's lockfile, or the edition resolved to a package of the same workspace; or rule that a launcher which starts a copy with the check off is inside the launcher's trust anchor (the gate's ruling of 2026-12-09) and state it as a limit | **Yes** |
-| F43 | **R5's adversarial pass, reproduced by the builder.** A bundle written by hand could place the edition where a package of the core's tree installs, under that package's name, from a tarball that names itself otherwise. Rule (j) read names only from the tarballs, so it passed the bundle with no finding; installed as documented, the node started with the check off and on, and the edition's code ran when the core loaded that package, before the lockdown. Needs a bundle the bundle tool did not write | rule (j), RI-41 | High; fixed at the boundary (R5); the start side open | Fixed: rule (j) refuses an edition named as a package of the core's tree, and any installed package whose `package.json` names another package than its path installs. Open, for the gate: start holds the tree to the manifest, not the manifest's layout (F50). A start-side layer would refuse an edition whose name another installed package depends on, or hold the edition's directory to NODE-9 before it is admitted; both change start or the lockdown's order | **Yes**, the start side |
+| F42 | **Stop (R5's adversarial pass, reproduced by the builder).** The development tree is recognised by its root's `package.json` (its name and workspaces), which a copy of the whole workspace carries too. Started from such a copy with the check off and no bundle, the node runs with its installed packages unchecked. Needs the launcher to choose the entry and set the check off | RI-44 | Medium; open | Recognise the workspace by more than a name it carries: its installed packages held to the repository's lockfile, or the edition resolved to a package of the same workspace; or rule that a launcher which starts a copy with the check off is inside the launcher's trust anchor (the gate's ruling of 2026-12-09) and state it as a limit. **R6:** the tree is now held to the lockfile it carries (RI-45), which a copy's writer also writes, so the copy is still not held to the repository (reproduced on R6's head). Open: what anchors the lockfile, or the ruling above | **Yes** |
+| F43 | **R5's adversarial pass, reproduced by the builder.** A bundle written by hand could place the edition where a package of the core's tree installs, under that package's name, from a tarball that names itself otherwise. Rule (j) read names only from the tarballs, so it passed the bundle with no finding; installed as documented, the node started with the check off and on, and the edition's code ran when the core loaded that package, before the lockdown. Needs a bundle the bundle tool did not write | rule (j), RI-41 | High; fixed at the boundary (R5); the start side open | Fixed: rule (j) refuses an edition named as a package of the core's tree, and any installed package whose `package.json` names another package than its path installs. Open, for the gate: start holds the tree to the manifest, not the manifest's layout (F50). A start-side layer would refuse an edition whose name another installed package depends on, or hold the edition's directory to NODE-9 before it is admitted; both change start or the lockdown's order. **R6:** closed for the reproduced shape: start refuses an edition away from its own name's place, misnamed, or borne or declared by a package of the core's tree, the check off and on (RI-46). RI-46 holds the place and the name, not the bytes of the core's tree (F50) | Ruled (R6); closed |
 | F44 | **R5, found by the builder.** npm's check for a newer npm asks the registry even with `--offline` (measured, npm 11.19.0) | the documented install | Low; fixed (R5) | `--no-update-notifier` on the documented install's command line; the network-off test logs every connect and lookup | No; logged |
 | F45 | **R5, found by the builder.** A bundle's package path admitted a dot segment | `release/bundle.ts` | Low; fixed (R5) | The path pattern refuses one; both path checks tested, each with a row | No; logged |
 | F47 | **R5's adversarial pass.** The exported in-process start (`startNodeFromEnv`) has no bundle check, and its `release-integrity-off` row says `development` for any tree, an installed one included. The launcher imported the edition before the call, so no check of the core's could come first; the harm is a row that misnames the tree | `node/start.ts` | Low; open | Derive the row's `tree` from the core's location, and refuse an installed core with no checked tree | No; logged |
@@ -241,6 +265,13 @@ runs on the pushed head (§13.6).
 | F49 | **R5's adversarial pass.** A lockfile entry's `bin` value is not read by rule (j); inert under `--no-bin-links` | rule (j) | Low; open | Drop `bin` from the bundle's lockfile fields, since a release links no bins | No; logged |
 | F50 | **R5's adversarial pass, by reading.** Start compares the tree with the operator's manifest, which carries no mark that rule (j) passed it, so a bundle the boundary never checked starts if the tree is its own | RI-43 | Low; stated (R5) | Stated as a limit in release/RULES.md: running the boundary before installing is the recipe's step 2 | No; logged |
 | F51 | A test of the audit row for a refused prompt asserts that no row holds any four characters of a fixed value; the rows also hold random digests, which can hold four of them by chance (seen once in R5's runs) | `test/transport/resources-prompts.test.ts` | Low; open, older than R5 | Use a value with a character no digest's alphabet has | No; logged |
+| F52 | **Stop (R6's adversarial pass, reproduced by the builder).** RI-45 reads the pinned packages' directories, the workspaces' and the pinned packages' own dependency directories, and the top by declared names. Node's resolver searches further: four installs outside those places, each by a writer of the install alone (not the lockfile, not the core's source), started with the check off, and the planted code ran before the lockdown. RI-46's walk reads the same model, so it reads a package the resolver does not load | RI-45, RI-46 | Medium; open | For the gate: hold every directory on each package's resolution path as Node's resolver walks it, and require real directories where the lockfile has no link (which changes the deletion runner's and the tests' copies); or state RI-45 as a drift diagnostic with these limits | **Yes** |
+| F53 | **R6's adversarial pass.** RI-46's text first said a bundle no boundary checked is held too. RI-46 holds the edition's place and name; the bytes of an installed tree are held to the operator's manifest only (F50) | RULES RI-46 | Low; fixed (R6) | The text says what RI-46 holds | No; logged |
+| F54 | **R6's adversarial pass, by reading.** In a development tree, a schema worker replaced after start loads the tree again with no check; RI-45 runs at start only | RI-45, the schema pool | Low; open | Run the development check before a replacement, or state it with RI-45's limits | No; logged |
+| F55 | **R6's adversarial pass, by reading.** Honest trees RI-45 would refuse: a configured npm cache (only npm's default is read); a tarball in a format whose header fields the reader takes differently from npm's extractor, or with an entry type npm extracts and the reader drops; a lockfile with a bundled dependency, an integrity other than SHA-512, a git dependency, or an install that omits development packages. None occurs in this repository | RI-45 | Low; open | Widen the reader to npm's extractor, or state the shapes it refuses | No; logged |
+| F56 | **R6, found by the builder.** The F42 test copied a package where the tree it copied from held a link, so the copy was a link too, and the test's write reached the repository's own install (in the deletion runner's copy, and the worktree). RI-45 refused the tree that followed | `test/node/bundle.test.ts` | Low; fixed (R6) | The copy follows the link; the install was reinstalled | No; logged |
+| F57 | **R6, found by the builder in CI.** RI-45 first listed the top of the install, where concurrent tests add and remove fixture packages, and refused a tree whose fixture vanished mid-read. It now reads the top by the names the lockfile declares, never by listing | RI-45 | Low; fixed (R6) | Fixed | No; logged |
+| F58 | **R6, found by the builder.** RI-18 counted the verifier's modules as 22; the closure test lists 26 | RULES RI-18 | Low; fixed (R6) | The count is the test's | No; logged |
 
 ## 2. What was built
 
@@ -1162,3 +1193,122 @@ The Windows layers and the three `belt-and-suspenders:` comments were left alone
   the tests' own environment, did not hold on the next run; on Windows the install now also fills the default cache.
   Three deletion shards failed because three older rows named the renamed tests, now fixed. CI's run on the stopped
   head is reported with the stop.
+
+## 14. R6: the source tree's install and where the edition sits, on R5's stop
+
+The gate approved R6 as proposed: F42 by holding the development tree to the repository's lockfile, not by a
+trust-anchor ruling, and F43 by a start-side check of the edition's place. Both checks run before the core's tree
+loads and before the edition is admitted, the release check on and off.
+
+### 14.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R6-1, the development tree | an install that is not the lockfile's | `checkDevelopmentTree`: the lockfile read strictly; each pinned package at its path and version, compared file by file with its pinned tarball, read from npm's default cache by its integrity and used only once its SHA-512 is the pin; each workspace link leading to its workspace; no unpinned package in a workspace's or a pinned package's dependency directory, or at the top under a declared name. Refused as `dev-tree-differs`, naming up to five differences and the fix | RI-45 |
+| R6-2, the edition's place | an edition in a place of the core's tree | `checkEditionPlace`: the edition resolves from the core to its own name's place and its `package.json` names it; a walk over the core's tree by the installed `package.json` files' dependency maps refuses a package that bears or declares the edition's name. Called for an install (the check off and on) and for a development tree. Refused as `edition-place` | RI-46 |
+| The text | what each holds | RI-44 says a copy of the workspace is held only to the lockfile it carries (F42 open); RI-45 states the lockfile's source, the cost, the start-only scope and its open limit (F52); RI-46 says it holds the place and the name, not the bytes (F53); RI-18's count corrected (F58) | RI-18, RI-44 to RI-46 |
+
+Decisions stated in the rules:
+- **No load hook for a development tree.** Its source is not listed, and the check runs at start only (F54 logs what
+  that leaves).
+- **No cache of the result.** Measured on this repository (219 pinned packages, 13 MB of tarballs), the check costs a
+  quarter to a third of a second per start, warm. A cache key the tree's writer could not forge would cost the same
+  reads.
+- **The lockfile is the tree's own.** It is not anchored. R6's pass showed what that leaves open (F42).
+
+The ride-alongs were not trivial in files R6 touched, so F47, F49 and F51 stay on the Lows list.
+
+### 14.2 Tests and red-proofs
+
+- **`test/release/tree-check.test.ts`**: twelve tests on trees built by hand, with tarballs packed by npm and a cache
+  laid out as npm's. The honest tree passes, and so does a package at the top by a name nothing declares. Each of
+  these is refused by its message:
+  - a file of other bytes, extra or missing;
+  - another version, or a package not installed (an optional one may be absent);
+  - a workspace link that leads elsewhere;
+  - an unpinned package, nested or at the top under a declared name;
+  - a cache that lacks the tarball, or holds a valid tarball of a changed package where the pinned one belongs.
+
+  For the edition's place: the honest edition passes, and these are refused, each by its message: an edition that
+  resolves elsewhere; one that is misnamed; one whose name a package of the tree declares or bears; and one that is
+  the core.
+- **`test/node/bundle.test.ts`**, through the real entry:
+  - **F42:** a workspace copy holding a swapped package is refused at start with the check off, and the swapped
+    code never runs; the honest copy starts as a development tree.
+  - **F43:** a bundle written by hand with rule (j) skipped, whose edition takes the place of a package of the core's
+    tree, is refused at start with the check off and on, by its name and by the package that declares it; the
+    edition's code never runs.
+  - In the source tree, an edition named as a package of the core's tree, or as the core, is refused at start.
+- **The verifier's closure** (RI-18) lists the new module, which imports only node built-ins and the verifier's own
+  modules.
+
+### 14.3 Deletion rows
+
+- **18 new rows**, each red by its own assertion with its stub applied (ids compared, not counts):
+  - four over the start check's calls: one holding the source tree's install, and three holding where the edition
+    sits (in a development tree, in an install with the check off, and in one with it on);
+  - eight over the development tree's clauses;
+  - six over the edition's place.
+
+  A first set of 19 had one row that was only the sum of two others; it was dropped.
+- **One older stub regenerated** where R6 moved its context. Every stub applies and builds in a scratch worktree.
+- **Every row over a file R6 changed was run again after the last change to that file:**
+  - 41 rows over the start check, the new module and their tests;
+  - the 14 rows over the new module, after its last change, and again after the reduction;
+  - the two rows whose test was renamed;
+  - the older row CI's shard had missed (below), which is red.
+- **The first CI run refused honest trees at baseline**, in deletion shards that ran test files which add and remove
+  fixture packages at the top of the install. RI-45 listed the top then, and a fixture removed mid-read refused the
+  tree (F57). It now reads the top by the names the lockfile declares only.
+
+### 14.4 Adversarial pass
+
+A fresh agent attacked R6's checks and re-checked R5's construction. It worked on its own copies of the tree, with
+no link back into the worktree, and on loopback only. The builder reran every probe on the pushed head and reproduced
+each one:
+- **Medium (F52):** four installs in places RI-45 does not read, each starting with the check off and running planted
+  code before the lockdown. They are one class: the check's model of where Node resolves is narrower than Node's.
+- **Medium (F42, still open):** a workspace copy whose lockfile pins nothing starts, and changed code in
+  the core's tree runs before the lockdown.
+- **Lows:** F53 (the text, corrected), F54 (a replaced worker), and F55 (honest shapes refused; none occurs here).
+
+What held, with evidence:
+- A pinned package's own files are compared exactly; a link or other non-regular file inside one is refused.
+- A poisoned cache achieves nothing, because a tarball is used only once its SHA-512 is the pin.
+- Workspace links are compared by real path on both sides.
+- Unpinned packages in a pinned package's or a workspace's dependency directory are refused, scoped names included.
+- An unpinned package at the top under a declared name is refused.
+- Tar entries that climb, absolute paths, duplicates and links match npm, or only refuse an honest tree. Since the
+  tarball is pinned, a parsing difference cannot admit code.
+- RI-46 in an install: an edition in an odd place, behind a link, or under another name is refused by the listing or by
+  rule (j). In a development tree, an edition below the workspace is refused as not at its own name's place.
+- R5's construction: an installed core cannot fall into the development branch. The load hooks with the check off are
+  the same as with it on. The tree comparison is exact. Nothing new was found.
+
+### 14.5 Reduction pass (diff)
+
+A fresh agent read R6's diff with the four questions and made seven proposals, about 39 lines in all. Two were
+applied, both in the new module's test, which now takes its temporary directories, its integrity and its cache path
+from the shared helpers (−11 lines; its 14 rows rerun, each red). The other five are logged for the next round,
+because each needs rows rerun or changes a message in a round that stops:
+- the new module's own copies of a file-presence helper and a record test, in place of the release modules' ones;
+- one string helper for the tar reader's two NUL trims;
+- the start check's two ways of wrapping the new checks' refusals, folded into its existing step mechanism;
+- one pack helper shared by the two test files.
+
+The Windows cache path and the junction links were left alone.
+
+`Reduction pass (diff): −11 lines net · 2 duplicates removed · 0 dead paths removed · 3 protected kept · 5 findings below`
+(the five above).
+
+### 14.6 Gates
+
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The coverage detector passed 21 of 21.
+- Every row over a file R6 changed is red by its own assertion, ids compared (§14.3). Every R6 stub applies and builds.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases R6's first text shared; each was reworded, and
+  a second check finds none.
+- `main` had not moved; the branch holds it.
+- **CI on the first pushed head:** the typecheck of the core's own configuration failed on one test's type, on Linux
+  and Windows, before any test ran; it was fixed. Five deletion shards failed at baseline (F57, fixed), and one older
+  row missed for the same cause. CI's run on the stopped head is reported with the stop.
