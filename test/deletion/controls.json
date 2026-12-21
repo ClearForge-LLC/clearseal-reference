@@ -11542,9 +11542,69 @@
       "stub": "stubs/release-prepare-requires-verdict.patch"
     },
     {
-      "id": "release-integrity-off-row",
+      "id": "development-flag-required",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "RI-21: RELEASE_INTEGRITY=off writes release-integrity-off at every start",
+      "control": "RI-47: RELEASE_INTEGRITY=off without CLEARSEAL_DEVELOPMENT=unsigned-tree refuses start",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off without CLEARSEAL_DEVELOPMENT=unsigned-tree refuses start, naming the setting and the release recipe; any other value refuses"
+      ],
+      "stub": "stubs/development-flag-required.patch"
+    },
+    {
+      "id": "development-flag-value",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: any other value of CLEARSEAL_DEVELOPMENT refuses start",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off without CLEARSEAL_DEVELOPMENT=unsigned-tree refuses start, naming the setting and the release recipe; any other value refuses"
+      ],
+      "stub": "stubs/development-flag-value.patch"
+    },
+    {
+      "id": "development-flag-on-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: CLEARSEAL_DEVELOPMENT with the release check on refuses start",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "the development setting is refused with the release check on, where the node is a systemd unit's main process, and with a signed manifest"
+      ],
+      "stub": "stubs/development-flag-on-refused.patch"
+    },
+    {
+      "id": "development-flag-unit-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: development mode refused where the node is a systemd unit's main process",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "the development setting is refused with the release check on, where the node is a systemd unit's main process, and with a signed manifest"
+      ],
+      "stub": "stubs/development-flag-unit-refused.patch"
+    },
+    {
+      "id": "development-flag-signed-refused",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: development mode refused with a manifest whose build block carries a signature",
       "touches": [
         "packages/core/src/node/start.ts"
       ],
@@ -11552,9 +11612,144 @@
         "packages/core/test/node/release-start.test.ts"
       ],
       "mustFail": [
-        "RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off"
+        "the development setting is refused with the release check on, where the node is a systemd unit's main process, and with a signed manifest"
       ],
-      "stub": "stubs/release-integrity-off-row.patch"
+      "stub": "stubs/development-flag-signed-refused.patch"
+    },
+    {
+      "id": "development-mode-row",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: every development-mode start writes its development-mode row",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off starts an unsigned tree in development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's mode says development (RI-47)"
+      ],
+      "stub": "stubs/development-mode-row.patch"
+    },
+    {
+      "id": "development-mode-checkpoint",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: a checkpoint signs the development-mode row before the first call",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off starts an unsigned tree in development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's mode says development (RI-47)"
+      ],
+      "stub": "stubs/development-mode-checkpoint.patch"
+    },
+    {
+      "id": "development-mode-warning",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: every development-mode start prints one warning line on stderr",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off starts an unsigned tree in development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's mode says development (RI-47)"
+      ],
+      "stub": "stubs/development-mode-warning.patch"
+    },
+    {
+      "id": "development-mode-health",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: /health's mode says development, or release on a verified node",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off starts an unsigned tree in development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's mode says development (RI-47)"
+      ],
+      "stub": "stubs/development-mode-health.patch"
+    },
+    {
+      "id": "development-mode-entry-tree",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47: the entry's development-mode row names the tree it checked, install or workspace",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "RELEASE_INTEGRITY=off starts an unsigned tree in development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's mode says development (RI-47)"
+      ],
+      "stub": "stubs/development-mode-entry-tree.patch"
+    },
+    {
+      "id": "development-mode-in-process",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47, F47: a start in this process names where its core lies",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "F47: a start in this process names where its core lies, and an installed core starts only by its entry"
+      ],
+      "stub": "stubs/development-mode-in-process.patch"
+    },
+    {
+      "id": "development-installed-in-process",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "RI-47, F47: an installed core started in this process is refused",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "F47: a start in this process names where its core lies, and an installed core starts only by its entry"
+      ],
+      "stub": "stubs/development-installed-in-process.patch"
+    },
+    {
+      "id": "audit-checkpoint-now",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "AU-9, RI-47: the store's checkpoint() signs every row written so far at once",
+      "touches": [
+        "packages/core/src/audit/store.ts"
+      ],
+      "tests": [
+        "packages/core/test/audit/store.test.ts"
+      ],
+      "mustFail": [
+        "checkpoint() signs every row written so far at once, through the mirrored store too, and nothing when no row followed the last (CSR-WO-3004 R7)"
+      ],
+      "stub": "stubs/audit-checkpoint-now.patch"
+    },
+    {
+      "id": "audit-checkpoint-now-mirrored",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "AU-9, RI-47: the mirrored store's checkpoint() signs through its inner store",
+      "touches": [
+        "packages/core/src/audit/journal.ts"
+      ],
+      "tests": [
+        "packages/core/test/audit/store.test.ts"
+      ],
+      "mustFail": [
+        "checkpoint() signs every row written so far at once, through the mirrored store too, and nothing when no row followed the last (CSR-WO-3004 R7)"
+      ],
+      "stub": "stubs/audit-checkpoint-now-mirrored.patch"
     },
     {
       "id": "release-verified-row",

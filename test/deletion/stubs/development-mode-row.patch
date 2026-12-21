@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -386,7 +386,6 @@ function insideRootRefusal(f: { setting: string; path: string }): ReleaseRefused
+  */
+ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, mode: { readonly tree: "install" | "workspace" | "other"; readonly start: "entry" | "in-process"; readonly anchor: () => void }, now: number = Date.now()): ReleaseHealth {
+   if (release === undefined) {
+-    audit("development-mode", { tree: mode.tree, start: mode.start });
+     // AU-12: rows after the last checkpoint can be cut unnoticed; this one is signed before the node serves.
+     mode.anchor();
+     writeSeamLine(`clearseal-node: DEVELOPMENT MODE: the release check is off (RELEASE_INTEGRITY=off, ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE}); nothing verified this tree, which is never a release (release/RULES.md RI-47)`);

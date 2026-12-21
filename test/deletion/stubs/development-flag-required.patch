@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -65,7 +65,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
+   if (hasDevelopment && development !== DEVELOPMENT_VALUE) throw new SettingsError(`${DEVELOPMENT_SETTING} is ${DEVELOPMENT_VALUE}, or unset (release/RULES.md RI-47)`);
+   if (value === "off") {
+     if (hasKeys) throw new SettingsError("RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set: a key set named is never ignored; unset one of them");
+-    if (!hasDevelopment) throw new SettingsError(`RELEASE_INTEGRITY=off needs ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE} as well: development mode is never a default. A release starts with the check on, installed by the release recipe (README, The release recipe; release/RULES.md RI-47)`);
++    if (env[DEVELOPMENT_SETTING] === "\0") throw new SettingsError(`RELEASE_INTEGRITY=off needs ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE} as well: development mode is never a default. A release starts with the check on, installed by the release recipe (README, The release recipe; release/RULES.md RI-47)`);
+     if (env["SYSTEMD_EXEC_PID"] === OWN_PID) throw new SettingsError(`${DEVELOPMENT_SETTING} is set, and the node is a systemd unit's main process, as the documented release unit starts it: a release never runs in development mode (release/RULES.md RI-47)`);
+     return Object.freeze({ integrity: "off", keys: undefined, bundle });
+   }

@@ -2,7 +2,7 @@
 +++ b/packages/core/src/node/cli.ts
 @@ -322,10 +322,6 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
    const settings = captureSettings(frozen);
-   const prepared = PreparedNode.prepare(settings, {}, verified, tree === undefined ? "development" : "bundle");
+   const prepared = PreparedNode.prepare(settings, {}, verified, tree === undefined ? "workspace" : "install");
    // SYS-19 (R3, F24): from here a failure is the prepared node's to record: no call is served before the node has started.
 -  lastResort?.bind((cls) => {
 -    prepared.audit("node-last-resort", { class: cls, inFlight: 0 });

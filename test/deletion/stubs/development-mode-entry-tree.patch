@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -320,7 +320,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
+   // bytes it read, so the gate parses what was verified.
+   const settings = captureSettings(frozen);
+-  const prepared = PreparedNode.prepare(settings, {}, verified, tree === undefined ? "workspace" : "install");
++  const prepared = PreparedNode.prepare(settings, {}, verified, "workspace");
+   // SYS-19 (R3, F24): from here a failure is the prepared node's to record: no call is served before the node has started.
+   lastResort?.bind((cls) => {
+     prepared.audit("node-last-resort", { class: cls, inFlight: 0 });
