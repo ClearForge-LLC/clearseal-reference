@@ -11854,7 +11854,7 @@
       ],
       "mustFail": [
         "an honest signed tree starts: its release-verified row and /health name the digest and the commit, and no key",
-        "RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off",
+        "RELEASE_INTEGRITY=off starts an unsigned tree in development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's mode says development (RI-47)",
         "a signing key whose window ends within 14 days starts with release-key-expiring, and /health says so with the end date"
       ],
       "stub": "stubs/release-health.patch"
