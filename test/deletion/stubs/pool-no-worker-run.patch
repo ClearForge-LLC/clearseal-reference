@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/schema-pool.ts
++++ b/packages/core/src/transport/schema-pool.ts
+@@ -191,7 +191,7 @@ export class ValidationPool {
+   #run(key: string, value: unknown): Promise<ValidationVerdict> {
+     if (this.#closed) return Promise.reject(new Error("validation pool closed"));
+     // CSR-WO-3004 item 11: no worker is left (every replacement was refused), so none will take the job.
+-    if (this.#slots.length === 0) return Promise.reject(noWorkerLeft());
++    if (this.#slots.length < 0) return Promise.reject(noWorkerLeft());
+     return new Promise((resolve, reject) => {
+       const job: Job = { id: this.#nextId++, key, value, resolve, reject, deadlineAt: performance.now() + this.#queueMs };
+       // Refused when no worker has been ready for twice the bound, so a replacement for a worker that never became

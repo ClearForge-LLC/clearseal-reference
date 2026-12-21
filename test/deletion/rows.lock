@@ -993,3 +993,6 @@ verifier-helper-adopted
 verifier-helper-captured-clock
 verifier-helper-captured-race
 verifier-helper-timer-holds
+pool-queue-deadline
+pool-no-worker-queued
+pool-no-worker-run

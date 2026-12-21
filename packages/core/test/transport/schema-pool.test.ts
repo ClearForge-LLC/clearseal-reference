@@ -136,8 +136,10 @@ void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a
   });
 
   void it("item 11: a job queued past the pool's bound is refused as a timeout at the bound, not after every job ahead of it", async () => {
-    // Bound: 2 x readiness + ceil(maxInFlight / workers) x (timeout + readiness) = 400 + 2 x 300 = 1,000 ms.
-    const pool = new ValidationPool({ workers: 1, timeoutMs: 100, readyTimeoutMs: 200, maxInFlight: 2, workerUrl: () => HANG });
+    // Bound: 2 x readiness + ceil(maxInFlight / workers) x (timeout + readiness) = 2,000 + 1 x 1,300 = 3,300 ms. The
+    // readiness window is far past a worker's start even under load (a 400 ms one was missed under six parallel runs,
+    // refusing the queue for that reason at the same moment), and twenty jobs of 300 ms each outlast the bound.
+    const pool = new ValidationPool({ workers: 1, timeoutMs: 300, readyTimeoutMs: 1_000, maxInFlight: 1, workerUrl: () => HANG });
     try {
       const validate = pool.compile(SCHEMA);
       const t0 = performance.now();
@@ -146,9 +148,9 @@ void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a
       const last = await all[19];
       const took = performance.now() - t0;
       const results = await Promise.all(all);
-      console.log(`ITEM11 twenty jobs on a bound of 1,000 ms: the last ${String(last)} after ${String(Math.round(took))} ms; ${results.join(", ")}`);
+      console.log(`ITEM11 twenty jobs on a bound of 3,300 ms: the last ${String(last)} after ${String(Math.round(took))} ms; ${results.join(", ")}`);
       assert.equal(last, "queued-past-bound", "the last job was refused while queued");
-      withinBound(took < 1_800, `the last job settled ${String(Math.round(took))} ms in, past its bound`);
+      withinBound(took < 4_100, `the last job settled ${String(Math.round(took))} ms in, past its bound`);
       assert.equal(results[0], "ran-to-timeout", "the first job ran");
     } finally {
       await pool.close();

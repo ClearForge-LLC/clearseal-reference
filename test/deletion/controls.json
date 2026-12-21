@@ -15638,6 +15638,51 @@
         "R3: a verifier deadline whose timer an inherited _onTimeout setter took is reached at once (503), not never",
         "one whose 5 s timer an inherited _onTimeout setter took is timed out at once, not never"
       ]
+    },
+    {
+      "id": "pool-queue-deadline",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3004 item 11, BI-18: a job is refused as a timeout once it has waited in the queue past the pool's bound, drawn from its own limits (transport/schema-pool.ts)",
+      "touches": [
+        "packages/core/src/transport/schema-pool.ts"
+      ],
+      "stub": "stubs/pool-queue-deadline.patch",
+      "tests": [
+        "packages/core/test/transport/schema-pool.test.ts"
+      ],
+      "mustFail": [
+        "item 11: a job queued past the pool's bound is refused as a timeout at the bound, not after every job ahead of it"
+      ]
+    },
+    {
+      "id": "pool-no-worker-queued",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3004 item 11, BI-18: when every replacement was refused and no worker is left, every job still queued is refused at once (transport/schema-pool.ts)",
+      "touches": [
+        "packages/core/src/transport/schema-pool.ts"
+      ],
+      "stub": "stubs/pool-no-worker-queued.patch",
+      "tests": [
+        "packages/core/test/transport/schema-pool.test.ts"
+      ],
+      "mustFail": [
+        "item 11: when no worker is left (each replacement refused), every queued job and every later one is refused at once"
+      ]
+    },
+    {
+      "id": "pool-no-worker-run",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3004 item 11, BI-18: when no worker is left, a later job is refused at once, never queued (transport/schema-pool.ts)",
+      "touches": [
+        "packages/core/src/transport/schema-pool.ts"
+      ],
+      "stub": "stubs/pool-no-worker-run.patch",
+      "tests": [
+        "packages/core/test/transport/schema-pool.test.ts"
+      ],
+      "mustFail": [
+        "item 11: when no worker is left (each replacement refused), every queued job and every later one is refused at once"
+      ]
     }
   ]
 }

@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/schema-pool.ts
++++ b/packages/core/src/transport/schema-pool.ts
+@@ -258,7 +258,7 @@ export class ValidationPool {
+     }
+     job?.reject(err);
+     // CSR-WO-3004 item 11: with no worker left, every queued job is refused now, not at its readiness bound.
+-    if (this.#slots.length === 0) {
++    if (this.#slots.length < 0) {
+       for (const queued of this.#queue.splice(0)) {
+         clearTimeout(queued.wait);
+         queued.reject(noWorkerLeft());

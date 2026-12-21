@@ -214,5 +214,9 @@
   {
     "control": "CSR-WO-3004 item 5, SYS-14: an operation started after the handler settled is refused on entry (containment/cage.ts, #enter's closing check)",
     "reason": "belt-and-suspenders, labelled at the site: such an operation meets the end, which follows the wait, at its next check; with the check deleted the containment and transport suites stay green (verified with the stub applied). It keeps the count dispatch waits on falling once the handler has settled; with R3's end in the read's step deleted too, the late-reach tests go red, so rows dispatch-end-at-read-ok and -throw delete both"
+  },
+  {
+    "control": "CSR-WO-3004 item 10, MR-5: a request state's expiry that is no finite number is refused before it is compared (transport/request-state.ts, openState)",
+    "reason": "belt-and-suspenders, labelled at the site: the strict JSON parser before it already refuses a number out of range, so a state sealed with an infinite expiry is refused as malformed and no sealed state reaches the check with one; with the check deleted the request-state tests stay green (verified with the stub applied), and the test that seals such a state shows the parser's refusal. It keeps the expiry check correct on its own if the parser's rule ever changes"
   }
 ]
