@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Worker } from "node:worker_threads";
 
-import { ValidationPool, ValidationTimeout } from "../../src/transport/schema-pool.ts";
+import { type QueueClock, ValidationPool, ValidationTimeout } from "../../src/transport/schema-pool.ts";
 import { costlyArguments } from "../fixtures/tools.ts";
 import { modern, start } from "./helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
@@ -115,17 +115,52 @@ void describe("CSR-WO-1005c the validation deadline starts when a worker is read
 
 void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a fixed bound, and a pool with no worker left refuses at once", () => {
   const HANG = new URL("../fixtures/hang-on-validate-worker.ts", import.meta.url);
-  const SLOW = new URL("../fixtures/slow-validate-worker.ts", import.meta.url);
+  const HOLD = new URL("../fixtures/hold-or-answer-worker.ts", import.meta.url);
   /** How each job came out: served (a verdict), timed out while it ran, refused while queued, or something else. */
   const outcome = (p: Promise<unknown>): Promise<string> =>
     p.then(
       () => "served",
       (err: unknown) => (err instanceof ValidationTimeout ? (/queued/.test(err.message) ? "queued-past-bound" : /exceeded/.test(err.message) ? "ran-to-timeout" : `timeout: ${err.message}`) : String(err)),
     );
+  /** A queue clock the test moves by hand (CSR-WO-3004 R1): the queue's bound is reached when the test says, whatever
+   *  the load on the machine. The callbacks due by then that were set before the move run in time order; one set during
+   *  the move waits for the next, so a callback that sets itself again at once cannot spin. */
+  const handClock = (): QueueClock & { advance(ms: number): void } => {
+    let now = 0;
+    let next = 1;
+    const due = new Map<number, { at: number; fn: () => void }>();
+    return {
+      now: () => now,
+      setTimeout: (fn, ms) => {
+        due.set(next, { at: now + ms, fn });
+        return next++;
+      },
+      clearTimeout: (timer) => {
+        due.delete(timer as number);
+      },
+      advance(ms) {
+        const to = now + ms;
+        const before = next;
+        for (;;) {
+          let first: [number, { at: number; fn: () => void }] | undefined;
+          for (const entry of due) if (entry[0] < before && entry[1].at <= to && (first === undefined || entry[1].at < first[1].at)) first = entry;
+          if (first === undefined) break;
+          due.delete(first[0]);
+          now = first[1].at;
+          first[1].fn();
+        }
+        now = to;
+      },
+    };
+  };
+  /** Lets every settled job's handlers run. */
+  const settle = (): Promise<void> => new Promise((r) => setImmediate(r));
 
   void it("item 11: a full in-flight cap of jobs that each run to the validation timeout is served to the last, none refused as queued too long", async () => {
-    // A ready worker that answers no validation: every job runs its whole timeout, and its worker is replaced.
-    const pool = new ValidationPool({ workers: 2, timeoutMs: 100, readyTimeoutMs: READY_MS, maxInFlight: 8, workerUrl: () => HANG });
+    // A ready worker that answers no validation: every job runs its whole timeout, and its worker is replaced. The
+    // readiness bound is 5 s, so a replacement that comes online slowly on a loaded runner is still in time; the queue's
+    // bound it draws (10,000 + 4 x 5,100 = 30,400 ms) is what this measures against.
+    const pool = new ValidationPool({ workers: 2, timeoutMs: 100, readyTimeoutMs: 5_000, maxInFlight: 8, workerUrl: () => HANG });
     try {
       const validate = pool.compile(SCHEMA);
       const results = await Promise.all(Array.from({ length: 8 }, () => outcome(Promise.resolve(validate({ t: "x" })))));
@@ -137,44 +172,51 @@ void describe("CSR-WO-3004 item 11: a job waits in the validation queue within a
   });
 
   void it("item 11: a job queued past the pool's bound is refused as a timeout at the bound, not after every job ahead of it", async () => {
-    // Bound: 2 x readiness + ceil(maxInFlight / workers) x (timeout + readiness) = 2,000 + 1 x 2,000 = 4,000 ms. Each
-    // job is answered in 300 ms, so none times out and the one worker is never replaced: no readiness window can be
-    // missed under load after the first (a replaced worker's was, on a loaded two-CPU runner, refusing the queue for
-    // that reason at the bound's moment). Twenty jobs take 6,000 ms, so the last is still queued at the bound.
-    const pool = new ValidationPool({ workers: 1, timeoutMs: 1_000, readyTimeoutMs: 1_000, maxInFlight: 1, workerUrl: () => SLOW });
+    // Bound: 2 x readiness + ceil(maxInFlight / workers) x (timeout + readiness) = 120,000 + 1 x 120,000 = 240,000 ms of
+    // the queue's clock, which the test moves. The one worker is held by the first job (it never answers it) and never
+    // times out or is replaced, so nothing but the bound can refuse the three queued behind it.
+    const clock = handClock();
+    const pool = new ValidationPool({ workers: 1, timeoutMs: 60_000, readyTimeoutMs: 60_000, maxInFlight: 1, workerUrl: () => HOLD, queueClock: clock });
     try {
       const validate = pool.compile(SCHEMA);
-      const t0 = performance.now();
-      // Twenty jobs, ten times the cap the bound was drawn from: the last would wait about twenty timeouts.
-      const all = Array.from({ length: 20 }, () => outcome(Promise.resolve(validate({ t: "x" }))));
-      const last = await all[19];
-      const took = performance.now() - t0;
-      const results = await Promise.all(all);
-      console.log(`ITEM11 twenty jobs on a bound of 4,000 ms: the last ${String(last)} after ${String(Math.round(took))} ms; ${results.join(", ")}`);
-      assert.equal(last, "queued-past-bound", "the last job was refused while queued");
-      withinBound(took < 4_800, `the last job settled ${String(Math.round(took))} ms in, past its bound`);
-      assert.equal(results[0], "served", "the first job was served");
+      assert.equal(await outcome(Promise.resolve(validate({ t: "x" }))), "served", "the worker is ready and answers");
+      let heldSettled = false;
+      const held = outcome(Promise.resolve(validate({ t: "hold" }))).finally(() => {
+        heldSettled = true;
+      });
+      const settled: string[] = [];
+      const queued = Array.from({ length: 3 }, (_, i) => outcome(Promise.resolve(validate({ t: "x" }))).then((r) => settled.push(`${String(i)}:${r}`)));
+      clock.advance(239_999);
+      await settle();
+      assert.deepEqual(settled, [], "nothing queued is refused before the bound");
+      clock.advance(1);
+      await settle();
+      console.log(`ITEM11 three jobs queued behind a held one, at the bound of 240,000 ms: ${settled.join(", ")}`);
+      assert.deepEqual(settled, ["0:queued-past-bound", "1:queued-past-bound", "2:queued-past-bound"], "each queued job is refused at the bound");
+      assert.equal(heldSettled, false, "the job ahead of them still runs: they were not waiting for it");
+      await Promise.all(queued);
+      await pool.close();
+      assert.equal(await held, "Error: validation pool closed");
     } finally {
       await pool.close();
     }
   });
 
   void it("item 11: when no worker is left (each replacement refused), every queued job and every later one is refused at once", async () => {
-    // The readiness bound is long, so a refusal that waited for it (twice: 10 s) shows.
+    // The readiness bound is long (twice it is 10 s), so a refusal that waited for it would name it: each refusal below
+    // names the pool's having no worker left, and the queued ones settle with the first job's own end, in order.
     const pool = new ValidationPool({ workers: 1, timeoutMs: 100, readyTimeoutMs: 5_000, workerUrl: () => HANG, beforeReplace: () => false });
     try {
       const validate = pool.compile(SCHEMA);
-      const t0 = performance.now();
-      const queued = Array.from({ length: 3 }, () => outcome(Promise.resolve(validate({ t: "x" }))));
+      const order: string[] = [];
+      const queued = Array.from({ length: 3 }, (_, i) => outcome(Promise.resolve(validate({ t: "x" }))).then((r) => (order.push(String(i)), r)));
       const results = await Promise.all(queued);
-      const took = performance.now() - t0;
       const later = await outcome(Promise.resolve(validate({ t: "x" })));
-      const tookLater = performance.now() - t0 - took;
-      console.log(`ITEM11 no worker left: ${results.join(", ")} after ${String(Math.round(took))} ms; a later job ${later} after ${String(Math.round(tookLater))} ms`);
+      console.log(`ITEM11 no worker left: ${results.join(", ")}; a later job ${later}`);
       assert.equal(results[0], "ran-to-timeout");
       assert.deepEqual(results.slice(1), ["timeout: no validation worker is left", "timeout: no validation worker is left"]);
+      assert.deepEqual(order, ["0", "1", "2"], "the queued jobs were refused as the first one ended");
       assert.equal(later, "timeout: no validation worker is left");
-      withinBound(took < 2_000 && tookLater < 500, `refused ${String(Math.round(took))} ms and ${String(Math.round(tookLater))} ms in, not at once`);
     } finally {
       await pool.close();
     }
