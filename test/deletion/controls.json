@@ -2176,8 +2176,8 @@
         "packages/core/test/node/installed.test.ts"
       ],
       "mustFail": [
-        "the built entry's first line is #!/usr/bin/env -S node with the lockdown flag, and npm installs it as the command",
-        "run by its npm bin path, it listens"
+        "the built entry's first line is #!/usr/bin/env -S node with the lockdown flag",
+        "an install with npm's bin links is not the documented install: run by its npm bin path, the entry runs and refuses it by name (RI-43)"
       ]
     },
     {
@@ -2192,8 +2192,8 @@
         "packages/core/test/node/installed.test.ts"
       ],
       "mustFail": [
-        "run by its npm bin path, it listens",
-        "run as node <a link to it>, it listens"
+        "an install with npm's bin links is not the documented install: run by its npm bin path, the entry runs and refuses it by name (RI-43)",
+        "run as node <a link to it>, outside the root, it listens"
       ]
     },
     {
@@ -15459,7 +15459,7 @@
         "packages/core/test/node/installed.test.ts"
       ],
       "mustFail": [
-        "the built entry's first line is #!/usr/bin/env -S node with the lockdown flag, and npm installs it as the command"
+        "the built entry's first line is #!/usr/bin/env -S node with the lockdown flag"
       ]
     },
     {

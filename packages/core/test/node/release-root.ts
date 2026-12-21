@@ -29,11 +29,15 @@ let TREE = "";
 export function treeTarballs(): string {
   if (TREE !== "") return TREE;
   const dir = mkdtempSync(join(tmpdir(), "clearseal-tree-"));
+  // The cache the repository's install filled, as npm reads it from this process's own environment: a runner's image
+  // can set it there (npm_config_cache, on CI's Windows runner), which the cleaned environment below leaves out.
+  const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_OPTIONS" && k !== "NODE_TEST_CONTEXT"));
+  const cache = execFileSync(process.execPath, [npmCli(), "config", "get", "cache"], { cwd: REPO, env: own, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   for (const pin of coreTree(REPO)) {
     try {
-      execFileSync(process.execPath, [npmCli(), "pack", pin.resolved, "--offline", "--ignore-scripts", "--pack-destination", dir], { cwd: dir, env: cleanEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      execFileSync(process.execPath, [npmCli(), "pack", pin.resolved, "--offline", "--ignore-scripts", "--cache", cache, "--pack-destination", dir], { cwd: dir, env: cleanEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     } catch (err) {
-      throw new Error(`the tarball of ${pin.path} is not in npm's cache, which the tests read offline: install the repository first (npm ci --ignore-scripts fills the cache), as CI does before its tests`, { cause: err });
+      throw new Error(`the tarball of ${pin.path} is not in npm's cache (${cache}), which the tests read offline: install the repository first (npm ci --ignore-scripts fills the cache), as CI does before its tests`, { cause: err });
     }
   }
   TREE = dir;
