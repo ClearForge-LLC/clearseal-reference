@@ -1,7 +1,7 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -695,7 +695,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
-   let result: unknown;
+@@ -727,7 +727,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   let result: Settled | undefined;
    let failed: { err: unknown } | undefined;
    try {
 -    result = await raceOwn(running, deadline);

@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 147c093..3f42b02 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -557,7 +557,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
-   RecordingCage.bind(cage, call);
-   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
+@@ -561,7 +561,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
    // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
--  const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: caps, cage };
-+  const callCtx: HandlerContext = { principal: ctx.principal, protocolVersion: era, clientCapabilities: caps, cage };
+   // SYS-16 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after
+   // it reads what the client sent.
+-  const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: frozenCopyOwn(caps), cage };
++  const callCtx: HandlerContext = { principal: ctx.principal, protocolVersion: era, clientCapabilities: frozenCopyOwn(caps), cage };
    if (modern) {
      const inputResponses = params["inputResponses"];
      if (inputResponses !== undefined) {
