@@ -46,7 +46,7 @@ import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
 import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
 import { PURPOSE_LABEL, WindowBook } from "../ceiling/windows.ts";
-import { monotonicNowOwn, setTimeoutOwn, thenOwn } from "../containment/own.ts";
+import { monotonicNowOwn } from "../containment/own.ts";
 import { keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
@@ -621,32 +621,4 @@ export interface RunningNode extends RunningTransport {
   /** For an uncaught exception or an unhandled rejection: the node's row naming the class, every call in flight stopped
    *  and answered with its own row, the transport closed, the store flushed and checkpointed. The caller then exits. */
   lastResort(cls: LastResortClass): Promise<void>;
-}
-
-/** SYS-19: how long after the first failure the process exits, whatever the last resort has not finished. */
-export const LAST_RESORT_DEADLINE_MS = 5_000;
-
-/**
- * SYS-19 (CSR-WO-3004 R2-5): the node's last resort, on the process. An uncaught exception or an unhandled rejection
- * (edition code's, since an edition shares the process) runs `node.lastResort` once, then `exit(1)`: a supervised
- * node comes back as a fresh process. A second failure while it runs changes nothing, and LAST_RESORT_DEADLINE_MS
- * after the first the process exits whatever is pending. The entry installs it; a test that starts a node in its own process may too.
- * Returns the function that takes it off.
- */
-export function installLastResort(node: RunningNode, exit: (code: number) => void = (code) => process.exit(code)): () => void {
-  let ran = false;
-  const onFailure = (cls: LastResortClass) => (): void => {
-    if (ran) return;
-    ran = true;
-    setTimeoutOwn(() => exit(1), LAST_RESORT_DEADLINE_MS);
-    thenOwn(node.lastResort(cls), () => exit(1), () => exit(1));
-  };
-  const uncaught = onFailure("uncaught-exception");
-  const unhandled = onFailure("unhandled-rejection");
-  process.on("uncaughtException", uncaught);
-  process.on("unhandledRejection", unhandled);
-  return () => {
-    process.off("uncaughtException", uncaught);
-    process.off("unhandledRejection", unhandled);
-  };
 }

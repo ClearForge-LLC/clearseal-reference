@@ -287,3 +287,42 @@ void describe("CSR-WO-3003 §5: definitions(settings) is a tool-definitions expo
     assert.match(show(throws), /definitions\(settings\) builds with no variable set/);
   });
 });
+
+void describe("CSR-WO-3004 R3: the package's fields as Node reads them (F22), and every entry Node loads (F21)", () => {
+  const DEFS = { definitions: "tool-definitions" };
+  const files = { "src/index.ts": `export const definitions = [${TOOL}];\n` };
+  /** Rewrites `dir`'s package.json (or the one at `path` in it) as `text`, byte for byte. */
+  const rewrite = (dir: string, text: string, path = "package.json"): string => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+    return dir;
+  };
+  /** A package.json whose `type` is given twice, the second spelled with an escape: a reader keeping the last key and one
+   *  keeping the first read two kinds. */
+  const twice = (fields: string): string => `{"name":"@clearseal-planted/twice","private":true,"type":"commonjs","typ\\u0065":"module"${fields}}`;
+
+  void it("red-proof F22: the package's own package.json gives a key twice: a finding, not a guess", () => {
+    const dir = rewrite(plant("twice-root", DEFS, files), twice(`,"exports":{".":{"default":"./src/index.ts"}},"clearseal":{"exports":${JSON.stringify(DEFS)}}`));
+    const findings = checkSource(dir);
+    console.log(`F22 root\n${show(findings)}`);
+    assert.match(show(findings), /package\.json: package-json: duplicate key at offset \d+: Node and these rules would read the package's fields apart/);
+  });
+
+  void it("red-proof F22: a nested package.json gives a key twice: the files it scopes are of no kind these rules model", () => {
+    const dir = rewrite(plant("twice-nested", DEFS, { ...files, "src/inner/x.js": "export const x = 1;\n" }), twice(""), "src/inner/package.json");
+    const findings = checkSource(dir);
+    console.log(`F22 nested\n${show(findings)}`);
+    assert.match(show(findings), /src\/inner\/x\.js: module-kind: this file would load as package type unreadable/);
+  });
+
+  void it("red-proof F21: an entry under any condition but types is judged, whatever file it names; under types it is not", () => {
+    const types = { ".": { types: "./src/index.d.ts", default: "./src/index.ts" } };
+    const both = { ".": { types: "./src/index.d.ts", import: "./src/index.d.ts", default: "./src/index.ts" } };
+    const withDeclaration = { ...files, "src/index.d.ts": "export declare const definitions: unknown[];\n" };
+    const clean = checkSource(plant("declaration-types", DEFS, withDeclaration, types));
+    const loaded = checkSource(plant("declaration-import", DEFS, withDeclaration, both));
+    console.log(`F21 entries\ntypes only: ${show(clean) || "no finding"}\nimport too: ${show(loaded)}`);
+    assert.deepEqual(clean, [], show(clean));
+    assert.match(show(loaded), /package\.json: entry-unread: exports names "\.\/src\/index\.d\.ts", which these rules did not read/);
+  });
+});

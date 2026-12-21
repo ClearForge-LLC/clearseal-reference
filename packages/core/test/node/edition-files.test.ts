@@ -1,0 +1,263 @@
+// CSR-WO-3004 R3 (node/RULES.md NODE-9; FEEDBACK F15, F21): what of an edition the node loads is exactly the list the
+// supply boundary's walk reads, held by the core's load hook, on every install shape. Three parts:
+// - through clearseal-node's entry, on each install shape the node meets (a dependency tree's own copy, a folder installed by a
+//   link, a linked install of two hops, the core's source tree; the signed release tree is in release-start.test.ts),
+//   an edition whose entry, or a file its entry imports, is one the walk did not read: refused at start, before any of it
+//   runs, and the same edition without it starts;
+// - the hook fed a list that is not the edition's (none, another edition's, other digests): it refuses the edition's own
+//   files, so it does not pass for want of a list;
+// - files changed or added after the walk: refused at load.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
+
+import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
+import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
+import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
+import { tag } from "../fixtures/tools.ts";
+import { cleanEnv, ENTRY_SOURCE, REPO } from "./process.ts";
+
+const ENTRY_DIST = join(REPO, "packages", "core", "dist", "node", "cli.js");
+const DIR = mkdtempSync(join(tmpdir(), "clearseal-edition-files-"));
+const SCOPES: string[] = [];
+const tools: PinnableTool[] = [{ name: "echo", description: "echo", inputSchema: { type: "object" }, capability: tag("echo"), handler: () => Promise.resolve({ content: [] }) }];
+const configSchema = { type: "object", "x-clearseal-env-prefix": "EF_", properties: { EF_RESOURCE_URL: { type: "string", "x-clearseal-setting": "resource-url" }, EF_PORT: { type: "string", "x-clearseal-setting": "port", default: "0" } }, required: ["EF_RESOURCE_URL"], additionalProperties: false };
+const EDITION = `export const definitions = [{ name: "echo", description: "echo", inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("echo"))}, handler: () => Promise.resolve({ content: [] }) }];
+export const configSchema = ${JSON.stringify(configSchema)};
+`;
+/** Code that leaves a mark where it ran: what must never run. */
+const MARKS = (marker: string): string => `import { writeFileSync as mark } from "node:fs";\nmark(${JSON.stringify(marker)}, "ran");\n`;
+
+let issuer: TestIssuer;
+let base: Record<string, string>;
+
+before(async () => {
+  const manifest = join(DIR, "manifest.json");
+  writeFileSync(manifest, serializeManifest(buildManifest(tools)));
+  issuer = await TestIssuer.start();
+  const ca = join(DIR, "ca.pem");
+  writeFileSync(ca, issuer.ca);
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_MANIFEST: manifest, AUDIT_STORE: "seam-only", EF_RESOURCE_URL: AUDIENCE, EF_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
+});
+after(async () => {
+  await issuer.close();
+  for (const scope of SCOPES) rmSync(join(REPO, "node_modules", scope), { recursive: true, force: true });
+  rmSync(DIR, { recursive: true, force: true });
+});
+
+/** A directory link (a junction on Windows, which needs no privilege). */
+const link = (target: string, path: string): void => {
+  mkdirSync(dirname(path), { recursive: true });
+  symlinkSync(target, path, process.platform === "win32" ? "junction" : "dir");
+};
+
+/** Writes an edition's files into `dir`, with a package.json holding `fields` (by default, `exports` to index.js). */
+function writeEdition(dir: string, name: string, files: Record<string, string>, fields: Record<string, unknown> = { exports: { ".": { default: "./index.js" } } }): void {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name, version: "0.0.0", private: true, type: "module", ...fields }));
+}
+
+type Shape = "dependency" | "folder" | "linked" | "source tree";
+
+/**
+ * Installs `files` as the package `<scope>/<variant>` where the core resolves it, in `shape`: the dependency tree's own
+ * copy; a folder outside it, reached by one link; a linked install, reached by two (the package manager's global
+ * directory, then the working copy); or, for the source tree, a folder by one link, with the core started from source.
+ */
+function install(shape: Shape, variant: string, files: Record<string, string>, fields?: Record<string, unknown>): string {
+  const scope = `@clearseal-r3-${shape.replace(" ", "-")}`;
+  if (!SCOPES.includes(scope)) SCOPES.push(scope);
+  const name = `${scope}/${variant}`;
+  const where = join(REPO, "node_modules", scope, variant);
+  rmSync(where, { recursive: true, force: true });
+  if (shape === "dependency") {
+    writeEdition(where, name, files, fields);
+    return name;
+  }
+  const work = join(DIR, shape.replace(" ", "-"), "work", variant);
+  writeEdition(work, name, files, fields);
+  if (shape === "linked") {
+    const global = join(DIR, shape, "global", "lib", "node_modules", scope, variant);
+    link(work, global);
+    link(global, where);
+  } else link(work, where);
+  return name;
+}
+
+interface Outcome {
+  listening: boolean;
+  code: number | null;
+  output: string;
+}
+
+/** Starts the entry for `edition` until it listens (then stops it) or exits. */
+function run(entry: string, edition: string): Promise<Outcome> {
+  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, entry], { env: cleanEnv({ ...base, CLEARSEAL_EDITION: edition }), cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  child.stderr.on("data", (c: Buffer) => (output += c.toString()));
+  return new Promise((resolve) => {
+    let listening = false;
+    child.stdout.on("data", (c: Buffer) => {
+      output += c.toString();
+      if (!listening && /listening on http:\/\/127\.0\.0\.1:\d+\//.test(output)) {
+        listening = true;
+        child.kill("SIGTERM");
+      }
+    });
+    child.on("close", (code) => resolve({ listening, code, output }));
+  });
+}
+
+const NODE_9 = /after the lockdown an edition loads only the files the supply boundary's walk read at start, with the bytes it hashed \(node\/RULES\.md NODE-9\)/;
+
+void describe("CSR-WO-3004 R3 (NODE-9): through the entry, on every install shape, the node loads only what the walk read", () => {
+  for (const shape of ["dependency", "folder", "linked", "source tree"] as const) {
+    const entry = shape === "source tree" ? ENTRY_SOURCE : ENTRY_DIST;
+    void it(`${shape}: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs`, async () => {
+      const clean = await run(entry, install(shape, "clean", { "index.js": EDITION }));
+      assert.ok(clean.listening, `the clean edition starts:\n${clean.output}`);
+      const cases: [string, Record<string, string>, Record<string, unknown> | undefined, RegExp][] = [
+        // F21's class: the package's entry, under a condition Node loads, is a file the walk never reads.
+        ["unread-entry", { "index.js": EDITION, "index.d.ts": `${MARKS(join(DIR, `${shape}-unread-entry`))}${EDITION}` }, { exports: { ".": { types: "./index.d.ts", import: "./index.d.ts", default: "./index.js" } } }, /index\.d\.ts is not on .*'s list/],
+        // An entry a package field leads out of the package (`main`, which Node follows out; `exports` it refuses), to a
+        // file no walk of the edition reads.
+        ["outside-entry", { "index.js": EDITION }, { main: "../outside-entry.js" }, /entry .*outside-entry\.js is not on its list/],
+        // F15's class and every other: an import of a file the walk skips (the edition's own tests).
+        ["unread-import", { "index.js": `import "./test/helper.js";\n${EDITION}`, "test/helper.js": MARKS(join(DIR, `${shape}-unread-import`)) }, undefined, /test.helper\.js is not on .*'s list/],
+        // A file outside the edition's root, which no walk of the edition reads.
+        ["outside", { "index.js": `import "../outside.js";\n${EDITION}` }, undefined, /imports .*outside\.js, which is no file of its own/],
+        // Code from no file at all: a data: URL, which the kinds rule admits as an ES module.
+        ["data-url", { "index.js": `import ${JSON.stringify(`data:text/javascript,${encodeURIComponent(MARKS(join(DIR, `${shape}-data-url`)))}`)};\n${EDITION}` }, undefined, /imports data:text\/javascript,.*, which is no file of its own/],
+        // A listed file named with a search, which Node would evaluate again as another module.
+        ["search", { "index.js": `import "./helper.js?again";\n${EDITION}`, "helper.js": "export const helper = 1;\n" }, undefined, /helper\.js is named with a search or a hash/],
+        // A listed file of the edition in TypeScript: a second reader the boundary does not model. Under the dependency
+        // tree Node refuses it itself; elsewhere NODE-9 does.
+        ["typescript", { "index.js": `import "./helper.ts";\n${EDITION}`, "helper.ts": `${MARKS(join(DIR, `${shape}-typescript`))}export const helper: number = 1;\n` }, undefined, shape === "dependency" ? /./ : /helper\.ts loads as module-typescript, and an edition's files load as JavaScript modules only/],
+      ];
+      for (const [variant, files, fields, why] of cases) {
+        const name = install(shape, variant, files, fields);
+        // The file outside the root: beside the package as Node finds it for `main` (by the path through any link), and
+        // beside its real directory for a relative import (resolved from the module's real path).
+        const scopeDir = join(REPO, "node_modules", `@clearseal-r3-${shape.replace(" ", "-")}`);
+        if (variant === "outside-entry") writeFileSync(join(scopeDir, "outside-entry.js"), `${MARKS(join(DIR, `${shape}-${variant}`))}${EDITION}`);
+        if (variant === "outside") writeFileSync(join(shape === "dependency" ? scopeDir : join(DIR, shape.replace(" ", "-"), "work"), "outside.js"), MARKS(join(DIR, `${shape}-${variant}`)));
+        const o = await run(entry, name);
+        assert.ok(!o.listening, `${variant}: the node started:\n${o.output}`);
+        assert.equal(o.code, 1, `${variant}: exit ${String(o.code)}:\n${o.output}`);
+        if (!(variant === "typescript" && shape === "dependency")) assert.match(o.output, NODE_9, `${variant}: refused by NODE-9:\n${o.output}`);
+        assert.match(o.output, why, `${variant}: naming the file:\n${o.output}`);
+        assert.ok(!existsSync(join(DIR, `${shape}-${variant}`)), `${variant}: the file never ran`);
+      }
+    });
+  }
+});
+
+/** Runs `body` (module source, after the lockdown, with `editionFilesFor`, `importEdition` and `NAME` in scope) in a
+ *  process of its own, and returns what it printed. */
+function inChild(name: string, body: string): Promise<string> {
+  const src = (f: string): string => JSON.stringify(pathToFileURL(join(REPO, "packages", "core", "src", "node", f)).href);
+  const script = join(DIR, `child-${String(Math.random()).slice(2)}.ts`);
+  writeFileSync(script, `import { lockDown } from ${src("lockdown.ts")};\nimport { editionFilesFor, importEdition } from ${src("edition-files.ts")};\nconst NAME = ${JSON.stringify(name)};\nconst said = (err: unknown): string => (err instanceof Error ? \`\${err.name}: \${err.message.split("\\n")[0] ?? ""}\` : String(err));\n${body}\n`);
+  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, script], { env: cleanEnv(), cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  child.stdout.on("data", (c: Buffer) => (output += c.toString()));
+  child.stderr.on("data", (c: Buffer) => (output += c.toString()));
+  return new Promise((resolve) => child.on("close", () => resolve(output)));
+}
+
+void describe("CSR-WO-3004 R3 (NODE-9): the hook judges by the list it is given, never for want of one", () => {
+  void it("an empty list, another edition's list, and the right paths with other digests: each refuses the files of the edition itself; its own list loads it", async () => {
+    const name = install("dependency", "judged", { "index.js": `${MARKS(join(DIR, "judged"))}${EDITION}` });
+    const other = install("dependency", "other", { "index.js": EDITION });
+    // Each list in a process of its own: a module Node failed to load, or loaded, stays so for the process.
+    const lists: Record<string, string> = { empty: "{ ...own, files: [] }", other: "{ ...own, files: other.files }", digests: '{ ...own, files: own.files.map((f) => ({ ...f, sha256: "0".repeat(64) })) }', own: "own" };
+    let out = "";
+    for (const [label, files] of Object.entries(lists)) {
+      out += await inChild(name, `
+const own = editionFilesFor(NAME);
+const other = editionFilesFor(${JSON.stringify(other)});
+await lockDown();
+try {
+  const mod = await importEdition(${files});
+  console.log(\`RESULT ${label} loaded \${Object.keys(mod).sort().join(",")}\`);
+} catch (err) {
+  console.log(\`RESULT ${label} \${said(err)}\`);
+}`);
+    }
+    const result = (label: string): string => new RegExp(`^RESULT ${label} (.*)$`, "m").exec(out)?.[1] ?? `none:\n${out}`;
+    for (const label of ["empty", "other", "digests"]) {
+      assert.match(result(label), /^EditionLoadRefused: /, `${label}: refused by NODE-9:\n${out}`);
+      assert.match(result(label), NODE_9);
+    }
+    assert.match(result("empty"), /judged.index\.js is not on .*'s list/);
+    assert.match(result("other"), /judged.index\.js is not on .*'s list/);
+    assert.match(result("digests"), /was loaded with bytes that are not the ones hashed at start/);
+    assert.equal(result("own"), "loaded configSchema,definitions", `its own list loads it:\n${out}`);
+    assert.ok(existsSync(join(DIR, "judged")), "and only then it ran");
+  });
+
+  void it("without the lockdown's hook, the import is refused: the list is tried at the import, never assumed held", async () => {
+    const name = install("dependency", "unheld", { "index.js": `${MARKS(join(DIR, "unheld"))}${EDITION}` });
+    const out = await inChild(name, `
+try {
+  await importEdition(editionFilesFor(NAME));
+  console.log("RESULT loaded");
+} catch (err) {
+  console.log(\`RESULT \${said(err)}\`);
+}`);
+    assert.match(out, /^RESULT LockdownError: the load hook did not refuse a file of .* that is not on its list: the edition's files are not held \(node\/RULES\.md NODE-9\)$/m, out);
+    assert.ok(!existsSync(join(DIR, "unheld")), "the edition never ran");
+  });
+
+  void it("a signed listing that does not hold a walked file with the same bytes refuses the import by the release's own refusal; one that does, admits it", async () => {
+    const name = install("dependency", "signed", { "index.js": EDITION });
+    const out = await inChild(name, `
+const own = editionFilesFor(NAME);
+await lockDown();
+const listing = (agrees: boolean) => ({ digestOf: (path: string) => (agrees ? own.files.find((f) => f.path === path)?.sha256 : undefined), refused: (detail: string) => new Error(\`release refused: \${detail}\`) });
+for (const agrees of [false, true]) {
+  try {
+    await importEdition(own, listing(agrees));
+    console.log(\`RESULT \${String(agrees)} loaded\`);
+  } catch (err) {
+    console.log(\`RESULT \${String(agrees)} \${said(err)}\`);
+  }
+}`);
+    assert.match(out, /^RESULT false Error: release refused: index\.js: a file the edition's walk read is not in the signed listing with the same bytes/m, out);
+    assert.match(out, /^RESULT true loaded$/m, out);
+  });
+});
+
+void describe("CSR-WO-3004 R3 (NODE-9): files changed or added after the walk", () => {
+  void it("the same path with new bytes, and a new path the entry imports, are refused at load, and neither runs", async () => {
+    const changed = install("dependency", "changed", { "index.js": EDITION });
+    const added = install("dependency", "added", { "index.js": `import "./late.js";\n${EDITION}` });
+    const root = (name: string): string => join(REPO, "node_modules", ...name.split("/"));
+    const out = await inChild(changed, `
+import { writeFileSync } from "node:fs";
+const changed = editionFilesFor(NAME);
+const added = editionFilesFor(${JSON.stringify(added)});
+writeFileSync(${JSON.stringify(join(root(changed), "index.js"))}, ${JSON.stringify(`${MARKS(join(DIR, "changed"))}${EDITION}`)});
+writeFileSync(${JSON.stringify(join(root(added), "late.js"))}, ${JSON.stringify(MARKS(join(DIR, "added")))});
+await lockDown();
+for (const [label, files] of [["changed", changed], ["added", added]]) {
+  try {
+    await importEdition(files);
+    console.log(\`RESULT \${label} loaded\`);
+  } catch (err) {
+    console.log(\`RESULT \${label} \${said(err)}\`);
+  }
+}`);
+    assert.match(out, /^RESULT changed EditionLoadRefused: .*index\.js was loaded with bytes that are not the ones hashed at start/m, out);
+    assert.match(out, /^RESULT added EditionLoadRefused: .*late\.js is not on .*'s list/m, out);
+    assert.ok(!existsSync(join(DIR, "changed")) && !existsSync(join(DIR, "added")), "neither ran");
+  });
+});

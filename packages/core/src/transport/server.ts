@@ -366,6 +366,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
   let inFlight = 0;
   // SYS-19 (CSR-WO-3004 R2-5): the node's last resort has run; each handler in flight's stop; each request still open.
   let stopping = false;
+  // SYS-19 (CSR-WO-3004 R3, F24): no call runs before the transport is started; the node's last resort is bound to the
+  // running node only then, so a failure in between has no call in flight to answer.
+  let started = false;
   const stops = new Set<() => void>();
   const open = new Map<ServerResponse, { principal: () => string | undefined; closed: Promise<void> }>();
   // RL-10: each principal's own requests in flight; an entry lives only while its count is above zero.
@@ -478,6 +481,10 @@ export async function startTransport(options: TransportOptions): Promise<Running
     // so only a request on a connection already open reaches here; the grace below would answer it too.
     if (stopping) {
       refuseEarly(res, 503, "node-stopping", { "Retry-After": "1" });
+      return;
+    }
+    if (!started) {
+      refuseEarly(res, 503, "node-starting", { "Retry-After": "1" });
       return;
     }
     const aborter = new AbortController();
@@ -696,6 +703,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
   allowedOrigins = (config.allowedOrigins.length > 0 ? config.allowedOrigins : [`http://${authority}`, `http://localhost:${String(port)}`]).map((o) => o.toLowerCase());
   resourceUrl = config.resourceUrl !== "" ? config.resourceUrl : `http://${authority}${config.endpointPath}`;
 
+  started = true;
   // Frozen, so `config` here stays the frozen config the node runs on (CSR-WO-1006a).
   return Object.freeze({
     port,

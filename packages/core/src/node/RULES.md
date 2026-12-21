@@ -43,13 +43,12 @@ operator's files are containment's CNT-12.
     and indirect `eval`; a string passed to a timer is refused by Node itself (`ERR_INVALID_ARG_TYPE`).
   - Not covered: `node:vm` contexts make code from strings by their own option. An edition reaches `node:vm` only
     through `process`, which this closes.
-  - **Narrowed by NODE-7 (CSR-WO-3004 R2-1; R1's adversarial pass, its FEEDBACK F15):** a kind of edition file whose
-    run-time rules the supply boundary does not model reached `process` after the lockdown. Since R2 the node loads
-    only the kinds the boundary models. **Open (R2's adversarial pass, FEEDBACK F21; the gate's question):** on an
-    install whose edition lies outside the dependency tree (a linked or folder install, as a development tree runs
-    one), a file of the edition that the boundary never reads still loads and reaches `process`. A signed release tree does
-    not load it (measured with the release check on; RI-8 refuses a link). Until the gate rules, every "only through `process`" in these rules and in
-    `containment/RULES.md` holds for the files the boundary reads, and on a release tree.
+  - **Closed by NODE-9 (CSR-WO-3004 R3; FEEDBACK F15 and F21, which share a cause):** a file of the edition that the supply
+    boundary never checked loaded after the lockdown and reached `process`: by its kind (R1's pass, narrowed by NODE-7
+    in R2), then on an install whose edition lies outside the dependency tree (R2's pass). Since R3 the node loads, of
+    an edition, exactly the files the boundary's walk reads, with the bytes hashed at start, on every install shape, so
+    every "only through `process`" in these rules and in `containment/RULES.md` holds for whatever the
+    node runs of an edition.
   - Not covered: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is not
     JavaScript from a string, and a module reaches only the imports the edition hands it, so it gives an edition no
     reach it did not have.
@@ -191,8 +190,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     loaded before the lockdown (the launcher's trust, NODE-3's limits) is served as it was. `pin approve` and
     `pin diff` (`pinning/cli.ts`) import the edition without the lockdown: they are the operator's tools, run on the
     edition the operator is about to approve, never by the node. An edition reaches `node:module` (and so a hook of
-    its own) only through `process`, which this rule and NODE-2 close. The static layer reads one malformed shape of a
-    package's `package.json` otherwise than Node does (FEEDBACK F22, Low): the hook still refuses what it misreads.
+    its own) only through `process`, which this rule and NODE-2 close. The static layer reads each `package.json` with
+    the strict reader, so a key given twice (a shape Node and a lenient reader read apart, FEEDBACK F22) is a finding,
+    not a guess; the hook judges Node's own answer either way.
   - Red-proofs (`test/node/module-kinds.test.ts`): "the static layer: the supply boundary refuses every case, by the
     rule that reads its kind", "the static reading of a file's kind is the format Node itself gives it…", "the load
     layer: after the lockdown the node refuses to import each case, with no static check run, before any of it is
@@ -221,3 +221,54 @@ edition before it is installed, and the lockdown holds the node's process whatev
   - Red-proofs (`test/node/edition-routes.test.ts`): "NODE-8 (R2-2): the global clock holds the clock alone, and an
     the process-wide timeline is out of an edition's reach";
     (`test/node/lockdown.test.ts`) the check's, above.
+
+- **NODE-9** **An edition loads exactly what the supply boundary's walk read, with the bytes hashed at start**
+  (CSR-WO-3004 R3; FEEDBACK F15, F21, F24). F15 and F21 share a cause: a file of the edition loaded that the boundary
+  never checked, first by its kind, then by its install shape. R3 closes the class by construction, not by another rule
+  for another kind or shape.
+  - **The list.** One walk (`node/edition-files.ts`, `editionWalk`): every file of the edition but its top-level
+    `test/` and `node_modules/`, of the kinds the boundary reads, and no link
+    followed. The supply boundary reads that walk's files (it imports it, the one copy). At start, before the lockdown,
+    the entry finds the edition's package where Node's resolver finds it (the first `node_modules/<name>` above the
+    core), takes its root by the kernel's real path, walks it, and hashes each file (`editionFilesFor`). The list is the
+    core's, computed from the tree it is about to import, never taken from anything the edition ships, and frozen. Cost,
+    measured: the teaching edition's 16 files, 0.3 to 1.1 ms.
+  - **The hook.** The lockdown's load hook (NODE-7's) holds every admitted list, after NODE-7 has judged the kind:
+    - a module whose real path lies under an admitted edition's root is on its list, with no search or hash, loads as
+      an ES module in JavaScript, and the bytes Node hands its evaluator have the listed SHA-256 (a file changed or
+      added after the walk is refused, not read again);
+    - an import from one of an edition's files lands on its own list or on a `node:` built-in, nothing else (a file
+      beside the package, another package, the core);
+    - a module under a root that does not resolve to a real path is refused.
+    Whatever the file's kind, extension or package field, and on every install shape: the dependency tree's own copy, a
+    folder or linked install, the core's source tree, a signed release. The core's own modules, its dependencies and
+    Node's built-ins keep their own rules: NODE-7's kinds, and on a verified release RI-32 and RI-33.
+  - **The one import** (`importEdition`). It admits the list, then tries the hook: the edition's own `package.json`,
+    which no walk reads, must be refused by this rule's error, or the start is refused. It resolves the edition by name,
+    as Node does, refuses unless the entry is on the list (a `main` that leads out of the package is refused here; Node
+    itself refuses an `exports` target that does), and imports it. On a verified release, every file of the list must
+    first be in the signed listing with the same bytes, or the start is refused as `release-refused`, reason
+    `edition-unlisted`: the release check and the walk read the tree at two moments.
+  - **Edition files are JavaScript** (FEEDBACK F24). Node runs a TypeScript module through its type stripper, a
+    second reader the boundary does not model; an edition's files load as JavaScript ES modules only, so its code has
+    one reader. The boundary still reads an edition's TypeScript sources; the node runs what the edition ships built.
+    The core's own source tree keeps the TypeScript kind (NODE-7).
+  - **No other route**, measured. A module-loading flag (`--import`, `--require`, a loader, from `NODE_OPTIONS` or the
+    command line) is refused at start (CSR-WO-1007c). A data file reaches no `require`: an ES module has none, and every
+    other kind is NODE-7's refusal. A package `imports` map lands on a file like any import, judged above. A worker or
+    a loader of the edition's own needs `process` or a built-in the boundary refuses (`node:worker_threads`,
+    `node:module`) in a file on the list, and the list is what loads: the boundary's static rules hold for every file
+    the node runs of an edition. The hook does not refuse built-ins itself: on an edition the boundary was never run
+    on, they are the operator's to check, as they were.
+  - **Limits.** `pin approve` and `pin diff` import an edition without the lockdown (NODE-7's limits). A caller of
+    `startNode` that imported the edition itself holds it to nothing here (NODE-3's limits): the rule holds on the
+    entry. A module already in Node's cache is not loaded again. The list is keyed by the kernel's real path; measured
+    on Linux, not on a case-insensitive file system or on Windows.
+  - Red-proofs (`test/node/edition-files.test.ts`): "<shape>: the edition starts; an entry, an import or a file outside
+    the edition that the walk did not read is refused at start, before it runs", for the dependency tree, a folder, a
+    linked install and the source tree; "an empty list, another edition's list, and the right paths with other
+    digests: each refuses the files of the edition itself; its own list loads it"; "a signed listing that does not hold a walked
+    file with the same bytes refuses the import by the release's own refusal; one that does, admits it"; "the same path
+    with new bytes, and a new path the entry imports, are refused at load, and neither runs";
+    (`test/node/release-start.test.ts`) "NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file
+    the edition's walk does not read is refused at load, after the check, before it runs".

@@ -1,0 +1,236 @@
+// NODE-9 (CSR-WO-3004 R3): what of an edition the node loads is exactly what the supply boundary's walk read. The walk is
+// here, the one copy: the boundary (test/boundary/supply-boundary.ts) reads the files it returns, and the node, at start,
+// walks the edition's tree just before importing it, hashes each file, and admits that list alone. After the lockdown the core's load
+// hook (node/lockdown.ts) refuses every load of a file under an admitted edition's root that is not on its list or whose
+// bytes are not the hashed ones, and every import from an edition's file that does not land on its own list or on a
+// built-in, whatever the file's kind, name, package field or install shape. Nothing here reads a file's syntax: the
+// boundary's rules run where the boundary runs (node/RULES.md NODE-9 states the split).
+
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+/** NODE-2: the node refuses to start, naming why, when its process is not locked down. Defined here, where the lockdown's
+ *  load hook judges an edition's files, and exported by node/lockdown.ts. */
+export class LockdownError extends Error {
+  override name = "LockdownError";
+}
+
+/** Not read: the edition's own tests and its dependencies' trees. Nothing shipped may import into them. */
+export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
+
+/** The Node built-ins an edition's source may import: pure helpers with no reach outside the process. */
+export const ALLOWED_BUILTINS: ReadonlySet<string> = new Set(["node:path", "node:url"]);
+
+/**
+ * The format an edition's file loads as, after the lockdown: an ES module in JavaScript, the one kind the boundary reads
+ * as Node runs it. A TypeScript module runs through Node's type stripper, a second reader the boundary does not model;
+ * the core's own source tree keeps that kind (NODE-7), an edition does not (NODE-9).
+ */
+export const EDITION_FORMAT = "module";
+
+/** A file the walk reads: source of the kinds below, or a file with no extension. Case-insensitively,
+ *  so a file named .JS is read too (CSR-WO-1007b adversarial pass, L1). */
+const isWalked = (name: string): boolean => (/\.(ts|mts|cts|js|mjs|cjs|tsx|jsx)$/i.test(name) ? !/\.d\.ts$/i.test(name) : !name.includes("."));
+
+/**
+ * The edition's files as the boundary reads them: everything under `dir` but the top-level test/ and node_modules/,
+ * dist/ included, of the kinds `isWalked` reads. A symbolic link is never followed: it is returned in
+ * `links`, and the files it leads to are not read through it.
+ */
+export function editionWalk(dir: string): { files: string[]; links: string[] } {
+  const files: string[] = [];
+  const links: string[] = [];
+  const walk = (d: string, top: boolean): void => {
+    for (const name of readdirSync(d)) {
+      if (top && SKIP_TOP.has(name)) continue;
+      const p = join(d, name);
+      const st = lstatSync(p);
+      if (st.isSymbolicLink()) links.push(p);
+      else if (st.isDirectory()) walk(p, false);
+      else if (st.isFile() && isWalked(name)) files.push(p);
+    }
+  };
+  walk(dir, true);
+  return { files: files.sort(), links: links.sort() };
+}
+
+/** One file the node admits: its real path, by the kernel's resolver, and the SHA-256 of its bytes. */
+export interface EditionFile {
+  readonly path: string;
+  readonly sha256: string;
+}
+
+/** The node's list for one edition: its package name, its root by real path, and the files the walk read there. */
+export interface EditionFiles {
+  readonly name: string;
+  readonly root: string;
+  readonly files: readonly EditionFile[];
+}
+
+/** The kernel's real path of `path` (fs.realpathSync is lexical on `..` after a link; the native one is not). */
+const realOf = (path: string): string => realpathSync.native(path);
+
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/** Is `path` `root` or under it? Both real paths. */
+const within = (path: string, root: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
+
+/**
+ * The directory Node's resolver finds for the package `name`, imported from `from`: the first `node_modules/<name>`
+ * at or above `from`'s directory, as ES module resolution looks (it reads no NODE_PATH). Undefined when there is none.
+ */
+function packageDirFor(name: string, from: string): string | undefined {
+  for (let d = dirname(from); ; d = dirname(d)) {
+    const candidate = join(d, "node_modules", ...name.split("/"));
+    if (existsSync(join(candidate, "package.json"))) return candidate;
+    if (dirname(d) === d) return undefined;
+  }
+}
+
+/**
+ * NODE-9: the list for the edition `name`, as the core resolves it: its package's root by real path, walked and hashed.
+ * Computed by the core at start, before the lockdown, from the tree it is about to import (never taken from anything the
+ * edition ships), and frozen. Throws LockdownError when no such package is installed where the node resolves it.
+ */
+export function editionFilesFor(name: string, from: string = fileURLToPath(import.meta.url)): EditionFiles {
+  const dir = packageDirFor(name, from);
+  if (dir === undefined) throw new LockdownError(`no package named ${name} is installed where the node resolves it`);
+  const root = realOf(dir);
+  const files = editionWalk(root).files.map((p) => {
+    const path = realOf(p);
+    return Object.freeze({ path, sha256: sha256(readFileSync(path)) });
+  });
+  return Object.freeze({ name, root, files: Object.freeze(files) });
+}
+
+/** An admitted edition, for the hook: its root and its files by real path. */
+interface Admitted {
+  readonly name: string;
+  readonly root: string;
+  readonly files: ReadonlyMap<string, string>;
+}
+
+/** The editions this thread admitted, by root. Written only by admitEdition, which the core calls before each import. */
+const admitted = new Map<string, Admitted>();
+
+/** A load NODE-9 refuses: a file under an edition's root that is not on its list, other bytes, another kind, or an
+ *  import from an edition's file that leaves its list. */
+export class EditionLoadRefused extends LockdownError {
+  override name = "EditionLoadRefused";
+}
+
+const refuse = (what: string): never => {
+  throw new EditionLoadRefused(`${what}: after the lockdown an edition loads only the files the supply boundary's walk read at start, with the bytes it hashed (node/RULES.md NODE-9)`);
+};
+
+/** The admitted edition whose root holds `path` (a real path), the deepest when roots nest. */
+function editionAt(path: string): Admitted | undefined {
+  let found: Admitted | undefined;
+  for (const e of admitted.values()) if (within(path, e.root) && (found === undefined || e.root.length > found.root.length)) found = e;
+  return found;
+}
+
+/** A `file:` URL's path, by the kernel's real path where it has one, else as written (for a file that does not exist). */
+function pathsOf(url: string): { real: string | undefined; written: string } {
+  const written = fileURLToPath(url);
+  try {
+    return { real: realOf(written), written };
+  } catch {
+    return { real: undefined, written };
+  }
+}
+
+/** The admitted edition a module at `url` belongs to, judged by its real path, and by its path as written when either
+ *  lies under a root (a link into an edition, or a file that cannot be resolved there, is the edition's to answer for). */
+function editionOfUrl(url: string): { edition: Admitted | undefined; real: string | undefined } {
+  const { real, written } = pathsOf(url);
+  return { edition: (real === undefined ? undefined : editionAt(real)) ?? editionAt(written), real };
+}
+
+/**
+ * NODE-9, at resolution: `url` (a module Node resolved, or a `file:` URL named outright) for an importer at `parentURL`.
+ * - From an edition's file, a resolution lands on a file of that edition's list or on a `node:` built-in, nothing else.
+ * - A file under an admitted root, whoever imports it, is on that edition's list, by its real path, with no search or
+ *   hash (either would evaluate the file again as another module).
+ */
+export function judgeEditionResolve(url: string, parentURL: string | undefined): void {
+  if (admitted.size === 0) return;
+  const from = parentURL?.startsWith("file:") === true ? editionOfUrl(parentURL).edition : undefined;
+  if (url.startsWith("node:")) return;
+  if (!url.startsWith("file:")) {
+    if (from !== undefined) refuse(`${from.name} imports ${url.slice(0, 64)}, which is no file of its own`);
+    return;
+  }
+  const parsed = new URL(url);
+  const { edition, real } = editionOfUrl(`file://${parsed.pathname}`);
+  if (from !== undefined && edition !== from) refuse(`${from.name} imports ${fileURLToPath(url)}, which is no file of its own`);
+  if (edition === undefined) return;
+  if (parsed.search !== "" || parsed.hash !== "") refuse(`${fileURLToPath(`file://${parsed.pathname}`)} is named with a search or a hash`);
+  if (real === undefined || !edition.files.has(real)) refuse(`${real ?? fileURLToPath(url)} is not on ${edition.name}'s list`);
+}
+
+/** A module source as Node's load hooks hand it on, as bytes. */
+function bytesOf(source: unknown): Uint8Array | undefined {
+  if (typeof source === "string") return Buffer.from(source, "utf8");
+  if (source instanceof ArrayBuffer) return new Uint8Array(source);
+  if (ArrayBuffer.isView(source)) return new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+  return undefined;
+}
+
+/**
+ * NODE-9, at load: a module under an admitted root is on its list, is an ES module in JavaScript, and the bytes Node
+ * hands its evaluator have the hashed SHA-256 (a file changed or replaced after the walk is refused, not re-read).
+ */
+export function judgeEditionLoad(url: string, format: unknown, source: unknown): void {
+  if (admitted.size === 0 || !url.startsWith("file:")) return;
+  const { edition, real } = editionOfUrl(url);
+  if (edition === undefined) return;
+  const where = real ?? fileURLToPath(url);
+  if (format !== EDITION_FORMAT) refuse(`${where} loads as ${String(format)}, and an edition's files load as JavaScript modules only`);
+  // A file off the list has no digest, so no bytes match it; every load was judged at its resolution first, which names it.
+  const expected = real === undefined ? undefined : edition.files.get(real);
+  const bytes = bytesOf(source);
+  if (expected === undefined || bytes === undefined || sha256(bytes) !== expected) refuse(`${where} was loaded with bytes that are not the ones hashed at start`);
+}
+
+/** A verified release's listing, for NODE-9's agreement with it: each listed file's digest, and the refusal to throw. */
+export interface SignedListing {
+  digestOf(path: string): string | undefined;
+  refused(detail: string): Error;
+}
+
+/**
+ * NODE-9: the one way the core imports an edition. On a verified release (`signed`), every file of the list is first held
+ * to the signed listing with the same bytes, or the start is refused by the release's own refusal: the walk and the check
+ * read the tree at two moments. Then admits `files` for loading in this thread (replacing an earlier list for the same
+ * root) and tries the hook: the edition's own package.json, which no walk reads, must be refused by name, or the list is
+ * not held and the import is refused. Then resolves the edition by name, as Node would, refuses unless its entry is on
+ * the list, and imports that entry. Call it after the lockdown, whose load hook does the judging.
+ */
+export async function importEdition(files: EditionFiles, signed?: SignedListing): Promise<Record<string, unknown>> {
+  const unlisted = signed === undefined ? [] : files.files.filter((f) => signed.digestOf(f.path) !== f.sha256).map((f) => relative(files.root, f.path).split(sep).join("/"));
+  if (signed !== undefined && unlisted.length > 0) throw signed.refused(`${unlisted.join(", ")}: a file the edition's walk read is not in the signed listing with the same bytes, so the node would load what the release check did not hash (node/RULES.md NODE-9)`);
+  admitted.set(files.root, Object.freeze({ name: files.name, root: files.root, files: new Map(files.files.map((f) => [f.path, f.sha256] as const)) }));
+  let held = false;
+  try {
+    const probe: string = pathToFileURL(join(files.root, "package.json")).href;
+    await import(probe, { with: { type: "json" } });
+  } catch (err) {
+    held = err instanceof EditionLoadRefused;
+  }
+  if (!held) throw new LockdownError(`the load hook did not refuse a file of ${files.name} that is not on its list: the edition's files are not held (node/RULES.md NODE-9)`);
+  let entry: string;
+  try {
+    entry = import.meta.resolve(files.name);
+  } catch (err) {
+    // The hook judges the resolution too: a refusal of NODE-9's is that, named by its file.
+    if (err instanceof EditionLoadRefused) throw err;
+    throw new LockdownError(`${files.name} does not resolve: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
+  }
+  const { edition, real } = entry.startsWith("file:") ? editionOfUrl(entry) : { edition: undefined, real: undefined };
+  // An entry that resolves outside every admitted root (a package field that leads out of the package) is judged here.
+  if (edition?.root !== files.root || real === undefined || !edition.files.has(real)) refuse(`${files.name}'s entry ${entry.startsWith("file:") ? fileURLToPath(entry) : entry} is not on its list`);
+  return (await import(entry)) as Record<string, unknown>;
+}

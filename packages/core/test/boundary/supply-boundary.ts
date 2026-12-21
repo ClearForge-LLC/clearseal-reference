@@ -49,7 +49,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
+import { ALLOWED_BUILTINS, editionWalk } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
+import { parseJsonStrict } from "../../src/transport/json.ts";
+
+export { ALLOWED_BUILTINS } from "../../src/node/edition-files.ts";
 
 export interface Finding {
   /** The file, relative to the edition's directory (or the entry, for an export). */
@@ -73,8 +77,6 @@ export const KINDS: Readonly<Record<string, "checked" | null>> = Object.freeze({
 /** The core values an edition may import: none. The node's entry is the core's own (CSR-WO-1007b §1.3). */
 export const BIN_CORE_IMPORTS: ReadonlySet<string> = new Set<string>();
 
-/** Node built-ins an edition's source may import: pure helpers with no reach outside the process. */
-export const ALLOWED_BUILTINS: ReadonlySet<string> = new Set(["node:path", "node:url"]);
 const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 
 /** Globals that load code or reach out without an import: refused wherever they are referenced. */
@@ -95,46 +97,29 @@ const CONTROL_NAMES = new Set(["PinGate", "PinnedRegistry", "buildManifest", "se
  */
 export const INSTALL_SCRIPTS: readonly string[] = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "dependencies"];
 
-/** Not read: dependencies and the edition's own tests. dist/ IS read (CSR-WO-1007a adversarial pass,
- *  F3): the package entry an edition's bin/ loads is usually dist/index.js, and code the checker never
- *  reads is code that runs unchecked, before startNode, in the node's process. */
 /**
- * The edition's shipped tree: everything but its own tests and its dependencies' trees. Those two are not
- * held to these rules (a test imports node:test; a dependency is its own author's), and nothing shipped
- * may import into them (UNSHIPPED), so no code there ever runs when the node imports the edition. Every
- * other file is read, `dist/` included (CSR-WO-1007a's F3) and extensions or none (CSR-WO-1007b's H-1),
- * and an import that resolves to a file outside the read set is a finding: reachability is closed.
+ * The edition's shipped tree is what the core's walk reads (node/edition-files.ts, `editionWalk`, the one copy): every
+ * file but its own tests and its dependencies' trees, `dist/` included (CSR-WO-1007a's F3) and extensions or none
+ * (CSR-WO-1007b's H-1). The node admits that same list at start and loads nothing else of the edition (NODE-9), and an
+ * import that resolves to a file outside it is a finding here: reachability is closed. Those two directories are not
+ * held to these rules (a test imports node:test; a dependency is its own author's), and nothing shipped may import into
+ * them (UNSHIPPED).
  */
-const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
-/** Directories an import from shipped code may not reach, named for a clearer finding than "unread". */
 const UNSHIPPED: readonly string[] = ["test", "node_modules"];
 
-/** The edition's source files: everything under its directory except the top-level test/ and
- *  node_modules/, dist/ included. A symbolic link anywhere in the tree is itself a finding. */
+/** The edition's source files, by the core's walk. A symbolic link anywhere in the tree is itself a finding. */
 function sourceFiles(dir: string, findings: Finding[]): string[] {
-  const out: string[] = [];
-  const walk = (d: string, top: boolean): void => {
-    for (const name of readdirSync(d)) {
-      if (top && SKIP_TOP.has(name)) continue;
-      const p = join(d, name);
-      const st = lstatSync(p);
-      if (st.isSymbolicLink()) {
-        findings.push({ file: relative(dir, p).split(sep).join("/"), rule: "symlink", detail: "a symbolic link in an edition's tree could lead anywhere; editions hold files" });
-        continue;
-      }
-      if (st.isDirectory()) walk(p, false);
-      // A file with no extension is a module Node loads when it is imported by that exact name (measured on
-      // 24.21.0, with the package "type": "module"), so it is read like any other. A file with some other
-      // extension (.json, .md) is data these rules do not cover.
-      // Case-insensitively: a file named .JS is a module on a case-insensitive file system, and reading
-      // it costs nothing (CSR-WO-1007b adversarial pass, L1).
-      else if (/\.(ts|mts|cts|js|mjs|cjs|tsx|jsx)$/i.test(name) ? !/\.d\.ts$/i.test(name) : !name.includes(".")) out.push(p);
-    }
-  };
-  walk(dir, true);
-  return out.sort();
+  const { files, links } = editionWalk(dir);
+  for (const p of links) findings.push({ file: relative(dir, p).split(sep).join("/"), rule: "symlink", detail: "a symbolic link in an edition's tree could lead anywhere; editions hold files" });
+  return files;
 }
 
+/** F22 (CSR-WO-3004 R3): a package.json as Node's own reader must read it, one value for each key: a key given twice (in
+ *  any spelling, escapes decoded) is read one way here and another way by Node, so the file is refused, not guessed. */
+function packageJson(text: string): Record<string, unknown> {
+  const value = parseJsonStrict(text, 64);
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+}
 /** The `type` of the package scope `file` is in, as Node finds it: the nearest package.json at or above the file's
  *  directory, inside the edition. Undefined when that package.json declares none (Node then picks by the file's syntax),
  *  "unreadable" when it does not parse, and "outside" when no package.json lies inside the edition. */
@@ -147,7 +132,7 @@ function scopeType(file: string, edition: string): string | undefined {
       continue;
     }
     try {
-      const type = (JSON.parse(text) as { type?: unknown }).type;
+      const type = packageJson(text)["type"];
       return typeof type === "string" ? type : undefined;
     } catch {
       return "unreadable";
@@ -362,7 +347,7 @@ function syntaxErrors(src: ts.SourceFile): readonly ts.Diagnostic[] {
 function installScripts(dir: string, findings: Finding[]): void {
   let scripts: unknown;
   try {
-    scripts = (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { scripts?: unknown }).scripts;
+    scripts = packageJson(readFileSync(join(dir, "package.json"), "utf8"))["scripts"];
   } catch {
     return; // A missing or unreadable package.json is the export check's finding, not this one's.
   }
@@ -381,23 +366,33 @@ const CHILD = fileURLToPath(new URL("./supply-boundary-child.ts", import.meta.ur
  * rules never read is code that runs, unchecked, the moment the node imports the edition.
  */
 function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<string>, findings: Finding[]): void {
-  let pkg: { exports?: unknown; main?: unknown };
+  let text: string;
   try {
-    pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { exports?: unknown; main?: unknown };
+    text = readFileSync(join(dir, "package.json"), "utf8");
   } catch {
-    return; // A missing or unreadable package.json is the export check's finding, not this one's.
+    return; // A missing package.json is the export check's finding, not this one's.
+  }
+  let pkg: Record<string, unknown>;
+  try {
+    pkg = packageJson(text);
+  } catch (err) {
+    findings.push({ file: "package.json", rule: "package-json", detail: `${err instanceof Error ? err.message : "unreadable"}: Node and these rules would read the package's fields apart (FEEDBACK F22)` });
+    return;
   }
   const targets: string[] = [];
-  const collect = (v: unknown): void => {
-    if (typeof v === "string") targets.push(v);
-    else if (typeof v === "object" && v !== null) for (const inner of Object.values(v as Record<string, unknown>)) collect(inner);
+  // A target under a "types" condition is for the type checker, never loaded by a node: the one target not judged here.
+  // Under any other condition, whatever file it names is code like any other (CSR-WO-3004 R3).
+  const collect = (v: unknown, key: string): void => {
+    if (typeof v === "string") {
+      if (key !== "types") targets.push(v);
+    } else if (typeof v === "object" && v !== null) for (const [k, inner] of Object.entries(v as Record<string, unknown>)) collect(inner, Array.isArray(v) ? key : k);
   };
-  collect(pkg.exports);
+  collect(pkg["exports"], "");
   // (h) CSR-WO-3004 R2-1: `main` is the entry Node loads when there is no `exports`, so it is held to the same rules.
-  if (typeof pkg.main === "string") targets.push(pkg.main.startsWith(".") ? pkg.main : `./${pkg.main}`);
+  const main = pkg["main"];
+  if (typeof main === "string") targets.push(main.startsWith(".") ? main : `./${main}`);
   for (const t of targets) {
-    // A "types" target is a declaration file: types, not code, and never loaded by a node.
-    if (!t.startsWith(".") || t.endsWith(".d.ts")) continue;
+    if (!t.startsWith(".")) continue;
     let target: string;
     try {
       target = realpathSync(join(dir, t));

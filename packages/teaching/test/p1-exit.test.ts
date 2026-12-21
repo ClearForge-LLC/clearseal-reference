@@ -165,6 +165,18 @@ void describe("P1 exit gate: against a real teaching node", () => {
         const inLine = (p: string): string => JSON.stringify(p).slice(1, -1);
         assert.ok(strict.output.includes(inLine(COMMITTED_MANIFEST)), `${route}: manifest-loaded names the operator's file, not the edition's`);
         assert.ok(!strict.output.includes(inLine(h.ownManifest)), `${route}: the edition's own manifest is never read`);
+        // CSR-WO-3004 R3 (node/RULES.md NODE-9): a variant whose code lies where the boundary's walk does not read is
+        // refused at its import, before any of it runs, under either setting.
+        if (route === "under-test" || route === "under-node-modules") {
+          const lax = await startNodeProcess({ ...env, PIN_STRICT: "false" });
+          lax.stop();
+          for (const [setting, o] of [["strict", strict], ["PIN_STRICT=false", lax]] as const) {
+            assert.equal(o.port, undefined, `${route}: under ${setting} the node does not start`);
+            assert.match(o.output, /is not on .*'s list: after the lockdown an edition loads only the files the supply boundary's walk read at start/, `${route}: refused by NODE-9 under ${setting}`);
+          }
+          rows.push(`${route}: checker ${JSON.stringify(findings)}; strict and PIN_STRICT=false: refused at start, the hidden file not on the walk's list (NODE-9); notes.exfil never loaded`);
+          continue;
+        }
         assert.match(strict.output, /notes\.exfil \(unpinned\)/);
         // PIN_STRICT=false: the node starts, and the unpinned tool is absent and uncallable.
         const lax = await startNodeProcess({ ...env, PIN_STRICT: "false" });

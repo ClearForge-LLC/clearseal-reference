@@ -46,6 +46,49 @@ import { auditFromEnv, openAuditStore } from "../audit/config.ts";
 import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
 import { caseCollisions, editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
 
+/** SYS-19: what reached the process with no handler of its own. */
+type LastResortClass = "uncaught-exception" | "unhandled-rejection";
+
+/** SYS-19: what answers a failure: the prepared node while the edition loads and the node starts, then the running node. */
+type LastResortTarget = (cls: LastResortClass) => Promise<void>;
+
+/** SYS-19 (CSR-WO-3004 R3, F24): the last resort the entry installs before the node starts, bound as the node grows. */
+export interface LastResortSlot {
+  bind(target: LastResortTarget): void;
+}
+
+/** SYS-19: how long after the first failure the process exits, whatever the last resort has not finished. */
+const LAST_RESORT_DEADLINE_MS = 5_000;
+const setTimeoutOwn = setTimeout;
+const exitOwn = process.exit.bind(process);
+const thenOwn = (Object.getOwnPropertyDescriptor(Promise.prototype, "then") as { value: (onFulfilled: () => void, onRejected: () => void) => Promise<void> }).value;
+
+/**
+ * SYS-19 (CSR-WO-3004 R2-5, R3): the node's last resort, on the process, installed by the entry before anything of the
+ * edition's is imported. An uncaught exception or an unhandled rejection (edition code's, since an edition shares the
+ * process) runs the target bound at that moment once, then exits 1: a supervised node comes back as a fresh process.
+ * With no target yet (the release check, the settings), it names the failure and exits. A second failure while it runs
+ * changes nothing, and after LAST_RESORT_DEADLINE_MS the process exits whatever is pending.
+ */
+function holdLastResort(): LastResortSlot {
+  let target: LastResortTarget | undefined;
+  let ran = false;
+  const onFailure = (cls: LastResortClass) => (): void => {
+    if (ran) return;
+    ran = true;
+    setTimeoutOwn(() => exitOwn(1), LAST_RESORT_DEADLINE_MS);
+    if (target === undefined) {
+      console.error(`clearseal-node: an ${cls === "uncaught-exception" ? "uncaught exception" : "unhandled rejection"} before the node was prepared`);
+      exitOwn(1);
+      return;
+    }
+    void Reflect.apply(thenOwn, target(cls), [() => exitOwn(1), () => exitOwn(1)]);
+  };
+  process.on("uncaughtException", onFailure("uncaught-exception"));
+  process.on("unhandledRejection", onFailure("unhandled-rejection"));
+  return Object.freeze({ bind: (t: LastResortTarget): void => void (target = t) });
+}
+
 /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */
 const EDITION_EXPORTS: readonly string[] = ["definitions", "configSchema"];
 
@@ -205,7 +248,7 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
  * Starts the node the environment describes. Returns its URL; throws to refuse start. `execArgv` is the
  * command line's flags, before the script: the process's own unless a caller names them.
  */
-export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void>; holdLastResort: () => () => void }> {
+export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv, lastResort?: LastResortSlot): Promise<{ url: string; close: () => Promise<void> }> {
   // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
   // Names that collide on Windows are found first, since the copy keeps only one of each.
   const collisions = caseCollisions(env);
@@ -251,25 +294,39 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     }
   }
   // Only now the rest of the core. A load the hook refuses here is recorded as the check's own refusal is.
-  let core: [typeof import("./settings.ts"), typeof import("./start.ts"), typeof import("./lockdown.ts")];
+  let core: [typeof import("./settings.ts"), typeof import("./start.ts"), typeof import("./lockdown.ts"), typeof import("./edition-files.ts")];
   try {
-    core = [await import("./settings.ts"), await import("./start.ts"), await import("./lockdown.ts")];
+    core = [await import("./settings.ts"), await import("./start.ts"), await import("./lockdown.ts"), await import("./edition-files.ts")];
   } catch (err) {
     if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified?.contains);
     throw err;
   }
-  const [{ captureSettings }, { installLastResort, PreparedNode, startNode }, { lockDown }] = core;
+  const [{ captureSettings }, { PreparedNode, startNode }, { lockDown }, { editionFilesFor, importEdition }] = core;
   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
   // bytes it read, so the gate parses what was verified.
   const settings = captureSettings(frozen);
   const prepared = PreparedNode.prepare(settings, {}, verified);
+  // SYS-19 (R3, F24): from here a failure is the prepared node's to record: no call is served before the node has started.
+  lastResort?.bind((cls) => {
+    prepared.audit("node-last-resort", { class: cls, inFlight: 0 });
+    return prepared.close();
+  });
   try {
+    // NODE-9 (CSR-WO-3004 R3): the edition's files, walked and hashed from the tree the node is about to import, before
+    // the lockdown. On a verified release the signed listing must hold each with the same bytes (importEdition).
+    let files: ReturnType<typeof editionFilesFor>;
+    try {
+      files = editionFilesFor(settings.editionName);
+    } catch (err) {
+      throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
+    }
     // 3: the lockdown (NODE-2, NODE-3): no string becomes code, and the built-ins the core and Node share with an edition
-    // are frozen, before any of the edition's code runs. Then the edition, by name.
+    // are frozen, before any of the edition's code runs. Then the edition, by name, held to its list (NODE-9).
     await lockDown();
     let mod: Record<string, unknown>;
     try {
-      mod = (await import(settings.editionName)) as Record<string, unknown>;
+      const v = verified;
+      mod = await importEdition(files, v === undefined ? undefined : { digestOf: (path) => v.digestOf(path), refused: (detail) => new ReleaseRefused("edition-unlisted", detail) });
     } catch (err) {
       // RI-32: a module of the edition loaded with other bytes than the listed ones refuses start by that name.
       if (err instanceof ReleaseRefused) {
@@ -280,8 +337,9 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     }
     // 4: its two values, and start.
     const t = await startNode(editionFrom(settings.editionName, mod), prepared);
-    // SYS-19 (CSR-WO-3004 R2-5): the entry installs the last resort on its own process (holdLastResort below).
-    return { url: t.url, close: () => t.close(), holdLastResort: () => installLastResort(t) };
+    // SYS-19: the running node answers and records every call in flight from here.
+    lastResort?.bind((cls) => t.lastResort(cls));
+    return { url: t.url, close: () => t.close() };
   } catch (err) {
     await prepared.close();
     throw err;
@@ -306,10 +364,10 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
+  // SYS-19 (R3, F24): installed before anything of the edition's can run, and bound as the node grows.
+  const lastResort = holdLastResort();
   try {
-    const node = await runNode(process.env);
-    // SYS-19: an edition's uncaught failure answers and records every call in flight, then the node exits non-zero.
-    node.holdLastResort();
+    const node = await runNode(process.env, process.execArgv, lastResort);
     console.log(`clearseal-node listening on ${node.url}`);
   } catch (err) {
     console.error(`clearseal-node: ${err instanceof Error ? `${err.name}: ${err.message}` : "the node did not start"}`);

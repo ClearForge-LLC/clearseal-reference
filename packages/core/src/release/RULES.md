@@ -471,6 +471,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   - Synchronous hooks are not inherited by worker threads. So the schema worker is started from a bootstrap that
     registers the same hook, carried as the hook's own source text, before it imports its module. A worker module
     changed after the check fails to load, and RI-27's re-check then stops the node.
+  - The edition's files are also held to the list the boundary's walk makes at start (node/RULES.md NODE-9). Before the
+    edition is imported, every file of that list must be in this listing with the same bytes, or the start is refused
+    as `edition-unlisted`, with its row (CSR-WO-3004 R3): the check and the walk read the tree at two moments.
 
   Red-proofs: "a module changed after the check and then imported is refused, and its code never runs"
   [release-loads-held, release-load-compares]; "a schema worker module changed after the check never runs in a

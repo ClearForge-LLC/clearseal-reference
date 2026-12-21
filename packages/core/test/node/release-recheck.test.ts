@@ -78,7 +78,7 @@ void describe("a node whose tree drifted after start stops at the next worker re
     for (const holds of [false, true]) {
       const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
       let rechecks = 0;
-      const verified: VerifiedRelease = { contains: () => false, digest: "ab".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => (rechecks++, holds), holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
+      const verified: VerifiedRelease = { contains: () => false, digest: "ab".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => (rechecks++, holds), holdLoads: () => undefined, digestOf: () => undefined, spawnWorker: (u) => new Worker(u) };
       const events: [string, Record<string, unknown>][] = [];
       let spawns = 0;
       const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e, f) => events.push([e, f]), validationWorkerUrl: () => (spawns++ === 0 ? EXITS : REAL) }, verified);
@@ -141,7 +141,7 @@ void describe("a drift found while the node starts stops it (RI-27)", () => {
     const manifestPath = join(DIR, "starting-manifest.json");
     writeFileSync(manifestPath, serializeManifest(buildManifest([echo])));
     const env = { CLEARSEAL_RELEASE_KEYS: join(DIR, "keys.json"), AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifestPath, RCK_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: `${ISSUER}/jwks`, AUTH_AUDIENCE: AUDIENCE };
-    const verified: VerifiedRelease = { contains: () => false, digest: "cd".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => false, holdLoads: () => undefined, spawnWorker: (u) => new Worker(u) };
+    const verified: VerifiedRelease = { contains: () => false, digest: "cd".repeat(32), commit: "4d".repeat(20), kid: "0123456789abcdef", keyValidTo: "2099-01-01T00:00:00Z", manifest: readManifestFile(manifestPath), keys: [], recheck: () => false, holdLoads: () => undefined, digestOf: () => undefined, spawnWorker: (u) => new Worker(u) };
     const events: string[] = [];
     const prepared = PreparedNode.prepare(captureSettings(env), { audit: (e) => events.push(e) }, verified);
     // The replacement's question, asked while the node is still starting.

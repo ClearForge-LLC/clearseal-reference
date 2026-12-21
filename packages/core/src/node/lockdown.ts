@@ -54,6 +54,9 @@ import { Worker } from "node:worker_threads";
 // Imported for its load: the core's own captures (the limit timers among them) are read before lockDown replaces a
 // timer global, whatever imports this module first (NODE-5).
 import { monotonicNowOwn, OwnWeakMap } from "../containment/own.ts";
+import { judgeEditionLoad, judgeEditionResolve, LockdownError } from "./edition-files.ts";
+
+export { LockdownError } from "./edition-files.ts";
 
 // Captured at load: the walk never calls a method a caller could have replaced before it ran.
 const freeze = Object.freeze;
@@ -82,10 +85,6 @@ const bufferAllocOwn = getOwnPropertyDescriptor(Buffer, "alloc")?.value as (size
  *  documented start line, and every test that starts one): V8 refuses to make code from a string. */
 export const LOCKDOWN_FLAGS: readonly string[] = Object.freeze(["--disallow-code-generation-from-strings"]);
 
-/** NODE-2: the node refuses to start, naming why, when a string can still become code. */
-export class LockdownError extends Error {
-  override name = "LockdownError";
-}
 
 /** NODE-2: true when a string can no longer become code in this process. Tried, never inferred from a flag's name. */
 export function codeFromStringsRefused(): boolean {
@@ -475,17 +474,28 @@ function judgeKind(url: string, format: unknown): void {
  * the boundary models. Judged on Node's own answer, so no extension, package field, file header or syntax decides it
  * apart from Node. Registered before the first edition import, by the core, in the core's own thread; an edition reaches
  * no module API to remove it. A module of another format refused here is never evaluated.
+ * NODE-9 (CSR-WO-3004 R3): the same hook holds an admitted edition's files to its list (node/edition-files.ts), after
+ * NODE-7's judgement of the kind, so a module of another kind is refused by NODE-7's name wherever it lies. A verified
+ * release's hooks run inside `nextResolve` and `nextLoad`, so their refusals keep their own reasons.
  */
 function holdModuleKinds(): void {
   registerHooks({
     // The start check's probe is resolved and judged here, before any hook registered earlier sees it: a verified
     // release's own hooks (RI-32, RI-33) refuse every module they did not list, a `data:` URL among them, by their own
     // error. The probe is always refused below, whoever imports it.
-    resolve: (specifier, context, nextResolve) => (specifier === KIND_PROBE ? { url: KIND_PROBE, format: "json", shortCircuit: true } : nextResolve(specifier, context)),
+    resolve: (specifier, context, nextResolve) => {
+      if (specifier === KIND_PROBE) return { url: KIND_PROBE, format: "json", shortCircuit: true };
+      // NODE-9: a `file:` URL named outright is judged before any resolver reads it (the edition check's probe is one).
+      if (specifier.startsWith("file:")) judgeEditionResolve(specifier, context.parentURL);
+      const resolved = nextResolve(specifier, context);
+      judgeEditionResolve(resolved.url, context.parentURL);
+      return resolved;
+    },
     load: (url, context, nextLoad) => {
       if (url === KIND_PROBE) judgeKind(url, "json");
       const loaded = nextLoad(url, context);
       judgeKind(url, loaded.format);
+      judgeEditionLoad(url, loaded.format, loaded.source);
       return loaded;
     },
   });

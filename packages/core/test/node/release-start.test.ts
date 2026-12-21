@@ -242,6 +242,31 @@ void describe("what loads is what was hashed (RI-32)", () => {
     }
   });
 
+  void it("NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file the edition's walk does not read is refused at load, after the check, before it runs", async () => {
+    const t = tree();
+    const marker = join(t.ops, "marker");
+    const dir = at(t.root, "node_modules/@clearseal/teaching");
+    // The edition's own test/ directory, which the walk never reads, shipped and signed: the release listing holds it.
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { files: string[] };
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, files: [...pkg.files, "test"] }, null, 2));
+    mkdirSync(join(dir, "test"), { recursive: true });
+    writeFileSync(join(dir, "test", "helper.js"), `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\n`);
+    const entry = join(dir, "dist", "index.js");
+    writeFileSync(entry, `import "../test/helper.js";\n${readFileSync(entry, "utf8")}`);
+    const files = sign(t);
+    const node = await start(t.root, env(files));
+    try {
+      assert.equal(node.url, undefined, `the node started:\n${node.output}`);
+      assert.equal(node.code, 1, `exit ${String(node.code)}:\n${node.output}`);
+      assert.match(node.output, /\[audit-seam\] release-verified /, `the release check passed first:\n${node.output}`);
+      assert.match(node.output, /test.helper\.js is not on @clearseal\/teaching's list: after the lockdown an edition loads only the files the supply boundary's walk read at start, with the bytes it hashed \(node\/RULES\.md NODE-9\)/, `refused by NODE-9:\n${node.output}`);
+      assert.ok(!existsSync(marker), "the file never ran");
+      pastes.push(`RELEASE-START ${process.platform} a signed file the walk does not read: verified, then refused at load by NODE-9`);
+    } finally {
+      await node.stop();
+    }
+  });
+
   void it("a schema worker module changed after the check never runs in a worker", async () => {
     const t = tree();
     const marker = rewrites(t, "node_modules/@clearseal/core/dist/transport/schema-worker.js", "");

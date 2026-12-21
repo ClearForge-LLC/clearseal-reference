@@ -5,7 +5,8 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, Server as HttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,6 +68,11 @@ before(async () => {
   mkdirSync(join(INSTALLED, "edition"), { recursive: true });
   writeFileSync(join(INSTALLED, "edition", "index.js"), EDITION);
   writeFileSync(join(INSTALLED, "edition", "package.json"), JSON.stringify({ name: `${SCOPE}/edition`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } } }));
+  // F24 (R3): the same edition, whose definitions are built by a function the node calls as it starts, and which leaves
+  // a failure of its own behind, so it lands while the node starts.
+  mkdirSync(join(INSTALLED, "starting"), { recursive: true });
+  writeFileSync(join(INSTALLED, "starting", "index.js"), EDITION.replace("export const definitions = [", "const list = [").replace("export const configSchema", `export const definitions = () => {\n  queueMicrotask(() => {\n    throw new Error("an edition's failure while the node starts");\n  });\n  return list;\n};\nexport const configSchema`));
+  writeFileSync(join(INSTALLED, "starting", "package.json"), JSON.stringify({ name: `${SCOPE}/starting`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } } }));
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
@@ -141,6 +147,78 @@ void describe("CSR-WO-3004 R2-5: the node's last resort, through the entry, with
       }
     });
   }
+});
+
+void describe("CSR-WO-3004 R3 (F24): the last resort holds from before the edition loads", () => {
+  void it("SYS-19: an edition's failure while the node starts is the last resort's: the node records the class, with no call in flight, checkpoints its store and exits non-zero", async () => {
+    const kit = auditKit();
+    try {
+      const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, ENTRY_SOURCE], { env: cleanEnv({ ...base, ...kit.env, CLEARSEAL_EDITION: `${SCOPE}/starting` }), cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
+      let output = "";
+      child.stdout.on("data", (c: Buffer) => (output += c.toString()));
+      child.stderr.on("data", (c: Buffer) => (output += c.toString()));
+      const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+      const log = readFileSync(kit.log, "utf8");
+      const rows = log.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as { event?: string; fields?: Record<string, unknown> });
+      const report = verifyAudit(log, readFileSync(kit.anchor, "utf8"), kit.allowlist);
+      const resort = rows.find((r) => r.event === "node-last-resort");
+      console.log(`LAST RESORT at start: exit ${String(code)}; rows ${rows.map((r) => r.event).join(", ")}; verify ${JSON.stringify(report).slice(0, 200)}`);
+      assert.equal(code, 1, `the node exits non-zero:\n${output}`);
+      assert.ok(!/listening on/.test(output), "it never listened as started");
+      assert.deepEqual(resort?.fields, { class: "uncaught-exception", inFlight: 0 }, `the node's row, naming the class:\n${output}`);
+      assert.equal(report.ok, true, "the store verifies");
+      assert.equal(report.unanchored, 0, "every row is under a checkpoint: the store was checkpointed before the exit");
+    } finally {
+      rmSync(kit.dir, { recursive: true, force: true });
+    }
+  });
+
+  void it("SYS-19: a call that reaches the main listener before the transport has started (its approval listener still starting) is answered 503 and tallied, and no handler runs", async () => {
+    const { ApprovalService } = await import("../../src/approval/service.ts");
+    const { MemoryNotifier } = await import("../../src/approval/notifier.ts");
+    const { DEFAULT_APPROVAL } = await import("../../src/approval/settings.ts");
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    let ran = false;
+    const echo: PinnableTool = { name: "echo", description: "echo", inputSchema: { type: "object" }, capability: tag("echo"), handler: () => {
+      ran = true;
+      return Promise.resolve({ content: [] });
+    } };
+    const service = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", port: 0 }, notifier: new MemoryNotifier(), clock: () => 0, audit: () => undefined, listens: true });
+    // The window, made deterministic: the second listener (the approval one) binds only once a call to the first (the
+    // main one, already listening) has been answered.
+    const listen = Reflect.get(HttpServer.prototype, "listen") as (this: HttpServer, ...args: unknown[]) => HttpServer;
+    const servers: HttpServer[] = [];
+    let during: Promise<Reply> | undefined;
+    Object.defineProperty(HttpServer.prototype, "listen", { configurable: true, writable: true, value: function (this: HttpServer, ...args: unknown[]): HttpServer {
+      servers.push(this);
+      if (servers.length === 1) return Reflect.apply<HttpServer, unknown[], HttpServer>(listen, this, args);
+      const port = ((servers[0] as HttpServer).address() as AddressInfo).port;
+      during = raw({ port } as RunningTransport, { headers: modernHeaders("tools/call", "echo"), body: JSON.stringify(modernBody("tools/call", { name: "echo", arguments: {} })) });
+      void during.finally(() => {
+        Reflect.apply(listen, servers[1], args);
+      });
+      return this;
+    } });
+    let t: RunningTransport | undefined;
+    try {
+      t = await startTransport({ registry: pinForTest([echo], compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }), serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), approval: service, audit: (event, fields) => audits.push({ event, fields }) });
+    } finally {
+      Reflect.deleteProperty(HttpServer.prototype, "listen");
+    }
+    try {
+      const reply = await (during as Promise<Reply>);
+      assert.equal(reply.status, 503);
+      assert.equal(ran, false, "no handler ran");
+      assert.equal((await modern(t, "tools/call", { name: "echo", arguments: {} })).status, 200, "once started, the node serves");
+    } finally {
+      await t.close();
+    }
+    // The refusal comes before authentication, so its row is the window's unauthenticated tally, written when the window
+    // closes (RL-11), at the latest on close.
+    const tally = audits.find((a) => a.event === "unauthenticated-burst")?.fields["reasons"];
+    console.log(`STARTING the refusal's tally ${String(tally)}`);
+    assert.match(String(tally), /(^|,)node-starting:1(,|$)/, "the call has its row");
+  });
 });
 
 void describe("CSR-WO-3004 R2-5: the transport's stop, for a request whose handler has not started", () => {

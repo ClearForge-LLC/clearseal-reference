@@ -10,7 +10,7 @@
 // release's (RULES, *The limits*).
 
 import { registerHooks } from "node:module";
-import { basename, dirname } from "node:path";
+import { basename, dirname, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
@@ -50,7 +50,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
 }
 
 /** Why a start was refused: the step that failed, or the build block's own reason (RI-19). */
-export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | "mount-inside-root" | BuildRefusal;
+export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | "mount-inside-root" | "edition-unlisted" | BuildRefusal;
 
 /** A start the release check refused: the reason, by name, and the detail (paths and rules, never key material). */
 export class ReleaseRefused extends NodeStartError {
@@ -83,6 +83,8 @@ export interface VerifiedRelease {
   recheck(): boolean;
   /** Registers the load hook in this thread: every module loaded from now on is held to the listing (RI-32). */
   holdLoads(): void;
+  /** The listed SHA-256 of the file at `path` (absolute), or undefined when the listing holds no such file (NODE-9). */
+  digestOf(path: string): string | undefined;
   /** A schema worker that holds its own loads to the listing before it imports `url` (RI-32). */
   spawnWorker(url: URL): Worker;
 }
@@ -199,6 +201,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
     // RI-32: the listing by path, for the load hook, and the root as Node's own module URLs spell it (on Windows the
     // kernel's resolver writes long names where Node's URLs may keep a short one).
     const held = listing.entries.map((e) => [e.path, e.sha256] as const);
+    const listed = new Map(held);
     const urlRoot = fileURLToPath(new URL("../../../../../", opts.entryUrl));
     const digest = distributionDigest(listing, manifestHash);
     const check = verifyBuild({ build: record["build"] }, keys, digest, opts.now ?? new Date());
@@ -212,6 +215,10 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
       keyValidTo: entry.notAfter,
       manifest,
       keys,
+      digestOf: (path: string): string | undefined => {
+        const rel = relative(root, path);
+        return rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? undefined : listed.get(rel.split(sep).join("/"));
+      },
       holdLoads: (): void => {
         const hooks = heldModules(urlRoot, held);
         const refused = (reason: "resolve-refused" | "load-differs", err: unknown): ReleaseRefused => new ReleaseRefused(reason, err instanceof Error ? err.message : "a module the release check did not list");
