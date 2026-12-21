@@ -1013,3 +1013,4 @@ dispatch-caps-copy
 own-frozen-copy
 server-seam-writer
 start-seam-writer
+dispatch-cap-before-parse
