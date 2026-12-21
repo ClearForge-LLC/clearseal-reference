@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -21,7 +21,7 @@ import { checkSource } from "../boundary/supply-boundary.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
-import { cleanEnv, ENTRY_SOURCE, REPO } from "./process.ts";
+import { cleanEnv, ENTRY_SOURCE, MARKS, ranIn, REPO } from "./process.ts";
 
 const ENTRY_DIST = join(REPO, "packages", "core", "dist", "node", "cli.js");
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-edition-files-"));
@@ -31,11 +31,6 @@ const configSchema = { type: "object", "x-clearseal-env-prefix": "EF_", properti
 const EDITION = `export const definitions = [{ name: "echo", description: "echo", inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("echo"))}, handler: () => Promise.resolve({ content: [] }) }];
 export const configSchema = ${JSON.stringify(configSchema)};
 `;
-/** Code that leaves a mark where it ran, in the process's output: what must never run. It imports no built-in, so the
- *  mark is NODE-9's evidence alone, never NODE-10's (which would refuse a built-in it did not declare). The text is split
- *  in the source, so only the code's running can print it whole. */
-const MARKS = (marker: string): string => `throw new Error("RAN-" + ${JSON.stringify(`MARKER ${basename(marker)}`)});\n`;
-const ranIn = (output: string, marker: string): boolean => output.includes(`RAN-MARKER ${basename(marker)}`);
 
 let issuer: TestIssuer;
 let base: Record<string, string>;
@@ -299,8 +294,8 @@ void describe("CSR-WO-3004 R4 (NODE-10): an edition's files import only the buil
       assert.match(o.output, NODE_10, `refused by NODE-10:\n${o.output}`);
       assert.match(o.output, /imports node:path, a built-in it did not declare/, o.output);
     }
-    // No route reaches a built-in at run time that the static rule does not see (an import is static, by name, or
-    // refused), so the boundary alone would also find this edition: the hook holds it again, independently.
+    // For an import there is no route the static rule does not see, so the boundary alone would also find this
+    // edition: the hook holds imports again, independently (NODE-10 states the one route it does not hold).
     const boundary = checkSource(join(REPO, "node_modules", "@clearseal-r3-dependency", "undeclared-node-path"));
     assert.ok(boundary.some((f) => f.rule === "builtin-undeclared"), "the static rule finds the same import");
   });

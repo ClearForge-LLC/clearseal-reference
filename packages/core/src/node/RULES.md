@@ -297,10 +297,11 @@ edition before it is installed, and the lockdown holds the node's process whatev
     from the tree again. On a verified release that `package.json` must be in the signed listing with the same bytes
     (NODE-9's agreement).
   - **The hook** refuses, at resolution, any built-in an edition's file imports that its edition did not declare,
-    whichever spelling the file used (Node resolves `path` and `node:path` alike to `node:path`). No route reaches a
-    built-in from an edition's file that the static rule does not see: an import is static and by name, or refused
-    (`import()`, `import.meta`, `require`, `process`); the hook holds the same list again, so a gap in either layer is
-    not a gap in both.
+    whichever spelling the file used (Node resolves `path` and `node:path` alike to `node:path`), statically or by a
+    dynamic import. For imports the two layers are independent: a gap in either is not a gap in both. **The limit**
+    (R4's adversarial pass, FEEDBACK F33): the hook holds imports, not `process.getBuiltinModule`, which hands out any
+    built-in without an import; `process` is refused by the boundary alone (rule (c)), so for that one route there is
+    one layer, as before R4.
   - **Not an edition's.** The core's own modules and its dependencies import what they import: they are the core's,
     held by NODE-7's kinds and, on a verified release, by RI-32 and RI-33. A test that needs code with a built-in an
     edition may not import (a writer that rewrites a file after the release check) puts it in a core module of the test

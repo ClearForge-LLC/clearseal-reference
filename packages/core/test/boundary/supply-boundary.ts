@@ -20,9 +20,10 @@
 //       `import ... =` and a stray string, so "X" escaped every import rule: the re-test's M-1).
 //       CSR-WO-1007c §1.3;
 //   (g) installing the edition runs none of its code or anyone else's, before any node exists: its package.json
-//       declares only what an allowlist names (the keys, the script names, the core as its one peer, the
-//       clearseal block's keys), so it brings no other package and no script npm runs on its own; and it ships no
-//       binding.gyp, which npm turns into an install script (CSR-WO-1007c §1.4; CSR-WO-3004 R4);
+//       declares only what an allowlist names (the keys, the script names, the core as its one peer by an exact
+//       version, the clearseal block's keys), so it brings no other package and no script npm runs on its own; and
+//       its root holds only the files an allowlist names, so it ships no file npm reads at install (a build file it
+//       turns into an install script, a lockfile that decides what is installed) (CSR-WO-1007c §1.4; CSR-WO-3004 R4);
 //   (h) every file these rules read, every file an import reaches, and every package entry is of a kind they model:
 //       an ES module, as Node itself would load it (its extension, the nearest package.json's `type`, a WebAssembly
 //       header on a file with no extension). Every other kind runs under run-time rules these rules do not read, and
@@ -55,6 +56,7 @@ import ts from "typescript";
 
 import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
+import { NPM_ALWAYS_PACKED } from "../../src/release/digest.ts";
 import { parseJsonStrict } from "../../src/transport/json.ts";
 
 export interface Finding {
@@ -100,6 +102,13 @@ export const PACKAGE_KEYS: ReadonlySet<string> = new Set(["name", "version", "pr
 export const SCRIPT_NAMES: ReadonlySet<string> = new Set(["build", "typecheck", "test", "lint"]);
 export const CLEARSEAL_KEYS: ReadonlySet<string> = new Set(["exports", "builtins"]);
 const PEER = "@clearseal/core";
+/** The peer's value: an exact version, which npm resolves by the operator's own registry and nothing the edition names
+ *  (an alias, a git or file spec, a URL, a range, a tag). */
+const PEER_VERSION = /^\d+\.\d+\.\d+$/;
+/** The files an edition's root may hold besides the source the walk reads (CSR-WO-3004 R4): its package.json, the
+ *  compiler's settings, declaration files, the files npm packs whatever `files` says, and Markdown. Anything else, a file
+ *  npm reads at install among them, is refused without being named here. Directories are the walk's. */
+const ROOT_FILES: readonly RegExp[] = [/^package\.json$/, /^tsconfig(\.[\w-]+)?\.json$/, /\.d\.[cm]?ts$/, NPM_ALWAYS_PACKED, /\.md$/i];
 
 /**
  * The edition's shipped tree is what the core's walk reads (node/edition-files.ts, `editionWalk`, the one copy): every
@@ -203,8 +212,9 @@ export function checkSource(dir: string): Finding[] {
   // Every file the walk read, by its real path: an import that reaches anything else reaches code these
   // rules never saw (CSR-WO-1007b §1.5).
   const read = new Set(files.map((f) => realpathSync(f)));
+  // An import must land on a file these rules read, so every module the entry can reach is checked.
+  const pkg = entryFilesChecked(dir, edition, read, findings);
   // (i) The built-ins the edition declares; a declaration that fails the one reading is a finding, and declares none.
-  const pkg = ownPackage(dir);
   let declared: ReadonlySet<string> = new Set();
   if (pkg !== undefined) {
     try {
@@ -213,8 +223,6 @@ export function checkSource(dir: string): Finding[] {
       findings.push({ file: "package.json", rule: "builtins-declaration", detail: `${err instanceof Error ? err.message : "unreadable"} (node/RULES.md NODE-10)` });
     }
   }
-  // An import must land on a file these rules read, so every module the entry can reach is checked.
-  entryFilesChecked(dir, edition, read, findings);
   // (h) Every file read here is of a kind these rules model, as Node would load it.
   for (const file of files) {
     const kind = moduleKind(realpathSync(file), edition, "this file");
@@ -340,7 +348,7 @@ export function checkSource(dir: string): Finding[] {
     };
     visit(src);
   }
-  if (pkg !== undefined) installTime(pkg, dir, findings);
+  if (pkg !== undefined) installTime(pkg, dir, new Set(files.filter((f) => !relative(dir, f).includes(sep)).map((f) => basename(f))), findings);
   return findings;
 }
 
@@ -360,8 +368,9 @@ function syntaxErrors(src: ts.SourceFile): readonly ts.Diagnostic[] {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** (g) Install-time code, by allowlist over the package.json (PACKAGE_KEYS), and a binding.gyp npm turns into a script. */
-function installTime(pkg: Record<string, unknown>, dir: string, findings: Finding[]): void {
+/** (g) Install-time code, by allowlist over the package.json (PACKAGE_KEYS) and over the files at the root (ROOT_FILES,
+ *  beside the source the walk read there, `walked`). */
+function installTime(pkg: Record<string, unknown>, dir: string, walked: ReadonlySet<string>, findings: Finding[]): void {
   const add = (detail: string): void => {
     findings.push({ file: "package.json", rule: "install-time", detail: `${detail}: installing an edition runs none of its code or anyone else's, before any node exists` });
   };
@@ -370,19 +379,12 @@ function installTime(pkg: Record<string, unknown>, dir: string, findings: Findin
   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
   if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);
   const peers = pkg["peerDependencies"];
-  if (peers !== undefined && !(isRecord(peers) && Object.keys(peers).every((k) => k === PEER && typeof peers[k] === "string"))) add(`peerDependencies: an edition's one peer is ${PEER}`);
+  if (peers !== undefined && !(isRecord(peers) && Object.keys(peers).every((k) => k === PEER))) add(`peerDependencies: an edition's one peer is ${PEER}`);
+  if (isRecord(peers) && Object.hasOwn(peers, PEER) && !(typeof peers[PEER] === "string" && PEER_VERSION.test(peers[PEER]))) add(`peerDependencies.${PEER}: ${JSON.stringify(peers[PEER]).slice(0, 64)} is not an exact version, so the edition would name what npm installs as the core`);
   const block = pkg["clearseal"];
   if (isRecord(block)) for (const key of Object.keys(block)) if (!CLEARSEAL_KEYS.has(key)) add(`clearseal.${key}: not a field of the clearseal block`);
-  if (readdirSync(dir).some((name) => name.toLowerCase() === "binding.gyp")) findings.push({ file: "binding.gyp", rule: "install-time", detail: "npm runs node-gyp rebuild on install when a package ships binding.gyp and declares neither install nor preinstall; an edition ships no install-time code" });
-}
-
-/** The edition's own package.json, strictly read, or undefined when it is missing or unreadable (the export check's and
- *  the entry check's finding). */
-function ownPackage(dir: string): Record<string, unknown> | undefined {
-  try {
-    return packageJson(readFileSync(join(dir, "package.json"), "utf8"));
-  } catch {
-    return undefined;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.isFile() && !walked.has(e.name) && !ROOT_FILES.some((re) => re.test(e.name))) findings.push({ file: e.name, rule: "install-time", detail: "not a file an edition's root may hold (npm reads some at install: a build file it runs, a lockfile that decides what it installs); installing an edition runs none of its code or anyone else's, before any node exists" });
   }
 }
 
@@ -390,21 +392,22 @@ const CHILD = fileURLToPath(new URL("./supply-boundary-child.ts", import.meta.ur
 
 /**
  * Every file the package's `exports` names must be one the walk read (CSR-WO-1007b §1.5): an entry the
- * rules never read is code that runs, unchecked, the moment the node imports the edition.
+ * rules never read is code that runs, unchecked, the moment the node imports the edition. Returns the package.json as
+ * read, or undefined when it is missing or unreadable.
  */
-function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<string>, findings: Finding[]): void {
+function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<string>, findings: Finding[]): Record<string, unknown> | undefined {
   let text: string;
   try {
     text = readFileSync(join(dir, "package.json"), "utf8");
   } catch {
-    return; // A missing package.json is the export check's finding, not this one's.
+    return undefined; // A missing package.json is the export check's finding, not this one's.
   }
   let pkg: Record<string, unknown>;
   try {
     pkg = packageJson(text);
   } catch (err) {
     findings.push({ file: "package.json", rule: "package-json", detail: `${err instanceof Error ? err.message : "unreadable"}: Node and these rules would read the package's fields apart (FEEDBACK F22)` });
-    return;
+    return undefined;
   }
   const targets: string[] = [];
   // A target under a "types" condition is for the type checker, never loaded by a node: the one target not judged here.
@@ -431,6 +434,7 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
     else if (!read.has(target)) findings.push({ file: "package.json", rule: "entry-unread", detail: `exports names "${t}", which these rules did not read: an entry the checker cannot read is code that runs unchecked when the node imports the edition` });
     else if (moduleKind(target, edition, "") !== undefined) findings.push({ file: "package.json", rule: "module-kind", detail: `the entry "${t}" would load as ${nodeFormat(target, edition)}: an edition's entries are ES modules only, the one kind these rules model` });
   }
+  return pkg;
 }
 
 /** The child's report line: its marker, then JSON { nonce, findings }. */

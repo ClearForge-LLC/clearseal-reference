@@ -19,7 +19,7 @@ import { signBuild } from "../../src/release/sign.ts";
 import { auditKit } from "../audit/keys.ts";
 import { ONLY_POSIX } from "../fixtures/platform.ts";
 import { releaseKeys } from "../release/tree.ts";
-import { cleanEnv, REPO, startProcess, type Started, TEACHING_CONFIG } from "./process.ts";
+import { cleanEnv, MARKS, ranIn, REPO, startProcess, type Started, TEACHING_CONFIG } from "./process.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 import { installPrefix, recipeRoot } from "./release-root.ts";
 
@@ -52,11 +52,6 @@ function tree(): { root: string; ops: string } {
 }
 
 const at = (root: string, path: string): string => join(root, ...path.split("/"));
-/** An edition file's code that leaves a mark in the process's output when it runs. It imports no built-in, so the mark is
- *  the evidence of the check under test, never of NODE-10 (an edition imports only the built-ins it declares); the text
- *  is split in the source, so only the code's running prints it whole. */
-const MARKS = (label: string): string => `throw new Error("RAN-" + ${JSON.stringify(`MARKER ${label}`)});\n`;
-const ranIn = (output: string, label: string): boolean => output.includes(`RAN-MARKER ${label}`);
 
 /** The teaching manifest with its build block signed over `root`, written to `<ops>/manifest.json`, and the key set to `<ops>/keys.json`. */
 function sign(t: { root: string; ops: string }, opts: { pem?: string; kid?: string; keys?: readonly ReturnType<typeof releaseKeyEntry>[]; now?: Date } = {}): { manifest: string; keys: string } {

@@ -5,7 +5,7 @@
 // only measure "tool not found" there. Writes results/conformance-summary.json: counts by required
 // and unscored scenario, and every check that did not pass.
 //
-//   node conformance.ts      (after `npm install` in this directory)
+//   node conformance.ts      (after `npm install --ignore-scripts` in this directory)
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -29,8 +29,8 @@ export const ALLOWED_BUILTINS: ReadonlySet<string> = new Set(["node:path", "node
  * NODE-10 (CSR-WO-3004 R4): the built-ins an edition declares it imports, from its package.json's `clearseal` block: a
  * `builtins` array, present even when empty, of distinct `node:` names, each one ALLOWED_BUILTINS holds. The one reading,
  * for the boundary (which refuses an edition whose declaration fails it, or whose file imports a built-in it did not
- * declare) and for the node (which reads it with the walk at start and refuses, at load, any other built-in an edition's
- * file imports). Throws, naming what is wrong.
+ * declare) and for the node (which reads it with the walk at start and refuses, at resolution, any other built-in an
+ * edition's file imports). Throws, naming what is wrong.
  */
 export function declaredBuiltins(manifest: unknown): readonly string[] {
   const block = typeof manifest === "object" && manifest !== null && !Array.isArray(manifest) ? (manifest as Record<string, unknown>)["clearseal"] : undefined;

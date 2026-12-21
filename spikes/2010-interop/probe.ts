@@ -4,7 +4,7 @@
 // edition has no input_required tool). Every HTTP exchange is recorded verbatim, through a fetch
 // wrapper, into results/probe.json. Nothing here changes what it measures.
 //
-//   node probe.ts            (after `npm install` in this directory; starts the fixture server on
+//   node probe.ts            (after `npm install --ignore-scripts` in this directory; starts the fixture server on
 //                             FIXTURE_PORT, default 3999)
 
 import { writeFileSync, mkdirSync } from "node:fs";

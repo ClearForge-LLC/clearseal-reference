@@ -26,31 +26,51 @@ after(() => {
 });
 
 /** The commands npm runs that install or pack, and so may run a package's scripts. */
-const INSTALLS = /\bnpm\s+(ci|install|i|add|pack|rebuild|link|update|install-test|it|install-ci-test|cit|dedupe|exec|x)(?=\s|$)/;
+const INSTALLS = /\bnpm\s+(ci|clean-install|ic|install|i|add|pack|rebuild|link|update|install-test|it|install-ci-test|cit|dedupe|exec|x)(?=\s|$)/;
 
 /** The documents and workflows that tell anyone how to install: every Markdown file outside the records (docs/, with the
- *  published work orders, the rulings and the roadmap; the changelog; the feedback), the workflows, and the development
- *  harness's program. */
+ *  published work orders, the rulings and the roadmap; the changelog; the feedback), the workflows, and the programs of
+ *  the development harness and the spikes, whose comments say how to install them. */
 function documents(): string[] {
   const out: string[] = [];
   const walk = (d: string): void => {
     for (const e of readdirSync(join(REPO, d), { withFileTypes: true })) {
       const rel = d === "" ? e.name : `${d}/${e.name}`;
       if (e.isDirectory()) {
-        if (!["node_modules", ".git", "docs", "dist", ".planted"].includes(e.name)) walk(rel);
-      } else if ((/\.md$/.test(e.name) && !["CHANGELOG.md", "FEEDBACK.md"].includes(rel)) || /^\.github\/workflows\/.*\.yml$/.test(rel) || rel === "dev/as-harness/walkthrough.ts") out.push(rel);
+        // A dot directory but the workflows' is no document of the repository's (a tool's scratch, a worktree).
+        if (!["node_modules", "docs", "dist"].includes(e.name) && (!e.name.startsWith(".") || rel === ".github" || rel === ".github/workflows")) walk(rel);
+      } else if ((/\.md$/.test(e.name) && !["CHANGELOG.md", "FEEDBACK.md"].includes(rel)) || /^\.github\/workflows\/.*\.yml$/.test(rel) || (/^(dev|spikes)\/.*\.ts$/.test(rel) && !rel.includes("/node_modules/"))) out.push(rel);
     }
   };
   walk("");
   return out.sort();
 }
 
-/** Each command a document gives: a workflow's run lines; elsewhere, code spans and fenced lines; each split at `&&`,
- *  `||`, `;` and `|`. */
+/** A workflow's run commands: a `run:` line's own command, and every line of a `run: |` block. */
+function runLines(text: string): string[] {
+  const out: string[] = [];
+  let block: number | undefined;
+  for (const line of text.split("\n")) {
+    const indent = line.length - line.trimStart().length;
+    if (block !== undefined && (line.trim() === "" || indent > block)) {
+      out.push(line.trim());
+      continue;
+    }
+    block = undefined;
+    const m = /^(\s*)(-\s*)?run:\s*(.*)$/.exec(line);
+    if (m === null) continue;
+    if ((m[3] ?? "").startsWith("|")) block = (m[1] ?? "").length + (m[2] ?? "").length;
+    else out.push(m[3] ?? "");
+  }
+  return out;
+}
+
+/** Each command a document gives: a workflow's run commands; elsewhere, code spans and fenced lines; each split at
+ *  `&&`, `||`, `;` and `|`. */
 function commands(rel: string): string[] {
   const text = readFileSync(join(REPO, rel), "utf8").replace(/\r\n/g, "\n");
   const spans = rel.endsWith(".yml")
-    ? text.split("\n").flatMap((l) => (/^\s*-?\s*run:\s*/.test(l) ? [l.replace(/^\s*-?\s*run:\s*/, "")] : []))
+    ? runLines(text)
     : [...[...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].flatMap((m) => (m[1] ?? "").split("\n")), ...[...text.replace(/```[\s\S]*?```/g, "").matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? "")];
   return spans.flatMap((s) => s.split(/&&|\|\||;|\|/)).map((c) => c.trim());
 }
@@ -149,8 +169,9 @@ void describe("CSR-WO-3004 R4: the reproduction, an edition that brings install-
     for (const m of readdirSync(marks)) rmSync(join(marks, m));
     const [, ...args] = command.split(" ");
     npm(args, root);
-    const installed = ["brought-dependency", "brought-optional", "brought-peer", "brought-bundled"].filter((p) => existsSync(join(root, "node_modules", "@clearseal-planted", "brings", "node_modules", p, "package.json")) || existsSync(join(root, "node_modules", p, "package.json")));
-    assert.deepEqual(installed.sort(), ["brought-bundled", "brought-dependency", "brought-optional", "brought-peer"], `${label}: npm installed every package the edition brings`);
+    const brought = Object.keys(routes).map((r) => `brought-${r}`);
+    const installed = brought.filter((p) => existsSync(join(root, "node_modules", "@clearseal-planted", "brings", "node_modules", p, "package.json")) || existsSync(join(root, "node_modules", p, "package.json")));
+    assert.deepEqual(installed, brought, `${label}: npm installed every package the edition brings`);
     return ran();
   };
   const packed = pack(edition);
