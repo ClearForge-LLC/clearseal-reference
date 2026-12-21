@@ -211,6 +211,32 @@ void describe("CSR-WO-3004 R5, rule (j): the supply boundary checks the bundle a
     assert.throws(() => buildBundle({ repo: REPO, editionDir: src, out: join(DIR, "ret-bundle"), tarballs: treeTarballs() }), /the edition ret is named as a package of the core's tree/);
   });
 
+  void it("a hand-written bundle whose edition takes the place of a package of the core's tree, its tarball named otherwise, is refused by both of its names (RI-41)", () => {
+    const findings = checkBundle(
+      tampered((p, dir) => {
+        const src = mkdtempSync(join(DIR, "slot-edition-"));
+        cpSync(join(REPO, "packages", "teaching"), src, { recursive: true, filter: (f) => !f.split(/[\\/]/).includes("node_modules") });
+        writeFileSync(join(src, "package.json"), JSON.stringify({ ...(JSON.parse(readFileSync(join(src, "package.json"), "utf8")) as Record<string, unknown>), name: "slot-edition", version: "0.5.0" }));
+        const [report] = JSON.parse(npm(["pack", "--json", "--pack-destination", join(dir, "tarballs"), src], src)) as { filename: string }[];
+        const file = (report as { filename: string }).filename;
+        const integrity = integrityOf(readFileSync(join(dir, "tarballs", file)));
+        const teaching = p.manifest.packages.find((x) => x.path === "node_modules/@clearseal/teaching") as Bundle["packages"][number];
+        rmSync(join(dir, ...teaching.tarball.split("/")));
+        rmSync(join(dir, "tarballs", "ret-0.5.0.tgz"));
+        delete p.lock.packages["node_modules/@clearseal/teaching"];
+        p.manifest.packages = p.manifest.packages.filter((x) => x !== teaching && x.path !== "node_modules/ret");
+        p.manifest.packages.push({ path: "node_modules/ret", name: "ret", version: "0.5.0", integrity, tarball: `tarballs/${file}` });
+        p.manifest = { ...p.manifest, edition: "ret" };
+        p.lock.packages["node_modules/ret"] = { version: "0.5.0", resolved: `file:tarballs/${file}`, integrity };
+        const dependencies = { "@clearseal/core": p.pkg.dependencies["@clearseal/core"] as string, ret: `file:tarballs/${file}` };
+        p.pkg.dependencies = dependencies;
+        (p.lock.packages[""] as { dependencies: Record<string, string> }).dependencies = dependencies;
+      }),
+    );
+    refused(findings, /^node_modules\/ret$/, /the edition is named as a package of the core's tree, whose place it would take/);
+    refused(findings, /^node_modules\/ret\/package\.json$/, /its name is not ret, the package its path installs/);
+  });
+
   void it("the bundle tool refuses a tarball of the core's tree whose bytes are not the repository lockfile's pin", () => {
     const tarballs = join(DIR, "tree-swapped");
     cpSync(treeTarballs(), tarballs, { recursive: true });

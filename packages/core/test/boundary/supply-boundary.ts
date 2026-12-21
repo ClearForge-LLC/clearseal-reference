@@ -623,6 +623,8 @@ export function checkBundle(dir: string): Finding[] {
     else if (pin.version !== p.version || pin.integrity !== p.integrity) add(p.path, `not the repository lockfile's pin (${pin.version})`);
   }
   for (const pin of PINS) if (!byPath.has(pin.path)) add(pin.path, "a package of the core's tree the bundle does not hold");
+  // The edition in a place of the core's tree would run when that package is loaded, before the lockdown (RI-41).
+  if (CORE_TREE.has(bundle.edition)) add(edition.path, "the edition is named as a package of the core's tree, whose place it would take");
   // Installed as documented, in scratch (offline, scripts disabled, whatever the findings so far): the listing, the
   // edition's rules, and install-time code anywhere in the tree.
   const scratch = mkdtempSync(join(tmpdir(), "clearseal-boundary-bundle-"));
@@ -641,15 +643,17 @@ export function checkBundle(dir: string): Finding[] {
     if (differs !== undefined) add(BUNDLE_MANIFEST, `installed as documented, ${differs}`);
     for (const path of listing.packages) {
       const at = join(root, ...path.split("/"));
-      if (path === edition.path) {
-        for (const f of checkEdition(at)) findings.push({ ...f, file: `${path}/${f.file}` });
-        continue;
-      }
       const manifest = parseJsonStrict(readFileSync(join(at, "package.json"), "utf8"), 64);
-      const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
-      for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name)) add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);
-      if (isRecord(manifest) && manifest["gypfile"] !== undefined) add(`${path}/package.json`, "gypfile: a build npm runs at install");
-      for (const name of readdirSync(at)) if (/^binding\.gyp$/i.test(name)) add(`${path}/${name}`, "a build file npm runs at install");
+      if (path === edition.path) for (const f of checkEdition(at)) findings.push({ ...f, file: `${path}/${f.file}` });
+      else {
+        const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
+        for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name)) add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);
+        if (isRecord(manifest) && manifest["gypfile"] !== undefined) add(`${path}/package.json`, "gypfile: a build npm runs at install");
+        for (const name of readdirSync(at)) if (/^binding\.gyp$/i.test(name)) add(`${path}/${name}`, "a build file npm runs at install");
+      }
+      // npm installs a tarball at the path its lockfile names, whatever name the tarball gives itself; every rule
+      // above reads names, so a package is the one its path names.
+      if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
     }
   } catch (err) {
     add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);
