@@ -290,7 +290,7 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   (`node/cli.ts`) runs the check (`release/start-check.ts`) after its module-loading flag refusal, and imports the rest
   of the core by `import()` only once the check passes.
   - Its static closure is the verifier: the check, the listing, the signature, the key set, the manifest reader, and
-    the audit store that records a refusal, and the mount tripwire (RI-39). That is 22 first-party modules, with only node built-ins from outside the
+    the audit store that records a refusal, and the mount tripwire (RI-39). That is 26 first-party modules, with only node built-ins from outside the
     core. z-schema and the manifest's schema validator are not among them: the check reads `build` and
     `manifest_hash` with the strict JSON parser, and the gate parses the manifest in full after the check.
   - The root is the entry's own: `<root>/node_modules/@clearseal/core/dist/node/cli.js`, by the one resolver (RI-15).
@@ -706,12 +706,61 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   A bundle named for it refuses start. A core anywhere else outside `<root>/node_modules/@clearseal/core` is refused as
   `not-a-release`, with the check off too: linked from a folder, copied out of a workspace, or the repository installed
   as a package. The workspace is recognised by its root's `package.json` (its name and its `workspaces`), which any
-  copy of the whole workspace carries too: such a copy starts as a development tree, its packages unchecked, with the
-  check off (FEEDBACK F42, open).
+  copy of the whole workspace carries too: such a copy is a development tree, and is held to its lockfile like the
+  source tree (RI-45).
   - Red-proofs (`test/node/bundle.test.ts`): "the source tree is a development tree: it starts with no bundle, and its
     row says so; a bundle named for it refuses start"; "a core outside an install and outside the repository's
     workspace is no development tree: linked from a folder, copied elsewhere, or the repository installed as a
     package, each refuses start with the check off, an unchecked package beside it".
+
+- **RI-45** **A development tree is its lockfile's.** When the core runs from the workspace (RI-44), start holds what
+  is installed there to the repository's `package-lock.json` before anything of the core's tree loads. A development
+  tree starts only with the check off, so this runs with it off:
+  - every package the lockfile pins is installed at its path, at its version, with exactly the regular files of its
+    pinned tarball and their bytes; an optional package may be absent;
+  - every workspace link (`link: true`) leads to its workspace;
+  - no package the lockfile does not pin sits in a workspace's or a pinned package's `node_modules`, or at the top
+    under a name a lockfile entry declares. A package at the top by a name nothing declares (an edition being
+    developed, a test's fixture) is no pinned package's dependency: the top is read by the declared names only.
+
+  Otherwise start is refused as `dev-tree-differs`, naming up to five differences.
+  - The pinned tarball is read from npm's default cache, where the repository's install (`npm ci --ignore-scripts`)
+    left it, by its integrity, and used only once its SHA-512 is the pin: the cache is trusted for nothing. A cache
+    that lacks it refuses start, and the message names the fix (that install).
+  - The lockfile is read from the tree being started. Whoever rewrites it and the packages together can already
+    rewrite the core's own source in the workspace, which nothing checks; what this holds is the install: a package
+    swapped, added, removed or drifted after that install, and a copy of the workspace whose packages are not its
+    lockfile's (FEEDBACK F42).
+  - No load hook holds a development tree's later loads: its source is not listed, and the check is at start only.
+  - Measured on this repository (219 pinned packages, 13 MB of tarballs): about a quarter of a second per start, warm.
+    No result is cached: a cache key the tree's writer could not forge would cost the same reads.
+  - Red-proofs (`test/release/tree-check.test.ts`): "a pinned package's file of other bytes, a file the tarball does
+    not hold, or one missing, is refused"; "a pinned package of another version, or not installed, is refused; an
+    optional one may be absent"; "a workspace link that does not lead to its workspace is refused"; "a package the
+    lockfile does not pin, nested in a pinned package or a workspace, or at the top by a name a pinned package
+    declares, is refused"; "a pinned tarball npm's cache does not hold, or holds with other bytes, refuses the tree and
+    names the fix". Through the entry (`test/node/bundle.test.ts`): "F42: a copy of the workspace whose installed
+    package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a
+    development tree".
+
+- **RI-46** **The edition sits at its own name's place, and no package of the core's tree is it.** Before the edition
+  is admitted and before the core loads its tree, with the release check on and off, in an install and in a
+  development tree:
+  - the edition resolves from the core to `<root>/node_modules/<name>`, and that directory's `package.json` names it;
+  - no package of the core's tree bears the edition's name or declares it. The tree is the core and every package its
+    `dependencies`, `optionalDependencies` and `peerDependencies` lead to, as Node resolves each from the package that
+    declares it.
+
+  It is read from the installed `package.json` files, apart from the supply boundary's rule (j), so a bundle no
+  boundary checked is held too. Otherwise start is refused as `edition-place`.
+  - Red-proofs (`test/release/tree-check.test.ts`): "an edition that resolves from the core to another place than its
+    own name's is refused"; "an edition whose package.json names another package than its place installs is
+    refused"; "a package of the core's tree that declares the edition's name is refused"; "a package of the core's tree
+    that bears the edition's name is refused"; "an edition that is the core, or a package of its tree, is refused".
+    Through the entry (`test/node/bundle.test.ts`): "F43: a hand-written bundle whose edition takes the place of a
+    package of the core's tree is refused at start, the check off and on, by its name and by the package that depends
+    on it; the edition's code never runs"; "in the source tree too, an edition named as a package of the core's tree
+    is refused at start, and an edition that is the core".
 
 ## The limits, stated
 

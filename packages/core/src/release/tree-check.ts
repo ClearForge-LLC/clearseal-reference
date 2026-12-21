@@ -206,7 +206,7 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
     } catch (err) {
       throw new ReleaseError(`package-lock.json: ${key}: ${err instanceof Error ? err.message : "no integrity"}`);
     }
-    if (tgz === undefined) throw new ReleaseError(`${key}: npm's cache (${cache}) does not hold the tarball the lockfile pins, so the installed package cannot be checked against it; install the repository with npm ci, which fills the cache`);
+    if (tgz === undefined) throw new ReleaseError(`${key}: npm's cache (${cache}) does not hold the tarball the lockfile pins, so the installed package cannot be checked against it; install the repository with npm ci --ignore-scripts, which fills it`);
     const out = filesDiffer(tarballFiles(tgz), installedFiles(dir));
     if (out.length > 0) differs.push(`${key} (${out.slice(0, 3).join(", ")}${out.length > 3 ? ", …" : ""})`);
   }

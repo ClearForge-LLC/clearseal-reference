@@ -459,7 +459,10 @@ The tags so far, each beside the commit it names. These lines record tags that a
   lockfile pins it, and every tarball) is the only install source, installed offline from its lockfile with scripts
   disabled (RI-41, RI-42); the supply boundary checks the bundle as a whole (rule (j)); start refuses an installed tree
   that is not its bundle's, with the release check on and off, and the repository's source tree is the one
-  development tree (RI-43, RI-44).
+  development tree (RI-43, RI-44). R6, by the gate's ruling on R5's stop: a development tree is held at start to the
+  repository's lockfile, each pinned package to its pinned tarball's files (RI-45, F42); and the edition must sit at its
+  own name's place, with no package of the core's tree bearing or declaring its name, checked at start with the release
+  check on and off and apart from rule (j) (RI-46, F43).
 
 ### Changed
 
@@ -470,6 +473,10 @@ The tags so far, each beside the commit it names. These lines record tags that a
   repository's workspace refuses start. The `release-integrity-off` audit row gains a `tree` field (`bundle` or
   `development`). The supply boundary refuses a bundle whose edition is named as a package of the core's tree, or any
   of whose packages is named otherwise than the place it installs.
+- **CSR-WO-3004 R6:** a node started from the repository's workspace refuses start (`dev-tree-differs`) unless what is
+  installed is what the lockfile pins, file for file, read against the pinned tarballs in npm's default cache: run
+  `npm ci --ignore-scripts` after any change to the install. Every start refuses an edition that is not at its own name's place, or whose
+  name a package of the core's tree bears or declares (`edition-place`).
 - **CSR-WO-3004 R4:** an edition's `package.json` must declare `clearseal.builtins`, the `node:` built-ins it imports
   (possibly none), and may declare only what rule (g)'s allowlist names; its root may hold only the entries the
   allowlist names. An edition without the declaration is refused by the boundary and at start (NODE-10).
