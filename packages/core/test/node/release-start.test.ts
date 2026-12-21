@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
 import { spawn } from "node:child_process";
 
@@ -16,6 +17,9 @@ import { signerFromPem } from "../../src/audit/signer.ts";
 import { verifyAudit } from "../../src/audit/verify.ts";
 import { parseManifest, serializeManifest } from "../../src/pinning/manifest.ts";
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
+import { captureSettings } from "../../src/node/settings.ts";
+import { PreparedNode } from "../../src/node/start.ts";
+import { releaseSettingsFrom } from "../../src/release/start-check.ts";
 import { releaseKeyEntry } from "../../src/release/keys.ts";
 import { signBuild } from "../../src/release/sign.ts";
 import { auditKit } from "../audit/keys.ts";
@@ -73,7 +77,7 @@ function sign(t: { root: string; ops: string }, opts: { pem?: string; kid?: stri
 
 /** The node's environment: the teaching configuration with the release check on, unless `extra` says otherwise. */
 function env(files: { manifest: string; keys?: string; bundle?: string }, extra: Record<string, string> = {}): Record<string, string> {
-  const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY"));
+  const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY" && k !== "CLEARSEAL_DEVELOPMENT"));
   return cleanEnv({ ...config, CLEARSEAL_MANIFEST: files.manifest, CLEARSEAL_BUNDLE: files.bundle ?? manifestOf(BUNDLE), ...(files.keys === undefined ? {} : { CLEARSEAL_RELEASE_KEYS: files.keys }), ...extra });
 }
 
@@ -98,10 +102,10 @@ async function refused(label: string, root: string, environment: Record<string, 
 }
 
 /** The node's /health body. */
-async function health(url: string): Promise<{ release?: Record<string, unknown> }> {
+async function health(url: string): Promise<{ mode?: unknown; release?: Record<string, unknown> }> {
   const res = await fetch(`${url.replace(/\/mcp$/, "")}/health`);
   assert.equal(res.status, 200);
-  return (await res.json()) as { release?: Record<string, unknown> };
+  return (await res.json()) as { mode?: unknown; release?: Record<string, unknown> };
 }
 
 void describe("an honest signed tree starts, and its health route reports what was verified (RI-19, RI-21, RI-22)", () => {
@@ -115,6 +119,8 @@ void describe("an honest signed tree starts, and its health route reports what w
       assert.match(node.output, new RegExp(`\\[audit-seam\\] release-verified \\{"digest":"${digest}","commit":"${COMMIT}","kid":"${K.kid}","keyValidTo":"`));
       const body = await health(node.url);
       assert.deepEqual(body.release, { integrity: "verified", digest, commit: COMMIT, keyWindowEnds: K.keys[0]?.notAfter, keyWindowEndsSoon: false });
+      assert.equal(body.mode, "release", "a verified node's mode is release (RI-47)");
+      assert.doesNotMatch(node.output, /development-mode|DEVELOPMENT MODE/, "and it writes neither development-mode channel");
       assert.ok(!JSON.stringify(body).includes(K.keys[0]?.key ?? "-") && !JSON.stringify(body).includes(K.kid), "no key and no kid on the health route");
       pastes.push(`RELEASE-START ${process.platform} honest: listening; /health release ${JSON.stringify(body.release)}`);
     } finally {
@@ -201,7 +207,7 @@ void describe("the check runs before any covered module is evaluated (RI-18)", (
     assert.deepEqual(markers.slice(1).filter((m) => existsSync(m)), [], "no changed module ran before the refusal");
     assert.ok(!ranIn(out, "handler"), "nor the changed handler");
     // The check off, with the bundle the tree came from: still refused before any of them runs, as not the bundle's (RI-43).
-    const offBundle = await start(t.root, env({ manifest: files.manifest }, { RELEASE_INTEGRITY: "off" }));
+    const offBundle = await start(t.root, env({ manifest: files.manifest }, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" }));
     try {
       assert.equal(offBundle.url, undefined, offBundle.output);
       assert.match(offBundle.output, /ReleaseRefused: release integrity: bundle-differs: .*\(other bytes\)/, offBundle.output);
@@ -210,9 +216,13 @@ void describe("the check runs before any covered module is evaluated (RI-18)", (
     } finally {
       await offBundle.stop();
     }
-    // The check off, with a bundle written for the changed tree: the edition's module runs (so its mark above would have
-    // shown, had it loaded).
-    const off = await start(t.root, env({ manifest: files.manifest, bundle: bundleOfTree(t.root, EDITION) }, { RELEASE_INTEGRITY: "off" }));
+    // The check off, with a bundle written for the changed tree and the manifest's signature taken out (a signed
+    // manifest is a release's, which never starts in development mode, RI-47): the edition's module runs (so its mark
+    // above would have shown, had it loaded).
+    const unsigned = join(t.ops, "unsigned-manifest.json");
+    const signed = JSON.parse(readFileSync(files.manifest, "utf8")) as { build: Record<string, unknown> };
+    writeFileSync(unsigned, JSON.stringify({ ...signed, build: Object.fromEntries(Object.keys(signed.build).map((k) => [k, null])) }));
+    const off = await start(t.root, env({ manifest: unsigned, bundle: bundleOfTree(t.root, EDITION) }, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" }));
     try {
       assert.ok(ranIn(off.output, "handler"), `under RELEASE_INTEGRITY=off the changed handler ran:\n${off.output}`);
     } finally {
@@ -247,7 +257,7 @@ void describe("what loads is what was hashed (RI-32)", () => {
     const t = tree();
     const marker = rewrites(t, "node_modules/@clearseal/core/dist/node/start.js");
     const files = sign(t);
-    await refused("the check off: a module rewritten after the bundle's check, then imported", t.root, env({ manifest: files.manifest, bundle: bundleOfTree(t.root, EDITION) }, { RELEASE_INTEGRITY: "off" }), "load-differs");
+    await refused("the check off: a module rewritten after the bundle's check, then imported", t.root, env({ manifest: files.manifest, bundle: bundleOfTree(t.root, EDITION) }, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" }), "load-differs");
     assert.ok(!existsSync(marker), "the rewritten module never ran");
   });
 
@@ -386,6 +396,7 @@ void describe("the documented launcher (README, the launcher is the boundary)", 
     assert.doesNotMatch(unit, /^EnvironmentFile=/m, "no environment read from a file");
     assert.match(unit, /^ReadOnlyPaths=/m, "the release root mounted read-only");
     assert.match(unit, /^Environment=CLEARSEAL_BUNDLE=\/\S+$/m, "the bundle the tree was installed from, by absolute path (RI-43)");
+    assert.doesNotMatch(unit, /^Environment=(RELEASE_INTEGRITY|CLEARSEAL_DEVELOPMENT)=/m, "the release unit never turns the check off, nor sets development mode (RI-47)");
     // The flags the unit fixes, on a verified node: none of the entry's refusals rejects them.
     const t = tree();
     const files = sign(t);
@@ -413,24 +424,36 @@ void describe("the documented launcher (README, the launcher is the boundary)", 
 });
 
 void describe("RELEASE_INTEGRITY (RI-20)", () => {
-  void it("RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every start, and /health says off", async () => {
+  void it("RELEASE_INTEGRITY=off starts an unsigned tree in development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's mode says development (RI-47)", async () => {
     const t = tree();
     writeFileSync(join(t.ops, "manifest.json"), PINNED);
-    const node = await start(t.root, env({ manifest: join(t.ops, "manifest.json") }, { RELEASE_INTEGRITY: "off" }));
+    const kit = auditKit();
+    const node = await start(t.root, env({ manifest: join(t.ops, "manifest.json") }, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", AUDIT_STORE: "jsonl", ...kit.env }));
     try {
       assert.ok(node.url !== undefined, node.output);
-      assert.match(node.output, /\[audit-seam\] release-integrity-off \{"tree":"bundle"\}/);
-      assert.match(node.output, /RELEASE_INTEGRITY=off: no release check verified this tree/);
-      assert.deepEqual((await health(node.url)).release, { integrity: "off" });
+      // Before any call: the log holds the row, and a checkpoint in the anchor covers it.
+      const rows = readFileSync(kit.log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { seq: number; event: string; fields: unknown });
+      const row = rows.find((r) => r.event === "development-mode");
+      assert.ok(row !== undefined, `the development-mode row: ${JSON.stringify(rows.map((r) => r.event))}`);
+      assert.deepEqual(row.fields, { tree: "install", start: "entry" }, "the row names where the tree lies and how it was started, never a path");
+      const checkpoints = (existsSync(kit.anchor) ? readFileSync(kit.anchor, "utf8") : "").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as { count: number });
+      assert.ok(checkpoints.some((c) => c.count > row.seq), `a checkpoint signs the row before the first call: ${JSON.stringify(checkpoints)}`);
+      assert.equal(node.output.match(/DEVELOPMENT MODE/g)?.length, 1, `one warning line:\n${node.output}`);
+      assert.match(node.output, /^clearseal-node: DEVELOPMENT MODE: the release check is off \(RELEASE_INTEGRITY=off, CLEARSEAL_DEVELOPMENT=unsigned-tree\); nothing verified this tree, which is never a release \(release\/RULES\.md RI-47\)$/m);
+      const body = await health(node.url);
+      assert.equal(body.mode, "development", "the health route's mode, for the operator's monitoring");
+      assert.deepEqual(body.release, { integrity: "off" });
+      assert.doesNotMatch(readFileSync(kit.log, "utf8"), /release-verified/, "no release-verified row");
     } finally {
       await node.stop();
     }
+    assert.deepEqual(verifyAudit(readFileSync(kit.log), readFileSync(kit.anchor), kit.allowlist).findings, [], "the log verifies");
   });
 
   void it("the check is on unless RELEASE_INTEGRITY=off: unset, a release without its key set refuses start; any other value refuses", async () => {
     const t = tree();
     const files = sign(t);
-    for (const [label, extra, files2] of [["unset, no key set", {}, { manifest: files.manifest }], ["on", { RELEASE_INTEGRITY: "on" }, files], ["OFF", { RELEASE_INTEGRITY: "OFF" }, files], ["off with a key set", { RELEASE_INTEGRITY: "off" }, files]] as const) {
+    for (const [label, extra, files2] of [["unset, no key set", {}, { manifest: files.manifest }], ["on", { RELEASE_INTEGRITY: "on" }, files], ["OFF", { RELEASE_INTEGRITY: "OFF" }, files], ["off with a key set", { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" }, files]] as const) {
       const node = await start(t.root, env(files2, extra));
       try {
         assert.equal(node.url, undefined, `${label}: started:\n${node.output}`);
@@ -439,6 +462,70 @@ void describe("RELEASE_INTEGRITY (RI-20)", () => {
         await node.stop();
       }
     }
+  });
+});
+
+void describe("development mode is explicit, and refused under the documented release setup (RI-47)", () => {
+  void it("RELEASE_INTEGRITY=off without CLEARSEAL_DEVELOPMENT=unsigned-tree refuses start, naming the setting and the release recipe; any other value refuses", async () => {
+    const t = tree();
+    writeFileSync(join(t.ops, "manifest.json"), PINNED);
+    const files = { manifest: join(t.ops, "manifest.json") };
+    for (const [label, extra, pattern] of [
+      ["the setting unset", { RELEASE_INTEGRITY: "off" }, /SettingsError: RELEASE_INTEGRITY=off needs CLEARSEAL_DEVELOPMENT=unsigned-tree as well: development mode is never a default\. A release starts with the check on, installed by the release recipe/],
+      ["the setting 1", { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "1" }, /SettingsError: CLEARSEAL_DEVELOPMENT is unsigned-tree, or unset/],
+      ["the setting true", { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "true" }, /SettingsError: CLEARSEAL_DEVELOPMENT is unsigned-tree, or unset/],
+    ] as const) {
+      const node = await start(t.root, env(files, extra));
+      try {
+        assert.equal(node.url, undefined, `${label}: started:\n${node.output}`);
+        assert.match(node.output, pattern, label);
+        assert.doesNotMatch(node.output, /development-mode|DEVELOPMENT MODE/, `${label}: no development-mode channel`);
+      } finally {
+        await node.stop();
+      }
+    }
+    // A start in this process reads the same setting, by the same reader.
+    assert.throws(() => captureSettings(env(files, { RELEASE_INTEGRITY: "off" })), /RELEASE_INTEGRITY=off needs CLEARSEAL_DEVELOPMENT=unsigned-tree/);
+  });
+
+  void it("the development setting is refused with the release check on, where the node is a systemd unit's main process, and with a signed manifest", async () => {
+    const t = tree();
+    const files = sign(t);
+    // The documented unit's settings, the key set and the bundle, with the setting added.
+    const on = await start(t.root, env(files, { CLEARSEAL_DEVELOPMENT: "unsigned-tree" }));
+    try {
+      assert.equal(on.url, undefined, on.output);
+      assert.match(on.output, /SettingsError: CLEARSEAL_DEVELOPMENT is set, and the release check is on: a release never runs in development mode/);
+    } finally {
+      await on.stop();
+    }
+    // The check off, with the release's signed manifest.
+    const signed = await start(t.root, env({ manifest: files.manifest }, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" }));
+    try {
+      assert.equal(signed.url, undefined, signed.output);
+      assert.match(signed.output, /SettingsError: CLEARSEAL_MANIFEST \(.*\) carries a signed build block: it is a release's manifest/);
+      assert.doesNotMatch(signed.output, /development-mode|DEVELOPMENT MODE/);
+    } finally {
+      await signed.stop();
+    }
+    // systemd names its unit's main process in SYSTEMD_EXEC_PID: the documented unit runs node there.
+    const dev = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" };
+    assert.throws(() => releaseSettingsFrom({ ...dev, SYSTEMD_EXEC_PID: String(process.pid) }), /the node is a systemd unit's main process, as the documented release unit starts it/);
+    assert.equal(releaseSettingsFrom({ ...dev, SYSTEMD_EXEC_PID: String(process.pid + 1) }).integrity, "off", "a process the unit's main process started is not refused");
+  });
+
+  void it("F47: a start in this process names where its core lies, and an installed core starts only by its entry", async () => {
+    const t = tree();
+    writeFileSync(join(t.ops, "manifest.json"), PINNED);
+    const environment = env({ manifest: join(t.ops, "manifest.json") }, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" });
+    const rows: string[] = [];
+    const prepared = PreparedNode.prepare(captureSettings(environment), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+    await prepared.close();
+    assert.ok(rows.includes('development-mode {"tree":"workspace","start":"in-process"}'), rows.join("\n"));
+    const core = (path: string): string => pathToFileURL(at(t.root, `node_modules/@clearseal/core/dist/node/${path}`)).href;
+    const installed = (await import(core("start.js"))) as typeof import("../../src/node/start.ts");
+    const installedSettings = (await import(core("settings.js"))) as typeof import("../../src/node/settings.ts");
+    assert.throws(() => installed.PreparedNode.prepare(installedSettings.captureSettings(environment), { audit: () => undefined }), /an installed core starts only by its entry \(clearseal-node\), which holds the tree to its bundle/);
   });
 });
 

@@ -22,7 +22,7 @@ A control counts as built only when its row in [`docs/architecture.md`](docs/arc
 
 ## Release and verify
 
-This is for the operator of a node. The rules are `RI-1`…`RI-46` in
+This is for the operator of a node. The rules are `RI-1`…`RI-47` in
 [`packages/core/src/release/RULES.md`](packages/core/src/release/RULES.md); this section is the recipe.
 
 ### The release recipe
@@ -49,7 +49,8 @@ from a command outside the root. Never `npm start` or `npx`: they read the root'
 |---|---|
 | `CLEARSEAL_RELEASE_KEYS` | The absolute path of the operator's key set, outside the root (RI-23). Required unless integrity is off. |
 | `CLEARSEAL_BUNDLE` | The absolute path of the bundle's `clearseal-bundle.json`, outside the root. Required for an installed node, with integrity on or off: start refuses a tree that is not that bundle's, file for file (RI-43). |
-| `RELEASE_INTEGRITY=off` | Starts an unsigned tree, with a warning and a `release-integrity-off` audit row at every start: an install still checked against its bundle, or this repository's own source tree (RI-44). Never for a release. With a key set also named, start is refused (RI-20). |
+| `RELEASE_INTEGRITY=off` | Development mode, never a release's: starts an unsigned tree, an install still checked against its bundle or this repository's own source tree (RI-44), and only with `CLEARSEAL_DEVELOPMENT=unsigned-tree` as well. With a key set also named, start is refused (RI-20). |
+| `CLEARSEAL_DEVELOPMENT=unsigned-tree` | Required with `RELEASE_INTEGRITY=off`, refused without it, with the check on, with a signed manifest, and where the node is a systemd unit's main process. At every start in development mode the node writes a `development-mode` audit row that a checkpoint signs at once, prints one `DEVELOPMENT MODE` line on stderr, and `/health` reports `"mode": "development"` (a verified node reports `"release"`): alert on any other mode than `release`. It is no boundary: the launcher and the tree's writer are its trust anchor (RI-47). |
 
 **Re-sign every release made before CSR-WO-2020.** The digest now covers the files npm packs of the core and the
 edition whatever their `files` say, such as the edition's README (RI-9). So the same tree digests differently, and a
@@ -115,6 +116,7 @@ Environment=AUDIT_DIGEST_KEY_ID=digest-1
 Environment=AUDIT_SIGNING_KEY_FILE=/etc/clearseal/audit-signing.pem
 Environment=AUDIT_SIGNING_KEY_ID=checkpoint-1
 # ... the edition's and the auth settings, each on its own line.
+# Never RELEASE_INTEGRITY or CLEARSEAL_DEVELOPMENT: a release starts verified (RI-47).
 ExecStart=/usr/bin/node --disable-sigusr1 --disallow-code-generation-from-strings /opt/clearseal/release/node_modules/@clearseal/core/dist/node/cli.js
 ReadOnlyPaths=/opt/clearseal/release
 NoNewPrivileges=yes

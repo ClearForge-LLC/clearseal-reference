@@ -145,7 +145,7 @@ void describe("P1 exit gate: against a real teaching node", () => {
 
   void it("the H1 re-test's H-1, end to end: each of the four variants, started by clearseal-node against the operator's manifest, is refused", { timeout: 180_000 }, async () => {
     const caFile = caFileFor(issuer.ca);
-    const base = { RELEASE_INTEGRITY: "off", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile, CLEARSEAL_MANIFEST: COMMITTED_MANIFEST, AUDIT_STORE: "seam-only" };
+    const base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile, CLEARSEAL_MANIFEST: COMMITTED_MANIFEST, AUDIT_STORE: "seam-only" };
     const rows: string[] = [];
     for (const route of ROUTES) {
       const h = await install(route);

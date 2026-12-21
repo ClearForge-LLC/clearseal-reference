@@ -128,7 +128,7 @@ void describe("every start either verified its release or set RELEASE_INTEGRITY=
     assert.throws(() => PreparedNode.prepare(captureSettings(env), { audit: () => undefined }), (err: unknown) => err instanceof NodeStartError && /no release check ran, and RELEASE_INTEGRITY is not off/.test(err.message));
     const { CLEARSEAL_RELEASE_KEYS: _keys, ...rest } = env;
     void _keys;
-    const off = PreparedNode.prepare(captureSettings({ ...rest, RELEASE_INTEGRITY: "off" }), { audit: () => undefined });
+    const off = PreparedNode.prepare(captureSettings({ ...rest, RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" }), { audit: () => undefined });
     assert.deepEqual(off.release, { integrity: "off" });
     void off.close();
     const source = pathToFileURL(join(REPO, "packages", "core", "src", "node", "cli.ts")).href;
@@ -298,7 +298,7 @@ void describe("no inspector on a verified node (RI-36)", () => {
       await assert.rejects(runNode(releaseEnv(extra), argv), (err: unknown) => err instanceof SettingsError && /inspector lets any local process drive a verified node.*RI-36/.test(err.message), label);
     }
     // Off: the start goes on past the entry's refusals, and fails later for a missing setting, not for the inspector.
-    await assert.rejects(runNode({ RELEASE_INTEGRITY: "off" }, ["--inspect-brk=0"]), (err: unknown) => err instanceof Error && !/RI-36/.test(err.message));
+    await assert.rejects(runNode({ RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" }, ["--inspect-brk=0"]), (err: unknown) => err instanceof Error && !/RI-36/.test(err.message));
   });
 });
 

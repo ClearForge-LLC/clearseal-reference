@@ -176,6 +176,10 @@ export class MirroredStore implements AuditStore {
     this.#inner.flush();
   }
 
+  checkpoint(): void {
+    this.#inner.checkpoint();
+  }
+
   async close(): Promise<void> {
     try {
       this.#reportFailures();

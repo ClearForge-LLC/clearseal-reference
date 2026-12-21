@@ -36,11 +36,23 @@ export interface ReleaseSettings {
   readonly bundle: string | URL | undefined;
 }
 
+/** The development setting's one name and one value (RI-47): a name no tool but this one sets, and a value that says
+ *  what it admits, so neither a generic `NODE_ENV=development` nor a truthy word from a template turns it on. */
+export const DEVELOPMENT_SETTING = "CLEARSEAL_DEVELOPMENT";
+export const DEVELOPMENT_VALUE = "unsigned-tree";
+
+/** This process's id, read when the verifier loads (RI-47's unit marker). */
+const OWN_PID = String(process.pid);
+
 /**
  * RELEASE_INTEGRITY: unset (or empty) is on, the default for every start; `off` starts an unsigned tree, with its row.
  * Any other value refuses start. With it on, CLEARSEAL_RELEASE_KEYS is required; with it off, a key set named is
  * refused, so a configured check is never silently skipped (RI-20). CLEARSEAL_BUNDLE is required with it on; with it
  * off, the entry requires it of every installed core (RI-43).
+ *
+ * RI-47: the check off is development mode, which needs CLEARSEAL_DEVELOPMENT=unsigned-tree as well, never a default.
+ * The setting is refused with the check on, and where the node is a systemd unit's main process, as the documented
+ * release unit starts it (SYSTEMD_EXEC_PID is the process's own id).
  */
 export function releaseSettingsFrom(env: Readonly<Record<string, string>>): ReleaseSettings {
   const value = env["RELEASE_INTEGRITY"];
@@ -48,12 +60,18 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
   const hasKeys = keys !== undefined && keys !== "";
   const named = env["CLEARSEAL_BUNDLE"];
   const bundle = named === undefined || named === "" ? undefined : pathOrFileUrl(named, "CLEARSEAL_BUNDLE");
+  const development = env[DEVELOPMENT_SETTING];
+  const hasDevelopment = development !== undefined && development !== "";
+  if (hasDevelopment && development !== DEVELOPMENT_VALUE) throw new SettingsError(`${DEVELOPMENT_SETTING} is ${DEVELOPMENT_VALUE}, or unset (release/RULES.md RI-47)`);
   if (value === "off") {
     if (hasKeys) throw new SettingsError("RELEASE_INTEGRITY=off with CLEARSEAL_RELEASE_KEYS set: a key set named is never ignored; unset one of them");
+    if (!hasDevelopment) throw new SettingsError(`RELEASE_INTEGRITY=off needs ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE} as well: development mode is never a default. A release starts with the check on, installed by the release recipe (README, The release recipe; release/RULES.md RI-47)`);
+    if (env["SYSTEMD_EXEC_PID"] === OWN_PID) throw new SettingsError(`${DEVELOPMENT_SETTING} is set, and the node is a systemd unit's main process, as the documented release unit starts it: a release never runs in development mode (release/RULES.md RI-47)`);
     return Object.freeze({ integrity: "off", keys: undefined, bundle });
   }
   if (value !== undefined && value !== "") throw new SettingsError("RELEASE_INTEGRITY is off, or unset (the release check runs)");
-  if (!hasKeys) throw new SettingsError("CLEARSEAL_RELEASE_KEYS is required: the absolute path of the operator's release key set, outside the distribution root (or RELEASE_INTEGRITY=off for an unsigned development tree)");
+  if (hasDevelopment) throw new SettingsError(`${DEVELOPMENT_SETTING} is set, and the release check is on: a release never runs in development mode; unset it, or set RELEASE_INTEGRITY=off as well for a development tree (release/RULES.md RI-47)`);
+  if (!hasKeys) throw new SettingsError(`CLEARSEAL_RELEASE_KEYS is required: the absolute path of the operator's release key set, outside the distribution root (or RELEASE_INTEGRITY=off with ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE} for an unsigned development tree)`);
   if (bundle === undefined) throw new SettingsError(BUNDLE_REQUIRED);
   return Object.freeze({ integrity: "on", keys: pathOrFileUrl(keys, "CLEARSEAL_RELEASE_KEYS"), bundle });
 }
@@ -169,10 +187,30 @@ export function heldModules(root: string, entries: readonly (readonly [string, s
  */
 function releaseRoot(entryUrl: string): string {
   const core = resolved(fileURLToPath(new URL("../../", entryUrl)));
-  const scope = dirname(core);
-  const nodeModules = dirname(scope);
-  if (basename(core) !== "core" || basename(scope) !== "@clearseal" || basename(nodeModules) !== "node_modules") throw new ReleaseRefused("not-a-release", `the node is not running from a release root: its core is at ${core}, not <root>/node_modules/@clearseal/core (start a release by node <root>/node_modules/@clearseal/core/dist/node/cli.js, or set RELEASE_INTEGRITY=off for a development tree)`);
-  return dirname(nodeModules);
+  if (!installed(core)) throw new ReleaseRefused("not-a-release", `the node is not running from a release root: its core is at ${core}, not <root>/node_modules/@clearseal/core (start a release by node <root>/node_modules/@clearseal/core/dist/node/cli.js, or set RELEASE_INTEGRITY=off and ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE} for a development tree)`);
+  return dirname(dirname(dirname(core)));
+}
+
+/** Whether a manifest's build block carries a signature: a release's manifest, which starts verified (RI-47). A
+ *  development tree's manifest has none, or an empty block; one that does not parse is the gate's to refuse. */
+export function carriesSignature(bytes: Buffer): boolean {
+  try {
+    const value = parseJsonStrict(bytes.toString("utf8"), 64) as { build?: { signature?: unknown } | null } | null;
+    return typeof value?.build?.signature === "string";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a core sits at an install's place, `<root>/node_modules/@clearseal/core`. */
+function installed(core: string): boolean {
+  return basename(core) === "core" && basename(dirname(core)) === "@clearseal" && basename(dirname(dirname(core))) === "node_modules";
+}
+
+/** Where a core lies, for the development-mode row (RI-47): at an install's place, in this repository's workspace
+ *  (RI-44), or elsewhere. */
+export function coreLocation(core: string): "install" | "workspace" | "other" {
+  return installed(core) ? "install" : inWorkspace(core) ? "workspace" : "other";
 }
 
 /**

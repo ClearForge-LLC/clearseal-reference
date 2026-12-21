@@ -47,7 +47,7 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), "clearseal-lockdown-"));
   const manifest = join(dir, "manifest.json");
   writeFileSync(manifest, serializeManifest(buildManifest([PROBE_TOOL])));
-  node = await startNodeProcess({ RELEASE_INTEGRITY: "off", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFileFor(issuer.ca), CLEARSEAL_MANIFEST: manifest, AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: NAME });
+  node = await startNodeProcess({ RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFileFor(issuer.ca), CLEARSEAL_MANIFEST: manifest, AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: NAME });
   if (node.port !== undefined) {
     const r = await mcp({ port: node.port }, "tools/call", { name: "lockdown.probe", arguments: {} }, { name: "lockdown.probe", token: issuer.mint(TestIssuer.claims(Math.floor(Date.now() / 1000))) });
     const text = ((r.json as { result?: { content?: { text?: string }[] } } | undefined)?.result?.content ?? []).map((c) => c.text ?? "").join("");

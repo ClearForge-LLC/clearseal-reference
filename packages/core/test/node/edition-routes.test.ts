@@ -84,7 +84,7 @@ async function startProbeNode(tools: PinnableTool[], options: Parameters<typeof 
   writeFileSync(manifest, serializeManifest(buildManifest(tools)));
   const ca = join(dir, "ca.pem");
   writeFileSync(ca, issuer.ca);
-  const env = { RELEASE_INTEGRITY: "off", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifest, RT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
+  const env = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: manifest, RT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
   const configSchema = { type: "object", "x-clearseal-env-prefix": "RT_", properties: { RT_RESOURCE_URL: { type: "string", "x-clearseal-setting": "resource-url" }, RT_PORT: { type: "string", "x-clearseal-setting": "port", default: "0" } }, required: ["RT_RESOURCE_URL"], additionalProperties: false };
   const node = await startNodeFromEnv({ definitions: tools, configSchema }, env, options);
   const now = Math.floor(Date.now() / 1000);

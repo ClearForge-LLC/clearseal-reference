@@ -86,7 +86,7 @@ export async function startNode(issuer: TestIssuer, root: string, manifest: stri
     TEACHING_HOST: "127.0.0.1",
     TEACHING_PORT: "0",
     ...authEnv(issuer),
-    RELEASE_INTEGRITY: "off",
+    RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree",
     CLEARSEAL_EDITION: "@clearseal/teaching",
     CLEARSEAL_MANIFEST: manifest,
     PIN_STRICT: undefined,

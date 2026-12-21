@@ -34,8 +34,9 @@ The root then holds no link, no `.bin` and no hidden lockfile, and the same tarb
 on Windows: the recipe's test runs on both CI legs, and the `release-recipe` job requires the two digests to be
 equal.
 
-A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=off` is how this repository's own
-source tree starts (RI-20, RI-44); every installed tree is checked against its bundle, with the check off too (RI-43).
+A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=off` with
+`CLEARSEAL_DEVELOPMENT=unsigned-tree` is how this repository's own source tree starts, in development mode (RI-20,
+RI-44, RI-47); every installed tree is checked against its bundle, with the check off too (RI-43).
 
 **Departure from the WO's wording (D1, accepted).** The WO says "production dependencies as installed under
 `node_modules`, resolved from the lockfile". The covered set is instead found the way Node loads (RI-2, RI-3):
@@ -313,10 +314,11 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   [release-signature-verified]; "an unknown kid is refused, and so is an expired one" [release-out-of-window].
 - **RI-20** **`RELEASE_INTEGRITY=off` is explicit.**
   - Unset, the check runs, and `CLEARSEAL_RELEASE_KEYS` and `CLEARSEAL_BUNDLE` are required.
-  - `off` starts an unsigned tree: an installed tree still checked against its bundle (RI-43), or this repository's
-    source tree, which is links and cannot be listed (RI-44). The teaching edition's
-    tests, the core's node tests and the as-harness walkthrough set it (`packages/core/test/node/process.ts`,
-    `packages/teaching/test/node.ts`, `dev/as-harness/walkthrough.ts`).
+  - `off` starts an unsigned tree, in development mode, and only with `CLEARSEAL_DEVELOPMENT=unsigned-tree` as well
+    (RI-47): an installed tree still checked against its bundle (RI-43), or this repository's source tree, which is
+    links and cannot be listed (RI-44). The teaching edition's tests, the core's node tests and the as-harness
+    walkthrough set both (`packages/core/test/node/process.ts`, `packages/teaching/test/node.ts`,
+    `dev/as-harness/walkthrough.ts`).
   - `off` with `CLEARSEAL_RELEASE_KEYS` set refuses start, so a configured check is never silently skipped. Any
     other value refuses start.
   - It is an environment setting, read into the frozen copy before anything else of the core runs. No MCP caller
@@ -332,17 +334,17 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
 - **RI-21** **Every start writes its release row** (audit/RULES.md AU-23, AU-26).
   - A verified start writes `release-verified { digest, commit, kid, keyValidTo }` after `manifest-loaded`: after
     the gate has recomputed `manifest_hash` over the verified bytes, never before.
-  - `RELEASE_INTEGRITY=off` writes `release-integrity-off`, and a warning on stderr, at every start. Its `tree` field
-    says what was checked: `bundle` (RI-43) or `development` (RI-44).
+  - Development mode writes `development-mode { tree, start }`, signed by a checkpoint at once, and one warning line
+    on stderr, at every start (RI-47).
   - A refused start writes `release-refused { reason }`, through the audit store's own code. That code is part of the
     verifier's closure (RI-18), so nothing the check refused is loaded to write it. Under `AUDIT_STORE=seam-only` the
     row is the stderr line. Its detail stays on stderr: a tree-writer chooses the file names in it (RI-28).
-  - A setting the snapshot refuses (`RELEASE_INTEGRITY` other than `off`, a missing `CLEARSEAL_RELEASE_KEYS`) is a
+  - A setting the snapshot refuses (`RELEASE_INTEGRITY` other than `off`, a missing `CLEARSEAL_RELEASE_KEYS`, a
+    development setting refused by RI-47) is a
     `SettingsError` like any other setting's, on stderr with no row: the audit settings are read in the same snapshot.
 
   Red-proofs: "an honest signed tree starts: its release-verified row and /health name the digest and the commit, and
-  no key" [release-verified-row]; "RELEASE_INTEGRITY=off starts an unsigned tree, with its row and a warning on every
-  start, and /health says off" [release-integrity-off-row]; "with the audit store configured, a refused start writes
+  no key" [release-verified-row]; RI-47's for development mode [development-mode-row]; "with the audit store configured, a refused start writes
   release-refused to the log, and audit verify finds nothing" [release-refused-row-store]; "a handler byte changed
   after signing is refused" and "an unsigned tree is refused as never signed", each with its seam line
   [release-refused-row-seam].
@@ -702,13 +704,14 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
 
 - **RI-44** **The source tree is the one development tree.** A core that runs from this repository's own workspace
   (`<repository>/packages/core`, no `node_modules` on its path, under the workspace root's `package.json`) has no
-  install and so no bundle. With the check off it starts, and its row is `release-integrity-off {"tree":"development"}`.
+  install and so no bundle. With the check off it starts in development mode, and its row is
+  `development-mode {"tree":"workspace","start":"entry"}` (RI-47).
   A bundle named for it refuses start. A core anywhere else outside `<root>/node_modules/@clearseal/core` is refused as
   `not-a-release`, with the check off too: linked from a folder, copied out of a workspace, or the repository installed
   as a package. The workspace is recognised by its root's `package.json` (its name and its `workspaces`), which any
   copy of the whole workspace carries too: such a copy is a development tree, held to the lockfile it carries
-  (RI-45), which its own writer wrote. A copy started with the check off is therefore not held to the repository
-  (FEEDBACK F42, open).
+  (RI-45), which its own writer wrote. A copy started with the check off is therefore not held to the repository: a
+  stated limit of development mode (RI-47; FEEDBACK F42).
   - Red-proofs (`test/node/bundle.test.ts`): "the source tree is a development tree: it starts with no bundle, and its
     row says so; a bundle named for it refuses start"; "a core outside an install and outside the repository's
     workspace is no development tree: linked from a folder, copied elsewhere, or the repository installed as a
@@ -728,12 +731,14 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   - The pinned tarball is read from npm's default cache, where the repository's install (`npm ci --ignore-scripts`)
     left it, by its integrity, and used only once its SHA-512 is the pin: the cache is trusted for nothing. A cache
     that lacks it refuses start, and the message names the fix (that install).
-  - The lockfile RI-45 reads is the started tree's own, so it holds the install to the tree's own lockfile: a package
-    swapped, added, removed or drifted after that install. It does not anchor the lockfile: a copy of the workspace
-    carries its own, and its writer also writes the core's source there (FEEDBACK F42, open).
-  - RI-45 reads the places this section names. Node's resolver searches more places than those, and code installed
-    there runs unchecked with the check off (FEEDBACK F52, open).
-  - No load hook holds a development tree's later loads: its source is not listed, and the check is at start only.
+  - It is a drift diagnostic of development mode, not a boundary (RI-47), with these limits stated:
+    - The lockfile RI-45 reads is the started tree's own, so it holds the install to the tree's own lockfile: a
+      package swapped, added, removed or drifted after that install. It does not anchor the lockfile: a copy of the
+      workspace carries its own, and its writer also writes the core's source there (FEEDBACK F42).
+    - RI-45 reads the places this section names. Node's resolver searches more places than those, and code
+      installed there runs unchecked with the check off (FEEDBACK F52).
+    - No load hook holds a development tree's later loads: its source is not listed, and the check is at start only,
+      so a schema worker replaced after start loads the tree again unchecked (FEEDBACK F54).
   - Measured on this repository (219 pinned packages, 13 MB of tarballs): about a quarter of a second per start, warm.
     No result is cached: a cache key the tree's writer could not forge would cost the same reads.
   - Red-proofs (`test/release/tree-check.test.ts`): "a pinned package's file of other bytes, a file the tarball does
@@ -752,8 +757,9 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
     package its `dependencies`, `optionalDependencies` and `peerDependencies` lead to, as Node resolves each from the
     package that declares it.
 
-  It is read from the installed `package.json` files, apart from the supply boundary's rule (j). It holds the edition's
-  place and name, not the bytes of the core's tree: an installed tree is held to the operator's manifest, which carries
+  It is read from the installed `package.json` files, apart from the supply boundary's rule (j). In a development tree
+  it is a drift diagnostic, with RI-45's model of where Node resolves and its limits (RI-47; FEEDBACK F52). It holds
+  the edition's place and name, not the bytes of the core's tree: an installed tree is held to the operator's manifest, which carries
   no mark that rule (j) passed it (the limits; FEEDBACK F50). Otherwise start is refused as `edition-place`.
   - Red-proofs (`test/release/tree-check.test.ts`): "an edition that resolves from the core to another place than its
     own name's is refused"; "an edition whose package.json names another package than its place installs is
@@ -763,6 +769,57 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
     package of the core's tree is refused at start, the check off and on, by its name and by the package that depends
     on it; the edition's code never runs"; "in the source tree too, an edition named as a package of the core's tree
     is refused at start, and an edition that is the core".
+
+- **RI-47** **Development mode is explicit and loud, and it is no boundary** (CSR-WO-3004 R7; FEEDBACK F42, F47,
+  F52). Development mode is any start with the release check off.
+  - **It takes two settings.** `RELEASE_INTEGRITY=off` and `CLEARSEAL_DEVELOPMENT=unsigned-tree`, read by the one
+    reader (RI-20) into the frozen copy, for the entry and for a start in this process alike. The check off without
+    the setting refuses start, naming the setting and the release recipe; the setting with the check on refuses
+    start; any other value of it refuses start. The name carries the core's own prefix, which no other tool sets, and
+    the value names what it admits, so `NODE_ENV=development`, or a word such as `1` or `true` in a template, never
+    turns it on. The repository's scripts and tests that start a node set both by name; none relies on a default.
+  - **The documented release setup refuses it.** Neither the release recipe nor the sample unit, nor the start line
+    they document, sets it; start refuses it:
+    - with the check on, which the sample unit's key set and bundle mean;
+    - with a key set named (RI-20);
+    - when the manifest's `build` block carries a signature: a signed manifest is a release's, which starts verified
+      (the repository's own manifest has an empty block);
+    - on Linux, when the node is a systemd unit's main process (`SYSTEMD_EXEC_PID` is its own process id), as the
+      sample unit's `ExecStart` runs it.
+
+    Each is a diagnostic of an honest mistake, as RI-34 to RI-39 are, not a defence against the launcher. What
+    cannot be told apart is a launcher that drops the key set, names an unsigned manifest, sets both settings and
+    runs node under a process of its own. `INVOCATION_ID` and `JOURNAL_STREAM` are no marker: measured on the build
+    host, an ordinary shell under a user session carries both, so they would refuse this repository's own runs.
+  - **Every channel says so, at every start, before the first call.**
+    - The row `development-mode { tree, start }`: `tree` is where the core lies (`install`, `workspace` or `other`),
+      `start` how it was started (`entry`, or `in-process` for `startNodeFromEnv` and a hand-built start); never a
+      path. With an audit store, a checkpoint signs it at once, so it cannot be cut from the log unnoticed (AU-12).
+      Under `AUDIT_STORE=seam-only` it is a stderr line.
+    - One plain line on stderr: `clearseal-node: DEVELOPMENT MODE: the release check is off ...`.
+    - `/health`'s `mode`: `development`, or `release` on a verified node. A monitor alerts on any `mode` but
+      `release`, its absence included, and on a start whose log has no `release-verified` row.
+  - **A start in this process runs no tree check.** Its row says `in-process`, with the place of the core it runs; an
+    installed core started that way is refused, since only the entry holds an install to its bundle (RI-43; FEEDBACK
+    F47).
+  - **It is no security boundary.** With the check off, the tree has no anchor of its own: a writer of its packages
+    also writes its lockfile and each file a check there reads, and only the release signature lies past that
+    writer's reach, which this mode turns off. In this mode the trust anchor is whoever launches the node and writes
+    its tree (the gate's ruling of 2026-12-09, applied by its ruling on R6). RI-44 to RI-46 are drift diagnostics of
+    the mode, and their limits are stated, not open: a workspace copy is held to its own lockfile (F42); Node resolves
+    from places RI-45 and RI-46 do not read (F52); a replaced schema worker is unchecked (F54).
+
+  Red-proofs (`test/node/release-start.test.ts`): "RELEASE_INTEGRITY=off without CLEARSEAL_DEVELOPMENT=unsigned-tree
+  refuses start, naming the setting and the release recipe; any other value refuses" [development-flag-required,
+  development-flag-value]; "the development setting is refused with the release check on, where the node is a
+  systemd unit's main process, and with a signed manifest" [development-flag-on-refused,
+  development-flag-unit-refused, development-flag-signed-refused]; "RELEASE_INTEGRITY=off starts an unsigned tree in
+  development mode: its row, signed by a checkpoint before the first call, one warning line on stderr, and /health's
+  mode says development (RI-47)" [development-mode-row, development-mode-checkpoint, development-mode-warning,
+  development-mode-health]; "an honest signed tree starts: its release-verified row and /health name the digest and
+  the commit, and no key", whose mode is `release` [development-mode-health]; "F47: a start in this process names
+  where its core lies, and an installed core starts only by its entry" [development-mode-in-process,
+  development-installed-in-process].
 
 ## The limits, stated
 
@@ -798,8 +855,8 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   the launcher's environment. On Linux the RI-39 tripwire refuses at start the layouts it can read in
   `/proc/self/mountinfo`. It is a diagnostic: a mount made after start, one in another mount namespace, or a FUSE file
   system that serves the root's files under another source is outside it.
-- **`RELEASE_INTEGRITY=off` with `AUDIT_STORE=seam-only`** leaves its rows on stderr only, so only `/health`
-  (`integrity: "off"`) reveals such a start durably. The combination is not refused: it is how the tests and the
+- **Development mode with `AUDIT_STORE=seam-only`** leaves its rows on stderr only, so only `/health`'s `mode`
+  reveals such a start durably (RI-47). The combination is not refused: it is how the tests and the
   teaching edition run a development tree.
 - **Node's own diagnostic outputs** write where the launcher points them, including its working directory. A verified
   start refuses the ones named in RI-38. "A refused start never writes into the root" (RI-23) covers the audit store's

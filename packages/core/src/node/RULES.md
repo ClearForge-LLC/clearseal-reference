@@ -9,7 +9,7 @@ operator's files are containment's CNT-12.
   - It is passed only the edition's own variables (its prefix), frozen. The core's settings stay the core's capture.
     So an edition's prefix may be none of the core's: every prefix of a variable the core reads or inspects is
     reserved (`CORE_PREFIXES`: `CLEARSEAL_`, `AUTH_`, `PIN_`, `EXEC_`, `AUDIT_`, `APPROVAL_`, `JOURNAL_`, `RATE_`,
-    `RELEASE_`, `TRIPWIRE_`, `NODE_`, `LD_`, `DYLD_`, `OPENSSL_`), and start is refused when the schema claims one.
+    `RELEASE_`, `TRIPWIRE_`, `NODE_`, `LD_`, `DYLD_`, `OPENSSL_`, `SYSTEMD_`), and start is refused when the schema claims one.
     Before NODE-1 only the first four were reserved, which was enough while an edition received no variable at all.
     The change review found the gap (FEEDBACK §5).
   - What it returns must be a list. The list is copied and frozen, and every later read (the window book, the

@@ -18,7 +18,7 @@ export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
  *  issuer's keys are fetched on the first request, not at start, so none is needed to listen. */
 export const TEACHING_CONFIG: Readonly<Record<string, string>> = Object.freeze({
   // CSR-WO-2019b (release/RULES.md RI-20): a workspace is links, so no release check can verify it.
-  RELEASE_INTEGRITY: "off",
+  RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree",
   CLEARSEAL_EDITION: "@clearseal/teaching",
   CLEARSEAL_MANIFEST: COMMITTED_MANIFEST,
   AUDIT_STORE: "seam-only",

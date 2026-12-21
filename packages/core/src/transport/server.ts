@@ -80,8 +80,9 @@ export interface TransportOptions {
    *  the transport refuses to start (approval/RULES.md APR-14). A listener backend gets its own
    *  listener, started here on its own address and port (APR-7). */
   approval?: ApprovalService;
-  /** What the node's release check verified, for /health (CSR-WO-2019 §2.4; release/RULES.md RI-22). A node always
-   *  passes it; a transport started without a node reports none. */
+  /** What the node's release check verified, for /health (CSR-WO-2019 §2.4; release/RULES.md RI-22), with the node's
+   *  `mode`, `release` or `development` (RI-47). A node always passes it; a transport started without a node reports
+   *  neither, so a monitor that alerts on any mode but `release` alerts on that too. */
   release?: ReleaseHealth;
 }
 
@@ -466,7 +467,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
         return;
       }
       // The pinned counts only: the refused tools' names are in the start-up log, never here.
-      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length }, ...(releaseHealth === undefined ? {} : { release: releaseHealthBody(releaseHealth, now()) }) });
+      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length }, ...(releaseHealth === undefined ? {} : { mode: releaseHealth.integrity === "verified" ? "release" : "development", release: releaseHealthBody(releaseHealth, now()) }) });
       else send(res, 200, { resource: resourceUrl, authorization_servers: [...issuers], bearer_methods_supported: ["header"], scopes_supported: [] });
       return;
     }

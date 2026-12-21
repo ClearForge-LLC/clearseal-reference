@@ -463,10 +463,18 @@ The tags so far, each beside the commit it names. These lines record tags that a
   lockfile it carries, each pinned package to its pinned tarball's files (RI-45); and the edition must sit at its own
   name's place, with no package of the core's tree bearing or declaring its name, checked at start with the release
   check on and off and apart from rule (j) (RI-46, F43's start side). R6 stops on its adversarial pass: F42 stays open,
-  and RI-45 reads fewer places than Node's resolver searches (F52).
+  and RI-45 reads fewer places than Node's resolver searches (F52). R7, by the gate's ruling on R6's stop: development
+  mode (the release check off) is no boundary, so F42 and F52 are its stated limits and RI-44 to RI-46 its drift
+  diagnostics; it needs `CLEARSEAL_DEVELOPMENT=unsigned-tree` beside `RELEASE_INTEGRITY=off`, which start refuses with
+  the check on, with a signed manifest, and where the node is a systemd unit's main process; and every such start writes
+  a `development-mode` row that a checkpoint signs at once, one stderr line, and `/health`'s `mode` (RI-47).
 
 ### Changed
 
+- **CSR-WO-3004 R7:** `RELEASE_INTEGRITY=off` alone refuses start: add `CLEARSEAL_DEVELOPMENT=unsigned-tree` (RI-47).
+  The `release-integrity-off` row is now `development-mode { tree, start }`, `tree` being `install`, `workspace` or
+  `other`. An installed core started in-process (`startNodeFromEnv`) is refused (F47). `SYSTEMD_` joins the core's
+  reserved prefixes (NODE-1).
 - **CSR-WO-3004 R5:** a node is installed from a bundle (`npm run release -- bundle`, then the documented install), and
   `CLEARSEAL_BUNDLE`, the absolute path of the bundle's manifest outside the root, is required for an installed node
   with `RELEASE_INTEGRITY` on or off. An installed tree that is not its bundle's refuses start, so a tree installed by

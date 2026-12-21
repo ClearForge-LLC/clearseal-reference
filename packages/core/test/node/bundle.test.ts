@@ -70,7 +70,7 @@ function onEnv(root: string, edition: string = EDITION, bundle: string = BUNDLE)
   const build = signBuild({ commit: "5b".repeat(20), distributionDigest: digest, signer: signerFromPem(K.kid, K.pem), keys: K.keys });
   writeFileSync(join(ops, "manifest.json"), serializeManifest({ ...manifest, build }));
   writeFileSync(join(ops, "keys.json"), JSON.stringify(K.keys));
-  const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY"));
+  const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY" && k !== "CLEARSEAL_DEVELOPMENT"));
   return cleanEnv({ ...config, CLEARSEAL_EDITION: edition, CLEARSEAL_MANIFEST: join(ops, "manifest.json"), CLEARSEAL_RELEASE_KEYS: join(ops, "keys.json"), CLEARSEAL_BUNDLE: manifestOf(bundle) });
 }
 
@@ -173,7 +173,7 @@ void describe("RI-42: the documented install takes the bundle offline, and asks 
     try {
       const root = await guardedInstall(BUNDLE, "offline", canary.url);
       assert.equal(canary.requests.length, 0, `the registry the root names was asked nothing: ${canary.requests.join(", ")}`);
-      await listens("the documented install, network off, the check off", entryOf(root), offEnv(), /release-integrity-off \{"tree":"bundle"\}/);
+      await listens("the documented install, network off, the check off", entryOf(root), offEnv(), /development-mode \{"tree":"install","start":"entry"\}/);
       await listens("the documented install, network off, signed, the check on", entryOf(root), onEnv(root), /release-verified/);
       // Red-proof: the same guard and the same registry see an install by name at once.
       const log = fresh("net.log");
@@ -228,7 +228,7 @@ void describe("RI-43: a tree installed by name is refused at start, the release 
       await promisify(execFile)(process.execPath, run.argv, { cwd: root, env: run.env, timeout: 60_000 });
       rmSync(join(root, "node_modules", ".package-lock.json"), { force: true });
       assert.ok(!existsSync(join(root, "node_modules", "left-padder")), "the registry's copy brought nothing");
-      await listens(`a root holding the bundle's files, a hostile registry named (it saw ${String(hostile.requests.length)} request(s))`, entryOf(root), offEnv(), /release-integrity-off \{"tree":"bundle"\}/);
+      await listens(`a root holding the bundle's files, a hostile registry named (it saw ${String(hostile.requests.length)} request(s))`, entryOf(root), offEnv(), /development-mode \{"tree":"install","start":"entry"\}/);
     } finally {
       await hostile.close();
     }
@@ -290,7 +290,7 @@ void describe("RI-43, RI-44: the install shapes of R3's matrix", () => {
     for (const [label, editionDir] of [["in a folder", folder], ["behind a link", link]] as const) {
       const bundle = bundleFor(fresh(`bundle-${label.replace(/ /g, "-")}`), editionDir);
       const root = await guardedInstall(bundle, `edition-${label.replace(/ /g, "-")}`);
-      await listens(`the edition ${label}, bundled, installed with the network off`, entryOf(root), offEnv(manifestOf(bundle)), /release-integrity-off \{"tree":"bundle"\}/);
+      await listens(`the edition ${label}, bundled, installed with the network off`, entryOf(root), offEnv(manifestOf(bundle)), /development-mode \{"tree":"install","start":"entry"\}/);
     }
     const linked = installBundle(BUNDLE, fresh("linked"));
     const away = fresh("edition-away");
@@ -354,7 +354,7 @@ void describe("RI-43, RI-44: the install shapes of R3's matrix", () => {
   });
 
   void it("the source tree is a development tree: it starts with no bundle, and its row says so; a bundle named for it refuses start", async () => {
-    await listens("the source tree, no bundle", ENTRY_SOURCE, offEnv(""), /release-integrity-off \{"tree":"development"\}/);
+    await listens("the source tree, no bundle", ENTRY_SOURCE, offEnv(""), /development-mode \{"tree":"workspace","start":"entry"\}/);
     const node = await start(ENTRY_SOURCE, offEnv());
     try {
       assert.equal(node.url, undefined, node.output);
@@ -397,7 +397,7 @@ function unsignedOnEnv(): Record<string, string> {
   const ops = fresh("ops-unsigned");
   mkdirSync(ops);
   writeFileSync(join(ops, "keys.json"), JSON.stringify(K.keys));
-  const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY"));
+  const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY" && k !== "CLEARSEAL_DEVELOPMENT"));
   return cleanEnv({ ...config, CLEARSEAL_RELEASE_KEYS: join(ops, "keys.json"), CLEARSEAL_BUNDLE: manifestOf(BUNDLE) });
 }
 
@@ -466,7 +466,7 @@ function workspaceCopy(): string {
 void describe("CSR-WO-3004 R6 (RI-45, RI-46): start holds the development tree to its lockfile, and the edition to its own place", () => {
   void it("F42: a workspace copy with a package unlike its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree", async () => {
     const honestCopy = workspaceCopy();
-    await listens("a copy of the workspace, as its lockfile pins it", join(honestCopy, "packages", "core", "dist", "node", "cli.js"), offEnv(""), /release-integrity-off \{"tree":"development"\}/);
+    await listens("a copy of the workspace, as its lockfile pins it", join(honestCopy, "packages", "core", "dist", "node", "cli.js"), offEnv(""), /development-mode \{"tree":"workspace","start":"entry"\}/);
     const swapped = workspaceCopy();
     const ret = join(swapped, "node_modules", "ret");
     rmSync(ret);

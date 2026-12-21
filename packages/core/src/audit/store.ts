@@ -33,6 +33,8 @@ export interface AuditStore {
   append(event: string, fields: AuditFields): void;
   /** fsyncs the log. */
   flush(): void;
+  /** Signs a checkpoint now over every row written so far, if any followed the last (AU-9). */
+  checkpoint(): void;
   /** Writes a final checkpoint (if any row followed the last) and closes. */
   close(): Promise<void>;
 }
@@ -387,6 +389,10 @@ export class JsonLinesStore implements AuditStore {
 
   flush(): void {
     this.#syncLog();
+  }
+
+  checkpoint(): void {
+    this.#checkpointIfPending();
   }
 
   /** AU-9 (R6): fsyncs the log. After an fsync that failed, a later one can report success for rows the kernel dropped,

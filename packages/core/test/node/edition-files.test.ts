@@ -41,7 +41,7 @@ before(async () => {
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
-  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_MANIFEST: manifest, AUDIT_STORE: "seam-only", EF_RESOURCE_URL: AUDIENCE, EF_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_MANIFEST: manifest, AUDIT_STORE: "seam-only", EF_RESOURCE_URL: AUDIENCE, EF_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
 });
 after(async () => {
   await issuer.close();
