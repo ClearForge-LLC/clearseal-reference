@@ -7,4 +7,4 @@
 -  RecordingCage.bind(cage, call);
    // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
    // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
-   // SYS-16 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after
+   // SYS-17 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after

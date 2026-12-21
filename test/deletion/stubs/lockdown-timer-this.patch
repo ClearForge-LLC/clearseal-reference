@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -409,7 +409,7 @@ const timerFacade = freeze({
+@@ -404,7 +404,7 @@ const timerFacade = freeze({
    setTimeout(callback: unknown, delay?: unknown, ...args: unknown[]): object {
      const fn = callbackOf(callback, "timer");
      const handle = handleOf(timeoutHandleMethods);
 -    timeouts.set(handle, setTimeoutOwn(() => applyOwn(fn, handle, args), delay as number));
-+    timeouts.set(handle, setTimeoutOwn(fn as () => void, delay as number, ...args));
++    timeouts.set(handle, (setTimeoutOwn as (...a: unknown[]) => NodeJS.Timeout)(fn, delay, ...args));
      return handle;
    },
    setInterval(callback: unknown, delay?: unknown, ...args: unknown[]): object {

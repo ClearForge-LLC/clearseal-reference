@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -605,7 +605,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+@@ -604,7 +604,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
        if (outcome.kind === "accepted") send(res, 202, undefined);
        else if (outcome.kind === "refused") {
          // One line per JSON-RPC error, unless dispatch already wrote a specific one (§1.7).
@@ -8,4 +8,4 @@
 +        if (!AUDITED_REFUSALS.has(outcome.refusal) && outcome.refusal.code > 0) bursts.audit("rpc-refused", { code: outcome.refusal.code, method: loggableMethod(classified.message.method), principal: principal.id });
          refuse(res, outcome.refusal, outcome.id);
        }
-       // belt-and-suspenders: SYS-16, the bytes dispatch measured against the cap. The result was read once into data no
+       // belt-and-suspenders: SYS-17, the bytes dispatch measured against the cap. The result was read once into data no
