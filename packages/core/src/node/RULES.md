@@ -43,10 +43,13 @@ operator's files are containment's CNT-12.
     and indirect `eval`; a string passed to a timer is refused by Node itself (`ERR_INVALID_ARG_TYPE`).
   - Not covered: `node:vm` contexts make code from strings by their own option. An edition reaches `node:vm` only
     through `process`, which this closes.
-  - **Closed by NODE-7 (CSR-WO-3004 R2-1; R1's adversarial pass, its FEEDBACK F15):** a kind of edition file whose
+  - **Narrowed by NODE-7 (CSR-WO-3004 R2-1; R1's adversarial pass, its FEEDBACK F15):** a kind of edition file whose
     run-time rules the supply boundary does not model reached `process` after the lockdown. Since R2 the node loads
-    only the kinds the boundary models, so every "only through `process`" in these rules and in
-    `containment/RULES.md` holds for every file an edition can load.
+    only the kinds the boundary models. **Open (R2's adversarial pass, FEEDBACK F21; the gate's question):** on an
+    install whose edition lies outside the dependency tree (a linked or folder install, as a development tree runs
+    one), a file the boundary reads by no rule still loads as a modelled kind and reaches `process`. A release tree
+    is not that shape. Until the gate rules, every "only through `process`" in these rules and in
+    `containment/RULES.md` holds for the files the boundary reads, and on a release tree.
   - Not covered: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is not
     JavaScript from a string, and a module reaches only the imports the edition hands it, so it gives an edition no
     reach it did not have.
@@ -175,27 +178,33 @@ edition before it is installed, and the lockdown holds the node's process whatev
     (`module.registerHooks`) that refuses every module whose format is neither an ES module (`MODULE_FORMATS`) nor a
     built-in (`LockdownError`, naming NODE-7). The hook sees the format Node chose for the file it actually resolved,
     links followed, and it sees a `require` too. **Where it sits, measured:** in the entry, after the
-    release listing check and before the edition's import; at `startNode`, at its first line. The release check
-    verifies the bytes it listed; the hook judges what Node loads from them, so a file the listing admits but the
-    boundary does not model is still refused. Registering it earlier would change nothing (the core's own modules are
-    ES modules); later, the edition's own import would come first.
+    release listing check and before the edition's import; at `startNode`, at its first line. A verified release
+    registers its own hooks first (RI-32, RI-33), so the core's runs before them on each module and hands on to them:
+    an unlisted file is the release's refusal, and a listed file of another kind is NODE-7's, after the check and
+    before it runs (measured on a signed tree). Registering it earlier would change nothing (the core's own modules
+    are ES modules); later, the edition's own import would come first.
   - **The check:** `verifyLockdown` tries a kind the hook must refuse, and the start is refused unless the import
-    fails with the hook's `LockdownError`. It does not read whether a hook is registered.
+    fails with the hook's `LockdownError`. It does not read whether a hook is registered. The probe is resolved and
+    judged by the core's hook alone: a verified release's hooks refuse every module they did not list by their own
+    error, and before that was so every verified start was refused (found by R2's deletion baseline, fixed in R2).
   - **Limits.** A module already in Node's cache is not loaded again, so the hook never sees it: a module the operator
     loaded before the lockdown (the launcher's trust, NODE-3's limits) is served as it was. `pin approve` and
     `pin diff` (`pinning/cli.ts`) import the edition without the lockdown: they are the operator's tools, run on the
     edition the operator is about to approve, never by the node. An edition reaches `node:module` (and so a hook of
-    its own) only through `process`, which this rule and NODE-2 close.
+    its own) only through `process`, which this rule and NODE-2 close. The static layer reads one malformed shape of a
+    package's `package.json` otherwise than Node does (FEEDBACK F22, Low): the hook still refuses what it misreads.
   - Red-proofs (`test/node/module-kinds.test.ts`): "the static layer: the supply boundary refuses every case, by the
     rule that reads its kind", "the static reading of a file's kind is the format Node itself gives it…", "the load
     layer: after the lockdown the node refuses to import each case, with no static check run, before any of it is
     evaluated"; (`test/node/lockdown.test.ts`)
     "NODE-7 and NODE-8 (R2): the check refuses a process whose module-kind hook refused nothing, or whose timeline
-    globals are still there".
+    globals are still there"; (`test/node/release-start.test.ts`) "NODE-7 (CSR-WO-3004 R2-1): with the release check
+    on, a listed and signed module of a kind the boundary does not model is refused at load, after the check, before it
+    runs", and every verified start there.
 - **NODE-8** **No process-wide timeline in an edition's reach** (CSR-WO-3004 R2-2, FEEDBACK F16). Node's performance
   timeline records what the whole process does, every call's network requests among it, and a global reported it to
   edition code. Before the freeze the lockdown deletes the timeline's globals (`TIMELINE_GLOBALS`, its classes) and
-  puts behind the global `performance` a frozen object with the clock alone (`now`, and `timeOrigin`). The core's own
+  puts behind the global `performance` a frozen object with the clock alone (`now`, itself frozen, and `timeOrigin`). The core's own
   clocks (the rate limiter, the schema pool, dispatch's limit) read `performance.now` through its capture at load
   (`containment/own.ts`, `monotonicNowOwn`), never the global. The supply boundary names the same globals among its
   forbidden ones, a labelled second layer. The check: none of them is defined, and the global `performance` is the

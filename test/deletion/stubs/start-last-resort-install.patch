@@ -1,0 +1,13 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -643,8 +643,8 @@ export function installLastResort(node: RunningNode, exit: (code: number) => voi
+   };
+   const uncaught = onFailure("uncaught-exception");
+   const unhandled = onFailure("unhandled-rejection");
+-  process.on("uncaughtException", uncaught);
+-  process.on("unhandledRejection", unhandled);
++  void uncaught;
++  void unhandled;
+   return () => {
+     process.off("uncaughtException", uncaught);
+     process.off("unhandledRejection", unhandled);

@@ -13,8 +13,8 @@
    /**
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -714,7 +714,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
-   clearTimeoutOwn(timer);
+@@ -793,7 +793,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   if (failed === undefined && monotonicNowOwn() - started > ctx.limits.handlerTimeoutMs) failed = { err: new HandlerTimeout() };
    // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
    // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
 -  end();

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -508,7 +508,7 @@ async function moduleKindsRefused(): Promise<boolean> {
+ const TIMELINE_GLOBALS = freeze(["Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"] as const);
+ 
+ /** NODE-8: what the global `performance` becomes: the clock, over the core's own capture, and nothing of the timeline. */
+-const clockFacade = freeze({ __proto__: null, now: freeze((): number => monotonicNowOwn()), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
++const clockFacade = freeze({ __proto__: null, now: (): number => monotonicNowOwn(), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
+ 
+ /** Removes the timeline globals and puts the clock in place of `performance`, before fixGlobals fixes the binding. */
+ function reduceTimeline(): void {

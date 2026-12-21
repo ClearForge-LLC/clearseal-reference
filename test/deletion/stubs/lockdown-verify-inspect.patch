@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -658,7 +658,7 @@ export function verifyLockdown(): void {
+@@ -737,7 +737,7 @@ export function verifyLockdown(): void {
      const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
      if ((globalThis as Record<string, unknown>)[name] !== timerFacade[name]) throw new LockdownError(`the global ${name} is not the timer facade: an edition could reach a timer it did not create (node/RULES.md NODE-5)`);
    }
 -  if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
 +  if ((!isLocked(inspect) || !isLocked(inspectOptions())) && (false as boolean)) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
-   for (const name of ["setImmediate", "setTimeout", "clearTimeout", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
-     const d = getOwnPropertyDescriptor(globalThis, name);
-     // An accessor the walk could not fix (one made non-configurable before it) holds only without a setter.
+   if (!kindsHeld) throw new LockdownError("the module kinds are not held: a module the supply boundary does not model could load after the lockdown (node/RULES.md NODE-7)");
+   for (let i = 0; i < TIMELINE_GLOBALS.length; i++) if (hasOwn(globalThis, TIMELINE_GLOBALS[i] as string)) throw new LockdownError(`the global ${TIMELINE_GLOBALS[i] as string} is still defined: an edition could read the process-wide timeline (node/RULES.md NODE-8)`);
+   if ((globalThis as Record<string, unknown>)["performance"] !== clockFacade) throw new LockdownError("the global performance is not the clock: an edition could read the process-wide timeline (node/RULES.md NODE-8)");

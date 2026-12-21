@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -704,12 +704,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+@@ -779,12 +779,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
    // call's limit, so their outcomes are this call's. One still in flight at the limit is the limit's case: the call
    // fails as timed out, the cage has ended (atLimit), and the late outcome is the node's cage-revoked.
    if (failed === undefined || !(failed.err instanceof HandlerTimeout)) {
@@ -12,4 +12,4 @@
 -    }
    }
    clearTimeoutOwn(timer);
-   // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
+   unstop?.();

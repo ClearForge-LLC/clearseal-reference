@@ -19,8 +19,8 @@ stated limit (F46, SYS-7). F6 to F10, with their Lows, are fixed in R1 (§9):
 Each fix has a red-proof written as edition code the supply boundary admits. Each proof fails on the tree before R1
 and passes after it, and each fix has deletion rows. The stated limits R1 left are F12 to F14.
 
-**Stop (R1's adversarial pass, §9).** A fresh adversarial pass on R1's head found routes in code R1 did not change. Each
-was reproduced by the builder, and the first two also on the base `26f9bfe`, where the supply boundary admits them too:
+**R1's stop (its adversarial pass, §9).** A fresh adversarial pass on R1's head found routes in code R1 did not change,
+each reproduced by the builder:
 - **F15, Critical:** a kind of edition file whose run-time rules the supply boundary does not model reaches `process`
   after the lockdown, and from it every built-in module.
 - **F16, High:** a process-wide global reports other calls' request data, credentials included, to edition code.
@@ -31,10 +31,35 @@ was reproduced by the builder, and the first two also on the base `26f9bfe`, whe
 - **F18, Medium:** one edition's failure or busy work stops the process, or holds other calls past their limits, and
   their rows do not say so.
 
-Fixing these is beyond R1's ruled scope (the supply boundary, the lockdown's coverage of globals, the handler's
-context, and the process model), and the merge rule allows no High or Medium open. So R1 stops here with the question
-for the gate (§1): fix them in an R2 of this work order, or place them in their own. One regression the pass found in
-R1's own code (the cap checked after the parse) is fixed in R1 (§9).
+They were beyond R1's ruled scope, and the merge rule allows no High or Medium open, so R1 stopped with the question for
+the gate. One regression the pass found in R1's own code (the cap checked after the parse) was fixed in R1 (§9).
+
+**R2 (ruled by the gate after R1's stop).** Fixed inside this work order, on a solution the gate agreed. R2 fixes F15 to F18 and F11, each at the layer named, with red-proofs and deletion rows
+(§10):
+- **F15:** an allowlist of module kinds, in the supply boundary and in a load hook the lockdown holds (NODE-7). One
+  install shape stays open (F21, below);
+- **F16:** the process-wide timeline out of an edition's reach, the core on its own clock, the other process-wide
+  globals swept (NODE-8);
+- **F17:** a handler's signal of its own, linked to none of the core's (SYS-18);
+- **F11:** input responses copied once when the request is read, and handed frozen (SYS-17, N1, N2);
+- **F18:** a last resort that answers and records every call in flight, checkpoints the store and exits; busy work
+  stated as the in-process limit, measured, with one process for each edition named as the remedy (SYS-19).
+
+F19 is fixed, and F20's leads are handled (§10). R2's adversarial and reduction passes are in §10.
+
+**Stop (R2's adversarial pass, §10.4).** A fresh adversarial pass on R2's head found one High, reproduced by the
+builder through the real entry, from source and as built:
+- **F21, High:** on an install whose edition lies outside the dependency tree (a linked or folder install, the shape a
+  development tree runs), a file the supply boundary reads by no rule loads as a kind the load hook admits, and reaches
+  `process`, the operator's files and other calls' credentials. A release tree, with its release check on, is not that
+  shape: Node itself refuses to load that file inside the dependency tree (measured). The gap is older than R2: R1's
+  head and `main` have it, where F15 is wider still.
+
+The kickoff's rule is to stop on a new Critical or High rather than start another round, so R2 stops here with the
+question for the gate (§1, F21): fix it in an R3 of this work order (read or refuse every file the hook admits, and
+refuse that kind at load as well), or in its own. Two Lows the pass found are logged (F22, open; F23, fixed in R2's own
+code), with two leads (F24). R2 also found and fixed one regression of its own before parking: its first head refused
+every verified release start (§10.1).
 
 Every other item is built. The other stop conditions did not fire:
 - every dependency of the core and of the reference editions runs under the frozen built-ins, unchanged (§0.2);
@@ -100,16 +125,20 @@ Every other item is built. The other stop conditions did not fire:
 | F8 | A core promise settles on the handler's own value, so a value of the handler's shaping can keep the call from being answered or audited | `transport/dispatch.ts` | Medium; fixed (R1-3) | Box the settled value; refuse a result that carries a `then` as `handler-result`, with its row (SYS-17) | Ruled: fix in R1. **Fixed** |
 | F9 | A value a handler returns or was handed is read again after the handler: the result (cap and reply), the arguments (their digest) and the client's capabilities | `transport/dispatch.ts`, `transport/server.ts` | Medium; fixed (R1-4) | Read once, inside the call: serialize the result once and send what was measured; digest the arguments before the handler; hand it a frozen copy of the capabilities (SYS-17) | Ruled: fix in R1. **Fixed** |
 | F10 | A built-in module's export reaches an edition, and its process-wide options are writable; the audit seam shares the console's state with edition code | `node/lockdown.ts`, `transport/server.ts`, `node/start.ts` | Low (the third stop condition); fixed (R1-5) | Freeze the export and its option objects; give the seam a writer of its own (NODE-6) | Ruled: fix in R1. **Fixed** |
-| F11 | **Restated (R1's adversarial pass).** A request's input responses are handed to the handler as sent, not as a frozen copy: a copy reads them all at once, and the core reads them lazily (N1, N2; measured: two tests failed with the copy). A handler that reshapes them can keep its own call's refusal row from being written, or change what it names; the call is still refused | `transport/dispatch.ts` | Medium; open | Read them once, before the handler, into the core's own copy, which changes N1 and N2's lazy reading | **Yes** (with F15) |
+| F11 | **Restated (R1's adversarial pass).** A request's input responses are handed to the handler as sent, not as a frozen copy: a copy reads them all at once, and the core reads them lazily (N1, N2; measured: two tests failed with the copy). A handler that reshapes them can keep its own call's refusal row from being written, or change what it names; the call is still refused | `transport/dispatch.ts` | Medium; fixed (R2) | Copy them when the request is read, hand the frozen copy, build the matcher from it (SYS-17, N1, N2) | Ruled: fix in R2. **Fixed** |
 | F12 | On a seam-only node, edition code writes to the same stderr through the global console, so it can write a line that looks like a seam line. With an audit store, the store is the record | `node/start.ts` | limit, stated (NODE-6) | Keep stated: an operator who needs the record runs a store | No |
 | F13 | The reach harness (`containment/harness.ts`) awaits a handler's value itself, outside dispatch, so SYS-17's read-once does not cover it | `containment/harness.ts` | limit, stated | Keep: the harness runs only in a process no node has locked down (NODE-3's limits), as a test tool | No |
 | F14 | NODE-4's cost: a small buffer from a string allocates about 20 times slower; a call through the transport took about 3 to 20% longer (§9) | `node/lockdown.ts` | cost, measured | Keep: the alternative leaves credentials readable | Confirm |
-| F15 | **Stop.** A kind of edition file whose run-time rules the supply boundary does not model reaches `process` after the lockdown, and from it every built-in module. Older than this WO: the base's boundary admits it | `test/boundary/supply-boundary.ts`, the edition loader | Critical; open | Refuse, statically and at load, every kind of edition file whose rules the boundary does not model | **Yes** |
-| F16 | **Stop.** A process-wide global reports other calls' request data, credentials included, to edition code. Older than this WO | `node/lockdown.ts` (where a fix would go), the supply boundary | High; open | Take the global out of an edition's reach, at load and in the boundary's names | **Yes** |
-| F17 | **Stop.** A value the core hands a handler leads to the core's own state for the call: the handler can end its own call early, recorded as a timeout, or have a real timeout recorded as a disconnect. Only its own call | `transport/dispatch.ts` | Medium; open | Hand the handler a value of its own that leads nowhere in the core | **Yes** |
-| F18 | **Stop.** One edition's failure or busy work stops the process, or holds other calls past their limits; the calls in flight get no answer and no row, or a row that says `ok`. No stated limit covers it | `node/start.ts`, the process model | Medium; open | State it as the in-process model's limit, or contain it (a last-resort handler that answers and records the calls in flight; a process per edition) | **Yes** |
-| F19 | A result's own code runs outside its call's context when the result is read, so a cage use from there is refused but recorded against the wrong actor | `transport/dispatch.ts` | Low; open | Read the result inside the call's context | No; backlog |
-| F20 | Leads, not reproduced as harm: a few shared objects stay writable while nothing reads them, and some process-wide state is shared between editions (a channel between editions, no reach into the core); a result that is no object is recorded `ok` and answered 500 | `node/lockdown.ts`, `transport/dispatch.ts` | Low; leads | Review at the next gate | No; backlog |
+| F15 | A kind of edition file whose run-time rules the supply boundary does not model reaches `process` after the lockdown, and from it every built-in module | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | Critical; fixed (R2), one install shape open (F21) | An allowlist of module kinds: refused statically (rule (h)) and at load (a hook the lockdown holds, checked at start) (NODE-7) | Ruled: fix in R2. **Fixed** but for F21 |
+| F16 | A process-wide global reports other calls' request data, credentials included, to edition code | `node/lockdown.ts`, the supply boundary | High; fixed (R2) | The timeline's globals removed at load and named in the boundary; the global clock holds the clock alone; the core reads its own capture; the other process-wide globals swept (NODE-8) | Ruled: fix in R2. **Fixed** |
+| F17 | A value the core hands a handler leads to the core's own state for the call: the handler can end its own call early, recorded as a timeout, or have a real timeout recorded as a disconnect. Only its own call | `transport/dispatch.ts`, `containment/own.ts` | Medium; fixed (R2) | A signal of the handler's own, aborted one way by dispatch, linked to no signal of the core's; the kind of the end is dispatch's own flag (SYS-18) | Ruled: fix in R2. **Fixed** |
+| F18 | One edition's failure or busy work stops the process, or holds other calls past their limits; the calls in flight get no answer and no row, or a row that says `ok` | `node/start.ts`, `transport/server.ts`, `transport/dispatch.ts` | Medium; fixed (R2), the busy-work part stated | A last resort on the entry's process: every call in flight answered and recorded, the node's row, the store checkpointed, exit 1. A result past its limit is recorded as the limit's. Busy work stated as the in-process limit with its measured bound; a process per edition is the remedy (SYS-19) | Ruled: fix in R2. **Fixed**; busy work stated |
+| F19 | A result's own code runs outside its call's context when the result is read, so a cage use from there is refused but recorded against the wrong actor | `transport/dispatch.ts` | Low; fixed (R2) | Read the result inside the call's context (SYS-17) | Ruled: fix if small. **Fixed** |
+| F20 | Leads, not reproduced as harm: a few shared objects stay writable while nothing reads them, and some process-wide state is shared between editions (a channel between editions, no reach into the core); a result that is no object is recorded `ok` and answered 500 | `node/lockdown.ts`, `transport/dispatch.ts` | Low; handled (R2) | See §10: the shared objects frozen; the process-wide state stated in NODE-8's sweep; the no-object result recorded as what it is | Ruled: fix if trivial. **Handled** |
+| F21 | **Stop (R2's adversarial pass).** On an install whose edition lies outside the dependency tree, a file the supply boundary reads by no rule loads as a kind the load hook admits, and reaches `process`, the operator's files and other calls' credentials, through the real entry. Older than R2 (R1's head and `main` have it). Not on a release tree: Node refuses that file inside the dependency tree | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | High (Critical in effect, on that install shape) ; open | Read or refuse every file the load hook would admit, wherever a package field points; refuse that kind at load too | **Yes**: R3 of this WO, or its own |
+| F22 | The static rule (h) reads one malformed shape of `package.json` otherwise than Node does, so it misjudges a file's kind; the load hook still refuses it | `test/boundary/supply-boundary.ts` | Low; open | Read the package's fields as Node's own reader does, or refuse the shape | No; logged |
+| F23 | The clock's function behind the global clock (NODE-8) was not frozen: a writable object every call reaches, a channel for edition data only (no core reader) | `node/lockdown.ts` | Low; fixed (R2) | Frozen with its object; a row | No; fixed |
+| F24 | Leads, not reproduced: a difference between how TypeScript and Node read a `.ts` edition file (on F21's install shape only); and a window at start, before the entry installs the last resort, in which an edition's failure would end the process without it | the supply boundary; `node/cli.ts` | Low; leads | Review with F21 | No; logged |
 
 ## 2. What was built
 
@@ -242,7 +271,8 @@ R1's own adversarial pass re-checked this list and the closed list below (§9).
   shared receiver, is refused; the `path` and `url` module objects are frozen; `Error.prepareStackTrace` and
   `Error.stackTraceLimit` cannot be set; every spelling of code from strings is refused; `import()`, `import.meta`,
   `data:` and `blob:` are refused statically.
-- **Built-in modules and late code** (restated by R1's pass, §9: from the code the boundary models; F15 and F17 are open):
+- **Built-in modules and late code** (restated by R1's pass, §9, for the code the boundary models; since R2 for every
+  kind the boundary reads and on a release tree, NODE-7, with F21 open; abort forgery closed by SYS-18):
   no route to `process` or a built-in module from the global graph; abort
   forgery fails; finalization callbacks meet a revoked cage.
 - **WebAssembly:** a module compiles from bytes, and NODE-2 now says why that gives an edition nothing.
@@ -294,7 +324,7 @@ own assertion (§4).
 ## 8. CI on the branch
 
 The pull request's own run, on the parked head, is in its checks; CI runs every one of the 1,013 rows in 22 shards.
-The PR is not merged: the gate rules on R1's stop (F11, F15 to F18), and the external red team runs first.
+The PR is not merged: R2's head is parked for the gate, and the external red team runs first.
 
 ## 9. R1: measurements and passes
 
@@ -323,8 +353,8 @@ credentials readable.
 
 A fresh subagent, with no part in writing R1, played a hostile edition against what R1 built. Every probe was edition
 code the supply boundary admits, imported after `lockDown()`, under the code-from-strings flag. It also re-checked
-§5's closed list. The builder reproduced every finding below on R1's head. For F15 and F16 the builder also ran the
-base's boundary over the probes, and it admits them. Reproductions stay private until the fixes merge.
+§5's closed list. The builder reproduced every finding below on R1's head. Reproductions stay private until the fixes
+merge.
 
 **R1's own fixes held:**
 - memory a built-in reuses between calls: 34 allocation paths, synchronous and asynchronous, with all the memory behind
@@ -355,8 +385,8 @@ the leads in F20. F12 (forged seam lines on a seam-only node) was found again; i
 | The stack-trace hooks | hold |
 | Code from strings | holds |
 | `import()`, `import.meta`, `data:` and a package's own `#` imports refused statically | holds |
-| No route to `process` from the global graph | holds for the code the boundary models; open through F15 |
-| Abort forgery | open (F17) |
+| No route to `process` from the global graph | holds for the code the boundary models; open through F15 (closed in R2) |
+| Abort forgery | open (F17, closed in R2) |
 | Finalization callbacks meeting a revoked cage | holds |
 | WebAssembly gives nothing | holds |
 
@@ -388,3 +418,164 @@ A fresh read-only subagent read R1's source and test diff. The builder checked e
 - **Kept, as found:** the pool's injected queue clock, which is R1-6's fix itself.
 - **Protected:** each `belt-and-suspenders:` site R1 touched, the reply's measured bytes among them.
 
+
+## 10. R2: the fix round on R1's stop
+
+### 10.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R2-1 (F15) | a kind of edition file the supply boundary does not model | **An allowlist.** Statically, rule (h): every file the boundary reads, every relative import target, the `main` entry and every exports target is judged by the kind Node would load it as (its extension, the nearest `package.json`'s `type` inside the edition, a file's first bytes) and refused (`module-kind`) unless it is an ES module; a kind Node decides by syntax is refused too. At load: before the freeze, the lockdown registers a load hook that refuses every module whose format is neither an ES module nor a built-in, and the start check tries one it must refuse. **Where the hook sits, measured:** after the release listing check and before the edition's import, on what Node resolves for each import, links followed; it sees a `require` too. **On a verified release, measured:** the release's own hooks are registered first, so the core's runs before them on each module and hands on to them; a listed, signed module of another kind passes the release check and is refused at load before it runs. **A regression R2 found in its own code:** the first R2 head (`1d858f8`) refused every verified start, because the start check's probe met the release's refusal of unlisted modules before the core's hook. The deletion baseline found it (the build tree's compiled output was stale, so the local suite had run R1's); the probe is now resolved and judged by the core's hook alone (`51199b1`), with a test on a signed tree and a row. A module Node already holds is not loaded again, so the hook never sees what was loaded before the lockdown (stated). One install shape stays open (F21) | NODE-7 |
+| R2-2 (F16) | a global that exposes the whole process's request timeline | The timeline's globals deleted before the freeze; the global clock replaced by a frozen object holding the clock alone; the core's clocks read their own capture; the boundary names the same globals (a labelled layer); the start check refuses a start where any is left. **The sweep:** every global name left after the lockdown, listed and measured, each kept with its reason in NODE-8 (process-wide registries the core never writes, platform constants, frozen objects, values that hold only what an edition gave them) | NODE-8 |
+| R2-3 (F17) | a value handed to a handler that leads to the core's state for its call | A fresh signal per call from a controller only dispatch holds, aborted one way at the limit, at a disconnect and at the node's stop; dispatch never listens to it or reads it. The kind of the end is dispatch's own flag. **Measured:** a frozen signal can never abort, so the handler's own signal is fresh and unlinked, not frozen | SYS-18 |
+| R2-4 (F11) | input responses read again after the handler | Copied when the request is read, ahead of the gate and the handler; the handler is handed the frozen copy; a primitive's matcher is built from it once. N1 and N2 restated, their limits kept: one pass each over what the body cap bounds, now for every request that carries them | SYS-17, N1, N2 |
+| R2-5 (F18) | one edition's failure or busy work and the calls in flight | **The last resort,** installed by the entry on its own process for an uncaught exception or an unhandled rejection, run once: no new request is taken; every running call is ended through its own path, with its `handler-crashed` and `tool-call` rows and a 503; a request still open after a one-second grace is answered 503 with its `http-refused` row; the node's `node-last-resort` row names the class; the store is closed under a checkpoint; exit 1. A five-second deadline exits whatever is pending. **Busy work,** stated as the in-process limit: a result that settles past its limit is recorded and answered as the limit's, on the core's clock | SYS-19 |
+| R2-6 | F19; F20's leads | F19: the result is read inside its call's context. F20: the timer handles' shared methods and the formatter's stylize functions frozen; the process-wide state between editions stated in NODE-8's sweep; a result that is no object recorded as `handler-result` with its row, not `ok` (the answer is the 500 it was). F23, from R2's own pass: the clock's function frozen | SYS-17, NODE-5, NODE-6, NODE-8 |
+
+**Measured, busy work (Node v24.21.0, the build host, three runs).** A call in flight with a one-second limit, held by
+1.5 s of another call's busy work, was answered at 1,508 ms each time, about 8 ms after the busy work ended, as
+`handler-timeout`, and the busy call too. A loop that never ends holds the node until something outside the process
+ends it; a process per edition is the remedy, for the roadmap.
+
+### 10.2 Tests and red-proofs
+
+Each red-proof is edition code the supply boundary admits, or a run of the real entry. The route tests and the
+input-response tests were run on R1's head (`abfa6b1`) and are red there by their own assertions. The module-kind,
+start-check and last-resort tests call what R2 added, so on R1's head they cannot load; each is proven by its
+deletion rows (§10.3). The NODE-7 reproduction was also run against R1's lockdown directly: it loaded and reached
+`process`. Against R2's it is refused before it runs.
+- **NODE-7** (`test/node/module-kinds.test.ts`): eight edition layouts, one per kind the boundary does not model, the
+  reproduction among them. The static layer refuses each by the rule that reads its kind; after the lockdown, the
+  load layer refuses to import each before any of it runs. The boundary's reading of each file's kind is held to
+  the format Node itself reports for it. The start check's refusal (a hook that holds nothing) is proven in a fresh
+  process (`test/node/lockdown.test.ts`).
+- **NODE-8** (`test/node/edition-routes.test.ts`): on R1's head the global clock exposed the whole timeline; now it
+  holds `now` and `timeOrigin` alone, and an edition's reader of the timeline, run across another principal's call,
+  reads nothing. The start check's two refusals are proven in fresh processes.
+- **SYS-18:** an abort forged on everything reachable from the handler's signal ended the call at once on R1's head
+  (2 ms against a 300 ms limit); now nothing of the core's is reachable and the call ends at its limit. Marking every
+  reachable signal as aborted had a timeout recorded as a disconnect; now it is recorded as the timeout it was. An
+  honest handler still sees its own call end at the limit.
+- **SYS-17, N1, N2** (`test/transport/resources-prompts.test.ts`): a prompt and a tool each try to reshape the input
+  responses they hold (a cycle, a deletion, a getter); on R1's head each took, now each throws, and the refusal row
+  and what it names are unchanged. The matcher reads them once, at build.
+- **SYS-19** (`test/node/last-resort.test.ts`): the real entry, an installed edition and a store. An edition's failure
+  in a timer, and its unhandled rejection, each outside any call, with another principal's call running: that call is
+  answered 503, its rows say `handler-crashed`, the node's row names the class, the store verifies with every row
+  under a checkpoint, and the process exits 1. The transport's stop answers a request still reading its body after
+  the grace, with its row. The busy-work case (`edition-routes.test.ts`) was recorded `ok` on R1's head; now both
+  calls are the limit's.
+- **F19:** a result whose serialization uses the cage was recorded as the node's foreign use and answered `ok` on
+  R1's head; now it is the call's own refused reach. **F20, F23:** the freezes are proven in a fresh process, and a
+  result that is no object has its `handler-result` rows.
+- **NODE-7 on a verified release** (`test/node/release-start.test.ts`): a signed tree whose edition imports a listed
+  module of another kind starts its release check, passes it, and is refused at load by NODE-7, and the module never
+  runs. Every verified start in that file is also the regression's proof.
+
+The tests R2 changed keep their assertions: the old N1/N2 test (lazy reading) is replaced by the two above, and the
+audit emitters' source-text key follows the matcher's new name.
+
+### 10.3 Deletion rows
+
+`controls.json` went from 1,013 to 1,032 rows: 20 added, 1 retired and 1 rewritten, with 6 exemptions added.
+- **Added:**
+  - module kinds, statically and at load, the start check and its probe on a verified release (NODE-7: 4);
+  - the timeline, its check, the boundary's copy of its names, and the clock's function (NODE-8: 4);
+  - the handed signal (SYS-18: 1);
+  - the input copy (SYS-17, N1: 1);
+  - the settle-time limit, the stop of each running call, the stop's grace, and the last resort's three steps (SYS-19: 6);
+  - F19, F20's two freezes and the no-object row (4).
+- **Rewritten:** the old lazy-walk row is now the matcher's read-once row (N2), with its own stub.
+- **Retired:** the combined-signal row, whose mechanism R2 removed. Its capture of the controller is now an exemption
+  with its reason.
+- **Exempt:** the five layers R2 labelled `belt-and-suspenders:` (the disconnect flag, the stopping refusals in the
+  server and dispatch, the two answered-request checks), and the core's clocks on their own capture. Each was verified
+  green with its stub applied, the six together, over the node, transport, binding and auth-transport suites.
+- **Regenerated:** 31 stubs on R2's changed files.
+- **Run, ids compared:**
+  - Every row on a file R2 changed, or naming a test R2 changed: 280 rows in six streams. 264 were red by their own
+    assertion. The other 16, all on the release start, printed no verdict, because their baseline failed on the
+    unpatched tree: R2's first head refused every verified start (§10.1).
+  - After that fix, every row on the two files it changed, or naming a test changed since, the 16 release rows, the
+    new rows, and the last-resort rows in one stream (their test installs an edition at one fixed path): 137 rows,
+    each red by its own assertion.
+- The coverage detector passes, 21 of 21.
+
+### 10.4 Adversarial pass on R2
+
+A fresh subagent, with no part in writing R2, played a hostile edition against R2's head, in a worktree of its own.
+Every probe was edition code the supply boundary admits, run after `lockDown()` under the code-from-strings flag, and
+its strongest through the real entry. It re-checked §5's and §9.2's closed lists. It tried every way to run code the
+boundary never reads: other kinds of module, loader hooks, `require` from data files, package fields, nested packages,
+symlinks, the module cache and the release listing. The builder reproduced each finding below on R2's head. Reproductions stay
+private until the fixes merge.
+
+**Found:**
+- **F21 (High), the stop:** a file the boundary reads by no rule, which the load hook admits, on an install whose
+  edition lies outside the dependency tree. The builder reproduced the boundary's silence, the load after the
+  lockdown, and the run through the entry from source and as built. That run read the operator's audit key file and
+  another principal's credentials. Not on a release tree: there Node refuses that file (measured). Older than R2.
+- **F22 (Low):** the static rule misreads one malformed shape of `package.json`; the hook refuses it at load.
+- **F23 (Low), in R2's own code:** the clock's function not frozen. Fixed, with a row.
+- **F24 (leads):** a TypeScript-versus-Node reading difference on F21's install shape; a window at start before the
+  last resort is installed.
+
+**R2's fixes held,** for the files the boundary reads:
+- **Module kinds:** every other kind (and every route to it) was refused statically or at load:
+  - CommonJS, JSON (by either form of import), WebAssembly, the TypeScript CommonJS kinds and unknown extensions;
+  - a nested package's type;
+  - every package field and condition;
+  - entries without a relative path, and directory entries;
+  - every symlink in the tree.
+
+  The hook cannot be reached or removed without `process`.
+- **The globals:** 128 globals were listed after the lockdown, and the timeline's classes are gone. A crawl of
+  all that each global leads to, getters' results included, found no route to `process` or to a module
+  loader. The process-wide registries carry only an edition's own data.
+- **The handler's signal and context:** nothing of the core's is reachable from them.
+- **The input copy and its matcher:** linear in the body cap.
+- **The last resort:**
+  - it stays installed and absorbs a second failure;
+  - its deadline is captured;
+  - no row can land after the store's checkpoint;
+  - only a call that did not fail can be recorded `ok`.
+- **F19 and F20:** hold.
+
+**§5's and §9.2's closed lists, re-checked** (for the files the boundary reads; F21's install shape hands an edition
+`process`):
+
+| Item | Result |
+|---|---|
+| A shared prototype written, or an override setter called on a shared object | holds |
+| No route to `process` from the global graph | holds |
+| Code from strings | holds |
+| The timer facade; the formatter | hold |
+| The global clock | held but for its function, which was not frozen (F23, fixed) |
+| `import()`, `import.meta`, `data:` and `#` imports refused statically | holds (read in the code) |
+| The `path` and `url` modules, the stack-trace hooks, abort forgery, finalization callbacks, memory reuse | hold by their red-proofs at this head, not re-probed |
+| WebAssembly gives nothing | holds |
+
+**Not tested by the pass:** a module-kind probe with release integrity on (the builder then measured one, §10.2);
+case-insensitive file systems and Windows.
+
+### 10.5 Reduction pass (diff)
+
+`Reduction pass (diff): nothing removed under the stop · 0 duplicates removed · 0 dead paths removed · 5 protected kept · 4 findings below`
+
+A fresh read-only subagent read R2's source and test diff and grepped every new export. The builder checked each claim.
+Under the stop, nothing on the security path was edited for size: each edit there would need its rows rerun on a head
+that is going back to the gate anyway. All four go to the next round.
+- **Dead line (confirmed):** in `dispatch.ts`, the stop's removal on the path where a steered timer ends the call. The
+  stop is registered only after that path returns, so the removal never has anything to remove. 1 line.
+- **Unused API:** `installLastResort` returns a remover and takes an exit function that nothing in the repository uses
+  (the test runs the real entry). About 7 lines, and a smaller export.
+- **Unlabelled duplicate:** the supply boundary judges a file's kind when it reads the file, and again at an import
+  site and at an entry that point to a read file. The later two only add where the file was reached from to the
+  message. About 5 lines; it may be wanted for the message, so it is for the owner to keep, label or drop.
+- **Unused exports:** the stop's grace and the last resort's deadline constants are exported, and only their own
+  files read them. No lines saved.
+- **Verified live:** every new lockdown helper; the single list of module kinds (the boundary imports the lockdown's);
+  the timeline list and the clock; the handed signal (nothing of the retired combined signal is left); every new
+  export of the route probe and the timeline probe.
+- **Protected:** the stopping refusals in the server and in dispatch, the answered-request checks, the disconnect
+  flag, and the boundary's copy of the timeline names.

@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -790,7 +790,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   unstop?.();
+   // SYS-19 (CSR-WO-3004 R2-5): busy work in one call holds the shared event loop, so a result can settle after the limit
+   // before the limit's timer runs. On the core's clock, that result is the limit's case, recorded and answered as one.
+-  if (failed === undefined && monotonicNowOwn() - started > ctx.limits.handlerTimeoutMs) failed = { err: new HandlerTimeout() };
+   // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
+   // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
+   end();

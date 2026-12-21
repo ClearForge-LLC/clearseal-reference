@@ -1,10 +1,10 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -628,7 +628,6 @@ export async function lockDown(): Promise<void> {
-     freezeHandedOut(intrinsics.roots);
-     deepFreeze(timerFacade);
+@@ -705,7 +705,6 @@ export async function lockDown(): Promise<void> {
+     deepFreeze(immediateHandleMethods);
      installTimerFacade();
+     reduceTimeline();
 -    defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
      const globals = fixGlobals(globalNames());
-     groups = freeze({ intrinsics: freeze(intrinsics.roots), node: freeze(node.roots), globals: freeze(globals) });
-   }
+     holdModuleKinds();
+     kindsHeld = await moduleKindsRefused();

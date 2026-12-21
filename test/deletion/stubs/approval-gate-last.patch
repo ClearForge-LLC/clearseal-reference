@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -562,6 +562,14 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+@@ -568,6 +568,14 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
    // SYS-17 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after
    // it reads what the client sent.
    const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: frozenCopyOwn(caps), cage };
@@ -13,9 +13,9 @@
 +    if (answered !== undefined) return answered;
 +  }
    if (modern) {
-     const inputResponses = params["inputResponses"];
-     if (inputResponses !== undefined) {
-@@ -574,14 +582,6 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+     const given = params["inputResponses"];
+     if (given !== undefined) {
+@@ -584,14 +592,6 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
      }
    }
  
@@ -27,6 +27,6 @@
 -    const answered = await target.approve(callCtx);
 -    if (answered !== undefined) return answered;
 -  }
-   const result = await runHandler(target, args, callCtx, ctx, cageFacade(cage, onRevoked, call));
-   return shapeResult(era, binding, result, caps, ctx, target);
- }
+   // SYS-19 (CSR-WO-3004 R2-5): once the node's last resort has run, no handler starts; the call is answered at once.
+   // belt-and-suspenders: the stop's grace answers such a request with its row in any case; this starts no handler.
+   if (ctx.stopping()) throw new Refusal(503, INTERNAL_ERROR, "The node is stopping; retry later");

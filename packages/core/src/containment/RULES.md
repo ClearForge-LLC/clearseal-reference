@@ -174,7 +174,8 @@ serves an `svc:` entry does not start.
   - **A call's context** (SYS-15) follows any async resource created during a call. It is no built-in but code shared
     between calls, so the lockdown does not close it: SYS-15 states the choice for it (CSR-WO-3004 item 6).
   - **Found by CSR-WO-3004 R1's adversarial pass, closed in its R2** (its FEEDBACK F11 and F15 to F19): a kind of
-    edition file whose run-time rules the supply boundary does not model, which reached `process` (NODE-7); a
+    edition file whose run-time rules the supply boundary does not model, which reached `process` (NODE-7; one
+    install shape is still open, FEEDBACK F21, the gate's question); a
     process-wide global that reported other calls' request data to edition code (NODE-8); a value the core hands a
     handler that led to the core's own state for the call (SYS-18); the input responses a handler was handed, read
     again after it (SYS-17); one edition's failure outside a call stopping the process with calls unanswered and

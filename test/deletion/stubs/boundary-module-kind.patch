@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -188,7 +188,7 @@ export function nodeFormat(file: string, edition: string): string {
+ /** (h) The finding for a file whose kind these rules do not model, or undefined for an ES module. */
+ function moduleKind(file: string, edition: string, what: string): Finding | undefined {
+   const format = nodeFormat(file, edition);
+-  if (MODULE_FORMATS.includes(format)) return undefined;
++  if (MODULE_FORMATS.includes(format) || format.length > 0) return undefined;
+   return { file: relative(edition, file).split(sep).join("/"), rule: "module-kind", detail: `${what} would load as ${format}: an edition ships ES modules only, the one kind these rules model (Node runs every other kind under rules they do not read)` };
+ }
+ 

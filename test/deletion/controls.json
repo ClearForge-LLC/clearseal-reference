@@ -9216,18 +9216,18 @@
       ]
     },
     {
-      "id": "responses-walked-lazily",
+      "id": "responses-matched-once",
       "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
-      "control": "CSR-WO-2009 fix round 3, N1, N2: a request's input responses are walked lazily and once, on a primitive's first refused reach, never for tools/call (the stub walks them as the request is read)",
+      "control": "CSR-WO-2009 fix round 3 and CSR-WO-3004 R2-4, N2: a primitive's matcher walks the input responses once, when it is built, and each refused sink is checked against what it read (the stub walks them again for each sink)",
       "touches": [
-        "packages/core/src/transport/dispatch.ts"
+        "packages/core/src/transport/primitives.ts"
       ],
-      "stub": "stubs/responses-walked-lazily.patch",
+      "stub": "stubs/responses-matched-once.patch",
       "tests": [
         "packages/core/test/transport/resources-prompts.test.ts"
       ],
       "mustFail": [
-        "N1, N2: input responses are scanned lazily and once, on a primitive's first refused reach, and never for tools/call"
+        "N2: a matcher reads the input responses once, when it is built, and each later sink is checked against what it read"
       ]
     },
     {
@@ -13240,23 +13240,6 @@
       ]
     },
     {
-      "id": "dispatch-captured-signal",
-      "section8": "Reach harness",
-      "control": "CSR-WO-3003 R2, SYS-14: the handler's signal combines the client's and the limit's by AbortSignal.any as captured at load, so the handler still hears its limit (the stub reads AbortSignal.any at call time)",
-      "touches": [
-        "packages/core/src/transport/dispatch.ts"
-      ],
-      "stub": "stubs/dispatch-captured-signal.patch",
-      "tests": [
-        "packages/core/test/containment/systemd.test.ts",
-        "packages/core/test/transport/call-bounds.test.ts"
-      ],
-      "mustFail": [
-        "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any",
-        "R3: a call ends at its limit, and the cage it kept with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any (every platform)"
-      ]
-    },
-    {
       "id": "cage-foreign-check",
       "section8": "Reach harness",
       "control": "CSR-WO-3003 R2, SYS-15: the core's cage, and every service handle it gave, refuse a use from another call, or from outside every call, while their own call runs (the stub never refuses)",
@@ -15969,6 +15952,312 @@
       ],
       "mustFail": [
         "WO §5.2 an oversized input_required on the legacy era: the era refusal wins, and nothing of the result is sent"
+      ]
+    },
+    {
+      "id": "boundary-module-kind",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R2-1, NODE-7, the supply boundary's rule (h): every file it reads, import target, entry and exports target is refused unless Node would load it as an ES module (the stub admits every kind)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-module-kind.patch",
+      "tests": [
+        "packages/core/test/node/module-kinds.test.ts"
+      ],
+      "mustFail": [
+        "the static layer: the supply boundary refuses every case, by the rule that reads its kind"
+      ]
+    },
+    {
+      "id": "boundary-timeline-names",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R2-2, NODE-8: the supply boundary names the timeline's globals among its forbidden ones, a labelled second layer (the stub drops them)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-timeline-names.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-8 (R2-2): the global clock holds the clock alone, and the process-wide timeline is out of an edition's reach"
+      ]
+    },
+    {
+      "id": "lockdown-module-kinds",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-1, NODE-7: after the lockdown a load hook refuses every module that is neither an ES module nor a built-in (the stub registers none, with the check's clause for it)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-module-kinds.patch",
+      "tests": [
+        "packages/core/test/node/module-kinds.test.ts"
+      ],
+      "mustFail": [
+        "the load layer: after the lockdown the node refuses to import each case, with no static check run, before any of it is evaluated"
+      ]
+    },
+    {
+      "id": "lockdown-verify-module-kinds",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-1, NODE-7: the check refuses a start whose load hook did not refuse a kind it must refuse",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-module-kinds.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-7 and NODE-8 (R2): the check refuses a process whose module-kind hook refused nothing, or whose timeline globals are still there"
+      ]
+    },
+    {
+      "id": "lockdown-timeline",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-2, NODE-8: the lockdown deletes the timeline's globals and leaves the global clock holding the clock alone (the stub leaves them, with the check's clauses for them)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-timeline.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-8 (R2-2): the global clock holds the clock alone, and the process-wide timeline is out of an edition's reach"
+      ]
+    },
+    {
+      "id": "lockdown-verify-timeline",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-2, NODE-8: the check refuses a start whose timeline globals are defined or whose global clock is not the clock alone",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-timeline.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-7 and NODE-8 (R2): the check refuses a process whose module-kind hook refused nothing, or whose timeline globals are still there"
+      ]
+    },
+    {
+      "id": "lockdown-handle-methods",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-6, F20, NODE-5: the methods all timer handles share are frozen with what they hold",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-handle-methods.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "F20 (R2-6): the timer handles' shared methods, the formatter's stylize functions and the clock's function are frozen"
+      ]
+    },
+    {
+      "id": "lockdown-stylizers",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-6, F20, NODE-6: the stylize functions the formatter hands a custom inspection are frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-stylizers.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "F20 (R2-6): the timer handles' shared methods, the formatter's stylize functions and the clock's function are frozen"
+      ]
+    },
+    {
+      "id": "dispatch-handed-signal",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-3, SYS-18: a handler is handed a signal of its own, to which no signal of the core's is linked (the stub links the server's)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-handed-signal.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-18 (R2-3): a handler's signal leads to no signal of the core's: an abort it forges on everything it reaches ends its call at its limit, not at once",
+        "SYS-18 (R2-3): marking every signal it reaches as aborted does not have its timeout recorded as a disconnect; an honest handler still sees its own call end"
+      ]
+    },
+    {
+      "id": "dispatch-settle-limit",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-5, SYS-19: a result that settles past its call's limit, on the core's clock, is answered and recorded as the limit's",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-settle-limit.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19 (R2-5): busy work in one call holds every call in flight; a result that settles past its limit is answered and recorded as the limit's, not ok"
+      ]
+    },
+    {
+      "id": "dispatch-settle-in-call",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-6, F19, SYS-17: a result is read inside its call's context, so a cage use from its own code is that call's reach",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-settle-in-call.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "F19 (R2-6): a result's own code runs inside its call: a cage use from its serialization is this call's reach, refused and recorded against it"
+      ]
+    },
+    {
+      "id": "dispatch-on-stop",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-5, SYS-19: the node's stop ends each running call through its own path, with its rows and its answer (the stub registers no stop)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-on-stop.patch",
+      "tests": [
+        "packages/core/test/node/last-resort.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19: an edition's uncaught exception outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero",
+        "SYS-19: an edition's unhandled rejection outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero",
+        "SYS-19: a request still reading its body is answered after the grace, with its own row; a handler in flight is stopped through its call's path; nothing new is taken"
+      ]
+    },
+    {
+      "id": "responses-read-once",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3004 R2-4, N1, SYS-17: a request's input responses are copied when it is read, and the handler is handed that frozen copy (the stub hands the request's own)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/responses-read-once.patch",
+      "tests": [
+        "packages/core/test/transport/resources-prompts.test.ts"
+      ],
+      "mustFail": [
+        "N1, N2 (CSR-WO-3004 R2-4): input responses are read once, before the handler, into a frozen copy; a handler that reshapes them changes neither its refusal row nor what it names"
+      ]
+    },
+    {
+      "id": "server-stop-grace",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-5, SYS-19: after the grace, the stop answers every request still open with a 503 and its row",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/server-stop-grace.patch",
+      "tests": [
+        "packages/core/test/node/last-resort.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19: a request still reading its body is answered after the grace, with its own row; a handler in flight is stopped through its call's path; nothing new is taken"
+      ]
+    },
+    {
+      "id": "start-last-resort-install",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-5, SYS-19: the entry's process runs the node's last resort on an uncaught exception or an unhandled rejection (the stub registers nothing)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/start-last-resort-install.patch",
+      "tests": [
+        "packages/core/test/node/last-resort.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19: an edition's uncaught exception outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero",
+        "SYS-19: an edition's unhandled rejection outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero"
+      ]
+    },
+    {
+      "id": "start-last-resort-row",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-5, SYS-19: the last resort writes the node's row naming the class",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/start-last-resort-row.patch",
+      "tests": [
+        "packages/core/test/node/last-resort.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19: an edition's uncaught exception outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero",
+        "SYS-19: an edition's unhandled rejection outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero"
+      ]
+    },
+    {
+      "id": "start-last-resort-close",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-5, SYS-19: the last resort closes the store under a checkpoint before the exit",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/start-last-resort-close.patch",
+      "tests": [
+        "packages/core/test/node/last-resort.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19: an edition's uncaught exception outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero",
+        "SYS-19: an edition's unhandled rejection outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero"
+      ]
+    },
+    {
+      "id": "lockdown-kind-probe-first",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-1, NODE-7: the start check's probe is resolved and judged by the core's own hook before a verified release's hooks, so the hold is proven on a verified start too (the stub leaves its resolution to them)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-kind-probe-first.patch",
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "an honest signed tree starts: its release-verified row and /health name the digest and the commit, and no key"
+      ]
+    },
+    {
+      "id": "lockdown-clock-frozen",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R2-2, NODE-8: the clock's function is frozen with the object that holds it",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-clock-frozen.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "F20 (R2-6): the timer handles' shared methods, the formatter's stylize functions and the clock's function are frozen"
+      ]
+    },
+    {
+      "id": "dispatch-no-object-row",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R2-6, F20: a result that is no object is recorded as handler-result, never ok",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-no-object-row.patch",
+      "tests": [
+        "packages/core/test/node/edition-routes.test.ts"
+      ],
+      "mustFail": [
+        "F20 (R2-6): a result that is no object is answered 500 and recorded as handler-result, never ok"
       ]
     }
   ]
