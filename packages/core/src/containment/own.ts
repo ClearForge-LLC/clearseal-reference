@@ -150,7 +150,7 @@ export const PromiseOwn = Promise;
 export const queueMicrotaskOwn = queueMicrotask;
 /** Whether a value is one of the engine's own promises: a brand check that reads nothing on the value. */
 export const isPromiseOwn: (value: unknown) => value is Promise<unknown> = types.isPromise;
-export const jsonStringifyOwn: (value: unknown) => string | undefined = JSON.stringify;
+export const jsonStringifyOwn: (value: unknown, replacer?: (this: unknown, key: string, value: unknown) => unknown) => string | undefined = JSON.stringify;
 export const jsonParseOwn: (text: string) => unknown = JSON.parse;
 export const structuredCloneOwn: <T>(value: T) => T = structuredClone;
 const promiseThen = methodOf<(this: Promise<unknown>, ok: (value: never) => void, err: (reason: unknown) => void) => Promise<unknown>>(Promise.prototype, "then");

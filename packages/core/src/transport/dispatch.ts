@@ -756,6 +756,8 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     if (result.refused === undefined) return result.value;
     // SYS-17: answered as the cap answers a result (dispatch), before the result is parsed.
     if (result.refused === "over-cap") {
+      // WO §5.2: on the legacy era a result that asks for input is refused by its era first, whatever its size.
+      if (result.inputRequired === true && callCtx.protocolVersion !== MODERN_VERSION) return { resultType: "input_required" };
       outcome.value = "result-over-cap";
       ctx.audit("result-over-cap", { method: target.subject["method"] ?? "tools/call", limit: ctx.limits.maxResultBytes });
       throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
@@ -788,6 +790,8 @@ interface Settled {
   /** Why the value could not be read: it carries a `then` (its own or inherited), it does not serialize, or its
    *  serialization is longer than the result cap, so it is not parsed. */
   readonly refused?: "thenable" | "unserializable" | "over-cap";
+  /** For a result over the cap: its serialized top level asked for input (`resultType` "input_required"). */
+  readonly inputRequired?: boolean;
 }
 
 /** Whether `value` is an object or function with a `then` member, own or inherited: `in` runs no getter. */
@@ -800,14 +804,23 @@ const thenable = (value: unknown): boolean => ((typeof value === "object" && val
  * the capabilities they need, its size, the reply's bytes) comes from one serialization no handler holds.
  */
 function readOnce(value: unknown, maxResultBytes: number): Settled {
-  const box = nullObject<{ value?: unknown; refused?: Settled["refused"] }>();
+  const box = nullObject<{ value?: unknown; refused?: Settled["refused"]; inputRequired?: boolean }>();
   if (thenable(value)) {
     box.refused = "thenable";
     return freezeOwn(box);
   }
   let text: string | undefined;
   try {
-    text = jsonStringifyOwn(value);
+    // In the same pass, the top-level `resultType` as it is written, for the era's answer to a result over the cap.
+    let started = false;
+    let root: unknown;
+    text = jsonStringifyOwn(value, function (this: unknown, key: string, written: unknown): unknown {
+      if (!started) {
+        started = true;
+        root = written;
+      } else if (this === root && key === "resultType" && written === "input_required") box.inputRequired = true;
+      return written;
+    });
   } catch {
     box.refused = "unserializable";
     return freezeOwn(box);
