@@ -6,6 +6,6 @@
    }
 -  for (const pin of PINS) if (!byPath.has(pin.path)) add(pin.path, "a package of the core's tree the bundle does not hold");
 +  for (const pin of PINS) if (!byPath.has(pin.path) && pin.path === "") add(pin.path, "a package of the core's tree the bundle does not hold");
+   // The edition in a place of the core's tree would run when that package is loaded, before the lockdown (RI-41).
+   if (CORE_TREE.has(bundle.edition)) add(edition.path, "the edition is named as a package of the core's tree, whose place it would take");
    // Installed as documented, in scratch (offline, scripts disabled, whatever the findings so far): the listing, the
-   // edition's rules, and install-time code anywhere in the tree.
-   const scratch = mkdtempSync(join(tmpdir(), "clearseal-boundary-bundle-"));

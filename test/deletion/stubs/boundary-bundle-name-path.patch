@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -653,7 +653,7 @@ export function checkBundle(dir: string): Finding[] {
+       }
+       // npm installs a tarball at the path its lockfile names, whatever name the tarball gives itself; every rule
+       // above reads names, so a package is the one its path names.
+-      if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
++      if ((!isRecord(manifest) || manifest["name"] !== nameAt(path)) && path === "") add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
+     }
+   } catch (err) {
+     add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);

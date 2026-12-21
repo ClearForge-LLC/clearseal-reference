@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -638,7 +638,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -640,7 +640,7 @@ export function checkBundle(dir: string): Finding[] {
      rmSync(join(root, "node_modules", ".package-lock.json"), { force: true });
      const listing = distributionListing(root, bundle.edition);
      const differs = treeDiffers(listing, bundle);
@@ -8,4 +8,4 @@
 +    if (differs !== undefined && differs === "") add(BUNDLE_MANIFEST, `installed as documented, ${differs}`);
      for (const path of listing.packages) {
        const at = join(root, ...path.split("/"));
-       if (path === edition.path) {
+       const manifest = parseJsonStrict(readFileSync(join(at, "package.json"), "utf8"), 64);

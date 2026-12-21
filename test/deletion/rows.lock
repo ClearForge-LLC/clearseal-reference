@@ -1093,5 +1093,7 @@ boundary-bundle-manifest-hash
 boundary-bundle-core-repo
 boundary-bundle-listing
 boundary-bundle-tree-scripts
+boundary-bundle-edition-slot
+boundary-bundle-name-path
 boundary-bundle-edition-rules
 boundary-name-string

@@ -17200,6 +17200,36 @@
       ]
     },
     {
+      "id": "boundary-bundle-edition-slot",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): a bundle's edition is not named as a package of the core's tree",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-edition-slot.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a hand-written bundle whose edition takes the place of a package of the core's tree, its tarball named otherwise, is refused by both of its names (RI-41)"
+      ]
+    },
+    {
+      "id": "boundary-bundle-name-path",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R5 (rule (j)): every installed package's name is the one its lockfile path installs",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-name-path.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a hand-written bundle whose edition takes the place of a package of the core's tree, its tarball named otherwise, is refused by both of its names (RI-41)"
+      ]
+    },
+    {
       "id": "boundary-bundle-edition-rules",
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R5 (rule (j)): the edition as the bundle installs it passes rules (a) to (i)",
