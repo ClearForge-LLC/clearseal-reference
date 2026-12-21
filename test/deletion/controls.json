@@ -16910,7 +16910,7 @@
         "packages/core/test/node/bundle.test.ts"
       ],
       "mustFail": [
-        "F42: a copy of the workspace whose installed package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree"
+        "F42: a workspace copy with a package unlike its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree"
       ]
     },
     {
@@ -16972,7 +16972,7 @@
       ],
       "mustFail": [
         "a pinned package's file of other bytes, a file the tarball does not hold, or one missing, is refused",
-        "F42: a copy of the workspace whose installed package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree"
+        "F42: a workspace copy with a package unlike its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree"
       ]
     },
     {
@@ -17133,7 +17133,7 @@
     {
       "id": "edition-place-bears",
       "section8": "Manifest `build` block and release-integrity check",
-      "control": "CSR-WO-3004 R6 (RI-46): no package of the core's tree bears the edition's name",
+      "control": "CSR-WO-3004 R6 (RI-46): the edition's name is borne by no package of the core's tree",
       "touches": [
         "packages/core/src/release/tree-check.ts"
       ],

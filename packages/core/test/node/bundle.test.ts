@@ -464,7 +464,7 @@ function workspaceCopy(): string {
 }
 
 void describe("CSR-WO-3004 R6 (RI-45, RI-46): start holds the development tree to its lockfile, and the edition to its own place", () => {
-  void it("F42: a copy of the workspace whose installed package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree", async () => {
+  void it("F42: a workspace copy with a package unlike its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree", async () => {
     const honestCopy = workspaceCopy();
     await listens("a copy of the workspace, as its lockfile pins it", join(honestCopy, "packages", "core", "dist", "node", "cli.js"), offEnv(""), /release-integrity-off \{"tree":"development"\}/);
     const swapped = workspaceCopy();

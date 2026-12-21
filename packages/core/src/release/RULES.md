@@ -717,8 +717,8 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
 - **RI-45** **A development tree is its lockfile's.** When the core runs from the workspace (RI-44), start holds what
   is installed there to the repository's `package-lock.json` before anything of the core's tree loads. A development
   tree starts only with the check off, so this runs with it off:
-  - every package the lockfile pins is installed at its path, at its version, with exactly the regular files of its
-    pinned tarball and their bytes; an optional package may be absent;
+  - each pinned package sits at its path, at its version, with exactly the regular files of its pinned tarball and
+    their bytes; an optional package may be absent;
   - every workspace link (`link: true`) leads to its workspace;
   - no package the lockfile does not pin sits in a workspace's or a pinned package's `node_modules`, or at the top
     under a name a lockfile entry declares. A package at the top by a name nothing declares (an edition being
@@ -728,7 +728,7 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   - The pinned tarball is read from npm's default cache, where the repository's install (`npm ci --ignore-scripts`)
     left it, by its integrity, and used only once its SHA-512 is the pin: the cache is trusted for nothing. A cache
     that lacks it refuses start, and the message names the fix (that install).
-  - The lockfile is read from the tree being started, so RI-45 holds the install to the tree's own lockfile: a package
+  - The lockfile RI-45 reads is the started tree's own, so it holds the install to the tree's own lockfile: a package
     swapped, added, removed or drifted after that install. It does not anchor the lockfile: a copy of the workspace
     carries its own, and its writer also writes the core's source there (FEEDBACK F42, open).
   - RI-45 reads the places this section names. Node's resolver searches more places than those, and code installed
@@ -741,17 +741,16 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
     optional one may be absent"; "a workspace link that does not lead to its workspace is refused"; "a package the
     lockfile does not pin, nested in a pinned package or a workspace, or at the top by a name a pinned package
     declares, is refused"; "a pinned tarball npm's cache does not hold, or holds with other bytes, refuses the tree and
-    names the fix". Through the entry (`test/node/bundle.test.ts`): "F42: a copy of the workspace whose installed
-    package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a
-    development tree".
+    names the fix". Through the entry (`test/node/bundle.test.ts`): "F42: a workspace copy with a package unlike its
+    lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree".
 
 - **RI-46** **The edition sits at its own name's place, and no package of the core's tree is it.** Before the edition
-  is admitted and before the core loads its tree, with the release check on and off, in an install and in a
+  is admitted, and before the core's tree is loaded, with the release check on and off, in an install and in a
   development tree:
   - the edition resolves from the core to `<root>/node_modules/<name>`, and that directory's `package.json` names it;
-  - no package of the core's tree bears the edition's name or declares it. The tree is the core and every package its
-    `dependencies`, `optionalDependencies` and `peerDependencies` lead to, as Node resolves each from the package that
-    declares it.
+  - the edition's name is neither borne nor declared by any package of the core's tree. The tree is the core and every
+    package its `dependencies`, `optionalDependencies` and `peerDependencies` lead to, as Node resolves each from the
+    package that declares it.
 
   It is read from the installed `package.json` files, apart from the supply boundary's rule (j). It holds the edition's
   place and name, not the bytes of the core's tree: an installed tree is held to the operator's manifest, which carries

@@ -186,7 +186,7 @@ function installedTree(): string {
 const core = (root: string): string => join(root, "node_modules", "@clearseal", "core");
 
 void describe("CSR-WO-3004 R6, RI-46: the edition's place", () => {
-  void it("an edition at its own name's place, named so, that no package of the core's tree bears or declares, passes", () => {
+  void it("an edition at its own name's place, named so, whose name no package of the core's tree carries or declares, passes", () => {
     const root = installedTree();
     checkEditionPlace(root, core(root), "ed");
   });

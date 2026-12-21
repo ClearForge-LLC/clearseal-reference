@@ -477,7 +477,7 @@ The tags so far, each beside the commit it names. These lines record tags that a
 - **CSR-WO-3004 R6:** a node started from the repository's workspace refuses start (`dev-tree-differs`) unless what is
   installed is what the lockfile pins, file for file, read against the pinned tarballs in npm's default cache: run
   `npm ci --ignore-scripts` after any change to the install. Every start refuses an edition that is not at its own name's place, or whose
-  name a package of the core's tree bears or declares (`edition-place`).
+  name is borne or declared by a package of the core's tree (`edition-place`).
 - **CSR-WO-3004 R4:** an edition's `package.json` must declare `clearseal.builtins`, the `node:` built-ins it imports
   (possibly none), and may declare only what rule (g)'s allowlist names; its root may hold only the entries the
   allowlist names. An edition without the declaration is refused by the boundary and at start (NODE-10).

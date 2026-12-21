@@ -1,13 +1,13 @@
-// CSR-WO-3004 R6 (release/RULES.md RI-45, RI-46): two checks at start, before the core loads its own tree and before
+// CSR-WO-3004 R6 (release/RULES.md RI-45, RI-46): two checks at start, before the core's own tree is loaded and before
 // the edition is admitted, the release check on or off.
 // - RI-45: a development tree (the repository's workspace, RI-44) is held to the repository's lockfile, as an install is
-//   held to its bundle (RI-43): every package the lockfile pins is installed at its path with the pinned tarball's files
-//   and bytes, each workspace link leads to its workspace, and no package the lockfile does not pin is installed where
-//   a pinned package's dependency would resolve to it. The pinned tarball is read from npm's cache by its integrity and
-//   is used only once its SHA-512 is the pin, so the cache is trusted for nothing.
+//   held to its bundle (RI-43): each pinned package sits at its path with the pinned tarball's files and bytes, each
+//   workspace link leads to its workspace, and no unpinned package is installed where a pinned package's dependency
+//   would resolve to it. The pinned tarball is read from npm's cache by its integrity and is used only once its SHA-512
+//   is the pin, so the cache is trusted for nothing.
 // - RI-46: the edition sits at its own name's place, `<root>/node_modules/<name>`, and its package.json names it; no
-//   package of the core's tree bears its name or depends on it. Read from the installed package.json files, so it holds
-//   whatever checked the bundle (rule (j)) or did not.
+//   package of the core's tree carries its name or declares it. Taken from the installed package.json files, so it
+//   holds whatever checked the bundle (rule (j)) or did not.
 //
 // Part of the verifier: node built-ins and first-party code only (RI-18).
 
