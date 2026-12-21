@@ -159,6 +159,23 @@ The CHANGELOG lists each existing tag beside its commit, without moving an entry
 - **R1-5.** A built-in module's export an edition is handed is frozen with its options, and the audit seam has a writer
   of its own.
 
+### R2. The routes R1's adversarial pass found
+
+Ruled by the gate after R1's stop: fixed inside this work order.
+- **R2-1.** The node loads only the module kinds the supply boundary models: an allowlist, refused statically by the
+  boundary and at load by a hook the lockdown holds, checked at start.
+- **R2-2.** The process-wide timeline is out of an edition's reach: its globals removed at load and named in the
+  boundary, the global clock holding the clock alone, the core on its own clock; the other process-wide globals swept.
+- **R2-3.** A handler's abort signal is its own, aborted one way by dispatch and linked to no signal of the core's.
+- **R2-4.** Input responses are copied when the request is read, and the handler is handed the frozen copy.
+- **R2-5.** A last resort answers and records every running call, records the node's stop, checkpoints the store and
+  exits; busy work is stated as the in-process limit, with one process for each edition named as the remedy.
+- **R2-6.** A result is read inside its call's context; the shared objects left writable are frozen; a result that is
+  no object is recorded as what it is.
+
+R2's adversarial pass found one install shape where R2-1's allowlist is still incomplete: a flag-and-stop with the
+gate's question (FEEDBACK F21).
+
 ## Tests
 
 Every new control has a red-proof (red on the base by its own assertion) and a deletion row; the coverage detector

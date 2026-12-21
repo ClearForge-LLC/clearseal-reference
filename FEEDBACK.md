@@ -579,3 +579,17 @@ that is going back to the gate anyway. All four go to the next round.
   export of the route probe and the timeline probe.
 - **Protected:** the stopping refusals in the server and in dispatch, the answered-request checks, the disconnect
   flag, and the boundary's copy of the timeline names.
+
+### 10.6 Gates
+
+**On the parked head:**
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,016 tests in 131 files, with 7
+  skipped as declared, on a freshly built tree. The coverage detector passed 21 of 21.
+- Every row on a file R2 changed is red by its own assertion, ids compared (§10.3).
+- The leak gate is clean on the tree and the history. No commit message or changed file names a host, a person or a
+  credential. The overlap check against the private notes and the pass's report finds no shared run in R2's new text.
+
+**Lesson:** a suite run over a stale build tree tests the old build. The release tests run the compiled output, and
+R2's first head passed the local suite while it refused every verified start. The deletion baseline builds its own
+copy, which is why it caught the regression. A local gate now means `check.mjs`, which builds first.
+

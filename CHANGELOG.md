@@ -436,7 +436,13 @@ The tags so far, each beside the commit it names. These lines record tags that a
   inside the call, and a result that carries a `then` is refused as `handler-result` (SYS-17); a built-in module's
   export an edition is handed is frozen with its options, and the audit seam writes through a console of its own
   (NODE-6). Turning the memory reuse off makes small allocations slower (FEEDBACK F14). R1's adversarial pass found
-  routes in older code, one of them Critical; they are a flag-and-stop with the gate's question (FEEDBACK F15 to F18).
+  routes in older code, one of them Critical; they are a flag-and-stop with the gate's question (FEEDBACK F15 to F18). R2, by the gate's ruling, fixes them inside this work order: the node loads only the module kinds the supply
+  boundary models, refused statically and at load (NODE-7); the process-wide timeline is out of an edition's reach, and
+  the global clock holds the clock alone (NODE-8); a handler's abort signal is its own, linked to none of the core's
+  (SYS-18); input responses are copied when the request is read and handed frozen (SYS-17); a last resort answers and
+  records every running call, checkpoints the store and exits, and busy work is stated as the in-process limit
+  (SYS-19). R2's adversarial pass found one install shape where the allowlist is still incomplete, older than R2; it is
+  a flag-and-stop with the gate's question (FEEDBACK F21).
 
 ### Changed
 
