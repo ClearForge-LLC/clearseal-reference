@@ -245,7 +245,7 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
       const rows = audits.map((a) => `${a.event}:${JSON.stringify(a.fields["outcome"] ?? a.fields["limit"])}`);
       console.log(`ROUTES over the cap: ${String(r.status)}; rows ${rows.join(",")}`);
       assert.equal(r.status, 500);
-      assert.deepEqual(rows, ["result-over-cap:4096", "tool-call:result-over-cap"], "the call's row says its result was over the cap, found before any parse");
+      assert.deepEqual(rows, ["result-over-cap:4096", 'tool-call:"result-over-cap"'], "the call's row says its result was over the cap, found before any parse");
     } finally {
       await t.close();
     }
