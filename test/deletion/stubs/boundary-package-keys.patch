@@ -1,0 +1,10 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -365,7 +365,6 @@ function installTime(pkg: Record<string, unknown>, dir: string, findings: Findin
+   const add = (detail: string): void => {
+     findings.push({ file: "package.json", rule: "install-time", detail: `${detail}: installing an edition runs none of its code or anyone else's, before any node exists` });
+   };
+-  for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
+   const scripts = pkg["scripts"];
+   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
+   if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);

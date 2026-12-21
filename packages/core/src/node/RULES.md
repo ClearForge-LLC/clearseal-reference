@@ -299,7 +299,7 @@ edition before it is installed, and the lockdown holds the node's process whatev
   - **The hook** refuses, at resolution, any built-in an edition's file imports that its edition did not declare,
     whichever spelling the file used (Node resolves `path` and `node:path` alike to `node:path`), statically or by a
     dynamic import. For imports the two layers are independent: a gap in either is not a gap in both. **The limit**
-    (R4's adversarial pass, FEEDBACK F33): the hook holds imports, not `process.getBuiltinModule`, which hands out any
+    (R4's adversarial pass, FEEDBACK F33): the hook holds imports, not a function of `process` that hands out any
     built-in without an import; `process` is refused by the boundary alone (rule (c)), so for that one route there is
     one layer, as before R4.
   - **Not an edition's.** The core's own modules and its dependencies import what they import: they are the core's,

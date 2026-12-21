@@ -1052,3 +1052,17 @@ lockdown-edition-resolve
 lockdown-edition-load
 entry-links-preserved-refused
 entry-edition-agreement
+boundary-package-keys
+boundary-peer-core
+boundary-clearseal-keys
+boundary-builtins-undeclared
+boundary-builtins-declaration
+edition-builtins-allowed
+edition-builtins-required
+edition-builtins-distinct
+edition-builtins-start-refused
+edition-builtins-hook
+edition-builtins-frozen
+edition-manifest-agreement
+release-recipe-flag
+boundary-peer-version

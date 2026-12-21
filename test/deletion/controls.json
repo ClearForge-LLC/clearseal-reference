@@ -2271,7 +2271,7 @@
     {
       "id": "boundary-install-scripts",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-1007c §1.4: a package.json declaring a script npm runs on install is a finding",
+      "control": "CSR-WO-1007c §1.4, CSR-WO-3004 R4 (rule (g)): an edition declares only scripts from an allowlist of names npm runs only when asked, so any script npm runs on its own, named or not, is a finding",
       "touches": [
         "packages/core/test/boundary/supply-boundary.ts"
       ],
@@ -2280,20 +2280,17 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof an install-time script: scripts.preinstall",
-        "red-proof an install-time script: scripts.install",
-        "red-proof an install-time script: scripts.postinstall",
-        "red-proof an install-time script: scripts.prepublish",
-        "red-proof an install-time script: scripts.preprepare",
-        "red-proof an install-time script: scripts.prepare",
-        "red-proof an install-time script: scripts.postprepare",
-        "red-proof an install-time script: scripts.dependencies"
+        "red-proof install-time code: scripts.preinstall is not an allowed script name",
+        "red-proof install-time code: scripts.postinstall is not an allowed script name",
+        "red-proof install-time code: scripts.prepare is not an allowed script name",
+        "red-proof install-time code: scripts.prepack is not an allowed script name",
+        "red-proof install-time code: scripts.a-script-of-tomorrow is not an allowed script name"
       ]
     },
     {
       "id": "boundary-binding-gyp",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-1007c §1.4: a binding.gyp, which npm runs as node-gyp rebuild on install, is a finding",
+      "control": "CSR-WO-1007c §1.4, CSR-WO-3004 R4 (rule (g)): an edition's root holds only files an allowlist names beside the source the walk reads, so a file npm reads at install (a build file it runs, a lockfile that decides what it installs) is a finding",
       "touches": [
         "packages/core/test/boundary/supply-boundary.ts"
       ],
@@ -2302,7 +2299,237 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof a binding.gyp, which npm runs as node-gyp rebuild on install"
+        "red-proof a binding.gyp, which npm runs as node-gyp rebuild on install",
+        "red-proof install-time code: a lockfile npm reads at install at the root is refused",
+        "red-proof install-time code: a file of a kind not named at the root is refused"
+      ]
+    },
+    {
+      "id": "boundary-package-keys",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (g)): an edition's package.json holds only the fields an allowlist names, so a field npm acts on at install (another package to bring, in any of its fields) is a finding without being named",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-package-keys.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/boundary/install-time.test.ts"
+      ],
+      "mustFail": [
+        "red-proof install-time code: a runtime dependency is refused by the allowlist",
+        "red-proof install-time code: a bundled dependency, in npm's second spelling is refused by the allowlist",
+        "red-proof install-time code: a field npm does not use today is refused by the allowlist",
+        "the supply boundary refuses the edition before it is installed, naming each field that brings a package"
+      ]
+    },
+    {
+      "id": "boundary-peer-core",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (g)): an edition's one peer is the core, since npm installs a peer beside it",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-peer-core.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/boundary/install-time.test.ts"
+      ],
+      "mustFail": [
+        "red-proof install-time code: a peer other than the core is refused by the allowlist",
+        "the supply boundary refuses the edition before it is installed, naming each field that brings a package"
+      ]
+    },
+    {
+      "id": "boundary-peer-version",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (g)): the core's peer is an exact version, so the edition names nothing npm installs as the core (an alias, a git or file spec, a range, a tag)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-peer-version.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof install-time code: the core's peer given as an alias is refused",
+        "red-proof install-time code: the core's peer given as a git spec is refused",
+        "red-proof install-time code: the core's peer given as a file spec is refused",
+        "red-proof install-time code: the core's peer given as a range is refused",
+        "red-proof install-time code: the core's peer given as a tag is refused"
+      ]
+    },
+    {
+      "id": "boundary-clearseal-keys",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (g)): the clearseal block holds only the fields the allowlist names",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-clearseal-keys.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the clearseal block: a field it does not name is refused"
+      ]
+    },
+    {
+      "id": "boundary-builtins-undeclared",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (i), NODE-10): a file that imports a built-in its edition did not declare is a finding",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-builtins-undeclared.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a built-in an edition may import, imported without its declaration, is refused"
+      ]
+    },
+    {
+      "id": "boundary-builtins-declaration",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R4 (rule (i), NODE-10): a declaration that fails the one reading is a finding",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-builtins-declaration.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a declaration with a built-in outside the set is refused",
+        "red-proof: a declaration with no declaration is refused"
+      ]
+    },
+    {
+      "id": "edition-builtins-allowed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R4 (NODE-10): the declaration names only built-ins an edition may import, for the boundary and at start",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-builtins-allowed.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a declaration with a built-in outside the set is refused",
+        "red-proof: a declaration with a bare spelling is refused",
+        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs"
+      ]
+    },
+    {
+      "id": "edition-builtins-required",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R4 (NODE-10): an edition declares its built-ins, none as an empty list; no declaration is refused, never read as none",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-builtins-required.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a declaration with no declaration is refused",
+        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs"
+      ]
+    },
+    {
+      "id": "edition-builtins-distinct",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R4 (NODE-10): a built-in declared twice is refused",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-builtins-distinct.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a declaration with a name twice is refused"
+      ]
+    },
+    {
+      "id": "edition-builtins-start-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R4 (NODE-10): the node refuses to start when the edition's declaration fails the reading, rather than reading it as none",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-builtins-start-refused.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs"
+      ]
+    },
+    {
+      "id": "edition-builtins-hook",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R4 (NODE-10): the load hook refuses a built-in an edition's file imports that its edition did not declare, by either spelling",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-builtins-hook.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: through the entry, a file that imports a built-in its package.json does not declare is refused at load, by either spelling; declared, it starts",
+        "the declared set is the one read at start: a package.json rewritten after the walk declares nothing more"
+      ]
+    },
+    {
+      "id": "edition-builtins-frozen",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R4 (NODE-10): the declared set is the one read with the walk at start, frozen with the list, and never read from the tree again",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-builtins-frozen.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "the declared set is the one read at start: a package.json rewritten after the walk declares nothing more"
+      ]
+    },
+    {
+      "id": "edition-manifest-agreement",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R4 (NODE-10, NODE-9): on a verified release the package.json read with the walk is in the signed listing with the same bytes",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-manifest-agreement.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "a signed listing that does not hold a walked file with the same bytes refuses the import by the release's own refusal; one that does, admits it"
+      ]
+    },
+    {
+      "id": "release-recipe-flag",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R4 (RI-40): the release rules' recipe installs with install-time scripts disabled on its own command line, as the README does",
+      "touches": [
+        "packages/core/src/release/RULES.md"
+      ],
+      "stub": "stubs/release-recipe-flag.patch",
+      "tests": [
+        "packages/core/test/boundary/install-time.test.ts"
+      ],
+      "mustFail": [
+        "every install and pack command the repository documents carries --ignore-scripts on its own command line",
+        "the release rules state the README's recipe command"
       ]
     },
     {

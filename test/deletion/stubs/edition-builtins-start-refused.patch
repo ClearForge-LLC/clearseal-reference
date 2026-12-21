@@ -1,0 +1,12 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -134,7 +134,8 @@ export function editionFilesFor(name: string, from: string = fileURLToPath(impor
+   try {
+     builtins = declaredBuiltins(parseJsonStrict(bytes.toString("utf8"), 64));
+   } catch (err) {
+-    throw new LockdownError(`${name}'s package.json: ${err instanceof Error ? err.message : "unreadable"} (node/RULES.md NODE-10)`);
++    void err;
++    builtins = Object.freeze([]);
+   }
+   return Object.freeze({ name, root, files: Object.freeze(files), manifest: Object.freeze({ path: manifestPath, sha256: sha256(bytes) }), builtins });
+ }
