@@ -19,13 +19,17 @@
 //       is one these rules read as something else (`import source m from "X"` parses as an
 //       `import ... =` and a stray string, so "X" escaped every import rule: the re-test's M-1).
 //       CSR-WO-1007c §1.3;
-//   (g) the package declares no script npm runs on install, and ships no binding.gyp, which npm turns
-//       into one: code that runs when an operator installs the edition, before any node exists
-//       (CSR-WO-1007c §1.4);
+//   (g) installing the edition runs none of its code or anyone else's, before any node exists: its package.json
+//       declares only what an allowlist names (the keys, the script names, the core as its one peer, the
+//       clearseal block's keys), so it brings no other package and no script npm runs on its own; and it ships no
+//       binding.gyp, which npm turns into an install script (CSR-WO-1007c §1.4; CSR-WO-3004 R4);
 //   (h) every file these rules read, every file an import reaches, and every package entry is of a kind they model:
 //       an ES module, as Node itself would load it (its extension, the nearest package.json's `type`, a WebAssembly
 //       header on a file with no extension). Every other kind runs under run-time rules these rules do not read, and
 //       the node refuses it at load too (CSR-WO-3004 R2-1; node/RULES.md NODE-7, which keeps the one list).
+//   (i) every built-in a file imports is one the edition declares in its package.json (clearseal.builtins), and the
+//       declaration names only built-ins an edition may import; the node holds it to the same list at load
+//       (CSR-WO-3004 R4; node/RULES.md NODE-10, which keeps the one reading).
 // The kinds and the one allowed value import are data in this one place.
 //
 // What this is and is not: DEFENSE IN DEPTH. Static reading of JavaScript is best effort against a
@@ -49,7 +53,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
-import { ALLOWED_BUILTINS, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
+import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
 import { parseJsonStrict } from "../../src/transport/json.ts";
 
@@ -86,14 +90,16 @@ const FORBIDDEN_GLOBALS = new Set(["eval", "Function", "fetch", "WebSocket", "XM
 const CONTROL_NAMES = new Set(["PinGate", "PinnedRegistry", "buildManifest", "serializeManifest", "parseManifest", "Admission", "loadPinnedRegistry", "startTransport", "startNode", "startNodeFromEnv", "captureSettings", "PreparedNode", "runNode"]);
 
 /**
- * The package scripts npm runs when a package is installed (CSR-WO-1007c §1.4). From npm 11's own
- * documentation (docs/content/using-npm/scripts.md, *Life Cycle Operation Order*): `npm install` and
- * `npm ci` run preinstall, install, postinstall, prepublish, preprepare, prepare and postprepare;
- * `npm rebuild` runs preinstall, install, postinstall and prepare; `dependencies` runs after any command
- * that changes node_modules. A `binding.gyp` at the package root makes npm run `node-gyp rebuild` as the
- * install script when neither `install` nor `preinstall` is declared, so it is refused alongside them.
+ * (g) What an edition's package.json may declare, by allowlist (CSR-WO-3004 R4): anything else is refused, so a field
+ * npm acts on at install (another package to bring, in any of npm's fields for it, or a script it runs on its own) is
+ * refused without being named here. The scripts an edition may declare are ones npm runs only when asked by name; its one
+ * peer is the core, which npm installs beside it, and it declares no other package: the boundary reads source before
+ * install, and cannot read what a registry would hand npm, or what that package's install would run.
  */
-export const INSTALL_SCRIPTS: readonly string[] = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "dependencies"];
+export const PACKAGE_KEYS: ReadonlySet<string> = new Set(["name", "version", "private", "type", "description", "license", "author", "keywords", "homepage", "repository", "bugs", "exports", "main", "files", "scripts", "peerDependencies", "clearseal"]);
+export const SCRIPT_NAMES: ReadonlySet<string> = new Set(["build", "typecheck", "test", "lint"]);
+export const CLEARSEAL_KEYS: ReadonlySet<string> = new Set(["exports", "builtins"]);
+const PEER = "@clearseal/core";
 
 /**
  * The edition's shipped tree is what the core's walk reads (node/edition-files.ts, `editionWalk`, the one copy): every
@@ -197,6 +203,16 @@ export function checkSource(dir: string): Finding[] {
   // Every file the walk read, by its real path: an import that reaches anything else reaches code these
   // rules never saw (CSR-WO-1007b §1.5).
   const read = new Set(files.map((f) => realpathSync(f)));
+  // (i) The built-ins the edition declares; a declaration that fails the one reading is a finding, and declares none.
+  const pkg = ownPackage(dir);
+  let declared: ReadonlySet<string> = new Set();
+  if (pkg !== undefined) {
+    try {
+      declared = new Set(declaredBuiltins(pkg));
+    } catch (err) {
+      findings.push({ file: "package.json", rule: "builtins-declaration", detail: `${err instanceof Error ? err.message : "unreadable"} (node/RULES.md NODE-10)` });
+    }
+  }
   // An import must land on a file these rules read, so every module the entry can reach is checked.
   entryFilesChecked(dir, edition, read, findings);
   // (h) Every file read here is of a kind these rules model, as Node would load it.
@@ -283,6 +299,7 @@ export function checkSource(dir: string): Finding[] {
         else if (spec.startsWith(".")) relativeSpecifier(spec);
         else if (BUILTINS.has(spec)) {
           if (!ALLOWED_BUILTINS.has(spec)) add("builtin-forbidden", `"${spec}": an edition reaches outside the process only through a tool's cage`);
+          else if (!declared.has(spec)) add("builtin-undeclared", `"${spec}": not in the edition's clearseal.builtins, and the node refuses at load a built-in the edition did not declare (NODE-10)`);
         } else add("import-outside-exports", `"${spec}": an edition depends on the core's package entry and nothing else`);
       }
       if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined && ts.isStringLiteral(stmt.moduleSpecifier)) {
@@ -323,7 +340,7 @@ export function checkSource(dir: string): Finding[] {
     };
     visit(src);
   }
-  installScripts(dir, findings);
+  if (pkg !== undefined) installTime(pkg, dir, findings);
   return findings;
 }
 
@@ -341,20 +358,32 @@ function syntaxErrors(src: ts.SourceFile): readonly ts.Diagnostic[] {
   return program.getSyntacticDiagnostics(src);
 }
 
-/** (g) Install-time code: a lifecycle script npm runs on install, or a binding.gyp it turns into one. */
-function installScripts(dir: string, findings: Finding[]): void {
-  let scripts: unknown;
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** (g) Install-time code, by allowlist over the package.json (PACKAGE_KEYS), and a binding.gyp npm turns into a script. */
+function installTime(pkg: Record<string, unknown>, dir: string, findings: Finding[]): void {
+  const add = (detail: string): void => {
+    findings.push({ file: "package.json", rule: "install-time", detail: `${detail}: installing an edition runs none of its code or anyone else's, before any node exists` });
+  };
+  for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
+  const scripts = pkg["scripts"];
+  if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
+  if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);
+  const peers = pkg["peerDependencies"];
+  if (peers !== undefined && !(isRecord(peers) && Object.keys(peers).every((k) => k === PEER && typeof peers[k] === "string"))) add(`peerDependencies: an edition's one peer is ${PEER}`);
+  const block = pkg["clearseal"];
+  if (isRecord(block)) for (const key of Object.keys(block)) if (!CLEARSEAL_KEYS.has(key)) add(`clearseal.${key}: not a field of the clearseal block`);
+  if (readdirSync(dir).some((name) => name.toLowerCase() === "binding.gyp")) findings.push({ file: "binding.gyp", rule: "install-time", detail: "npm runs node-gyp rebuild on install when a package ships binding.gyp and declares neither install nor preinstall; an edition ships no install-time code" });
+}
+
+/** The edition's own package.json, strictly read, or undefined when it is missing or unreadable (the export check's and
+ *  the entry check's finding). */
+function ownPackage(dir: string): Record<string, unknown> | undefined {
   try {
-    scripts = packageJson(readFileSync(join(dir, "package.json"), "utf8"))["scripts"];
+    return packageJson(readFileSync(join(dir, "package.json"), "utf8"));
   } catch {
-    return; // A missing or unreadable package.json is the export check's finding, not this one's.
+    return undefined;
   }
-  if (typeof scripts === "object" && scripts !== null) {
-    for (const name of INSTALL_SCRIPTS) {
-      if (Object.hasOwn(scripts, name)) findings.push({ file: "package.json", rule: "install-script", detail: `scripts.${name}: npm runs it when the edition is installed, before any node exists; an edition ships no install-time code` });
-    }
-  }
-  if (readdirSync(dir).some((name) => name.toLowerCase() === "binding.gyp")) findings.push({ file: "binding.gyp", rule: "install-script", detail: "npm runs node-gyp rebuild on install when a package ships binding.gyp and declares neither install nor preinstall; an edition ships no install-time code" });
 }
 
 const CHILD = fileURLToPath(new URL("./supply-boundary-child.ts", import.meta.url));

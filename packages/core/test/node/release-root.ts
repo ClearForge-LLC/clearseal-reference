@@ -17,7 +17,7 @@ let CACHE = "";
 const PACKAGES: readonly (readonly [string, string])[] = [["@clearseal/core", "packages/core"], ["@clearseal/teaching", "packages/teaching"]];
 
 /** npm's own CLI, run by this node: no shell, and the same on both runners. */
-function npmCli(): string {
+export function npmCli(): string {
   const candidates = [process.env["npm_execpath"], join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"), join(dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")];
   const found = candidates.find((c) => c !== undefined && c.endsWith("npm-cli.js") && existsSync(c));
   assert.ok(found !== undefined, `npm's CLI is not beside ${process.execPath}`);

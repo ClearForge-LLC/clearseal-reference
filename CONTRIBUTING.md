@@ -32,7 +32,7 @@ tag.
 
 ## Checks every change must pass
 
-`npm ci && npm run check` (the Node version, typecheck, lint, build, tests) and `npm run leak-gate`. CI runs every
+`npm ci --ignore-scripts && npm run check` (the Node version, typecheck, lint, build, tests) and `npm run leak-gate`. CI runs every
 gate as `node scripts/check.mjs`, never through npm, the development walkthrough's too (`node scripts/check.mjs
 walkthrough`, which needs `dev/as-harness` installed and so runs only when named): that file starts each tool by its
 own entry file with a fixed argument list and no shell, and fails on any step that does not exit 0. npm runs only the

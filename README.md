@@ -22,13 +22,13 @@ A control counts as built only when its row in [`docs/architecture.md`](docs/arc
 
 ## Release and verify
 
-This is for the operator of a node. The rules are `RI-1`…`RI-39` in
+This is for the operator of a node. The rules are `RI-1`…`RI-40` in
 [`packages/core/src/release/RULES.md`](packages/core/src/release/RULES.md); this section is the recipe.
 
 ### The release recipe
 
-1. Pack the core and the edition (`npm pack`).
-2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links`.
+1. Pack the core and the edition (`npm pack --ignore-scripts`).
+2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links --ignore-scripts`.
 3. Remove `node_modules/.package-lock.json`.
 4. Sign the tree (below).
 

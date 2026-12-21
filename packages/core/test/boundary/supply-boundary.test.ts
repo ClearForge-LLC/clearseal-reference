@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 
-import { checkEdition, checkSource, editions, type Finding, INSTALL_SCRIPTS, KINDS, parseReport, REPORT_MARKER } from "./supply-boundary.ts";
+import { checkEdition, checkSource, CLEARSEAL_KEYS, editions, type Finding, KINDS, PACKAGE_KEYS, parseReport, REPORT_MARKER, SCRIPT_NAMES } from "./supply-boundary.ts";
 import { CAGE_METHODS, CAGE_METHODS_COVER_THE_INTERFACE, RecordingCage } from "../../src/containment/cage.ts";
 
 const PACKAGES = fileURLToPath(new URL("../../../", import.meta.url));
@@ -28,14 +28,14 @@ after(() => {
   rmSync(SCRATCH, { recursive: true, force: true });
 });
 
-/** Writes a planted edition: a package.json declaring `kinds`, and the given source files. */
-function plant(name: string, kinds: Record<string, string>, files: Record<string, string>, exportsField: unknown = { ".": { default: "./src/index.ts" } }): string {
+/** Writes a planted edition: a package.json declaring `kinds` and the built-ins it imports, and the given source files. */
+function plant(name: string, kinds: Record<string, string>, files: Record<string, string>, exportsField: unknown = { ".": { default: "./src/index.ts" } }, builtins: readonly string[] = []): string {
   const dir = join(SCRATCH, name);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-planted/${name}`, private: true, type: "module", exports: exportsField, clearseal: { exports: kinds } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-planted/${name}`, private: true, type: "module", exports: exportsField, clearseal: { exports: kinds, builtins } }));
   return dir;
 }
 
@@ -190,12 +190,13 @@ export async function h1() {
   });
 });
 
-/** Adds `scripts` to a planted edition's package.json. */
-function withScripts(dir: string, scripts: Record<string, string>): string {
+/** Adds `fields` to a planted edition's package.json. */
+function withFields(dir: string, fields: Record<string, unknown>): string {
   const file = join(dir, "package.json");
-  writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), scripts }));
+  writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), ...fields }));
   return dir;
 }
+const withScripts = (dir: string, scripts: Record<string, string>): string => withFields(dir, { scripts });
 
 void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and what npm runs on install", () => {
   const DEFS = { definitions: "tool-definitions" };
@@ -223,29 +224,60 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
     assert.deepEqual(findings, [], show(findings));
   });
 
-  for (const script of INSTALL_SCRIPTS) {
-    void it(`red-proof an install-time script: scripts.${script}`, () => {
+  // CSR-WO-3004 R4: (g) is an allowlist. Each field below is one npm acts on at install (another package to bring, or a
+  // script it runs on its own); none is named in the rule, and each is refused because the allowlist does not hold it.
+  const INSTALL_TIME: Record<string, Record<string, unknown>> = {
+    "a runtime dependency": { dependencies: { helper: "1.0.0" } },
+    "an optional dependency": { optionalDependencies: { helper: "1.0.0" } },
+    "a development dependency": { devDependencies: { helper: "1.0.0" } },
+    "a bundled dependency, in npm's first spelling": { bundleDependencies: ["helper"] },
+    "a bundled dependency, in npm's second spelling": { bundledDependencies: ["helper"] },
+    "an override": { overrides: { helper: "1.0.0" } },
+    "workspaces": { workspaces: ["sub"] },
+    "a bin": { bin: { tool: "./dist/index.js" } },
+    "a gyp setting": { gypfile: true },
+    "a field npm does not use today": { "a-field-of-tomorrow": true },
+    "a peer other than the core": { peerDependencies: { "@clearseal/core": "0.0.0", helper: "1.0.0" } },
+    "a dependency of the core's own name": { dependencies: { "@clearseal/core": "0.0.0" } },
+  };
+  for (const [what, fields] of Object.entries(INSTALL_TIME)) {
+    void it(`red-proof install-time code: ${what} is refused by the allowlist`, () => {
+      const findings = checkSource(withFields(plant(`fields-${what.replace(/[^a-z]+/g, "-")}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), fields));
+      console.log(`INSTALL ${what}: ${show(findings)}`);
+      assert.match(show(findings), /package\.json: install-time: [^\n]*: installing an edition runs none of its code or anyone else's, before any node exists/);
+    });
+  }
+  for (const script of ["preinstall", "install", "postinstall", "prepare", "prepack", "postpack", "dependencies", "prebuild", "a-script-of-tomorrow"]) {
+    void it(`red-proof install-time code: scripts.${script} is not an allowed script name`, () => {
       const findings = checkSource(withScripts(plant(`script-${script}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), { [script]: "node -e 0" }));
       console.log(`INSTALL scripts.${script}: ${show(findings)}`);
-      assert.match(show(findings), new RegExp(`package\\.json: install-script: scripts\\.${script}: npm runs it when the edition is installed, before any node exists`));
+      assert.match(show(findings), new RegExp(`package\\.json: install-time: scripts\\.${script}: not a script an edition may declare`));
     });
   }
 
-  void it("the lifecycle list holds the five the WO names, and npm's others that run on install", () => {
-    assert.deepEqual([...INSTALL_SCRIPTS].sort(), ["dependencies", "install", "postinstall", "postprepare", "preinstall", "prepare", "preprepare", "prepublish"]);
+  void it("red-proof the clearseal block: a field it does not name is refused", () => {
+    const dir = plant("clearseal-key", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` });
+    const findings = checkSource(withFields(dir, { clearseal: { exports: DEFS, builtins: [], install: "x" } }));
+    assert.match(show(findings), /package\.json: install-time: clearseal\.install: not a field of the clearseal block/);
+  });
+
+  void it("the allowlists are what an edition needs and no more", () => {
+    assert.deepEqual([...PACKAGE_KEYS].sort(), ["author", "bugs", "clearseal", "description", "exports", "files", "homepage", "keywords", "license", "main", "name", "peerDependencies", "private", "repository", "scripts", "type", "version"]);
+    assert.deepEqual([...SCRIPT_NAMES].sort(), ["build", "lint", "test", "typecheck"]);
+    assert.deepEqual([...CLEARSEAL_KEYS].sort(), ["builtins", "exports"]);
   });
 
   void it("red-proof a binding.gyp, which npm runs as node-gyp rebuild on install", () => {
     const findings = checkSource(plant("gyp", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "binding.gyp": "{}\n" }));
     console.log(`INSTALL binding.gyp: ${show(findings)}`);
-    assert.match(show(findings), /binding\.gyp: install-script: npm runs node-gyp rebuild on install/);
+    assert.match(show(findings), /binding\.gyp: install-time: npm runs node-gyp rebuild on install/);
   });
 
-  void it("scripts npm does not run on install are no finding, and the teaching edition passes", () => {
-    const findings = checkSource(withScripts(plant("dev-scripts", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), { build: "tsc", test: "node --test", typecheck: "tsc --noEmit" }));
+  void it("the scripts and the peer an edition may declare are no finding, and the teaching edition passes", () => {
+    const findings = checkSource(withFields(plant("dev-scripts", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), { scripts: { build: "tsc", test: "node --test", typecheck: "tsc --noEmit", lint: "eslint ." }, peerDependencies: { "@clearseal/core": "0.0.0" } }));
     assert.deepEqual(findings, [], show(findings));
-    const teaching = checkSource(join(PACKAGES, "teaching")).filter((f) => f.rule === "install-script" || f.rule === "parse-error");
-    console.log(`INSTALL the teaching edition: ${teaching.length === 0 ? "no install-script or parse-error finding" : show(teaching)}`);
+    const teaching = checkSource(join(PACKAGES, "teaching")).filter((f) => f.rule === "install-time" || f.rule === "parse-error");
+    console.log(`INSTALL the teaching edition: ${teaching.length === 0 ? "no install-time or parse-error finding" : show(teaching)}`);
     assert.deepEqual(teaching, [], show(teaching));
   });
 });
@@ -326,3 +358,33 @@ void describe("CSR-WO-3004 R3: the package's fields as Node reads them (F22), an
     assert.match(show(loaded), /package\.json: entry-unread: exports names "\.\/src\/index\.d\.ts", which these rules did not read/);
   });
 });
+
+void describe("CSR-WO-3004 R4, rule (i): an edition declares the built-ins it imports (node/RULES.md NODE-10)", () => {
+  const DEFS = { definitions: "tool-definitions" };
+  const USES_PATH = `import { join } from "node:path";\nexport const definitions = [${TOOL}];\nexport const separator = join("a", "b");\n`;
+  void it("a built-in the edition declares and imports is no finding", () => {
+    const findings = checkSource(plant("declared", DEFS, { "src/index.ts": USES_PATH }, undefined, ["node:path"]));
+    assert.deepEqual(findings, [], show(findings));
+  });
+
+  void it("red-proof: a built-in an edition may import, imported without its declaration, is refused", () => {
+    const findings = checkSource(plant("undeclared", DEFS, { "src/index.ts": USES_PATH }));
+    console.log(`BUILTINS undeclared: ${show(findings)}`);
+    assert.match(show(findings), /src\/index\.ts: builtin-undeclared: "node:path": not in the edition's clearseal\.builtins/);
+  });
+
+  for (const [what, builtins, why] of [
+    ["a built-in outside the set", ["node:path", "node:fs"], /clearseal\.builtins names "node:fs", which is not a built-in an edition may import/],
+    ["a bare spelling", ["path"], /clearseal\.builtins names "path", which is not a built-in an edition may import/],
+    ["a name twice", ["node:url", "node:url"], /clearseal\.builtins names node:url twice/],
+    ["no declaration", undefined, /clearseal\.builtins is not an array/],
+  ] as const) {
+    void it(`red-proof: a declaration with ${what} is refused`, () => {
+      const dir = plant(`declaration-${what.replace(/[^a-z]+/g, "-")}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` });
+      const findings = checkSource(withFields(dir, { clearseal: builtins === undefined ? { exports: DEFS } : { exports: DEFS, builtins } }));
+      console.log(`BUILTINS ${what}: ${show(findings)}`);
+      assert.match(show(findings), new RegExp(`package\\.json: builtins-declaration: ${why.source}`));
+    });
+  }
+});
+

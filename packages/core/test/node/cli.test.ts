@@ -56,7 +56,7 @@ function installEdition(name: string, source: string): string {
   const dir = join(INSTALLED, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "index.js"), source);
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-cli-test/${name}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-cli-test/${name}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { builtins: [] } }));
   return `@clearseal-cli-test/${name}`;
 }
 

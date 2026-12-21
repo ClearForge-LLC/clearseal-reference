@@ -10,13 +10,14 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
+import { checkSource } from "../boundary/supply-boundary.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
@@ -30,8 +31,11 @@ const configSchema = { type: "object", "x-clearseal-env-prefix": "EF_", properti
 const EDITION = `export const definitions = [{ name: "echo", description: "echo", inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("echo"))}, handler: () => Promise.resolve({ content: [] }) }];
 export const configSchema = ${JSON.stringify(configSchema)};
 `;
-/** Code that leaves a mark where it ran: what must never run. */
-const MARKS = (marker: string): string => `import { writeFileSync as mark } from "node:fs";\nmark(${JSON.stringify(marker)}, "ran");\n`;
+/** Code that leaves a mark where it ran, in the process's output: what must never run. It imports no built-in, so the
+ *  mark is NODE-9's evidence alone, never NODE-10's (which would refuse a built-in it did not declare). The text is split
+ *  in the source, so only the code's running can print it whole. */
+const MARKS = (marker: string): string => `throw new Error("RAN-" + ${JSON.stringify(`MARKER ${basename(marker)}`)});\n`;
+const ranIn = (output: string, marker: string): boolean => output.includes(`RAN-MARKER ${basename(marker)}`);
 
 let issuer: TestIssuer;
 let base: Record<string, string>;
@@ -62,7 +66,7 @@ function writeEdition(dir: string, name: string, files: Record<string, string>, 
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name, version: "0.0.0", private: true, type: "module", ...fields }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name, version: "0.0.0", private: true, type: "module", clearseal: { builtins: [] }, ...fields }));
 }
 
 type Shape = "dependency" | "folder" | "linked" | "source tree";
@@ -154,7 +158,7 @@ void describe("CSR-WO-3004 R3 (NODE-9): through the entry, on every install shap
         assert.equal(o.code, 1, `${variant}: exit ${String(o.code)}:\n${o.output}`);
         if (!(variant === "typescript" && shape === "dependency")) assert.match(o.output, NODE_9, `${variant}: refused by NODE-9:\n${o.output}`);
         assert.match(o.output, why, `${variant}: naming the file:\n${o.output}`);
-        assert.ok(!existsSync(join(DIR, `${shape}-${variant}`)), `${variant}: the file never ran`);
+        assert.ok(!ranIn(o.output, join(DIR, `${shape}-${variant}`)), `${variant}: the file never ran:\n${o.output}`);
       }
     });
   }
@@ -175,7 +179,7 @@ function inChild(name: string, body: string): Promise<string> {
 
 void describe("CSR-WO-3004 R3 (NODE-9): the hook judges by the list it is given, never for want of one", () => {
   void it("an empty list, another edition's list, and the right paths with other digests: each refuses the files of the edition itself; its own list loads it", async () => {
-    const name = install("dependency", "judged", { "index.js": `${MARKS(join(DIR, "judged"))}${EDITION}` });
+    const name = install("dependency", "judged", { "index.js": EDITION });
     const other = install("dependency", "other", { "index.js": EDITION });
     // Each list in a process of its own: a module Node failed to load, or loaded, stays so for the process.
     const lists: Record<string, string> = { empty: "{ ...own, files: [] }", other: "{ ...own, files: other.files }", digests: '{ ...own, files: own.files.map((f) => ({ ...f, sha256: "0".repeat(64) })) }', own: "own" };
@@ -199,8 +203,7 @@ try {
     assert.match(result("empty"), /judged.index\.js is not on .*'s list/);
     assert.match(result("other"), /judged.index\.js is not on .*'s list/);
     assert.match(result("digests"), /was loaded with bytes that are not the ones hashed at start/);
-    assert.equal(result("own"), "loaded configSchema,definitions", `its own list loads it:\n${out}`);
-    assert.ok(existsSync(join(DIR, "judged")), "and only then it ran");
+    assert.equal(result("own"), "loaded configSchema,definitions", `its own list loads it, and only then it ran:\n${out}`);
   });
 
   void it("without the lockdown's hook, the import is refused: the list is tried at the import, never assumed held", async () => {
@@ -213,7 +216,7 @@ try {
   console.log(\`RESULT \${said(err)}\`);
 }`);
     assert.match(out, /^RESULT LockdownError: the load hook did not refuse a file of .* that is not on its list: the edition's files are not held \(node\/RULES\.md NODE-9\)$/m, out);
-    assert.ok(!existsSync(join(DIR, "unheld")), "the edition never ran");
+    assert.ok(!ranIn(out, join(DIR, "unheld")), "the edition never ran");
   });
 
   void it("a signed listing that does not hold a walked file with the same bytes refuses the import by the release's own refusal; one that does, admits it", async () => {
@@ -221,7 +224,7 @@ try {
     const out = await inChild(name, `
 const own = editionFilesFor(NAME);
 await lockDown();
-const listing = (agrees: boolean) => ({ digestOf: (path: string) => (agrees ? own.files.find((f) => f.path === path)?.sha256 : undefined), refused: (detail: string) => new Error(\`release refused: \${detail}\`) });
+const listing = (agrees: boolean) => ({ digestOf: (path: string) => (agrees ? [...own.files, own.manifest].find((f) => f.path === path)?.sha256 : undefined), refused: (detail: string) => new Error(\`release refused: \${detail}\`) });
 for (const agrees of [false, true]) {
   try {
     await importEdition(own, listing(agrees));
@@ -230,7 +233,7 @@ for (const agrees of [false, true]) {
     console.log(\`RESULT \${String(agrees)} \${said(err)}\`);
   }
 }`);
-    assert.match(out, /^RESULT false Error: release refused: index\.js: a file the edition's walk read is not in the signed listing with the same bytes/m, out);
+    assert.match(out, /^RESULT false Error: release refused: index\.js, package\.json: a file the edition's walk read is not in the signed listing with the same bytes/m, out);
     assert.match(out, /^RESULT true loaded$/m, out);
   });
 });
@@ -257,7 +260,7 @@ for (const [label, files] of [["changed", changed], ["added", added]]) {
 }`);
     assert.match(out, /^RESULT changed EditionLoadRefused: .*index\.js was loaded with bytes that are not the ones hashed at start/m, out);
     assert.match(out, /^RESULT added EditionLoadRefused: .*late\.js is not on .*'s list/m, out);
-    assert.ok(!existsSync(join(DIR, "changed")) && !existsSync(join(DIR, "added")), "neither ran");
+    assert.ok(!ranIn(out, join(DIR, "changed")) && !ranIn(out, join(DIR, "added")), "neither ran");
   });
 
   void it("the setting that keeps an install link's path, under which a later import follows a retargeted link, is refused at start, by every spelling", async () => {
@@ -267,14 +270,73 @@ for (const [label, files] of [["changed", changed], ["added", added]]) {
       ["NODE_OPTIONS", [], { NODE_OPTIONS: "--preserve_symlinks" }, /--preserve-symlinks \(from NODE_OPTIONS\)/],
       ["the environment", [], { NODE_PRESERVE_SYMLINKS: "1" }, /NODE_PRESERVE_SYMLINKS \(from the environment\)/],
     ];
+    let outputs = "";
     for (const [label, flags, env, named] of spellings) {
       const o = await run(ENTRY_DIST, name, flags, env);
+      outputs += o.output;
       console.log(`PRESERVED ${label}: listening ${String(o.listening)}, exit ${String(o.code)}`);
       assert.equal(o.listening, false, `${label}: the node did not start`);
       assert.equal(o.code, 1, `${label}: exit 1`);
       assert.match(o.output, named, `${label}: names the setting`);
       assert.match(o.output, /an edition's later imports follow its install link afresh, past the files read at start; start clearseal-node without it \(node\/RULES\.md NODE-9\)/);
     }
-    assert.ok(!existsSync(join(DIR, "preserved")), "the edition never ran");
+    assert.ok(!ranIn(outputs, join(DIR, "preserved")), "the edition never ran");
   });
 });
+
+const NODE_10 = /a built-in it did not declare: an edition's files import only the built-ins its package.json declared at start \(node\/RULES\.md NODE-10\)/;
+const USES_PATH = (spelling: string): string => `import { join as joined } from ${JSON.stringify(spelling)};\nif (joined("a", "b") === "") throw new Error("no separator");\n${EDITION}`;
+
+void describe("CSR-WO-3004 R4 (NODE-10): an edition's files import only the built-ins it declared", () => {
+  void it("red-proof: through the entry, a file that imports a built-in its package.json does not declare is refused at load, by either spelling; declared, it starts", async () => {
+    const declared = await run(ENTRY_DIST, install("dependency", "declared", { "index.js": USES_PATH("node:path") }, { exports: { ".": { default: "./index.js" } }, clearseal: { builtins: ["node:path"] } }));
+    assert.ok(declared.listening, `the declared built-in loads:\n${declared.output}`);
+    for (const spelling of ["node:path", "path"]) {
+      const name = install("dependency", `undeclared-${spelling.replace(":", "-")}`, { "index.js": USES_PATH(spelling) });
+      const o = await run(ENTRY_DIST, name);
+      console.log(`NODE-10 an undeclared ${spelling}: listening ${String(o.listening)}, exit ${String(o.code)}`);
+      assert.ok(!o.listening, `the node started:\n${o.output}`);
+      assert.match(o.output, NODE_10, `refused by NODE-10:\n${o.output}`);
+      assert.match(o.output, /imports node:path, a built-in it did not declare/, o.output);
+    }
+    // No route reaches a built-in at run time that the static rule does not see (an import is static, by name, or
+    // refused), so the boundary alone would also find this edition: the hook holds it again, independently.
+    const boundary = checkSource(join(REPO, "node_modules", "@clearseal-r3-dependency", "undeclared-node-path"));
+    assert.ok(boundary.some((f) => f.rule === "builtin-undeclared"), "the static rule finds the same import");
+  });
+
+  void it("a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs", async () => {
+    for (const [label, clearseal, why] of [
+      ["outside the set", { builtins: ["node:path", "node:fs"] }, /clearseal\.builtins names "node:fs", which is not a built-in an edition may import \(node:path, node:url\)/],
+      ["no declaration", {}, /clearseal\.builtins is not an array: an edition declares the built-ins it imports, none as \[\]/],
+      ["a name twice", { builtins: ["node:url", "node:url"] }, /clearseal\.builtins names node:url twice/],
+    ] as const) {
+      const marker = join(DIR, `declaration-${label.replace(/ /g, "-")}`);
+      const o = await run(ENTRY_DIST, install("dependency", `declaration-${label.replace(/ /g, "-")}`, { "index.js": `${MARKS(marker)}${EDITION}` }, { exports: { ".": { default: "./index.js" } }, clearseal }));
+      console.log(`NODE-10 a declaration ${label}: listening ${String(o.listening)}, exit ${String(o.code)}`);
+      assert.ok(!o.listening, `${label}: the node started:\n${o.output}`);
+      assert.match(o.output, why, `${label}: named:\n${o.output}`);
+      assert.match(o.output, /\(node\/RULES\.md NODE-10\)/, o.output);
+      assert.ok(!ranIn(o.output, marker), `${label}: the edition never ran`);
+    }
+  });
+
+  void it("the declared set is the one read at start: a package.json rewritten after the walk declares nothing more", async () => {
+    const name = install("dependency", "frozen", { "index.js": USES_PATH("node:path") });
+    const root = join(REPO, "node_modules", ...name.split("/"));
+    const out = await inChild(name, `
+import { readFileSync, writeFileSync } from "node:fs";
+const own = editionFilesFor(NAME);
+const pkg = JSON.parse(readFileSync(${JSON.stringify(join(root, "package.json"))}, "utf8"));
+writeFileSync(${JSON.stringify(join(root, "package.json"))}, JSON.stringify({ ...pkg, clearseal: { builtins: ["node:path"] } }));
+await lockDown();
+try {
+  await importEdition(own);
+  console.log("RESULT loaded");
+} catch (err) {
+  console.log(\`RESULT \${said(err)}\`);
+}`);
+    assert.match(out, /^RESULT EditionLoadRefused: .* imports node:path, a built-in it did not declare/m, out);
+  });
+});
+

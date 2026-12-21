@@ -20,9 +20,9 @@ a node refuses to start on a tree that is not the one released.
 ## The release recipe, and the launcher
 
 A release root is a production install made from packed tarballs, never a workspace:
-1. Pack the core and the edition (`npm pack`).
-2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links` (or `npm install` of the
-   tarballs with the same flags).
+1. Pack the core and the edition (`npm pack --ignore-scripts`).
+2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links --ignore-scripts` (or
+   `npm install --omit=dev --no-bin-links --ignore-scripts` of the tarballs).
 3. Remove `node_modules/.package-lock.json`.
 4. Sign it (`npm run release -- sign`).
 
@@ -605,6 +605,22 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   is every mount that reaches nothing inside the root" [release-mount-own-allowed]; and, through `checkRelease` with an
   injected mountinfo, "a start whose mountinfo shows the root mounted again is refused by name, knowing the root, and is skipped
   where there is no mountinfo" [release-mount-tripwire-at-start].
+
+- **RI-40** **Installing runs no install-time code** (CSR-WO-3004 R4; FEEDBACK F29). Every install and pack command
+  the repository documents (the recipe above, CI's, the contributor's, the development harness's, the editions') carries
+  `--ignore-scripts` on its own command line, so a copy keeps it whatever the directory's `.npmrc` or the environment
+  says: a command-line setting wins over both (measured, npm 11.19.0). The repository's `.npmrc` sets it as well.
+  Nothing the node needs runs at install: no package of the repository's installed trees, the core's and the teaching
+  edition's dependencies among them, declares an install script or ships a native build file (measured: none of 243
+  packages, and none of the development harness's 61), and the suite and the recipe's node start run on trees installed
+  with scripts disabled, on both CI legs. The supply boundary refuses an edition that would bring install-time code
+  (its rule (g), an allowlist of what an edition's `package.json` may declare), so an operator who installs an edition
+  by a command of their own is told before installing it.
+  - Red-proofs (`test/boundary/install-time.test.ts`): "every install and pack command the repository documents carries
+    --ignore-scripts on its own command line"; "installed by the README's own install command, none of what it brings
+    runs"; "red-proof: installed by the same command with scripts left on, every route runs, so the boundary's refusal
+    is needed"; "the supply boundary refuses the edition before it is installed, naming each field that brings a
+    package".
 
 ## The limits, stated
 

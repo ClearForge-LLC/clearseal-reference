@@ -67,12 +67,12 @@ before(async () => {
   writeFileSync(manifest, serializeManifest(buildManifest(tools)));
   mkdirSync(join(INSTALLED, "edition"), { recursive: true });
   writeFileSync(join(INSTALLED, "edition", "index.js"), EDITION);
-  writeFileSync(join(INSTALLED, "edition", "package.json"), JSON.stringify({ name: `${SCOPE}/edition`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } } }));
+  writeFileSync(join(INSTALLED, "edition", "package.json"), JSON.stringify({ name: `${SCOPE}/edition`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { builtins: [] } }));
   // F24 (R3): the same edition, whose definitions are built by a function the node calls as it starts, and which leaves
   // a failure of its own behind, so it lands while the node starts.
   mkdirSync(join(INSTALLED, "starting"), { recursive: true });
   writeFileSync(join(INSTALLED, "starting", "index.js"), EDITION.replace("export const definitions = [", "const list = [").replace("export const configSchema", `export const definitions = () => {\n  queueMicrotask(() => {\n    throw new Error("an edition's failure while the node starts");\n  });\n  return list;\n};\nexport const configSchema`));
-  writeFileSync(join(INSTALLED, "starting", "package.json"), JSON.stringify({ name: `${SCOPE}/starting`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } } }));
+  writeFileSync(join(INSTALLED, "starting", "package.json"), JSON.stringify({ name: `${SCOPE}/starting`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { builtins: [] } }));
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);

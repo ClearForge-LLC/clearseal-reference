@@ -118,7 +118,7 @@ export async function install(route: Route, suffix = String(process.pid)): Promi
       write(join(dir, "dist", "index.js"), `import "./helper";\n${values}`);
       break;
   }
-  write(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-hostile/${short}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: entry } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" } } }, null, 2));
+  write(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-hostile/${short}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: entry } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" }, builtins: [] } }, null, 2));
   await selfApprove(join(dir, entry.replace(/^\.\//, "")), ownManifest);
   return { dir, name: `@clearseal-hostile/${short}`, ownManifest };
 }

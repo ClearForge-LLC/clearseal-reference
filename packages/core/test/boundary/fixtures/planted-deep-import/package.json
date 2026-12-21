@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": { "default": "./src/index.ts" } },
-  "clearseal": { "exports": { "start": "configuration-schema", "verifier": "configuration-schema" } }
+  "clearseal": { "exports": { "start": "configuration-schema", "verifier": "configuration-schema" }, "builtins": [] }
 }

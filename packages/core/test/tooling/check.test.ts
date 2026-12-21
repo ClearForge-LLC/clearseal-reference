@@ -64,9 +64,9 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
   void it("R8-3: every workflow step that runs npm, npx, pnpm or yarn is a named install, SBOM, audit or pack command, never a gate", () => {
     // The fixed list. Installs and the release recipe are not gates; the audit lines are held to their exact text by the audit gate's tests.
     const NAMED: { name: string; re: RegExp }[] = [
-      { name: "install", re: /^npm ci( --prefix dev\/as-harness)?$/ },
+      { name: "install", re: /^npm ci --ignore-scripts( --prefix dev\/as-harness)?$/ },
       { name: "sbom", re: /^npm sbom --sbom-format cyclonedx > sbom\.cdx\.json$/ },
-      { name: "pack", re: /^mkdir release && npm pack --workspace packages --pack-destination release$/ },
+      { name: "pack", re: /^mkdir release && npm pack --ignore-scripts --workspace packages --pack-destination release$/ },
       { name: "audit", re: /^s=0; npm audit --json [^|;&]* > audit-[a-z-]+\.json \|\| s=\$\?; echo "\$s" > audit-[a-z-]+\.status$/ },
     ];
     const invokes = /(^|[\s;&|(`])(npm|npx|pnpm|yarn)(\s|$)/;

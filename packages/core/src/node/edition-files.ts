@@ -11,6 +11,8 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { parseJsonStrict } from "../transport/json.ts";
+
 /** NODE-2: the node refuses to start, naming why, when its process is not locked down. Defined here, where the lockdown's
  *  load hook judges an edition's files, and exported by node/lockdown.ts. */
 export class LockdownError extends Error {
@@ -22,6 +24,26 @@ export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
 
 /** The Node built-ins an edition's source may import: pure helpers with no reach outside the process. */
 export const ALLOWED_BUILTINS: ReadonlySet<string> = new Set(["node:path", "node:url"]);
+
+/**
+ * NODE-10 (CSR-WO-3004 R4): the built-ins an edition declares it imports, from its package.json's `clearseal` block: a
+ * `builtins` array, present even when empty, of distinct `node:` names, each one ALLOWED_BUILTINS holds. The one reading,
+ * for the boundary (which refuses an edition whose declaration fails it, or whose file imports a built-in it did not
+ * declare) and for the node (which reads it with the walk at start and refuses, at load, any other built-in an edition's
+ * file imports). Throws, naming what is wrong.
+ */
+export function declaredBuiltins(manifest: unknown): readonly string[] {
+  const block = typeof manifest === "object" && manifest !== null && !Array.isArray(manifest) ? (manifest as Record<string, unknown>)["clearseal"] : undefined;
+  const list = typeof block === "object" && block !== null && !Array.isArray(block) ? (block as Record<string, unknown>)["builtins"] : undefined;
+  if (!Array.isArray(list)) throw new Error("clearseal.builtins is not an array: an edition declares the built-ins it imports, none as []");
+  const names: string[] = [];
+  for (const v of list as unknown[]) {
+    if (typeof v !== "string" || !ALLOWED_BUILTINS.has(v)) throw new Error(`clearseal.builtins names ${JSON.stringify(v)}, which is not a built-in an edition may import (${[...ALLOWED_BUILTINS].join(", ")})`);
+    if (names.includes(v)) throw new Error(`clearseal.builtins names ${v} twice`);
+    names.push(v);
+  }
+  return Object.freeze(names);
+}
 
 /**
  * The format an edition's file loads as, after the lockdown: an ES module in JavaScript, the one kind the boundary reads
@@ -62,11 +84,14 @@ export interface EditionFile {
   readonly sha256: string;
 }
 
-/** The node's list for one edition: its package name, its root by real path, and the files the walk read there. */
+/** The node's list for one edition: its package name, its root by real path, the files the walk read there, and its
+ *  package.json as read at start with the built-ins it declares (NODE-10). */
 export interface EditionFiles {
   readonly name: string;
   readonly root: string;
   readonly files: readonly EditionFile[];
+  readonly manifest: EditionFile;
+  readonly builtins: readonly string[];
 }
 
 /** The kernel's real path of `path` (fs.realpathSync is lexical on `..` after a link; the native one is not). */
@@ -102,14 +127,24 @@ export function editionFilesFor(name: string, from: string = fileURLToPath(impor
     const path = realOf(p);
     return Object.freeze({ path, sha256: sha256(readFileSync(path)) });
   });
-  return Object.freeze({ name, root, files: Object.freeze(files) });
+  // NODE-10: the declaration is read here, once, from the bytes hashed here, and never from the tree again.
+  const manifestPath = join(root, "package.json");
+  const bytes = readFileSync(manifestPath);
+  let builtins: readonly string[];
+  try {
+    builtins = declaredBuiltins(parseJsonStrict(bytes.toString("utf8"), 64));
+  } catch (err) {
+    throw new LockdownError(`${name}'s package.json: ${err instanceof Error ? err.message : "unreadable"} (node/RULES.md NODE-10)`);
+  }
+  return Object.freeze({ name, root, files: Object.freeze(files), manifest: Object.freeze({ path: manifestPath, sha256: sha256(bytes) }), builtins });
 }
 
-/** An admitted edition, for the hook: its root and its files by real path. */
+/** An admitted edition, for the hook: its root, its files by real path, and the built-ins it declared (NODE-10). */
 interface Admitted {
   readonly name: string;
   readonly root: string;
   readonly files: ReadonlyMap<string, string>;
+  readonly builtins: ReadonlySet<string>;
 }
 
 /** The editions this thread admitted, by root. Written only by admitEdition, which the core calls before each import. */
@@ -158,7 +193,12 @@ function editionOfUrl(url: string): { edition: Admitted | undefined; real: strin
 export function judgeEditionResolve(url: string, parentURL: string | undefined): void {
   if (admitted.size === 0) return;
   const from = parentURL?.startsWith("file:") === true ? editionOfUrl(parentURL).edition : undefined;
-  if (url.startsWith("node:")) return;
+  if (url.startsWith("node:")) {
+    // NODE-10: Node resolves a built-in, by either spelling, to its `node:` URL; an edition's file reaches only the ones
+    // its edition declared, as read at start.
+    if (from !== undefined && !from.builtins.has(url)) throw new EditionLoadRefused(`${from.name} imports ${url.slice(0, 64)}, a built-in it did not declare: an edition's files import only the built-ins its package.json declared at start (node/RULES.md NODE-10)`);
+    return;
+  }
   if (!url.startsWith("file:")) {
     if (from !== undefined) refuse(`${from.name} imports ${url.slice(0, 64)}, which is no file of its own`);
     return;
@@ -210,9 +250,9 @@ export interface SignedListing {
  * the list, and imports that entry. Call it after the lockdown, whose load hook does the judging.
  */
 export async function importEdition(files: EditionFiles, signed?: SignedListing): Promise<Record<string, unknown>> {
-  const unlisted = signed === undefined ? [] : files.files.filter((f) => signed.digestOf(f.path) !== f.sha256).map((f) => relative(files.root, f.path).split(sep).join("/"));
+  const unlisted = signed === undefined ? [] : [...files.files, files.manifest].filter((f) => signed.digestOf(f.path) !== f.sha256).map((f) => relative(files.root, f.path).split(sep).join("/"));
   if (signed !== undefined && unlisted.length > 0) throw signed.refused(`${unlisted.join(", ")}: a file the edition's walk read is not in the signed listing with the same bytes, so the node would load what the release check did not hash (node/RULES.md NODE-9)`);
-  admitted.set(files.root, Object.freeze({ name: files.name, root: files.root, files: new Map(files.files.map((f) => [f.path, f.sha256] as const)) }));
+  admitted.set(files.root, Object.freeze({ name: files.name, root: files.root, files: new Map(files.files.map((f) => [f.path, f.sha256] as const)), builtins: new Set(files.builtins) }));
   let held = false;
   try {
     const probe: string = pathToFileURL(join(files.root, "package.json")).href;

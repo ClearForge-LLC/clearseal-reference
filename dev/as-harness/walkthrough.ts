@@ -3,7 +3,7 @@
 // DEVELOPMENT CODE, NOT A PRODUCT, and never reachable from a deployed edition. The authorization server it
 // starts is a development tool with no identity, consent, storage, revocation or key custody.
 //
-// Needs, once, from the repository root: `npm ci && npm ci --prefix dev/as-harness`. Its npm script builds the
+// Needs, once, from the repository root: `npm ci --ignore-scripts && npm ci --ignore-scripts --prefix dev/as-harness`. Its npm script builds the
 // workspaces before it runs; `node walkthrough.ts` alone needs `npm run build` first.
 //
 // It starts the development authorization server (server.ts) and a teaching node (the core's own bin, the

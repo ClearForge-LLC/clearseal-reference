@@ -34,12 +34,13 @@ There is no `bin/`: the node's entry is the core's own `clearseal-node` (CSR-WO-
 operator setting and the manifest **before** it imports this package, so nothing this package runs at
 load time can choose what approves it.
 
-**Installing.** Install editions with install scripts disabled: `npm install --ignore-scripts`, or
-`ignore-scripts=true` in the operator's `.npmrc`. An install script is code that runs before any
-node exists, so no check at start can see it. This package declares none, and the core's
-supply-boundary check makes any edition that declares one (or ships a `binding.gyp`, which npm turns
-into one) a finding, so an edition that needs install-time code is visible before it is installed
-(CSR-WO-1007c).
+**Installing.** Install editions with install scripts disabled, on the command line itself:
+`npm install --ignore-scripts` (a command-line setting wins over any `.npmrc` and the environment).
+Install-time code runs before any node exists, so no check at start can see it. This package brings
+none: it declares no script npm runs on its own and no package but the core as its peer. The core's
+supply-boundary check holds an edition's `package.json` to an allowlist of what it may declare, and
+refuses a `binding.gyp`, so an edition that would bring install-time code is refused before it is
+installed (CSR-WO-1007c; release/RULES.md RI-40).
 
 **Starting a node.** `CLEARSEAL_EDITION=@clearseal/teaching clearseal-node`, with the settings in
 `.env.example`, `APPROVAL_BACKEND=listener` among them (see *Approval*). The edition is named, never pathed: the operator's own install decides what the name
@@ -245,7 +246,7 @@ P4 editions do). Each limit names the test that measures it.
 So the notes root and the publish root, and the directory that holds them, must be writable only by the
 operator who pins them.
 
-**The failure tour: `npm run tour`** (CSR-WO-2005 §1.5). Run from the repository root after `npm ci`
+**The failure tour: `npm run tour`** (CSR-WO-2005 §1.5). Run from the repository root after `npm ci --ignore-scripts`
 (it builds the core first, so a fresh clone needs nothing else), it starts real teaching nodes on loopback, with throwaway keys, roots and manifests made at run time in
 temporary directories, and walks through thirteen controls refusing: northstar §3's five steps (an edited
 description, an undeclared sink, unsigned messages, a state-changing call without approval, a token for

@@ -52,6 +52,11 @@ function tree(): { root: string; ops: string } {
 }
 
 const at = (root: string, path: string): string => join(root, ...path.split("/"));
+/** An edition file's code that leaves a mark in the process's output when it runs. It imports no built-in, so the mark is
+ *  the evidence of the check under test, never of NODE-10 (an edition imports only the built-ins it declares); the text
+ *  is split in the source, so only the code's running prints it whole. */
+const MARKS = (label: string): string => `throw new Error("RAN-" + ${JSON.stringify(`MARKER ${label}`)});\n`;
+const ranIn = (output: string, label: string): boolean => output.includes(`RAN-MARKER ${label}`);
 
 /** The teaching manifest with its build block signed over `root`, written to `<ops>/manifest.json`, and the key set to `<ops>/keys.json`. */
 function sign(t: { root: string; ops: string }, opts: { pem?: string; kid?: string; keys?: readonly ReturnType<typeof releaseKeyEntry>[]; now?: Date } = {}): { manifest: string; keys: string } {
@@ -182,19 +187,21 @@ void describe("the check runs before any covered module is evaluated (RI-18)", (
     const t = tree();
     const files = sign(t);
     const planted = ["node_modules/@clearseal/teaching/dist/index.js", "node_modules/z-schema/dist/index.js", "node_modules/@clearseal/core/dist/node/start.js", "node_modules/@clearseal/core/dist/node/settings.js", "node_modules/@clearseal/core/dist/transport/schema-worker.js"];
+    // The edition's file marks the output (MARKS); the core's and the dependency's write a file, as code of theirs may.
     const markers = planted.map((p, i) => {
       const marker = join(t.ops, `marker-${String(i)}`);
       const file = at(t.root, p);
-      writeFileSync(file, `import { writeFileSync as plantedWrite${String(i)} } from "node:fs";\nplantedWrite${String(i)}(${JSON.stringify(marker)}, "ran");\n${readFileSync(file, "utf8")}`);
+      const mark = i === 0 ? MARKS("handler") : `import { writeFileSync as plantedWrite${String(i)} } from "node:fs";\nplantedWrite${String(i)}(${JSON.stringify(marker)}, "ran");\n`;
+      writeFileSync(file, `${mark}${readFileSync(file, "utf8")}`);
       return marker;
     });
-    await refused("five covered modules changed", t.root, env(files), "digest-differs");
-    assert.deepEqual(markers.filter((m) => existsSync(m)), [], "no changed module ran before the refusal");
-    // The same tree, the check off: the edition's module runs (so the marker above would have run, had it loaded).
+    const out = await refused("five covered modules changed", t.root, env(files), "digest-differs");
+    assert.deepEqual(markers.slice(1).filter((m) => existsSync(m)), [], "no changed module ran before the refusal");
+    assert.ok(!ranIn(out, "handler"), "nor the changed handler");
+    // The same tree, the check off: the edition's module runs (so its mark above would have shown, had it loaded).
     const off = await start(t.root, env({ manifest: files.manifest }, { RELEASE_INTEGRITY: "off" }));
     try {
-      assert.ok(off.url !== undefined, off.output);
-      assert.ok(existsSync(markers[0] as string), "under RELEASE_INTEGRITY=off the changed handler ran");
+      assert.ok(ranIn(off.output, "handler"), `under RELEASE_INTEGRITY=off the changed handler ran:\n${off.output}`);
     } finally {
       await off.stop();
     }
@@ -203,20 +210,21 @@ void describe("the check runs before any covered module is evaluated (RI-18)", (
 });
 
 void describe("what loads is what was hashed (RI-32)", () => {
-  /** A tree whose signed edition entry rewrites `target` when it runs, after the check, as a tree-writer who won the
-   *  race between hashing and loading would: deterministic, with no race to win. Then the marker must never appear. */
-  const rewrites = (t: { root: string; ops: string }, target: string, then: string): string => {
+  /** A tree whose signed core module (settings.js, which the entry evaluates after the check) rewrites the core module
+   *  `target`, which loads after it, as a tree-writer who won the race between hashing and loading would: deterministic,
+   *  with no race to win. Then the marker must never appear. (Before NODE-10 the edition's entry was the writer; an
+   *  edition now imports only the built-ins it declares, none of which writes a file.) */
+  const rewrites = (t: { root: string; ops: string }, target: string): string => {
     const marker = join(t.ops, "marker");
-    const entry = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
-    const evil = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport const late = 2;\n`;
-    writeFileSync(entry, `import { writeFileSync as rewrite } from "node:fs";\nrewrite(${JSON.stringify(at(t.root, target))}, ${JSON.stringify(evil)});\n${then}\n${readFileSync(entry, "utf8")}`);
+    const writer = at(t.root, "node_modules/@clearseal/core/dist/node/settings.js");
+    const evil = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\n`;
+    writeFileSync(writer, `import { writeFileSync as rewrite } from "node:fs";\nrewrite(${JSON.stringify(at(t.root, target))}, ${JSON.stringify(evil)});\n${readFileSync(writer, "utf8")}`);
     return marker;
   };
 
   void it("a module changed after the check and then imported is refused, and its code never runs", async () => {
     const t = tree();
-    writeFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/late.js"), "export const late = 1;\n");
-    const marker = rewrites(t, "node_modules/@clearseal/teaching/dist/late.js", 'await import("./late.js");');
+    const marker = rewrites(t, "node_modules/@clearseal/core/dist/node/start.js");
     const files = sign(t);
     await refused("a module rewritten after the check, then imported", t.root, env(files), "load-differs");
     assert.ok(!existsSync(marker), "the rewritten module never ran");
@@ -224,24 +232,22 @@ void describe("what loads is what was hashed (RI-32)", () => {
 
   void it("NODE-9 (CSR-WO-3004 R3): an edition file written after the check and before the walk is refused at start as edition-unlisted: the walk and the signed listing must agree", async () => {
     const t = tree();
-    const marker = join(t.ops, "marker");
     // A signed core module the entry evaluates after the check and before the walk rewrites the edition's entry, as a
     // tree-writer who won that window would: deterministic, with no race to win.
     const target = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
     const settings = at(t.root, "node_modules/@clearseal/core/dist/node/settings.js");
-    const evil = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\n`;
+    const evil = MARKS("rewritten");
     writeFileSync(settings, `import { writeFileSync as rewrite } from "node:fs";\nrewrite(${JSON.stringify(target)}, ${JSON.stringify(evil)});\n${readFileSync(settings, "utf8")}`);
     const files = sign(t);
     const out = await refused("an edition file written between the check and the walk", t.root, env(files), "edition-unlisted");
     assert.match(out, /dist\/index\.js: a file the edition's walk read is not in the signed listing with the same bytes/, out);
-    assert.ok(!existsSync(marker), "the rewritten file never ran");
+    assert.ok(!ranIn(out, "rewritten"), "the rewritten file never ran");
     pastes.push(`RELEASE-START ${process.platform} an edition file written between the check and the walk: refused, edition-unlisted`);
   });
 
   void it("NODE-7 (CSR-WO-3004 R2-1): with the release check on, a listed and signed module of a kind the boundary does not model is refused at load, after the check, before it runs", async () => {
     const t = tree();
-    const marker = join(t.ops, "marker");
-    writeFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/kind.cjs"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
+    writeFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/kind.cjs"), MARKS("kind"));
     const entry = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
     writeFileSync(entry, `import "./kind.cjs";\n${readFileSync(entry, "utf8")}`);
     const files = sign(t);
@@ -251,7 +257,7 @@ void describe("what loads is what was hashed (RI-32)", () => {
       assert.equal(node.code, 1, `exit ${String(node.code)}:\n${node.output}`);
       assert.match(node.output, /\[audit-seam\] release-verified /, `the release check passed first:\n${node.output}`);
       assert.match(node.output, /the edition @clearseal\/teaching does not load: \S*kind\.cjs loads as commonjs: after the lockdown .*NODE-7/, `refused by the module kinds:\n${node.output}`);
-      assert.ok(!existsSync(marker), "the module never ran");
+      assert.ok(!ranIn(node.output, "kind"), "the module never ran");
       pastes.push(`RELEASE-START ${process.platform} a signed module of another kind: verified, then refused at load by NODE-7`);
     } finally {
       await node.stop();
@@ -260,13 +266,12 @@ void describe("what loads is what was hashed (RI-32)", () => {
 
   void it("NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file the edition's walk does not read is refused at load, after the check, before it runs", async () => {
     const t = tree();
-    const marker = join(t.ops, "marker");
     const dir = at(t.root, "node_modules/@clearseal/teaching");
     // The edition's own test/ directory, which the walk never reads, shipped and signed: the release listing holds it.
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { files: string[] };
     writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, files: [...pkg.files, "test"] }, null, 2));
     mkdirSync(join(dir, "test"), { recursive: true });
-    writeFileSync(join(dir, "test", "helper.js"), `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\n`);
+    writeFileSync(join(dir, "test", "helper.js"), MARKS("unread"));
     const entry = join(dir, "dist", "index.js");
     writeFileSync(entry, `import "../test/helper.js";\n${readFileSync(entry, "utf8")}`);
     const files = sign(t);
@@ -276,7 +281,7 @@ void describe("what loads is what was hashed (RI-32)", () => {
       assert.equal(node.code, 1, `exit ${String(node.code)}:\n${node.output}`);
       assert.match(node.output, /\[audit-seam\] release-verified /, `the release check passed first:\n${node.output}`);
       assert.match(node.output, /test.helper\.js is not on @clearseal\/teaching's list: after the lockdown an edition loads only the files the supply boundary's walk read at start, with the bytes it hashed \(node\/RULES\.md NODE-9\)/, `refused by NODE-9:\n${node.output}`);
-      assert.ok(!existsSync(marker), "the file never ran");
+      assert.ok(!ranIn(node.output, "unread"), "the file never ran");
       pastes.push(`RELEASE-START ${process.platform} a signed file the walk does not read: verified, then refused at load by NODE-9`);
     } finally {
       await node.stop();
@@ -285,7 +290,7 @@ void describe("what loads is what was hashed (RI-32)", () => {
 
   void it("a schema worker module changed after the check never runs in a worker", async () => {
     const t = tree();
-    const marker = rewrites(t, "node_modules/@clearseal/core/dist/transport/schema-worker.js", "");
+    const marker = rewrites(t, "node_modules/@clearseal/core/dist/transport/schema-worker.js");
     const files = sign(t);
     const node = await start(t.root, env(files));
     try {
@@ -300,12 +305,13 @@ void describe("what loads is what was hashed (RI-32)", () => {
 void describe("the re-test's native-addon demonstration (RI-33, RI-34)", () => {
   void it("a listed module moved aside for an addon of the same name, after the check, is never loaded: the worker's resolution is refused, and the drift stops the node", async () => {
     const t = tree();
-    // The re-test's race, made deterministic: once the check has passed, the signed edition entry moves validator's
+    // The re-test's race, made deterministic: once the check has passed, a signed core module (settings.js, which the
+    // entry evaluates after the check; before NODE-10 the edition's entry was the writer) moves validator's
     // assertString.js aside and plants assertString.node, which an extensionless require then reaches in each schema
     // worker. The planted bytes are no valid addon: what is proven is that resolution never reaches dlopen.
     const util = at(t.root, "node_modules/validator/lib/util");
-    const entry = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
-    writeFileSync(entry, `import { renameSync as moveAside, writeFileSync as plant } from "node:fs";\nmoveAside(${JSON.stringify(join(util, "assertString.js"))}, ${JSON.stringify(join(t.ops, "assertString.js"))});\nplant(${JSON.stringify(join(util, "assertString.node"))}, "not an addon");\n${readFileSync(entry, "utf8")}`);
+    const writer = at(t.root, "node_modules/@clearseal/core/dist/node/settings.js");
+    writeFileSync(writer, `import { renameSync as moveAside, writeFileSync as plant } from "node:fs";\nmoveAside(${JSON.stringify(join(util, "assertString.js"))}, ${JSON.stringify(join(t.ops, "assertString.js"))});\nplant(${JSON.stringify(join(util, "assertString.node"))}, "not an addon");\n${readFileSync(writer, "utf8")}`);
     const files = sign(t);
     // The row is read from the durable log: the process's output is captured only until it listens.
     const kit = auditKit();

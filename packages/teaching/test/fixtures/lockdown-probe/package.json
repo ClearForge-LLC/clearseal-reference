@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": { "default": "./index.js" } },
-  "clearseal": { "exports": { "definitions": "tool-definitions", "configSchema": "configuration-schema" } }
+  "clearseal": { "exports": { "definitions": "tool-definitions", "configSchema": "configuration-schema" }, "builtins": ["node:path", "node:url"] }
 }

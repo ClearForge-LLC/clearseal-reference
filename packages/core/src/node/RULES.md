@@ -237,8 +237,8 @@ edition before it is installed, and the lockdown holds the node's process whatev
     - a module whose real path lies under an admitted edition's root is on its list, with no search or hash, loads as
       an ES module in JavaScript, and the bytes Node hands its evaluator have the listed SHA-256 (a file changed or
       added after the walk is refused, not read again);
-    - an import from one of an edition's files lands on its own list or on a `node:` built-in, nothing else (a file
-      beside the package, another package, the core);
+    - an import from one of an edition's files lands on its own list or on a `node:` built-in the edition declared
+      (NODE-10), nothing else (a file beside the package, another package, the core);
     - a module under a root that does not resolve to a real path is refused;
     - a `file:` URL named outright is judged before any resolver reads it: a verified release's hooks run inside the
       resolver, and where the kernel's real path is spelled otherwise than Node spells the release's root (a short name
@@ -250,8 +250,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     which no walk reads, must be refused by this rule's error, or the start is refused. It resolves the edition by name,
     as Node does, refuses unless the entry is on the list (a `main` that leads out of the package is refused here; Node
     itself refuses an `exports` target that does), and imports it. On a verified release, every file of the list must
-    first be in the signed listing with the same bytes, or the start is refused as `release-refused`, reason
-    `edition-unlisted`: the release check and the walk read the tree at two moments.
+    first be in the signed listing with the same bytes, and so must the `package.json` read with it (NODE-10), or the
+    start is refused as `release-refused`, reason `edition-unlisted`: the release check and the walk read the tree at
+    two moments.
   - **Edition files are JavaScript** (FEEDBACK F24). Node runs a TypeScript module through its type stripper, a
     second reader the boundary does not model; an edition's files load as JavaScript ES modules only, so its code has
     one reader. The boundary still reads an edition's TypeScript sources; the node runs what the edition ships built.
@@ -265,8 +266,7 @@ edition before it is installed, and the lockdown holds the node's process whatev
     link afresh at each import, so a link retargeted after the walk would lead past the list. By reading: a worker or
     a loader of the edition's own needs `process` or a built-in the boundary refuses (`node:worker_threads`,
     `node:module`) in a file on the list, and the list is what loads: the boundary's static rules hold for every file
-    the node runs of an edition. The hook does not refuse built-ins itself: on an edition the boundary was never run
-    on, they are the operator's to check, as they were.
+    the node runs of an edition. Which built-ins those files may import is NODE-10's, held by the hook too.
   - **Limits.** `pin approve` and `pin diff` import an edition without the lockdown (NODE-7's limits). A caller of
     `startNode` that imported the edition itself holds it to nothing here (NODE-3's limits): the rule holds on the
     entry. A module already in Node's cache is not loaded again. The list is keyed by the kernel's real path. The adversarial
@@ -282,3 +282,31 @@ edition before it is installed, and the lockdown holds the node's process whatev
     spelling";
     (`test/node/release-start.test.ts`) "NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file
     the edition's walk does not read is refused at load, after the check, before it runs".
+
+- **NODE-10** **An edition imports only the built-ins it declares** (CSR-WO-3004 R4; FEEDBACK F31, ruled in). Belt and
+  suspenders: the supply boundary and the load hook each hold an edition's built-ins, independently.
+  - **The declaration.** An edition's `package.json` declares, in its `clearseal` block, the built-ins its files import:
+    `"builtins": [...]`, present even when empty, of distinct `node:` names, each one the boundary allows an edition
+    (`ALLOWED_BUILTINS`: `node:path`, `node:url`). One reading (`declaredBuiltins` in `node/edition-files.ts`) serves the
+    boundary and the node. The teaching edition declares none.
+  - **The boundary** (rule (i)) refuses an edition whose declaration fails that reading, and a file that imports a
+    built-in the declaration does not name, as `builtin-undeclared`, beside its refusal of every built-in outside
+    `ALLOWED_BUILTINS`.
+  - **At start** the node reads the declaration from the bytes of the edition's `package.json` it hashes with the walk
+    (`editionFilesFor`), refuses to start when the reading fails, and freezes the set with the list: it is never read
+    from the tree again. On a verified release that `package.json` must be in the signed listing with the same bytes
+    (NODE-9's agreement).
+  - **The hook** refuses, at resolution, any built-in an edition's file imports that its edition did not declare,
+    whichever spelling the file used (Node resolves `path` and `node:path` alike to `node:path`). No route reaches a
+    built-in from an edition's file that the static rule does not see: an import is static and by name, or refused
+    (`import()`, `import.meta`, `require`, `process`); the hook holds the same list again, so a gap in either layer is
+    not a gap in both.
+  - **Not an edition's.** The core's own modules and its dependencies import what they import: they are the core's,
+    held by NODE-7's kinds and, on a verified release, by RI-32 and RI-33. A test that needs code with a built-in an
+    edition may not import (a writer that rewrites a file after the release check) puts it in a core module of the test
+    tree, never in an edition; the edition fixtures declare theirs like any edition.
+  - Red-proofs (`test/node/edition-files.test.ts`): "red-proof: through the entry, a file that imports a built-in its
+    package.json does not declare is refused at load, by either spelling; declared, it starts"; "a declaration outside
+    the built-ins an edition may import, or none at all, is refused at start, before the edition runs"; "the declared
+    set is the one read at start: a package.json rewritten after the walk declares nothing more";
+    (`test/boundary/supply-boundary.test.ts`) the declaration and the undeclared import, statically.

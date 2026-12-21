@@ -39,7 +39,7 @@ jobs:
         env:
           PYTHON_PATH: ${{ steps.python.outputs.python-path }}
         run: echo "CLEARSEAL_PYTHON=$PYTHON_PATH" >> "$GITHUB_ENV"
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
       # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
       # and nothing else, measured on this runner (a restart of any other unit stays refused); the tests run with
@@ -184,7 +184,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --self-test
       # The shards partition the manifest: total, disjoint and deterministic (CSR-WO-2008a §1.2).
@@ -209,7 +209,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --shard "${{ matrix.shard }}/${{ needs.control-deletion-plan.outputs.n }}"
 
@@ -251,8 +251,8 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
-      - run: npm ci --prefix dev/as-harness
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix dev/as-harness
       # With node, as every gate: the build, then the harness's types and its walkthrough (scripts/check.mjs).
       - run: node scripts/check.mjs walkthrough
 
@@ -287,7 +287,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # A CycloneDX bill of materials of the installed tree, verified before it is uploaded: an
       # empty or malformed file, or one missing a direct dependency, fails the job.
       - run: npm sbom --sbom-format cyclonedx > sbom.cdx.json
