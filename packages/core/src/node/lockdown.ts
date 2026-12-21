@@ -85,7 +85,6 @@ const bufferAllocOwn = getOwnPropertyDescriptor(Buffer, "alloc")?.value as (size
  *  documented start line, and every test that starts one): V8 refuses to make code from a string. */
 export const LOCKDOWN_FLAGS: readonly string[] = Object.freeze(["--disallow-code-generation-from-strings"]);
 
-
 /** NODE-2: true when a string can no longer become code in this process. Tried, never inferred from a flag's name. */
 export function codeFromStringsRefused(): boolean {
   try {

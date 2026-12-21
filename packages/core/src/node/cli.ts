@@ -45,9 +45,7 @@ import { fileURLToPath } from "node:url";
 import { auditFromEnv, openAuditStore } from "../audit/config.ts";
 import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
 import { caseCollisions, editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
-
-/** SYS-19: what reached the process with no handler of its own. */
-type LastResortClass = "uncaught-exception" | "unhandled-rejection";
+import type { LastResortClass } from "./start.ts";
 
 /** SYS-19: what answers a failure: the prepared node while the edition loads and the node starts, then the running node. */
 type LastResortTarget = (cls: LastResortClass) => Promise<void>;

@@ -49,11 +49,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
-import { ALLOWED_BUILTINS, editionWalk } from "../../src/node/edition-files.ts";
+import { ALLOWED_BUILTINS, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
 import { parseJsonStrict } from "../../src/transport/json.ts";
-
-export { ALLOWED_BUILTINS } from "../../src/node/edition-files.ts";
 
 export interface Finding {
   /** The file, relative to the edition's directory (or the entry, for an export). */
@@ -105,7 +103,7 @@ export const INSTALL_SCRIPTS: readonly string[] = ["preinstall", "install", "pos
  * held to these rules (a test imports node:test; a dependency is its own author's), and nothing shipped may import into
  * them (UNSHIPPED).
  */
-const UNSHIPPED: readonly string[] = ["test", "node_modules"];
+const UNSHIPPED: readonly string[] = [...SKIP_TOP];
 
 /** The edition's source files, by the core's walk. A symbolic link anywhere in the tree is itself a finding. */
 function sourceFiles(dir: string, findings: Finding[]): string[] {
