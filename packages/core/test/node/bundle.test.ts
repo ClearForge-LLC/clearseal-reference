@@ -23,7 +23,8 @@ import { promisify } from "node:util";
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 import { parseManifest, serializeManifest } from "../../src/pinning/manifest.ts";
-import { BUNDLE_INSTALL, isolatedNpmArgs } from "../../src/release/bundle-tool.ts";
+import { type Bundle, bundleText, parseBundle, sha256Hex } from "../../src/release/bundle.ts";
+import { BUNDLE_INSTALL, integrityOf, isolatedNpmArgs } from "../../src/release/bundle-tool.ts";
 import { distributionDigest, distributionListing } from "../../src/release/digest.ts";
 import { signBuild } from "../../src/release/sign.ts";
 import { releaseKeys } from "../release/tree.ts";
@@ -61,16 +62,16 @@ function offEnv(bundle: string = manifestOf(BUNDLE)): Record<string, string> {
 }
 
 /** The tree at `root` signed as it stands, and the node's environment with the release check on. */
-function onEnv(root: string): Record<string, string> {
+function onEnv(root: string, edition: string = EDITION, bundle: string = BUNDLE): Record<string, string> {
   const ops = fresh("ops");
   mkdirSync(ops);
   const manifest = parseManifest(PINNED);
-  const digest = distributionDigest(distributionListing(root, EDITION), manifest.manifest_hash);
+  const digest = distributionDigest(distributionListing(root, edition), manifest.manifest_hash);
   const build = signBuild({ commit: "5b".repeat(20), distributionDigest: digest, signer: signerFromPem(K.kid, K.pem), keys: K.keys });
   writeFileSync(join(ops, "manifest.json"), serializeManifest({ ...manifest, build }));
   writeFileSync(join(ops, "keys.json"), JSON.stringify(K.keys));
   const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY"));
-  return cleanEnv({ ...config, CLEARSEAL_MANIFEST: join(ops, "manifest.json"), CLEARSEAL_RELEASE_KEYS: join(ops, "keys.json"), CLEARSEAL_BUNDLE: manifestOf(BUNDLE) });
+  return cleanEnv({ ...config, CLEARSEAL_EDITION: edition, CLEARSEAL_MANIFEST: join(ops, "manifest.json"), CLEARSEAL_RELEASE_KEYS: join(ops, "keys.json"), CLEARSEAL_BUNDLE: manifestOf(bundle) });
 }
 
 async function start(entry: string, env: Record<string, string>): Promise<Started> {
@@ -399,3 +400,111 @@ function unsignedOnEnv(): Record<string, string> {
   const config = Object.fromEntries(Object.entries(TEACHING_CONFIG).filter(([k]) => k !== "RELEASE_INTEGRITY"));
   return cleanEnv({ ...config, CLEARSEAL_RELEASE_KEYS: join(ops, "keys.json"), CLEARSEAL_BUNDLE: manifestOf(BUNDLE) });
 }
+
+/**
+ * A bundle written by hand, which rule (j) would refuse and which no boundary check ran on: the edition is the teaching
+ * edition's files under the package.json name `named`, at ret's version, installed at ret's place (a package of the
+ * core's tree, which the core loads before the lockdown) in ret's stead. Its lockfile, package.json and manifest agree
+ * with it, so start's comparison with the bundle passes. The edition's entry writes a line if it ever runs.
+ */
+function slotBundle(named: string): string {
+  const b = fresh("slot-bundle");
+  cpSync(BUNDLE, b, { recursive: true });
+  const manifest = parseBundle(readFileSync(manifestOf(b), "utf8"));
+  const at = (path: string): Bundle["packages"][number] => manifest.packages.find((p) => p.path === path) as Bundle["packages"][number];
+  const [ret, teaching, core] = [at("node_modules/ret"), at("node_modules/@clearseal/teaching"), at("node_modules/@clearseal/core")];
+  const src = fresh("slot-edition");
+  cpSync(join(REPO, "packages", "teaching"), src, { recursive: true, filter: (f) => !f.split(/[\\/]/).includes("node_modules") });
+  const fields = { ...(JSON.parse(readFileSync(join(src, "package.json"), "utf8")) as Record<string, unknown>), name: named, version: ret.version };
+  writeFileSync(join(src, "package.json"), JSON.stringify(fields));
+  writeFileSync(join(src, "dist", "index.js"), `console.error("SLOT-EDITION-RAN");\n${readFileSync(join(src, "dist", "index.js"), "utf8")}`);
+  const tgz = packed(src);
+  const file = `slot-edition-${ret.version}.tgz`;
+  for (const p of [ret, teaching]) rmSync(join(b, ...p.tarball.split("/")));
+  writeFileSync(join(b, "tarballs", file), tgz);
+  const integrity = integrityOf(tgz);
+  const dependencies = { "@clearseal/core": `file:${core.tarball}`, ret: `file:tarballs/${file}` };
+  const lock = JSON.parse(readFileSync(join(b, "package-lock.json"), "utf8")) as { packages: Record<string, Record<string, unknown>> };
+  delete lock.packages["node_modules/@clearseal/teaching"];
+  (lock.packages[""] as Record<string, unknown>)["dependencies"] = dependencies;
+  lock.packages["node_modules/ret"] = { version: ret.version, resolved: `file:tarballs/${file}`, integrity, peerDependencies: fields["peerDependencies"] };
+  const pkgText = `${JSON.stringify({ name: "clearseal-bundle", private: true, dependencies }, null, 2)}\n`;
+  const lockText = `${JSON.stringify(lock, null, 2)}\n`;
+  writeFileSync(join(b, "package.json"), pkgText);
+  writeFileSync(join(b, "package-lock.json"), lockText);
+  const listing = distributionListing(installBundle(b, fresh("slot-listing")), "ret");
+  const packages = [...manifest.packages.filter((p) => p !== ret && p !== teaching), { path: "node_modules/ret", name: "ret", version: ret.version, integrity, tarball: `tarballs/${file}` }].sort((x, y) => (x.path < y.path ? -1 : 1));
+  const files = listing.entries.map((e) => ({ path: e.path, mode: e.mode, size: e.size, sha256: e.sha256 }));
+  writeFileSync(manifestOf(b), bundleText({ ...manifest, edition: "ret", package: sha256Hex(Buffer.from(pkgText)), lockfile: sha256Hex(Buffer.from(lockText)), packages, files }));
+  return b;
+}
+
+/**
+ * A copy of the repository's workspace, as the deletion runner makes one: its package.json and lockfile, the core's and
+ * the edition's package.json and the files it packs, each workspace link as npm makes it, and every other package the lockfile
+ * pins at the top a link to the repository's own install.
+ */
+function workspaceCopy(): string {
+  const x = fresh("workspace");
+  for (const f of ["package.json", "package-lock.json"]) cpSync(join(REPO, f), join(x, f));
+  for (const ws of [["packages", "core"], ["packages", "teaching"]]) {
+    const files = (JSON.parse(readFileSync(join(REPO, ...ws, "package.json"), "utf8")) as { files: string[] }).files;
+    for (const f of ["package.json", ...files]) cpSync(join(REPO, ...ws, f), join(x, ...ws, f), { recursive: true });
+  }
+  const lock = (JSON.parse(readFileSync(join(REPO, "package-lock.json"), "utf8")) as { packages: Record<string, Record<string, unknown>> }).packages;
+  for (const [key, entry] of Object.entries(lock)) {
+    const segments = key.split("/");
+    if (segments[0] !== "node_modules" || segments.lastIndexOf("node_modules") !== 0) continue;
+    mkdirSync(join(x, ...segments.slice(0, -1)), { recursive: true });
+    const target = entry["link"] === true ? join(x, ...String(entry["resolved"]).split("/")) : join(REPO, ...segments);
+    mkdirSync(target, { recursive: true });
+    symlinkSync(target, join(x, ...segments), "junction");
+  }
+  return x;
+}
+
+void describe("CSR-WO-3004 R6 (RI-45, RI-46): start holds the development tree to its lockfile, and the edition to its own place", () => {
+  void it("F42: a copy of the workspace whose installed package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree", async () => {
+    const honestCopy = workspaceCopy();
+    await listens("a copy of the workspace, as its lockfile pins it", join(honestCopy, "packages", "core", "dist", "node", "cli.js"), offEnv(""), /release-integrity-off \{"tree":"development"\}/);
+    const swapped = workspaceCopy();
+    const ret = join(swapped, "node_modules", "ret");
+    rmSync(ret);
+    cpSync(join(REPO, "node_modules", "ret"), ret, { recursive: true });
+    const main = join(ret, "dist", "index.js");
+    writeFileSync(main, `console.error("SWAPPED-DEPENDENCY-RAN");\n${readFileSync(main, "utf8")}`);
+    const node = await start(join(swapped, "packages", "core", "dist", "node", "cli.js"), offEnv(""));
+    try {
+      assert.equal(node.url, undefined, node.output);
+      assert.match(node.output, /ReleaseRefused: release integrity: dev-tree-differs: node_modules\/ret \(dist\/index\.js other bytes\)/, node.output);
+      assert.match(node.output, /\[audit-seam\] release-refused \{"reason":"dev-tree-differs"\}/, node.output);
+      assert.doesNotMatch(node.output, /SWAPPED-DEPENDENCY-RAN/, node.output);
+    } finally {
+      await node.stop();
+    }
+    pastes.push(`BUNDLE ${process.platform} F42: a workspace copy with a swapped package refused at start (dev-tree-differs)`);
+  });
+
+  void it("F43: a hand-written bundle whose edition takes the place of a package of the core's tree is refused at start, the check off and on, by its name and by the package that depends on it; the edition's code never runs", async () => {
+    for (const [named, detail] of [
+      ["slot-edition", /node_modules\/ret\/package\.json names slot-edition: the edition is the package its place installs/],
+      ["ret", /node_modules\/safe-regex2 depends on ret, the edition's name: the core's tree would load the edition before the lockdown/],
+    ] as const) {
+      const b = slotBundle(named);
+      const root = installBundle(b, fresh("slot-installed"));
+      for (const [check, env] of [["off", cleanEnv({ ...TEACHING_CONFIG, CLEARSEAL_EDITION: "ret", CLEARSEAL_BUNDLE: manifestOf(b) })], ["on", onEnv(root, "ret", b)]] as const) {
+        const node = await start(entryOf(root), env);
+        try {
+          assert.equal(node.url, undefined, `${named}, the check ${check}: the node started:\n${node.output}`);
+          assert.match(node.output, /ReleaseRefused: release integrity: edition-place: /, `${named}, the check ${check}:\n${node.output}`);
+          assert.match(node.output, detail, `${named}, the check ${check}:\n${node.output}`);
+          assert.match(node.output, /\[audit-seam\] release-refused \{"reason":"edition-place"\}/, `${named}, the check ${check}:\n${node.output}`);
+          assert.doesNotMatch(node.output, /SLOT-EDITION-RAN/, `${named}, the check ${check}: the edition's code ran:\n${node.output}`);
+        } finally {
+          await node.stop();
+        }
+      }
+    }
+    pastes.push(`BUNDLE ${process.platform} F43: an edition in a place of the core's tree refused at start, the check off and on (edition-place)`);
+  });
+});

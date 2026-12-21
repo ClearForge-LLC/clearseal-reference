@@ -43,6 +43,7 @@ const VERIFIER: readonly string[] = [
   "release/mounts.js",
   "release/sign.js",
   "release/start-check.js",
+  "release/tree-check.js",
   "transport/json.js",
   "transport/jsonrpc.js",
   "transport/request-state.js",

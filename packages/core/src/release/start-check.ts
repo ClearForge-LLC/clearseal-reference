@@ -24,6 +24,7 @@ import { distributionDigest, distributionListing, HEX64, type Listing, printable
 import { parseReleaseKeys } from "./keys.ts";
 import { mountsExposingRoot, readMountinfo } from "./mounts.ts";
 import { type BuildRefusal, verifyBuild } from "./sign.ts";
+import { checkDevelopmentTree, checkEditionPlace } from "./tree-check.ts";
 
 /** RELEASE_INTEGRITY, CLEARSEAL_RELEASE_KEYS and CLEARSEAL_BUNDLE, as the snapshot holds them (RI-20, RI-43). */
 export interface ReleaseSettings {
@@ -60,7 +61,7 @@ export function releaseSettingsFrom(env: Readonly<Record<string, string>>): Rele
 const BUNDLE_REQUIRED = "CLEARSEAL_BUNDLE is required: the absolute path of the manifest of the bundle the tree was installed from, outside the distribution root; an installed tree starts only as its bundle's (release/RULES.md RI-43)";
 
 /** Why a start was refused: the step that failed, or the build block's own reason (RI-19). */
-export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | "mount-inside-root" | "edition-unlisted" | "bundle" | "bundle-differs" | BuildRefusal;
+export type ReleaseRefusal = "not-a-release" | "manifest" | "keys" | "keys-inside-root" | "listing" | "keys-shared" | "file-inside-root" | "load-differs" | "resolve-refused" | "native-code" | "mount-inside-root" | "edition-unlisted" | "bundle" | "bundle-differs" | "dev-tree-differs" | "edition-place" | BuildRefusal;
 
 /** A start the release check refused: the reason, by name, and the detail (paths and rules, never key material). */
 export class ReleaseRefused extends NodeStartError {
@@ -250,6 +251,15 @@ function bundledTree(root: string, listing: Listing, bundlePath: string | URL, e
   };
 }
 
+/** RI-46: the edition at its own name's place, and no package of the core's tree bearing or declaring its name. */
+function editionPlaced(root: string, core: string, edition: string): void {
+  try {
+    checkEditionPlace(root, core, edition);
+  } catch (err) {
+    throw new ReleaseRefused("edition-place", `${err instanceof Error ? err.message : "the edition's place could not be read"} (RI-46)`);
+  }
+}
+
 /** `err` as a ReleaseRefused naming `step`, whatever threw it, with what is known of the root (RI-19). */
 function refusedAt(err: unknown, step: ReleaseRefusal, contains: ((path: string) => boolean) | undefined): ReleaseRefused {
   const refused = err instanceof ReleaseRefused ? err : new ReleaseRefused(step, err instanceof Error ? err.message : "the check could not complete");
@@ -275,6 +285,14 @@ export function checkInstalled(opts: { readonly entryUrl: string; readonly editi
       const core = resolved(fileURLToPath(new URL("../../", opts.entryUrl)));
       if (!inWorkspace(core)) throw new ReleaseRefused("not-a-release", `the core at ${core} runs neither from an install (<root>/node_modules/@clearseal/core, from its bundle) nor from this repository's workspace (<repository>/packages/core): a node starts from its bundle's install, or from the source tree (RI-43, RI-44)`);
       if (opts.bundlePath !== undefined) throw new ReleaseRefused("bundle", "CLEARSEAL_BUNDLE is set, and the core runs from its source tree, not from an install: a development tree has no bundle; unset it, or start the bundle's install (RI-44)");
+      // RI-45: what is installed in the workspace is what its lockfile pins, as an install is its bundle's.
+      const repository = dirname(dirname(core));
+      try {
+        checkDevelopmentTree(repository);
+      } catch (err) {
+        throw new ReleaseRefused("dev-tree-differs", `${err instanceof Error ? err.message : "the development tree could not be read"}: a development tree's installed packages are its lockfile's (RI-45)`);
+      }
+      editionPlaced(repository, core, opts.edition);
       return undefined;
     }
     step = "bundle";
@@ -282,7 +300,9 @@ export function checkInstalled(opts: { readonly entryUrl: string; readonly editi
     step = "listing";
     const listing = distributionListing(root, opts.edition);
     contains = (path: string): boolean => whereInRoot(root, path, listing.identities) !== undefined;
-    return bundledTree(root, listing, opts.bundlePath, opts.entryUrl, contains);
+    const tree = bundledTree(root, listing, opts.bundlePath, opts.entryUrl, contains);
+    editionPlaced(root, join(root, "node_modules", "@clearseal", "core"), opts.edition);
+    return tree;
   } catch (err) {
     throw refusedAt(err, step, contains);
   }
@@ -332,6 +352,7 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
     // RI-43: the signed tree is its bundle's too: what was signed, what was checked and what loads are one listing.
     step = "bundle";
     const tree = bundledTree(root, listing, opts.bundlePath, opts.entryUrl, inRoot);
+    editionPlaced(root, join(root, "node_modules", "@clearseal", "core"), opts.edition);
     const entry = keys.find((k) => k.kid === check.kid) as KeyEntry;
     return Object.freeze({
       ...tree,
