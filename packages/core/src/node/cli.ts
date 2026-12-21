@@ -205,7 +205,7 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
  * Starts the node the environment describes. Returns its URL; throws to refuse start. `execArgv` is the
  * command line's flags, before the script: the process's own unless a caller names them.
  */
-export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
+export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void>; holdLastResort: () => () => void }> {
   // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
   // Names that collide on Windows are found first, since the copy keeps only one of each.
   const collisions = caseCollisions(env);
@@ -258,7 +258,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified?.contains);
     throw err;
   }
-  const [{ captureSettings }, { PreparedNode, startNode }, { lockDown }] = core;
+  const [{ captureSettings }, { installLastResort, PreparedNode, startNode }, { lockDown }] = core;
   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
   // bytes it read, so the gate parses what was verified.
   const settings = captureSettings(frozen);
@@ -280,7 +280,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     }
     // 4: its two values, and start.
     const t = await startNode(editionFrom(settings.editionName, mod), prepared);
-    return { url: t.url, close: () => t.close() };
+    // SYS-19 (CSR-WO-3004 R2-5): the entry installs the last resort on its own process (holdLastResort below).
+    return { url: t.url, close: () => t.close(), holdLastResort: () => installLastResort(t) };
   } catch (err) {
     await prepared.close();
     throw err;
@@ -307,6 +308,8 @@ function isMain(): boolean {
 if (isMain()) {
   try {
     const node = await runNode(process.env);
+    // SYS-19: an edition's uncaught failure answers and records every call in flight, then the node exits non-zero.
+    node.holdLastResort();
     console.log(`clearseal-node listening on ${node.url}`);
   } catch (err) {
     console.error(`clearseal-node: ${err instanceof Error ? `${err.name}: ${err.message}` : "the node did not start"}`);

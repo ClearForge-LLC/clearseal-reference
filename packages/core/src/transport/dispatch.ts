@@ -26,7 +26,7 @@ import { argumentsDigest, openState, sealState, type StateBinding } from "./requ
 import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
 import { cageFacade, type Facade } from "../containment/facade.ts";
-import { anySignalOwn, applyOwn, clearTimeoutOwn, freezeOwn, frozenCopyOwn, isPromiseOwn, jsonParseOwn, jsonStringifyOwn, methodOf, nullObject, PromiseOwn, queueMicrotaskOwn, raceOwn, setTimeoutOwn, thenOwn, timerHolds } from "../containment/own.ts";
+import { applyOwn, clearTimeoutOwn, freezeOwn, frozenCopyOwn, handedSignalOwn, isPromiseOwn, jsonParseOwn, jsonStringifyOwn, methodOf, monotonicNowOwn, nullObject, PromiseOwn, queueMicrotaskOwn, raceOwn, setTimeoutOwn, thenOwn, timerHolds } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -71,6 +71,11 @@ export interface DispatchContext {
   digestArgs: (args: unknown) => string;
   /** Keeps the in-flight slot until a started handler settles, even after the response (F3). */
   trackHandler: (running: Promise<unknown>) => void;
+  /** SYS-19 (CSR-WO-3004 R2-5): registers how this call's handler stops when the node's last resort runs; returns the
+   *  function that takes it off again. */
+  onStop: (stop: () => void) => () => void;
+  /** SYS-19: true once the node's last resort has run: no handler starts after it. */
+  stopping: () => boolean;
   /** Called once when a `tools/call` names an admitted tool, before its headers and arguments are
    *  checked: the tripwire's count (CSR-WO-2007 §1.3, tripwire/RULES.md TW-1). It returns nothing
    *  and never throws, so it cannot refuse, delay or alter the call (TW-6). Called with undefined when
@@ -438,6 +443,8 @@ function checkNoCursor(params: Record<string, unknown>): void {
 const REACH_KIND: Readonly<Record<Reach["kind"], string>> = { fs: "file system", net: "network", svc: "service" };
 
 class HandlerTimeout extends Error {}
+/** SYS-19: the node's last resort stopped the call while its handler ran. */
+class HandlerStopped extends Error {}
 
 /** What a handler is handed besides its arguments, before its signal is added. */
 type HandlerContext = Omit<CallContext, "signal">;
@@ -529,16 +536,15 @@ function sinkRedacted(sink: string, values: readonly (readonly [string, string])
  */
 async function runCall(era: Era, binding: StateBinding, target: Target, args: Record<string, unknown>, params: Record<string, unknown>, caps: Record<string, unknown>, ctx: DispatchContext): Promise<Record<string, unknown>> {
   const modern = era === MODERN_VERSION;
-  // R1: the request's input responses, from which a handler may build a sink. N1, N2: walked lazily, once,
-  // on the first refused reach of a target with values (a primitive), never for a tool.
-  let inputResponsesGiven: unknown;
-  let inResponses: ((sink: string) => boolean) | undefined;
+  // R1: whether a refused sink holds a string of the request's input responses, from which a handler may build one.
+  // N1 (CSR-WO-3004 R2-4): built once, before the handler, from the core's frozen copy, for a primitive only.
+  let inResponses: (sink: string) => boolean = () => false;
   // CSR-WO-1002 §1.6: a fresh cage per call, from the tool's pinned domain (empty if none).
   // Every refusal is audited as it happens; the response never carries the sink. A use of the cage after the call
   // settled is no refusal of this call's: it is the node's cage-revoked row (SYS-14, R1).
   const onRefused = (r: Reach): void => {
     // A refusal because the file is not a regular one names what it is (CSR-WO-1006 D-1).
-    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
+    ctx.audit("containment-refused", { ...target.subject, kind: r.kind, ...(target.values === undefined ? { sink: r.sink } : sinkRedacted(r.sink, target.values, inResponses, ctx)), ...(r.fileType === undefined ? {} : { fileType: r.fileType }) });
   };
   // SYS-9 (CSR-WO-3003 §1): each operation a service handle runs for this call is a service-call row, by the
   // caller, naming the subject, the operation, the unit and its outcome.
@@ -563,11 +569,15 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   // it reads what the client sent.
   const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: frozenCopyOwn(caps), cage };
   if (modern) {
-    const inputResponses = params["inputResponses"];
-    if (inputResponses !== undefined) {
-      if (!isPlainObject(inputResponses) || !Object.values(inputResponses).every(isPlainObject)) throw new Refusal(400, INVALID_PARAMS, "inputResponses must be an object of objects");
+    const given = params["inputResponses"];
+    if (given !== undefined) {
+      if (!isPlainObject(given) || !Object.values(given).every(isPlainObject)) throw new Refusal(400, INVALID_PARAMS, "inputResponses must be an object of objects");
+      // SYS-17 (CSR-WO-3004 R2-4): read once, here, before the approval gate and the handler, into a frozen deep copy that
+      // is the core's own: the gate binds it, the handler is handed it, and a primitive's matcher is built from it now, so
+      // nothing a handler does to what it holds changes what the core reads of them.
+      const inputResponses = frozenCopyOwn(given);
       callCtx.inputResponses = inputResponses;
-      inputResponsesGiven = inputResponses;
+      if (target.values !== undefined) inResponses = responseMatcher(inputResponses);
     }
     if (params["requestState"] !== undefined) {
       callCtx.state = openState(ctx.requestStateKey, params["requestState"], binding, ctx.now());
@@ -582,6 +592,9 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
     const answered = await target.approve(callCtx);
     if (answered !== undefined) return answered;
   }
+  // SYS-19 (CSR-WO-3004 R2-5): once the node's last resort has run, no handler starts; the call is answered at once.
+  // belt-and-suspenders: the stop's grace answers such a request with its row in any case; this starts no handler.
+  if (ctx.stopping()) throw new Refusal(503, INTERNAL_ERROR, "The node is stopping; retry later");
   const result = await runHandler(target, args, callCtx, ctx, cageFacade(cage, onRevoked, call));
   return shapeResult(era, binding, result, caps, ctx, target);
 }
@@ -638,12 +651,21 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
 }
 
 async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Facade, end: () => void): Promise<unknown> {
-  // R2: the clock, the race and the combined signal are captured at load (containment/own.ts), so a handler that
-  // replaced setTimeout, Promise.race or AbortSignal.any in an earlier call cannot hold this one past its limit.
-  const timeout = new AbortController();
-  const signal = anySignalOwn(ctx.signal, timeout.signal);
+  // R2: the clock and the race are captured at load (containment/own.ts), so a handler that replaced setTimeout or
+  // Promise.race in an earlier call cannot hold this one past its limit.
+  // SYS-18 (CSR-WO-3004 R2-3): the handler's signal is its own. The core aborts it, one way, at the limit, at a
+  // disconnect and at the node's last resort; the core never listens to it or reads it, and it leads to no signal of the
+  // core's, so a handler can observe its call's end but neither cause it nor change how it is recorded.
+  const handed = handedSignalOwn();
+  // SYS-18: set only by the core's own disconnect listener, on the server's signal, which no handler holds.
+  // belt-and-suspenders: since the handed signal leads to no signal of the core's, reading the server's signal here
+  // would give the same answer; the flag keeps the kind of the end off every signal.
+  let disconnected = false;
+  // SYS-19 (R2-5): when the limit began, on the core's clock: a result that settles after it is the limit's case.
+  const started = monotonicNowOwn();
   let timer: NodeJS.Timeout | undefined;
   let steered = false;
+  let unstop: (() => void) | undefined;
   const deadline = new PromiseOwn<never>((_, reject) => {
     const atLimit = (): void => {
       // belt-and-suspenders: runHandler's finally ends the cage once this rejection reaches it; this ends it at the
@@ -661,11 +683,20 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     }
     // A client disconnect ends the call: stop the clock, so no timeout is reported for it (F15).
     ctx.signal.addEventListener("abort", () => {
+      disconnected = true;
       clearTimeoutOwn(timer);
       // belt-and-suspenders: as at the limit, the end does not wait on the await chain.
       end();
+      handed.abort(new Error("client disconnected"));
       reject(new HandlerTimeout("client disconnected"));
     }, { once: true });
+    // SYS-19 (R2-5): the node's last resort ends the call as the limit would, and it is recorded as stopped.
+    unstop = ctx.onStop(() => {
+      clearTimeoutOwn(timer);
+      end();
+      handed.abort(new Error("node stopping"));
+      reject(new HandlerStopped());
+    });
   });
   // Called as a plain function, never as a method: a handler's `this` is undefined, so it cannot
   // reach its RegisteredTool and build a cage dispatch does not own (CSR-WO-1006a, -1006 A5).
@@ -674,7 +705,8 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // adversarial H6).
   const handler = target.handler;
   if (steered) {
-    timeout.abort(new Error("handler timeout"));
+    unstop?.();
+    handed.abort(new Error("handler timeout"));
     outcome.value = "handler-timeout";
     ctx.audit("handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call timed out"));
@@ -688,13 +720,22 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     queueMicrotaskOwn(() => {
       let returned: unknown;
       try {
-        returned = facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }]));
+        returned = facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal: handed.signal, cage: facade.cage }]));
       } catch (err) {
         fail(err);
         return;
       }
+      // F19 (CSR-WO-3004 R2-6): read inside the call's token, so when the result's own code (its toJSON, a getter) uses
+      // the cage, that is this call's reach, judged and recorded as any other. A throw there fails the call.
       const settle = (value: unknown): void => {
-        resolve(readOnce(value, ctx.limits.maxResultBytes));
+        let read: Settled;
+        try {
+          read = facade.run(() => readOnce(value, ctx.limits.maxResultBytes));
+        } catch (err) {
+          fail(err);
+          return;
+        }
+        resolve(read);
       };
       if (!isPromiseOwn(returned)) {
         settle(returned);
@@ -746,6 +787,10 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     }
   }
   clearTimeoutOwn(timer);
+  unstop?.();
+  // SYS-19 (CSR-WO-3004 R2-5): busy work in one call holds the shared event loop, so a result can settle after the limit
+  // before the limit's timer runs. On the core's clock, that result is the limit's case, recorded and answered as one.
+  if (failed === undefined && monotonicNowOwn() - started > ctx.limits.handlerTimeoutMs) failed = { err: new HandlerTimeout() };
   // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
   // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
   end();
@@ -772,9 +817,13 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool returned a result that could not be read"));
   }
   if (failed === undefined) return undefined;
+  if (failed.err instanceof HandlerStopped) {
+    outcome.value = "handler-crashed";
+    ctx.audit("handler-crashed", { ...target.subject });
+    throw audited(new Refusal(503, INTERNAL_ERROR, "The node stopped before the tool call finished; retry later"));
+  }
   if (failed.err instanceof HandlerTimeout) {
-    timeout.abort(new Error("handler timeout"));
-    const disconnected = ctx.signal.aborted;
+    handed.abort(new Error("handler timeout"));
     outcome.value = disconnected ? "client-disconnect" : "handler-timeout";
     ctx.audit(disconnected ? "client-disconnect" : "handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
     throw audited(new Refusal(500, INTERNAL_ERROR, disconnected ? "The client disconnected" : "The tool call timed out"));

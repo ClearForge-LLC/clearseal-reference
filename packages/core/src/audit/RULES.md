@@ -82,6 +82,8 @@ Kinds of field:
 | `handler-timeout`, `client-disconnect` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), limitMs (int) |
 | `handler-error` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `handler-result` | `transport/dispatch.ts` (CSR-WO-3004 R1, containment/RULES.md SYS-17) | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), reason (code) |
+| `handler-crashed` | `transport/dispatch.ts` (CSR-WO-3004 R2, containment/RULES.md SYS-19): a call the node's last resort stopped while its handler ran | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
+| `node-last-resort` | `node/start.ts` (CSR-WO-3004 R2, SYS-19): an uncaught failure reached the process | node | class (code), inFlight (int) |
 | `legacy-input-required` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `request-state-unsealable` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `tool-call` | `transport/dispatch.ts` | caller | tool (tool), outcome (code), args (argdigest) |

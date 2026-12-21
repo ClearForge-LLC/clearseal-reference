@@ -43,9 +43,10 @@ operator's files are containment's CNT-12.
     and indirect `eval`; a string passed to a timer is refused by Node itself (`ERR_INVALID_ARG_TYPE`).
   - Not covered: `node:vm` contexts make code from strings by their own option. An edition reaches `node:vm` only
     through `process`, which this closes.
-  - **Open (CSR-WO-3004 R1's adversarial pass, its FEEDBACK F15):** a kind of edition file whose run-time rules the
-    supply boundary does not model reaches `process` after the lockdown. Every "only through `process`" in these rules
-    and in `containment/RULES.md` holds only for the edition code the boundary models, until the gate rules.
+  - **Closed by NODE-7 (CSR-WO-3004 R2-1; R1's adversarial pass, its FEEDBACK F15):** a kind of edition file whose
+    run-time rules the supply boundary does not model reached `process` after the lockdown. Since R2 the node loads
+    only the kinds the boundary models, so every "only through `process`" in these rules and in
+    `containment/RULES.md` holds for every file an edition can load.
   - Not covered: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is not
     JavaScript from a string, and a module reaches only the imports the edition hands it, so it gives an edition no
     reach it did not have.
@@ -156,3 +157,58 @@ code the supply boundary admits (`test/fixtures/route-probe/`), run after the lo
     process-wide options, take no write", "NODE-6 (R1-5): the audit seam writes through its own console, which edition
     code's console state does not reach", "NODE-6 (R1-5): a node's audit seam, seam-only, writes through its own
     console too"; the check's, above.
+
+Since CSR-WO-3004 R2, two more routes are closed the same way, each at two layers: the supply boundary refuses the
+edition before it is installed, and the lockdown holds the node's process whatever the boundary admitted.
+
+- **NODE-7** **The node loads only the module kinds the supply boundary models** (CSR-WO-3004 R2-1, FEEDBACK F15).
+  The boundary reads an edition's ES modules and Node's built-ins it may import. Node loads other kinds of file too,
+  each with its own run-time rules, and one of them reached `process` after the lockdown. The rule is an allowlist:
+  what is not a modelled kind is refused.
+  - **Statically** (`test/boundary/supply-boundary.ts`, rule (h)): every file the boundary reads, every relative
+    import target, the package's entry (`main`) and every exports target is judged by the kind Node would load it as
+    (`nodeFormat`: its extension, then the nearest `package.json`'s `type` inside the edition, then the file's first
+    bytes), and refused (`module-kind`) unless that kind is an ES module. A file whose kind Node decides by its syntax
+    is refused too: the boundary does not guess. The boundary's kinds are
+    compared with the formats Node 24.21 reports for the same files (`test/node/module-kinds.test.ts`).
+  - **At load** (`node/lockdown.ts`, `holdModuleKinds`): before the freeze, the lockdown registers a load hook
+    (`module.registerHooks`) that refuses every module whose format is neither an ES module (`MODULE_FORMATS`) nor a
+    built-in (`LockdownError`, naming NODE-7). The hook sees the format Node chose for the file it actually resolved,
+    links followed, and it sees a `require` too. **Where it sits, measured:** in the entry, after the
+    release listing check and before the edition's import; at `startNode`, at its first line. The release check
+    verifies the bytes it listed; the hook judges what Node loads from them, so a file the listing admits but the
+    boundary does not model is still refused. Registering it earlier would change nothing (the core's own modules are
+    ES modules); later, the edition's own import would come first.
+  - **The check:** `verifyLockdown` tries a kind the hook must refuse, and the start is refused unless the import
+    fails with the hook's `LockdownError`. It does not read whether a hook is registered.
+  - **Limits.** A module already in Node's cache is not loaded again, so the hook never sees it: a module the operator
+    loaded before the lockdown (the launcher's trust, NODE-3's limits) is served as it was. `pin approve` and
+    `pin diff` (`pinning/cli.ts`) import the edition without the lockdown: they are the operator's tools, run on the
+    edition the operator is about to approve, never by the node. An edition reaches `node:module` (and so a hook of
+    its own) only through `process`, which this rule and NODE-2 close.
+  - Red-proofs (`test/node/module-kinds.test.ts`): "the static layer: the supply boundary refuses every case, by the
+    rule that reads its kind", "the static reading of a file's kind is the format Node itself gives it…", "the load
+    layer: after the lockdown the node refuses to import each case, with no static check run, before any of it is
+    evaluated"; (`test/node/lockdown.test.ts`)
+    "NODE-7 and NODE-8 (R2): the check refuses a process whose module-kind hook refused nothing, or whose timeline
+    globals are still there".
+- **NODE-8** **No process-wide timeline in an edition's reach** (CSR-WO-3004 R2-2, FEEDBACK F16). Node's performance
+  timeline records what the whole process does, every call's network requests among it, and a global reported it to
+  edition code. Before the freeze the lockdown deletes the timeline's globals (`TIMELINE_GLOBALS`, its classes) and
+  puts behind the global `performance` a frozen object with the clock alone (`now`, and `timeOrigin`). The core's own
+  clocks (the rate limiter, the schema pool, dispatch's limit) read `performance.now` through its capture at load
+  (`containment/own.ts`, `monotonicNowOwn`), never the global. The supply boundary names the same globals among its
+  forbidden ones, a labelled second layer. The check: none of them is defined, and the global `performance` is the
+  clock.
+  - **The other process-wide globals**, swept over every global name left after the lockdown (measured on Node
+    24.21), each kept, and why. Process-wide registries the core never writes to, so they carry only what edition
+    code put there: `BroadcastChannel` (one name reaches every channel of that name in the process), `navigator.locks`
+    and the object-URL registry behind `URL.createObjectURL`. Platform constants: the rest of `navigator`. Frozen
+    and holding no other call's state: `crypto` and `crypto.subtle` (NODE-3). What an edition gives them and nothing
+    else: `MessageChannel`, `structuredClone`, `queueMicrotask`, `WebAssembly` (NODE-2), `Atomics` and
+    `SharedArrayBuffer`, the encoders, streams and the fetch data classes. The timers are NODE-5's, `Buffer` NODE-4's.
+    The names the boundary refuses (`process`, `global`, `globalThis`, `fetch`, `WebSocket` and the rest of its
+    forbidden globals) stay its rule, as before. Shared module state between calls is SYS-15's choice.
+  - Red-proofs (`test/node/edition-routes.test.ts`): "NODE-8 (R2-2): the global clock holds the clock alone, and an
+    the process-wide timeline is out of an edition's reach";
+    (`test/node/lockdown.test.ts`) the check's, above.

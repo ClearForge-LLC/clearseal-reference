@@ -21,7 +21,11 @@
 //       CSR-WO-1007c §1.3;
 //   (g) the package declares no script npm runs on install, and ships no binding.gyp, which npm turns
 //       into one: code that runs when an operator installs the edition, before any node exists
-//       (CSR-WO-1007c §1.4).
+//       (CSR-WO-1007c §1.4);
+//   (h) every file these rules read, every file an import reaches, and every package entry is of a kind they model:
+//       an ES module, as Node itself would load it (its extension, the nearest package.json's `type`, a WebAssembly
+//       header on a file with no extension). Every other kind runs under run-time rules these rules do not read, and
+//       the node refuses it at load too (CSR-WO-3004 R2-1; node/RULES.md NODE-7, which keeps the one list).
 // The kinds and the one allowed value import are data in this one place.
 //
 // What this is and is not: DEFENSE IN DEPTH. Static reading of JavaScript is best effort against a
@@ -40,12 +44,12 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { builtinModules } from "node:module";
-import { basename, join, relative, sep } from "node:path";
+import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
-import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
+import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
 
 export interface Finding {
   /** The file, relative to the edition's directory (or the entry, for an export). */
@@ -74,7 +78,10 @@ export const ALLOWED_BUILTINS: ReadonlySet<string> = new Set(["node:path", "node
 const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 
 /** Globals that load code or reach out without an import: refused wherever they are referenced. */
-const FORBIDDEN_GLOBALS = new Set(["eval", "Function", "fetch", "WebSocket", "XMLHttpRequest", "EventSource", "globalThis", "global", "require", "module", "Proxy", "Reflect"]);
+const FORBIDDEN_GLOBALS = new Set(["eval", "Function", "fetch", "WebSocket", "XMLHttpRequest", "EventSource", "globalThis", "global", "require", "module", "Proxy", "Reflect",
+  // belt-and-suspenders: CSR-WO-3004 R2-2 (node/RULES.md NODE-8), the process-wide timeline's globals, which the
+  // lockdown removes; named here too, so an edition that counts on them is refused before any node runs it.
+  "Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"]);
 /** The core's controls by name: an edition that names one is building its own. */
 const CONTROL_NAMES = new Set(["PinGate", "PinnedRegistry", "buildManifest", "serializeManifest", "parseManifest", "Admission", "loadPinnedRegistry", "startTransport", "startNode", "startNodeFromEnv", "captureSettings", "PreparedNode", "runNode"]);
 
@@ -128,6 +135,63 @@ function sourceFiles(dir: string, findings: Finding[]): string[] {
   return out.sort();
 }
 
+/** The `type` of the package scope `file` is in, as Node finds it: the nearest package.json at or above the file's
+ *  directory, inside the edition. Undefined when that package.json declares none (Node then picks by the file's syntax),
+ *  "unreadable" when it does not parse, and "outside" when no package.json lies inside the edition. */
+function scopeType(file: string, edition: string): string | undefined {
+  for (let d = dirname(file); d === edition || d.startsWith(`${edition}${sep}`); d = dirname(d)) {
+    let text: string;
+    try {
+      text = readFileSync(join(d, "package.json"), "utf8");
+    } catch {
+      continue;
+    }
+    try {
+      const type = (JSON.parse(text) as { type?: unknown }).type;
+      return typeof type === "string" ? type : undefined;
+    } catch {
+      return "unreadable";
+    }
+  }
+  return "outside";
+}
+
+/** A WebAssembly module's first four bytes: Node loads a file with no extension that starts with them as WebAssembly. */
+function wasmHeader(file: string): boolean {
+  try {
+    const head = readFileSync(file).subarray(0, 4);
+    return head.length === 4 && head[0] === 0x00 && head[1] === 0x61 && head[2] === 0x73 && head[3] === 0x6d;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * (h) CSR-WO-3004 R2-1: the format Node 24 gives `file` (a real path inside `edition`) when it loads it, by its loader's
+ * own rules, measured on 24.21.0: the extension first; for `.js`, `.ts` and no extension, the package scope's `type`;
+ * with none, Node chooses by the file's syntax ("by-syntax"); a file with no extension that starts with a WebAssembly
+ * header is WebAssembly. Anything else is named by its extension.
+ */
+export function nodeFormat(file: string, edition: string): string {
+  const ext = extname(file);
+  const fixed: Readonly<Record<string, string>> = { ".mjs": "module", ".mts": "module-typescript", ".cjs": "commonjs", ".cts": "commonjs-typescript", ".json": "json", ".wasm": "wasm", ".node": "addon" };
+  if (Object.hasOwn(fixed, ext)) return fixed[ext] as string;
+  if (ext !== ".js" && ext !== ".ts" && ext !== "") return `unknown (${ext})`;
+  if (ext === "" && wasmHeader(file)) return "wasm";
+  const type = scopeType(file, edition);
+  const typescript = ext === ".ts" ? "-typescript" : "";
+  if (type === "module") return `module${typescript}`;
+  if (type === "commonjs") return `commonjs${typescript}`;
+  return type === undefined ? "by-syntax" : `package type ${type}`;
+}
+
+/** (h) The finding for a file whose kind these rules do not model, or undefined for an ES module. */
+function moduleKind(file: string, edition: string, what: string): Finding | undefined {
+  const format = nodeFormat(file, edition);
+  if (MODULE_FORMATS.includes(format)) return undefined;
+  return { file: relative(edition, file).split(sep).join("/"), rule: "module-kind", detail: `${what} would load as ${format}: an edition ships ES modules only, the one kind these rules model (Node runs every other kind under rules they do not read)` };
+}
+
 const nameOf = (n: ts.PropertyName | ts.BindingName | undefined): string | undefined => (n !== undefined && (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNumericLiteral(n)) ? n.text : undefined);
 
 /** Is this identifier a reference (an expression), rather than a name being declared or a member
@@ -152,6 +216,11 @@ export function checkSource(dir: string): Finding[] {
   const read = new Set(files.map((f) => realpathSync(f)));
   // An import must land on a file these rules read, so every module the entry can reach is checked.
   entryFilesChecked(dir, edition, read, findings);
+  // (h) Every file read here is of a kind these rules model, as Node would load it.
+  for (const file of files) {
+    const kind = moduleKind(realpathSync(file), edition, "this file");
+    if (kind !== undefined) findings.push(kind);
+  }
   for (const file of files) {
     const rel = relative(dir, file).split(sep).join("/");
     const add = (rule: string, detail: string): void => {
@@ -189,7 +258,13 @@ export function checkSource(dir: string): Finding[] {
         add("import-unshipped", `"${spec}" reaches ${inside[0] ?? ""}/: shipped code imports neither the edition's tests nor its dependencies' trees, and code there runs when the entry is imported`);
         return;
       }
-      if (!read.has(target)) add("import-unread", `"${spec}" resolves to ${relative(edition, target).split(sep).join("/")}, which these rules did not read: every file an import can reach is read`);
+      if (!read.has(target)) {
+        add("import-unread", `"${spec}" resolves to ${relative(edition, target).split(sep).join("/")}, which these rules did not read: every file an import can reach is read`);
+        return;
+      }
+      // (h) A file read here that Node would load as another kind than an ES module.
+      const kind = moduleKind(target, edition, `"${spec}"`);
+      if (kind !== undefined) add("module-kind", `${kind.detail} (it reaches ${kind.file})`);
     };
 
     // First pass: imports and re-exports, so local names are known before they are used.
@@ -306,9 +381,9 @@ const CHILD = fileURLToPath(new URL("./supply-boundary-child.ts", import.meta.ur
  * rules never read is code that runs, unchecked, the moment the node imports the edition.
  */
 function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<string>, findings: Finding[]): void {
-  let exp: unknown;
+  let pkg: { exports?: unknown; main?: unknown };
   try {
-    exp = (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { exports?: unknown }).exports;
+    pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { exports?: unknown; main?: unknown };
   } catch {
     return; // A missing or unreadable package.json is the export check's finding, not this one's.
   }
@@ -317,7 +392,9 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
     if (typeof v === "string") targets.push(v);
     else if (typeof v === "object" && v !== null) for (const inner of Object.values(v as Record<string, unknown>)) collect(inner);
   };
-  collect(exp);
+  collect(pkg.exports);
+  // (h) CSR-WO-3004 R2-1: `main` is the entry Node loads when there is no `exports`, so it is held to the same rules.
+  if (typeof pkg.main === "string") targets.push(pkg.main.startsWith(".") ? pkg.main : `./${pkg.main}`);
   for (const t of targets) {
     // A "types" target is a declaration file: types, not code, and never loaded by a node.
     if (!t.startsWith(".") || t.endsWith(".d.ts")) continue;
@@ -330,6 +407,7 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
     }
     if (target !== edition && !target.startsWith(`${edition}${sep}`)) findings.push({ file: "package.json", rule: "entry-unread", detail: `exports names "${t}", which resolves outside the edition` });
     else if (!read.has(target)) findings.push({ file: "package.json", rule: "entry-unread", detail: `exports names "${t}", which these rules did not read: an entry the checker cannot read is code that runs unchecked when the node imports the edition` });
+    else if (moduleKind(target, edition, "") !== undefined) findings.push({ file: "package.json", rule: "module-kind", detail: `the entry "${t}" would load as ${nodeFormat(target, edition)}: an edition's entries are ES modules only, the one kind these rules model` });
   }
 }
 
@@ -384,7 +462,11 @@ function checkExports(dir: string): Finding[] {
 
 /** Every finding for the edition in `dir`; none means it keeps to the boundary. */
 export function checkEdition(dir: string): Finding[] {
-  return [...checkSource(dir), ...checkExports(dir)];
+  const source = checkSource(dir);
+  // (h) An edition with a file of a kind these rules do not model is not loaded by the export check either: its code
+  // would run in the checker's process under rules nothing here read.
+  if (source.some((f) => f.rule === "module-kind")) return source;
+  return [...source, ...checkExports(dir)];
 }
 
 /** Every package under packages/ other than the core. */

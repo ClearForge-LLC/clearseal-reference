@@ -17,6 +17,7 @@ import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
+import { monotonicNowOwn } from "../containment/own.ts";
 import type { SchemaCompiler, ValidationVerdict } from "./registry.ts";
 import { compileSchema, type SchemaFailure } from "./schema.ts";
 
@@ -84,7 +85,7 @@ export interface QueueClock {
 }
 
 const realQueueClock: QueueClock = {
-  now: () => performance.now(),
+  now: monotonicNowOwn,
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   clearTimeout: (timer) => {
     clearTimeout(timer as NodeJS.Timeout);

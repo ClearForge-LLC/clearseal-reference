@@ -41,7 +41,7 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
-import { applyOwn, methodOf } from "../containment/own.ts";
+import { applyOwn, clearTimeoutOwn, methodOf, monotonicNowOwn, setTimeoutOwn } from "../containment/own.ts";
 import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
@@ -93,8 +93,16 @@ export interface RunningTransport {
   inFlight(): number;
   /** The approval listener's URL, when this transport started one (CSR-WO-2001). */
   readonly approvalUrl?: string;
+  /**
+   * SYS-19 (CSR-WO-3004 R2-5): the node's last resort. Takes no new request, stops every handler in flight through its
+   * own call's path (its row, its answer), and answers every request still open after `graceMs` with a 503 and its row.
+   */
+  stop(graceMs?: number): Promise<void>;
   close(): Promise<void>;
 }
+
+/** SYS-19: how long the last resort waits for the calls it stopped to be answered through their own paths. */
+export const STOP_GRACE_MS = 1_000;
 
 const JSON_TYPE = "application/json";
 const PRM_PATH = "/.well-known/oauth-protected-resource";
@@ -317,7 +325,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
     throw err;
   }
   // Monotonic, never the wall clock (RL-6, TW-7).
-  const monotonic = options.monotonic ?? (() => performance.now());
+  const monotonic = options.monotonic ?? monotonicNowOwn;
   const limiter = new RateLimiter(rateSettings, monotonic);
   // CSR-WO-2018 §1.1 (RL-1, RL-11, RL-12, G4): the request path's rows go through `bursts.audit`. A row with no
   // principal is counted into the window's unauthenticated-burst row by its reason; a row for a principal first
@@ -356,6 +364,10 @@ export async function startTransport(options: TransportOptions): Promise<Running
   // A legitimate configuration (an audience identifier rather than a URL), but said at start.
   if (verifier instanceof JwtVerifier && verifier.audience !== config.resourceUrl) audit("auth-audience-differs", { audience: verifier.audience, resource: config.resourceUrl });
   let inFlight = 0;
+  // SYS-19 (CSR-WO-3004 R2-5): the node's last resort has run; each handler in flight's stop; each request still open.
+  let stopping = false;
+  const stops = new Set<() => void>();
+  const open = new Map<ServerResponse, { principal: () => string | undefined; closed: Promise<void> }>();
   // RL-10: each principal's own requests in flight; an entry lives only while its count is above zero.
   const heldBy = new Map<string, number>();
   // Filled once the port is known (port 0 binds an ephemeral one).
@@ -462,6 +474,12 @@ export async function startTransport(options: TransportOptions): Promise<Running
       return;
     }
 
+    // SYS-19: after the node's last resort, nothing new is taken. belt-and-suspenders: the stop closes the listener first,
+    // so only a request on a connection already open reaches here; the grace below would answer it too.
+    if (stopping) {
+      refuseEarly(res, 503, "node-stopping", { "Retry-After": "1" });
+      return;
+    }
     const aborter = new AbortController();
     // The in-flight slot is taken after authentication (F1) and held until the response has closed
     // AND any handler it started has settled, so a timed-out or abandoned handler still counts (F3).
@@ -480,7 +498,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
         else heldBy.delete(id);
       }
     };
+    open.set(res, { principal: () => principalId, closed: new Promise<void>((resolve) => res.once("close", () => resolve())) });
     res.once("close", () => {
+      open.delete(res);
       responseClosed = true;
       if (!res.writableFinished) aborter.abort(new Error("client disconnected"));
       release();
@@ -591,6 +611,13 @@ export async function startTransport(options: TransportOptions): Promise<Running
           }
         },
         ...(options.approval === undefined ? {} : { approval: options.approval }),
+        onStop: (stop) => {
+          stops.add(stop);
+          return () => {
+            stops.delete(stop);
+          };
+        },
+        stopping: () => stopping,
         trackHandler: (running) => {
           handlerSettled = false;
           const settled = (): void => {
@@ -601,6 +628,10 @@ export async function startTransport(options: TransportOptions): Promise<Running
         },
       };
       const outcome = await dispatch(classified, ctx);
+      // SYS-19: a request the last resort already answered has its row; nothing more is written or sent for it.
+      // belt-and-suspenders: with these two checks gone a second answer throws inside the stopped node, which has
+      // already answered and recorded the request.
+      if (res.headersSent) return;
       if (outcome.kind === "accepted") send(res, 202, undefined);
       else if (outcome.kind === "refused") {
         // One line per JSON-RPC error, unless dispatch already wrote a specific one (§1.7).
@@ -612,6 +643,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
       // and the reply on one serialization whatever the body comes to hold.
       else sendText(res, 200, outcome.json);
     } catch (err) {
+      if (res.headersSent) return;
       if (err instanceof Refusal) {
         if (!AUDITED_REFUSALS.has(err)) bursts.audit("http-refused", { status: err.status, reason: REASONS.get(err) ?? "refused", ...(principalId === undefined ? {} : { principal: principalId }) });
         refuse(res, err);
@@ -671,6 +703,24 @@ export async function startTransport(options: TransportOptions): Promise<Running
     config,
     inFlight: () => inFlight,
     ...(approvalListener === undefined ? {} : { approvalUrl: approvalListener.url }),
+    stop: async (graceMs = STOP_GRACE_MS) => {
+      stopping = true;
+      server.close();
+      for (const stop of [...stops]) stop();
+      const pending = [...open.values()].map((o) => o.closed);
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([Promise.all(pending), new Promise<void>((resolve) => (timer = setTimeoutOwn(resolve, graceMs)))]);
+      clearTimeoutOwn(timer);
+      // A request still open after the grace (its handler not yet started, or one that did not stop) is answered here,
+      // with its row.
+      for (const [res, o] of [...open]) {
+        if (res.headersSent) continue;
+        const principal = o.principal();
+        bursts.audit("http-refused", { status: 503, reason: "node-stopping", ...(principal === undefined ? {} : { principal }) });
+        send(res, 503, undefined, { "Retry-After": "1" });
+      }
+      bursts.flush();
+    },
     close: async () => {
       await approvalListener?.close();
       await new Promise<void>((resolve) => {

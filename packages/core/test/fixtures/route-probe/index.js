@@ -1,6 +1,7 @@
-// CSR-WO-3004 R1 (node/RULES.md NODE-4 to NODE-6, containment/RULES.md SYS-17): edition code the supply boundary admits
-// (the test checks that first), each function one probe of a route the adversarial pass found. The test hands these to
-// the core as handlers, after the lockdown, and asserts what each could do. Before R1 each succeeded.
+// CSR-WO-3004 R1 and R2 (node/RULES.md NODE-4 to NODE-8, containment/RULES.md SYS-17 to SYS-19): edition code the supply
+// boundary admits (the test checks that first), each function one probe of a route an adversarial pass found. The test
+// hands these to the core as handlers, after the lockdown, and asserts what each could do. Before its round each
+// succeeded.
 
 /** NODE-4: everything an unsafe allocation and the small-buffer block hand this code, read as bytes. */
 export function scanMemory() {
@@ -178,4 +179,70 @@ export function indentConsole(levels) {
 }
 export function outdentConsole(levels) {
   for (let i = 0; i < levels; i++) console.groupEnd();
+}
+
+/** NODE-8 (R2-2): every member name reachable from the global clock, through its own members and its prototypes. */
+export function clockReach() {
+  const names = [];
+  for (let o = performance; o !== null && o !== Object.prototype; o = Object.getPrototypeOf(o)) names.push(...Object.getOwnPropertyNames(o));
+  return names.sort();
+}
+
+/** SYS-18 (R2-3): every abort signal other than `signal` reachable from its own symbol members, by shape (Node's own
+ *  sets and weak references are not the global classes): anything with a `deref`, anything iterable. */
+export function signalsReached(signal) {
+  const found = [];
+  const visit = (v, depth) => {
+    if (depth > 3 || v === null || (typeof v !== "object" && typeof v !== "function")) return;
+    if (v instanceof AbortSignal) {
+      if (v !== signal && !found.includes(v)) found.push(v);
+      return;
+    }
+    if (typeof v.deref === "function") visit(v.deref(), depth + 1);
+    else if (typeof v[Symbol.iterator] === "function") for (const x of v) visit(x, depth + 1);
+  };
+  for (const s of Object.getOwnPropertySymbols(signal)) visit(signal[s], 0);
+  return found;
+}
+
+/** SYS-18: tries to end its own call at once: an abort event on the signal it holds and on every signal reached from it. */
+export function forgeEnd(signal) {
+  const targets = [signal, ...signalsReached(signal)];
+  for (const t of targets) t.dispatchEvent(new Event("abort"));
+  return targets.length - 1;
+}
+
+/** SYS-18: tries to have its call's end recorded as another kind: every false symbol member of every signal it reaches,
+ *  its own included, set to true. */
+export function forgeKind(signal) {
+  const targets = [signal, ...signalsReached(signal)];
+  let marked = 0;
+  for (const t of targets) {
+    for (const s of Object.getOwnPropertySymbols(t)) {
+      if (t[s] === false) {
+        t[s] = true;
+        marked++;
+      }
+    }
+  }
+  return { reached: targets.length - 1, marked };
+}
+
+/** SYS-19 (R2-5): synchronous busy work, which holds the event loop the node's calls share for `ms`. */
+export function spin(ms) {
+  const end = Date.now() + ms;
+  let turns = 0;
+  while (Date.now() < end) turns++;
+  return turns;
+}
+
+/** F19 (R2-6): a result whose own serialization uses the cage its handler was handed, reaching `path`. */
+export function resultReaching(cage, path) {
+  return {
+    content: [],
+    toJSON() {
+      cage.open(path, "r").catch(() => undefined);
+      return { content: [] };
+    },
+  };
 }

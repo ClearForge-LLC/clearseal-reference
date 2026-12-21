@@ -245,5 +245,24 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(formatter, /^LockdownError: node:util's inspect or its default options are not frozen/);
   });
 
+  void it("NODE-7 and NODE-8 (R2): the check refuses a process whose module-kind hook refused nothing, or whose timeline globals are still there", () => {
+    const hook = lockdownAfter("const m = await import('node:module'); m.default.registerHooks = () => ({ deregister() {} }); m.syncBuiltinESMExports();");
+    const observer = lockdownAfter("Object.defineProperty(globalThis, 'PerformanceObserver', { value: PerformanceObserver, writable: false, configurable: false });");
+    const clock = lockdownAfter("Object.defineProperty(globalThis, 'performance', { value: performance, writable: false, configurable: false });");
+    console.log(`LOCKDOWN a hook that holds nothing → ${hook}; the observer fixed first → ${observer}; the timeline fixed first → ${clock}`);
+    assert.match(hook, /^LockdownError: the module kinds are not held/);
+    assert.match(observer, /^LockdownError: the global PerformanceObserver is still defined/);
+    assert.match(clock, /^LockdownError: the global performance is not the clock/);
+  });
+
+  void it("F20 (R2-6): the timer handles' shared methods, and the formatter's stylize functions, are frozen", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const script = `const { lockDown } = await import(${lockdown});\nawait lockDown();\nconst { inspect } = await import("node:util");\nconst handed = [];\nconst o = { [inspect.custom]: (d, options) => { handed.push(options.stylize); return ""; } };\ninspect(o); inspect(o, { colors: true });\nconst t = setTimeout(() => undefined, 0); clearTimeout(t); const i = setImmediate(() => undefined); clearImmediate(i);\nconsole.log(JSON.stringify({ timeout: [t.ref, t.unref, t.hasRef, t.refresh, t.close].every(Object.isFrozen), immediate: [i.ref, i.unref, i.hasRef].every(Object.isFrozen), stylize: handed.length === 2 && handed.every(Object.isFrozen) }));`;
+    const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", "--input-type=module", "-e", script], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    console.log(`LOCKDOWN shared functions frozen: ${r.stdout.trim()}`);
+    assert.deepEqual(JSON.parse(r.stdout.trim()), { timeout: true, immediate: true, stylize: true });
+  });
+
 });
 

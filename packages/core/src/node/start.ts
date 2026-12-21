@@ -46,6 +46,7 @@ import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
 import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
 import { PURPOSE_LABEL, WindowBook } from "../ceiling/windows.ts";
+import { monotonicNowOwn, setTimeoutOwn, thenOwn } from "../containment/own.ts";
 import { keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
@@ -189,7 +190,7 @@ export class PreparedNode {
   readonly windowPolicy: LoadedWindowPolicy | undefined;
   readonly audit: (event: string, fields: AuditFields) => void;
   readonly #store: ReturnType<typeof openAuditStore>;
-  #running: RunningTransport | undefined;
+  #running: RunningNode | undefined;
   #stopping = false;
   /** What the release check verified, for /health (RI-22); set once, by prepare. */
   readonly #release: ReleaseHealth;
@@ -248,7 +249,7 @@ export class PreparedNode {
   };
 
   /** Records the transport this node is serving on, so a failed audit row can close it. */
-  hold(t: RunningTransport): RunningTransport {
+  hold(t: RunningTransport): RunningNode {
     // RI-27: a drift found while the node was starting (a worker replaced before the transport listened) stops it here.
     if (this.#drifted) {
       this.#stopping = true;
@@ -257,21 +258,38 @@ export class PreparedNode {
       throw new ReleaseRefused("digest-differs", "the tree changed while the node was starting: a schema worker's replacement found it no longer digests to the verified release (RI-27)");
     }
     // Closing the node closes the store after the transport: its last rows, then a final checkpoint.
-    this.#running = Object.freeze({
+    const close = async (): Promise<void> => {
+      try {
+        await t.close();
+      } finally {
+        await this.#store?.close();
+      }
+    };
+    const running: RunningNode = Object.freeze({
       port: t.port,
       url: t.url,
       config: t.config,
       inFlight: () => t.inFlight(),
       ...(t.approvalUrl === undefined ? {} : { approvalUrl: t.approvalUrl }),
-      close: async (): Promise<void> => {
+      stop: (graceMs?: number) => t.stop(graceMs),
+      // SYS-19 (CSR-WO-3004 R2-5): the node's row naming the class first, then every call in flight stopped and answered
+      // with its row, then the transport closed and the store flushed with its final checkpoint.
+      lastResort: async (cls: LastResortClass): Promise<void> => {
+        this.#stopping = true;
         try {
-          await t.close();
+          this.audit("node-last-resort", { class: cls, inFlight: t.inFlight() });
         } finally {
-          await this.#store?.close();
+          try {
+            await t.stop();
+          } finally {
+            await close();
+          }
         }
       },
+      close,
     });
-    return this.#running;
+    this.#running = running;
+    return running;
   }
 
   /** Closes the store; for a start that failed after prepare. */
@@ -497,7 +515,7 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
  * settings, the manifest already read and parsed. Refuses to start (throws) on a configuration outside
  * the edition's schema, or a drifted, unpinned or removed tool under the strict default.
  */
-export async function startNode(edition: Edition | ConfiguredEdition, prepared: PreparedNode): Promise<RunningTransport> {
+export async function startNode(edition: Edition | ConfiguredEdition, prepared: PreparedNode): Promise<RunningNode> {
   // NODE-3: the process is locked down before any of the edition's values is read (the entry did it before the edition's
   // import; a caller that started here is locked now), and refused otherwise.
   await lockDown();
@@ -526,7 +544,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
     // CSR-WO-2003 §1.6.1 (APR-30): the webhook is reached only past the address guard, unless the operator allows.
     const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new GuardedWebhookNotifier(settings.approval.webhookUrl);
     const notifier: Notifier = webhook ?? new StderrNotifier();
-    const clock = (): number => performance.now();
+    const clock = monotonicNowOwn;
     let windows: WindowBook | undefined;
     try {
       windows = prepared.windowPolicy === undefined ? undefined : windowBookFor(prepared, prepared.windowPolicy, edition.definitions, clock);
@@ -585,7 +603,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
  * holds the edition's values: the core's own tests. A deployed node uses the entry (node/cli.ts), which
  * takes the snapshot before it imports the edition — the ordering this function cannot prove.
  */
-export async function startNodeFromEnv(edition: Edition | ConfiguredEdition, env: NodeJS.ProcessEnv = process.env, options: StartNodeOptions = {}): Promise<RunningTransport> {
+export async function startNodeFromEnv(edition: Edition | ConfiguredEdition, env: NodeJS.ProcessEnv = process.env, options: StartNodeOptions = {}): Promise<RunningNode> {
   const prepared = PreparedNode.prepare(captureSettings(env), options);
   try {
     return await startNode(edition, prepared);
@@ -593,4 +611,42 @@ export async function startNodeFromEnv(edition: Edition | ConfiguredEdition, env
     await prepared.close();
     throw err;
   }
+}
+
+/** SYS-19 (CSR-WO-3004 R2-5): what reached the process with no handler of its own. */
+export type LastResortClass = "uncaught-exception" | "unhandled-rejection";
+
+/** A running node, with its last resort. */
+export interface RunningNode extends RunningTransport {
+  /** For an uncaught exception or an unhandled rejection: the node's row naming the class, every call in flight stopped
+   *  and answered with its own row, the transport closed, the store flushed and checkpointed. The caller then exits. */
+  lastResort(cls: LastResortClass): Promise<void>;
+}
+
+/** SYS-19: how long after the first failure the process exits, whatever the last resort has not finished. */
+export const LAST_RESORT_DEADLINE_MS = 5_000;
+
+/**
+ * SYS-19 (CSR-WO-3004 R2-5): the node's last resort, on the process. An uncaught exception or an unhandled rejection
+ * (edition code's, since an edition shares the process) runs `node.lastResort` once, then `exit(1)`: a supervised
+ * node comes back as a fresh process; a second failure while it runs changes nothing, and LAST_RESORT_DEADLINE_MS after the first
+ * the process exits whatever is pending. The entry installs it; a test that starts a node in its own process may too.
+ * Returns the function that takes it off.
+ */
+export function installLastResort(node: RunningNode, exit: (code: number) => void = (code) => process.exit(code)): () => void {
+  let ran = false;
+  const onFailure = (cls: LastResortClass) => (): void => {
+    if (ran) return;
+    ran = true;
+    setTimeoutOwn(() => exit(1), LAST_RESORT_DEADLINE_MS);
+    thenOwn(node.lastResort(cls), () => exit(1), () => exit(1));
+  };
+  const uncaught = onFailure("uncaught-exception");
+  const unhandled = onFailure("unhandled-rejection");
+  process.on("uncaughtException", uncaught);
+  process.on("unhandledRejection", unhandled);
+  return () => {
+    process.off("uncaughtException", uncaught);
+    process.off("unhandledRejection", unhandled);
+  };
 }

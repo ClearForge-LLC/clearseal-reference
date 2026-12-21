@@ -168,11 +168,23 @@ export function raceOwn<T>(a: Promise<T>, b: Promise<T>): Promise<T> {
     thenOwn(b, resolve, reject);
   });
 }
-const abortSignalAny = methodOf<(this: typeof AbortSignal, signals: AbortSignal[]) => AbortSignal>(AbortSignal, "any");
-const AbortSignalOwn = AbortSignal;
-/** AbortSignal.any of two signals, captured (R2). */
-export function anySignalOwn(a: AbortSignal, b: AbortSignal): AbortSignal {
-  return applyOwn(abortSignalAny, AbortSignalOwn, [[a, b]]);
+const AbortControllerOwn = AbortController;
+const controllerAbort = methodOf<(this: AbortController, reason: unknown) => void>(AbortController.prototype, "abort");
+const controllerSignal = (descriptorOf(AbortController.prototype, "signal") as { get: (this: AbortController) => AbortSignal }).get;
+/** SYS-18 (CSR-WO-3004 R2-3): a signal of the handler's own, and the core's function that aborts it. The signal comes
+ *  from a controller no handler holds, and the core never listens to it or reads it, so whatever a handler does to it
+ *  reaches only the handler. */
+export function handedSignalOwn(): { readonly signal: AbortSignal; readonly abort: (reason: Error) => void } {
+  const controller = new AbortControllerOwn();
+  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [reason]) });
+}
+
+const performanceOwn = performance;
+const performanceNow = methodOf<(this: typeof performance) => number>(performance, "now");
+/** The monotonic clock, captured at load (NODE-8): the core's clocks read this, never the global, which the lockdown
+ *  reduces to a clock over this same capture. */
+export function monotonicNowOwn(): number {
+  return applyOwn(performanceNow, performanceOwn, []);
 }
 
 /** A deep copy of `value` with every object in it frozen: what a handler is handed of the caller's own values, so what

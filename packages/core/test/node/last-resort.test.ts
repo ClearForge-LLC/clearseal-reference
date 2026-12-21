@@ -1,0 +1,184 @@
+// CSR-WO-3004 R2-5 (containment/RULES.md SYS-19): an edition's uncaught failure reaches the node's process. Run the way
+// an operator runs it (its entry, an installed edition, a store), the node then refuses each running call through that
+// call's own path, records each, records its own stop and why, closes its store under a checkpoint, and exits with 1.
+// Every running call is answered and recorded as what happened to it.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { request as httpRequest } from "node:http";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+
+import { verifyAudit } from "../../src/audit/verify.ts";
+import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
+import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
+import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
+import { compileSchema } from "../../src/transport/schema.ts";
+import { type RunningTransport, startTransport } from "../../src/transport/server.ts";
+import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
+import { auditKit } from "../audit/keys.ts";
+import { pinForTest } from "../fixtures/pin.ts";
+import { tag } from "../fixtures/tools.ts";
+import { modern, modernBody, modernHeaders, raw, type Reply, TestBearerVerifier } from "../transport/helpers.ts";
+import { cleanEnv, ENTRY_SOURCE, REPO } from "./process.ts";
+
+const SCOPE = "@clearseal-last-resort-test";
+const INSTALLED = join(REPO, "node_modules", SCOPE);
+const DIR = mkdtempSync(join(tmpdir(), "clearseal-last-resort-"));
+const NAMES = ["victim", "fails", "rejects"] as const;
+const tools: PinnableTool[] = NAMES.map((name) => ({ name, description: name, inputSchema: { type: "object" }, capability: tag(name), handler: () => Promise.resolve({ content: [] }) }));
+const configSchema = { type: "object", "x-clearseal-env-prefix": "LR_", properties: { LR_RESOURCE_URL: { type: "string", "x-clearseal-setting": "resource-url" }, LR_PORT: { type: "string", "x-clearseal-setting": "port", default: "0" } }, required: ["LR_RESOURCE_URL"], additionalProperties: false };
+
+/** The edition: `victim` runs until something stops it; `fails` and `rejects` wait until it runs, then fail outside any
+ *  call, the first by a throw in a timer's callback, the second by a rejection nothing handles. */
+const EDITION = `const capability = (name) => (${JSON.stringify(tag("x"))});
+let started;
+const victimRuns = new Promise((resolve) => (started = resolve));
+const tool = (name, handler) => ({ name, description: name, inputSchema: { type: "object" }, capability: { ...capability(name), scope: name }, handler });
+export const definitions = [
+  tool("victim", () => {
+    started();
+    return new Promise(() => undefined);
+  }),
+  tool("fails", async () => {
+    await victimRuns;
+    setTimeout(() => {
+      throw new Error("an edition's failure");
+    }, 0);
+    return { content: [] };
+  }),
+  tool("rejects", async () => {
+    await victimRuns;
+    void Promise.reject(new Error("an edition's rejection"));
+    return { content: [] };
+  }),
+];
+export const configSchema = ${JSON.stringify(configSchema)};
+`;
+
+let issuer: TestIssuer;
+let base: Record<string, string>;
+
+before(async () => {
+  const manifest = join(DIR, "manifest.json");
+  writeFileSync(manifest, serializeManifest(buildManifest(tools)));
+  mkdirSync(join(INSTALLED, "edition"), { recursive: true });
+  writeFileSync(join(INSTALLED, "edition", "index.js"), EDITION);
+  writeFileSync(join(INSTALLED, "edition", "package.json"), JSON.stringify({ name: `${SCOPE}/edition`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } } }));
+  issuer = await TestIssuer.start();
+  const ca = join(DIR, "ca.pem");
+  writeFileSync(ca, issuer.ca);
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: `${SCOPE}/edition`, CLEARSEAL_MANIFEST: manifest, AUDIT_STORE: "jsonl", LR_RESOURCE_URL: AUDIENCE, LR_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
+});
+after(async () => {
+  await issuer.close();
+  rmSync(DIR, { recursive: true, force: true });
+  rmSync(INSTALLED, { recursive: true, force: true });
+});
+
+interface Run {
+  port: number;
+  exited: Promise<number | null>;
+  stderr: () => string;
+}
+
+/** Starts the entry as its own process and waits until it listens. */
+function startEntry(env: Record<string, string>): Promise<Run> {
+  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, ENTRY_SOURCE], { env: cleanEnv(env), cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  let err = "";
+  const exited = new Promise<number | null>((resolve) => child.on("close", (code) => resolve(code)));
+  child.stderr.on("data", (c: Buffer) => (err += c.toString()));
+  return new Promise((resolve, reject) => {
+    child.stdout.on("data", (c: Buffer) => {
+      out += c.toString();
+      const m = /listening on http:\/\/127\.0\.0\.1:(\d+)\//.exec(out);
+      if (m !== null) resolve({ port: Number(m[1]), exited, stderr: () => err });
+    });
+    void exited.then((code) => reject(new Error(`the entry exited (${String(code)}) before it listened: ${err}`)));
+  });
+}
+
+/** A call's answer, or status 0 when its connection ended with none: what a node that died unanswering gives. */
+function call(run: Run, token: string, name: string): Promise<Reply> {
+  return raw({ port: run.port } as RunningTransport, { headers: { ...modernHeaders("tools/call", name), authorization: `Bearer ${token}` }, body: JSON.stringify(modernBody("tools/call", { name, arguments: {} })) }).catch((err: unknown) => ({ status: 0, text: String(err) }) as Reply);
+}
+
+void describe("CSR-WO-3004 R2-5: the node's last resort, through the entry, with a store", () => {
+  for (const [failing, cls] of [["fails", "uncaught-exception"], ["rejects", "unhandled-rejection"]] as const) {
+    void it(`SYS-19: an edition's ${cls.replace("-", " ")} outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero`, async () => {
+      const kit = auditKit();
+      try {
+        const run = await startEntry({ ...base, ...kit.env });
+        const now = Math.floor(Date.now() / 1000);
+        const alice = issuer.mint(TestIssuer.claims(now, { sub: "alice" }));
+        const mallory = issuer.mint(TestIssuer.claims(now, { sub: "mallory" }));
+        const victim = call(run, alice, "victim");
+        const failed = await call(run, mallory, failing);
+        const answer = await victim;
+        const code = await run.exited;
+        const log = readFileSync(kit.log, "utf8");
+        const rows = log.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as { event?: string; principal?: string; fields?: Record<string, unknown> });
+        const report = verifyAudit(log, readFileSync(kit.anchor, "utf8"), kit.allowlist);
+        console.log(`LAST RESORT ${cls}: ${failing} ${String(failed.status)}; the victim ${String(answer.status)} ${answer.text.slice(0, 160)}; exit ${String(code)}; rows ${rows.map((r) => [r.event, r.fields?.["outcome"], r.fields?.["class"]].filter((x) => typeof x === "string").join(":")).join(", ")}; verify ${JSON.stringify(report).slice(0, 200)}`);
+        assert.equal(failed.status, 200, "the failing call itself had settled");
+        assert.equal(answer.status, 503, "the call in flight is answered");
+        assert.match(answer.text, /The node stopped before the tool call finished/);
+        assert.equal(code, 1, "the node exits non-zero");
+        const events = rows.map((r) => r.event);
+        assert.ok(events.includes("node-last-resort"), "the node's row");
+        assert.equal(rows.find((r) => r.event === "node-last-resort")?.fields?.["class"], cls, "naming the class");
+        assert.ok(events.includes("handler-crashed"), "the call's own row");
+        const victimRows = rows.filter((r) => r.event === "tool-call" && r.principal === "alice");
+        assert.equal(victimRows.length, 1, "one tool-call row for the call in flight");
+        assert.equal(victimRows[0]?.fields?.["outcome"], "handler-crashed", "and it says what happened, not ok");
+        assert.equal(report.ok, true, "the store verifies");
+        assert.equal(report.unanchored, 0, "every row is under a checkpoint: the store was checkpointed before the exit");
+      } finally {
+        rmSync(kit.dir, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+void describe("CSR-WO-3004 R2-5: the transport's stop, for a request whose handler has not started", () => {
+  void it("SYS-19: a request still reading its body is answered after the grace, with its own row; a handler in flight is stopped through its call's path; nothing new is taken", async () => {
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    let victimRuns!: () => void;
+    const running = new Promise<void>((resolve) => (victimRuns = resolve));
+    const victimTool: PinnableTool = { name: "victim", description: "victim", inputSchema: { type: "object" }, capability: tag("victim"), handler: () => {
+      victimRuns();
+      return new Promise(() => undefined);
+    } };
+    const t = await startTransport({ registry: pinForTest([victimTool], compileSchema, DEFAULT_LIMITS, true), serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), audit: (event, fields) => audits.push({ event, fields }) });
+    try {
+      const victim = modern(t, "tools/call", { name: "victim", arguments: {} });
+      await running;
+      // A request whose body never ends: authenticated and counted, its handler never reached.
+      const partial = new Promise<{ status: number | undefined }>((resolve, reject) => {
+        const body = JSON.stringify(modernBody("tools/call", { name: "victim", arguments: {} }));
+        const req = httpRequest({ host: "127.0.0.1", port: t.port, method: "POST", path: "/mcp", headers: { ...modernHeaders("tools/call", "victim"), "content-length": String(body.length + 10) } }, (res) => {
+          res.resume();
+          resolve({ status: res.statusCode });
+        });
+        req.on("error", reject);
+        req.write(body);
+      });
+      while (t.inFlight() < 2) await new Promise((resolve) => setTimeout(resolve, 10));
+      await t.stop(200);
+      const [v, p] = await Promise.all([victim, partial]);
+      const late = await modern(t, "tools/call", { name: "victim", arguments: {} }).then((r) => String(r.status), (err: unknown) => (err instanceof Error ? (err as { code?: string }).code ?? err.name : "error"));
+      const rows = audits.map((a) => [a.event, a.fields["outcome"], a.fields["reason"]].filter((x) => typeof x === "string").join(":"));
+      console.log(`STOP the handler in flight ${String(v.status)}; the request reading its body ${String(p.status)}; a request after the stop ${late}; rows ${rows.join(", ")}`);
+      assert.equal(v.status, 503);
+      assert.equal(p.status, 503);
+      assert.ok(rows.includes("handler-crashed") && rows.includes("tool-call:handler-crashed"), "the handler's call writes its own rows");
+      assert.ok(rows.includes("http-refused:node-stopping"), "the open request has its row");
+      assert.notEqual(late, "200", "nothing new is served");
+    } finally {
+      await t.close();
+    }
+  });
+});

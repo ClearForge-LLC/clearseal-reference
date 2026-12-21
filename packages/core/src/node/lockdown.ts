@@ -28,6 +28,10 @@
 // calls (NODE-4), timers an edition did not create (NODE-5), and a built-in module's export with its process-wide
 // options (NODE-6). Each is closed here, before the freeze, and checked by verifyLockdown.
 //
+// R2 adds two: a kind of module whose run-time rules the supply boundary does not model, which the node refuses to load
+// after the lockdown (NODE-7), and the process-wide performance timeline, of which edition code keeps only the clock
+// (NODE-8).
+//
 // What this is not: code the operator loads with the node (a dependency's own module scope, an agent loaded with a
 // preload flag, which the entry refuses) runs before this, and anything it changed first is frozen as it left it.
 // The captures of CSR-WO-3003 R2 and R3 (containment/own.ts) stay, as a second, labelled layer.
@@ -44,11 +48,12 @@ import pathModule, { dirname } from "node:path";
 import { Duplex, PassThrough, Readable, Stream, Transform, Writable } from "node:stream";
 import urlModule, { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
+import { registerHooks } from "node:module";
 import { Worker } from "node:worker_threads";
 
 // Imported for its load: the core's own captures (the limit timers among them) are read before lockDown replaces a
 // timer global, whatever imports this module first (NODE-5).
-import { OwnWeakMap } from "../containment/own.ts";
+import { monotonicNowOwn, OwnWeakMap } from "../containment/own.ts";
 
 // Captured at load: the walk never calls a method a caller could have replaced before it ran.
 const freeze = Object.freeze;
@@ -446,6 +451,83 @@ function installTimerFacade(): void {
 }
 
 /**
+ * NODE-7 (CSR-WO-3004 R2-1): the module formats the supply boundary models, the one list (the boundary imports it). After
+ * the lockdown this thread loads these and Node's built-ins, nothing else: every other format Node can give a file runs
+ * under run-time rules the boundary does not read.
+ */
+export const MODULE_FORMATS: readonly string[] = freeze(["module", "module-typescript"]);
+
+/** Whether the load hook was tried in this thread and refused a module of another kind. */
+let kindsHeld = false;
+
+/**
+ * NODE-7: a load hook that refuses any module whose format, as Node itself chose it for the file it resolved, is not one
+ * the boundary models. Judged on Node's own answer, so no extension, package field, file header or syntax decides it
+ * apart from Node. Registered before the first edition import, by the core, in the core's own thread; an edition reaches
+ * no module API to remove it. A module of another format refused here is never evaluated.
+ */
+function holdModuleKinds(): void {
+  registerHooks({
+    load: (url, context, nextLoad) => {
+      const loaded = nextLoad(url, context);
+      const format = loaded.format;
+      if (format === "builtin") return loaded;
+      for (let i = 0; i < MODULE_FORMATS.length; i++) if (format === MODULE_FORMATS[i]) return loaded;
+      throw new LockdownError(`${url} loads as ${String(format)}: after the lockdown the node loads only ES modules and Node's built-ins, the kinds the supply boundary models (node/RULES.md NODE-7)`);
+    },
+  });
+}
+
+/** NODE-7: tried, never inferred from the registration: a module of another kind (JSON, from a `data:` URL, so no file is
+ *  read) is refused by the hook, by name, or the hold is not counted. */
+async function moduleKindsRefused(): Promise<boolean> {
+  try {
+    const json: string = "data:application/json,0";
+    await import(json, { with: { type: "json" } });
+    return false;
+  } catch (err) {
+    return err instanceof LockdownError;
+  }
+}
+
+/** NODE-8 (CSR-WO-3004 R2-2): the timeline globals the lockdown removes. Each reads or builds entries on the process-wide
+ *  performance timeline, which Node fills from every call. */
+const TIMELINE_GLOBALS = freeze(["Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"] as const);
+
+/** NODE-8: what the global `performance` becomes: the clock, over the core's own capture, and nothing of the timeline. */
+const clockFacade = freeze({ __proto__: null, now: (): number => monotonicNowOwn(), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
+
+/** Removes the timeline globals and puts the clock in place of `performance`, before fixGlobals fixes the binding. */
+function reduceTimeline(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < TIMELINE_GLOBALS.length; i++) {
+    try {
+      delete g[TIMELINE_GLOBALS[i] as string];
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+  try {
+    defineProperty(g, "performance", { __proto__: null, value: clockFacade, writable: true, enumerable: getOwnPropertyDescriptor(g, "performance")?.enumerable === true, configurable: true } as PropertyDescriptor);
+  } catch {
+    // Refused by verifyLockdown.
+  }
+}
+
+/** F20 (R2-6): the functions the formatter hands every custom inspection as `options.stylize`, one per colour mode,
+ *  shared by every caller: reached by asking once in each mode, so the walk freezes them. */
+function inspectStylizers(): object[] {
+  const out: object[] = [];
+  const asking = { [inspect.custom]: (_depth: unknown, options: { stylize?: unknown }): string => {
+    if (typeof options.stylize === "function") out[out.length] = options.stylize;
+    return "";
+  } };
+  inspect(asking);
+  inspect(asking, { colors: true });
+  return out;
+}
+
+/**
  * NODE-6 (CSR-WO-3004 R1-5): the formatter (`node:util`'s `inspect`) reaches edition code without an import. It is
  * frozen with what it holds, and so are its default options, behind an accessor the walk does not follow, so no edition
  * changes how the process formats values.
@@ -527,7 +609,7 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
   const channelPrototype = getPrototypeOf(diagnostics.channel("clearseal:lockdown")) as object;
   // The two built-in modules an edition may import (the supply boundary's ALLOWED_BUILTINS): their module objects are
   // shared with the core, and Node's own join and relative call members of the path object (measured).
-  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions()];
+  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions(), ...inspectStylizers()];
   const constructors: object[] = [
     EventEmitter, ChildProcess, AsyncLocalStorage, AsyncResource, Stream, Readable, Writable, Duplex, Transform, PassThrough,
     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
@@ -618,9 +700,15 @@ export async function lockDown(): Promise<void> {
     for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
     freezeHandedOut(intrinsics.roots);
     deepFreeze(timerFacade);
+    // F20 (R2-6): the methods all timer handles share, frozen with what they hold.
+    deepFreeze(timeoutHandleMethods);
+    deepFreeze(immediateHandleMethods);
     installTimerFacade();
+    reduceTimeline();
     defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
     const globals = fixGlobals(globalNames());
+    holdModuleKinds();
+    kindsHeld = await moduleKindsRefused();
     groups = freeze({ intrinsics: freeze(intrinsics.roots), node: freeze(node.roots), globals: freeze(globals) });
   }
   verifyLockdown();
@@ -650,6 +738,9 @@ export function verifyLockdown(): void {
     if ((globalThis as Record<string, unknown>)[name] !== timerFacade[name]) throw new LockdownError(`the global ${name} is not the timer facade: an edition could reach a timer it did not create (node/RULES.md NODE-5)`);
   }
   if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
+  if (!kindsHeld) throw new LockdownError("the module kinds are not held: a module the supply boundary does not model could load after the lockdown (node/RULES.md NODE-7)");
+  for (let i = 0; i < TIMELINE_GLOBALS.length; i++) if (hasOwn(globalThis, TIMELINE_GLOBALS[i] as string)) throw new LockdownError(`the global ${TIMELINE_GLOBALS[i] as string} is still defined: an edition could read the process-wide timeline (node/RULES.md NODE-8)`);
+  if ((globalThis as Record<string, unknown>)["performance"] !== clockFacade) throw new LockdownError("the global performance is not the clock: an edition could read the process-wide timeline (node/RULES.md NODE-8)");
   for (const name of ["setImmediate", "setTimeout", "clearTimeout", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
     const d = getOwnPropertyDescriptor(globalThis, name);
     // An accessor the walk could not fix (one made non-configurable before it) holds only without a setter.

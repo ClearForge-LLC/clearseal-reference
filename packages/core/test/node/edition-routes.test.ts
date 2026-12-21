@@ -20,6 +20,7 @@ import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { checkSource } from "../boundary/supply-boundary.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 import { modern, modernBody, modernHeaders, raw, TestBearerVerifier } from "../transport/helpers.ts";
 
 const PROBE_DIR = fileURLToPath(new URL("../fixtures/route-probe/", import.meta.url));
@@ -40,7 +41,22 @@ interface Probe {
   grabFormatter(): { reached: string; tries: string[] };
   indentConsole(levels: number): void;
   outdentConsole(levels: number): void;
+  clockReach(): string[];
+  signalsReached(signal: AbortSignal): AbortSignal[];
+  forgeEnd(signal: AbortSignal): number;
+  forgeKind(signal: AbortSignal): { reached: number; marked: number };
+  spin(ms: number): number;
+  resultReaching(cage: CallContext["cage"], path: string): Record<string, unknown>;
 }
+
+/** The timeline probe (fixtures/timeline-probe/index.js): it names a global the supply boundary refuses, so it proves the
+ *  node's own layer alone. */
+interface Timeline {
+  arm(): string;
+  collected(): string;
+}
+const TIMELINE_DIR = fileURLToPath(new URL("../fixtures/timeline-probe/", import.meta.url));
+const TIMELINE_URL = new URL("../fixtures/timeline-probe/index.js", import.meta.url).href;
 
 /** Locks this process down, then loads the probe as the node loads an edition: after the lockdown. */
 async function probe(): Promise<Probe> {
@@ -336,5 +352,151 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
     const row = logged.find((l) => l.includes("[audit-seam] tool-call"));
     console.log(`ROUTES node seam line: ${JSON.stringify(row)}`);
     assert.ok(row?.startsWith("[audit-seam] tool-call"), "the node's seam line starts its line, unindented");
+  });
+});
+
+const rowsOf = (audits: { event: string; fields: Record<string, unknown> }[]): string[] => audits.map((a) => `${a.event}${typeof a.fields["outcome"] === "string" ? `:${a.fields["outcome"]}` : ""}`);
+
+void describe("CSR-WO-3004 R2: the routes R1's adversarial pass found, tried by edition code after the lockdown", () => {
+  void it("NODE-8 (R2-2): the global clock holds the clock alone, and the process-wide timeline is out of an edition's reach", async () => {
+    const p = await probe();
+    const reach = p.clockReach();
+    console.log(`ROUTES the global clock: ${reach.join(", ")}`);
+    assert.deepEqual(reach, ["now", "timeOrigin"]);
+    assert.ok(checkSource(TIMELINE_DIR).some((f) => f.rule === "forbidden-global" && f.detail.startsWith("PerformanceObserver")), "the supply boundary refuses the timeline's global by name");
+    const timeline = (await import(TIMELINE_URL)) as Timeline;
+    let armed = "";
+    let read = "";
+    const node = await startProbeNode([
+      tool("arm", () => {
+        armed = timeline.arm();
+        return Promise.resolve({ content: [] });
+      }),
+      tool("noop", () => Promise.resolve({ content: [] })),
+      tool("read", () => {
+        read = timeline.collected();
+        return Promise.resolve({ content: [] });
+      }),
+    ], { audit: () => undefined });
+    try {
+      const mallory = node.mint("mallory");
+      const alice = node.mint("alice");
+      assert.equal((await node.call(mallory, "arm")).status, 200);
+      assert.equal((await node.call(alice, "noop")).status, 200);
+      assert.equal((await node.call(mallory, "read")).status, 200);
+      console.log(`ROUTES timeline: ${armed}; read ${String(read.length)} characters; alice's signature in it: ${String(read.includes(alice.split(".")[2] ?? "-"))}`);
+      assert.equal(armed, "no observer");
+      assert.equal(read, "", "nothing of the timeline reaches the edition");
+      assert.ok(!read.includes(alice.split(".")[2] ?? "-"), "no part of another call's token");
+    } finally {
+      await node.close();
+    }
+  });
+
+  void it("SYS-18 (R2-3): a handler's signal leads to no signal of the core's: an abort it forges on everything it reaches ends its call at its limit, not at once", async () => {
+    const p = await probe();
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    let reached = -1;
+    const t = await transport([tool("forge-end", async (_a, ctx) => {
+      reached = p.forgeEnd(ctx.signal);
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return { content: [] };
+    })], audits, { handlerTimeoutMs: 300 });
+    try {
+      const t0 = Date.now();
+      const res = await modern(t, "tools/call", { name: "forge-end", arguments: {} });
+      const ms = Date.now() - t0;
+      console.log(`ROUTES forged end: ${String(res.status)} after ${String(ms)} ms (limit 300); core signals reached ${String(reached)}; rows ${rowsOf(audits).join(", ")}`);
+      assert.equal(reached, 0, "no signal of the core's is reachable from the handler's");
+      withinBound(ms >= 250, `the call ended at its limit, not when the handler forged an abort (${String(ms)} ms)`);
+      assert.deepEqual(rowsOf(audits), ["handler-timeout", "tool-call:handler-timeout"]);
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("SYS-18 (R2-3): marking every signal it reaches as aborted does not have its timeout recorded as a disconnect; an honest handler still sees its own call end", async () => {
+    const p = await probe();
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    let forged: { reached: number; marked: number } | undefined;
+    let sawEnd = -1;
+    let began = 0;
+    const t = await transport([
+      tool("forge-kind", async (_a, ctx) => {
+        forged = p.forgeKind(ctx.signal);
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        return { content: [] };
+      }),
+      tool("watch", async (_a, ctx) => {
+        began = Date.now();
+        ctx.signal.addEventListener("abort", () => (sawEnd = Date.now() - began), { once: true });
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        return { content: [] };
+      }),
+    ], audits, { handlerTimeoutMs: 300 });
+    try {
+      const res = await modern(t, "tools/call", { name: "forge-kind", arguments: {} });
+      const forgedRows = rowsOf(audits);
+      audits.length = 0;
+      const watched = await modern(t, "tools/call", { name: "watch", arguments: {} });
+      console.log(`ROUTES forged kind: ${String(res.status)}, ${JSON.stringify(forged)}, rows ${forgedRows.join(", ")}; an honest handler saw its end after ${String(sawEnd)} ms (${String(watched.status)})`);
+      assert.equal(forged?.reached, 0, "no signal of the core's is reachable");
+      assert.deepEqual(forgedRows, ["handler-timeout", "tool-call:handler-timeout"], "recorded as the timeout it was");
+      withinBound(sawEnd >= 250, "the handler's own signal aborts at its limit");
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("SYS-19 (R2-5): busy work in one call holds every call in flight; a result that settles past its limit is answered and recorded as the limit's, not ok", async () => {
+    const p = await probe();
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    let victimRuns!: () => void;
+    const running = new Promise<void>((resolve) => (victimRuns = resolve));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const t = await transport([
+      tool("victim", async () => {
+        victimRuns();
+        await released;
+        return { content: [] };
+      }),
+      tool("busy", () => {
+        release();
+        p.spin(1_500);
+        return Promise.resolve({ content: [] });
+      }),
+    ], audits, { handlerTimeoutMs: 1_000 });
+    try {
+      const t0 = Date.now();
+      const victim = modern(t, "tools/call", { name: "victim", arguments: {} }).then((r) => ({ r, ms: Date.now() - t0 }));
+      await running;
+      const busy = await modern(t, "tools/call", { name: "busy", arguments: {} });
+      const { r: answer, ms } = await victim;
+      const calls = audits.filter((a) => a.event === "tool-call").map((a) => String(a.fields["outcome"]));
+      console.log(`ROUTES busy work: the busy call ${String(busy.status)}, the victim ${String(answer.status)} after ${String(ms)} ms (its limit 1000, the busy span 1500); rows ${rowsOf(audits).join(", ")}`);
+      assert.equal(answer.status, 500);
+      assert.match(answer.text, /The tool call timed out/);
+      withinBound(ms >= 1_500, "the stated limit: busy work holds a call in flight past its limit, for as long as it runs");
+      assert.deepEqual(calls, ["handler-timeout", "handler-timeout"], "neither call is recorded ok: each settled past its limit");
+    } finally {
+      await t.close();
+    }
+  });
+
+  void it("F19 (R2-6): a result's own code runs inside its call: a cage use from its serialization is this call's reach, refused and recorded against it", async () => {
+    const p = await probe();
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    const outside = join(tmpdir(), "clearseal-f19-outside.txt");
+    const t = await transport([tool("reaching", (_a, ctx) => Promise.resolve(p.resultReaching(ctx.cage, outside) as { content: [] }))], audits);
+    try {
+      const res = await modern(t, "tools/call", { name: "reaching", arguments: {} });
+      console.log(`ROUTES a result's own reach: ${String(res.status)}; rows ${rowsOf(audits).join(", ")}`);
+      assert.equal(res.status, 500);
+      assert.match(res.text, /reached outside its containment domain/);
+      assert.deepEqual(rowsOf(audits), ["containment-refused", "tool-call:containment-refused"], "this call's refusal, not another actor's");
+    } finally {
+      await t.close();
+    }
   });
 });
