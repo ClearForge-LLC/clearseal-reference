@@ -143,6 +143,33 @@ jobs:
           fi
           echo "release-recipe: equal on both legs"
 
+  # CSR-WO-3004 R5 (release/RULES.md RI-41, RI-42): a node is installed from its checked bundle, offline. The bundle is
+  # built and checked with the network on (the tree's tarballs come from npm's cache, each held to its pin). Then, in a
+  # network namespace with no route out (loopback only), as the runner's own user: the namespace is shown to reach
+  # nothing, the documented install runs as the README writes it, and the start-side suite runs whole, every install
+  # shape and the by-name reproductions against its loopback registry included.
+  bundle-offline:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/check.mjs build
+      - run: node packages/core/src/release/cli.ts bundle --package packages/teaching --out "$RUNNER_TEMP/bundle"
+      - run: node packages/core/test/boundary/bundle-cli.ts "$RUNNER_TEMP/bundle"
+      - run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/root"
+          cp -R "$RUNNER_TEMP/bundle/package.json" "$RUNNER_TEMP/bundle/package-lock.json" "$RUNNER_TEMP/bundle/tarballs" "$RUNNER_TEMP/root/"
+          sudo -n unshare --net -- sh -euc 'ip link set lo up; exec sudo -n -u "$1" --preserve-env=PATH,HOME,RUNNER_TEMP,GITHUB_WORKSPACE -- sh -eu "$2"' unshare "$(id -un)" .github/scripts/bundle-offline.sh
+
   # CSR-WO-2008 (N5): every built control stubbed out in turn, and the suite required to fail for
   # each, by assertion. The runner's own red-proofs run first, in their own job. Not a required check:
   # making it required is a branch-protection decision, and it is one setting, because the aggregate

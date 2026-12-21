@@ -210,6 +210,23 @@ R4's passes found three Highs in the install-time class. Two are fixed in R4. Th
 registry, which follows the registry's copy of an edition's fields, is stated as RI-40's limit: a flag-and-stop with
 the gate's question (FEEDBACK F34).
 
+### R5. Where installs come from
+
+Ruled by the gate after R4's stop: install-path findings recurred, so R5 is a class-level redesign of where installs
+come from, not another rule over package fields.
+- **R5-1.** One checked bundle is the only install source: the core, the edition, every package of the tree pinned by
+  version and integrity, and their tarballs, with a manifest listing each file and its digest. The documented install
+  is offline from the bundle's tarballs, from its lockfile, with scripts disabled and no resolution; CI runs it with
+  the network off (RI-41, RI-42).
+- **R5-2.** Start verifies the installed tree against the bundle, with release integrity on and off, before the
+  lockdown, and refuses a package that is missing, extra or different (RI-43, RI-44).
+- **R5-3.** The supply boundary takes the bundle as its input and refuses an unchecked package, install-time code
+  anywhere in the tree, and a package by a name of the core's tree that is not the core's (rule (j)).
+- **R5-4.** The F34 and F39 reproductions against a loopback registry; a package swapped, added or removed after
+  install; the documented install on every install shape with the network off; the boundary's refusals; deletion rows
+  for each layer. F40's three Lows ride along.
+- **R5-5.** An adversarial pass on every way into the installed tree, then a reduction pass, reported in FEEDBACK §13.
+
 ## Tests
 
 Every new control has a red-proof (red on the base by its own assertion) and a deletion row; the coverage detector

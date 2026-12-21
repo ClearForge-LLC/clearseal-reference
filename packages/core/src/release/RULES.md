@@ -19,20 +19,23 @@ a node refuses to start on a tree that is not the one released.
 
 ## The release recipe, and the launcher
 
-A release root is a production install made from packed tarballs, never a workspace:
-1. Pack the core and the edition (`npm pack --ignore-scripts`).
-2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links --ignore-scripts` (or
-   `npm install --omit=dev --no-bin-links --ignore-scripts` of the tarballs).
-3. Remove `node_modules/.package-lock.json`.
-4. Sign it (`npm run release -- sign`).
+A release root is the documented install of one checked bundle, never a workspace and never an install by name
+(RI-41 to RI-43):
+1. Build the bundle (`npm run release -- bundle --package <edition directory> --out <bundle>`), from this repository
+   at the release's commit.
+2. Check it (`npm run boundary -- <bundle>`).
+3. Copy the bundle's `package.json`, `package-lock.json` and `tarballs/` into an empty directory, and install there
+   with `npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier`.
+4. Remove `node_modules/.package-lock.json`.
+5. Sign it (`npm run release -- sign`).
 
 The node is started as `node <root>/node_modules/@clearseal/core/dist/node/cli.js`, by a command outside the root.
 The root then holds no link, no `.bin` and no hidden lockfile, and the same tarballs digest the same on ubuntu and
 on Windows: the recipe's test runs on both CI legs, and the `release-recipe` job requires the two digests to be
 equal.
 
-A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=off` is how a development tree starts
-(RI-20).
+A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=off` is how this repository's own
+source tree starts (RI-20, RI-44); every installed tree is checked against its bundle, with the check off too (RI-43).
 
 **Departure from the WO's wording (D1, accepted).** The WO says "production dependencies as installed under
 `node_modules`, resolved from the lockfile". The covered set is instead found the way Node loads (RI-2, RI-3):
@@ -309,8 +312,9 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   signing is refused" [release-digest-compared]; "a forged signature is refused at start"
   [release-signature-verified]; "an unknown kid is refused, and so is an expired one" [release-out-of-window].
 - **RI-20** **`RELEASE_INTEGRITY=off` is explicit.**
-  - Unset, the check runs, and `CLEARSEAL_RELEASE_KEYS` is required.
-  - `off` starts an unsigned tree: a development tree, which is links and cannot be listed. The teaching edition's
+  - Unset, the check runs, and `CLEARSEAL_RELEASE_KEYS` and `CLEARSEAL_BUNDLE` are required.
+  - `off` starts an unsigned tree: an installed tree still checked against its bundle (RI-43), or this repository's
+    source tree, which is links and cannot be listed (RI-44). The teaching edition's
     tests, the core's node tests and the as-harness walkthrough set it (`packages/core/test/node/process.ts`,
     `packages/teaching/test/node.ts`, `dev/as-harness/walkthrough.ts`).
   - `off` with `CLEARSEAL_RELEASE_KEYS` set refuses start, so a configured check is never silently skipped. Any
@@ -328,7 +332,8 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
 - **RI-21** **Every start writes its release row** (audit/RULES.md AU-23, AU-26).
   - A verified start writes `release-verified { digest, commit, kid, keyValidTo }` after `manifest-loaded`: after
     the gate has recomputed `manifest_hash` over the verified bytes, never before.
-  - `RELEASE_INTEGRITY=off` writes `release-integrity-off`, and a warning on stderr, at every start.
+  - `RELEASE_INTEGRITY=off` writes `release-integrity-off`, and a warning on stderr, at every start. Its `tree` field
+    says what was checked: `bundle` (RI-43) or `development` (RI-44).
   - A refused start writes `release-refused { reason }`, through the audit store's own code. That code is part of the
     verifier's closure (RI-18), so nothing the check refused is loaded to write it. Under `AUDIT_STORE=seam-only` the
     row is the stderr line. Its detail stays on stderr: a tree-writer chooses the file names in it (RI-28).
@@ -616,14 +621,90 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   with scripts disabled, on both CI legs. The supply boundary refuses an edition that would bring install-time code
   or take the place of a package of the core's tree (its rule (g), allowlists over an edition's `package.json` and the
   entries at its root), so an operator who installs an edition's checked tarball by a command of their
-  own is told before installing it. **The limit:** the boundary reads the package it is given. Installed by name from
-  a registry, npm follows the registry's copy of the package's fields, which the boundary never reads, so this rule
-  binds the recipe's checked tarballs only (FEEDBACK F34, with the gate).
+  own is told before installing it. The boundary reads the package it is given; installed by name from a registry,
+  npm would follow the registry's copy of the package's fields, which the boundary never reads (FEEDBACK F34). R5 closes
+  that by where installs come from, not by another rule over package fields: RI-41 to RI-43.
   - Red-proofs (`test/boundary/install-time.test.ts`): "every install and pack command the repository documents carries
     --ignore-scripts on its own command line"; "installed by the README's own install command, none of what it brings
     runs"; "red-proof: installed by the same command with scripts left on, every route runs, so the boundary's refusal
     is needed"; "the supply boundary refuses the edition before it is installed, naming each field that brings a
-    package".
+    package"; "every install the repository documents is the repository's own toolchain install or the bundle's
+    documented install: none installs a node any other way (RI-42)".
+
+- **RI-41** **One checked bundle is the only install source** (CSR-WO-3004 R5; FEEDBACK F34, F39). A bundle is a
+  directory: `package.json`, whose dependencies are exactly the core and the edition, each a tarball of the bundle;
+  `package-lock.json`, which pins every package of the tree by version and integrity, each `resolved` to its tarball in
+  `tarballs/`; the tarballs; and `clearseal-bundle.json`, its manifest. The manifest names the edition, hashes the
+  `package.json` and the lockfile, lists each package (path, name, version, integrity, tarball), and lists the
+  documented install file by file (path, size, SHA-256, as RI-1 to RI-9 list a tree).
+  - **Built** by `npm run release -- bundle`, from this repository: it packs the core and the edition with scripts
+    disabled, takes each package of the core's tree as this repository's lockfile pins it (refusing a tarball whose
+    SHA-512 is not the pin, and an edition by a name of that tree), installs the result as documented in scratch, and
+    refuses unless that install holds exactly the packages it pins.
+  - **Checked** by the supply boundary as a whole (`npm run boundary -- <bundle>`, rule (j)). It refuses:
+    - a package the repository's lockfile does not pin, at any lockfile path, nested or not; a pin moved or missing;
+    - a tarball whose bytes are not its integrity; an entry of the directory that is not a bundle's;
+    - a lockfile entry's field outside an allowlist (version, resolved, integrity, license, the dependency maps,
+      engines, bin), so no entry links, chooses by platform, or marks install scripts;
+    - a `package.json` that names anything but the core and the edition, or a manifest that does not hash its files;
+    - a core that is not this repository's, as packed here.
+
+    Then it installs the bundle as documented, in scratch, and refuses unless the install's listing is the manifest's,
+    the edition passes its rules (a) to (i), and no package of the tree declares install-time code (rule (g)'s
+    allowlist, now over every package).
+  - Red-proofs (`test/boundary/bundle.test.ts`): "the teaching edition's bundle passes"; "a package the repository's
+    lockfile does not pin is refused, wherever it installs, and so is one that declares an install script"; "a pin
+    moved or missing is refused"; "a tarball whose bytes are not its integrity, and an entry of the directory that is
+    not the bundle's, are refused"; "a lockfile entry's field by which npm would link, choose by platform or run
+    install scripts is refused"; "a manifest whose listing is not the documented install's is refused"; "package.json
+    naming a third package, and a manifest that does not hash its files, are refused"; "a core that is not this
+    repository's, as packed here, is refused"; "an edition named as a package of the core's tree is refused by the
+    bundle tool"; "the bundle tool refuses a tarball of the core's tree whose bytes are not the repository lockfile's
+    pin"; "npm's clean install of the teaching bundle with scripts left on runs none; a bundle that marks an install
+    script runs it (the red-proof)".
+
+- **RI-42** **The documented install is offline, from the lockfile, with scripts disabled.** Copy the bundle's
+  `package.json`, `package-lock.json` and `tarballs/` into an empty directory and run
+  `npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier` there, then remove
+  `node_modules/.package-lock.json`. Nothing is resolved: every lockfile entry is a tarball of the bundle with its
+  integrity, and npm refuses one of other bytes (measured: `EINTEGRITY`). Nothing asks the network: measured with
+  every connect and lookup of npm's process refused and logged, and a registry named by the root's `.npmrc` and by the
+  environment, which saw no request. `--no-update-notifier` is needed: npm's check for a newer npm asks the registry
+  even offline (measured, npm 11.19.0). Every flag is on the command line, which wins over any `.npmrc` and the
+  environment. CI runs it on Linux in a network namespace with no route out.
+  - Red-proofs (`test/node/bundle.test.ts`): "with the network off for npm and a registry named in the root's .npmrc,
+    it installs and starts, the check off and on; an install by name in the same setup asks the network at once (its
+    red-proof)"; "an edition in a folder of its own, or behind a link, is bundled from there, installed as documented
+    with the network off, and starts; linked into an install, it is refused, the check off and on".
+
+- **RI-43** **Start checks the installed tree against its bundle, with the release check on and off.**
+  `CLEARSEAL_BUNDLE` names the bundle's manifest: an absolute path outside the root, read as a regular file with no
+  link on its path. It is required for an installed core (`<root>/node_modules/@clearseal/core`), whatever
+  `RELEASE_INTEGRITY` says. Before the lockdown, the tree as Node loads it (RI-1 to RI-9) must be the manifest's: the
+  same edition, the same packages, and the same files with the same bytes. Otherwise start is refused
+  (`bundle-differs`), naming up to five differences: a package or file missing, extra, or of other bytes.
+  - With the check on, this runs after the signature, so a tampered release is refused as `digest-differs` first.
+  - With it off, the load hook then holds every later load to the listing (RI-32), as on a release.
+  - The anchor is a file npm never writes. An install by name rewrites the root's `package.json` and lockfile, never
+    the operator's manifest outside the root.
+  - Red-proofs (`test/node/bundle.test.ts`): "F34: a registry whose copy of the edition's fields brings another
+    package; the bundle's package.json and lockfile put back in the root after"; "F39: an honest registry where an
+    in-range release of a package of the core's tree brings another"; "after the documented install, a package
+    swapped, added or removed is refused at start"; "an installed core with no bundle named refuses start"; "the
+    bundle's manifest inside the root, or not a bundle's, refuses start". Also (`test/node/release-start.test.ts`):
+    "with the release check off, a module changed after the bundle's check and then imported is refused, and its code
+    never runs (RI-43)".
+
+- **RI-44** **The source tree is the one development tree.** A core that runs from this repository's own workspace
+  (`<repository>/packages/core`, no `node_modules` on its path, under the workspace root's `package.json`) has no
+  install and so no bundle. With the check off it starts, and its row is `release-integrity-off {"tree":"development"}`.
+  A bundle named for it refuses start. A core anywhere else outside `<root>/node_modules/@clearseal/core` is refused as
+  `not-a-release`, with the check off too: linked from a folder, copied elsewhere, or the repository installed as a
+  package.
+  - Red-proofs (`test/node/bundle.test.ts`): "the source tree is a development tree: it starts with no bundle, and its
+    row says so; a bundle named for it refuses start"; "a core outside an install and outside the repository's
+    workspace is no development tree: linked from a folder, copied elsewhere, or the repository installed as a
+    package, each refuses start with the check off, an unchecked package beside it".
 
 ## The limits, stated
 
@@ -689,6 +770,13 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   - `NODE_PATH` and Node's global folders, consulted only after the walk fails;
   - `npm start` and `npx`, which read the root's `package.json` and `.npmrc`. The documented launcher is
     `node <root>/node_modules/@clearseal/core/dist/node/cli.js`, by its absolute path, which reads neither.
+- **A substituted core is not caught by the core.** Every start check runs in the core's own code, so a core
+  replaced at install runs the replacement's entry, which checks nothing. Two things outside the node answer it: the
+  documented install, offline from a checked bundle (npm refuses a tarball of other bytes, RI-42), and the deploy
+  loop's off-box digest (above).
+- **The bundle's manifest is not signed whole.** On a release its file listing is signed by agreement: start refuses a
+  tree whose signed listing is not the bundle's (RI-43). Its tarball pins are checked by the supply boundary, against
+  the repository's lockfile at the release's commit (RI-41), not by the release signature.
 - **Verify as the node's own user.** RI-7 reads no permissions, so a verifier more privileged than the node could read a
   copy the node cannot. The check runs in the node's process, as its user, so the files it hashes are the ones the
   node can load.

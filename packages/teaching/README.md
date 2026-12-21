@@ -34,15 +34,16 @@ There is no `bin/`: the node's entry is the core's own `clearseal-node` (CSR-WO-
 operator setting and the manifest **before** it imports this package, so nothing this package runs at
 load time can choose what approves it.
 
-**Installing.** Install editions with install scripts disabled, on the command line itself:
-`npm install --ignore-scripts` (a command-line setting wins over any `.npmrc` and the environment).
-Install-time code runs before any node exists, so no check at start can see it. This package brings
-none: it declares no script npm runs on its own and no package but the core as its peer. The core's
-supply-boundary check holds an edition's `package.json` and the entries at its root to an allowlist,
-and refuses a name of the core's tree, so an edition that would bring install-time code or take
-another package's place is refused before it is installed. That holds for the tarball the check read:
-installed by name from a registry, npm follows the registry's copy of the package's fields, which the
-check never reads (CSR-WO-1007c; release/RULES.md RI-40 and its limit).
+**Installing.** A node is installed from one checked bundle, and from nothing else: the core, this
+edition and every package of the core's tree as the repository's lockfile pins it, each a tarball of
+the bundle, installed offline with install scripts disabled (the repository's README, *The release
+recipe*; release/RULES.md RI-41 to RI-43). Install-time code runs before any node exists, so no check
+at start can see it. This package brings none: it declares no script npm runs on its own and no
+package but the core as its peer. The supply boundary checks the bundle as a whole before it is
+installed: every package pinned, no install-time code anywhere in the tree, and no package by a name
+of the core's tree that is not the core's. At start the node refuses an installed tree that is not
+its bundle's, file for file, with the release check on or off, so a tree npm resolved afresh from a
+registry does not start.
 
 **Starting a node.** `CLEARSEAL_EDITION=@clearseal/teaching clearseal-node`, with the settings in
 `.env.example`, `APPROVAL_BACKEND=listener` among them (see *Approval*). The edition is named, never pathed: the operator's own install decides what the name

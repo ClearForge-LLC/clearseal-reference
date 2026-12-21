@@ -454,10 +454,21 @@ The tags so far, each beside the commit it names. These lines record tags that a
   with a name of none of the core's tree (rule (g)). Each edition declares the built-ins it imports; the boundary and
   the node's load hook each refuse any other, the node's set read at start and frozen (NODE-10, F31). R4's adversarial
   passes found three Highs in the install-time class; two are fixed in R4, and the third, the registry route, is
-  stated as RI-40's limit and is a flag-and-stop with the gate's question (FEEDBACK F34).
+  stated as RI-40's limit and is a flag-and-stop with the gate's question (FEEDBACK F34). R5, by the gate's ruling, fixes
+  the class by where installs come from: one checked bundle (the core, the edition, the core's tree as the repository's
+  lockfile pins it, and every tarball) is the only install source, installed offline from its lockfile with scripts
+  disabled (RI-41, RI-42); the supply boundary checks the bundle as a whole (rule (j)); start refuses an installed tree
+  that is not its bundle's, with the release check on and off, and the repository's source tree is the one
+  development tree (RI-43, RI-44).
 
 ### Changed
 
+- **CSR-WO-3004 R5:** a node is installed from a bundle (`npm run release -- bundle`, then the documented install), and
+  `CLEARSEAL_BUNDLE`, the absolute path of the bundle's manifest outside the root, is required for an installed node
+  with `RELEASE_INTEGRITY` on or off. An installed tree that is not its bundle's refuses start, so a tree installed by
+  name, or changed after the install, no longer starts with the check off. A core outside an install and outside the
+  repository's workspace refuses start. The `release-integrity-off` audit row gains a `tree` field (`bundle` or
+  `development`).
 - **CSR-WO-3004 R4:** an edition's `package.json` must declare `clearseal.builtins`, the `node:` built-ins it imports
   (possibly none), and may declare only what rule (g)'s allowlist names; its root may hold only the entries the
   allowlist names. An edition without the declaration is refused by the boundary and at start (NODE-10).
