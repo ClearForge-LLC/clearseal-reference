@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 import { parseJsonStrict } from "../transport/json.ts";
@@ -244,6 +244,12 @@ function lookup(name: string, fromDir: string): string | undefined {
   }
 }
 
+/** `p` as a path below `root` where it is one, or else as it is. */
+function shown(root: string, p: string): string {
+  const r = relative(root, p);
+  return r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r) ? p : r.split(sep).join("/");
+}
+
 /**
  * RI-46: the edition `edition`, resolved from the core at `coreDir` under `root`, is installed at its own name's place
  * and names itself; no package of the core's tree (the core and every package its dependency maps lead to, read from
@@ -252,7 +258,7 @@ function lookup(name: string, fromDir: string): string | undefined {
 export function checkEditionPlace(root: string, coreDir: string, edition: string): void {
   const place = join(root, "node_modules", ...edition.split("/"));
   const found = lookup(edition, coreDir);
-  if (found !== place) throw new ReleaseError(`the edition ${edition} resolves from the core to ${found === undefined ? "nothing" : relative(root, found).split(sep).join("/")}, not to its own name's place, node_modules/${edition}`);
+  if (found !== place) throw new ReleaseError(`the edition ${edition} resolves from the core to ${found === undefined ? "nothing" : shown(root, found)}, not to its own name's place, node_modules/${edition}`);
   const placeReal = resolved(place);
   const own = jsonObject(join(placeReal, "package.json"), 64)["name"];
   if (own !== edition) throw new ReleaseError(`node_modules/${edition}/package.json names ${typeof own === "string" ? own.slice(0, 64) : "no name"}: the edition is the package its place installs`);
@@ -269,7 +275,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
     if (deps.includes(edition)) throw new ReleaseError(`${what} depends on ${edition}, the edition's name: the core's tree would load the edition before the lockdown`);
     for (const dep of deps) {
       const p = lookup(dep, dir);
-      if (p !== undefined) queue.push([resolved(p), relative(root, p).split(sep).join("/")]);
+      if (p !== undefined) queue.push([resolved(p), shown(root, p)]);
     }
   }
 }

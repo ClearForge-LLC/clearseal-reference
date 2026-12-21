@@ -415,7 +415,7 @@ function slotBundle(named: string): string {
   const [ret, teaching, core] = [at("node_modules/ret"), at("node_modules/@clearseal/teaching"), at("node_modules/@clearseal/core")];
   const src = fresh("slot-edition");
   cpSync(join(REPO, "packages", "teaching"), src, { recursive: true, filter: (f) => !f.split(/[\\/]/).includes("node_modules") });
-  const fields = { ...(JSON.parse(readFileSync(join(src, "package.json"), "utf8")) as Record<string, unknown>), name: named, version: ret.version };
+  const fields: Record<string, unknown> = { ...(JSON.parse(readFileSync(join(src, "package.json"), "utf8")) as Record<string, unknown>), name: named, version: ret.version };
   writeFileSync(join(src, "package.json"), JSON.stringify(fields));
   writeFileSync(join(src, "dist", "index.js"), `console.error("SLOT-EDITION-RAN");\n${readFileSync(join(src, "dist", "index.js"), "utf8")}`);
   const tgz = packed(src);
@@ -470,7 +470,9 @@ void describe("CSR-WO-3004 R6 (RI-45, RI-46): start holds the development tree t
     const swapped = workspaceCopy();
     const ret = join(swapped, "node_modules", "ret");
     rmSync(ret);
-    cpSync(join(REPO, "node_modules", "ret"), ret, { recursive: true });
+    // dereference: where the repository's own install is a link (the deletion runner's copy), its files are copied, and
+    // the write below never reaches the install it links to.
+    cpSync(join(REPO, "node_modules", "ret"), ret, { recursive: true, dereference: true });
     const main = join(ret, "dist", "index.js");
     writeFileSync(main, `console.error("SWAPPED-DEPENDENCY-RAN");\n${readFileSync(main, "utf8")}`);
     const node = await start(join(swapped, "packages", "core", "dist", "node", "cli.js"), offEnv(""));
