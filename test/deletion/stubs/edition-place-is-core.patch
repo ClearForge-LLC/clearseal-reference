@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/tree-check.ts
 +++ b/packages/core/src/release/tree-check.ts
-@@ -262,7 +262,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
+@@ -268,7 +268,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
      const [dir, what] = queue.shift() as [string, string];
      if (seen.has(dir)) continue;
      seen.add(dir);

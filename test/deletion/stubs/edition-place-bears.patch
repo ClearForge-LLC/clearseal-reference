@@ -1,6 +1,6 @@
 --- a/packages/core/src/release/tree-check.ts
 +++ b/packages/core/src/release/tree-check.ts
-@@ -264,7 +264,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
+@@ -270,7 +270,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
      seen.add(dir);
      if (dir === placeReal) throw new ReleaseError(`${what} is the edition's directory: the edition takes the place of a package of the core's tree`);
      const pkg = jsonObject(join(dir, "package.json"), 64);
