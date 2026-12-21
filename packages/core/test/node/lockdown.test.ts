@@ -213,21 +213,36 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(strings, /^LockdownError: a string can still become code/);
   });
 
-  void it("NODE-3: the check does not trust the walk: a lockdown whose freeze did nothing, or a global binding it could not fix, is refused", () => {
-    // Code the operator loaded before the entry is the launcher's trust (NODE-3's limits); here it stands in for a walk
-    // that missed a group, which the samples must catch whatever the walk believed it did.
+  /** Locks a fresh process down after `before`, and says how it went. Code the operator loaded before the entry is the
+   *  launcher's trust (NODE-3's limits); here it stands in for a lockdown step that did not take, which the check must
+   *  catch whatever the lockdown believed it did. */
+  const lockdownAfter = (before: string): string => {
     const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
-    const run = (before: string): string => {
-      const script = `${before}\nconst { lockDown } = await import(${lockdown});\ntry { await lockDown(); console.log("passed"); } catch (e) { console.log(e.name + ": " + e.message); }`;
-      const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", "--input-type=module", "-e", script], { encoding: "utf8" });
-      assert.equal(r.status, 0, r.stderr);
-      return r.stdout.trim();
-    };
+    const script = `${before}\nconst { lockDown } = await import(${lockdown});\ntry { await lockDown(); console.log("passed"); } catch (e) { console.log(e.name + ": " + e.message); }`;
+    const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", "--input-type=module", "-e", script], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+
+  void it("NODE-3: the check does not trust the walk: a lockdown whose freeze did nothing, or a global binding it could not fix, is refused", () => {
+    const run = lockdownAfter;
     const unfrozen = run("Object.freeze = (o) => o;");
     const unfixed = run("let q = queueMicrotask; Object.defineProperty(globalThis, 'queueMicrotask', { get: () => q, set: (v) => { q = v; }, configurable: false });");
     console.log(`LOCKDOWN a freeze that did nothing → ${unfrozen}; a global the walk could not fix → ${unfixed}`);
     assert.match(unfrozen, /^LockdownError: Object\.prototype is not frozen/);
     assert.match(unfixed, /^LockdownError: the global queueMicrotask can still be replaced/);
+  });
+
+  void it("NODE-4 to NODE-6 (R1): the check refuses a process whose unsafe allocations are not cleared, whose timer global is not the facade, or whose formatter is not frozen", () => {
+    const allocator = lockdownAfter("Object.defineProperty(Buffer, 'allocUnsafe', { value: Buffer.allocUnsafe, writable: false, configurable: false });");
+    const pool = lockdownAfter("Object.defineProperty(Buffer, 'poolSize', { value: 8192, writable: false, configurable: false });");
+    const timer = lockdownAfter("Object.defineProperty(globalThis, 'setTimeout', { value: setTimeout, writable: false, configurable: false });");
+    const formatter = lockdownAfter("const { inspect } = await import('node:util'); const freeze = Object.freeze; Object.freeze = (o) => (o === inspect ? o : freeze(o));");
+    console.log(`LOCKDOWN an allocator fixed first → ${allocator}; the pool fixed on → ${pool}; a timer global fixed first → ${timer}; the formatter left unfrozen → ${formatter}`);
+    assert.match(allocator, /^LockdownError: a built-in can still hand out memory an earlier call used/);
+    assert.match(pool, /^LockdownError: a built-in can still hand out memory an earlier call used/);
+    assert.match(timer, /^LockdownError: the global setTimeout is not the timer facade/);
+    assert.match(formatter, /^LockdownError: node:util's inspect or its default options are not frozen/);
   });
 
 });

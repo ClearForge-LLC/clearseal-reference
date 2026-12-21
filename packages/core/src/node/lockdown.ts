@@ -1,4 +1,4 @@
-// The node's lockdown (CSR-WO-3004 items 1 and 2; node/RULES.md NODE-2 to NODE-4). An edition runs in the node's
+// The node's lockdown (CSR-WO-3004 items 1 and 2, and its R1; node/RULES.md NODE-2 to NODE-6). An edition runs in the node's
 // process. The supply boundary keeps `process`, `Function`, `eval`, `globalThis`, `Proxy`, `Reflect`, dynamic `import()`
 // and every built-in module but `node:path` and `node:url` out of its source, which leaves two routes, and every member
 // of the in-process class goes through one of them:
@@ -24,6 +24,10 @@
 // covers the JavaScript intrinsics only (EventEmitter, Timeout and the global bindings stay writable under it, as
 // measured), and is a command-line flag the core cannot verify more cheaply than its own walk.
 //
+// Three more routes go through shared state that is not a prototype (CSR-WO-3004 R1): memory a built-in reuses between
+// calls (NODE-4), timers an edition did not create (NODE-5), and a built-in module's export Node hands to edition code,
+// with its process-wide options (NODE-6). Each is closed here, before the freeze, and checked by verifyLockdown.
+//
 // What this is not: code the operator loads with the node (a dependency's own module scope, an agent loaded with a
 // preload flag, which the entry refuses) runs before this, and anything it changed first is frozen as it left it.
 // The captures of CSR-WO-3003 R2 and R3 (containment/own.ts) stay, as a second, labelled layer.
@@ -39,7 +43,12 @@ import { Server as NetServer, Socket } from "node:net";
 import pathModule, { dirname } from "node:path";
 import { Duplex, PassThrough, Readable, Stream, Transform, Writable } from "node:stream";
 import urlModule, { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
 import { Worker } from "node:worker_threads";
+
+// Imported for its load: the core's own captures (the limit timers among them) are read before lockDown replaces a
+// timer global, whatever imports this module first (NODE-5).
+import { OwnWeakMap } from "../containment/own.ts";
 
 // Captured at load: the walk never calls a method a caller could have replaced before it ran.
 const freeze = Object.freeze;
@@ -61,6 +70,9 @@ const setTimeoutOwn = setTimeout;
 const clearTimeoutOwn = clearTimeout;
 const setImmediateOwn = setImmediate;
 const clearImmediateOwn = clearImmediate;
+const setIntervalOwn = setInterval;
+const clearIntervalOwn = clearInterval;
+const bufferAllocOwn = Buffer.alloc;
 
 /** NODE-2: the flags every start of the node carries (the installed command's `#!` line, the release's unit, the
  *  documented start line, and every test that starts one): V8 refuses to make code from a string. */
@@ -262,6 +274,195 @@ function hiddenIntrinsics(): object[] {
   return out;
 }
 
+/**
+ * NODE-4 (CSR-WO-3004 R1-1): no memory a built-in reuses between calls. Node hands out small buffers as views of one
+ * shared block (its pool), and an unsafe allocation as memory that is not cleared, which can hold what an earlier
+ * buffer held: an earlier call's credentials among it (measured: with the pool off, unsafe allocations still met an
+ * earlier buffer's bytes thousands of times in a run; zero-filled, never). So the pool is turned off and both unsafe
+ * allocators answer cleared memory. Node's own code reads them on `Buffer` at each call, so it allocates cleared memory
+ * too. Done before the freeze, which then holds them.
+ */
+const zeroedAllocators = freeze({
+  allocUnsafe(size: number): Buffer {
+    return applyOwn(bufferAllocOwn as (...a: unknown[]) => unknown, Buffer, [size]) as Buffer;
+  },
+  allocUnsafeSlow(size: number): Buffer {
+    return applyOwn(bufferAllocOwn as (...a: unknown[]) => unknown, Buffer, [size]) as Buffer;
+  },
+});
+
+/** Each step that fails (code loaded before the node fixed the member first) is left to verifyLockdown to refuse. */
+function closeBufferReuse(): void {
+  try {
+    Buffer.poolSize = 0;
+  } catch {
+    // Refused by verifyLockdown.
+  }
+  const names = ["allocUnsafe", "allocUnsafeSlow"] as const;
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i] as (typeof names)[number];
+    const d = getOwnPropertyDescriptor(Buffer, name);
+    try {
+      defineProperty(Buffer, name, { __proto__: null, value: zeroedAllocators[name], writable: true, enumerable: d?.enumerable === true, configurable: true } as PropertyDescriptor);
+    } catch {
+      // Refused by verifyLockdown.
+    }
+  }
+}
+
+/** Whether NODE-4 holds: the pool off and both unsafe allocators cleared, on a frozen `Buffer`. */
+function bufferReuseClosed(): boolean {
+  return Buffer.poolSize === 0 && Buffer.allocUnsafe === zeroedAllocators.allocUnsafe && Buffer.allocUnsafeSlow === zeroedAllocators.allocUnsafeSlow && isLocked(Buffer);
+}
+
+/**
+ * NODE-5 (CSR-WO-3004 R1-2): an edition reaches and cancels no timer it did not create. Node keeps every timer and
+ * immediate on lists shared by the process, each object linked to its neighbours, so a timer object an edition holds
+ * leads to the core's own. The timer globals an edition can name are replaced by a facade: each hands out an opaque
+ * handle (frozen, no prototype, no link to Node's object, which only the facade holds), calls its callback with the
+ * handle as `this`, never Node's object, and each clear acts only on a handle it issued; anything else is ignored.
+ * A handle's own methods (`ref`, `unref`, `hasRef`, `refresh`, `close`; an immediate's first three) act on the timer
+ * behind it and answer the handle, so Node's own code and the core's, which call them on what `setTimeout` returns,
+ * run unchanged. The core's call limits keep the timers they captured at load (containment/own.ts), never handed out.
+ * `queueMicrotask` hands out nothing and is unchanged.
+ */
+const timeoutPrototype = (() => {
+  const t = setTimeoutOwn(() => undefined, 0);
+  clearTimeoutOwn(t);
+  return getPrototypeOf(t) as Record<string, (...a: unknown[]) => unknown>;
+})();
+const immediatePrototype = (() => {
+  const i = setImmediateOwn(() => undefined);
+  clearImmediateOwn(i);
+  return getPrototypeOf(i) as Record<string, (...a: unknown[]) => unknown>;
+})();
+const timerMethodOwn = (prototype: Record<string, (...a: unknown[]) => unknown>, name: string): ((...a: unknown[]) => unknown) => getOwnPropertyDescriptor(prototype, name)?.value as (...a: unknown[]) => unknown;
+const refTimeoutOwn = timerMethodOwn(timeoutPrototype, "ref");
+const unrefTimeoutOwn = timerMethodOwn(timeoutPrototype, "unref");
+const hasRefTimeoutOwn = timerMethodOwn(timeoutPrototype, "hasRef");
+const refreshTimeoutOwn = timerMethodOwn(timeoutPrototype, "refresh");
+const refImmediateOwn = timerMethodOwn(immediatePrototype, "ref");
+const unrefImmediateOwn = timerMethodOwn(immediatePrototype, "unref");
+const hasRefImmediateOwn = timerMethodOwn(immediatePrototype, "hasRef");
+
+/** Node's timer behind each handle the facade issued. Only the facade reads it. */
+const timeouts = new OwnWeakMap<object, NodeJS.Timeout>();
+const immediates = new OwnWeakMap<object, NodeJS.Immediate>();
+
+const timeoutHandleMethods = freeze({
+  ref(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) applyOwn(refTimeoutOwn, t, []);
+    return this;
+  },
+  unref(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) applyOwn(unrefTimeoutOwn, t, []);
+    return this;
+  },
+  hasRef(this: object): boolean {
+    const t = timeouts.get(this);
+    return t !== undefined && applyOwn(hasRefTimeoutOwn, t, []) === true;
+  },
+  refresh(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) applyOwn(refreshTimeoutOwn, t, []);
+    return this;
+  },
+  close(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) clearTimeoutOwn(t);
+    return this;
+  },
+});
+const immediateHandleMethods = freeze({
+  ref(this: object): object {
+    const i = immediates.get(this);
+    if (i !== undefined) applyOwn(refImmediateOwn, i, []);
+    return this;
+  },
+  unref(this: object): object {
+    const i = immediates.get(this);
+    if (i !== undefined) applyOwn(unrefImmediateOwn, i, []);
+    return this;
+  },
+  hasRef(this: object): boolean {
+    const i = immediates.get(this);
+    return i !== undefined && applyOwn(hasRefImmediateOwn, i, []) === true;
+  },
+});
+
+/** A frozen handle with no prototype whose members are `methods`. */
+function handleOf(methods: Readonly<Record<string, unknown>>): object {
+  const handle = { __proto__: null } as unknown as Record<string, unknown>;
+  const keys = ownKeys(methods);
+  for (let i = 0; i < keys.length; i++) handle[keys[i] as string] = methods[keys[i] as string];
+  return freeze(handle);
+}
+
+function callbackOf(callback: unknown, kind: string): (...a: unknown[]) => unknown {
+  if (typeof callback !== "function") throw new TypeError(`The ${kind} callback must be a function`);
+  return callback as (...a: unknown[]) => unknown;
+}
+
+const timerFacade = freeze({
+  setTimeout(callback: unknown, delay?: unknown, ...args: unknown[]): object {
+    const fn = callbackOf(callback, "timer");
+    const handle = handleOf(timeoutHandleMethods);
+    timeouts.set(handle, setTimeoutOwn(() => applyOwn(fn, handle, args), delay as number));
+    return handle;
+  },
+  setInterval(callback: unknown, delay?: unknown, ...args: unknown[]): object {
+    const fn = callbackOf(callback, "timer");
+    const handle = handleOf(timeoutHandleMethods);
+    timeouts.set(handle, setIntervalOwn(() => applyOwn(fn, handle, args), delay as number));
+    return handle;
+  },
+  setImmediate(callback: unknown, ...args: unknown[]): object {
+    const fn = callbackOf(callback, "immediate");
+    const handle = handleOf(immediateHandleMethods);
+    immediates.set(handle, setImmediateOwn(() => applyOwn(fn, handle, args)));
+    return handle;
+  },
+  clearTimeout(handle: unknown): void {
+    const t = isObjectLike(handle) ? timeouts.get(handle) : undefined;
+    if (t !== undefined) clearTimeoutOwn(t);
+  },
+  clearInterval(handle: unknown): void {
+    const t = isObjectLike(handle) ? timeouts.get(handle) : undefined;
+    if (t !== undefined) clearIntervalOwn(t);
+  },
+  clearImmediate(handle: unknown): void {
+    const i = isObjectLike(handle) ? immediates.get(handle) : undefined;
+    if (i !== undefined) clearImmediateOwn(i);
+  },
+});
+const TIMER_GLOBALS = freeze(["setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "clearImmediate"] as const);
+
+/** Puts the facade's functions in place of the timer globals, before fixGlobals fixes them. */
+function installTimerFacade(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < TIMER_GLOBALS.length; i++) {
+    const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
+    const d = getOwnPropertyDescriptor(g, name);
+    try {
+      defineProperty(g, name, { __proto__: null, value: timerFacade[name], writable: true, enumerable: d?.enumerable === true, configurable: true } as PropertyDescriptor);
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/**
+ * NODE-6 (CSR-WO-3004 R1-5): Node hands `node:util`'s `inspect` to an object's custom inspect method whenever the
+ * console formats it, so edition code holds it without importing the module. It is frozen with what it holds, and so is
+ * the options object its `defaultOptions` accessor answers (Node keeps it behind the accessor, out of the walk's reach),
+ * so no edition changes how the process formats values.
+ */
+function inspectOptions(): object {
+  return (getOwnPropertyDescriptor(inspect, "defaultOptions")?.get as () => object)();
+}
+
 /** The global bindings that are not frozen: the global object itself (no edition can name it, and Node defines on it),
  *  `process` (no edition can name it, and Node writes its state on it), and `console`, which is replaced by a facade. */
 const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "process", "console"]);
@@ -335,7 +536,7 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
   const channelPrototype = getPrototypeOf(diagnostics.channel("clearseal:lockdown")) as object;
   // The two built-in modules an edition may import (the supply boundary's ALLOWED_BUILTINS): their module objects are
   // shared with the core, and Node's own join and relative call members of the path object (measured).
-  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule];
+  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions()];
   const constructors: object[] = [
     EventEmitter, ChildProcess, AsyncLocalStorage, AsyncResource, Stream, Readable, Writable, Duplex, Transform, PassThrough,
     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
@@ -417,6 +618,7 @@ function freezeHandedOut(receivers: readonly unknown[]): void {
  */
 export async function lockDown(): Promise<void> {
   if (groups === undefined) {
+    closeBufferReuse();
     const intrinsics = intrinsicRoots();
     const node = await nodeRoots();
     for (let i = 0; i < intrinsics.prototypes.length; i++) enableOverrides(intrinsics.prototypes[i] as object);
@@ -424,6 +626,8 @@ export async function lockDown(): Promise<void> {
     for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
     for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
     freezeHandedOut(intrinsics.roots);
+    deepFreeze(timerFacade);
+    installTimerFacade();
     defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
     const globals = fixGlobals(globalNames());
     groups = freeze({ intrinsics: freeze(intrinsics.roots), node: freeze(node.roots), globals: freeze(globals) });
@@ -449,7 +653,13 @@ export function verifyLockdown(): void {
     const [name, obj] = samples[i] as [string, object];
     if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
   }
-  for (const name of ["setImmediate", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
+  if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
+  for (let i = 0; i < TIMER_GLOBALS.length; i++) {
+    const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
+    if ((globalThis as Record<string, unknown>)[name] !== timerFacade[name]) throw new LockdownError(`the global ${name} is not the timer facade: an edition could reach a timer it did not create (node/RULES.md NODE-5)`);
+  }
+  if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
+  for (const name of ["setImmediate", "setTimeout", "clearTimeout", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
     const d = getOwnPropertyDescriptor(globalThis, name);
     // An accessor the walk could not fix (one made non-configurable before it) holds only without a setter.
     if (d === undefined || d.configurable !== false || (hasOwn(d, "value") ? d.writable !== false : d.set !== undefined)) throw new LockdownError(`the global ${name} can still be replaced (node/RULES.md NODE-3)`);
