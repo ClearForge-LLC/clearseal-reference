@@ -240,6 +240,7 @@ runs on the pushed head (§13.6).
 | F48 | **R5's adversarial pass.** RI-42 said every flag on the command line wins over any `.npmrc`; a setting the command line does not give can still change what npm installs (one that omits a kind of package, measured). Start refuses such a tree as `bundle-differs`, so it fails closed | RI-42 | Low; the text corrected (R5) | Stated as measured | No; logged |
 | F49 | **R5's adversarial pass.** A lockfile entry's `bin` value is not read by rule (j); inert under `--no-bin-links` | rule (j) | Low; open | Drop `bin` from the bundle's lockfile fields, since a release links no bins | No; logged |
 | F50 | **R5's adversarial pass, by reading.** Start compares the tree with the operator's manifest, which carries no mark that rule (j) passed it, so a bundle the boundary never checked starts if the tree is its own | RI-43 | Low; stated (R5) | Stated as a limit in release/RULES.md: running the boundary before installing is the recipe's step 2 | No; logged |
+| F51 | A test of the audit row for a refused prompt asserts that no row holds any four characters of a fixed value; the rows also hold random digests, which can hold four of them by chance (seen once in R5's runs) | `test/transport/resources-prompts.test.ts` | Low; open, older than R5 | Use a value with a character no digest's alphabet has | No; logged |
 
 ## 2. What was built
 
@@ -1144,12 +1145,16 @@ The Windows layers and the three `belt-and-suspenders:` comments were left alone
 ### 13.6 Gates
 
 **On the stopped head:**
-- `node scripts/check.mjs` in a capped scope: the result for the final head is below.
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,104 tests in 135 files, with 7
+  skipped as declared. The coverage detector passed 21 of 21. One run before it failed one older test by chance: it
+  asserts that no audit row holds any four characters of a fixed value, and a row's random digest held four of them.
+  It passed alone three times and in the full run after (F51).
 - Every row over a file R5 changed is red by its own assertion, ids compared (§13.3).
-- The leak gate, on the tree and the history: the result for the final head is below. The leak gate refused two
-  literals in R5's first local commits: an address in the CI script and an address-shaped pattern in a test. Nothing
-  of R5 had been pushed, so those commits were rewritten before the first push, without the literals.
-- The hygiene grep and the overlap check against the private notes: the result for the final head is below.
+- The leak gate is clean on the tree and the history. It had refused two literals in R5's first local commits: an
+  address in the CI script and an address-shaped pattern in a test. Nothing of R5 had been pushed, so those commits
+  were rewritten before the first push, without the literals.
+- No commit message or changed file names a host, a person or a credential. The overlap check against the private
+  notes finds no run R5's new text shares; two phrases it found in the first draft of this section were reworded.
 - `main` had not moved; the branch holds it.
 - **CI on the first pushed head:** every job but four passed, the offline job among them. The Windows leg failed in
   the tests' setup: the runner's image names npm's cache in the environment, and the tests' cleaned environment read
