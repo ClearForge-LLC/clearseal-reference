@@ -156,8 +156,10 @@ void describe("CSR-WO-3004 R2-5: the transport's stop, for a request whose handl
     try {
       const victim = modern(t, "tools/call", { name: "victim", arguments: {} });
       await running;
-      // A request whose body never ends: authenticated and counted, its handler never reached.
+      // A request whose body never ends: authenticated and counted, its handler never reached. Unanswered 3 s after the
+      // stop, it is status 0, so a stop that leaves it open fails here by assertion.
       const partial = new Promise<{ status: number | undefined }>((resolve, reject) => {
+        setTimeout(() => resolve({ status: 0 }), 3_000).unref();
         const body = JSON.stringify(modernBody("tools/call", { name: "victim", arguments: {} }));
         const req = httpRequest({ host: "127.0.0.1", port: t.port, method: "POST", path: "/mcp", headers: { ...modernHeaders("tools/call", "victim"), "content-length": String(body.length + 10) } }, (res) => {
           res.resume();

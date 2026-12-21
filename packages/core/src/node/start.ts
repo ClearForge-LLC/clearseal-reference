@@ -629,8 +629,8 @@ export const LAST_RESORT_DEADLINE_MS = 5_000;
 /**
  * SYS-19 (CSR-WO-3004 R2-5): the node's last resort, on the process. An uncaught exception or an unhandled rejection
  * (edition code's, since an edition shares the process) runs `node.lastResort` once, then `exit(1)`: a supervised
- * node comes back as a fresh process; a second failure while it runs changes nothing, and LAST_RESORT_DEADLINE_MS after the first
- * the process exits whatever is pending. The entry installs it; a test that starts a node in its own process may too.
+ * node comes back as a fresh process. A second failure while it runs changes nothing, and LAST_RESORT_DEADLINE_MS
+ * after the first the process exits whatever is pending. The entry installs it; a test that starts a node in its own process may too.
  * Returns the function that takes it off.
  */
 export function installLastResort(node: RunningNode, exit: (code: number) => void = (code) => process.exit(code)): () => void {
