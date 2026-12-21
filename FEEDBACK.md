@@ -1443,3 +1443,13 @@ Both touch lines the stubs anchor on, so both are logged for the next round; nei
 `Reduction pass (diff): nothing to remove · 0 protected kept · 2 findings below` (the two above).
 
 ### 15.6 Gates
+
+- `node scripts/check.mjs` in a capped scope, on the head that carries this section's text: 22 steps, each exited 0.
+  The suite passed 2,123 tests in 136 files, with 7 skipped as declared.
+- Rows and stubs as in §15.3. Lint and both typecheck configurations are inside that run.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases in the first drafts of this section and of
+  RI-47; each was reworded, and a second check finds none.
+- `main` had not moved; the branch holds it.
+- **CI on the first pushed head** (the code, the rows and the stubs): every job passed, the Windows leg and every
+  deletion shard included. CI's run on the parked head is reported with the park.
