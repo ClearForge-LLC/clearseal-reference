@@ -1,11 +1,11 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -686,7 +686,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+@@ -688,7 +688,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
      queueMicrotaskOwn(() => {
        let returned: unknown;
        try {
 -        returned = facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }]));
 +        returned = applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }]);
        } catch (err) {
-         reject(err);
+         fail(err);
          return;
