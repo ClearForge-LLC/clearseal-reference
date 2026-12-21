@@ -272,6 +272,7 @@ the pushed head (§14.6).
 | F56 | **R6, found by the builder.** The F42 test copied a package where the tree it copied from held a link, so the copy was a link too, and the test's write reached the repository's own install (in the deletion runner's copy, and the worktree). RI-45 refused the tree that followed | `test/node/bundle.test.ts` | Low; fixed (R6) | The copy follows the link; the install was reinstalled | No; logged |
 | F57 | **R6, found by the builder in CI.** RI-45 first listed the top of the install, where concurrent tests add and remove fixture packages, and refused a tree whose fixture vanished mid-read. It now reads the top by the names the lockfile declares, never by listing | RI-45 | Low; fixed (R6) | Fixed | No; logged |
 | F58 | **R6, found by the builder.** RI-18 counted the verifier's modules as 22; the closure test lists 26 | RULES RI-18 | Low; fixed (R6) | The count is the test's | No; logged |
+| F59 | **R6, CI's Windows leg.** The edition check names a package of the core's tree by its path below the root, which it reads by real path; where the root was given by a short name (a Windows temporary directory), the name fell back to the absolute path, and two tests that assert it failed | RI-46's message | Low; fixed (R6) | The root is tried as given and as its real path | No; logged |
 
 ## 2. What was built
 
@@ -1303,7 +1304,8 @@ The Windows cache path and the junction links were left alone.
 
 ### 14.6 Gates
 
-- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The coverage detector passed 21 of 21.
+- `node scripts/check.mjs` in a capped scope, on the stopped head: 22 steps, each exited 0. The suite passed 2,119
+  tests in 136 files, with 7 skipped as declared. The coverage detector passed 21 of 21.
 - Every row over a file R6 changed is red by its own assertion, ids compared (§14.3). Every R6 stub applies and builds.
 - The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
   credential. The overlap check against the private notes found phrases R6's first text shared; each was reworded, and
@@ -1311,4 +1313,7 @@ The Windows cache path and the junction links were left alone.
 - `main` had not moved; the branch holds it.
 - **CI on the first pushed head:** the typecheck of the core's own configuration failed on one test's type, on Linux
   and Windows, before any test ran; it was fixed. Five deletion shards failed at baseline (F57, fixed), and one older
-  row missed for the same cause. CI's run on the stopped head is reported with the stop.
+  row missed for the same cause.
+- **CI on the second pushed head:** every job passed but Windows, where two of the edition check's tests failed on the
+  name of a package in the refusal's message (F59, fixed; the 14 rows over the module rerun, each red). CI's run on the
+  stopped head is reported with the stop.
