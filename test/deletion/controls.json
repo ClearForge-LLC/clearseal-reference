@@ -16541,6 +16541,21 @@
       "mustFail": [
         "the setting that keeps an install link's path, under which a later import follows a retargeted link, is refused at start, by every spelling"
       ]
+    },
+    {
+      "id": "entry-edition-agreement",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R3, NODE-9: the entry hands the import the verified release listing, so an edition file written between the release check and the walk refuses start as edition-unlisted, before the edition is imported (the stub hands none, and RI-32 refuses later by another reason)",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/entry-edition-agreement.patch",
+      "tests": [
+        "packages/core/test/node/release-start.test.ts"
+      ],
+      "mustFail": [
+        "NODE-9 (CSR-WO-3004 R3): an edition file written after the check and before the walk is refused at start as edition-unlisted: the walk and the signed listing must agree"
+      ]
     }
   ]
 }
