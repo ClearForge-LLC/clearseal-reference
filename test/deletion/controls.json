@@ -17036,21 +17036,6 @@
       ]
     },
     {
-      "id": "dev-tree-unpinned",
-      "section8": "Manifest `build` block and release-integrity check",
-      "control": "CSR-WO-3004 R6 (RI-45): no unpinned package where a pinned one's dependency resolves",
-      "touches": [
-        "packages/core/src/release/tree-check.ts"
-      ],
-      "stub": "stubs/dev-tree-unpinned.patch",
-      "tests": [
-        "packages/core/test/release/tree-check.test.ts"
-      ],
-      "mustFail": [
-        "a package the lockfile does not pin, nested in a pinned package or a workspace, or at the top by a name a pinned package declares, is refused"
-      ]
-    },
-    {
       "id": "dev-tree-unpinned-declared",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "CSR-WO-3004 R6 (RI-45): an unpinned package at the top by a declared name is refused",
