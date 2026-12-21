@@ -150,7 +150,7 @@ serves an `svc:` entry does not start.
     frozen, so no accessor can be added (item 9: "NODE-3 (items 2 and 9)…"). `timerHolds` and the child's handle check
     stay as labelled layers with their rows. The timer object itself is a separate route, open: see *Timers and races*.
   - **A resolved value's `then`, on a verdict** (FEEDBACK F42, auth G6). **Closed by NODE-3 for an inherited `then`**,
-    as above. **Not closed:** a core promise that resolves with a value a handler returned (CSR-WO-3004's adversarial
+    as above. **Not closed:** a core promise that settles on the handler's own value (CSR-WO-3004's adversarial
     pass, its FEEDBACK F8; fixed in its R1).
   - **`async_hooks` hooks** (F39). **Closed by NODE-2:** an edition reaches `async_hooks` only through `process`. A
     dependency the operator installed, or an agent loaded with the node, reaches it directly: that is the launcher's
