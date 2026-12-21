@@ -71,7 +71,6 @@ const clearTimeoutOwn = clearTimeout;
 const setImmediateOwn = setImmediate;
 const clearImmediateOwn = clearImmediate;
 const setIntervalOwn = setInterval;
-const clearIntervalOwn = clearInterval;
 const bufferAllocOwn = Buffer.alloc;
 
 /** NODE-2: the flags every start of the node carries (the installed command's `#!` line, the release's unit, the
@@ -279,14 +278,10 @@ function hiddenIntrinsics(): object[] {
  * (measured). The pool is turned off, and both unsafe allocators answer cleared memory, for Node's own callers too
  * (measured: the pool off alone is not enough). Done before the freeze, which then holds them.
  */
-const zeroedAllocators = freeze({
-  allocUnsafe(size: number): Buffer {
-    return applyOwn(bufferAllocOwn as (...a: unknown[]) => unknown, Buffer, [size]) as Buffer;
-  },
-  allocUnsafeSlow(size: number): Buffer {
-    return applyOwn(bufferAllocOwn as (...a: unknown[]) => unknown, Buffer, [size]) as Buffer;
-  },
-});
+function zeroedAlloc(size: number): Buffer {
+  return applyOwn(bufferAllocOwn as (...a: unknown[]) => unknown, Buffer, [size]) as Buffer;
+}
+const zeroedAllocators = freeze({ allocUnsafe: zeroedAlloc, allocUnsafeSlow: zeroedAlloc });
 
 /** Each step that fails (code loaded before the node fixed the member first) is left to verifyLockdown to refuse. */
 function closeBufferReuse(): void {
@@ -400,18 +395,26 @@ function callbackOf(callback: unknown, kind: string): (...a: unknown[]) => unkno
   return callback as (...a: unknown[]) => unknown;
 }
 
+/** A timeout or an interval, by the captured function that sets it. */
+function timeoutOf(setOwn: (fn: () => void, ms: number) => NodeJS.Timeout, callback: unknown, delay: unknown, args: unknown[]): object {
+  const fn = callbackOf(callback, "timer");
+  const handle = handleOf(timeoutHandleMethods);
+  timeouts.set(handle, setOwn(() => applyOwn(fn, handle, args), delay as number));
+  return handle;
+}
+
+/** Node clears a timeout or an interval by either clear, so one function serves both names. */
+function clearTimer(handle: unknown): void {
+  const t = isObjectLike(handle) ? timeouts.get(handle) : undefined;
+  if (t !== undefined) clearTimeoutOwn(t);
+}
+
 const timerFacade = freeze({
   setTimeout(callback: unknown, delay?: unknown, ...args: unknown[]): object {
-    const fn = callbackOf(callback, "timer");
-    const handle = handleOf(timeoutHandleMethods);
-    timeouts.set(handle, setTimeoutOwn(() => applyOwn(fn, handle, args), delay as number));
-    return handle;
+    return timeoutOf(setTimeoutOwn, callback, delay, args);
   },
   setInterval(callback: unknown, delay?: unknown, ...args: unknown[]): object {
-    const fn = callbackOf(callback, "timer");
-    const handle = handleOf(timeoutHandleMethods);
-    timeouts.set(handle, setIntervalOwn(() => applyOwn(fn, handle, args), delay as number));
-    return handle;
+    return timeoutOf(setIntervalOwn, callback, delay, args);
   },
   setImmediate(callback: unknown, ...args: unknown[]): object {
     const fn = callbackOf(callback, "immediate");
@@ -419,14 +422,8 @@ const timerFacade = freeze({
     immediates.set(handle, setImmediateOwn(() => applyOwn(fn, handle, args)));
     return handle;
   },
-  clearTimeout(handle: unknown): void {
-    const t = isObjectLike(handle) ? timeouts.get(handle) : undefined;
-    if (t !== undefined) clearTimeoutOwn(t);
-  },
-  clearInterval(handle: unknown): void {
-    const t = isObjectLike(handle) ? timeouts.get(handle) : undefined;
-    if (t !== undefined) clearIntervalOwn(t);
-  },
+  clearTimeout: clearTimer,
+  clearInterval: clearTimer,
   clearImmediate(handle: unknown): void {
     const i = isObjectLike(handle) ? immediates.get(handle) : undefined;
     if (i !== undefined) clearImmediateOwn(i);

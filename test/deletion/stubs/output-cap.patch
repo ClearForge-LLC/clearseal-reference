@@ -9,3 +9,12 @@
        ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
        throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
      }
+@@ -813,7 +813,7 @@ function readOnce(value: unknown, maxResultBytes: number): Settled {
+     return freezeOwn(box);
+   }
+   // A serialization longer than the cap is not parsed: its byte length is at least its length, so it could not be sent.
+-  if (text !== undefined && text.length > maxResultBytes) {
++  if (text !== undefined && text.length > maxResultBytes && (false as boolean)) {
+     box.refused = "over-cap";
+     return freezeOwn(box);
+   }

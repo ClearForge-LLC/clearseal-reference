@@ -761,7 +761,7 @@
     {
       "id": "output-cap",
       "section8": "Runtime input validation against the pinned schema; output size cap",
-      "control": "a result over maxResultBytes is not sent",
+      "control": "a result over maxResultBytes is not sent (since CSR-WO-3004 R1 the stub also deletes the read-once length check, which now refuses the same result first: row dispatch-cap-before-parse proves that check alone)",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],
