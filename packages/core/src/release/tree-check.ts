@@ -244,10 +244,13 @@ function lookup(name: string, fromDir: string): string | undefined {
   }
 }
 
-/** `p` as a path below `root` where it is one, or else as it is. */
+/** `p` as a path below `root`, as given or as its real path (a Windows temporary path may be a short name), or else as it is. */
 function shown(root: string, p: string): string {
-  const r = relative(root, p);
-  return r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r) ? p : r.split(sep).join("/");
+  for (const base of [root, resolved(root)]) {
+    const r = relative(base, p);
+    if (r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r)) return r.split(sep).join("/");
+  }
+  return p;
 }
 
 /**
