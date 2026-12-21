@@ -431,11 +431,12 @@ The tags so far, each beside the commit it names. These lines record tags that a
   worker refuses at once; the binding's tests give honest children a limit their instrumentation meets, and CI runs a
   push only on `main`. Holding the child's process group by something that cannot be reused is built in
   `CSR-WO-3000`, by the gate's ruling. R1 closes the edition routes the adversarial pass found: memory a built-in
-  reuses between calls is turned off before the freeze (NODE-4); the timer globals an edition can name are a facade
+  reuses between calls is turned off before the freeze (NODE-4); the six timer globals are a facade
   that clears only its own handles (NODE-5); a handler's result, arguments and the client's capabilities are read once,
   inside the call, and a result that carries a `then` is refused as `handler-result` (SYS-17); a built-in module's
   export an edition is handed is frozen with its options, and the audit seam writes through a console of its own
-  (NODE-6). Turning the memory reuse off makes small allocations slower (FEEDBACK F14).
+  (NODE-6). Turning the memory reuse off makes small allocations slower (FEEDBACK F14). R1's adversarial pass found
+  routes in older code, one of them Critical; they are a flag-and-stop with the gate's question (FEEDBACK F15 to F18).
 
 ### Changed
 

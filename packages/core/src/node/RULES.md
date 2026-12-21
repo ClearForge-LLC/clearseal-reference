@@ -43,6 +43,9 @@ operator's files are containment's CNT-12.
     and indirect `eval`; a string passed to a timer is refused by Node itself (`ERR_INVALID_ARG_TYPE`).
   - Not covered: `node:vm` contexts make code from strings by their own option. An edition reaches `node:vm` only
     through `process`, which this closes.
+  - **Open (CSR-WO-3004 R1's adversarial pass, its FEEDBACK F15):** a kind of edition file whose run-time rules the
+    supply boundary does not model reaches `process` after the lockdown. Every "only through `process`" in these rules
+    and in `containment/RULES.md` holds only for the edition code the boundary models, until the gate rules.
   - Not covered: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is not
     JavaScript from a string, and a module reaches only the imports the edition hands it, so it gives an edition no
     reach it did not have.

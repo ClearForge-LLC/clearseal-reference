@@ -10,15 +10,31 @@ Entries are in the WO's shape: finding · where · type · recommendation · dec
 
 **R1 (the gate's ruling on the two stops).** Item 8 is built in `CSR-WO-3000`, because `Delegate=yes` on the release
 unit is no new privilege (F1, §0.3). In this WO it stays a
-stated limit (F46, SYS-7). F6 to F10 and their Lows are fixed in R1 (§9):
+stated limit (F46, SYS-7). F6 to F10, with their Lows, are fixed in R1 (§9):
 - memory a built-in reuses between calls (NODE-4);
 - timers an edition did not create (NODE-5);
 - a value a handler returns or was handed, read again after the handler (SYS-17);
 - a built-in module's export with its process-wide options, and the audit seam's writer (NODE-6).
 
 Each fix has a red-proof written as edition code the supply boundary admits. Each proof fails on the tree before R1
-and passes after it, and each fix has deletion rows. No High or Medium is open. The Lows and the stated limits R1 left
-are F11 to F14.
+and passes after it, and each fix has deletion rows. The stated limits R1 left are F12 to F14.
+
+**Stop (R1's adversarial pass, §9).** A fresh adversarial pass on R1's head found routes in code R1 did not change. Each
+was reproduced by the builder, and the first two also on the base `26f9bfe`, where the supply boundary admits them too:
+- **F15, Critical:** a kind of edition file whose run-time rules the supply boundary does not model reaches `process`
+  after the lockdown, and from it every built-in module.
+- **F16, High:** a process-wide global reports other calls' request data, credentials included, to edition code.
+- **F17, Medium:** a value the core hands a handler leads to the core's own state for the call, so the handler can
+  change how its own call ends and is recorded.
+- **F11, Medium (restated):** the input responses a handler was handed are read again after it, and can keep its own
+  refusal row from being written.
+- **F18, Medium:** one edition's failure or busy work stops the process, or holds other calls past their limits, and
+  their rows do not say so.
+
+Fixing these is beyond R1's ruled scope (the supply boundary, the lockdown's coverage of globals, the handler's
+context, and the process model), and the merge rule allows no High or Medium open. So R1 stops here with the question
+for the gate (§1): fix them in an R2 of this work order, or place them in their own. One regression the pass found in
+R1's own code (the cap checked after the parse) is fixed in R1 (§9).
 
 Every other item is built. The other stop conditions did not fire:
 - every dependency of the core and of the reference editions runs under the frozen built-ins, unchanged (§0.2);
@@ -84,10 +100,16 @@ Every other item is built. The other stop conditions did not fire:
 | F8 | A core promise settles on the handler's own value, so a value of the handler's shaping can keep the call from being answered or audited | `transport/dispatch.ts` | Medium; fixed (R1-3) | Box the settled value; refuse a result that carries a `then` as `handler-result`, with its row (SYS-17) | Ruled: fix in R1. **Fixed** |
 | F9 | A value a handler returns or was handed is read again after the handler: the result (cap and reply), the arguments (their digest) and the client's capabilities | `transport/dispatch.ts`, `transport/server.ts` | Medium; fixed (R1-4) | Read once, inside the call: serialize the result once and send what was measured; digest the arguments before the handler; hand it a frozen copy of the capabilities (SYS-17) | Ruled: fix in R1. **Fixed** |
 | F10 | A built-in module's export reaches an edition, and its process-wide options are writable; the audit seam shares the console's state with edition code | `node/lockdown.ts`, `transport/server.ts`, `node/start.ts` | Low (the third stop condition); fixed (R1-5) | Freeze the export and its option objects; give the seam a writer of its own (NODE-6) | Ruled: fix in R1. **Fixed** |
-| F11 | A request's `inputResponses` are handed to the handler as sent, not as a frozen copy: a copy reads them all at once, and the core reads them lazily (N1, N2, measured: two tests failed with the copy). A handler that alters them changes only which names its own call's row redacts | `transport/dispatch.ts` | Low; stated (SYS-17) | Backlog: a lazy copy, if a later WO needs it | No |
+| F11 | **Restated (R1's adversarial pass).** A request's input responses are handed to the handler as sent, not as a frozen copy: a copy reads them all at once, and the core reads them lazily (N1, N2; measured: two tests failed with the copy). A handler that reshapes them can keep its own call's refusal row from being written, or change what it names; the call is still refused | `transport/dispatch.ts` | Medium; open | Read them once, before the handler, into the core's own copy, which changes N1 and N2's lazy reading | **Yes** (with F15) |
 | F12 | On a seam-only node, edition code writes to the same stderr through the global console, so it can write a line that looks like a seam line. With an audit store, the store is the record | `node/start.ts` | limit, stated (NODE-6) | Keep stated: an operator who needs the record runs a store | No |
 | F13 | The reach harness (`containment/harness.ts`) awaits a handler's value itself, outside dispatch, so SYS-17's read-once does not cover it | `containment/harness.ts` | limit, stated | Keep: the harness runs only in a process no node has locked down (NODE-3's limits), as a test tool | No |
 | F14 | NODE-4's cost: a small buffer from a string allocates about 20 times slower; a call through the transport took about 3 to 20% longer (§9) | `node/lockdown.ts` | cost, measured | Keep: the alternative leaves credentials readable | Confirm |
+| F15 | **Stop.** A kind of edition file whose run-time rules the supply boundary does not model reaches `process` after the lockdown, and from it every built-in module. Older than this WO: the base's boundary admits it | `test/boundary/supply-boundary.ts`, the edition loader | Critical; open | Refuse, statically and at load, every kind of edition file whose rules the boundary does not model | **Yes** |
+| F16 | **Stop.** A process-wide global reports other calls' request data, credentials included, to edition code. Older than this WO | `node/lockdown.ts` (where a fix would go), the supply boundary | High; open | Take the global out of an edition's reach, at load and in the boundary's names | **Yes** |
+| F17 | **Stop.** A value the core hands a handler leads to the core's own state for the call: the handler can end its own call early, recorded as a timeout, or have a real timeout recorded as a disconnect. Only its own call | `transport/dispatch.ts` | Medium; open | Hand the handler a value of its own that leads nowhere in the core | **Yes** |
+| F18 | **Stop.** One edition's failure or busy work stops the process, or holds other calls past their limits; the calls in flight get no answer and no row, or a row that says `ok`. No stated limit covers it | `node/start.ts`, the process model | Medium; open | State it as the in-process model's limit, or contain it (a last-resort handler that answers and records the calls in flight; a process per edition) | **Yes** |
+| F19 | A result's own code runs outside its call's context when the result is read, so a cage use from there is refused but recorded against the wrong actor | `transport/dispatch.ts` | Low; open | Read the result inside the call's context | No; backlog |
+| F20 | Leads, not reproduced as harm: a few shared objects stay writable while nothing reads them, and some process-wide state is shared between editions (a channel between editions, no reach into the core); a result that is no object is recorded `ok` and answered 500 | `node/lockdown.ts`, `transport/dispatch.ts` | Low; leads | Review at the next gate | No; backlog |
 
 ## 2. What was built
 
@@ -171,10 +193,18 @@ refusals' words and order, and no elapsed time.
 - **Two R3 rows** (the end in the read's step) now delete that end together with item 5's closing check on entry.
   Either one alone keeps the late-reach tests green, as measured.
 - The coverage detector passes: 21 of 21.
-- **R1:** 17 rows added (NODE-4: 3, NODE-5: 3, NODE-6: 5, SYS-17: 6), and one exemption: the reply sending the measured
+- **R1:** 19 rows added (NODE-4: 3, NODE-5: 3, NODE-6: 5, SYS-17: 8), so `controls.json` holds 1,013, and one exemption: the reply sending the measured
   bytes, a labelled layer behind the read-once copy, green with its stub applied as measured. A row whose control the
   start check samples deletes the check's clause with it, so the route's own test goes red; each check has a row of
-  its own. 26 stubs on R1's changed files were regenerated.
+  its own. 25 stubs on R1's changed files were regenerated. One older row went green under the timer facade, which
+  now keeps an edition from the timer's prototype (a new layer masking an old row): its stub deletes the facade
+  with the prototype's freeze, and the row is red again. Every row on a file R1 changed, or naming a test R1
+  changed, is red by its own assertion with its stub applied, ids compared, in six streams. The first run of 196 had
+  186 red. Of the other ten, two were the row above and a stub that did not build. Eight were spoiled by a rename made
+  while the run read the tree. All ten were rerun with 62 more rows, 72 in all, and every one was red. After the adversarial pass's fix (the cap before the parse) every row on
+  `dispatch.ts`, or naming the route or limit tests, was run again: 76 rows. One went green, `output-cap`: the new
+  check refused its test's result first. Its stub now deletes both checks, and the new check has its own row. After
+  the reduction pass, every row on `lockdown.ts` was run again.
 
 ## 5. Adversarial pass
 
@@ -212,7 +242,8 @@ R1's own adversarial pass re-checked this list and the closed list below (§9).
   shared receiver, is refused; the `path` and `url` module objects are frozen; `Error.prepareStackTrace` and
   `Error.stackTraceLimit` cannot be set; every spelling of code from strings is refused; `import()`, `import.meta`,
   `data:` and `blob:` are refused statically.
-- **Built-in modules and late code:** no route to `process` or a built-in module from the global graph; abort
+- **Built-in modules and late code** (restated by R1's pass, §9: from the code the boundary models; F15 and F17 are open):
+  no route to `process` or a built-in module from the global graph; abort
   forgery fails; finalization callbacks meet a revoked cage.
 - **WebAssembly:** a module compiles from bytes, and NODE-2 now says why that gives an edition nothing.
 
@@ -256,3 +287,96 @@ builder checked each claim:
 
 The pull request's own run, on the parked head, is in its checks. The PR is not merged: the gate rules on F1 and on
 F6 to F10, and the external red team runs first.
+
+## 9. R1: measurements and passes
+
+### 9.1 R1-1's cost
+
+Measured on the build host (Node v24.21.0), three runs each way, with Node's defaults and with NODE-4's setting (the pool
+off, both unsafe allocators clearing). Operations per second, the middle run:
+
+| Operation on the transport's hot path | Node's defaults | NODE-4 | Slower by |
+|---|---|---|---|
+| a token's signing input to bytes (about 300 B) | 19.5 M/s | 0.97 M/s | about 20× |
+| a signature from base64url (64 B) | 6.5 M/s | 1.0 M/s | about 6× |
+| a request body to bytes (about 300 B) | 26 M/s | 0.94 M/s | about 28× |
+| an unsafe allocation, 64 B | 83 M/s | 51 M/s | about 1.6× |
+| an unsafe allocation, 16 KiB | 2.6 M/s | 0.44 M/s | about 6× |
+| two 1 KiB chunks concatenated | 4.7 M/s | 0.79 M/s | about 6× |
+
+End to end, a `tools/call` through the core's transport, one at a time over loopback (3,000 calls after 300 to warm up):
+17,000 to 17,400 calls a second with Node's defaults, 14,300 to 16,800 with NODE-4's setting, so each call took about 2
+to 12 µs more (58 µs to 60–70 µs; 3 to 20%). A small buffer now costs about 1 µs, not about 50 ns. The end-to-end figure
+is the core's transport with the tests' bearer check (no signature) and its audit kept in memory, so a node's own share is smaller; it was not
+measured separately. Kept (F14): the alternative leaves an earlier call's
+credentials readable.
+
+### 9.2 Adversarial pass on R1
+
+A fresh subagent, with no part in writing R1, played a hostile edition against what R1 built. Every probe was edition
+code the supply boundary admits, imported after `lockDown()`, under the code-from-strings flag. It also re-checked
+§5's closed list. The builder reproduced every finding below on R1's head. For F15 and F16 the builder also ran the
+base's boundary over the probes, and it admits them. Reproductions stay private until the fixes merge.
+
+**R1's own fixes held:**
+- memory a built-in reuses between calls: 34 allocation paths, synchronous and asynchronous, with all the memory behind
+  each one read after a call carried a token;
+- the timer facade: a walk of everything reachable from a handle, the handles' shape, and the platform's own timers;
+- the formatter and its options frozen;
+- read-once for results (a `then`, species, functions, array subclasses), arguments and capabilities.
+
+**Found in R1's own code:**
+- **The cap checked after the parse** (Low, fixed in R1). A result that expands when serialized was parsed before the
+  cap refused it: about 370 MB more heap for one call against a 256 KiB cap. The length is now checked first. The same
+  call now peaks at about 55 MB, the cost of the one serialization. It has a red-proof and a row
+  (`dispatch-cap-before-parse`). The first version of the fix answered a legacy-era result that asks for input by
+  the cap, not by its era, against WO §5.2's test; its row's baseline caught it. The serialization now notes the
+  top-level `resultType` in the same pass, the era answers first again, and that has its own row
+  (`dispatch-cap-era-first`). A `tools/call` costs no measurable time more (about 50 µs a call, three runs).
+- **A result's own code run outside its call's context** (Low, F19, backlog).
+
+**Found in older code (the stop, §0 and §1):** F15 (Critical), F16 (High), F17, F11 restated and F18 (Medium), and
+the leads in F20. F12 (forged seam lines on a seam-only node) was found again; it was already stated.
+
+**§5's closed list, re-checked:**
+
+| Item | Result |
+|---|---|
+| A shared prototype written, or an accessor's setter called on a shared object | holds |
+| The importable `path` and `url` modules | frozen |
+| The stack-trace hooks | hold |
+| Code from strings | holds |
+| `import()`, `import.meta`, `data:` and a package's own `#` imports refused statically | holds |
+| No route to `process` from the global graph | holds for the code the boundary models; open through F15 |
+| Abort forgery | open (F17) |
+| Finalization callbacks meeting a revoked cage | holds |
+| WebAssembly gives nothing | holds |
+
+**Not tested by the pass:** F15 through the installed command with release integrity on; F16 against the approval
+listener's requests (inferred, not reproduced); the parse bound near the heap's limit.
+
+### 9.3 Reduction pass (diff)
+
+`Reduction pass (diff): −3 net · 3 duplicates removed · 0 dead paths removed · 5 protected kept · 4 findings below`
+
+A fresh read-only subagent read R1's source and test diff. The builder checked each claim before acting on it.
+- **Applied, in `node/lockdown.ts`:**
+  - the two zero-filling allocators shared a body, so they are now one function;
+  - `setTimeout` and `setInterval` differed only in the captured function that sets the timer, so one builder serves
+    both;
+  - Node clears a timeout or an interval by either clear (measured), so one clear serves both names, and the interval
+    clear's capture is gone.
+
+  The net is small because each new helper carries its own comment. These are three mechanisms where there were six.
+  The lockdown suites pass, a locked-down process's intervals run and clear (measured: no test covered them), and
+  every row on `lockdown.ts` was rerun.
+- **Not applied:**
+  - **Backlog:** the timer handles' shared methods across both kinds, and one helper for the "replace a member, leave
+    a failure to the check" steps. About 18 lines on the lockdown path; a refactor under a stop.
+  - **Backlog:** the result outcome's `body` field, which only the labelled layer's stub reads. Dropping it saves
+    about 1 line and changes an exported type.
+  - **Backlog:** the stderr capture, duplicated between two tests (about 8 lines).
+  - **Dropped:** a clause in `frozenCopyOwn` that a structured clone cannot meet. Removing it saves no line.
+- **Kept, as found:** the pool's injected queue clock, which is R1-6's fix itself.
+- **Protected:** each `belt-and-suspenders:` site R1 touched, the reply's measured bytes among them.
+

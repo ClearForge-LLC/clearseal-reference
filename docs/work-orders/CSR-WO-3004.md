@@ -1,9 +1,11 @@
 # CSR-WO-3004 — Edition lockdown
 
-> **Status: built with its R1; parked for the gate and the external red team.** Started on the gate's go of
+> **Status: built with its R1, then stopped at R1's flag-and-stop; parked for the gate and the external red team.** Started on the gate's go of
 > 2026-12-20, after the outside review of `v0.3.0-rc.1`. It stopped twice, on item 8 and on edition routes its
 > adversarial pass found the lockdown does not close. The gate ruled on 2026-12-21: item 8 is built in `CSR-WO-3000`,
-> because `Delegate=yes` on the release unit is no new privilege; the routes are fixed in R1 (below). The gate ruled
+> because `Delegate=yes` on the release unit is no new privilege; the routes are fixed in R1 (below). R1's own
+> adversarial pass found routes in older code (the supply boundary, a global the lockdown leaves in reach, the
+> handler's context, the process model), one of them Critical; the question is in the PR's FEEDBACK. The gate ruled
 > (2026-12-18): merge #163, then this work order, before `CSR-WO-3000` (amended). `-3003`'s FEEDBACK §18 lists the
 > items it inherits under F40.
 >
