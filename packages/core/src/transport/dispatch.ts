@@ -26,7 +26,7 @@ import { argumentsDigest, openState, sealState, type StateBinding } from "./requ
 import { ValidationTimeout } from "./schema-pool.ts";
 import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
 import { cageFacade, type Facade } from "../containment/facade.ts";
-import { anySignalOwn, applyOwn, clearTimeoutOwn, methodOf, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
+import { anySignalOwn, applyOwn, clearTimeoutOwn, freezeOwn, frozenCopyOwn, isPromiseOwn, jsonParseOwn, jsonStringifyOwn, methodOf, nullObject, PromiseOwn, queueMicrotaskOwn, raceOwn, setTimeoutOwn, thenOwn, timerHolds } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
 import type { Principal } from "./verifier.ts";
 import type { ApprovalService, GateOutcome } from "../approval/service.ts";
@@ -85,7 +85,7 @@ export interface DispatchContext {
 export type Outcome =
   | { kind: "accepted" }
   | { kind: "refused"; refusal: Refusal; id?: RequestId }
-  | { kind: "result"; body: { jsonrpc: "2.0"; id: RequestId; result: Record<string, unknown> } };
+  | { kind: "result"; body: { jsonrpc: "2.0"; id: RequestId; result: Record<string, unknown> }; json: string };
 
 type Era = typeof MODERN_VERSION | typeof LEGACY_VERSION;
 
@@ -117,11 +117,13 @@ export async function dispatch(classified: Classified, ctx: DispatchContext): Pr
     checkMirroredHeaders(request, ctx.headers, era);
     const result = await route(era, request, params, clientCapabilities, ctx);
     const body = { jsonrpc: "2.0" as const, id: request.id, result };
-    if (Buffer.byteLength(JSON.stringify(body)) > ctx.limits.maxResultBytes) {
+    // SYS-16 (CSR-WO-3004 R1-4): serialized once; the cap is measured on, and the reply sends, these bytes.
+    const json = JSON.stringify(body);
+    if (Buffer.byteLength(json) > ctx.limits.maxResultBytes) {
       ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
       throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
     }
-    return { kind: "result", body };
+    return { kind: "result", body, json };
   } catch (err) {
     if (err instanceof Refusal) return { kind: "refused", refusal: statusForEra(era, err), id: request.id };
     throw err;
@@ -557,7 +559,9 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   RecordingCage.bind(cage, call);
   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
-  const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: caps, cage };
+  // SYS-16 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after
+  // it reads what the client sent.
+  const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: frozenCopyOwn(caps), cage };
   if (modern) {
     const inputResponses = params["inputResponses"];
     if (inputResponses !== undefined) {
@@ -609,6 +613,9 @@ function refusedArguments(era: Era, name: string, verdict: ValidationVerdict, ct
  */
 async function runHandler(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, facade: Facade): Promise<unknown> {
   const outcome = { value: "error" };
+  // SYS-16 (CSR-WO-3004 R1-4): digested before the handler runs, so the row's digest is of what the client sent, whatever
+  // the handler does to the object it is handed.
+  const argsDigest = ctx.digestArgs(args);
   try {
     let result: unknown;
     // SYS-14 (R1): the call has settled (a result, a refusal, a throw or its timeout), and its containment was read:
@@ -626,7 +633,7 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
     outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
     return result;
   } finally {
-    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: ctx.digestArgs(args) });
+    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: argsDigest });
   }
 }
 
@@ -672,8 +679,33 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     ctx.audit("handler-timeout", { ...target.subject, limitMs: ctx.limits.handlerTimeoutMs });
     throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call timed out"));
   }
-  // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts.
-  const running = Promise.resolve().then(() => facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }])));
+  // SYS-15 (R2): inside the call's token, so its cage and handles serve this handler and what it starts. SYS-16
+  // (CSR-WO-3004 R1-3, R1-4): no core promise resolves with what the handler settled with. The handler's promise is
+  // followed by the captured `then`, and its value is read once, as it settles (readOnce), into a box the core made.
+  const running = new PromiseOwn<Settled>((resolve, reject) => {
+    queueMicrotaskOwn(() => {
+      let returned: unknown;
+      try {
+        returned = facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal, cage: facade.cage }]));
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const settle = (value: unknown): void => {
+        resolve(readOnce(value));
+      };
+      if (!isPromiseOwn(returned)) {
+        settle(returned);
+        return;
+      }
+      try {
+        // Attaches to the promise itself; it reads the promise's `constructor`, which may throw.
+        thenOwn(returned, settle, reject);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  });
   ctx.trackHandler(running);
   // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
   // logged-and-allowed). The audit seam gets the full reach; the response names only its kind.
@@ -692,7 +724,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     // Each refused reach already wrote its containment-refused line.
     return audited(new Refusal(500, INTERNAL_ERROR, `The tool reached outside its containment domain (${REACH_KIND[kind]})`));
   };
-  let result: unknown;
+  let result: Settled | undefined;
   let failed: { err: unknown } | undefined;
   try {
     result = await raceOwn(running, deadline);
@@ -720,7 +752,16 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     outcome.value = "containment-refused";
     throw refusal;
   }
-  if (failed === undefined) return result;
+  if (failed === undefined && result !== undefined) {
+    if (result.refused === undefined) return result.value;
+    // SYS-16: a result that cannot be read once: one that carries a `then`, or that does not serialize.
+    outcome.value = "handler-result";
+    ctx.audit("handler-result", { ...target.subject, reason: result.refused });
+    // ST-5: a result that does not serialize is answered as before, by the server's last resort (500, no id, both eras).
+    if (result.refused === "unserializable") throw new Error("The tool's result could not be serialized");
+    throw audited(new Refusal(500, INTERNAL_ERROR, "The tool returned a result that could not be read"));
+  }
+  if (failed === undefined) return undefined;
   if (failed.err instanceof HandlerTimeout) {
     timeout.abort(new Error("handler timeout"));
     const disconnected = ctx.signal.aborted;
@@ -732,6 +773,41 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // never reach the client (F12).
   ctx.audit("handler-error", { ...target.subject });
   throw audited(new Refusal(500, INTERNAL_ERROR, "The tool call failed"));
+}
+
+/** What a handler settled with, as the core read it: a box the core made, with no `then`, so no promise adopts it. */
+interface Settled {
+  /** The value, serialized once and parsed back: plain data no one else holds. */
+  readonly value?: unknown;
+  /** Why the value could not be read: it carries a `then` (its own or inherited), or it does not serialize. */
+  readonly refused?: "thenable" | "unserializable";
+}
+
+/** Whether `value` is an object or function with a `then` member, own or inherited: `in` runs no getter. */
+const thenable = (value: unknown): boolean => ((typeof value === "object" && value !== null) || typeof value === "function") && "then" in value;
+
+/**
+ * SYS-16 (CSR-WO-3004 R1-3, R1-4): reads what a handler settled with, once, synchronously as it settles. A value that
+ * carries a `then` is refused before any promise sees it. Otherwise it is serialized once (its `toJSON` and getters run
+ * once, here) and parsed back, so everything the core reads of the result afterwards (its shape, its input requests,
+ * the capabilities they need, its size, the reply's bytes) comes from one serialization no handler holds.
+ */
+function readOnce(value: unknown): Settled {
+  const box = nullObject<{ value?: unknown; refused?: Settled["refused"] }>();
+  if (thenable(value)) {
+    box.refused = "thenable";
+    return freezeOwn(box);
+  }
+  let text: string | undefined;
+  try {
+    text = jsonStringifyOwn(value);
+  } catch {
+    box.refused = "unserializable";
+    return freezeOwn(box);
+  }
+  // Parsed data holds no function, so no `then` in it can be called: the copy is no thenable, whatever toJSON answered.
+  box.value = text === undefined ? undefined : jsonParseOwn(text);
+  return freezeOwn(box);
 }
 
 /** The approval gate's answer when the call may not run; undefined when a grant was redeemed. */

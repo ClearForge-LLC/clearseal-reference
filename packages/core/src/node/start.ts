@@ -36,7 +36,7 @@ import { PinnedRegistry } from "../pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../transport/config.ts";
 import { compileSchema } from "../transport/schema.ts";
 import { ValidationPool } from "../transport/schema-pool.ts";
-import { renderAuditLine, type RunningTransport, startTransport } from "../transport/server.ts";
+import { renderAuditLine, type RunningTransport, startTransport, writeSeamLine } from "../transport/server.ts";
 import { openAuditStore } from "../audit/config.ts";
 import type { AuditFields } from "../audit/store.ts";
 import { captureSettings, NodeStartError, type Settings } from "./settings.ts";
@@ -294,7 +294,7 @@ export class PreparedNode {
     const manifestStat = statSync(file.path, { bigint: true });
     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
     const stderr = (event: string, fields: AuditFields): void => {
-      console.error(renderAuditLine(event, fields));
+      writeSeamLine(renderAuditLine(event, fields));
     };
     const prepared = { value: undefined as PreparedNode | undefined };
     // With a store, every row goes to it, and options.audit (the core's tests) observes. Without one

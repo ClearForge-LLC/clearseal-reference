@@ -14,6 +14,8 @@
 // - an object handed to Node or to a check has a null prototype, so nothing is inherited;
 // - a string is read by index and `.length` (a primitive's own), compared with `===`, and joined with `+`.
 
+import { types } from "node:util";
+
 const reflectApply = Reflect.apply;
 
 /** Calls `fn` with `self` as `this` and `args`, without looking anything up on `fn` or `self`. */
@@ -145,6 +147,12 @@ export const dateNowOwn = Date.now;
 export const NumberOwn = Number;
 export const StringOwn = String;
 export const PromiseOwn = Promise;
+export const queueMicrotaskOwn = queueMicrotask;
+/** Whether a value is one of the engine's own promises: a brand check that reads nothing on the value. */
+export const isPromiseOwn: (value: unknown) => value is Promise<unknown> = types.isPromise;
+export const jsonStringifyOwn: (value: unknown) => string | undefined = JSON.stringify;
+export const jsonParseOwn: (text: string) => unknown = JSON.parse;
+export const structuredCloneOwn: <T>(value: T) => T = structuredClone;
 const promiseThen = methodOf<(this: Promise<unknown>, ok: (value: never) => void, err: (reason: unknown) => void) => Promise<unknown>>(Promise.prototype, "then");
 /** `promise.then(onFulfilled, onRejected)` through the captured method: the handlers are attached to the promise
  *  itself, whatever its `then` or `constructor` has been made to be. */
@@ -165,6 +173,21 @@ const AbortSignalOwn = AbortSignal;
 /** AbortSignal.any of two signals, captured (R2). */
 export function anySignalOwn(a: AbortSignal, b: AbortSignal): AbortSignal {
   return applyOwn(abortSignalAny, AbortSignalOwn, [[a, b]]);
+}
+
+/** A deep copy of `value` with every object in it frozen: what a handler is handed of the caller's own values, so what
+ *  the core reads of them after the handler is what the caller sent (SYS-16). */
+export function frozenCopyOwn<T>(value: T): T {
+  const copy = structuredCloneOwn(value);
+  const pending: unknown[] = [copy];
+  for (let i = 0; i < pending.length; i++) {
+    const v = pending[i];
+    if ((typeof v !== "object" || v === null) && typeof v !== "function") continue;
+    freezeOwn(v);
+    const keys = ownKeys(v as object);
+    for (let k = 0; k < keys.length; k++) appendOwn(pending, reflectGet(v as object, keys[k] as PropertyKey));
+  }
+  return copy;
 }
 
 const ErrorOwn = Error;

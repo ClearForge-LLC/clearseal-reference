@@ -58,6 +58,8 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "handler-timeout": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
   "client-disconnect": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
   "handler-error": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
+  // SYS-16 (CSR-WO-3004 R1-3): a result the core could not read once: it carries a `then`, or it does not serialize.
+  "handler-result": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS, reason: "code" } },
   "legacy-input-required": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
   "request-state-unsealable": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
   "tool-call": { principal: "caller", fields: { tool: "tool", outcome: "code", args: "argdigest" } },

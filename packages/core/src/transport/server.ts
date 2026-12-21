@@ -23,6 +23,7 @@
 // Authentication comes before the body is read, so an unauthenticated client never reaches the
 // parser. Nothing is dispatched without a principal.
 
+import { Console } from "node:console";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -40,6 +41,7 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
+import { applyOwn, methodOf } from "../containment/own.ts";
 import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
@@ -109,19 +111,23 @@ function tokenElsewhere(target: string, contentTypes: readonly string[] | undefi
 const VERIFIED = new WeakSet<ServerResponse>();
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  sendText(res, status, body === undefined ? undefined : JSON.stringify(body), headers);
+}
+
+/** Sends `text`, already serialized JSON (or no body when undefined). */
+function sendText(res: ServerResponse, status: number, text: string | undefined, headers: Record<string, string> = {}): void {
   if (res.headersSent || res.destroyed) return;
   // RL-13 (CSR-WO-2018 §1.4, the architect's ruling): a response no verified principal stands behind closes its
   // connection, so a client without a valid token cannot keep one open. A verified principal's keeps Node's default.
   if (!VERIFIED.has(res)) headers = { ...headers, Connection: "close" };
-  const text = body === undefined ? "" : JSON.stringify(body);
   res.writeHead(status, {
-    ...(body === undefined ? {} : { "Content-Type": JSON_TYPE }),
-    "Content-Length": String(Buffer.byteLength(text)),
+    ...(text === undefined ? {} : { "Content-Type": JSON_TYPE }),
+    "Content-Length": String(text === undefined ? 0 : Buffer.byteLength(text)),
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     ...headers,
   });
-  res.end(text);
+  res.end(text ?? "");
 }
 
 function refuse(res: ServerResponse, refusal: Refusal, id?: RequestId): void {
@@ -151,6 +157,20 @@ export function renderAuditLine(event: string, fields: Record<string, string | n
   // Each UTF-16 unit of a match, so an astral format character is escaped as its surrogate pair.
   const escape = (text: string): string => text.replace(UNSAFE_IN_LOG, (c) => c.split("").map((u) => `\\u${u.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
   return `[audit-seam] ${escape(JSON.stringify(event).slice(1, -1))} ${escape(JSON.stringify(fields))}`;
+}
+
+/**
+ * NODE-6 (CSR-WO-3004 R1-5): the audit seam's own writer. The global console's group indentation, counters and timers
+ * are shared with every caller of its methods, edition code among them, and its methods format with that state. The
+ * seam writes through a console of its own on the same stream, made when the core loads, which no edition holds: its
+ * state is the seam's, and a write that fails is ignored as the global console's is.
+ */
+const seamConsole = new Console({ stdout: process.stderr, stderr: process.stderr });
+const seamErrorOwn = methodOf<(this: Console, line: string) => void>(seamConsole, "error");
+
+/** Writes one audit seam line to stderr through the seam's own console. */
+export function writeSeamLine(line: string): void {
+  applyOwn(seamErrorOwn, seamConsole, [line]);
 }
 
 /** A request's method as the audit line may carry it: a method-shaped name of at most 128
@@ -245,7 +265,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
   }
   const { limits } = config;
   const now = options.now ?? Date.now;
-  const audit = options.audit ?? ((event, fields) => console.error(renderAuditLine(event, fields)));
+  const audit = options.audit ?? ((event, fields) => writeSeamLine(renderAuditLine(event, fields)));
   // Captured once, at start, like the audit seam: arguments reach the audit only as this digest.
   const digestArgs = options.argumentDigest ?? ephemeralDigester().args;
 
@@ -588,7 +608,8 @@ export async function startTransport(options: TransportOptions): Promise<Running
         if (!AUDITED_REFUSALS.has(outcome.refusal)) bursts.audit("rpc-refused", { code: outcome.refusal.code, method: loggableMethod(classified.message.method), principal: principal.id });
         refuse(res, outcome.refusal, outcome.id);
       }
-      else send(res, 200, outcome.body);
+      // SYS-16: the bytes dispatch measured against the cap.
+      else sendText(res, 200, outcome.json);
     } catch (err) {
       if (err instanceof Refusal) {
         if (!AUDITED_REFUSALS.has(err)) bursts.audit("http-refused", { status: err.status, reason: REASONS.get(err) ?? "refused", ...(principalId === undefined ? {} : { principal: principalId }) });
