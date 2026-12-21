@@ -50,9 +50,8 @@ F19 is fixed, and F20's leads are handled (§10). R2's adversarial and reduction
 **Stop (R2's adversarial pass, §10.4).** A fresh adversarial pass on R2's head found one High, reproduced by the
 builder through the real entry, from source and as built:
 - **F21, High:** on an install whose edition lies outside the dependency tree (a linked or folder install, the shape a
-  development tree runs), a file the supply boundary reads by no rule loads as a kind the load hook admits, and reaches
-  `process`, the operator's files and other calls' credentials. A release tree, with its release check on, is not that
-  shape: Node itself refuses to load that file inside the dependency tree (measured). The gap is older than R2: R1's
+  development tree runs), a file of the edition that the supply boundary never reads still loads after the lockdown, and reaches
+  `process`, the operator's files and other calls' credentials. A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8). The gap is older than R2: R1's
   head and `main` have it, where F15 is wider still.
 
 The kickoff's rule is to stop on a new Critical or High rather than start another round, so R2 stops here with the
@@ -135,10 +134,10 @@ Every other item is built. The other stop conditions did not fire:
 | F18 | One edition's failure or busy work stops the process, or holds other calls past their limits; the calls in flight get no answer and no row, or a row that says `ok` | `node/start.ts`, `transport/server.ts`, `transport/dispatch.ts` | Medium; fixed (R2), the busy-work part stated | A last resort on the entry's process: every call in flight answered and recorded, the node's row, the store checkpointed, exit 1. A result past its limit is recorded as the limit's. Busy work stated as the in-process limit with its measured bound; a process per edition is the remedy (SYS-19) | Ruled: fix in R2. **Fixed**; busy work stated |
 | F19 | A result's own code runs outside its call's context when the result is read, so a cage use from there is refused but recorded against the wrong actor | `transport/dispatch.ts` | Low; fixed (R2) | Read the result inside the call's context (SYS-17) | Ruled: fix if small. **Fixed** |
 | F20 | Leads, not reproduced as harm: a few shared objects stay writable while nothing reads them, and some process-wide state is shared between editions (a channel between editions, no reach into the core); a result that is no object is recorded `ok` and answered 500 | `node/lockdown.ts`, `transport/dispatch.ts` | Low; handled (R2) | See §10: the shared objects frozen; the process-wide state stated in NODE-8's sweep; the no-object result recorded as what it is | Ruled: fix if trivial. **Handled** |
-| F21 | **Stop (R2's adversarial pass).** On an install whose edition lies outside the dependency tree, a file the supply boundary reads by no rule loads as a kind the load hook admits, and reaches `process`, the operator's files and other calls' credentials, through the real entry. Older than R2 (R1's head and `main` have it). Not on a release tree: Node refuses that file inside the dependency tree | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | High (Critical in effect, on that install shape) ; open | Read or refuse every file the load hook would admit, wherever a package field points; refuse that kind at load too | **Yes**: R3 of this WO, or its own |
+| F21 | **Stop (R2's adversarial pass).** On an install whose edition lies outside the dependency tree, a file of the edition that the supply boundary never reads still loads after the lockdown, and reaches `process`, the operator's files and other calls' credentials, through the real entry. Older than R2 (R1's head and `main` have it). A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8) | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | High (Critical in effect, on that install shape) ; open | The boundary reads or refuses every file the node can load, and the load layer refuses what it would not read | **Yes**: R3 of this WO, or its own |
 | F22 | The static rule (h) reads one malformed shape of `package.json` otherwise than Node does, so it misjudges a file's kind; the load hook still refuses it | `test/boundary/supply-boundary.ts` | Low; open | Read the package's fields as Node's own reader does, or refuse the shape | No; logged |
 | F23 | The clock's function behind the global clock (NODE-8) was not frozen: a writable object every call reaches, a channel for edition data only (no core reader) | `node/lockdown.ts` | Low; fixed (R2) | Frozen with its object; a row | No; fixed |
-| F24 | Leads, not reproduced: a difference between how TypeScript and Node read a `.ts` edition file (on F21's install shape only); and a window at start, before the entry installs the last resort, in which an edition's failure would end the process without it | the supply boundary; `node/cli.ts` | Low; leads | Review with F21 | No; logged |
+| F24 | Leads, not reproduced: a difference between two readers of the same edition file (on F21's install shape only); and a window at start, before the entry installs the last resort, in which an edition's failure would end the process without it | the supply boundary; `node/cli.ts` | Low; leads | Review with F21 | No; logged |
 
 ## 2. What was built
 
@@ -511,13 +510,13 @@ symlinks, the module cache and the release listing. The builder reproduced each 
 private until the fixes merge.
 
 **Found:**
-- **F21 (High), the stop:** a file the boundary reads by no rule, which the load hook admits, on an install whose
-  edition lies outside the dependency tree. The builder reproduced the boundary's silence, the load after the
+- **F21 (High), the stop:** a file of the edition that the boundary never reads still loads, on an install whose edition lies
+  outside the dependency tree. The builder reproduced the boundary's silence, the load after the
   lockdown, and the run through the entry from source and as built. That run read the operator's audit key file and
-  another principal's credentials. Not on a release tree: there Node refuses that file (measured). Older than R2.
+  another principal's credentials. A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8). Older than R2.
 - **F22 (Low):** the static rule misreads one malformed shape of `package.json`; the hook refuses it at load.
 - **F23 (Low), in R2's own code:** the clock's function not frozen. Fixed, with a row.
-- **F24 (leads):** a TypeScript-versus-Node reading difference on F21's install shape; a window at start before the
+- **F24 (leads):** two readers of one edition file that differ, on F21's install shape; a window at start before the
   last resort is installed.
 
 **R2's fixes held,** for the files the boundary reads:
@@ -555,12 +554,13 @@ private until the fixes merge.
 | The `path` and `url` modules, the stack-trace hooks, abort forgery, finalization callbacks, memory reuse | hold by their red-proofs at this head, not re-probed |
 | WebAssembly gives nothing | holds |
 
-**Not tested by the pass:** a module-kind probe with release integrity on (the builder then measured one, §10.2);
-case-insensitive file systems and Windows.
+**Not tested by the pass:** a module-kind probe with release integrity on. The builder then measured two: the case
+in §10.2, and F21's on a signed tree, where the release check passed and the file never ran (the probe was not kept).
+Also not tested: case-insensitive file systems, and Windows.
 
 ### 10.5 Reduction pass (diff)
 
-`Reduction pass (diff): nothing removed under the stop · 0 duplicates removed · 0 dead paths removed · 5 protected kept · 4 findings below`
+`Reduction pass (diff): nothing removed under the stop · 0 duplicates removed · 0 dead paths removed · 6 protected kept · 4 findings below`
 
 A fresh read-only subagent read R2's source and test diff and grepped every new export. The builder checked each claim.
 Under the stop, nothing on the security path was edited for size: each edit there would need its rows rerun on a head

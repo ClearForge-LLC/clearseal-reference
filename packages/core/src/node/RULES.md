@@ -47,8 +47,8 @@ operator's files are containment's CNT-12.
     run-time rules the supply boundary does not model reached `process` after the lockdown. Since R2 the node loads
     only the kinds the boundary models. **Open (R2's adversarial pass, FEEDBACK F21; the gate's question):** on an
     install whose edition lies outside the dependency tree (a linked or folder install, as a development tree runs
-    one), a file the boundary reads by no rule still loads as a modelled kind and reaches `process`. A release tree
-    is not that shape. Until the gate rules, every "only through `process`" in these rules and in
+    one), a file of the edition that the boundary never reads still loads and reaches `process`. A signed release tree does
+    not load it (measured with the release check on; RI-8 refuses a link). Until the gate rules, every "only through `process`" in these rules and in
     `containment/RULES.md` holds for the files the boundary reads, and on a release tree.
   - Not covered: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is not
     JavaScript from a string, and a module reaches only the imports the edition hands it, so it gives an edition no
