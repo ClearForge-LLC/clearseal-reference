@@ -668,18 +668,22 @@ was reproduced on R3's first commit by the pass's probe.
 
 ### 11.3 Deletion rows
 
-`controls.json` went from 1,032 to 1,049 rows: 19 added, 2 of them retired before the commit, with 1 exemption added.
+`controls.json` went from 1,032 to 1,049 rows: 19 added, 2 of them retired before the commit, with 2 exemptions added.
 - **Added (17 kept):**
   - NODE-9: the list is the walk's; at resolution, a file off the list, an import that leaves its own list, an import
     of no file, a search or hash; at load, the kind and the bytes; the hook's two seams in the lockdown; the probe; the
     entry on the list; the signed agreement; the refusal of preserved links (13);
   - SYS-19: the prepared node's last resort, and the refusal before the transport has started (2);
   - the strict reader of `package.json`, and the entry conditions (2).
-- **Retired before the commit:** two rows whose stubs stayed green, each a layer that only restated the refusal of the
-  layer beside it (§11.5). The layers were removed with them.
+- **Retired before the commit:** two rows whose stubs stayed green, each a layer that looked like it only restated the
+  refusal of the layer beside it (§11.5). One layer is removed. The other is restored, exempt (below): CI's Windows
+  suite showed it is needed where a path is spelled two ways.
 - **Rewritten:** the last resort's install row follows the install to the entry; the boundary's two walk rows touch
   the shared walk.
-- **Exempt:** the entry's wiring of the release listing into the agreement. A disagreement needs the tree written
+- **Exempt:** the judgement of a file URL named outright ahead of a verified release's own hooks: it differs from the
+  judgement after resolution only where Node spells the release root otherwise than the kernel's real path (a Windows
+  runner's short temporary name), and the deletion job runs on Linux, where its stub stays green. Removing it failed
+  every verified start in CI's Windows suite. The entry's wiring of the release listing into the agreement. A disagreement needs the tree written
   between the release check and the walk, in one start, which no test drives deterministically; the check itself has
   its row through the import with a listing that disagrees.
 - **Regenerated:** 9 stubs on R3's changed files; two new stubs rewritten so their copy builds.
@@ -690,7 +694,8 @@ was reproduced on R3's first commit by the pass's probe.
     two were the retired rows above;
   - after the fix for F25 and those changes, every row on the changed files or naming the changed tests: 73 rows, each
     red by its own assertion;
-  - after the reduction pass, every row on the four files it changed: 89 rows, each red by its own assertion.
+  - after the reduction pass, every row on the four files it changed: 89 rows, each red by its own assertion;
+  - after the layer was restored, every row on the lockdown: 31 rows, each red by its own assertion.
 - The coverage detector passes, 21 of 21.
 
 ### 11.4 Adversarial pass on R3
@@ -723,11 +728,16 @@ No new Critical or High: R3 does not stop.
 
 ### 11.5 Reduction pass (diff)
 
-`Reduction pass (diff): −8 net · 2 duplicates removed · 4 dead paths removed · 0 protected kept · 5 findings below`
+`Reduction pass (diff): −4 net · 2 duplicates removed · 3 dead paths removed · 0 protected kept · 5 findings below`
 
 Two layers were found by the deletion rows: their stubs stayed green, because the layer beside each refused the same
 loads with the same message (a named rethrow of a resolution refusal; a judgement of a file URL before its
-resolution). Both were removed, and the tests now assert the refusal's message rather than its class. Then a fresh
+resolution). Both were removed, and the tests now assert the refusal's message rather than its class. **The second
+removal was wrong:** CI's Windows suite then refused every verified start. There a runner's temporary directory is
+spelled with a short name, so a verified release's own hooks, which run inside the resolver, refused the edition
+check's probe before NODE-9 could. The layer is restored, with that reason at the site and in NODE-9, and exempt
+(§11.3). **Lesson:** a reduction proven by rows that run on one platform proves it for that platform; a layer whose
+reason is ordering against another hook needs its reason written at the site before anyone weighs removing it. Then a fresh
 read-only subagent read R3's diff; the builder checked each claim and applied:
 - one copy of the last resort's classes (the entry imports the type);
 - the walk's skipped directories stated once (the boundary derives its list from the walk's);

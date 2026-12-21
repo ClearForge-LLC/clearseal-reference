@@ -1,10 +1,11 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -484,7 +484,6 @@ function holdModuleKinds(): void {
+@@ -483,7 +483,7 @@ function holdModuleKinds(): void {
      // release's own hooks (RI-32, RI-33) refuse every module they did not list, a `data:` URL among them, by their own
      // error. The probe is always refused below, whoever imports it.
      resolve: (specifier, context, nextResolve) => {
 -      if (specifier === KIND_PROBE) return { url: KIND_PROBE, format: "json", shortCircuit: true };
-       const resolved = nextResolve(specifier, context);
-       judgeEditionResolve(resolved.url, context.parentURL);
-       return resolved;
++
+       // NODE-9: a `file:` URL named outright (the edition check's probe) is judged before any resolver reads it. A verified
+       // release's hooks run inside nextResolve and refuse a path outside its root as Node spells it; where the kernel's
+       // real path is spelled otherwise (a short name on Windows), their refusal would come first and hide this rule's.
