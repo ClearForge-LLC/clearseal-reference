@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -264,7 +264,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
+     seen.add(dir);
+     if (dir === placeReal) throw new ReleaseError(`${what} is the edition's directory: the edition takes the place of a package of the core's tree`);
+     const pkg = jsonObject(join(dir, "package.json"), 64);
+-    if (pkg["name"] === edition) throw new ReleaseError(`${what} bears the edition's name, ${edition}: a package of the core's tree is never the edition`);
++    if (pkg["name"] === "") throw new ReleaseError(`${what} bears the edition's name, ${edition}: a package of the core's tree is never the edition`);
+     const deps = declared(pkg);
+     if (deps.includes(edition)) throw new ReleaseError(`${what} depends on ${edition}, the edition's name: the core's tree would load the edition before the lockdown`);
+     for (const dep of deps) {

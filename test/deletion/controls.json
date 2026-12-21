@@ -16899,6 +16899,300 @@
       ]
     },
     {
+      "id": "release-dev-tree-held",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): a development tree is held to the repository's lockfile at start",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-dev-tree-held.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "F42: a copy of the workspace whose installed package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree"
+      ]
+    },
+    {
+      "id": "release-edition-place-dev",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): in a development tree, the edition at its own name's place",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-edition-place-dev.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "in the source tree too, an edition named as a package of the core's tree is refused at start, and an edition that is the core"
+      ]
+    },
+    {
+      "id": "release-edition-place-off",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): an install, the release check off: the edition at its own name's place",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-edition-place-off.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "F43: a hand-written bundle whose edition takes the place of a package of the core's tree is refused at start, the check off and on, by its name and by the package that depends on it; the edition's code never runs"
+      ]
+    },
+    {
+      "id": "release-edition-place-on",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): an install, the release check on: the edition at its own name's place",
+      "touches": [
+        "packages/core/src/release/start-check.ts"
+      ],
+      "stub": "stubs/release-edition-place-on.patch",
+      "tests": [
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "F43: a hand-written bundle whose edition takes the place of a package of the core's tree is refused at start, the check off and on, by its name and by the package that depends on it; the edition's code never runs"
+      ]
+    },
+    {
+      "id": "dev-tree-files",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): a pinned package's files are its pinned tarball's",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-files.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts",
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a pinned package's file of other bytes, a file the tarball does not hold, or one missing, is refused",
+        "F42: a copy of the workspace whose installed package is not its lockfile's is refused at start, and its code never runs; the honest copy starts as a development tree"
+      ]
+    },
+    {
+      "id": "dev-tree-extra-files",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): a file the pinned tarball does not hold is refused",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-extra-files.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a pinned package's file of other bytes, a file the tarball does not hold, or one missing, is refused"
+      ]
+    },
+    {
+      "id": "dev-tree-version",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): a pinned package's version is the lockfile's",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-version.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a pinned package of another version, or not installed, is refused; an optional one may be absent"
+      ]
+    },
+    {
+      "id": "dev-tree-installed",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): a pinned package that is not optional is installed",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-installed.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a pinned package of another version, or not installed, is refused; an optional one may be absent"
+      ]
+    },
+    {
+      "id": "dev-tree-workspace-link",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): a workspace link leads to its workspace",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-workspace-link.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a workspace link that does not lead to its workspace is refused"
+      ]
+    },
+    {
+      "id": "dev-tree-unpinned",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): no unpinned package where a pinned one's dependency resolves",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-unpinned.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a package the lockfile does not pin, nested in a pinned package or a workspace, or at the top by a name a pinned package declares, is refused"
+      ]
+    },
+    {
+      "id": "dev-tree-unpinned-declared",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): an unpinned package at the top by a declared name is refused",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-unpinned-declared.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a package the lockfile does not pin, nested in a pinned package or a workspace, or at the top by a name a pinned package declares, is refused"
+      ]
+    },
+    {
+      "id": "dev-tree-unpinned-nested",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): the node_modules of workspaces and pinned packages are scanned",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-unpinned-nested.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a package the lockfile does not pin, nested in a pinned package or a workspace, or at the top by a name a pinned package declares, is refused"
+      ]
+    },
+    {
+      "id": "dev-tree-cache-pinned",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-45): the cached tarball is used only once its SHA-512 is the pin",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/dev-tree-cache-pinned.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a pinned tarball npm's cache does not hold, or holds with other bytes, refuses the tree and names the fix"
+      ]
+    },
+    {
+      "id": "edition-place-resolves",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): the edition resolves from the core to its own name's place",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/edition-place-resolves.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "an edition that resolves from the core to another place than its own name's is refused"
+      ]
+    },
+    {
+      "id": "edition-place-own-name",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): the edition's package.json names the edition",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/edition-place-own-name.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts",
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "an edition whose package.json names another package than its place installs is refused",
+        "F43: a hand-written bundle whose edition takes the place of a package of the core's tree is refused at start, the check off and on, by its name and by the package that depends on it; the edition's code never runs"
+      ]
+    },
+    {
+      "id": "edition-place-declared",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): no package of the core's tree declares the edition's name",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/edition-place-declared.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts",
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "a package of the core's tree that declares the edition's name is refused",
+        "F43: a hand-written bundle whose edition takes the place of a package of the core's tree is refused at start, the check off and on, by its name and by the package that depends on it; the edition's code never runs",
+        "in the source tree too, an edition named as a package of the core's tree is refused at start, and an edition that is the core"
+      ]
+    },
+    {
+      "id": "edition-place-bears",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): no package of the core's tree bears the edition's name",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/edition-place-bears.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a package of the core's tree that bears the edition's name is refused"
+      ]
+    },
+    {
+      "id": "edition-place-is-core",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): the edition is not the core's directory",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/edition-place-is-core.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts",
+        "packages/core/test/node/bundle.test.ts"
+      ],
+      "mustFail": [
+        "an edition that is the core, or a package of its tree, is refused",
+        "in the source tree too, an edition named as a package of the core's tree is refused at start, and an edition that is the core"
+      ]
+    },
+    {
+      "id": "edition-place-tree-walked",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R6 (RI-46): the core's whole tree is read, not only its own dependencies",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/edition-place-tree-walked.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "a package of the core's tree that declares the edition's name is refused"
+      ]
+    },
+    {
       "id": "release-bundle-holds-loads-off",
       "section8": "Manifest `build` block and release-integrity check",
       "control": "CSR-WO-3004 R5 (RI-43, RI-32): with the release check off, every later load is held to the listing the bundle's check agreed",
@@ -17257,8 +17551,8 @@
       ],
       "mustFail": [
         "red-proof install-time code: an edition whose name is 42, no string, is refused",
-      "red-proof install-time code: an edition whose name is [\"ret\"], no string, is refused",
-      "red-proof install-time code: an edition whose name is null, no string, is refused"
+        "red-proof install-time code: an edition whose name is [\"ret\"], no string, is refused",
+        "red-proof install-time code: an edition whose name is null, no string, is refused"
       ]
     }
   ]

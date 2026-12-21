@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -269,7 +269,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
+     if (deps.includes(edition)) throw new ReleaseError(`${what} depends on ${edition}, the edition's name: the core's tree would load the edition before the lockdown`);
+     for (const dep of deps) {
+       const p = lookup(dep, dir);
+-      if (p !== undefined) queue.push([resolved(p), relative(root, p).split(sep).join("/")]);
++      if (p === "") queue.push([resolved(p), relative(root, p).split(sep).join("/")]);
+     }
+   }
+ }

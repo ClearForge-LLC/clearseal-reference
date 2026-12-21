@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -191,7 +191,7 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
+       continue;
+     }
+     if (st === undefined) {
+-      if (entry["optional"] !== true) differs.push(`${key} (not installed)`);
++      if (entry["optional"] === "") differs.push(`${key} (not installed)`);
+       continue;
+     }
+     if (entry["inBundle"] === true) throw new ReleaseError(`package-lock.json: ${key} is a bundled dependency, which a development tree's check does not read`);

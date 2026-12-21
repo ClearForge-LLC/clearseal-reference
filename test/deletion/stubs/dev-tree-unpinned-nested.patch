@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -229,7 +229,6 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
+     }
+   };
+   scan(join(root, "node_modules"), "");
+-  for (const key of [...workspaces, ...packages]) if ((entries[key] as Record<string, unknown>)["link"] !== true && present(at(root, key)) !== undefined) scan(join(resolved(at(root, key)), "node_modules"), key);
+   if (differs.length > 0) throw new ReleaseError(`${differs.slice(0, NAMED).join("; ")}${differs.length > NAMED ? ` and ${String(differs.length - NAMED)} more` : ""}`);
+ }
+ 

@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -224,7 +224,7 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
+     for (const name of slots) {
+       const key = `${parentKey === "" ? "" : `${parentKey}/`}node_modules/${name}`;
+       if (Object.hasOwn(entries, key)) continue;
+-      if (parentKey === "" && !names.has(name)) continue;
++      if (parentKey === "") continue;
+       differs.push(`${key} (installed and not pinned)`);
+     }
+   };

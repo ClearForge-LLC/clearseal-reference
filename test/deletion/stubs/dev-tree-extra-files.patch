@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -136,7 +136,6 @@ function filesDiffer(want: ReadonlyMap<string, string>, have: ReadonlyMap<string
+     if (got === undefined) out.push(`${path} missing`);
+     else if (got !== sha) out.push(`${path} ${got === "not a regular file" ? "not a regular file" : "other bytes"}`);
+   }
+-  for (const path of have.keys()) if (!want.has(path)) out.push(`${path} not the tarball's`);
+   return out;
+ }
+ 

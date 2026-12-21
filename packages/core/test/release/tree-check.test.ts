@@ -9,12 +9,12 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
-import { checkDevelopmentTree, checkEditionPlace, tarballFiles } from "../../src/release/tree-check.ts";
+import { checkDevelopmentTree, checkEditionPlace } from "../../src/release/tree-check.ts";
 import { npm } from "../node/release-root.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-tree-check-"));
@@ -55,9 +55,9 @@ function cached(cache: string, tgz: Buffer): void {
   writeFileSync(file, tgz);
 }
 
-/** The package's files installed at `dir`, as npm extracts them: every regular file of the tarball. */
-function extracted(dir: string, tgz: Buffer, src: string): void {
-  for (const path of tarballFiles(tgz).keys()) write(join(dir, ...path.split("/")), readFileSync(join(src, ...path.split("/")), "utf8"));
+/** The package installed at `dir` as npm extracts it: the directory it was packed from, which npm packs whole. */
+function extracted(dir: string, src: string): void {
+  cpSync(src, dir, { recursive: true });
 }
 
 interface Dev {
@@ -79,7 +79,7 @@ function devTree(): Dev {
   const b = pack("b", "2.0.0", { "index.js": "module.exports = 2;\n", "lib/x.js": "exports.x = 1;\n" });
   for (const [name, p] of [["a", a], ["b", b]] as const) {
     cached(cache, p.tgz);
-    extracted(join(root, "node_modules", name), p.tgz, p.src);
+    extracted(join(root, "node_modules", name), p.src);
   }
   mkdirSync(join(root, "node_modules", "@clearseal"), { recursive: true });
   symlinkSync(join(root, "packages", "core"), join(root, "node_modules", "@clearseal", "core"), "junction");
@@ -161,10 +161,15 @@ void describe("CSR-WO-3004 R6, RI-45: a development tree is its lockfile's", () 
     const empty = devTree();
     rmSync(empty.cache, { recursive: true });
     refuses(empty, /node_modules\/a: npm's cache \(.*\) does not hold the tarball the lockfile pins.*npm ci/);
+    // The installed package changed, and a tarball of it put where the cache keeps the pinned one: the cache is trusted
+    // for nothing, so it is refused, and not compared.
     const other = devTree();
+    const swapped = pack("a", "1.0.0", { "index.js": "module.exports = 'swapped';\n" }, { dependencies: { b: "2.0.0" } });
+    rmSync(join(other.root, "node_modules", "a"), { recursive: true });
+    extracted(join(other.root, "node_modules", "a"), swapped.src);
     const integrity = String((other.lock.packages["node_modules/a"] as Record<string, unknown>)["integrity"]);
     const hex = Buffer.from(integrity.slice(7), "base64").toString("hex");
-    writeFileSync(join(other.cache, "content-v2", "sha512", hex.slice(0, 2), hex.slice(2, 4), hex.slice(4)), "other bytes");
+    writeFileSync(join(other.cache, "content-v2", "sha512", hex.slice(0, 2), hex.slice(2, 4), hex.slice(4)), swapped.tgz);
     refuses(other, /node_modules\/a: npm's cache .* does not hold the tarball the lockfile pins/);
   });
 });

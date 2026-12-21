@@ -507,4 +507,19 @@ void describe("CSR-WO-3004 R6 (RI-45, RI-46): start holds the development tree t
     }
     pastes.push(`BUNDLE ${process.platform} F43: an edition in a place of the core's tree refused at start, the check off and on (edition-place)`);
   });
+
+  void it("in the source tree too, an edition named as a package of the core's tree is refused at start, and an edition that is the core", async () => {
+    for (const [edition, detail] of [
+      ["ret", /edition-place: node_modules\/safe-regex2 depends on ret, the edition's name/],
+      ["@clearseal/core", /edition-place: the core is the edition's directory/],
+    ] as const) {
+      const node = await start(ENTRY_SOURCE, cleanEnv({ ...TEACHING_CONFIG, CLEARSEAL_EDITION: edition }));
+      try {
+        assert.equal(node.url, undefined, `${edition}:\n${node.output}`);
+        assert.match(node.output, detail, `${edition}:\n${node.output}`);
+      } finally {
+        await node.stop();
+      }
+    }
+  });
 });
