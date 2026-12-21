@@ -15955,6 +15955,21 @@
       "mustFail": [
         "SYS-17 (R1-4): a result whose serialization is longer than the cap is refused as over the cap before the core parses it"
       ]
+    },
+    {
+      "id": "dispatch-cap-era-first",
+      "section8": "Stateless transport, owned, both eras, revision measured",
+      "control": "CSR-WO-3004 R1, SYS-17, WO §5.2: a result over the cap that asks for input is refused by the legacy era first (the read-once serialization notes its top-level resultType)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-cap-era-first.patch",
+      "tests": [
+        "packages/core/test/transport/corrections.test.ts"
+      ],
+      "mustFail": [
+        "WO §5.2 an oversized input_required on the legacy era: the era refusal wins, and nothing of the result is sent"
+      ]
     }
   ]
 }

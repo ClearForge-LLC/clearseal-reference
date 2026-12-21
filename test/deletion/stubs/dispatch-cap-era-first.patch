@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -757,7 +757,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+     // SYS-17: answered as the cap answers a result (dispatch), before the result is parsed.
+     if (result.refused === "over-cap") {
+       // WO §5.2: on the legacy era a result that asks for input is refused by its era first, whatever its size.
+-      if (result.inputRequired === true && callCtx.protocolVersion !== MODERN_VERSION) return { resultType: "input_required" };
++      if (result.inputRequired === true && callCtx.protocolVersion !== MODERN_VERSION && (false as boolean)) return { resultType: "input_required" };
+       outcome.value = "result-over-cap";
+       ctx.audit("result-over-cap", { method: target.subject["method"] ?? "tools/call", limit: ctx.limits.maxResultBytes });
+       throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));

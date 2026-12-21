@@ -1,9 +1,9 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -801,7 +801,7 @@ const thenable = (value: unknown): boolean => ((typeof value === "object" && val
+@@ -805,7 +805,7 @@ const thenable = (value: unknown): boolean => ((typeof value === "object" && val
   */
  function readOnce(value: unknown, maxResultBytes: number): Settled {
-   const box = nullObject<{ value?: unknown; refused?: Settled["refused"] }>();
+   const box = nullObject<{ value?: unknown; refused?: Settled["refused"]; inputRequired?: boolean }>();
 -  if (thenable(value)) {
 +  if (thenable(value) && (false as boolean)) {
      box.refused = "thenable";
