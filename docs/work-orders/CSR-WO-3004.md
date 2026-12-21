@@ -1,8 +1,9 @@
 # CSR-WO-3004 — Edition lockdown
 
-> **Status: built, then stopped at its flag-and-stop; parked for the gate and the external red team.** Started on the
-> gate's go of 2026-12-20, after the outside review of `v0.3.0-rc.1`. Two stops, each with its question in the PR's
-> FEEDBACK: item 8, and the adversarial pass, which found edition routes the lockdown does not close. The gate ruled
+> **Status: built with its R1; parked for the gate and the external red team.** Started on the gate's go of
+> 2026-12-20, after the outside review of `v0.3.0-rc.1`. It stopped twice, on item 8 and on edition routes its
+> adversarial pass found the lockdown does not close. The gate ruled on 2026-12-21: item 8 is built in `CSR-WO-3000`,
+> because `Delegate=yes` on the release unit is no new privilege; the routes are fixed in R1 (below). The gate ruled
 > (2026-12-18): merge #163, then this work order, before `CSR-WO-3000` (amended). `-3003`'s FEEDBACK §18 lists the
 > items it inherits under F40.
 >
@@ -116,6 +117,8 @@ by something that cannot be reused: a cgroup per call where the platform gives o
 spawn moved into a helper process started before any edition loads. Measure both; build the one that needs no new
 privilege; flag and stop if neither does. Test with a stub that leaves a process in its group and exits.
 
+**Ruled (R1):** built in `CSR-WO-3000`. Here it stays a stated limit (SYS-7).
+
 ### 9. The limit timer's fields (R4-7)
 
 Under item 2 the timer's prototype is frozen and an inherited accessor cannot be added; confirm with the timer
@@ -143,6 +146,16 @@ The README's status line says which phases are built and which is in progress.
 ### 14. The tags in the CHANGELOG
 
 The CHANGELOG lists each existing tag beside its commit, without moving an entry, and this work order's entry.
+
+### R1. The routes the adversarial pass found
+
+- **R1-1.** Memory a built-in reuses between calls is turned off before the freeze, and the start check verifies it.
+- **R1-2.** An edition reaches and cancels no timer it did not create: the timer globals are a facade that hands out
+  opaque handles and clears only its own.
+- **R1-3.** No core promise resolves with a handler's value, and a result that carries a `then` is refused with its row.
+- **R1-4.** A handler's result, arguments and the client's capabilities are read once, inside the call.
+- **R1-5.** A built-in module's export an edition is handed is frozen with its options, and the audit seam has a writer
+  of its own.
 
 ## Tests
 

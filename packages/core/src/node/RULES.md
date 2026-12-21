@@ -98,7 +98,7 @@ operator's files are containment's CNT-12.
     with the node (a dependency's own module scope, which runs when the core imports it; an agent loaded with a
     preload flag, which the entry refuses) runs before the lockdown, and whatever it changed first is frozen as it left
     it. The console facade's methods share the console's own state (its group indentation, its counters and timers)
-    with the core's writes. The reach harness (`containment/harness.ts`) shims Node's own routes out, so it runs in a
+    among editions; since NODE-6 the core's audit seam writes through a console of its own. The reach harness (`containment/harness.ts`) shims Node's own routes out, so it runs in a
     process no node has started in (the tour runs its step in a process of its own).
   - Red-proofs (`test/node/lockdown.test.ts`): "NODE-3 (item 2): startNode locks its process down before it reads the
     edition: every group is frozen or fixed when the edition's definitions are first read", "NODE-3: under the
@@ -111,3 +111,45 @@ operator's files are containment's CNT-12.
     the global names are frozen, and the console reaches no stream", "NODE-3 (items 2 and 9): edition code adds no
     accessor to Object.prototype or to a timer's prototype, at import or in a call" and "NODE-3 (item 2): Node's own
     prototypes and an async_hooks init hook are out of the edition's reach, at import or in a call".
+
+Since CSR-WO-3004 R1, three routes through shared state that is not a prototype are closed the same way: before the
+freeze, by `lockDown()`, and checked by `verifyLockdown`, which refuses the start when one did not take. A step that
+cannot be taken (code loaded before the node fixed the member first) is left to the check. Each red-proof is edition
+code the supply boundary admits (`test/fixtures/route-probe/`), run after the lockdown, and fails on the tree before R1.
+
+- **NODE-4** **No memory a built-in reuses between calls** (CSR-WO-3004 R1-1). Such memory can hold what an earlier
+  call's buffers held, its credentials among it (measured). Before the freeze the buffer pool is turned off
+  (`Buffer.poolSize = 0`), and both unsafe allocators answer cleared memory (`Buffer.alloc`), Node's own callers
+  included. The check: the pool is off and both allocators are the
+  cleared ones on a frozen `Buffer`. **Cost** (FEEDBACK §9): a small buffer from a string takes about 1 µs instead of
+  about 50 ns; a call through the transport took about 2 to 12 µs more (3 to 20%).
+  - Red-proofs (`test/node/edition-routes.test.ts`): "NODE-4 (R1-1): a later call's edition code reads nothing an
+    earlier call's token left in memory a built-in reuses"; (`test/node/lockdown.test.ts`) "NODE-4 to NODE-6 (R1): the
+    check refuses a process whose unsafe allocations are not cleared, whose timer global is not the facade, or whose
+    formatter is not frozen".
+- **NODE-5** **An edition reaches and cancels no timer it did not create** (CSR-WO-3004 R1-2). A timer an edition
+  held led to the core's own, the call's limit among them. The six timer globals (`setTimeout`, `setInterval`,
+  `setImmediate` and the three clears) are a facade. Each set hands out a handle: a frozen, prototype-less object from
+  which Node's timer cannot be reached; only the facade holds the timer. A callback is called with the handle as
+  `this`, never Node's timer. Clearing anything but a handle the facade issued does nothing. A handle's own methods (`ref`, `unref`,
+  `hasRef`, `refresh`, `close`; an immediate's first three) act on the timer behind it and answer the handle, so Node's
+  code and the core's, which call them on what `setTimeout` returns, run unchanged. The core's call limits keep the
+  timers they captured at load (`containment/own.ts`, which `lockdown.ts` imports so that its captures come first);
+  they are never handed out. `queueMicrotask` hands out nothing and is unchanged. The check: each of the six globals is
+  the facade's.
+  - Red-proofs (`test/node/edition-routes.test.ts`): "NODE-5 (R1-2): an edition reaches and cancels no timer it did not
+    create, and its call still ends at its limit", "NODE-5 (R1-2): another call's limit, and a core immediate, are out
+    of a concurrent call's reach", "NODE-5 (R1-2): a timer's handle and its callback's `this` are frozen objects with no
+    prototype and no link to Node's timer, and a clear acts only on a handle the facade issued"; the check's, above.
+- **NODE-6** **A built-in module's export an edition is handed, and the audit seam's writer** (CSR-WO-3004 R1-5).
+  The formatter (`node:util`'s `inspect`) reaches edition code without an import. It is frozen with what it holds,
+  and so are its default options, which sit behind an accessor the walk does not follow: no edition changes how the
+  process formats values. The core's audit seam (the transport's default sink and a seam-only node's) writes through
+  a console of its own on stderr, made when the core loads, so no state an edition gives the global console reaches a
+  seam line. The check: the formatter and its options are frozen.
+  - **Limit.** On a seam-only node, edition code writes to the same stderr through the global console, so it can write
+    a line that looks like a seam line. With an audit store, the store is the record and stderr is not.
+  - Red-proofs (`test/node/edition-routes.test.ts`): "NODE-6 (R1-5): the formatter Node hands an edition, and its
+    process-wide options, take no write", "NODE-6 (R1-5): the audit seam writes through its own console, which edition
+    code's console state does not reach", "NODE-6 (R1-5): a node's audit seam, seam-only, writes through its own
+    console too"; the check's, above.

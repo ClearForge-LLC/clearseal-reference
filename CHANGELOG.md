@@ -429,9 +429,13 @@ The tags so far, each beside the commit it names. These lines record tags that a
   tested; one verifier helper serves the node and the delegated approver. Also: a request state's expiry must be a
   finite number; a job waits for a validation worker no longer than a fixed bound, and a pool that has lost every
   worker refuses at once; the binding's tests give honest children a limit their instrumentation meets, and CI runs a
-  push only on `main`. Two flag-and-stops, each with its question for the gate: holding the child's process group by
-  something that cannot be reused (nothing for it is built), and the edition routes the adversarial pass found open
-  (stated in `containment/RULES.md`).
+  push only on `main`. Holding the child's process group by something that cannot be reused is built in
+  `CSR-WO-3000`, by the gate's ruling. R1 closes the edition routes the adversarial pass found: memory a built-in
+  reuses between calls is turned off before the freeze (NODE-4); the timer globals an edition can name are a facade
+  that clears only its own handles (NODE-5); a handler's result, arguments and the client's capabilities are read once,
+  inside the call, and a result that carries a `then` is refused as `handler-result` (SYS-17); a built-in module's
+  export an edition is handed is frozen with its options, and the audit seam writes through a console of its own
+  (NODE-6). Turning the memory reuse off makes small allocations slower (FEEDBACK F14).
 
 ### Changed
 

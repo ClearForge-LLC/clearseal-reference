@@ -8,22 +8,17 @@ tests carry the reproductions.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
-**Two stops (§1, F1 and F6 to F10).** Both questions are the gate's.
+**R1 (the gate's ruling on the two stops).** Item 8 is built in `CSR-WO-3000`, because `Delegate=yes` on the release
+unit is no new privilege (F1, §0.3). In this WO it stays a
+stated limit (F46, SYS-7). F6 to F10 and their Lows are fixed in R1 (§9):
+- memory a built-in reuses between calls (NODE-4);
+- timers an edition did not create (NODE-5);
+- a value a handler returns or was handed, read again after the handler (SYS-17);
+- a built-in module's export with its process-wide options, and the audit seam's writer (NODE-6).
 
-1. **Item 8.** Holding the child's process group by something that cannot be reused needs either a cgroup per call,
-   which needs a delegation the release unit does not give, or a helper process, which is outside this WO's scope
-   fence. Nothing for item 8 is built.
-2. **The adversarial pass** (§5) found edition routes that NODE-2 and NODE-3 do not close. Edition code
-   the static boundary admits:
-   - reaches a built-in module's export and alters its process-wide state, which is the WO's third stop condition;
-   - reads memory that built-ins reuse between calls, where an earlier call's credentials sit;
-   - reaches and cancels timers the core created, the call's limit timer among them;
-   - and through what a handler returns or was handed, escapes the limit race, the result-size cap, the audit digest
-     of its arguments, and the client-capability check.
-
-   The routes that predate this WO were open on `main` before it. The one measured on the base (memory reuse) is open
-   there. Two candidate fixes were measured and not built; the others are designs. All are stated open in
-   `containment/RULES.md`.
+Each fix has a red-proof written as edition code the supply boundary admits. Each proof fails on the tree before R1
+and passes after it, and each fix has deletion rows. No High or Medium is open. The Lows and the stated limits R1 left
+are F11 to F14.
 
 Every other item is built. The other stop conditions did not fire:
 - every dependency of the core and of the reference editions runs under the frozen built-ins, unchanged (§0.2);
@@ -72,21 +67,27 @@ Every other item is built. The other stop conditions did not fire:
   spawn-time accessor left open. The adversarial pass found an edition can read the async context slot on a timer of
   its own. It judged that this gives only SYS-15's stated case, and did not test that separately. It may bear on the
   fence, and the gate should weigh it in F1.
+- **Ruled (R1):** item 8 is built in `CSR-WO-3000`, because `Delegate=yes` on the release unit is no new privilege.
+  Nothing for it is built here.
 
 ## 1. Finding · where · type · recommendation · decision-needed
 
 | # | Finding | Where | Type | Recommendation | Decision-needed |
 |---|---|---|---|---|---|
-| F1 | **Item 8 stopped.** A cgroup per call needs the release unit to delegate one (`Delegate=yes`), a grant by root the unit does not make today; a helper process is outside the scope fence. Nothing built; F46 stays a stated limit (SYS-7) | `containment/systemd.ts`, the release unit | flag and stop | Either rule that `Delegate=yes` on the release unit is no new privilege, and measure the cgroup mechanism on a host where a builder may (CI's runner, or the gate's host); or lift the fence for a helper started before any edition loads; or keep F46 stated | **Yes** |
-| F2 | Item 10's check is a second layer. The strict JSON parser already refuses any number that is not finite (`number out of range`), so no sealed state can carry an infinite expiry, and the check cannot be shown red | `transport/request-state.ts` | WO mechanism vs its acceptance | Built, labelled `belt-and-suspenders:`, exempt with its reason; its test shows the parser's refusal | Confirm |
-| F3 | The lockdown's scope grew past the WO's three groups: every global binding's value, the two importable module objects, what global getters hand out, and the console (§0.2) | `node/lockdown.ts` | scope, flagged | Keep: each was an edition route the probe reached | Confirm |
-| F4 | `EventEmitter.prototype`'s capture-rejections default stays writable: Node assigns it on every new emitter, so it can be neither an accessor nor frozen; it is sealed, every other member read-only | `node/lockdown.ts`, NODE-3 | limit, stated | Keep stated; an edition reaches no emitter's prototype without `process` | No |
-| F5 | The reach harness stays stricter than dispatch after item 5: it ends a run at its handler's settle, so an operation the handler did not await is a red result there, though the node now waits for it | `containment/harness.ts`, SYS-14 | decision, stated | Keep: a tool should await what it starts | Confirm |
-| F6 | **Stop (adversarial pass).** Memory that Node's built-ins reuse between calls is readable by a later call's edition code, and an earlier call's credentials sit there. Open on the base too | `node/lockdown.ts` (where a fix would go) | flag and stop | Measured, not built: turning off the reuse before the freeze closes the probe. Build it with its red-proof and row in this WO or the next | **Yes** |
-| F7 | **Stop.** An edition can reach and cancel timers it did not create, the call's limit timer among them, so a call outlives its limit. `containment/RULES.md` said this class was closed; it is restated open | `node/lockdown.ts`, `containment/own.ts` | flag and stop | A design: a facade for the timer globals that hands out opaque handles and clears only its own, or core limits that are not on Node's lists. Place it as a WO | **Yes** |
-| F8 | **Stop.** A core promise settles on the handler's own value, so a value of the handler's shaping can keep the call from being answered or audited. RULES said the class was closed; it is closed only for what the freeze covers, and restated | `containment/own.ts`, `transport/dispatch.ts` | flag and stop | Box the settled value before any core promise resolves with it, and refuse a result with a `then` | **Yes** |
-| F9 | **Stop.** What a handler returns or was handed is read again by the core after the handler: its result's serialization (the size cap measured on one, the reply sent from another), its arguments (digested after the handler), and the client's capabilities (a mutable object). Outside the lockdown's own scope | `transport/dispatch.ts`, `transport/server.ts` | flag and stop, scope | Snapshot once, inside the call: serialize the result once and send what was measured; digest the arguments before the handler or hand it a frozen copy; hand it a frozen copy of the capabilities | **Yes** |
-| F10 | **Stop (the third stop condition).** A built-in module's export reaches an edition, and its process-wide options are writable. The core's audit seam shares the console's state with edition code | `node/lockdown.ts` | flag and stop | Measured, not built: freezing the export and its option objects. For the console, a seam writer of the core's own | **Yes** |
+| F1 | **Item 8.** A cgroup per call needs the release unit to delegate one (`Delegate=yes`); a helper process is outside the scope fence. Nothing built; F46 stays a stated limit (SYS-7) | `containment/systemd.ts`, the release unit | flag and stop | Built in `CSR-WO-3000` | **Ruled (R1):** `Delegate=yes` is no new privilege; item 8 is built in `CSR-WO-3000` |
+| F2 | Item 10's check is a second layer. The strict JSON parser already refuses any number that is not finite (`number out of range`), so no sealed state can carry an infinite expiry, and the check cannot be shown red | `transport/request-state.ts` | WO mechanism vs its acceptance | Built, labelled `belt-and-suspenders:`, exempt with its reason; its test shows the parser's refusal | Confirmed (R1) |
+| F3 | The lockdown's scope grew past the WO's three groups: every global binding's value, the two importable module objects, what global getters hand out, and the console (§0.2) | `node/lockdown.ts` | scope, flagged | Keep: each was an edition route the probe reached | Confirmed (R1) |
+| F4 | `EventEmitter.prototype`'s capture-rejections default stays writable: Node assigns it on every new emitter, so it can be neither an accessor nor frozen; it is sealed, every other member read-only | `node/lockdown.ts`, NODE-3 | limit, stated | Keep stated; an edition reaches no emitter's prototype without `process` | No; stated (R1) |
+| F5 | The reach harness stays stricter than dispatch after item 5: it ends a run at its handler's settle, so an operation the handler did not await is a red result there, though the node now waits for it | `containment/harness.ts`, SYS-14 | decision, stated | Keep: a tool should await what it starts | Confirmed (R1) |
+| F6 | Memory a built-in reuses between calls is readable by a later call's edition code, and an earlier call's credentials sit there. Open on the base too | `node/lockdown.ts` | High; fixed (R1-1) | Turn the reuse off before the freeze, and check it at start (NODE-4). Cost measured (§9) | Ruled: fix in R1. **Fixed** |
+| F7 | An edition can reach and cancel timers it did not create, the call's limit among them. RULES had said the class was closed | `node/lockdown.ts`, `containment/own.ts` | Medium; fixed (R1-2) | A facade for the timer globals that hands out opaque frozen handles and clears only its own; the core keeps its own captures (NODE-5) | Ruled: fix in R1. **Fixed** |
+| F8 | A core promise settles on the handler's own value, so a value of the handler's shaping can keep the call from being answered or audited | `transport/dispatch.ts` | Medium; fixed (R1-3) | Box the settled value; refuse a result that carries a `then` as `handler-result`, with its row (SYS-17) | Ruled: fix in R1. **Fixed** |
+| F9 | A value a handler returns or was handed is read again after the handler: the result (cap and reply), the arguments (their digest) and the client's capabilities | `transport/dispatch.ts`, `transport/server.ts` | Medium; fixed (R1-4) | Read once, inside the call: serialize the result once and send what was measured; digest the arguments before the handler; hand it a frozen copy of the capabilities (SYS-17) | Ruled: fix in R1. **Fixed** |
+| F10 | A built-in module's export reaches an edition, and its process-wide options are writable; the audit seam shares the console's state with edition code | `node/lockdown.ts`, `transport/server.ts`, `node/start.ts` | Low (the third stop condition); fixed (R1-5) | Freeze the export and its option objects; give the seam a writer of its own (NODE-6) | Ruled: fix in R1. **Fixed** |
+| F11 | A request's `inputResponses` are handed to the handler as sent, not as a frozen copy: a copy reads them all at once, and the core reads them lazily (N1, N2, measured: two tests failed with the copy). A handler that alters them changes only which names its own call's row redacts | `transport/dispatch.ts` | Low; stated (SYS-17) | Backlog: a lazy copy, if a later WO needs it | No |
+| F12 | On a seam-only node, edition code writes to the same stderr through the global console, so it can write a line that looks like a seam line. With an audit store, the store is the record | `node/start.ts` | limit, stated (NODE-6) | Keep stated: an operator who needs the record runs a store | No |
+| F13 | The reach harness (`containment/harness.ts`) awaits a handler's value itself, outside dispatch, so SYS-17's read-once does not cover it | `containment/harness.ts` | limit, stated | Keep: the harness runs only in a process no node has locked down (NODE-3's limits), as a test tool | No |
+| F14 | NODE-4's cost: a small buffer from a string allocates about 20 times slower; a call through the transport took about 3 to 20% longer (§9) | `node/lockdown.ts` | cost, measured | Keep: the alternative leaves credentials readable | Confirm |
 
 ## 2. What was built
 
@@ -99,11 +100,17 @@ Every other item is built. The other stop conditions did not fire:
 | 5 | a cage's operations in flight at its call's end | the cage counts every operation and every queued file step from start to settle; dispatch closes the cage to new work when the handler settles, waits for the count to reach zero within the call's limit, then reads the reaches and ends the cage in one step. An outcome that settles after the end is refused as a use after the end; the rename and the truncation run synchronously right after their checks; a truncate grows a file by at most one step | SYS-14 |
 | 6 | the call's token across shared code | chosen: the cage is the per-call object, every operation goes through the call's own cage, and the token is a second check; shared code gets no cage. An honest shared queue serves each call; a naive one fails closed; a hostile one acts only as the first call, in its domain, failing it. No tool's observable behaviour changed | SYS-15 |
 | 7 | two copies of one verifier race | one helper (`verifyWithin`) and one deadline answer for the node's verifier and the delegated approver's | G6 |
-| 8 | a process the child leaves in its group | **stopped** (F1) | SYS-7 (stated) |
+| 8 | a process the child leaves in its group | ruled to `CSR-WO-3000` (F1); nothing built here | SYS-7 (stated) |
 | 9 | inherited accessors on the limit timer | confirmed closed by the freeze (the teaching edition's test, at import and in a call); `timerHolds` kept as a labelled layer with its rows | NODE-3 |
 | 10 | a request state that never expires | a non-finite expiry is refused before it is compared; a labelled layer (F2) | MR-5 |
 | 11 | an unbounded wait in the validation queue | each job has a deadline from entry, drawn from the pool's own limits (122 s under the defaults); with no worker left every queued and later job is refused at once | BI-18 |
 | 12 | a test limit its own instrumentation misses; duplicate CI runs | the SYS-13 test's shows get 2 s; honest children in SYS-7 and R2 run under the default; short limits stay only where reaching them is the point. a push runs `ci.yml` only on `main`; the check names are unchanged and `provenance.yml` keeps its own triggers | — |
+| R1-1 | memory a built-in reuses between calls | the pool turned off and both unsafe allocators made to answer cleared memory, before the freeze; checked at start | NODE-4 |
+| R1-2 | timers an edition did not create | a facade for the six timer globals: frozen handles with no prototype, a callback's `this` the handle, a clear acting only on the facade's own handles; the core's limits keep their captures at load; checked at start | NODE-5 |
+| R1-3 | a core promise resolving with a handler's value | the settled value boxed, so no core promise resolves with it; a result that carries a `then` refused as `handler-result` with its row | SYS-17 |
+| R1-4 | a value a handler returns or was handed, read again after the handler | the result serialized once and the reply sends the measured bytes; the arguments digested before the handler; a frozen copy of the capabilities handed to it | SYS-17 |
+| R1-5 | a built-in module's export with its process-wide options; the seam's writer | the formatter and its default options frozen and checked at start; the seam writes through a console of its own, in the transport and the node | NODE-6 |
+| R1-6 | an item-11 test bound to the wall clock; a row green but for another failure | the pool takes an injected queue clock, and the item-11 tests move it by hand; the row's test asserts the registry's own refusal, so a later check that refuses first no longer leaves it green (CI on `0ea5235`: every shard green) | BI-18, verify-before-register |
 | 13, 14 | stale status; tags not recorded | the README's status line; the CHANGELOG's tag lines after its conventions paragraph, no entry moved, and this WO's entry; the public work order | — |
 
 ## 3. Tests and red-proofs
@@ -125,15 +132,30 @@ admits: the teaching edition's lockdown test, which tries each route at import a
 Two timing fixes:
 - Item 5's paced probe now awaits its own pool jobs in each trial. Before, a trial's pool work could overlap the next
   trial, which landed 1 of 3 replaces instead of 3 of 3.
-- Item 11's queue-bound test uses a worker that answers each validation in 300 ms, so no job times out and no worker
+- (Replaced in R1-6, below.) Item 11's queue-bound test used a worker that answers each validation in 300 ms, so no job times out and no worker
   is replaced. A replaced worker's readiness window was missed on the build host under six parallel runs, and again on
   CI's first run on the pull request; each time the queue was refused for that reason at the moment of the bound. The
   test's assertions are unchanged. It passed eight of eight parallel runs on two CPUs and is still red on the base.
   Under that much oversubscription, an older pool test ("at a 40 ms deadline…") also fails, on the base as on the
   branch. It is not this WO's, and it passes on CI.
-- CI's first run on the pull request found one row green: the registry's forged-admission row. Item 4's new check in
+- CI's first run on the pull request found one row green: the registry's forged-admission row (`verify-before-register`). Item 4's new check in
   the cage factory refuses with words that the registry test's pattern also matched (a new layer masking an old row).
   The test now asserts the registry's own message, and the row is red again.
+
+**R1's red-proofs** (`test/node/edition-routes.test.ts`, with the probe at `test/fixtures/route-probe/`): twelve tests,
+each edition code that `checkSource` admits, run after `lockDown()`. On the tree before R1 (`0ea5235`) each is red by
+its own assertion. A later call's scan found an earlier call's signing input and signature in a reused block. A
+holder cancelled four of the core's timers, and the call went unanswered. A thenable result went unanswered. A result
+was serialized twice, and its reply was 200,171 bytes against a 4,096-byte cap. A rewritten argument's digest matched
+the rewrite. A forged capability was answered 200. Writes to the formatter took, and the seam line came out indented.
+On the fixed tree all twelve pass. The start check's refusals are proven in a fresh process for each rule
+(`test/node/lockdown.test.ts`, "NODE-4 to NODE-6 (R1)…").
+
+R1-6: the item-11 tests no longer read the machine's clock for their verdicts. The pool takes an injected queue clock
+(`queueClock`), which the tests move by hand. The queue-bound test holds one job in a worker that never answers,
+queues three behind it, and moves the clock to one millisecond short of the bound (nothing refused), then onto it
+(all three refused as past the bound). It passed six of six parallel runs on two CPUs. The no-worker test asserts the
+refusals' words and order, and no elapsed time.
 
 ## 4. Deletion rows
 
@@ -149,6 +171,10 @@ Two timing fixes:
 - **Two R3 rows** (the end in the read's step) now delete that end together with item 5's closing check on entry.
   Either one alone keeps the late-reach tests green, as measured.
 - The coverage detector passes: 21 of 21.
+- **R1:** 17 rows added (NODE-4: 3, NODE-5: 3, NODE-6: 5, SYS-17: 6), and one exemption: the reply sending the measured
+  bytes, a labelled layer behind the read-once copy, green with its stub applied as measured. A row whose control the
+  start check samples deletes the check's clause with it, so the route's own test goes red; each check has a row of
+  its own. 26 stubs on R1's changed files were regenerated.
 
 ## 5. Adversarial pass
 
@@ -165,23 +191,21 @@ code-from-strings flag. It covered:
 The builder reproduced each finding on the branch head and ran the supply boundary over the probe handlers. The
 boundary found nothing.
 
-**Open, and stopped on (F6 to F10):**
+**Found, and fixed in R1 (F6 to F10):**
 
-| Finding | Severity |
-|---|---|
-| Memory that built-ins reuse between calls, holding another principal's credentials | high |
-| Timers the core created, reachable and cancellable by an edition | medium; RULES said closed |
-| A core promise resolving with a handler's value, which escapes the limit | medium; RULES said closed |
-| The result-size cap, measured on one serialization and sent from another | medium |
-| Arguments digested after the handler could rewrite them | medium |
-| A forged client capability | low |
-| A built-in module's export and its process-wide options | low; the third stop condition |
-| The console's state shared with the audit seam | low |
-| A core immediate cancelled | low |
+| Finding | Severity | Fixed by |
+|---|---|---|
+| Memory that built-ins reuse between calls, holding another principal's credentials | high | NODE-4 |
+| Timers the core created, reachable and cancellable by an edition | medium | NODE-5 |
+| A core promise resolving with a handler's value, which escapes the limit | medium | SYS-17 |
+| The result-size cap, measured on one serialization and sent from another | medium | SYS-17 |
+| Arguments digested after the handler could rewrite them | medium | SYS-17 |
+| A forged client capability | low | SYS-17 |
+| A built-in module's export and its process-wide options | low | NODE-6 |
+| The console's state shared with the audit seam | low | NODE-6 |
+| A core immediate cancelled | low | NODE-5 |
 
-The memory route is open on the base; the others sit in code this WO did not change or only moved, apart from the
-timer route, whose RULES claim this WO wrote. The full detail, reproductions and candidate fixes stay private until
-the fixes merge.
+R1's own adversarial pass re-checked this list and the closed list below (§9).
 
 **Closed, with evidence:**
 - **Shared prototypes and code generation:** writing to shared prototypes, or calling an override setter with a
