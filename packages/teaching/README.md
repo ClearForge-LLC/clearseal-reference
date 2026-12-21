@@ -38,9 +38,11 @@ load time can choose what approves it.
 `npm install --ignore-scripts` (a command-line setting wins over any `.npmrc` and the environment).
 Install-time code runs before any node exists, so no check at start can see it. This package brings
 none: it declares no script npm runs on its own and no package but the core as its peer. The core's
-supply-boundary check holds an edition's `package.json` to an allowlist of what it may declare, and
-refuses a `binding.gyp`, so an edition that would bring install-time code is refused before it is
-installed (CSR-WO-1007c; release/RULES.md RI-40).
+supply-boundary check holds an edition's `package.json` and the entries at its root to an allowlist,
+and refuses a name of the core's tree, so an edition that would bring install-time code or take
+another package's place is refused before it is installed. That holds for the tarball the check read:
+installed by name from a registry, npm follows the registry's copy of the package's fields, which the
+check never reads (CSR-WO-1007c; release/RULES.md RI-40 and its limit).
 
 **Starting a node.** `CLEARSEAL_EDITION=@clearseal/teaching clearseal-node`, with the settings in
 `.env.example`, `APPROVAL_BACKEND=listener` among them (see *Approval*). The edition is named, never pathed: the operator's own install decides what the name

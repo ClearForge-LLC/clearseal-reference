@@ -256,20 +256,34 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
   }
 
   // R4's adversarial pass: the peer's value, and a file npm reads at install, each named the core npm would install.
-  for (const [what, spec] of [["an alias", "npm:another-package@1.0.0"], ["a git spec", "git+file:///anywhere/core"], ["a file spec", "file:../core"], ["a range", "^0.0.0"], ["a tag", "latest"]] as const) {
+  for (const [what, spec] of [["an alias", "npm:another-package@1.0.0"], ["a git spec", "git+file:///anywhere/core"], ["a file spec", "file:../core"], ["a range", "^0.0.0"], ["a tag", "latest"], ["a version with a leading zero", "01.0.0"], ["a version too large to be one", "99999999999999999.0.0"]] as const) {
     void it(`red-proof install-time code: the core's peer given as ${what} is refused`, () => {
       const findings = checkSource(withFields(plant(`peer-${what.replace(/[^a-z]+/g, "-")}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), { peerDependencies: { "@clearseal/core": spec } }));
       console.log(`INSTALL the core's peer as ${what}: ${show(findings)}`);
       assert.match(show(findings), /package\.json: install-time: peerDependencies\.@clearseal\/core: .* is not an exact version, so the edition would name what npm installs as the core/);
     });
   }
-  for (const [what, name] of [["a lockfile npm reads at install", "npm-shrinkwrap.json"], ["a file of a kind not named", "a-file-of-tomorrow.cfg"]] as const) {
+  for (const [what, name] of [["a lockfile npm reads at install", "npm-shrinkwrap.json"], ["a file of a kind not named", "a-file-of-tomorrow.cfg"], ["a build file by a licence's name", "LICENSE.gyp"]] as const) {
     void it(`red-proof install-time code: ${what} at the root is refused`, () => {
       const findings = checkSource(plant(`root-${name.replace(/[^a-z]+/g, "-")}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, [name]: "{}\n" }));
       console.log(`INSTALL ${name} at the root: ${show(findings)}`);
-      assert.match(show(findings), new RegExp(`${name.replace(/\./g, "\\.")}: install-time: not a file an edition's root may hold`));
+      assert.match(show(findings), new RegExp(`${name.replace(/\./g, "\\.")}: install-time: not an entry an edition's root may hold`));
     });
   }
+  void it("red-proof install-time code: a directory at the root by a build file's name is refused", () => {
+    const findings = checkSource(plant("root-dir-gyp", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "x.gyp/a.txt": "a\n" }));
+    console.log(`INSTALL a directory x.gyp at the root: ${show(findings)}`);
+    assert.match(show(findings), /x\.gyp: install-time: not an entry an edition's root may hold/);
+  });
+  // The core's tree is read from its manifest and the lockfile: the core, its dependency, and a package that dependency brings.
+  for (const name of ["@clearseal/core", "z-schema", "ret"]) {
+    void it(`red-proof install-time code: an edition named ${name}, of the core's tree, is refused`, () => {
+      const findings = checkSource(withFields(plant(`name-${name.replace(/[^a-z]+/g, "-")}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), { name }));
+      console.log(`INSTALL an edition named ${name}: ${show(findings)}`);
+      assert.match(show(findings), new RegExp(`package\\.json: install-time: name: ${name.replace(/[.]/g, "\\.")} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`));
+    });
+  }
+
   void it("the files an edition's root may hold, and the source the walk reads there, are no finding", () => {
     const files = { "src/index.ts": `export const definitions = [${TOOL}];\n`, "README.md": "# r\n", "LICENSE": "l\n", "CHANGELOG.md": "c\n", "tsconfig.json": "{}\n", "tsconfig.build.json": "{}\n", "index.d.ts": "export {};\n", "helper.js": "export const helper = 1;\n" };
     const findings = checkSource(withFields(plant("root-allowed", DEFS, files), { peerDependencies: { "@clearseal/core": "0.0.0" } }));
@@ -291,7 +305,7 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
   void it("red-proof a binding.gyp, which npm runs as node-gyp rebuild on install", () => {
     const findings = checkSource(plant("gyp", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "binding.gyp": "{}\n" }));
     console.log(`INSTALL binding.gyp: ${show(findings)}`);
-    assert.match(show(findings), /binding\.gyp: install-time: not a file an edition's root may hold \(npm reads some at install: a build file it runs/);
+    assert.match(show(findings), /binding\.gyp: install-time: not an entry an edition's root may hold \(npm reads some at install, file or directory: a build file it runs/);
   });
 
   void it("the scripts and the peer an edition may declare are no finding, and the teaching edition passes", () => {

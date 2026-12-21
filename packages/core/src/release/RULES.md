@@ -614,8 +614,11 @@ A development tree cannot be listed: a workspace is links. `RELEASE_INTEGRITY=of
   edition's dependencies among them, declares an install script or ships a native build file (measured: none of 243
   packages, and none of the development harness's 61), and the suite and the recipe's node start run on trees installed
   with scripts disabled, on both CI legs. The supply boundary refuses an edition that would bring install-time code
-  (its rule (g), an allowlist of what an edition's `package.json` may declare), so an operator who installs an edition
-  by a command of their own is told before installing it.
+  or take the place of a package of the core's tree (its rule (g), an allowlist of what an edition's `package.json`
+  may declare and its root may hold), so an operator who installs an edition's checked tarball by a command of their
+  own is told before installing it. **The limit:** the boundary reads the package it is given. Installed by name from
+  a registry, npm follows the registry's copy of the package's fields, which the boundary never reads, so this rule
+  binds the recipe's checked tarballs only (FEEDBACK F34, with the gate).
   - Red-proofs (`test/boundary/install-time.test.ts`): "every install and pack command the repository documents carries
     --ignore-scripts on its own command line"; "installed by the README's own install command, none of what it brings
     runs"; "red-proof: installed by the same command with scripts left on, every route runs, so the boundary's refusal

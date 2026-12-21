@@ -21,9 +21,12 @@
 //       CSR-WO-1007c §1.3;
 //   (g) installing the edition runs none of its code or anyone else's, before any node exists: its package.json
 //       declares only what an allowlist names (the keys, the script names, the core as its one peer by an exact
-//       version, the clearseal block's keys), so it brings no other package and no script npm runs on its own; and
-//       its root holds only the files an allowlist names, so it ships no file npm reads at install (a build file it
-//       turns into an install script, a lockfile that decides what is installed) (CSR-WO-1007c §1.4; CSR-WO-3004 R4);
+//       version, the clearseal block's keys), so it brings no other package and no script npm runs on its own; its
+//       name is none of the core's tree, so it takes no package's place; and its root holds only the entries an
+//       allowlist names, so it ships nothing npm reads at install (a build file it turns into an install script, a
+//       lockfile that decides what is installed) (CSR-WO-1007c §1.4; CSR-WO-3004 R4). These rules read the package
+//       they are given: installed by name from a registry, npm follows the registry's copy of these fields, which they
+//       never read (FEEDBACK F34);
 //   (h) every file these rules read, every file an import reaches, and every package entry is of a kind they model:
 //       an ES module, as Node itself would load it (its extension, the nearest package.json's `type`, a WebAssembly
 //       header on a file with no extension). Every other kind runs under run-time rules these rules do not read, and
@@ -56,7 +59,6 @@ import ts from "typescript";
 
 import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
-import { NPM_ALWAYS_PACKED } from "../../src/release/digest.ts";
 import { parseJsonStrict } from "../../src/transport/json.ts";
 
 export interface Finding {
@@ -103,12 +105,38 @@ export const SCRIPT_NAMES: ReadonlySet<string> = new Set(["build", "typecheck", 
 export const CLEARSEAL_KEYS: ReadonlySet<string> = new Set(["exports", "builtins"]);
 const PEER = "@clearseal/core";
 /** The peer's value: an exact version, which npm resolves by the operator's own registry and nothing the edition names
- *  (an alias, a git or file spec, a URL, a range, a tag). */
-const PEER_VERSION = /^\d+\.\d+\.\d+$/;
+ *  (an alias, a git or file spec, a URL, a range, a tag); each part without a leading zero and of a safe size, so npm
+ *  reads it as a version and never as a tag. */
+const PEER_VERSION = /^(0|[1-9]\d{0,14})\.(0|[1-9]\d{0,14})\.(0|[1-9]\d{0,14})$/;
 /** The files an edition's root may hold besides the source the walk reads (CSR-WO-3004 R4): its package.json, the
- *  compiler's settings, declaration files, the files npm packs whatever `files` says, and Markdown. Anything else, a file
- *  npm reads at install among them, is refused without being named here. Directories are the walk's. */
-const ROOT_FILES: readonly RegExp[] = [/^package\.json$/, /^tsconfig(\.[\w-]+)?\.json$/, /\.d\.[cm]?ts$/, NPM_ALWAYS_PACKED, /\.md$/i];
+ *  compiler's settings, declaration files, a licence or readme by a named extension, and Markdown. Anything else at the
+ *  root, a file npm reads at install among them, is refused without being named here, whether a file, a link or
+ *  anything but a directory. */
+const ROOT_FILES: readonly RegExp[] = [/^package\.json$/, /^tsconfig(\.[\w-]+)?\.json$/, /\.d\.[cm]?ts$/, /^(readme|copying|license|licence)(\.(md|txt|markdown))?$/i, /\.md$/i];
+/** A directory at the root is the walk's, by a plain name: npm reads some names at install whether file or directory
+ *  (a build file, by its extension). */
+const ROOT_DIR = /^[\w-]+$/;
+/** The names npm installs beside an edition: the core's and every package of the core's production tree, read from the
+ *  core's manifest and the repository's lockfile. An edition by one of them would be installed in that package's place,
+ *  and the core would load its code as its own. */
+const CORE_TREE: ReadonlySet<string> = (() => {
+  const repo = fileURLToPath(new URL("../../../../", import.meta.url));
+  const lock = parseJsonStrict(readFileSync(join(repo, "package-lock.json"), "utf8"), 64) as { packages: Record<string, { name?: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; peerDependencies?: Record<string, string> }> };
+  const names = new Set<string>();
+  const visit = (path: string): void => {
+    const entry = lock.packages[path];
+    if (entry === undefined) throw new Error(`the lockfile holds no ${path}`);
+    for (const name of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies, ...entry.peerDependencies })) {
+      if (names.has(name)) continue;
+      names.add(name);
+      const nested = `${path}/node_modules/${name}`;
+      visit(Object.hasOwn(lock.packages, nested) ? nested : `node_modules/${name}`);
+    }
+  };
+  names.add(lock.packages["packages/core"]?.name ?? PEER);
+  visit("packages/core");
+  return names;
+})();
 
 /**
  * The edition's shipped tree is what the core's walk reads (node/edition-files.ts, `editionWalk`, the one copy): every
@@ -375,6 +403,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
     findings.push({ file: "package.json", rule: "install-time", detail: `${detail}: installing an edition runs none of its code or anyone else's, before any node exists` });
   };
   for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
+  if (typeof pkg["name"] === "string" && CORE_TREE.has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
   const scripts = pkg["scripts"];
   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
   if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);
@@ -384,7 +413,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
   const block = pkg["clearseal"];
   if (isRecord(block)) for (const key of Object.keys(block)) if (!CLEARSEAL_KEYS.has(key)) add(`clearseal.${key}: not a field of the clearseal block`);
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.isFile() && !walked.has(e.name) && !ROOT_FILES.some((re) => re.test(e.name))) findings.push({ file: e.name, rule: "install-time", detail: "not a file an edition's root may hold (npm reads some at install: a build file it runs, a lockfile that decides what it installs); installing an edition runs none of its code or anyone else's, before any node exists" });
+    if (e.isDirectory() ? !ROOT_DIR.test(e.name) : !walked.has(e.name) && !ROOT_FILES.some((re) => re.test(e.name))) findings.push({ file: e.name, rule: "install-time", detail: "not an entry an edition's root may hold (npm reads some at install, file or directory: a build file it runs, a lockfile that decides what it installs); installing an edition runs none of its code or anyone else's, before any node exists" });
   }
 }
 
