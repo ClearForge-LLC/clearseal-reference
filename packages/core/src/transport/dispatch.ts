@@ -692,7 +692,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
         return;
       }
       const settle = (value: unknown): void => {
-        resolve(readOnce(value));
+        resolve(readOnce(value, ctx.limits.maxResultBytes));
       };
       if (!isPromiseOwn(returned)) {
         settle(returned);
@@ -754,6 +754,12 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   }
   if (failed === undefined && result !== undefined) {
     if (result.refused === undefined) return result.value;
+    // SYS-17: answered as the cap answers a result (dispatch), before the result is parsed.
+    if (result.refused === "over-cap") {
+      outcome.value = "result-over-cap";
+      ctx.audit("result-over-cap", { method: target.subject["method"] ?? "tools/call", limit: ctx.limits.maxResultBytes });
+      throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
+    }
     // SYS-17: a result that cannot be read once: one that carries a `then`, or that does not serialize.
     outcome.value = "handler-result";
     ctx.audit("handler-result", { ...target.subject, reason: result.refused });
@@ -779,8 +785,9 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
 interface Settled {
   /** The value, serialized once and parsed back: plain data no one else holds. */
   readonly value?: unknown;
-  /** Why the value could not be read: it carries a `then` (its own or inherited), or it does not serialize. */
-  readonly refused?: "thenable" | "unserializable";
+  /** Why the value could not be read: it carries a `then` (its own or inherited), it does not serialize, or its
+   *  serialization is longer than the result cap, so it is not parsed. */
+  readonly refused?: "thenable" | "unserializable" | "over-cap";
 }
 
 /** Whether `value` is an object or function with a `then` member, own or inherited: `in` runs no getter. */
@@ -792,7 +799,7 @@ const thenable = (value: unknown): boolean => ((typeof value === "object" && val
  * once, here) and parsed back, so everything the core reads of the result afterwards (its shape, its input requests,
  * the capabilities they need, its size, the reply's bytes) comes from one serialization no handler holds.
  */
-function readOnce(value: unknown): Settled {
+function readOnce(value: unknown, maxResultBytes: number): Settled {
   const box = nullObject<{ value?: unknown; refused?: Settled["refused"] }>();
   if (thenable(value)) {
     box.refused = "thenable";
@@ -803,6 +810,11 @@ function readOnce(value: unknown): Settled {
     text = jsonStringifyOwn(value);
   } catch {
     box.refused = "unserializable";
+    return freezeOwn(box);
+  }
+  // A serialization longer than the cap is not parsed: its byte length is at least its length, so it could not be sent.
+  if (text !== undefined && text.length > maxResultBytes) {
+    box.refused = "over-cap";
     return freezeOwn(box);
   }
   // Parsed data holds no function, so no `then` in it can be called: the copy is no thenable, whatever toJSON answered.

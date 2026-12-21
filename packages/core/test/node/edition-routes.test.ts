@@ -236,6 +236,21 @@ void describe("CSR-WO-3004 R1: the routes the adversarial pass found, tried by e
     }
   });
 
+  void it("SYS-17 (R1-4): a result whose serialization is longer than the cap is refused as over the cap before the core parses it", async () => {
+    const audits: { event: string; fields: Record<string, unknown> }[] = [];
+    // An ordinary result, longer than the cap only in a field the reply would drop: a handler's whole value is read once.
+    const t = await transport([tool("long", () => Promise.resolve({ content: [], extra: "x".repeat(8_192) } as never))], audits, { maxResultBytes: 4_096 });
+    try {
+      const r = await modern(t, "tools/call", { name: "long", arguments: {} });
+      const rows = audits.map((a) => `${a.event}:${String(a.fields["outcome"] ?? a.fields["limit"])}`);
+      console.log(`ROUTES over the cap: ${String(r.status)}; rows ${rows.join(",")}`);
+      assert.equal(r.status, 500);
+      assert.deepEqual(rows, ["result-over-cap:4096", "tool-call:result-over-cap"], "the call's row says its result was over the cap, found before any parse");
+    } finally {
+      await t.close();
+    }
+  });
+
   void it("SYS-17 (R1-4): the tool-call row digests the arguments the client sent, whatever the handler does to them", async () => {
     const p = await probe();
     const audits: { event: string; fields: Record<string, unknown> }[] = [];
