@@ -647,11 +647,13 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
     - a lockfile entry's field outside an allowlist (version, resolved, integrity, license, the dependency maps,
       engines, bin), so no entry links, chooses by platform, or marks install scripts;
     - a `package.json` that names anything but the core and the edition, or a manifest that does not hash its files;
-    - a core that is not this repository's, as packed here.
+    - a core that is not this repository's, as packed here;
+    - an edition named as a package of the core's tree, whose place it would take.
 
     Then it installs the bundle as documented, in scratch, and refuses unless the install's listing is the manifest's,
-    the edition passes its rules (a) to (i), and no package of the tree declares install-time code (rule (g)'s
-    allowlist, now over every package).
+    the edition passes its rules (a) to (i), no package of the tree declares install-time code (rule (g)'s
+    allowlist, now over every package), and every package's `package.json` names the package its path installs (npm
+    installs a tarball at the path its lockfile names, whatever name the tarball gives itself).
   - Red-proofs (`test/boundary/bundle.test.ts`): "the teaching edition's bundle passes"; "a package the repository's
     lockfile does not pin is refused, wherever it installs, and so is one that declares an install script"; "a pin
     moved or missing is refused"; "a tarball whose bytes are not its integrity, and an entry of the directory that is
@@ -659,7 +661,8 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
     install scripts is refused"; "a manifest whose listing is not the documented install's is refused"; "package.json
     naming a third package, and a manifest that does not hash its files, are refused"; "a core that is not this
     repository's, as packed here, is refused"; "an edition named as a package of the core's tree is refused by the
-    bundle tool"; "the bundle tool refuses a tarball of the core's tree whose bytes are not the repository lockfile's
+    bundle tool"; "a hand-written bundle whose edition takes the place of a package of the core's tree, its tarball
+    named otherwise, is refused by both of its names (RI-41)"; "the bundle tool refuses a tarball of the core's tree whose bytes are not the repository lockfile's
     pin"; "npm's clean install of the teaching bundle with scripts left on runs none; a bundle that marks an install
     script runs it (the red-proof)".
 
@@ -670,8 +673,10 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   integrity, and npm refuses one of other bytes (measured: `EINTEGRITY`). Nothing asks the network: measured with
   every connect and lookup of npm's process refused and logged, and a registry named by the root's `.npmrc` and by the
   environment, which saw no request. `--no-update-notifier` is needed: npm's check for a newer npm asks the registry
-  even offline (measured, npm 11.19.0). Every flag is on the command line, which wins over any `.npmrc` and the
-  environment. CI runs it on Linux in a network namespace with no route out.
+  even offline (measured, npm 11.19.0). Every flag is on the command line, which wins over the same setting in any
+  `.npmrc` and the environment. A setting the command line does not give can still change what npm installs (one
+  that omits a kind of package, measured); start then refuses the tree as `bundle-differs` (FEEDBACK F48). CI runs it
+  on Linux in a network namespace with no route out.
   - Red-proofs (`test/node/bundle.test.ts`): "with the network off for npm and a registry named in the root's .npmrc,
     it installs and starts, the check off and on; an install by name in the same setup asks the network at once (its
     red-proof)"; "an edition in a folder of its own, or behind a link, is bundled from there, installed as documented
@@ -699,8 +704,10 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
   (`<repository>/packages/core`, no `node_modules` on its path, under the workspace root's `package.json`) has no
   install and so no bundle. With the check off it starts, and its row is `release-integrity-off {"tree":"development"}`.
   A bundle named for it refuses start. A core anywhere else outside `<root>/node_modules/@clearseal/core` is refused as
-  `not-a-release`, with the check off too: linked from a folder, copied elsewhere, or the repository installed as a
-  package.
+  `not-a-release`, with the check off too: linked from a folder, copied out of a workspace, or the repository installed
+  as a package. The workspace is recognised by its root's `package.json` (its name and its `workspaces`), which any
+  copy of the whole workspace carries too: such a copy starts as a development tree, its packages unchecked, with the
+  check off (FEEDBACK F42, open).
   - Red-proofs (`test/node/bundle.test.ts`): "the source tree is a development tree: it starts with no bundle, and its
     row says so; a bundle named for it refuses start"; "a core outside an install and outside the repository's
     workspace is no development tree: linked from a folder, copied elsewhere, or the repository installed as a
@@ -777,6 +784,10 @@ source tree starts (RI-20, RI-44); every installed tree is checked against its b
 - **The bundle's manifest is not signed whole.** On a release its file listing is signed by agreement: start refuses a
   tree whose signed listing is not the bundle's (RI-43). Its tarball pins are checked by the supply boundary, against
   the repository's lockfile at the release's commit (RI-41), not by the release signature.
+- **Start holds the tree to the bundle, not to the boundary's verdict.** Start compares the installed tree with the
+  operator's manifest, which carries no mark that rule (j) passed it; a bundle the boundary never checked, or one
+  written by hand, starts if the tree is its own. Running the boundary on a bundle before installing it is the
+  operator's step (the recipe's step 2), as RI-23 makes the manifest's place the operator's (FEEDBACK F50).
 - **Verify as the node's own user.** RI-7 reads no permissions, so a verifier more privileged than the node could read a
   copy the node cannot. The check runs in the node's process, as its user, so the files it hashes are the ones the
   node can load.

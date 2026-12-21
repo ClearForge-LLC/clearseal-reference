@@ -118,6 +118,31 @@ Every other item is built. The other stop conditions did not fire:
 - no edition-shaped probe alters a shared prototype (§5);
 - item 6 changes no tool's observable behaviour (§2, item 6).
 
+**R5 (ruled by the gate after R4's stop: a class-level redesign of where installs come from).** Install-path
+findings had recurred round after round (F29, F32, F34, F35, F39), each closed by a rule over a further package field.
+R5 removes the inputs those rules chased instead (§13):
+- **One install source:** a checked bundle holds the core, the edition, the core's tree at the repository lockfile's
+  pins, and every tarball. The documented install takes it offline, from its lockfile, with scripts disabled and
+  nothing resolved (RI-41, RI-42); CI runs it with no network.
+- **Start checks the tree:** the installed tree must be the bundle's, file for file, with the release check on and off
+  (RI-43). The repository's own workspace is the one development tree (RI-44).
+- **The boundary checks the bundle as a whole** (rule (j)).
+
+F34, F39 and F40 are closed. R5's adversarial pass found a High in rule (j) (F43), fixed at the boundary in the round,
+and a Medium in the development tree's recognition (F42), open.
+
+**Stop (R5's adversarial pass, reproduced by the builder).**
+- **F42, Medium:** a copy of the whole workspace is recognised as the development tree, so with the check off its
+  installed packages run unchecked.
+- **F43, High, the start side:** a hand-written bundle could place the edition where a package of the core's tree
+  installs. Rule (j) now refuses it, but start holds a tree to the operator's manifest, not to the manifest's layout.
+
+The stopping rule is no Critical, High or Medium, so R5 stops here with two questions for the gate (§1, F42 and F43):
+how the development tree is to be recognised, or whether a copy started with the check off is the launcher's trust
+anchor; and whether start should hold the edition's place itself, by refusing an edition another installed package
+depends on, or by holding the edition's directory to NODE-9 before it is admitted. R5's own scope is built, and CI
+runs on the pushed head (§13.6).
+
 ## 0. Measured first
 
 ### 0.1 Code from strings
@@ -199,13 +224,22 @@ Every other item is built. The other stop conditions did not fire:
 | F31 | NODE-9 admits every built-in at run time: what an edition's listed files may import of Node is the boundary's static rule, so the guarantee for a file holds where the boundary passed it | NODE-9 | ruled, built (R4) | Each edition and fixture declares its built-ins; the boundary and the node's hook each refuse an undeclared one, the node's set frozen at start (NODE-10). The release tests' fixtures that wrote files moved their writers into core modules | Ruled (R4) |
 | F32 | **R4's first adversarial pass, on R4's unpushed head.** The first allowlist admitted values and files npm acts on at install: the core's peer by any spec, which let the edition name what npm installs as the core, and a file at the root that npm reads to decide what it installs. Measured with a plain install | rule (g) | High; fixed (R4) | The peer by an exact version only; every file at the root held to an allowlist | **Confirm:** found and fixed in the round, before any push, as part of R4-2's ruled scope |
 | F33 | NODE-10's run-time layer holds imports; a function of `process` that hands out a built-in without an import is held by the boundary alone (rule (c)), as before R4. NODE-10's text said a gap in either layer is not a gap in both, which held only for imports | `node/RULES.md` | Low; the text narrowed (R4) | Stated as measured | No; logged |
-| F34 | **Stop (R4's second adversarial pass, reproduced by the builder).** Installed by name from a registry, npm follows the registry's copy of an edition's fields, which the boundary never reads; an edition admitted from its own package can then be installed with other fields, a substitute for the core among them. Reproduced against a loopback registry with scripts disabled. The recipe's checked tarballs hold | rule (g), RI-40, the documented installs | High; open, stated as RI-40's limit | Bind the documented install to the checked tarballs with the core named beside the edition; or check at start that the installed core and its tree are the ones the operator checked; or its own WO | **Yes** |
+| F34 | **Stop (R4's second adversarial pass, reproduced by the builder).** Installed by name from a registry, npm follows the registry's copy of an edition's fields, which the boundary never reads; an edition admitted from its own package can then be installed with other fields, a substitute for the core among them. Reproduced against a loopback registry with scripts disabled. The recipe's checked tarballs hold | rule (g), RI-40, the documented installs | High; closed (R5) | Ruled: R5, a class-level redesign of where installs come from. One checked bundle is the only install source, installed offline from its lockfile; start checks the installed tree against it, the check on and off (RI-41 to RI-43, §13) | Ruled (R5) |
 | F35 | **R4's second pass.** An edition named as the core or as a package of the core's tree is installed in that package's place: measured with the release rules' install command (the core's dependency resolved to the edition) and with the teaching README's (the core replaced). The core imports its tree before the lockdown, so that code would run unlocked (read) | rule (g) | High; fixed (R4) | Refuse a name of the core's tree, read from the core's manifest and the lockfile | **Confirm:** fixed in the round |
 | F36 | **R4's second pass.** An edition's root could hold an entry that npm turns into an install-time build when the package is published (a build file by a licence's name, or a directory by a build file's extension). Measured on a loopback registry: npm's build tooling ran and the install failed; no code of the edition's ran | rule (g) | Medium; fixed (R4) | Every root entry held to an allowlist: a directory by a plain name, anything else a walked file or a named kind | No; logged |
 | F37 | **R4's second pass.** The exact-version pattern admitted a value npm reads as a tag (too large) or with a leading zero. Fails closed unless the core's own publisher adds such a tag | rule (g) | Low; fixed (R4) | Refuse a leading zero and an unsafe size | No; logged |
-| F39 | **R4's third pass, on the fixes for F35 to F37.** The core's tree by name is read from the repository's lockfile, but the release rules' install command resolves the core's tree afresh, so a package an in-range upstream release adds to the tree is outside the list: an edition by that name is installed in its place. Reproduced by the builder against an honest loopback registry. Needs such an upstream release | rule (g), RI-40 | Medium; open, with F34 | The same remedy as F34's second option: check at start that the installed core and its tree are the ones the operator checked, or install the tree from a lockfile | **Yes**, with F34 |
-| F40 | **R4's third pass.** Three Lows on the name check: a `name` that is not a string skips it (the install then fails, and Node refuses such a package at start, so it fails closed, measured); the walk over the lockfile visits a name once and looks it up only beside its parent or at the top (latent: today's lockfile is flat); on the operator's own install, the operator's dependency key decides the slot, which no rule over the edition's package sees (a limit) | rule (g) | Low; open | Require a string name; walk every lockfile path; state the operator's key as a limit | No; logged |
+| F39 | **R4's third pass, on the fixes for F35 to F37.** The core's tree by name is read from the repository's lockfile, but the release rules' install command resolves the core's tree afresh, so a package an in-range upstream release adds to the tree is outside the list: an edition by that name is installed in its place. Reproduced by the builder against an honest loopback registry. Needs such an upstream release | rule (g), RI-40 | Medium; closed (R5) | Closed with F34: the tree is installed from the bundle's lockfile, never resolved, and start checks it (§13) | Ruled (R5) |
+| F40 | **R4's third pass.** Three Lows on the name check: a `name` that is not a string skips it (the install then fails, and Node refuses such a package at start, so it fails closed, measured); the walk over the lockfile visits a name once and looks it up only beside its parent or at the top (latent: today's lockfile is flat); on the operator's own install, the operator's dependency key decides the slot, which no rule over the edition's package sees (a limit) | rule (g) | Low; closed (R5) | A name must be a string; the core's tree is read from every lockfile path; the operator's own dependency key is gone with the operator's own install (§13.1) | No; logged |
 | F38 | **R4's passes.** The documented-install scan read a workflow's one-line commands only, Markdown only, and missed two spellings of the clean install; two spike programs' comments gave an install without the flag | `test/boundary/install-time.test.ts` | Low; fixed (R4) | The scan reads run blocks, the harness's and the spikes' programs, and both spellings; the comments carry the flag | No; logged |
+| F41 | **R5, found by the builder before any push.** The first development-tree check recognised a development tree by what it was not (no install root), so a core copied or linked outside an install started with the check off and nothing checked | `release/start-check.ts` | Medium; fixed (R5) | The development tree named positively, as the repository's own workspace; every other core outside an install refused (RI-44), with tests of the hostile shapes | **Confirm:** found and fixed in the round, in R5's own code |
+| F42 | **Stop (R5's adversarial pass, reproduced by the builder).** The development tree is recognised by its root's `package.json` (its name and workspaces), which a copy of the whole workspace carries too. Started from such a copy with the check off and no bundle, the node runs with its installed packages unchecked. Needs the launcher to choose the entry and set the check off | RI-44 | Medium; open | Recognise the workspace by more than a name it carries: its installed packages held to the repository's lockfile, or the edition resolved to a package of the same workspace; or rule that a launcher which starts a copy with the check off is inside the launcher's trust anchor (the gate's ruling of 2026-12-09) and state it as a limit | **Yes** |
+| F43 | **R5's adversarial pass, reproduced by the builder.** A bundle written by hand could place the edition where a package of the core's tree installs, under that package's name, from a tarball that names itself otherwise. Rule (j) read names only from the tarballs, so it passed the bundle with no finding; installed as documented, the node started with the check off and on, and the edition's code ran when the core loaded that package, before the lockdown. Needs a bundle the bundle tool did not write | rule (j), RI-41 | High; fixed at the boundary (R5); the start side open | Fixed: rule (j) refuses an edition named as a package of the core's tree, and any installed package whose `package.json` names another package than its path installs. Open, for the gate: start holds the tree to the manifest, not the manifest's layout (F50). A start-side layer would refuse an edition whose name another installed package depends on, or hold the edition's directory to NODE-9 before it is admitted; both change start or the lockdown's order | **Yes**, the start side |
+| F44 | **R5, found by the builder.** npm's check for a newer npm asks the registry even with `--offline` (measured, npm 11.19.0) | the documented install | Low; fixed (R5) | `--no-update-notifier` on the documented install's command line; the network-off test logs every connect and lookup | No; logged |
+| F45 | **R5, found by the builder.** A bundle's package path admitted a dot segment | `release/bundle.ts` | Low; fixed (R5) | The path pattern refuses one; both path checks tested, each with a row | No; logged |
+| F47 | **R5's adversarial pass.** The exported in-process start (`startNodeFromEnv`) has no bundle check, and its `release-integrity-off` row says `development` for any tree, an installed one included. The launcher imported the edition before the call, so no check of the core's could come first; the harm is a row that misnames the tree | `node/start.ts` | Low; open | Derive the row's `tree` from the core's location, and refuse an installed core with no checked tree | No; logged |
+| F48 | **R5's adversarial pass.** RI-42 said every flag on the command line wins over any `.npmrc`; a setting the command line does not give can still change what npm installs (one that omits a kind of package, measured). Start refuses such a tree as `bundle-differs`, so it fails closed | RI-42 | Low; the text corrected (R5) | Stated as measured | No; logged |
+| F49 | **R5's adversarial pass.** A lockfile entry's `bin` value is not read by rule (j); inert under `--no-bin-links` | rule (j) | Low; open | Drop `bin` from the bundle's lockfile fields, since a release links no bins | No; logged |
+| F50 | **R5's adversarial pass, by reading.** Start compares the tree with the operator's manifest, which carries no mark that rule (j) passed it, so a bundle the boundary never checked starts if the tree is its own | RI-43 | Low; stated (R5) | Stated as a limit in release/RULES.md: running the boundary before installing is the recipe's step 2 | No; logged |
 
 ## 2. What was built
 
@@ -962,3 +996,162 @@ a literal on each side of the boundary, each its own layer.
   credential. The overlap check against the private notes finds no shared run in R4's new text; one generic phrase in
   R4's first commit message matches one, and the commit is left as it is rather than rewriting history.
 - `main` had not moved; the branch holds it. CI runs on the pushed head, both legs; its result is in the PR.
+
+## 13. R5: where installs come from, on R4's stop
+
+**This is a class-level fix.** R3 and R4 each closed an install-path finding with a rule over what an edition's package
+declares. Each round's pass then found another field, file or resolver step that the rule did not read (F29, F32, F34,
+F35, F39). Each of those findings has the same shape: npm chose what to install by something the check did not
+read. That might be a registry's copy of a package's fields, a resolution made after the check, or a setting of the
+machine that installs. R5 does not add a rule over a further field. It removes the inputs the rules were chasing:
+- **One source.** A node is installed only from one bundle: the core, the edition, and the core's tree as the
+  repository's lockfile pins it, each as a tarball, with a lockfile that resolves each package to its tarball by
+  integrity. The documented install is offline, from that lockfile, with scripts disabled. It resolves nothing, so no
+  registry, packument, range or cache entry decides what is installed (RI-41, RI-42).
+- **One check of the whole.** The supply boundary takes the bundle as its input (rule (j)). It holds every package to
+  the repository's pin and refuses any other. It then installs the bundle as documented to check what that install
+  holds: the listing, the edition's own rules, install-time code in every package, and every package's name against
+  the place it installs.
+- **One check at start, whatever the install did.** The node refuses to start unless the tree, as Node loads it, is the
+  bundle's manifest file for file, with the release check on and off (RI-43). This check reads the installed bytes,
+  not the route that put them there.
+
+**Why no other field, file or resolver brings the class back.** A new npm field, a new file npm reads at
+install, a new configuration channel or a new resolver behaviour can change only what npm writes into the tree. The
+start check does not ask how the tree was made. It compares every file Node can load against a manifest the operator
+holds outside the root, which npm never writes. So whatever npm does differently, the result is either the bundle's
+bytes or a refusal. F48 is an instance, measured: a setting outside the command line changed what npm installed, and
+start refused the tree. On the boundary's side, the bundle leaves npm nothing to resolve: every lockfile entry is a
+tarball in the bundle, with its integrity, and npm refuses a tarball of other bytes (measured).
+
+**What the class-level fix does not cover, and the round's stop.** The start check makes the tree the manifest's; it
+does not judge the manifest's layout. That is the boundary's job, and R5's pass found a layout rule (j) did not
+judge: an edition placed where a package of the core's tree installs (F43, High). That is not npm deciding something
+the check did not read. The bundle described that layout, and the boundary passed it. Rule (j) now refuses it. Whether
+start should also hold the edition's place, so that a bundle the boundary never checked (F50) cannot do the same, is
+the gate's question with F42. Also stated, not open:
+- **A substituted core** runs its own entry, so no check inside the core can catch it. It is answered by the offline
+  install from the checked bundle, and by the deploy loop's off-box digest (release/RULES.md, the limits).
+- **Whoever writes the operator's bundle manifest** decides what start accepts. That file sits with the key set and the
+  committed manifest, in the operator's trust anchor, outside the root (RI-23).
+
+**Departures from the round's brief, for the gate.**
+- **The bundle's manifest is not signed whole** (decision-needed). On a release, its file listing is signed by
+  agreement: start refuses a tree whose signed listing is not the bundle's. Its tarball pins are checked by the
+  boundary against the repository's lockfile, not by the signature. Signing it whole would add a slot to the signed
+  build record and change the payload and attach commands, which is security-path work this round did not take on.
+  Stated in release/RULES.md's limits.
+- **The development tree is exempt from the bundle check** (Confirm). The source tree has no install, so no bundle; it
+  starts with the check off only, and its row says `development` (RI-44). F42 is the open half of this.
+
+### 13.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R5-1, the bundle | what an install is made from | `npm run release -- bundle`: the core and the edition packed with scripts disabled; each package of the core's tree taken only as the repository lockfile's pin (its SHA-512 checked); a v3 lockfile, every entry `resolved` to its tarball; installed as documented in scratch; a manifest naming each package and listing the install file by file | RI-41 |
+| R5-1, the documented install | resolution, registries, install-time code | `npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier` from the bundle's three files. The README, the release rules, the edition's README and CI give it; every other install a document gives is the repository's own toolchain install (scanned) | RI-42 |
+| R5-1, CI | the network | A Linux job builds and checks the bundle, then in a network namespace with loopback only (shown to reach nothing) runs the documented install and the start-side suite whole | RI-42 |
+| R5-2, start | a tree other than the one checked | `CLEARSEAL_BUNDLE`, required for an installed core with the check on or off; the listing must be the manifest's (`bundle-differs` otherwise); with the check off, the load hook holds every later load to it, as on a release | RI-43 |
+| R5-2, the development tree | a core outside an install | Named positively: the repository's own workspace only. A core anywhere else outside `<root>/node_modules/@clearseal/core` is refused, with the check off too; a bundle named for the source tree refuses start | RI-44 |
+| R5-3, the boundary | an unchecked package, install-time code, a name of the core's tree | Rule (j), `checkBundle` and `npm run boundary -- <bundle>`: pins, tarball integrity, a lockfile-field allowlist, the bundle's own files, the core packed here; installed as documented, the listing, rules (a) to (i) on the edition, install scripts and build files in every package | rule (j) |
+| F40 | the name check | A name must be a string; the core's tree is read from every lockfile path; the operator's own dependency key is gone with the operator's own install | rule (g), (j) |
+| F43 | an edition in a place of the core's tree | Rule (j) refuses an edition named as a package of the core's tree, and any installed package whose `package.json` names another package than the one its path installs | rule (j), RI-41 |
+| F48, F50 | the text | RI-42's claim over npm settings narrowed to what was measured; the limit that start holds a tree to the manifest, not to the boundary's verdict, stated | RI-42, the limits |
+| CI's Windows leg | the tests' tarballs | The tests read the core's tree's tarballs from the cache the repository's install filled, as npm's own environment names it (CI's Windows runner sets it there) | none |
+
+F46 is not used here: this file's head names another work order's F46.
+
+### 13.2 Tests and red-proofs
+
+Every test starts the real entry, or runs the boundary's own check. Network-off tests load a guard into npm's process
+that refuses and logs every connect and lookup, with a loopback registry (127.0.0.1 only) that records any request.
+- **`test/node/bundle.test.ts`** (start): F34 and F39 against a loopback registry. The documented install never asks
+  it, and a tree installed by name is refused at start, the check off and on. A hostile registry named for an install
+  in a root that holds the bundle's files is not asked, and the tree starts as the bundle's. A package swapped, added
+  or removed after install, and a file added, changed or removed, are refused. Each R3 edition shape (a folder of its
+  own, behind a link) is bundled, installed offline and started; linked into an install, it is refused. Hostile core
+  shapes (linked from a folder, copied out of the workspace, the repository installed as a package) are refused with
+  the check off. The source tree starts as `development`. An installed core with no bundle named, and a manifest
+  inside the root or not a bundle's, refuse start.
+- **`test/boundary/bundle.test.ts`** (rule (j)): the teaching bundle passes. Refused, each by its message: an unpinned
+  package (nested too), an install script, a pin moved or missing, a tarball of other bytes, an extra entry, a path
+  outside `tarballs/` or with a dot segment, a lockfile field outside the allowlist, a listing mismatch, a third
+  dependency, a stale hash, a core not the repository's, an edition that breaks its own rules, an edition in a place
+  of the core's tree (F43), the tool's pin and name checks, and the red-proof that scripts left on run a marked
+  script.
+- **`test/node/release-start.test.ts`**: with the check off, a module changed after the bundle's check and then
+  imported is refused, and its code never runs.
+- **`test/boundary/install-time.test.ts`**: every install the repository documents is the toolchain's install or the
+  bundle's documented install, in Markdown, workflows and CI scripts.
+- **CI, `bundle-offline`:** builds and checks the bundle, then, in a network namespace with loopback only (no default
+  route, no name resolves), runs the documented install and the start-side suite.
+
+### 13.3 Deletion rows
+
+- **29 new rows**, each red by its own assertion with its stub applied (ids compared, not counts). Twenty-seven cover
+  the bundle, the start check against it, the development tree and rule (j). Two cover F43's refusals.
+- **19 stubs regenerated** where R5 moved their context, and rerun. Every row over a file R5 changed was run again
+  after the last change to that file: 46 rows, then 48 over rule (j) after F43's fix, then the 3 entry rows after
+  their tests' renaming, then 19 over the runner's test after the reduction.
+- **Six exemptions**, each with its reason: the setting that makes the bundle required, as a layer; the package and
+  edition clauses of the tree comparison, as a layer; the bundle tool's post-install check, behind npm; the bundle
+  check's place after the signature, an order; the manifest parser's shape beyond its path checks; and the offline
+  CI job.
+- **Three older rows named tests that R5 renamed.** The coverage detector checks that each listed test file has a
+  test some row names, not that every name a row gives is a test, so CI's deletion shards caught it at their
+  baseline, not the local gate. The rows now name the tests as they are; each is red. Every test title R5 removed was
+  then matched against every row: none other is named.
+
+### 13.4 Adversarial pass
+
+A fresh agent, briefed on every route into the tree and told to re-check R3 and R4, attacked R5's unpushed head with
+probes on loopback only. Its findings were each reproduced by the builder on the pushed head:
+- **High (F43):** an edition in a place of the core's tree, through a hand-written bundle. Fixed at the boundary in the
+  round; the start side is the gate's question.
+- **Medium (F42):** the development tree recognised by a name its copy carries. Open: the stop.
+- **Lows:** F47, F48 (text corrected), F49 and F50 (stated).
+
+Routes tried and refused, with evidence:
+- npm settings in the operator's install, by the environment and by a user `.npmrc`: a linked install strategy is
+  refused at start (links); omitting a kind of package is refused (`bundle-differs`); the rest install the bundle's
+  tree.
+- A poisoned npm cache: every blob overwritten, then the documented install run again offline. The tree was
+  identical.
+- Tarball contents: links, hard links and climbing paths are dropped by npm. A nested package or a hidden directory a
+  tarball brings is refused by the listing or as a package not the bundle's.
+- Lockfile and `package.json` fields outside the allowlists, and shape changes, are each refused by rule (j). Unpinned
+  dependencies and `file:` specs fail the boundary's own offline install.
+- R3's and R4's guarantees with the new code: links are refused with the check off. The load hooks are registered with
+  the check off for a bundle's tree. NODE-9 and NODE-10 hold for an edition at its own path.
+
+### 13.5 Reduction pass (diff)
+
+A fresh agent read R5's diff with the four questions and made five proposals, about 26 lines in all. One was applied:
+the runner's test had its own copy of the function that finds npm, and now uses the release tool's (−7 lines; its 19
+rows rerun, each red). The other four are logged for the next round, because each touches a file whose rows would
+need rerunning in a round that stops:
+- one helper to copy a bundle into a root and install it, in place of six copies;
+- one pack-and-read helper in the tests;
+- the start check's two rewordings of the manifest reader's message, folded into one;
+- the bundle tool's own check that its install holds the pins, which is already an exempt layer and is checked again
+  by rule (j).
+
+The Windows layers and the three `belt-and-suspenders:` comments were left alone.
+
+`Reduction pass (diff): −7 lines net · 1 duplicate removed · 0 dead paths removed · 3 protected kept · 4 findings below`
+(the four above).
+
+### 13.6 Gates
+
+**On the stopped head:**
+- `node scripts/check.mjs` in a capped scope: the result for the final head is below.
+- Every row over a file R5 changed is red by its own assertion, ids compared (§13.3).
+- The leak gate, on the tree and the history: the result for the final head is below. The leak gate refused two
+  literals in R5's first local commits: an address in the CI script and an address-shaped pattern in a test. Nothing
+  of R5 had been pushed, so those commits were rewritten before the first push, without the literals.
+- The hygiene grep and the overlap check against the private notes: the result for the final head is below.
+- `main` had not moved; the branch holds it.
+- **CI on the first pushed head:** every job but four passed, the offline job among them. The Windows leg failed in
+  the tests' setup: the runner's image names npm's cache in the environment, and the tests' cleaned environment read
+  another. Three deletion shards failed because three older rows named the renamed tests. Both are fixed. CI's run on
+  the stopped head is reported with the stop.

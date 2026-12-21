@@ -468,7 +468,8 @@ The tags so far, each beside the commit it names. These lines record tags that a
   with `RELEASE_INTEGRITY` on or off. An installed tree that is not its bundle's refuses start, so a tree installed by
   name, or changed after the install, no longer starts with the check off. A core outside an install and outside the
   repository's workspace refuses start. The `release-integrity-off` audit row gains a `tree` field (`bundle` or
-  `development`).
+  `development`). The supply boundary refuses a bundle whose edition is named as a package of the core's tree, or any
+  of whose packages is named otherwise than the place it installs.
 - **CSR-WO-3004 R4:** an edition's `package.json` must declare `clearseal.builtins`, the `node:` built-ins it imports
   (possibly none), and may declare only what rule (g)'s allowlist names; its root may hold only the entries the
   allowlist names. An edition without the declaration is refused by the boundary and at start (NODE-10).
