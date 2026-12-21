@@ -246,5 +246,9 @@
   {
     "control": "CSR-WO-3004 R2-2, NODE-8: the core's clocks (the node's rate limiter, the schema pool, dispatch's settle) read performance.now through its capture at load (containment/own.ts, monotonicNowOwn)",
     "reason": "the rule that the core reads no global it shares with an edition, not a behaviour a test can tell apart: under the lockdown the global is the frozen clock, which calls the same capture (verified with the stubs applied together: the node, transport, containment-binding and auth-transport suites stay green). The transport's default clock has its row (transport-default-clock-monotonic)"
+  },
+  {
+    "control": "CSR-WO-3004 R3, NODE-9: the entry hands importEdition the verified release listing (node/cli.ts), so the walk and the release check must agree before the edition is imported",
+    "reason": "a disagreement needs the tree written between the release check and the walk, a few milliseconds apart in one start, which no test drives deterministically: the release check refuses every file it does not list (RI-9), so on a tree at rest the two always agree. The agreement check itself has its row through importEdition with a listing that disagrees (edition-signed-agreement), and the walk-to-load window behind it has its rows (edition-load-digest, lockdown-edition-load)"
   }
 ]

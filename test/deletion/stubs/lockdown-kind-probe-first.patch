@@ -1,10 +1,10 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -481,7 +481,6 @@ function holdModuleKinds(): void {
-     // The start check's probe is resolved and judged here, before any hook registered earlier sees it: a verified
+@@ -484,7 +484,6 @@ function holdModuleKinds(): void {
      // release's own hooks (RI-32, RI-33) refuse every module they did not list, a `data:` URL among them, by their own
      // error. The probe is always refused below, whoever imports it.
--    resolve: (specifier, context, nextResolve) => (specifier === KIND_PROBE ? { url: KIND_PROBE, format: "json", shortCircuit: true } : nextResolve(specifier, context)),
-     load: (url, context, nextLoad) => {
-       if (url === KIND_PROBE) judgeKind(url, "json");
-       const loaded = nextLoad(url, context);
+     resolve: (specifier, context, nextResolve) => {
+-      if (specifier === KIND_PROBE) return { url: KIND_PROBE, format: "json", shortCircuit: true };
+       const resolved = nextResolve(specifier, context);
+       judgeEditionResolve(resolved.url, context.parentURL);
+       return resolved;

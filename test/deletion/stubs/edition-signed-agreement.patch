@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -211,7 +211,7 @@ export interface SignedListing {
+  */
+ export async function importEdition(files: EditionFiles, signed?: SignedListing): Promise<Record<string, unknown>> {
+   const unlisted = signed === undefined ? [] : files.files.filter((f) => signed.digestOf(f.path) !== f.sha256).map((f) => relative(files.root, f.path).split(sep).join("/"));
+-  if (signed !== undefined && unlisted.length > 0) throw signed.refused(`${unlisted.join(", ")}: a file the edition's walk read is not in the signed listing with the same bytes, so the node would load what the release check did not hash (node/RULES.md NODE-9)`);
++  if (signed !== undefined && unlisted.length > 0 && Number.isNaN(0)) throw signed.refused(`${unlisted.join(", ")}: a file the edition's walk read is not in the signed listing with the same bytes, so the node would load what the release check did not hash (node/RULES.md NODE-9)`);
+   admitted.set(files.root, Object.freeze({ name: files.name, root: files.root, files: new Map(files.files.map((f) => [f.path, f.sha256] as const)) }));
+   let held = false;
+   try {

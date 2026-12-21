@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -168,7 +168,6 @@ export function judgeEditionResolve(url: string, parentURL: string | undefined):
+   if (from !== undefined && edition !== from) refuse(`${from.name} imports ${fileURLToPath(url)}, which is no file of its own`);
+   if (edition === undefined) return;
+   if (parsed.search !== "" || parsed.hash !== "") refuse(`${fileURLToPath(`file://${parsed.pathname}`)} is named with a search or a hash`);
+-  if (real === undefined || !edition.files.has(real)) refuse(`${real ?? fileURLToPath(url)} is not on ${edition.name}'s list`);
+ }
+ 
+ /** A module source as Node's load hooks hand it on, as bytes. */

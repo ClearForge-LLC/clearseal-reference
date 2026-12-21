@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -79,7 +79,7 @@ const CONTROL_NAMES = new Set(["PinGate", "PinnedRegistry", "buildManifest", "se
-  * other file is read, `dist/` included (CSR-WO-1007a's F3) and extensions or none (CSR-WO-1007b's H-1),
-  * and an import that resolves to a file outside the read set is a finding: reachability is closed.
-  */
--const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
-+const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules", "dist"]);
- /** Directories an import from shipped code may not reach, named for a clearer finding than "unread". */
- const UNSHIPPED: readonly string[] = ["test", "node_modules"];
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -18,7 +18,7 @@ export class LockdownError extends Error {
+ }
  
+ /** Not read: the edition's own tests and its dependencies' trees. Nothing shipped may import into them. */
+-export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
++export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules", "dist"]);
+ 
+ /** The Node built-ins an edition's source may import: pure helpers with no reach outside the process. */
+ export const ALLOWED_BUILTINS: ReadonlySet<string> = new Set(["node:path", "node:url"]);

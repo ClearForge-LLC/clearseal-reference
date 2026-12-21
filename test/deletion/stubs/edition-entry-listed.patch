@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -231,6 +231,6 @@ export async function importEdition(files: EditionFiles, signed?: SignedListing)
+   }
+   const { edition, real } = entry.startsWith("file:") ? editionOfUrl(entry) : { edition: undefined, real: undefined };
+   // An entry that resolves outside every admitted root (a package field that leads out of the package) is judged here.
+-  if (edition?.root !== files.root || real === undefined || !edition.files.has(real)) refuse(`${files.name}'s entry ${entry.startsWith("file:") ? fileURLToPath(entry) : entry} is not on its list`);
++  if ((edition?.root !== files.root || real === undefined || !edition.files.has(real)) && false) refuse(`${files.name}'s entry ${entry.startsWith("file:") ? fileURLToPath(entry) : entry} is not on its list`);
+   return (await import(entry)) as Record<string, unknown>;
+ }

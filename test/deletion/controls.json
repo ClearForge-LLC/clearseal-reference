@@ -1313,7 +1313,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007a adversarial pass (F3): the checker reads dist/, where the entry bin/ loads usually lives",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-files.ts"
       ],
       "stub": "stubs/boundary-dist-read.patch",
       "tests": [
@@ -2153,7 +2153,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007b §1.5: a file with no extension is read as a module, like any other",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-files.ts"
       ],
       "stub": "stubs/boundary-reads-extensionless.patch",
       "tests": [
@@ -16170,9 +16170,9 @@
     {
       "id": "start-last-resort-install",
       "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
-      "control": "CSR-WO-3004 R2-5, SYS-19: the entry's process runs the node's last resort on an uncaught exception or an unhandled rejection (the stub registers nothing)",
+      "control": "CSR-WO-3004 R2-5, R3 (F24), SYS-19: the entry's process runs the node's last resort on an uncaught exception or an unhandled rejection, installed before the edition is imported (the stub registers nothing)",
       "touches": [
-        "packages/core/src/node/start.ts"
+        "packages/core/src/node/cli.ts"
       ],
       "stub": "stubs/start-last-resort-install.patch",
       "tests": [
@@ -16180,7 +16180,8 @@
       ],
       "mustFail": [
         "SYS-19: an edition's uncaught exception outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero",
-        "SYS-19: an edition's unhandled rejection outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero"
+        "SYS-19: an edition's unhandled rejection outside any call: the call in flight is answered and recorded, the node records the class, checkpoints its store and exits non-zero",
+        "SYS-19: an edition's failure while the node starts is the last resort's: the node records the class, with no call in flight, checkpoints its store and exits non-zero"
       ]
     },
     {
@@ -16258,6 +16259,287 @@
       ],
       "mustFail": [
         "F20 (R2-6): a result that is no object is answered 500 and recorded as handler-result, never ok"
+      ]
+    },
+    {
+      "id": "entry-last-resort-prepared",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R3 (F24), SYS-19: from the node's preparation, before the edition is imported, the last resort is the prepared node's: it writes the node's row and closes the store (the stub binds nothing until the node runs)",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/entry-last-resort-prepared.patch",
+      "tests": [
+        "packages/core/test/node/last-resort.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19: an edition's failure while the node starts is the last resort's: the node records the class, with no call in flight, checkpoints its store and exits non-zero"
+      ]
+    },
+    {
+      "id": "transport-not-started-refused",
+      "section8": "Transport hardening (Origin/Host, body cap, timeouts, concurrency, batches, mirrored headers, x-mcp-header)",
+      "control": "CSR-WO-3004 R3 (F24), SYS-19: a request that reaches the transport before it has started is answered 503 (node-starting) before any handler runs",
+      "touches": [
+        "packages/core/src/transport/server.ts"
+      ],
+      "stub": "stubs/transport-not-started-refused.patch",
+      "tests": [
+        "packages/core/test/node/last-resort.test.ts"
+      ],
+      "mustFail": [
+        "SYS-19: a call that reaches the main listener before the transport has started (its approval listener still starting) is answered 503 and tallied, and no handler runs"
+      ]
+    },
+    {
+      "id": "boundary-package-json-strict",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R3 (F22): the boundary reads each package.json with the strict reader, so a key given twice is a finding (the stub reads it leniently)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-package-json-strict.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof F22: the package's own package.json gives a key twice: a finding, not a guess",
+        "red-proof F22: a nested package.json gives a key twice: the files it scopes are of no kind these rules model"
+      ]
+    },
+    {
+      "id": "boundary-entry-types-only",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R3: the boundary judges an entry under every condition but types, whatever file it names",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-entry-types-only.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof F21: an entry under any condition but types is judged, whatever file it names; under types it is not"
+      ]
+    },
+    {
+      "id": "edition-list-walked",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: the list the node admits is the boundary's walk of the edition, not every file under its root (the stub lists the whole tree)",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-list-walked.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "edition-resolve-listed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: a resolution to a file under an admitted root that is not on its list is refused by name, before the file is read",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-resolve-listed.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "edition-resolve-parent",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: an import from an edition's file lands on its own list or a node: built-in, never a file outside its root",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-resolve-parent.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "edition-resolve-no-file",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: an import from an edition's file of a URL that is no file (data:, blob:) is refused",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-resolve-no-file.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "edition-resolve-search",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: an edition's file named with a search or a hash is refused (it would be evaluated again as another module)",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-resolve-search.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "edition-load-format",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: an edition's files load as JavaScript ES modules only, one reader for its code",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-load-format.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "edition-load-digest",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: the bytes Node hands its evaluator for an edition's file have the SHA-256 hashed at start",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-load-digest.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "an empty list, another edition's list, and the right paths with other digests: each refuses the files of the edition itself; its own list loads it",
+        "the same path with new bytes, and a new path the entry imports, are refused at load, and neither runs"
+      ]
+    },
+    {
+      "id": "edition-probe",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: the import tries the hook on a file of the edition that no walk reads, and refuses unless it is refused",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-probe.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "without the lockdown's hook, the import is refused: the list is tried at the import, never assumed held"
+      ]
+    },
+    {
+      "id": "edition-entry-listed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: the edition's entry, as Node resolves it, is on its list (a package field that leads out of the package is refused)",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-entry-listed.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "edition-signed-agreement",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R3, NODE-9: on a verified release, every file of the walk's list is in the signed listing with the same bytes, or the start is refused (edition-unlisted)",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/edition-signed-agreement.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "a signed listing that does not hold a walked file with the same bytes refuses the import by the release's own refusal; one that does, admits it"
+      ]
+    },
+    {
+      "id": "lockdown-edition-resolve",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: the lockdown's hook judges every resolution by the admitted lists",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-edition-resolve.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+      ]
+    },
+    {
+      "id": "lockdown-edition-load",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9: the lockdown's hook judges every load by the admitted lists",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-edition-load.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "an empty list, another edition's list, and the right paths with other digests: each refuses the files of the edition itself; its own list loads it",
+        "the same path with new bytes, and a new path the entry imports, are refused at load, and neither runs"
+      ]
+    },
+    {
+      "id": "entry-links-preserved-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R3, NODE-9 (its adversarial pass): links preserved (--preserve-symlinks, from the command line or NODE_OPTIONS, or NODE_PRESERVE_SYMLINKS) are refused at start, since a later import would follow an install link afresh",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/entry-links-preserved-refused.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "the setting that keeps an install link's path, under which a later import follows a retargeted link, is refused at start, by every spelling"
       ]
     }
   ]

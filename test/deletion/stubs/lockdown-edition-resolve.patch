@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -486,7 +486,6 @@ function holdModuleKinds(): void {
+     resolve: (specifier, context, nextResolve) => {
+       if (specifier === KIND_PROBE) return { url: KIND_PROBE, format: "json", shortCircuit: true };
+       const resolved = nextResolve(specifier, context);
+-      judgeEditionResolve(resolved.url, context.parentURL);
+       return resolved;
+     },
+     load: (url, context, nextLoad) => {
