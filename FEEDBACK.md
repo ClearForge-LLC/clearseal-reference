@@ -97,7 +97,9 @@ or both), or in its own. R3's own scope is built and green (§11).
 R4's first adversarial pass found a High in R4's own allowlist before it was pushed (F32: values and files npm acts on
 at install that the first allowlist admitted). It was fixed in R4, and a second pass attacked the fix. That pass found
 two more Highs in the same class, one fixed in R4 (F35, a name that takes a package's place), one not fixable by any
-rule over the package the boundary reads (F34), with a Medium and Lows, fixed (§12.4).
+rule over the package the boundary reads (F34), with a Medium and Lows, fixed (§12.4). A third pass, after the stop,
+on those fixes found no Critical or High; its Medium (F39, the installed tree outgrowing the lockfile's names) joins
+F34's question.
 
 **Stop (R4's second adversarial pass, reproduced by the builder).**
 - **F34, High:** installed by name from a registry, npm follows the registry's copy of an edition's fields, not the
@@ -201,6 +203,8 @@ Every other item is built. The other stop conditions did not fire:
 | F35 | **R4's second pass.** An edition named as the core or as a package of the core's tree is installed in that package's place: measured with the release rules' install command (the core's dependency resolved to the edition) and with the teaching README's (the core replaced). The core imports its tree before the lockdown, so that code would run unlocked (read) | rule (g) | High; fixed (R4) | Refuse a name of the core's tree, read from the core's manifest and the lockfile | **Confirm:** fixed in the round |
 | F36 | **R4's second pass.** An edition's root could hold an entry that npm turns into an install-time build when the package is published (a build file by a licence's name, or a directory by a build file's extension). Measured on a loopback registry: npm's build tooling ran and the install failed; no code of the edition's ran | rule (g) | Medium; fixed (R4) | Every root entry held to an allowlist: a directory by a plain name, anything else a walked file or a named kind | No; logged |
 | F37 | **R4's second pass.** The exact-version pattern admitted a value npm reads as a tag (too large) or with a leading zero. Fails closed unless the core's own publisher adds such a tag | rule (g) | Low; fixed (R4) | Refuse a leading zero and an unsafe size | No; logged |
+| F39 | **R4's third pass, on the fixes for F35 to F37.** The core's tree by name is read from the repository's lockfile, but the release rules' install command resolves the core's tree afresh, so a package an in-range upstream release adds to the tree is outside the list: an edition by that name is installed in its place. Reproduced by the builder against an honest loopback registry. Needs such an upstream release | rule (g), RI-40 | Medium; open, with F34 | The same remedy as F34's second option: check at start that the installed core and its tree are the ones the operator checked, or install the tree from a lockfile | **Yes**, with F34 |
+| F40 | **R4's third pass.** Three Lows on the name check: a `name` that is not a string skips it (the install then fails, and Node refuses such a package at start, so it fails closed, measured); the walk over the lockfile visits a name once and looks it up only beside its parent or at the top (latent: today's lockfile is flat); on the operator's own install, the operator's dependency key decides the slot, which no rule over the edition's package sees (a limit) | rule (g) | Low; open | Require a string name; walk every lockfile path; state the operator's key as a limit | No; logged |
 | F38 | **R4's passes.** The documented-install scan read a workflow's one-line commands only, Markdown only, and missed two spellings of the clean install; two spike programs' comments gave an install without the flag | `test/boundary/install-time.test.ts` | Low; fixed (R4) | The scan reads run blocks, the harness's and the spikes' programs, and both spellings; the comments carry the flag | No; logged |
 
 ## 2. What was built
@@ -912,11 +916,24 @@ with a loopback registry.
   installed, still passes the boundary. Whether a real registry accepts such a publish was not measured.
 - **F35, High, fixed in R4:** a name that takes a package's place (§1). Reproduced by the builder with both documented
   install commands.
-- **F36, Medium, and F37, Low, fixed in R4** (§1). The fixes for F35 to F37 were not attacked again.
+- **F36, Medium, and F37, Low, fixed in R4** (§1).
 - **Held, measured:** a lockfile, a build file, a module configuration or a hidden file anywhere below the root (npm
   read none at install); a readme that is a directory; a shipped `node_modules`; a root `.npmrc` (refused); a git
   install of an edition with an allowed script (it did not run). By reading: the other allowed keys carry no
   install-time action.
+
+**Third pass,** after the stop, on the fixes for F35 to F37 only (a fresh subagent, Opus, loopback only), with the
+release rules' install command against a loopback registry serving the core's real tree. No Critical or High.
+- **F39, Medium, open with F34:** the core's tree as installed can grow past the lockfile's names by an in-range
+  upstream release (§1). Reproduced by the builder. No rule over the edition's package can see a tree resolved after
+  it is checked, so it joins F34's question rather than another fix in a stopped round.
+- **F40, Lows, logged** (§1).
+- **Held, measured:** every case variant of the tree's names (npm moved the real package aside, and the core's tree
+  never resolved to the edition); every spelling npm refuses as a name (spaces, control and lookalike characters,
+  paths); every root entry npm acts on at install or publish, by its own source and by pack (each refused, in every
+  letter case, or inert); a directory by a readme's or a licence's name holding a build file (not packed, no build);
+  20,003 values the exact-version pattern admits, each read by npm as one exact version. **Not tried:** a
+  case-insensitive filesystem, a real publish, a start over a displaced tree.
 
 ### 12.5 Reduction pass (diff)
 
