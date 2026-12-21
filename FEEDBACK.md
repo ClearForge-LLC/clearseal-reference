@@ -164,13 +164,13 @@ Two timing fixes:
   the cage factory refuses with words that the registry test's pattern also matched (a new layer masking an old row).
   The test now asserts the registry's own message, and the row is red again.
 
-**R1's red-proofs** (`test/node/edition-routes.test.ts`, with the probe at `test/fixtures/route-probe/`): twelve tests,
-each edition code that `checkSource` admits, run after `lockDown()`. On the tree before R1 (`0ea5235`) each is red by
+**R1's red-proofs** (`test/node/edition-routes.test.ts`, with the probe at `test/fixtures/route-probe/`): twelve tests
+on the routes, each edition code that `checkSource` admits, run after `lockDown()`. On the tree before R1 (`0ea5235`) each is red by
 its own assertion. A later call's scan found an earlier call's signing input and signature in a reused block. A
 holder cancelled four of the core's timers, and the call went unanswered. A thenable result went unanswered. A result
 was serialized twice, and its reply was 200,171 bytes against a 4,096-byte cap. A rewritten argument's digest matched
 the rewrite. A forged capability was answered 200. Writes to the formatter took, and the seam line came out indented.
-On the fixed tree all twelve pass. The start check's refusals are proven in a fresh process for each rule
+On the fixed tree all twelve pass. A thirteenth, added after R1's adversarial pass, proves the cap is checked before the parse (§9.2). The start check's refusals are proven in a fresh process for each rule
 (`test/node/lockdown.test.ts`, "NODE-4 to NODE-6 (R1)…").
 
 R1-6: the item-11 tests no longer read the machine's clock for their verdicts. The pool takes an injected queue clock
@@ -271,6 +271,14 @@ builder checked each claim:
 
 ## 7. Gates
 
+**R1, on the parked head:** `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,000
+tests in 129 files, 7 skipped as declared. The coverage detector passed 21 of 21. The leak gate is clean on the tree
+and the history. No commit message or changed file names a host, a person or a credential. The overlap check against
+the private notes leaves only the ruling's own class names and fix words. Every row on a file R1 changed is red by its
+own assertion (§4).
+
+**Before R1:**
+
 - `node scripts/check.mjs` on the build host, in a capped scope: 22 steps, each exited 0. Steps: node, typecheck,
   lint, build, test, subset. The suite passed 1,986 tests in 128 files, with 7 skipped as declared, and the coverage
   detector passed 21 of 21.
@@ -285,8 +293,8 @@ builder checked each claim:
 
 ## 8. CI on the branch
 
-The pull request's own run, on the parked head, is in its checks. The PR is not merged: the gate rules on F1 and on
-F6 to F10, and the external red team runs first.
+The pull request's own run, on the parked head, is in its checks; CI runs every one of the 1,013 rows in 22 shards.
+The PR is not merged: the gate rules on R1's stop (F11, F15 to F18), and the external red team runs first.
 
 ## 9. R1: measurements and passes
 
