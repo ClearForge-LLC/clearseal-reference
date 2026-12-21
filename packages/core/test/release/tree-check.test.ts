@@ -8,26 +8,17 @@
 //   name.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
+import { integrityOf } from "../../src/release/bundle-tool.ts";
 import { checkDevelopmentTree, checkEditionPlace } from "../../src/release/tree-check.ts";
 import { npm } from "../node/release-root.ts";
+import { cleanup, tempDir } from "./tree.ts";
 
-const DIR = mkdtempSync(join(tmpdir(), "clearseal-tree-check-"));
-let n = 0;
-after(() => {
-  rmSync(DIR, { recursive: true, force: true });
-});
+after(cleanup);
 
-const fresh = (label: string): string => {
-  const d = join(DIR, `${String(++n)}-${label}`);
-  mkdirSync(d, { recursive: true });
-  return d;
-};
 const write = (file: string, text: string): void => {
   mkdirSync(join(file, ".."), { recursive: true });
   writeFileSync(file, text);
@@ -38,18 +29,18 @@ const json = (file: string, value: unknown): void => {
 
 /** A package `name`@`version` packed by npm: its tarball's bytes and integrity, and the directory it was packed from. */
 function pack(name: string, version: string, files: Record<string, string> = { "index.js": "module.exports = 1;\n" }, extra: Record<string, unknown> = {}): { tgz: Buffer; integrity: string; src: string } {
-  const src = fresh(`src-${name.replace("/", "-")}`);
+  const src = tempDir();
   json(join(src, "package.json"), { name, version, ...extra });
   for (const [f, text] of Object.entries(files)) write(join(src, f), text);
-  const out = fresh("packed");
+  const out = tempDir();
   const [report] = JSON.parse(npm(["pack", "--json", "--pack-destination", out], src)) as { filename: string }[];
   const tgz = readFileSync(join(out, (report as { filename: string }).filename));
-  return { tgz, integrity: `sha512-${createHash("sha512").update(tgz).digest("base64")}`, src };
+  return { tgz, integrity: integrityOf(tgz), src };
 }
 
-/** `tgz` put into a cache laid out as npm's, where the tree check reads it by its integrity. */
-function cached(cache: string, tgz: Buffer): void {
-  const hex = createHash("sha512").update(tgz).digest("hex");
+/** `tgz` put into a cache laid out as npm's, where the tree check reads the tarball pinned by `integrity`. */
+function cached(cache: string, tgz: Buffer, integrity: string = integrityOf(tgz)): void {
+  const hex = Buffer.from(integrity.slice("sha512-".length), "base64").toString("hex");
   const file = join(cache, "content-v2", "sha512", hex.slice(0, 2), hex.slice(2, 4), hex.slice(4));
   mkdirSync(join(file, ".."), { recursive: true });
   writeFileSync(file, tgz);
@@ -72,8 +63,8 @@ interface Dev {
  * top as npm installs them, each the pinned tarball's files; `node_modules/@clearseal/core` a link to the workspace.
  */
 function devTree(): Dev {
-  const root = fresh("dev");
-  const cache = fresh("cache");
+  const root = tempDir();
+  const cache = tempDir();
   json(join(root, "packages", "core", "package.json"), { name: "@clearseal/core", version: "0.0.0", dependencies: { a: "1.0.0" } });
   const a = pack("a", "1.0.0", undefined, { dependencies: { b: "2.0.0" } });
   const b = pack("b", "2.0.0", { "index.js": "module.exports = 2;\n", "lib/x.js": "exports.x = 1;\n" });
@@ -167,16 +158,14 @@ void describe("CSR-WO-3004 R6, RI-45: a development tree is its lockfile's", () 
     const swapped = pack("a", "1.0.0", { "index.js": "module.exports = 'swapped';\n" }, { dependencies: { b: "2.0.0" } });
     rmSync(join(other.root, "node_modules", "a"), { recursive: true });
     extracted(join(other.root, "node_modules", "a"), swapped.src);
-    const integrity = String((other.lock.packages["node_modules/a"] as Record<string, unknown>)["integrity"]);
-    const hex = Buffer.from(integrity.slice(7), "base64").toString("hex");
-    writeFileSync(join(other.cache, "content-v2", "sha512", hex.slice(0, 2), hex.slice(2, 4), hex.slice(4)), swapped.tgz);
+    cached(other.cache, swapped.tgz, String((other.lock.packages["node_modules/a"] as Record<string, unknown>)["integrity"]));
     refuses(other, /node_modules\/a: npm's cache .* does not hold the tarball the lockfile pins/);
   });
 });
 
 /** An installed tree: the core depending on `a`, `a` on `b`, and the edition `ed` at the top, each a package.json. */
 function installedTree(): string {
-  const root = fresh("installed");
+  const root = tempDir();
   json(join(root, "node_modules", "@clearseal", "core", "package.json"), { name: "@clearseal/core", version: "0.0.0", dependencies: { a: "1.0.0" } });
   json(join(root, "node_modules", "a", "package.json"), { name: "a", version: "1.0.0", dependencies: { b: "1.0.0" } });
   json(join(root, "node_modules", "b", "package.json"), { name: "b", version: "1.0.0" });
