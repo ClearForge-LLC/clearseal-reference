@@ -167,6 +167,21 @@ directories in place of links (which changes how the deletion runner and the tes
 diagnostic with its limits stated. The release rules now say what RI-45 and RI-46 hold and what they do not. CI runs on
 the pushed head (§14.6).
 
+**R7 (ruled by the gate after R6's stop: development mode is no boundary).** Once the release check is off, the tree has
+no anchor of its own, so F42 and F52 are stated limits of development mode, RI-44 to RI-46 are its drift diagnostics,
+and the resolver-path extension is not built. R7 makes the mode explicit and loud (RI-47, §15):
+- **An explicit setting.** `RELEASE_INTEGRITY=off` needs `CLEARSEAL_DEVELOPMENT=unsigned-tree` too. Start refuses the
+  setting with the check on, with a manifest whose build block is signed, and where the node is a systemd unit's main
+  process. The repository's tests and the development harness set it by name.
+- **Every channel.** Each start in the mode writes a `development-mode` row naming where the core lies and how it was
+  started, which the store signs with a checkpoint at once; prints one stderr line; and reports `mode` on `/health`.
+- **R7-0:** the Windows failures on R6's second head were fixed in R6 itself (F59, the check intact); CI's Windows job
+  on R6's stopped head ran both tests and passed them.
+
+R7's adversarial pass found no Critical, High or Medium. Its four Lows (F60 to F63) are over-claims in the new rule's
+text, each needing code already in the node's process or an edit to the launcher's unit; the text was narrowed to what
+holds, and the severity of F60 to F62 is for the gate to confirm. R7 is parked (§15.6).
+
 ## 0. Measured first
 
 ### 0.1 Code from strings
@@ -256,23 +271,27 @@ the pushed head (§14.6).
 | F40 | **R4's third pass.** Three Lows on the name check: a `name` that is not a string skips it (the install then fails, and Node refuses such a package at start, so it fails closed, measured); the walk over the lockfile visits a name once and looks it up only beside its parent or at the top (latent: today's lockfile is flat); on the operator's own install, the operator's dependency key decides the slot, which no rule over the edition's package sees (a limit) | rule (g) | Low; closed (R5) | A name must be a string; the core's tree is read from every lockfile path; the operator's own dependency key is gone with the operator's own install (§13.1) | No; logged |
 | F38 | **R4's passes.** The documented-install scan read a workflow's one-line commands only, Markdown only, and missed two spellings of the clean install; two spike programs' comments gave an install without the flag | `test/boundary/install-time.test.ts` | Low; fixed (R4) | The scan reads run blocks, the harness's and the spikes' programs, and both spellings; the comments carry the flag | No; logged |
 | F41 | **R5, found by the builder before any push.** The first development-tree check recognised a development tree by what it was not (no install root), so a core copied or linked outside an install started with the check off and nothing checked | `release/start-check.ts` | Medium; fixed (R5) | The development tree named positively, as the repository's own workspace; every other core outside an install refused (RI-44), with tests of the hostile shapes | **Confirm:** found and fixed in the round, in R5's own code |
-| F42 | **Stop (R5's adversarial pass, reproduced by the builder).** The development tree is recognised by its root's `package.json` (its name and workspaces), which a copy of the whole workspace carries too. Started from such a copy with the check off and no bundle, the node runs with its installed packages unchecked. Needs the launcher to choose the entry and set the check off | RI-44 | Medium; open | Recognise the workspace by more than a name it carries: its installed packages held to the repository's lockfile, or the edition resolved to a package of the same workspace; or rule that a launcher which starts a copy with the check off is inside the launcher's trust anchor (the gate's ruling of 2026-12-09) and state it as a limit. **R6:** the tree is now held to the lockfile it carries (RI-45), which a copy's writer also writes, so the copy is still not held to the repository (reproduced on R6's head). Open: what anchors the lockfile, or the ruling above | **Yes** |
+| F42 | **Stop (R5's adversarial pass, reproduced by the builder).** The development tree is recognised by its root's `package.json` (its name and workspaces), which a copy of the whole workspace carries too. Started from such a copy with the check off and no bundle, the node runs with its installed packages unchecked. Needs the launcher to choose the entry and set the check off | RI-44 | Medium; ruled (R7): stated as a limit of development mode | Recognise the workspace by more than a name it carries: its installed packages held to the repository's lockfile, or the edition resolved to a package of the same workspace; or rule that a launcher which starts a copy with the check off is inside the launcher's trust anchor (the gate's ruling of 2026-12-09) and state it as a limit. **R6:** the tree is now held to the lockfile it carries (RI-45), which a copy's writer also writes, so the copy is still not held to the repository (reproduced on R6's head). Open: what anchors the lockfile, or the ruling above. **R7 (the gate's ruling):** with the check off the tree has no anchor of its own, so this is a limit of development mode, which is no boundary; RI-44 to RI-46 are its drift diagnostics, and the mode is explicit and loud (RI-47) | Ruled (R7) |
 | F43 | **R5's adversarial pass, reproduced by the builder.** A bundle written by hand could place the edition where a package of the core's tree installs, under that package's name, from a tarball that names itself otherwise. Rule (j) read names only from the tarballs, so it passed the bundle with no finding; installed as documented, the node started with the check off and on, and the edition's code ran when the core loaded that package, before the lockdown. Needs a bundle the bundle tool did not write | rule (j), RI-41 | High; fixed at the boundary (R5); the start side open | Fixed: rule (j) refuses an edition named as a package of the core's tree, and any installed package whose `package.json` names another package than its path installs. Open, for the gate: start holds the tree to the manifest, not the manifest's layout (F50). A start-side layer would refuse an edition whose name another installed package depends on, or hold the edition's directory to NODE-9 before it is admitted; both change start or the lockdown's order. **R6:** closed for the reproduced shape: start refuses an edition away from its own name's place, misnamed, or borne or declared by a package of the core's tree, the check off and on (RI-46). RI-46 holds the place and the name, not the bytes of the core's tree (F50) | Ruled (R6); closed |
 | F44 | **R5, found by the builder.** npm's check for a newer npm asks the registry even with `--offline` (measured, npm 11.19.0) | the documented install | Low; fixed (R5) | `--no-update-notifier` on the documented install's command line; the network-off test logs every connect and lookup | No; logged |
 | F45 | **R5, found by the builder.** A bundle's package path admitted a dot segment | `release/bundle.ts` | Low; fixed (R5) | The path pattern refuses one; both path checks tested, each with a row | No; logged |
-| F47 | **R5's adversarial pass.** The exported in-process start (`startNodeFromEnv`) has no bundle check, and its `release-integrity-off` row says `development` for any tree, an installed one included. The launcher imported the edition before the call, so no check of the core's could come first; the harm is a row that misnames the tree | `node/start.ts` | Low; open | Derive the row's `tree` from the core's location, and refuse an installed core with no checked tree | No; logged |
+| F47 | **R5's adversarial pass.** The exported in-process start (`startNodeFromEnv`) has no bundle check, and its `release-integrity-off` row says `development` for any tree, an installed one included. The launcher imported the edition before the call, so no check of the core's could come first; the harm is a row that misnames the tree | `node/start.ts` | Low; fixed (R7) | Fixed: the row names where the core lies and how the node started, and an installed core started in this process is refused, since only the entry holds an install to its bundle (RI-47) | **Confirm:** an edition's author who starts an installed core in process meets the refusal |
 | F48 | **R5's adversarial pass.** RI-42 said every flag on the command line wins over any `.npmrc`; a setting the command line does not give can still change what npm installs (one that omits a kind of package, measured). Start refuses such a tree as `bundle-differs`, so it fails closed | RI-42 | Low; the text corrected (R5) | Stated as measured | No; logged |
 | F49 | **R5's adversarial pass.** A lockfile entry's `bin` value is not read by rule (j); inert under `--no-bin-links` | rule (j) | Low; open | Drop `bin` from the bundle's lockfile fields, since a release links no bins | No; logged |
 | F50 | **R5's adversarial pass, by reading.** Start compares the tree with the operator's manifest, which carries no mark that rule (j) passed it, so a bundle the boundary never checked starts if the tree is its own | RI-43 | Low; stated (R5) | Stated as a limit in release/RULES.md: running the boundary before installing is the recipe's step 2 | No; logged |
 | F51 | A test of the audit row for a refused prompt asserts that no row holds any four characters of a fixed value; the rows also hold random digests, which can hold four of them by chance (seen once in R5's runs) | `test/transport/resources-prompts.test.ts` | Low; open, older than R5 | Use a value with a character no digest's alphabet has | No; logged |
-| F52 | **Stop (R6's adversarial pass, reproduced by the builder).** RI-45 reads the pinned packages' directories, the workspaces' and the pinned packages' own dependency directories, and the top by declared names. Node's resolver searches further: four installs outside those places, each by a writer of the install alone (not the lockfile, not the core's source), started with the check off, and the planted code ran before the lockdown. RI-46's walk reads the same model, so it reads a package the resolver does not load | RI-45, RI-46 | Medium; open | For the gate: hold every directory on each package's resolution path as Node's resolver walks it, and require real directories where the lockfile has no link (which changes the deletion runner's and the tests' copies); or state RI-45 as a drift diagnostic with these limits | **Yes** |
+| F52 | **Stop (R6's adversarial pass, reproduced by the builder).** RI-45 reads the pinned packages' directories, the workspaces' and the pinned packages' own dependency directories, and the top by declared names. Node's resolver searches further: four installs outside those places, each by a writer of the install alone (not the lockfile, not the core's source), started with the check off, and the planted code ran before the lockdown. RI-46's walk reads the same model, so it reads a package the resolver does not load | RI-45, RI-46 | Medium; ruled (R7): stated as a limit of development mode | For the gate: hold every directory on each package's resolution path as Node's resolver walks it, and require real directories where the lockfile has no link (which changes the deletion runner's and the tests' copies); or state RI-45 as a drift diagnostic with these limits. **R7 (the gate's ruling):** stated as a limit of development mode; RI-45 and RI-46 stay as its drift diagnostics, and the resolver-path extension is not built (RI-47) | Ruled (R7) |
 | F53 | **R6's adversarial pass.** RI-46's text first said a bundle no boundary checked is held too. RI-46 holds the edition's place and name; the bytes of an installed tree are held to the operator's manifest only (F50) | RULES RI-46 | Low; fixed (R6) | The text says what RI-46 holds | No; logged |
-| F54 | **R6's adversarial pass, by reading.** In a development tree, a schema worker replaced after start loads the tree again with no check; RI-45 runs at start only | RI-45, the schema pool | Low; open | Run the development check before a replacement, or state it with RI-45's limits | No; logged |
+| F54 | **R6's adversarial pass, by reading.** In a development tree, a schema worker replaced after start loads the tree again with no check; RI-45 runs at start only | RI-45, the schema pool | Low; stated (R7) | Stated with RI-45's limits, as a limit of development mode (RI-45, RI-47) | No; logged |
 | F55 | **R6's adversarial pass, by reading.** Honest trees RI-45 would refuse: a configured npm cache (only npm's default is read); a tarball in a format whose header fields the reader takes differently from npm's extractor, or with an entry type npm extracts and the reader drops; a lockfile with a bundled dependency, an integrity other than SHA-512, a git dependency, or an install that omits development packages. None occurs in this repository | RI-45 | Low; open | Widen the reader to npm's extractor, or state the shapes it refuses | No; logged |
 | F56 | **R6, found by the builder.** The F42 test copied a package where the tree it copied from held a link, so the copy was a link too, and the test's write reached the repository's own install (in the deletion runner's copy, and the worktree). RI-45 refused the tree that followed | `test/node/bundle.test.ts` | Low; fixed (R6) | The copy follows the link; the install was reinstalled | No; logged |
 | F57 | **R6, found by the builder in CI.** RI-45 first listed the top of the install, where concurrent tests add and remove fixture packages, and refused a tree whose fixture vanished mid-read. It now reads the top by the names the lockfile declares, never by listing | RI-45 | Low; fixed (R6) | Fixed | No; logged |
 | F58 | **R6, found by the builder.** RI-18 counted the verifier's modules as 22; the closure test lists 26 | RULES RI-18 | Low; fixed (R6) | The count is the test's | No; logged |
 | F59 | **R6, CI's Windows leg.** The edition check names a package of the core's tree by its path below the root, which it reads by real path; where the root was given by a short name (a Windows temporary directory), the name fell back to the absolute path, and two tests that assert it failed | RI-46's message | Low; fixed (R6) | The root is tried as given and as its real path | No; logged |
+| F60 | **R7's adversarial pass, reproduced by the builder.** `prepare`'s entry label is a public argument. A caller in the node's own process that passes it starts an installed core there with no bundle check, and its `development-mode` row reads as the entry's. The class is older: R6's argument was public too | RI-47, `node/start.ts` | Low; stated (R7) | Stated: on the in-process path the label and the installed-core refusal are what the caller declares, diagnostics of code already inside the node (RI-20). The entry and `start.ts` are separate modules, so no label the entry can pass is out of another importer's reach | **Confirm** |
+| F61 | **R7's adversarial pass.** A caller that builds its own settings with the check off reaches development mode without the setting; the stderr line names the two settings as fixed text | RI-47, RI-20 | Low; stated (R7) | Stated: the one reader holds for the entry and for `captureSettings`; a caller that builds settings is code inside the node | **Confirm** |
+| F62 | **R7's adversarial pass, reproduced by the builder.** `startNode` reads a prepared node by its properties, so an object `prepare` did not make serves with no row and no line, and `/health` reports whatever release it holds. Older than R7 | `node/start.ts`, RI-47 | Low; stated (R7) | Stated with F61. A brand check on `startNode` would close one door of a path that has others (the transport takes its release report from its caller) | **Confirm** |
+| F63 | **R7's adversarial pass, reproduced by the builder.** The unit marker is overridden or unset by the unit's own environment settings, with node still the main process, and systemd before 248 sets no marker | RI-47 | Low; stated (R7) | RI-47 names both among what cannot be told apart; the README gives the version | No; logged |
 
 ## 2. What was built
 
@@ -1317,3 +1336,110 @@ The Windows cache path and the junction links were left alone.
 - **CI on the second pushed head:** every job passed but Windows, where two of the edition check's tests failed on the
   name of a package in the refusal's message (F59, fixed; the 14 rows over the module rerun, each red). CI's run on the
   stopped head is reported with the stop.
+
+## 15. R7: development mode made explicit, with every channel saying so, on R6's stop
+
+The gate ruled after R6's stop that development mode is no security boundary. Once the release check is off, nothing
+the tree holds can vouch for it, and the trust anchor is whoever launches the node and writes its tree. So F42 and F52
+are recorded as stated limits of the mode, RI-44 to RI-46 stay as its drift diagnostics, and the resolver-path
+extension is not built. R7 builds the second layer: the mode is never reached by default, and every start in it says
+so.
+
+### 15.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R7-0, CI's Windows leg | a test of RI-46 red on one platform | Fixed in R6 (F59): the edition check names a package by the root as given or as its real path; the check is unchanged. CI's Windows job on R6's stopped head ran both tests and passed them; neither is a declared skip | RI-46 |
+| R7-1, an explicit setting | development mode by default | `CLEARSEAL_DEVELOPMENT=unsigned-tree`, required beside `RELEASE_INTEGRITY=off` by the one reader, for the entry and for `captureSettings`. Refused: any other value; the setting with the check on; with the check off, a manifest whose build block carries a signature; and on Linux, a node that is a systemd unit's main process. The repository's tests and the development harness set it by name | RI-20, RI-47 |
+| R7-2, every channel | a development-mode start nobody sees | Before the first call: the row `development-mode { tree, start }`, which the store signs with a checkpoint at once (`AuditStore.checkpoint`); one stderr line through the seam's own writer; `/health`'s `mode`, `development` or `release`. The row replaces `release-integrity-off` | RI-21, RI-47, AU-23 |
+| R7-3, the rules | what the mode is | RI-47 states the mode, the setting and why its name and value, the markers and what cannot be told apart, the channels, and that the mode is no boundary, with F42, F52 and F54 as stated limits. RI-44 to RI-46, the README's settings table and sample unit, the audit event table and the CHANGELOG follow | RI-44 to RI-47 |
+| Ride-along F47 | a row that misnames the tree | An in-process start names where its core lies (`install`, `workspace` or `other`) and is refused for an installed core | RI-47 |
+| Ride-along F54 | a replaced worker | Stated with RI-45's limits | RI-45 |
+
+Decisions, with what was measured:
+- **The setting's name and value.** One name under the core's own prefix, which no other tool sets, and one value
+  that says what it admits. `NODE_ENV=development`, or a truthy word in a template, never turns it on.
+- **The markers.** `INVOCATION_ID` and `JOURNAL_STREAM` were measured in an ordinary shell under a user session on
+  the build host, and both were present, so they would refuse this repository's own runs. `SYSTEMD_EXEC_PID` equals
+  the process's own id only when systemd ran node directly (measured with a transient unit, and with one that wraps
+  node in a shell, where it differs). A signed build block is a release's: the repository's own manifest carries an
+  empty one.
+- **The checkpoint.** A row after the last checkpoint can be cut unnoticed (AU-12), so the store signs one at once.
+  Under `AUDIT_STORE=seam-only` the row is a stderr line, and `/health` is the durable channel.
+- **`SYSTEMD_`** joins the core's reserved prefixes, since the core now reads a variable under it (NODE-1).
+
+### 15.2 Tests and red-proofs
+
+- **`test/node/release-start.test.ts`**, through the entry on a tree installed by the recipe:
+  - the check off without the setting, or with `1` or `true`, is refused by its message, with no development-mode
+    channel; `captureSettings` refuses the same;
+  - the setting is refused with the sample unit's settings (the check on) and with a signed manifest, through the
+    entry; the reader refuses it where `SYSTEMD_EXEC_PID` is the process's own id, and admits another id;
+  - a development-mode start with the store on: the row names `install` and `entry`, a checkpoint in the anchor
+    covers it before any call, there is exactly one warning line, `/health` says `development`, there is no
+    `release-verified` row, and `audit verify` finds nothing;
+  - the honest signed tree's `/health` says `release`, with neither development-mode channel;
+  - F47: a start in this process from the workspace names `workspace` and `in-process`, and an installed core
+    imported in process is refused;
+  - the README's sample unit sets neither `RELEASE_INTEGRITY` nor `CLEARSEAL_DEVELOPMENT`.
+- **`test/audit/store.test.ts`**: `checkpoint()` signs every row so far at once, through the mirrored store too, and
+  nothing when no row followed the last.
+- **Every test that starts a node with the check off** sets the setting by name (17 test files and helpers, and the
+  development harness). One test that showed changed code running under the check off now names an unsigned copy of
+  the manifest.
+
+### 15.3 Deletion rows
+
+- **14 new rows**, all over the development setting, its refusals, its channels and the store's immediate
+  checkpoint. The row for the old check-off row is replaced by the development-mode row, in `controls.json` and
+  `rows.lock`.
+- **Ten older stubs regenerated** where R7 moved their context, each one hunk. Two of the new stubs first failed to
+  build (a comparison the compiler narrowed away) and were rewritten.
+- **Every stub over a file R7 changed applies and builds** in a scratch worktree (217 stubs).
+- **One older row named the test R7 replaced** (`release-health`). The coverage gate does not see a removed title;
+  the row now names the development-mode test.
+- **All 217 rows over a changed source file are red by their own assertions**, ids compared: six capped streams, on
+  the head the rows were committed at. The coverage gate passed 21 of 21. CI's deletion shards ran every row on the
+  pushed head and passed.
+
+### 15.4 Adversarial pass
+
+A fresh agent attacked R7 on its own dereferenced copies, loopback only, with four questions:
+- reaching the mode without the setting;
+- setting it under the documented release setup;
+- a start in the mode without one of its channels;
+- R5's and R6's release-on paths.
+
+It found nothing at Critical, High or Medium. Its four Lows each claim less of RI-47's text than the text claimed, and
+each needs code already in the node's process or an edit to the launcher's unit, the two trust anchors the ruling
+names. The builder reran F60, F62 and F63 and reproduced each; F61 is F60's class. All four are stated, not fixed in
+code, and the text now says what holds:
+- F60: the in-process label and the installed-core refusal are diagnostics;
+- F61: a caller's own settings skip the reader;
+- F62: an object `prepare` did not make skips every channel;
+- F63: the unit marker can be overridden in the unit's own environment, and is absent before systemd 248.
+
+What held, with evidence:
+- the setting's spellings (case on Linux, empty, padded, Windows name folding);
+- the entry always runs the reader and labels only `install` or `workspace`;
+- the signed-manifest check parses what the gate parses;
+- every channel through the entry, with a file anchor and with the journal anchor and mirror, across two starts on
+  one log that verifies clean;
+- a failing anchor refuses start;
+- old logs still verify.
+
+On the release-on path, every R7 hunk adds a refusal or runs only with the check off. Nothing weakens a verified
+start.
+
+### 15.5 Reduction pass (diff)
+
+A fresh agent read R7's diff with the four questions. It found nothing unused and no leftover, and made two
+proposals that each save copies, not lines:
+- one constant for the setting's name and value as the messages spell them (five copies);
+- one helper for the core's directory, from the entry's URL (two copies).
+
+Both touch lines the stubs anchor on, so both are logged for the next round; neither was applied.
+
+`Reduction pass (diff): nothing to remove · 0 protected kept · 2 findings below` (the two above).
+
+### 15.6 Gates

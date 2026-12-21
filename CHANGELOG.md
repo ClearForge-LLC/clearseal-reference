@@ -472,7 +472,8 @@ The tags so far, each beside the commit it names. These lines record tags that a
 ### Changed
 
 - **CSR-WO-3004 R7:** `RELEASE_INTEGRITY=off` alone refuses start: add `CLEARSEAL_DEVELOPMENT=unsigned-tree` (RI-47).
-  The `release-integrity-off` row is now `development-mode { tree, start }`, `tree` being `install`, `workspace` or
+  With the check off, a manifest whose build block is signed refuses start: a release starts verified. The
+  `release-integrity-off` row is now `development-mode { tree, start }`, `tree` being `install`, `workspace` or
   `other`. An installed core started in-process (`startNodeFromEnv`) is refused (F47). `SYSTEMD_` joins the core's
   reserved prefixes (NODE-1).
 - **CSR-WO-3004 R5:** a node is installed from a bundle (`npm run release -- bundle`, then the documented install), and

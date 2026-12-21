@@ -325,7 +325,8 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
     can reach it. An in-process caller of `startNodeFromEnv` passes its own environment: that is code already inside
     the node (architecture §4, not a sandbox).
   - Every path that starts a node holds to it: `PreparedNode.prepare` refuses a start that ran no check unless the
-    setting is `off`, so `startNodeFromEnv` and a hand-built start cannot skip the check silently.
+    setting is `off`, so `startNodeFromEnv` and a start through `prepare` cannot skip the check silently. A caller
+    that builds its own settings or prepared node is code already inside the node, as above (RI-47; FEEDBACK F61).
 
   Red-proofs: "the check is on unless RELEASE_INTEGRITY=off: unset, a release without its key set refuses start; any
   other value refuses" [release-integrity-default-on, release-off-keys-refused, release-integrity-values]; "a start
@@ -773,7 +774,7 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
 - **RI-47** **Development mode is explicit and loud, and it is no boundary** (CSR-WO-3004 R7; FEEDBACK F42, F47,
   F52). Development mode is any start with the release check off.
   - **It takes two settings.** `RELEASE_INTEGRITY=off` and `CLEARSEAL_DEVELOPMENT=unsigned-tree`, read by the one
-    reader (RI-20) into the frozen copy, for the entry and for a start in this process alike. The check off without
+    reader (RI-20) into the frozen copy, for the entry and for a start in this process through `captureSettings`. The check off without
     the setting refuses start, naming the setting and the release recipe; the setting with the check on refuses
     start; any other value of it refuses start. The name carries the core's own prefix, which no other tool sets, and
     the value names what it admits, so `NODE_ENV=development`, or a word such as `1` or `true` in a template, never
@@ -784,12 +785,13 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
     - with a key set named (RI-20);
     - when the manifest's `build` block carries a signature: a signed manifest is a release's, which starts verified
       (the repository's own manifest has an empty block);
-    - on Linux, when the node is a systemd unit's main process (`SYSTEMD_EXEC_PID` is its own process id), as the
-      sample unit's `ExecStart` runs it.
+    - on Linux, when the node is a systemd unit's main process (`SYSTEMD_EXEC_PID`, set by systemd 248 and later, is
+      its own process id), as the sample unit's `ExecStart` runs it.
 
     Each is a diagnostic of an honest mistake, as RI-34 to RI-39 are, not a defence against the launcher. What
-    cannot be told apart is a launcher that drops the key set, names an unsigned manifest, sets both settings and
-    runs node under a process of its own. `INVOCATION_ID` and `JOURNAL_STREAM` are no marker: measured on the build
+    cannot be told apart is a launcher that drops the key set, names an unsigned manifest and sets both settings, and
+    then runs node under a process of its own, or overrides or unsets the marker in the unit's own environment, or
+    runs under a systemd older than 248, which sets no marker (FEEDBACK F63). `INVOCATION_ID` and `JOURNAL_STREAM` are no marker: measured on the build
     host, an ordinary shell under a user session carries both, so they would refuse this repository's own runs.
   - **Every channel says so, at every start, before the first call.**
     - The row `development-mode { tree, start }`: `tree` is where the core lies (`install`, `workspace` or `other`),
@@ -799,9 +801,14 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
     - One plain line on stderr: `clearseal-node: DEVELOPMENT MODE: the release check is off ...`.
     - `/health`'s `mode`: `development`, or `release` on a verified node. A monitor alerts on any `mode` but
       `release`, its absence included, and on a start whose log has no `release-verified` row.
+    - These hold for the entry and for a start through `prepare`. A caller in the node's own process that builds its
+      own settings, or hands `startNode` an object `prepare` did not make, is code already inside the node (RI-20): it
+      can skip or forge the row, the line and the health field (FEEDBACK F61, F62). The line names the two settings
+      as fixed text.
   - **A start in this process runs no tree check.** Its row says `in-process`, with the place of the core it runs; an
     installed core started that way is refused, since only the entry holds an install to its bundle (RI-43; FEEDBACK
-    F47).
+    F47). Both are what `prepare`'s caller declares: a caller that passes the entry's own label is code inside the
+    node (RI-20), so on that path the label and the refusal are diagnostics (FEEDBACK F60).
   - **It is no security boundary.** With the check off, the tree has no anchor of its own: a writer of its packages
     also writes its lockfile and each file a check there reads, and only the release signature lies past that
     writer's reach, which this mode turns off. In this mode the trust anchor is whoever launches the node and writes
