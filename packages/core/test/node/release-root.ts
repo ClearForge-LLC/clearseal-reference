@@ -29,8 +29,8 @@ let TREE = "";
 export function treeTarballs(): string {
   if (TREE !== "") return TREE;
   const dir = mkdtempSync(join(tmpdir(), "clearseal-tree-"));
-  // The cache the repository's install filled, as npm reads it from this process's own environment: a runner's image
-  // can set it there (npm_config_cache, on CI's Windows runner), which the cleaned environment below leaves out.
+  // npm's cache as this process's environment names it, which the cleaned environment below would not pass on. Under
+  // scripts/check.mjs that is npm's default cache, which CI's install fills on every leg (ci.yml).
   const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_OPTIONS" && k !== "NODE_TEST_CONTEXT"));
   const cache = execFileSync(process.execPath, [npmCli(), "config", "get", "cache"], { cwd: REPO, env: own, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   for (const pin of coreTree(REPO)) {

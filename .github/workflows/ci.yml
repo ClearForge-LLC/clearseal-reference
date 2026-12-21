@@ -40,6 +40,13 @@ jobs:
           PYTHON_PATH: ${{ steps.python.outputs.python-path }}
         run: echo "CLEARSEAL_PYTHON=$PYTHON_PATH" >> "$GITHUB_ENV"
       - run: npm ci --ignore-scripts
+      # CSR-WO-3004 R5: the bundle tests read the core's tree's tarballs offline from npm's default cache, which is what
+      # npm uses in the environment scripts/check.mjs passes. This image points the step's npm at another cache, so on
+      # Windows the install runs again into the default one.
+      - if: runner.os == 'Windows'
+        run: |
+          $env:npm_config_cache = Join-Path $env:LOCALAPPDATA "npm-cache"
+          npm ci --ignore-scripts
       # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
       # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
       # and nothing else, measured on this runner (a restart of any other unit stays refused); the tests run with

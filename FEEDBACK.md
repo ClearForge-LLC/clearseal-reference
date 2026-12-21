@@ -1157,6 +1157,8 @@ The Windows layers and the three `belt-and-suspenders:` comments were left alone
   notes finds no run R5's new text shares; two phrases it found in the first draft of this section were reworded.
 - `main` had not moved; the branch holds it.
 - **CI on the first pushed head:** every job but four passed, the offline job among them. The Windows leg failed in
-  the tests' setup: the runner's image names npm's cache in the environment, and the tests' cleaned environment read
-  another. Three deletion shards failed because three older rows named the renamed tests. Both are fixed. CI's run on
-  the stopped head is reported with the stop.
+  the tests' setup: the image points the workflow's npm at a cache of its own, while the tests, in the environment
+  `scripts/check.mjs` passes, read npm's default cache, which nothing had filled. A first fix, reading the cache from
+  the tests' own environment, did not hold on the next run; on Windows the install now also fills the default cache.
+  Three deletion shards failed because three older rows named the renamed tests, now fixed. CI's run on the stopped
+  head is reported with the stop.
