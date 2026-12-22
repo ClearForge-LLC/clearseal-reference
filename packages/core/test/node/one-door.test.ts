@@ -187,6 +187,7 @@ const SCRIPTS: Record<string, string> = {
   "packages/core/src/node/edition-check.ts": "the static rules (in the core since R10): finding messages that quote the forms they refuse; no script",
   "packages/core/test/boundary/supply-boundary.test.ts": "planted edition source, loaded only by the boundary's rules and the export check (the one loader)",
   "packages/core/test/boundary/free-names.test.ts": "planted edition source, and the oracle: each case imported in a child with no lockdown, to measure V8",
+  "packages/core/test/boundary/parse-goal.test.ts": "planted edition source, and the oracle: each case imported in a child with no lockdown, to measure V8 (R12)",
   "packages/core/test/boundary/install-time.test.ts": "planted edition source and npm's install, run in scratch",
   "packages/core/test/boundary/references.test.ts": "planted edition source, read by the boundary's rules",
   "packages/core/test/boundary/bundle.test.ts": "planted edition source, bundled and checked; never imported",

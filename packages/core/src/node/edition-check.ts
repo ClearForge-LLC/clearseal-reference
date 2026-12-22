@@ -30,7 +30,9 @@
 //   (f) every file parses: a syntactic diagnostic is a finding, because a statement TypeScript misreads
 //       is one these rules read as something else (`import source m from "X"` parses as an
 //       `import ... =` and a stray string, so "X" escaped every import rule: the re-test's M-1).
-//       CSR-WO-1007c §1.3;
+//       CSR-WO-1007c §1.3. The parser reads every file as a module, which is how Node runs each file of an edition, even one
+//       that neither imports nor exports (CSR-WO-3004 R12-1: parsed as a script, top-level `await` reads as a name,
+//       and `await /…/` hid code); a file the parser does not take as a module is a finding;
 //   (g) installing the edition runs none of its code or anyone else's, before any node exists: its package.json
 //       declares only what an allowlist names (the keys, the script names, the core as its one peer by an exact
 //       version, the clearseal block's keys), so it brings no other package and no script npm runs on its own; its
@@ -398,8 +400,14 @@ export function checkTree(dir: string): Checked {
     const add = (rule: string, detail: string): void => {
       findings.push({ file: rel, rule, detail });
     };
-    // A file with no extension is JavaScript to Node, so it is parsed as JavaScript here.
-    const src = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, basename(file).includes(".") ? undefined : ts.ScriptKind.JS);
+    // A file with no extension is JavaScript to Node, so it is parsed as JavaScript here. CSR-WO-3004 R12-1: always as a
+    // module, since Node runs each file of an edition as one (rule (h)): parsed as a script, a file that neither imports
+    // nor exports reads top-level `await` as a name, so where V8 reads `await /…/` as a regular expression the parse
+    // read a division, and the two saw different code.
+    const src = ts.createSourceFile(file, read(file), { languageVersion: ts.ScriptTarget.Latest, setExternalModuleIndicator: moduleGoal }, true, basename(file).includes(".") ? undefined : ts.ScriptKind.JS);
+    // belt-and-suspenders: the parse above forces the module goal; a file it did not (a parser that stops honouring the
+    // option) is refused, never read in the other goal.
+    if (!ts.isExternalModule(src)) add("module-goal", "this file was not parsed as a module, which is how Node runs it: what these rules read would not be what V8 runs");
     // (f) A file these rules cannot read as written is a finding, whatever else they find in it.
     const { diagnostics, checker } = fileProgram(src);
     for (const d of diagnostics) {
@@ -578,11 +586,17 @@ export function checkTree(dir: string): Checked {
   return { findings, digests };
 }
 
+/** CSR-WO-3004 R12-1: marks a file a module as it is parsed, so the parser reads it in the module goal (top-level `await`
+ *  an operator, the module's reserved words) and the binder scopes it as one. */
+const moduleGoal = (f: ts.SourceFile): void => {
+  (f as { externalModuleIndicator?: unknown }).externalModuleIndicator = true;
+};
+
 /**
  * One file as a program of its own, through the public Program API: its syntactic diagnostics (the parse's own errors,
  * and for a JavaScript file the TypeScript-only syntax Node would refuse) and a checker that binds its names. Nothing is
- * resolved and no library is loaded, and the file is a module whatever it holds (as Node loads an edition's files), so a
- * name resolves only to what the file itself declares or imports.
+ * resolved and no library is loaded. The file comes parsed in the module goal (R12-1); the program's own module
+ * detection never re-parses a file it is handed, so the parse decides the goal, not this option.
  */
 function fileProgram(src: ts.SourceFile): { diagnostics: readonly ts.Diagnostic[]; checker: ts.TypeChecker } {
   const host = ts.createCompilerHost({});
