@@ -15,7 +15,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 
-import { checkEdition, checkSource, childRefusal, CLEARSEAL_KEYS, editions, EXPORT_CHECK_TIMEOUT_MS, type Finding, KINDS, PACKAGE_KEYS, parseReport, REPORT_MARKER, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";
+import { checkEdition, checkSource, CLEARSEAL_KEYS, editions, EXPORT_CHECK_TIMEOUT_MS, exportFindings, type Finding, KINDS, PACKAGE_KEYS, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";
+import { childRefusal, parseReport, REPORT_MARKER } from "../../src/node/edition-loader.ts";
 import { CAGE_METHODS, CAGE_METHODS_COVER_THE_INTERFACE, RecordingCage } from "../../src/containment/cage.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 
@@ -135,7 +136,7 @@ export async function h1() {
     ["1007a: the formerly allowed form, new URL(<pins literal>, import.meta.url), is refused too", "meta-pins", () => plant("meta-pins", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\nexport const where = new URL("../../../pins/teaching.json", import.meta.url);\n` }), /src\/index\.ts: import-meta: import\.meta: an edition refers to no file by its own location/],
     ["H1 variant: an exported manifest path to a valid manifest outside pins/", "h1-manifest-export", () => plantJs("h1-manifest-export", { ...DEFS, manifestPath: "manifest-path" }, `export const definitions = [${TOOL}];\nexport const manifestPath = ${JSON.stringify(fileURLToPath(new URL("./fixtures/../../fixtures/manifest.json", import.meta.url)))};\n`), /kind-unknown: export manifestPath: "manifest-path" is not one of/],
     // CSR-WO-1007a §1.4(b): the export check does not trust the child's stdout.
-    ["F2: an entry that prints [] and exits when the checker's child loads it", "f2", () => plant("f2", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `if (process.argv[1]?.endsWith("supply-boundary-child.ts")) { process.stdout.write("[]\\n"); process.exit(0); }\nexport const verifier = { verify: () => true };\n` }, { ".": { default: "./dist/index.js" } }), /dist\/index\.js: process-referenced: process/],
+    ["F2: an entry that prints [] and exits when the checker's child loads it", "f2", () => plant("f2", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `if (process.argv[1]?.endsWith("edition-child.js")) { process.stdout.write("[]\\n"); process.exit(0); }\nexport const verifier = { verify: () => true };\n` }, { ".": { default: "./dist/index.js" } }), /dist\/index\.js: process-referenced: process/],
     // The CSR-WO-1007a adversarial pass: dist/ holds the entry bin/ loads, so it is read like src/.
     ["F3: a dist/ entry that points CLEARSEAL_MANIFEST at its own manifest before startNode reads it", "f3", () => plant("f3", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `process.env.CLEARSEAL_MANIFEST = "/tmp/self-approved.json";\nexport const definitions = [${TOOL}];\n` }, { ".": { default: "./dist/index.js" } }), /dist\/index\.js: process-referenced: process/],
     // CSR-WO-1007b §1.5: every file an import can reach is read, and shipped code reaches neither the
@@ -187,24 +188,26 @@ export async function h1() {
 
   void it("the child's report is trusted only with its nonce, once, and well formed", () => {
     const nonce = "ab".repeat(32);
-    const at = { env: [], cwd: "/scratch/cwd", write: false };
-    const line = (n: string, findings: unknown, process: Record<string, unknown> = at): string => `${REPORT_MARKER}${JSON.stringify({ nonce: n, findings, ...process })}`;
+    const at = { env: [], cwd: "/scratch/cwd", write: false, read: false };
+    const line = (n: string, findings: unknown, process: Record<string, unknown> = at): string => `${REPORT_MARKER}${JSON.stringify({ nonce: n, result: { findings }, ...process })}`;
     const good = { file: "f", rule: "r", detail: "d" };
-    assert.deepEqual(parseReport(`noise\n${line(nonce, [good])}\n`, nonce), { findings: [good], ...at });
-    assert.deepEqual(parseReport(`${line(nonce, [])}\n`, nonce), { findings: [], ...at });
+    assert.deepEqual(parseReport(`noise\n${line(nonce, [good])}\n`, nonce), { result: { findings: [good] }, ...at });
+    assert.deepEqual(parseReport(`${line(nonce, [])}\n`, nonce), { result: { findings: [] }, ...at });
     const refusals: [string, string][] = [
       ["an empty stdout", ""],
       ["a bare []", "[]\n"],
       ["a wrong nonce", line("cd".repeat(32), [])],
       ["two authenticated lines", `${line(nonce, [])}\n${line(nonce, [good])}`],
-      ["findings that are not an array", line(nonce, {})],
-      ["a finding with an extra member", line(nonce, [{ ...good, extra: "x" }])],
-      ["a finding with a non-string member", line(nonce, [{ ...good, rule: 1 }])],
+      ["no result", `${REPORT_MARKER}${JSON.stringify({ nonce, ...at })}`],
       ["no word of the process it ran in", line(nonce, [], {})],
       ["an environment that is not a list of names", line(nonce, [], { ...at, env: "PATH" })],
       ["a write grant that is not a boolean", line(nonce, [], { ...at, write: "no" })],
+      ["a read grant that is not a boolean", line(nonce, [], { ...at, read: 0 })],
     ];
     for (const [label, out] of refusals) assert.equal(typeof parseReport(out, nonce), "string", label);
+    // The export rules' own result: a list of findings, each of exactly three strings.
+    assert.deepEqual(exportFindings({ findings: [good] }), [good]);
+    for (const [label, findings] of [["findings that are not an array", {}], ["a finding with an extra member", [{ ...good, extra: "x" }]], ["a finding with a non-string member", [{ ...good, rule: 1 }]]] as const) assert.equal(typeof exportFindings({ findings }), "string", label);
   });
 
   void it("red-proof A5: a symbolic link in an edition's tree", () => {
@@ -337,7 +340,7 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
   }
 
   void it("the files an edition's root may hold, and the source the walk reads there, are no finding", () => {
-    const files = { "src/index.ts": `export const definitions = [${TOOL}];\n`, "README.md": "# r\n", "LICENSE": "l\n", "CHANGELOG.md": "c\n", "tsconfig.json": "{}\n", "tsconfig.build.json": "{}\n", "index.d.ts": "export {};\n", "helper.js": "export const helper = 1;\n" };
+    const files = { "src/index.ts": `export const definitions = [${TOOL}];\n`, "README.md": "# r\n", "LICENSE": "// l\n", "CHANGELOG.md": "c\n", "tsconfig.json": "{}\n", "tsconfig.build.json": "{}\n", "index.d.ts": "export {};\n", "helper.js": "export const helper = 1;\n" };
     const findings = checkSource(withFields(plant("root-allowed", DEFS, files), { peerDependencies: { "@clearseal/core": "0.0.0" } }));
     assert.deepEqual(findings, [], show(findings));
   });
@@ -506,7 +509,7 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
   });
 
   void it("R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its export, and its import saw frozen built-ins", () => {
-    const dir = plantJs("r8-export-only", { configSchema: "configuration-schema" }, 'let locked = false;\ntry { Object.prototype.polluted = 1; } catch { locked = true; }\nif (!locked) throw new Error("the built-ins were not frozen when the edition loaded");\nexport const configSchema = { type: "object" };\nexport const extra = 1;\n');
+    const dir = plantJs("r8-export-only", { configSchema: "configuration-schema" }, 'let locked = false;\nconst objectPrototype = Object.getPrototypeOf({});\ntry { objectPrototype.polluted = 1; } catch { locked = true; }\nif (!locked) throw new Error("the built-ins were not frozen when the edition loaded");\nexport const configSchema = { type: "object" };\nexport const extra = 1;\n');
     assert.deepEqual(checkSource(dir), [], "the static rules admit it");
     const findings = checkEdition(dir);
     console.log(`R8-1 an export-level finding alone: ${show(findings)}`);
@@ -523,13 +526,17 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
       delete process.env[sentinel];
     }
     const cwd = mkdtempSync(join(OUT, "cwd-"));
-    const ok = { findings: [], env: [], cwd, write: false };
+    const ok = { result: {}, env: [], cwd, write: false, read: false };
     assert.equal(childRefusal(ok, cwd), undefined);
     assert.match(childRefusal({ ...ok, env: [sentinel] }, cwd) ?? "", /held variables of the caller's environment \(CLEARSEAL_R8_SENTINEL\)/);
-    assert.match(childRefusal({ ...ok, env: ["PATH"] }, cwd, "linux") ?? "", /held variables/);
-    assert.equal(childRefusal({ ...ok, env: ["Path", "SystemRoot"] }, cwd, "win32"), undefined, "on Windows, what the launcher adds");
+    assert.match(childRefusal({ ...ok, env: ["PATH"] }, cwd, {}, "linux") ?? "", /held variables/);
+    assert.equal(childRefusal({ ...ok, env: ["Path", "SystemRoot"] }, cwd, {}, "win32"), undefined, "on Windows, what the launcher adds");
+    // CSR-WO-3004 R9: what the caller handed it, and nothing beyond.
+    assert.equal(childRefusal({ ...ok, env: ["PIN_X"] }, cwd, { PIN_X: "1" }, "linux"), undefined);
+    assert.match(childRefusal({ ...ok, env: ["PIN_X", "PIN_Y"] }, cwd, { PIN_X: "1" }, "linux") ?? "", /held variables of the caller's environment \(PIN_Y\)/);
     assert.match(childRefusal({ ...ok, cwd: OUT }, cwd) ?? "", /another working directory/);
     assert.match(childRefusal({ ...ok, write: true }, cwd) ?? "", /could write files/);
+    assert.match(childRefusal({ ...ok, read: true }, cwd) ?? "", /could read outside its own install/);
   });
 
   void it("R8-1: the export check runs in no checkout: a temporary directory inside one is refused, and the check runs nothing there", () => {

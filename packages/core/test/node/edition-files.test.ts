@@ -201,7 +201,7 @@ try {
     assert.equal(result("own"), "loaded configSchema,definitions", `its own list loads it, and only then it ran:\n${out}`);
   });
 
-  void it("without the lockdown's hook, the import is refused: the list is tried at the import, never assumed held", async () => {
+  void it("CSR-WO-3004 R9 (NODE-12): without the lockdown, the one import refuses to run, and the edition never runs", async () => {
     const name = install("dependency", "unheld", { "index.js": `${MARKS(join(DIR, "unheld"))}${EDITION}` });
     const out = await inChild(name, `
 try {
@@ -210,7 +210,7 @@ try {
 } catch (err) {
   console.log(\`RESULT \${said(err)}\`);
 }`);
-    assert.match(out, /^RESULT LockdownError: the load hook did not refuse a file of .* that is not on its list: the edition's files are not held \(node\/RULES\.md NODE-9\)$/m, out);
+    assert.match(out, /^RESULT LockdownError: the node's process is not locked down: the built-ins are not frozen \(node\/RULES\.md NODE-3\)$/m, out);
     assert.ok(!ranIn(out, join(DIR, "unheld")), "the edition never ran");
   });
 

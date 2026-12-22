@@ -269,16 +269,19 @@ void describe("CSR-WO-3003 §5: definitions(settings) (NODE-1)", () => {
 
   void it("pin approve builds the same list from the same environment, so the manifest it writes is the one the node admits", async () => {
     const { runPin } = await import("../../src/pinning/cli.ts");
-    const mod = join(DIR, "configured-edition.mjs");
-    writeFileSync(mod, `export const configSchema = ${JSON.stringify(noteSchema)};\nexport function definitions(s) { return [{ name: "noted", description: \`the \${s.SNT_NOTE} echo\`, inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("noted"))}, handler: () => Promise.resolve({ content: [] }) }]; }\n`);
+    // CSR-WO-3004 R9: an edition package, which pin loads in the core's locked-down child with its own variables alone.
+    const mod = join(DIR, "configured-edition");
+    mkdirSync(mod, { recursive: true });
+    writeFileSync(join(mod, "package.json"), JSON.stringify({ name: "@clearseal-test/configured-edition", version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" }, builtins: [] } }));
+    writeFileSync(join(mod, "index.js"), `export const configSchema = ${JSON.stringify(noteSchema)};\nexport function definitions(s) { return [{ name: "noted", description: \`the \${s.SNT_NOTE} echo\`, inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("noted"))}, handler: () => Promise.resolve({ content: [] }) }]; }\n`);
     const manifest = join(DIR, "pin-approved.json");
     const out: string[] = [];
-    const code = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], (l) => out.push(l), (l) => out.push(l), { ...process.env, SNT_NOTE: "green" });
+    const code = await runPin(["approve", "--edition", mod, "--manifest", manifest, "--yes"], (l) => out.push(l), (l) => out.push(l), { ...process.env, SNT_NOTE: "green" });
     assert.equal(code, 0, out.join("\n"));
     // generated_at is the one field that is the moment, not the list: the two are compared without it.
     const undated = (text: string): unknown => ({ ...(JSON.parse(text) as Record<string, unknown>), generated_at: null });
     assert.deepEqual(undated(readFileSync(manifest, "utf8")), undated(serializeManifest(buildManifest([built("green")]))));
-    const missing = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], () => undefined, (l) => out.push(l), { SNT_NOTE: "green" });
+    const missing = await runPin(["approve", "--edition", mod, "--manifest", manifest, "--yes"], () => undefined, (l) => out.push(l), { SNT_NOTE: "green" });
     assert.notEqual(missing, 0, "the schema's required resource URL is missing: pin refuses as the node would");
   });
 });

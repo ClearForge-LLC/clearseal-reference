@@ -1,5 +1,6 @@
 // CSR-WO-3004 items 1, 2 and 9 (node/RULES.md NODE-2, NODE-3): each known reproduction of the in-process edition class,
-// as an edition the supply boundary admits (fixtures/lockdown-probe/index.js), run by the core's own entry
+// as an edition the supply boundary admits but for its writes to the built-ins, the second layer over what it measures
+// (CSR-WO-3004 R9-2; fixtures/lockdown-probe/index.js), run by the core's own entry
 // the way an operator runs it: installed into the operator's node_modules, named by CLEARSEAL_EDITION, started as
 // `clearseal-node`. The probe tries every route at its import and again inside a call, and reports what each did; the
 // node locks its process down before it imports the edition, so every one fails or is inert, and the node still serves.
@@ -13,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildManifest, type PinnableTool, serializeManifest } from "@clearseal/core";
 
-import { checkEdition } from "../../core/test/boundary/supply-boundary.ts";
+import { checkSource, type Finding, runExportCheck } from "../../core/test/boundary/supply-boundary.ts";
 import { caFileFor, startNodeProcess, type Started } from "./hostile.ts";
 import { AUDIENCE, ISSUER, mcp, TestIssuer } from "./node.ts";
 
@@ -34,7 +35,8 @@ const PROBE_TOOL: PinnableTool = {
 let issuer: TestIssuer;
 let dir: string;
 let node: Started | undefined;
-let findings: unknown[] = [];
+let findings: Finding[] = [];
+let exportFindings: Finding[] = [];
 let outcomes = new Map<string, string>();
 
 before(async () => {
@@ -43,7 +45,8 @@ before(async () => {
   cpSync(FIXTURE, INSTALLED, { recursive: true });
   const pkg = JSON.parse(readFileSync(join(INSTALLED, "package.json"), "utf8")) as Record<string, unknown>;
   writeFileSync(join(INSTALLED, "package.json"), JSON.stringify({ ...pkg, name: NAME }, null, 2));
-  findings = checkEdition(INSTALLED);
+  findings = checkSource(INSTALLED);
+  exportFindings = runExportCheck(INSTALLED);
   dir = mkdtempSync(join(tmpdir(), "clearseal-lockdown-"));
   const manifest = join(dir, "manifest.json");
   writeFileSync(manifest, serializeManifest(buildManifest([PROBE_TOOL])));
@@ -71,8 +74,11 @@ function outcomesOf(match: RegExp): [string, string][] {
 }
 
 void describe("CSR-WO-3004: the known reproductions of the in-process class, as an installed edition the core's entry starts", () => {
-  void it("the supply boundary finds nothing in the probe edition, and the node starts and serves it", () => {
-    assert.deepEqual(findings, [], "the probe is edition code the static boundary admits");
+  void it("the supply boundary's only findings in the probe edition are its writes to the built-ins, its exports pass, and the node starts and serves it", () => {
+    // R9-2: a write to a global, a member of one or a prototype is refused statically too, as the second layer over the
+    // lockdown this probe measures; every other rule, and the export check, admit the probe.
+    assert.ok(findings.length > 0 && findings.every((f) => f.rule === "global-write"), findings.map((f) => `${f.rule}: ${f.detail}`).join("\n"));
+    assert.deepEqual(exportFindings, [], "the export check admits the probe");
     assert.ok(node?.port !== undefined, `the node listens: ${node?.output ?? ""}`);
     assert.ok(outcomes.size > 0, "the probe answered its call");
   });

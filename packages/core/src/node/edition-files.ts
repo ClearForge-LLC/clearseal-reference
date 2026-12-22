@@ -10,8 +10,12 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { types } from "node:util";
 
 import { parseJsonStrict } from "../transport/json.ts";
+
+/** Captured when the core loads, before any edition code could replace it. */
+const isModuleNamespaceObject = types.isModuleNamespaceObject;
 
 /** NODE-2: the node refuses to start, naming why, when its process is not locked down. Defined here, where the lockdown's
  *  load hook judges an edition's files, and exported by node/lockdown.ts. */
@@ -247,9 +251,19 @@ export interface SignedListing {
  * read the tree at two moments. Then admits `files` for loading in this thread (replacing an earlier list for the same
  * root) and tries the hook: the edition's own package.json, which no walk reads, must be refused by name, or the list is
  * not held and the import is refused. Then resolves the edition by name, as Node would, refuses unless its entry is on
- * the list, and imports that entry. Call it after the lockdown, whose load hook does the judging.
+ * the list, and imports that entry.
+ *
+ * CSR-WO-3004 R9: the one door. No other import of an edition's code is written anywhere in the repository (the structural
+ * test in test/node/one-door.test.ts holds that, from FEEDBACK §17.0's list), and this one refuses to run in a process the
+ * lockdown has not locked down: the node's own process, or the core's child loader (node/edition-loader.ts), which every
+ * other purpose goes through. What the import yields must be a module namespace: an edition that exports `then` makes its
+ * namespace a thenable, which the import's own promise would resolve through, handing back a value of the edition's
+ * choosing; that is refused here, and the export itself by the boundary's static rule.
  */
 export async function importEdition(files: EditionFiles, signed?: SignedListing): Promise<Record<string, unknown>> {
+  // Imported here, not at the top: the lockdown imports this module for its hook.
+  const { verifyLockdown } = await import("./lockdown.ts");
+  verifyLockdown();
   const unlisted = signed === undefined ? [] : [...files.files, files.manifest].filter((f) => signed.digestOf(f.path) !== f.sha256).map((f) => relative(files.root, f.path).split(sep).join("/"));
   if (signed !== undefined && unlisted.length > 0) throw signed.refused(`${unlisted.join(", ")}: a file the edition's walk read is not in the signed listing with the same bytes, so the node would load what the release check did not hash (node/RULES.md NODE-9)`);
   admitted.set(files.root, Object.freeze({ name: files.name, root: files.root, files: new Map(files.files.map((f) => [f.path, f.sha256] as const)), builtins: new Set(files.builtins) }));
@@ -271,5 +285,7 @@ export async function importEdition(files: EditionFiles, signed?: SignedListing)
   const { edition, real } = entry.startsWith("file:") ? editionOfUrl(entry) : { edition: undefined, real: undefined };
   // An entry that resolves outside every admitted root (a package field that leads out of the package) is judged here.
   if (edition?.root !== files.root || real === undefined || !edition.files.has(real)) refuse(`${files.name}'s entry ${entry.startsWith("file:") ? fileURLToPath(entry) : entry} is not on its list`);
-  return (await import(entry)) as Record<string, unknown>;
+  const mod: unknown = await import(entry);
+  if (!isModuleNamespaceObject(mod)) throw new LockdownError(`${files.name}'s entry did not import as a module namespace: an edition that exports then hands its own value to the import (node/RULES.md NODE-9)`);
+  return mod as Record<string, unknown>;
 }
