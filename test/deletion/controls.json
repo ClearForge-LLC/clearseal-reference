@@ -15652,11 +15652,10 @@
       ],
       "stub": "stubs/lockdown-entry.patch",
       "tests": [
-        "packages/teaching/test/lockdown.test.ts"
+        "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "NODE-3 (item 2): edition code replaces no shared method, Promise or AbortSignal static, global function, or member of the built-in modules it may import, at import or in a call",
-        "NODE-3 (items 2 and 9): edition code adds no accessor to Object.prototype or to a timer's prototype, at import or in a call"
+        "an edition the static rules admit, which refuses to load unless the process is already locked down, starts through the entry"
       ]
     },
     {
