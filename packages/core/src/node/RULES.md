@@ -19,9 +19,11 @@ operator's files are containment's CNT-12.
     and is refused under `PIN_STRICT`.
   - `npm run pin -- approve --edition <package dir>` builds the list the same way, from the environment it is run in,
     and loads the edition the node's way (NODE-12): in the core's locked-down child, through the one import, handed
-    only the variables under the edition's own prefix. Only the diff and the manifest come back, as data. An operator
-    pins with the node's environment. Open (FEEDBACK F80): the child builds the diff and the manifest from two reads of
-    the edition's list, so an edition can make them disagree; and NODE-12's open limit (F79) applies to pin.
+    only the variables under the edition's own prefix. An operator runs pin under the node's environment. The child reads
+    the edition's list once, into a plain copy, and hands back that copy's entries (each name with its hash) as data;
+    pin builds the diff it shows and the manifest it writes from those same entries, so an edition whose list answers
+    differently each time it is read cannot show one list and pin another (CSR-WO-3004 R10, FEEDBACK F80). The static
+    rules run first, as for every load in the child (NODE-12).
   - The supply boundary checks the list the function builds with no variable set. A build under other settings is
     judged at start by the pin gate and the registry's exec refusal (N7).
   - Red-proofs (`test/node/start.test.ts`):
@@ -29,6 +31,8 @@ operator's files are containment's CNT-12.
     - "a settings change that changes a definition is drift: refused under the strict default"
     - "settings outside the schema refuse start before definitions is called; a build that is no list refuses start"
     - "pin approve builds the same list from the same environment, so the manifest it writes is the one the node admits"
+    - (`test/pinning/cli.test.ts`) "red-proof R10 (F80): an edition whose list answers differently each time it is read
+      shows the manifest pin writes, and no other"
     - "an edition's schema may not claim the core's own variables' prefix" and "CSR-WO-3003: the reserved prefixes cover
       every upper-case variable name the core's source quotes"
 - **NODE-2** **No code from strings** (CSR-WO-3004 item 1). An edition runs in the node's process, and a function
@@ -170,7 +174,7 @@ edition before it is installed, and the lockdown holds the node's process whatev
   The boundary reads an edition's ES modules and Node's built-ins it may import. Node loads other kinds of file too,
   each with its own run-time rules, and one of them reached `process` after the lockdown. The rule is an allowlist:
   what is not a modelled kind is refused.
-  - **Statically** (`test/boundary/supply-boundary.ts`, rule (h)): every file the boundary reads, every relative
+  - **Statically** (`node/edition-check.ts`, rule (h)): every file the boundary reads, every relative
     import target, the package's entry (`main`) and every exports target is judged by the kind Node would load it as
     (`nodeFormat`: its extension, then the nearest `package.json`'s `type` inside the edition, then the file's first
     bytes), and refused (`module-kind`) unless that kind is an ES module. A file whose kind Node decides by its syntax
@@ -328,7 +332,7 @@ edition before it is installed, and the lockdown holds the node's process whatev
   prototype, so a tool whose class and domain allow it no reach at all reached the network with no cage seeing it. R8 fixes the class in two layers, each enough alone.
   - **The boundary** reads every identifier as a reference but in the positions it lists as names (a declaration's own
     name, a member's name, a label, an import's or export's name, or a type position no JavaScript file holds), so a
-    position it never met is refused, not passed (`isReference` in `test/boundary/supply-boundary.ts`).
+    position it never met is refused, not passed (`isReference` in `node/edition-check.ts`).
   - **The lockdown** deletes the network globals before it fixes the global bindings, so no edition code holds one by
     its name: `NETWORK_GLOBALS` in `node/lockdown.ts`, measured over every global name of an ES module on Node 24.21
     (`fetch` and `WebSocket`, and `EventSource`, which `--experimental-eventsource` defines; `XMLHttpRequest`, which no
@@ -362,34 +366,62 @@ edition before it is installed, and the lockdown holds the node's process whatev
   - **The node** calls it in its own locked-down process (`node/cli.ts`). Its handlers run there, so it keeps the
     edition's values.
   - **Every other purpose** goes through the core's child loader, `loadEdition` (`node/edition-loader.ts`): the export
-    check (`exports`) and pin (`pin`). Its child (`node/edition-child.ts`) locks itself down, then calls
-    `editionFilesFor` and `importEdition`, and does its purpose's work there. Only plain data crosses back, on the one
-    report line that carries the nonce the child read from stdin. The child runs:
-    - from a scratch copy of the core and the edition, outside any checkout;
+    check (`exports`) and pin (`pin`). It checks, then loads (CSR-WO-3004 R10, FEEDBACK F79):
+    - it walks the edition's tree, and refuses an entry that is a link, as it refuses one that is no file or directory
+      (F68), and a name npm would not install (F69), before anything is copied;
+    - it copies the edition into a scratch install beside a copy of the core, outside any checkout;
+    - it runs the supply boundary's static rules on that copy (`checkTree` in `node/edition-check.ts`, which is core
+      code), recording each file it reads by its digest; while any finding stands it returns the findings and starts
+      nothing;
+    - it hands the child those digests, and the child's walk must hold exactly those files with exactly those bytes
+      (`heldToChecked` in `node/edition-files.ts`) before the lockdown and the import.
+    The child (`node/edition-child.ts`) locks itself down, then calls `editionFilesFor` and `importEdition`, and does
+    its purpose's work there. Only plain data crosses back, on the one report line that carries the nonce the child
+    read from stdin. The child runs:
+    - from that scratch install;
     - in an empty working directory of its own;
     - with exactly the variables its caller hands it (pin: those under the edition's prefix; the export check: none);
     - with no write grant, and a read grant of its scratch install alone (FEEDBACK RT8-3);
     - under a time limit, killed when it is reached.
-    A report that says the child ran otherwise is refused. An entry of the edition's tree that is no file, directory or
-    link (F68), or a name npm would not install (F69), is refused before anything is copied.
-  - **Limits.** Node 24's permission model limits the file system, child processes, workers, addons and WASI. It does
-    not limit the network: a child that could reach a connection could still open one. The child is locked down, so
-    edition code holds no network global (NODE-11). Its built-ins are held to those it declares (NODE-10).
-  - **Open (FEEDBACK F79, R9's stop).** These hold for an edition the supply boundary has passed, as the export
-    check's is. Pin loads an edition no check has read, and such an edition can name `process` in the child: it can
-    then write a report of its own (the nonce is in its own process), reach the network, and read outside its copy
-    through a link it ships, because the copy keeps links and the permission model follows them. The child is a
-    second layer for such an edition, not its whole hold. The fix is the gate's to rule.
+    A report that says the child ran otherwise is refused.
+  - **Two layers.** The static rules are the first: an edition that names `process`, a global off the permitted list
+    below, or a write to the built-ins, never runs in the child. The child's own hold is the second, for what the rules
+    cannot see: the lockdown (NODE-3), the load hook (NODE-9, NODE-10), Node's permission model (file system, child
+    processes, workers, addons and WASI), the report's nonce, and the time limit. The permission model does not limit
+    the network; locked down, edition code holds no network global (NODE-11).
+  - **The node's own start** imports its edition in its own locked-down process and runs no static rule there: the
+    supply boundary is the build's check (rule (k) of the boundary's suite), and the lockdown is the node's.
+  - **The permitted globals** (rule (c) of the static rules): an edition may name, as a global, only the names in
+    `PERMITTED_GLOBALS` in `node/edition-check.ts`, the globals the first-party editions use (R10, FEEDBACK F76); every
+    other is a finding. Adding one is a change to that list and nowhere else, and its request shows:
+    - why the edition needs it, and cannot do without it;
+    - that it grants nothing the rules forbid or the lockdown takes away: it loads no code, reaches neither the process nor the global
+      object, hides nothing the edition does, and reaches no other thread or process-wide state;
+    - a test in `test/boundary/free-names.test.ts` that names it (the list's test fails until it does), beside that
+      suite's check, in a locked-down child, that each permitted name is an own property of the global object.
+  - **The write rule's limit.** Rule (c) refuses a write to a global, a member of one, a prototype or a built-in module's
+    object, following each form to its target: a defining function called directly, by `call` or `apply`, through a
+    comma or with spread arguments, or under an alias it can read; a prototype reached through an instance. It reads no
+    binding's value, so a built-in held in a binding, an array or a parameter is not followed: the lockdown is that
+    form's layer, and `test/boundary/free-names.test.ts` shows it refusing each such form, locked down (NODE-3).
   - **Held by** `test/node/one-door.test.ts`, built from FEEDBACK §17.0's list. It reads every source file of the
     repository with the TypeScript parser, and lists by file, count and row each load of a computed or edition
     specifier. The load of an edition's entry must be `importEdition`'s. The test also lists the static imports of the
     teaching edition's source, and every file whose text a child runs. A new site fails it until it is named.
   - Red-proofs (`test/pinning/cli.test.ts`):
-    - "red-proof: an edition that reaches the global object through a prototype getter, wherever no lockdown ran,
-      reaches nothing under pin approve", and its control;
+    - "red-proof: an edition that reaches the global object through a prototype getter, wherever no lockdown ran, is
+      refused by pin's static rules, and none of its code runs", and "and the lockdown alone holds the same edition";
+    - "red-proof R10 (F79): pin refuses an edition the static rules refuse before any child runs, and a link in its tree
+      before anything is copied";
     - "pin's child holds only the edition's own variables, runs in a directory of its own outside any checkout, and
-      cannot write".
+      cannot write: its report says so, and pin goes on only then".
+  - Red-proofs (`test/boundary/supply-boundary.test.ts`): "red-proof R10: the export check alone checks first: …" (one
+    for each edition the static rules refuse), and "red-proof A5: a symbolic link in an edition's tree".
   - Red-proofs (`test/node/edition-files.test.ts`): "CSR-WO-3004 R9 (NODE-12): without the lockdown, the one import
-    refuses to run, and the edition never runs".
-  - Red-proofs (`test/node/then-export.test.ts`): the static refusal, the export check alone, the node alone, and the
+    refuses to run, and the edition never runs"; "red-proof: a walk is held to the digests the static rules recorded:
+    …".
+  - Red-proofs (`test/boundary/free-names.test.ts`): "red-proof R10-5 (F76): the list is the globals the first-party
+    editions use; …"; "each form writes the built-ins where no lockdown ran, and the rule refuses each"; "the stated
+    limit: a built-in held in a binding is not followed; …".
+  - Red-proofs (`test/node/then-export.test.ts`): the static refusal, the one import alone, the node alone, and the
     limit.

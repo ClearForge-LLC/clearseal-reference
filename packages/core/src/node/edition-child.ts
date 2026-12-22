@@ -27,13 +27,11 @@ import { types } from "node:util";
 
 import * as core from "../index.ts";
 import { lockDown } from "./lockdown.ts";
-import { editionFilesFor, importEdition } from "./edition-files.ts";
+import { editionFilesFor, heldToChecked, importEdition, REPORT_MARKER } from "./edition-files.ts";
 import { builtEdition, type ConfiguredEdition, CORE_PREFIXES, editionSettings, readEditionConfig } from "./start.ts";
-import { diffManifest } from "../pinning/cli.ts";
-import { buildManifest, type DefinitionsInput, definitionsOf, serializeManifest } from "../pinning/manifest.ts";
+import { type DefinitionsInput, hashedEntries } from "../pinning/manifest.ts";
 import { PinGate } from "../pinning/gate.ts";
 import { TAG_FIELDS } from "../pinning/canonical.ts";
-import { REPORT_MARKER } from "./edition-loader.ts";
 
 // Before any edition code runs: the nonce and the request, from stdin, read to its end, so nothing is left there.
 const input = readFileSync(0, "utf8");
@@ -75,11 +73,19 @@ const BUILTIN_PROTOS = new Set<unknown>([Object.prototype, Function.prototype, A
 
 const [name, purpose] = process.argv.slice(2) as [string, string];
 let request: Record<string, unknown> = {};
+// CSR-WO-3004 R10 (NODE-12): the SHA-256 of every file the loader's static rules read, by its path in the edition. The
+// edition's files are held to exactly these before it is imported, and the load hook holds each load to them.
+let checked: Record<string, unknown> | undefined;
 try {
   const parsed: unknown = parse(newline < 0 ? "{}" : input.slice(newline + 1) || "{}");
-  if (typeof parsed === "object" && parsed !== null && !isArray(parsed)) request = parsed as Record<string, unknown>;
+  if (typeof parsed === "object" && parsed !== null && !isArray(parsed)) {
+    const r: unknown = (parsed as Record<string, unknown>)["request"];
+    const c: unknown = (parsed as Record<string, unknown>)["checked"];
+    if (typeof r === "object" && r !== null && !isArray(r)) request = r as Record<string, unknown>;
+    if (typeof c === "object" && c !== null && !isArray(c)) checked = c as Record<string, unknown>;
+  }
 } catch {
-  // An unreadable request is an empty one: each purpose refuses what it lacks.
+  // An unreadable request is an empty one, and no digests at all: nothing is imported then.
 }
 
 const coreValues = new Set<unknown>(Object.values(core).filter((v) => typeof v === "function" || (typeof v === "object" && v !== null)));
@@ -236,18 +242,47 @@ function pin(mod: Record<string, unknown>): Record<string, unknown> {
     readEditionConfig(schema, ownEnv);
     d = builtEdition({ definitions: d as ConfiguredEdition["definitions"], configSchema: schema }, editionSettings(schema, ownEnv)).definitions;
   }
-  if (!isArray(d) && (!isObject(d) || !isArray(d["tools"]))) return { error: `${name} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}` };
-  const definitions = d as DefinitionsInput;
-  const manifest = typeof request["manifest"] === "string" ? request["manifest"] : undefined;
+  // CSR-WO-3004 R10 (F80): a single plain copy of the list, read once; everything pin sees comes from it.
+  const definitions = plainDefinitions(d);
+  if (definitions === undefined) return { error: `${name} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}, each a list of plain values` };
   if (request["command"] === "verify") {
-    if (manifest === undefined) return { error: "verify needs the manifest" };
+    const manifest = request["manifest"];
+    if (typeof manifest !== "string") return { error: "verify needs the manifest" };
     const admission = PinGate.load(manifest).admit(definitions);
-    return { admitted: admission.admitted.length, refused: admission.refused.map((r) => ({ name: r.name, reason: r.reason, ...(r.rule === undefined ? {} : { rule: r.rule }) })) };
+    return { admitted: admission.admitted.length, refused: admission.refused.map((r) => ({ name: r.name, reason: r.reason, rule: r.rule })) };
   }
-  const lines = diffManifest(manifest, definitions);
-  if (request["command"] !== "approve") return { lines };
-  const counts = definitionsOf(definitions);
-  return { lines, manifest: serializeManifest(buildManifest(definitions)), counts: { tools: counts.tools.length, resources: counts.resources.length, resourceTemplates: counts.resourceTemplates.length, prompts: counts.prompts.length } };
+  return { entries: hashedEntries(definitions) };
+}
+
+/** A list's own indexed values, read once through the captured descriptors; undefined for a proxy, or for an index that
+ *  is an accessor or missing. */
+function plainList(v: unknown): unknown[] | undefined {
+  if (!isArray(v) || isProxy(v)) return undefined;
+  const length: unknown = getDescriptor(v, "length")?.value;
+  if (typeof length !== "number") return undefined;
+  const out: unknown[] = [];
+  for (let i = 0; i < length; i++) {
+    const d = getDescriptor(v, String(i));
+    if (d === undefined || !("value" in d)) return undefined;
+    out[i] = d.value;
+  }
+  return out;
+}
+
+/** The definitions as one plain copy: the list, or the four lists of the object form, each read once. */
+function plainDefinitions(d: unknown): DefinitionsInput | undefined {
+  const list = plainList(d);
+  if (list !== undefined) return list as DefinitionsInput;
+  if (!isObject(d) || isProxy(d)) return undefined;
+  const out: Record<string, unknown[]> = {};
+  for (const key of ["tools", "resources", "resourceTemplates", "prompts"]) {
+    const desc = getDescriptor(d, key);
+    if (desc === undefined) continue;
+    const l = "value" in desc ? plainList(desc.value) : undefined;
+    if (l === undefined) return undefined;
+    out[key] = l;
+  }
+  return out["tools"] === undefined ? undefined : (out as unknown as DefinitionsInput);
 }
 
 // As the node's entry does: the edition's list read before the lockdown, the lockdown, then the one import. The kinds the
@@ -258,6 +293,8 @@ let declared: Record<string, string> = {};
 let failure: string | undefined;
 try {
   const files = editionFilesFor(name);
+  // The files this child would load are the bytes the static rules read: the same paths, the same digests.
+  heldToChecked(files, checked);
   const pkg = parse(readFileSync(files.manifest.path, "utf8")) as { exports?: unknown; clearseal?: { exports?: Record<string, string> } };
   declared = pkg.clearseal?.exports ?? {};
   // The entry's file, to name in a finding: the static rules held exports["."] to one file.

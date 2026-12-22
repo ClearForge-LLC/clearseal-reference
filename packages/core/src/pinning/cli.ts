@@ -21,12 +21,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { byIdentity, objectHash } from "./canonical.ts";
+import { byIdentity, MANIFEST_KINDS } from "./canonical.ts";
 import { PinGate } from "./gate.ts";
 import { type Loaded, loadEdition } from "../node/edition-loader.ts";
 import { CORE_PREFIXES } from "../node/start.ts";
 import { printable } from "../release/digest.ts";
-import { canonicalInputs, type DefinitionsInput, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED, VERSION_2_REFUSED } from "./manifest.ts";
+import { arraysOf, type HashedEntries, type Manifest, ManifestError, manifestOf, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED, VERSION_2_REFUSED } from "./manifest.ts";
 
 export type DiffStatus = "unchanged" | "drifted" | "new" | "removed" | "duplicate";
 export interface DiffLine {
@@ -38,19 +38,17 @@ export interface DiffLine {
 
 const short = (hash: string | undefined): string => (hash ?? "").slice(0, 12);
 
-/** The diff between a manifest (or none) and the current definitions, sorted by name. */
-export function diffManifest(manifestText: string | undefined, definitions: DefinitionsInput): DiffLine[] {
-  const manifest: Manifest | undefined = manifestText === undefined ? undefined : parseManifest(manifestText);
+/** The diff between a manifest (or none) and the definitions' hashed entries, sorted by name. */
+export function diffHashed(manifest: Manifest | undefined, hashed: HashedEntries): DiffLine[] {
   const lines: DiffLine[] = [];
-  for (const { kind, inputs } of canonicalInputs(definitions)) {
+  for (const kind of MANIFEST_KINDS) {
     const label = (id: string): string => (kind.array === "tools" ? id : `${kind.noun} ${id}`);
     const pinned = manifest === undefined ? new Map<string, string>() : pinnedHashes(manifest, kind);
     const current = new Map<string, string>();
     const duplicated = new Set<string>();
-    for (const input of inputs) {
-      const id = input[kind.identity] as string;
+    for (const [id, hash] of hashed[kind.array]) {
       if (current.has(id)) duplicated.add(id);
-      current.set(id, objectHash(kind.canonical(input)));
+      current.set(id, hash);
     }
     // Two definitions with one identity are refused by the gate and never approved; diff says so.
     for (const id of duplicated) current.delete(id);
@@ -64,6 +62,21 @@ export function diffManifest(manifestText: string | undefined, definitions: Defi
     for (const [id, old] of pinned) if (!current.has(id) && !duplicated.has(id)) lines.push({ name: label(id), status: "removed", old });
   }
   return lines.sort((a, b) => byIdentity(a.name, b.name));
+}
+
+/** The child's hashed entries, held to their shape: the four kinds, each a list of [identity, SHA-256] pairs. */
+function hashedFrom(v: unknown): HashedEntries {
+  const ok =
+    typeof v === "object" &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.keys(v).sort().join(",") === MANIFEST_KINDS.map((k) => k.array).sort().join(",") &&
+    MANIFEST_KINDS.every((k) => {
+      const list = (v as Record<string, unknown>)[k.array];
+      return Array.isArray(list) && list.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string" && typeof e[1] === "string" && /^[0-9a-f]{64}$/.test(e[1]));
+    });
+  if (!ok) throw new Error("the child's entries are not four lists of identities and hashes");
+  return v as HashedEntries;
 }
 
 /** The rule refusing the text when it is a manifest refused only for being an earlier version: A10-1 (version 1)
@@ -145,9 +158,6 @@ function inChild(dir: string, request: Record<string, unknown>, env: NodeJS.Proc
 /** A value the child sent, as text: a string as it is, anything else as its JSON. */
 const childText = (v: unknown): string => (typeof v === "string" ? v : (JSON.stringify(v) ?? typeof v));
 
-const isDiffLine = (v: unknown): v is DiffLine =>
-  typeof v === "object" && v !== null && typeof (v as DiffLine).name === "string" && ["unchanged", "drifted", "new", "removed", "duplicate"].includes((v as DiffLine).status) && ["old", "new"].every((k) => (v as Record<string, unknown>)[k] === undefined || typeof (v as Record<string, unknown>)[k] === "string");
-
 /** Runs one command; returns the exit code. Output goes through `out`, errors through `err`. */
 export function runPin(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error, env: NodeJS.ProcessEnv = process.env): Promise<number> {
   return Promise.resolve(pin(argv, out, err, env));
@@ -181,11 +191,12 @@ function pin(argv: readonly string[], out: (line: string) => void, err: (line: s
     }
     const earlier = text === undefined ? undefined : earlierVersion(text);
     if (earlier !== undefined) out(`the manifest at ${args.manifest} is ${earlier}: every entry is listed as new, and approve replaces it`);
-    // Parsed here too, so a malformed manifest is refused before any edition code runs.
-    if (earlier === undefined && text !== undefined) parseManifest(text);
-    const said = inChild(args.edition, { command: args.command, ...(earlier === undefined && text !== undefined ? { manifest: text } : {}) }, env);
-    const lines = said["lines"];
-    if (!Array.isArray(lines) || !lines.every(isDiffLine)) throw new Error("the child's diff is not one");
+    // Parsed here, so a malformed manifest is refused before any edition code runs.
+    const old = earlier === undefined && text !== undefined ? parseManifest(text) : undefined;
+    // CSR-WO-3004 R10 (F80): the child reads the edition's definitions once and hands back their identities and hashes as
+    // data. The diff shown and the manifest written are both made here, from that one set, so they cannot disagree.
+    const hashed = hashedFrom(inChild(args.edition, { command: args.command }, env)["entries"]);
+    const lines = diffHashed(old, hashed);
     if (!exists) out(`no manifest at ${args.manifest}: every entry is new`);
     out(formatDiff(lines.map((l) => ({ ...l, name: printable(l.name) }))));
     const changed = lines.some((l) => l.status !== "unchanged");
@@ -194,12 +205,11 @@ function pin(argv: readonly string[], out: (line: string) => void, err: (line: s
       err("approve writes the manifest only with --yes, after the diff above has been read");
       return 2;
     }
-    const manifest = said["manifest"];
-    const counts = said["counts"] as Record<string, unknown> | undefined;
-    if (typeof manifest !== "string" || typeof counts !== "object" || counts === null) throw new Error("the child's manifest is not one");
-    // The manifest the child built is written only as the strict reader reads it, and rewritten from what it read.
-    writeFileSync(args.manifest, serializeManifest(parseManifest(manifest)));
-    out(`approved: ${args.manifest} written with ${String(counts["tools"])} tool(s), ${String(counts["resources"])} resource(s), ${String(counts["resourceTemplates"])} resource template(s) and ${String(counts["prompts"])} prompt(s)`);
+    // A repeated identity is refused here, as the diff above showed it; the manifest is the one the diff was made from.
+    const manifest = manifestOf(arraysOf(hashed));
+    // Held to the strict reader before it is written, and written as it reads.
+    writeFileSync(args.manifest, serializeManifest(parseManifest(serializeManifest(manifest))));
+    out(`approved: ${args.manifest} written with ${String(manifest.tools.length)} tool(s), ${String(manifest.resources.length)} resource(s), ${String(manifest.resource_templates.length)} resource template(s) and ${String(manifest.prompts.length)} prompt(s)`);
     return 0;
   } catch (e) {
     if (e instanceof Error) {

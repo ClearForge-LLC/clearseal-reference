@@ -25,6 +25,7 @@ import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 import { checkSource, runExportCheck } from "../boundary/supply-boundary.ts";
 import { releaseKeys } from "../release/tree.ts";
 import { cleanEnv, startProcess, TEACHING_CONFIG } from "./process.ts";
+import { lockedImport } from "./locked-import.ts";
 import { bundleFor, installBundle, manifestOf } from "./release-root.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-then-export-"));
@@ -98,14 +99,15 @@ void describe("CSR-WO-3004 R9-3: an edition that exports then (NODE-9; rule (c))
     assert.deepEqual(checkSource(quiet).filter((f) => f.rule === "then-export"), []);
   });
 
-  void it("the export check alone refuses the thenable: the one import finds no module namespace", () => {
+  void it("the export check refuses the thenable by the static rule and runs none of it; the one import alone, locked down, finds no module namespace", async () => {
     const dir = edition("thenable", { "index.js": THENABLE });
     const findings = runExportCheck(dir);
     console.log(`THEN-EXPORT the export check:\n${findings.map((f) => `${f.file}: ${f.rule}: ${f.detail}`).join("\n")}`);
-    assert.ok(
-      findings.some((f) => f.rule === "entry-unloadable" && f.detail.includes("did not import as a module namespace")),
-      findings.map((f) => `${f.rule}: ${f.detail}`).join("\n"),
-    );
+    assert.deepEqual(findings, checkSource(dir), "the loader's static findings: no child ran (R10, NODE-12)");
+    assert.ok(findings.some((f) => f.rule === "then-export"));
+    // CSR-WO-3004 R10: the one import's own layer, with no static rule before it.
+    const out = await lockedImport(dir);
+    assert.match(out, /^RESULT \w+: .*did not import as a module namespace/m, out);
   });
 
   void it("the node alone: installed from its bundle, signed, and started by the core's entry with the release check on, it refuses the thenable", { timeout: 120_000 }, async () => {
@@ -132,16 +134,14 @@ void describe("CSR-WO-3004 R9-3: an edition that exports then (NODE-9; rule (c))
     }
   });
 
-  void it("the limit: a then that hands on another module's namespace is refused statically; without the boundary the export check sees the namespace the node would take", () => {
+  void it("the limit: a then that hands on another module's namespace is refused statically; without the boundary the one import takes that namespace", async () => {
     const sibling = ["export const configSchema = 1;", "export const extra = 2;", ""].join("\n");
     const dir = edition("sibling", { "index.js": `import * as other from "./other.js";\n${EXPORTS.join("\n")}\nexport function then(resolve) {\n  resolve(other);\n}\n`, "other.js": sibling });
     assert.deepEqual(checkSource(dir).filter((f) => f.rule === "then-export").map((f) => f.file), ["index.js"], "the static rule refuses it");
-    // The runtime check passes it (the result is a namespace): what is checked is other.js's exports, the same the node
-    // would take, so the export check refuses on what it sees there (an export not declared, a schema that is not one).
-    const findings = runExportCheck(dir);
-    console.log(`THEN-EXPORT the sibling's export check:\n${findings.map((f) => `${f.file}: ${f.rule}: ${f.detail}`).join("\n")}`);
-    assert.ok(findings.some((f) => f.rule === "export-undeclared" && f.detail.startsWith("export extra:")), "it sees the sibling's exports");
-    assert.ok(findings.some((f) => f.rule === "kind-mismatch" && f.detail.startsWith("export configSchema:")), "and judges the sibling's values, not the entry's");
-    assert.ok(!findings.some((f) => f.detail.includes("did not import as a module namespace")));
+    // The one import's check passes it (the result is a namespace): what the node takes is other.js's exports, so the
+    // export rules, run on what the import returned, would judge those (an export not declared, a schema that is not one).
+    const out = await lockedImport(dir);
+    console.log(`THEN-EXPORT the sibling, imported locked down:\n${out}`);
+    assert.match(out, /^RESULT loaded configSchema,extra$/m, "the one import hands on the sibling's namespace");
   });
 });

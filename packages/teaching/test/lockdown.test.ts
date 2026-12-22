@@ -74,11 +74,13 @@ function outcomesOf(match: RegExp): [string, string][] {
 }
 
 void describe("CSR-WO-3004: the known reproductions of the in-process class, as an installed edition the core's entry starts", () => {
-  void it("the supply boundary's only findings in the probe edition are its writes to the built-ins, its exports pass, and the node starts and serves it", () => {
+  void it("the supply boundary's only findings in the probe edition are its writes to the built-ins, the loader runs none of it for them, and the node starts and serves it", () => {
     // R9-2: a write to a global, a member of one or a prototype is refused statically too, as the second layer over the
-    // lockdown this probe measures; every other rule, and the export check, admit the probe.
+    // lockdown this probe measures; every other rule admits the probe. R10: the export check is the core's loader, which
+    // checks first, so it refuses the probe with those same findings and starts no child (NODE-12); the node's own start
+    // runs no static rule, and imports the probe locked down.
     assert.ok(findings.length > 0 && findings.every((f) => f.rule === "global-write"), findings.map((f) => `${f.rule}: ${f.detail}`).join("\n"));
-    assert.deepEqual(exportFindings, [], "the export check admits the probe");
+    assert.deepEqual(exportFindings, findings, "the loader refuses the probe by its static findings alone");
     assert.ok(node?.port !== undefined, `the node listens: ${node?.output ?? ""}`);
     assert.ok(outcomes.size > 0, "the probe answered its call");
   });

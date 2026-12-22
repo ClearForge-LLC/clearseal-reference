@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { type EditionFile, type EditionFiles, heldToChecked } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 import { checkSource } from "../boundary/supply-boundary.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
@@ -171,6 +172,26 @@ function inChild(name: string, body: string): Promise<string> {
   child.stderr.on("data", (c: Buffer) => (output += c.toString()));
   return new Promise((resolve) => child.on("close", () => resolve(output)));
 }
+
+void describe("CSR-WO-3004 R10 (NODE-12, F79): the loader's child loads only the files the static rules read", () => {
+  void it("red-proof: a walk is held to the digests the static rules recorded: another digest, a missing path, an extra one, or none at all is refused; the same set passes", () => {
+    const root = join(DIR, "held");
+    writeEdition(root, "@clearseal-r10/held", { "index.js": EDITION, "lib/a.js": "export const a = 1;\n" });
+    const file = (path: string, sha256: string): EditionFile => ({ path: join(root, ...path.split("/")), sha256 });
+    const files: EditionFiles = { name: "@clearseal-r10/held", root, files: [file("index.js", "a".repeat(64)), file("lib/a.js", "b".repeat(64))], manifest: file("package.json", "c".repeat(64)), builtins: [] };
+    const same = { "index.js": "a".repeat(64), "lib/a.js": "b".repeat(64), "package.json": "c".repeat(64) };
+    assert.doesNotThrow(() => heldToChecked(files, same));
+    const refused: [string, Record<string, unknown> | undefined][] = [
+      ["no digests", undefined],
+      ["an empty set", {}],
+      ["another digest", { ...same, "lib/a.js": "d".repeat(64) }],
+      ["a missing path", { "index.js": same["index.js"], "package.json": same["package.json"] }],
+      ["an extra path", { ...same, "lib/b.js": "e".repeat(64) }],
+      ["a path under another name", { "index.js": same["index.js"], "lib/A.js": same["lib/a.js"], "package.json": same["package.json"] }],
+    ];
+    for (const [label, checked] of refused) assert.throws(() => heldToChecked(files, checked), /its files are not the ones the static rules read/, label);
+  });
+});
 
 void describe("CSR-WO-3004 R3 (NODE-9): the hook judges by the list it is given, never for want of one", () => {
   void it("an empty list, another edition's list, and the right paths with other digests: each refuses the files of the edition itself; its own list loads it", async () => {

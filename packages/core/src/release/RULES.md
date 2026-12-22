@@ -666,11 +666,12 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
     permission model), and a time limit, at which an edition still running is refused. Before R8 the export check ran
     an edition with a finding, unlocked, as the operator, in the repository. Since R9 that child is the core's one
     loader for every purpose but the node's own (`node/edition-loader.ts`, node/RULES.md NODE-12), and pin goes
-    through it too.
+    through it too. Since R10 that loader runs rules (a) to (i) itself, on the copy it will load, and holds its child
+    to the files they read, by digest: the export check is the loader, and no caller can run the child on an edition
+    the rules refuse.
     - Red-proofs (`test/boundary/supply-boundary.test.ts`): "red-proof R8-1: an edition that writes a file at import is
-      refused by its static findings, and none of its code runs"; "red-proof R8-1: the export check alone, with no
-      static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes
-      nothing"; "R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its
+      refused by its static findings, and none of its code runs"; "red-proof R10 (F79): the export check alone is the core's
+      loader, which checks first: the same edition is refused by its static findings, and none of its code runs"; "R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its
       export, and its import saw frozen built-ins"; "R8-1: the child holds none of the caller's variables, runs in its
       own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused";
       "R8-1: the export check runs in no checkout: a temporary directory inside one is refused, and the check runs

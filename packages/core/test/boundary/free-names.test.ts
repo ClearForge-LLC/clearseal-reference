@@ -19,6 +19,7 @@ import { after, describe, it } from "node:test";
 
 import { checkSource, FORBIDDEN_GLOBALS, PERMITTED_GLOBALS } from "./supply-boundary.ts";
 import { LOCKDOWN_FLAGS, NETWORK_GLOBALS } from "../../src/node/lockdown.ts";
+import { lockedImport } from "../node/locked-import.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-free-names-"));
 after(() => {
@@ -69,6 +70,17 @@ const FREE: readonly Case[] = [
   ["a block's function, outside the block, in a file with no import or export", "js", `{ function ${N}() {} }\ntry { ${N}; } catch {}`, undefined, "helper"],
   ["a bare read in a file with no import or export", "js", `${N};`, undefined, "helper"],
   ["a name an export from another module carries on", "js", `export { ${N} } from "./other.js";\ntry { ${N}; } catch {}`],
+  // CSR-WO-3004 R10-3 (F81): a parameter's default is evaluated in a scope the parameters make, which the body's own names
+  // do not reach, so a name the body declares is still free in a default; one case for each kind of function.
+  ["F81: a declaration's default, with the name a var of its body", "js", `function f(a = ${N}) { var ${N}; return a; }\nf();`],
+  ["F81: an expression's default, with the name a function of its body", "js", `(function (a = ${N}) { function ${N}() {} return a; })();`],
+  ["F81: an arrow's default, with the name a const of its body", "js", `((a = ${N}) => { const ${N} = 1; return a + ${N}; })();`],
+  ["F81: a method's default, with the name a let of its body", "js", `({ m(a = ${N}) { let ${N} = 1; return a + ${N}; } }).m();`],
+  ["F81: a setter's default, with the name a var of its body", "js", `({ set s(a = ${N}) { var ${N} = a; } }).s = undefined;`],
+  ["F81: a constructor's default, with the name a var of its body", "js", `new (class { constructor(a = ${N}) { var ${N}; this.a = a; } })();`],
+  ["F81: an async function's default, with the name a var of its body", "js", `(async function (a = ${N}) { var ${N}; return a; })();`],
+  ["F81: a generator's default, with the name a var of its body", "js", `(function* (a = ${N}) { var ${N}; yield a; })().next();`],
+  ["F81: a destructured parameter's default, with the name a var of its body", "js", `(function ({ a = ${N} } = {}) { var ${N}; return a; })();`],
 ];
 
 /** Declared uses, which V8 resolves to the module's own binding: no lookup on the global object, and no finding. */
@@ -90,6 +102,10 @@ const BOUND: readonly Case[] = [
   ["a function in a file with no import or export", "js", `function ${N}() {}\n${N};`, undefined, "helper"],
   ["a const in an .mjs file", "mjs", `const ${N} = 1;\n${N};`],
   ["a local exported under another name", "js", `const ${N} = 1;\nexport { ${N} as renamed };\n${N};`],
+  // R10-3: what a default does see: an earlier parameter, and the scopes outside the function.
+  ["a default naming an earlier parameter", "js", `(function (${N} = 1, b = ${N}) { return b; })();`],
+  ["a default naming a binding of the module", "js", `const ${N} = 1;\n((a = ${N}) => { var ${N}; return a; })();`],
+  ["a default naming a binding of an enclosing function", "js", `(function () { var ${N} = 1; return (function (a = ${N}) { return a; })(); })();`],
 ];
 
 /** Writes one case as an edition package of its own, with the module it may import. */
@@ -175,7 +191,34 @@ void describe("CSR-WO-3004 R9-2: rule (c) refuses every free name but the global
     for (const n of ["Function", "eval", "WebAssembly", "Proxy", "Reflect", "global", "globalThis", "process", "navigator", "SharedArrayBuffer", "Atomics", "MessageChannel", "BroadcastChannel"]) assert.ok(!PERMITTED_GLOBALS.has(n), n);
   });
 
-  void it("a write to a built-in, a member of one or a prototype is refused in each form; one through an alias is the lockdown's (its stated limit)", () => {
+  void it("red-proof R10-5 (F76): the list is the globals the first-party editions use; each name R10 took off it is named, and each kept passes", () => {
+    // The first-party editions' free names, measured with the list emptied: the teaching edition and the core's probes.
+    const KEPT = [
+    "AbortSignal", "Array", "Buffer", "Date", "Error", "Event", "JSON", "Map",
+    "Object", "Promise", "RegExp", "String", "Symbol", "TextDecoder", "clearImmediate", "clearTimeout",
+    "console", "crypto", "performance", "setImmediate", "setTimeout", "undefined",
+    ];
+    // The names R9's list held and R10's does not: each is a finding now, until a request adds it (node/RULES.md NODE-12).
+    const REMOVED = [
+    "AggregateError", "ArrayBuffer", "AsyncDisposableStack", "BigInt", "BigInt64Array", "BigUint64Array", "Boolean", "DataView",
+    "DisposableStack", "EvalError", "FinalizationRegistry", "Float16Array", "Float32Array", "Float64Array", "Infinity", "Int16Array",
+    "Int32Array", "Int8Array", "Intl", "Iterator", "Math", "NaN", "Number", "RangeError",
+    "ReferenceError", "Set", "SuppressedError", "SyntaxError", "TypeError", "URIError", "Uint16Array", "Uint32Array",
+    "Uint8Array", "Uint8ClampedArray", "WeakMap", "WeakRef", "WeakSet", "decodeURI", "decodeURIComponent", "encodeURI",
+    "encodeURIComponent", "escape", "isFinite", "isNaN", "parseFloat", "parseInt", "unescape", "AbortController",
+    "Blob", "ByteLengthQueuingStrategy", "CloseEvent", "CompressionStream", "CountQueuingStrategy", "Crypto", "CryptoKey", "CustomEvent",
+    "DOMException", "DecompressionStream", "EventTarget", "File", "FormData", "Headers", "ReadableByteStreamController", "ReadableStream",
+    "ReadableStreamBYOBReader", "ReadableStreamBYOBRequest", "ReadableStreamDefaultController", "ReadableStreamDefaultReader", "Request", "Response", "SubtleCrypto", "TextDecoderStream",
+    "TextEncoder", "TextEncoderStream", "TransformStream", "TransformStreamDefaultController", "URL", "URLPattern", "URLSearchParams", "WritableStream",
+    "WritableStreamDefaultController", "WritableStreamDefaultWriter", "atob", "btoa", "clearInterval", "queueMicrotask", "setInterval", "structuredClone",
+    ];
+    assert.deepEqual([...PERMITTED_GLOBALS].sort(), [...KEPT].sort(), "the list is these names: a change to it changes this test");
+    const removed = new Set(checkSource(join(plantCase("r10-removed", "js", REMOVED.map((n) => `${n};`).join("\n")), "..")).filter((f) => f.rule === "free-name").map((f) => f.detail.split(":")[0]));
+    assert.deepEqual(REMOVED.filter((n) => !removed.has(n)), [], "each removed name is named");
+    assert.deepEqual(checkSource(join(plantCase("r10-kept", "js", KEPT.map((n) => `${n};`).join("\n")), "..")), [], "each kept name passes");
+  });
+
+  void it("a write to a built-in, a member of one or a prototype is refused in each form", () => {
     const writes: [string, string][] = [
       ["defineProperty on a prototype", 'Object.defineProperty(Object.prototype, "x", { get() { return 1; } });'],
       ["defineProperties", "Object.defineProperties(Array.prototype, {});"],
@@ -196,11 +239,119 @@ void describe("CSR-WO-3004 R9-2: rule (c) refuses every free name but the global
     }
     const proto = join(plantCase("proto-write", "js", "const a = {};\nconst b = {};\na.__proto__ = b;\na['__proto__'] = b;"), "..");
     assert.equal(checkSource(proto).filter((f) => f.rule === "prototype-write").length, 2, "a __proto__ write, by name or by key");
-    // The limit: an alias the rule does not follow. The lockdown freezes the built-ins, so this throws at run time.
-    const alias = join(plantCase("alias-write", "js", "const p = Object.getPrototypeOf({});\ntry { p.x = 1; } catch {}"), "..");
-    assert.deepEqual(checkSource(alias).filter((f) => f.rule === "global-write"), [], "an alias is not followed: the lockdown is the layer");
     // A fresh object a global makes is the edition's own.
     const fresh = join(plantCase("fresh-object", "js", 'const o = Object.defineProperty(Object.create(null), "x", { value: 1 });\no;'), "..");
     assert.deepEqual(checkSource(fresh).filter((f) => f.rule === "global-write"), []);
+  });
+});
+
+/** The targets a write case may reach, as the write oracle reads them. */
+type Target = "Object.prototype" | "Array.prototype" | "path" | "path.join" | "url";
+
+/** Plants each write case, runs each as a module in one child with no lockdown, and returns, by file, whether its write
+ *  reached its target there (V8's answer to "is this a write to the built-ins"). */
+function writeOracle(cases: readonly { file: string; target: Target }[]): Map<string, boolean> {
+  const runner = join(DIR, `write-oracle-${String(Math.random()).slice(2)}.mjs`);
+  writeFileSync(
+    runner,
+    `import path from "node:path";
+import url from "node:url";
+const wrote = [];
+for (const [u, target] of ${JSON.stringify(cases.map((c) => [pathToFileURL(c.file).href, c.target]))}) {
+  const join = path.join;
+  try { await import(u); } catch {}
+  const read = { "Object.prototype": () => Object.hasOwn(Object.prototype, "zzW"), "Array.prototype": () => Object.hasOwn(Array.prototype, "zzW"), path: () => Object.hasOwn(path, "zzW"), "path.join": () => path.join !== join, url: () => Object.hasOwn(url, "zzW") };
+  wrote.push(read[target]());
+  delete Object.prototype.zzW;
+  delete Array.prototype.zzW;
+  delete path.zzW;
+  delete url.zzW;
+  path.join = join;
+}
+console.log("WROTE " + JSON.stringify(wrote));
+`,
+  );
+  const r = spawnSync(process.execPath, [runner], { encoding: "utf8", env: {}, cwd: DIR });
+  const line = /^WROTE (.*)$/m.exec(r.stdout)?.[1];
+  assert.ok(line !== undefined, `the write oracle ran: ${r.stdout}${r.stderr}`);
+  const wrote = JSON.parse(line) as boolean[];
+  return new Map(cases.map((c, i) => [c.file, wrote[i] === true]));
+}
+
+/** Writes one write case as an edition package, declaring the built-ins it imports. */
+function plantWrite(id: string, source: string): string {
+  const file = plantCase(id, "js", source);
+  const builtins = ["node:path", "node:url"].filter((b) => source.includes(`"${b}"`));
+  writeFileSync(join(file, "..", "package.json"), JSON.stringify({ name: `@clearseal-planted/free-${id}`, private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { exports: { configSchema: "configuration-schema" }, builtins } }));
+  return file;
+}
+
+/** The rules that refuse a write to the built-ins, or a defining call or alias the rule cannot read to its target. */
+const WRITE_RULES = new Set(["global-write", "prototype-write", "defining-call-unread", "defining-alias"]);
+
+void describe("CSR-WO-3004 R10-4 (F82): the write rule follows each form to its target", () => {
+  /** [label, source, the target V8 writes when it runs]. Each was a form R9's rule missed. */
+  const FORMS: readonly [string, string, Target][] = [
+    ["the defining function called through a comma", '(0, Object.defineProperty)(Object.prototype, "zzW", { value: 1, configurable: true });', "Object.prototype"],
+    ["the defining function by call", 'Object.defineProperty.call(null, Object.prototype, "zzW", { value: 1, configurable: true });', "Object.prototype"],
+    ["the defining function by apply", 'Object.defineProperty.apply(null, [Object.prototype, "zzW", { value: 1, configurable: true }]);', "Object.prototype"],
+    ["the defining function with spread arguments", "Object.assign(...[Object.prototype, { zzW: 1 }]);", "Object.prototype"],
+    ["a prototype through an instance's constructor", "({}).constructor.prototype.zzW = 1;", "Object.prototype"],
+    ["a prototype through an instance's __proto__", "[].__proto__.zzW = 1;", "Array.prototype"],
+    ["a prototype through getPrototypeOf of an instance", "Object.getPrototypeOf([]).zzW = 1;", "Array.prototype"],
+    ["the defining function by a destructured alias (F77)", 'const { defineProperty } = Object;\ndefineProperty(Object.prototype, "zzW", { value: 1, configurable: true });', "Object.prototype"],
+    ["the defining function by a renamed destructured alias", 'const { defineProperty: d } = Object;\nd(Object.prototype, "zzW", { value: 1, configurable: true });', "Object.prototype"],
+    ["the defining function by a const alias", 'const d = Object.defineProperty;\nd(Object.prototype, "zzW", { value: 1, configurable: true });', "Object.prototype"],
+    ["a built-in module's object, a member written", 'import path from "node:path";\npath.zzW = 1;', "path"],
+    ["a built-in module's object, a member replaced", 'import path from "node:path";\npath.join = () => "/x";', "path.join"],
+    ["a built-in module's object by its namespace's default", 'import * as p from "node:path";\np.default.zzW = 1;', "path"],
+    ["a built-in module's object, defined on", 'import url from "node:url";\nObject.defineProperty(url, "zzW", { value: 1, configurable: true });', "url"],
+  ];
+
+  void it("each form writes the built-ins where no lockdown ran, and the rule refuses each", () => {
+    const planted = FORMS.map(([label, source, target], i) => ({ label, target, file: plantWrite(`f82-${String(i)}`, source) }));
+    const wrote = writeOracle(planted);
+    const rows: string[] = [];
+    for (const c of planted) {
+      const said = checkSource(join(c.file, "..")).filter((f) => WRITE_RULES.has(f.rule));
+      rows.push(`  ${c.label}: V8 ${wrote.get(c.file) === true ? "wrote" : "did not write"} ${c.target}; boundary ${said.map((f) => f.rule).join(", ") || "nothing"}`);
+      assert.equal(wrote.get(c.file), true, `${c.label}: the case writes its target in V8 (else it proves nothing)`);
+      assert.ok(said.length > 0, `${c.label}: refused`);
+    }
+    console.log(`R10-4 WRITE FORMS (${String(planted.length)}):\n${rows.join("\n")}`);
+  });
+
+  // The stated limit: the rule reads no binding's value, so a built-in held in a binding is not followed (FEEDBACK §18,
+  // logged Low under the gate's clause because this test shows the lockdown refusing each exact form, NODE-3).
+  const LIMIT: readonly [string, string, Target][] = [
+    ["a global held in a binding", "const O = Object;\nO.prototype.zzW = 1;", "Object.prototype"],
+    ["a prototype held in a binding", "const proto = Object.prototype;\nproto.zzW = 1;", "Object.prototype"],
+    ["a prototype of an instance held in a binding", "const p = Object.getPrototypeOf({});\np.zzW = 1;", "Object.prototype"],
+    ["a prototype destructured from its global", "const { prototype } = Object;\nprototype.zzW = 1;", "Object.prototype"],
+    ["a prototype handed to a function", "function f(o) { o.zzW = 1; }\nf(Object.prototype);", "Object.prototype"],
+    ["a prototype in a binding, then defined on", 'const p = Object.prototype;\nObject.defineProperty(p, "zzW", { value: 1, configurable: true });', "Object.prototype"],
+    ["a prototype held in an array", "const a = [Object.prototype];\na[0].zzW = 1;", "Object.prototype"],
+    ["a built-in module's object held in a binding", 'import path from "node:path";\nconst q = path;\nq.zzW = 1;', "path"],
+  ];
+
+  void it("the stated limit: a built-in held in a binding is not followed; V8 writes each form where no lockdown ran, and the lockdown refuses each (NODE-3)", async () => {
+    const planted = LIMIT.map(([label, source, target], i) => {
+      const [imports, body] = source.startsWith("import ") ? [`${source.split("\n")[0] ?? ""}\n`, source.split("\n").slice(1).join("\n")] : ["", source];
+      const probe = `${imports}let refused = "no";\ntry {\n${body}\n} catch (e) {\n  refused = e.name;\n}\nexport const outcome = refused;\n`;
+      return { label, target, file: plantWrite(`limit-${String(i)}`, probe) };
+    });
+    const wrote = writeOracle(planted);
+    const rows: string[] = [];
+    for (const c of planted) {
+      const dir = join(c.file, "..");
+      assert.deepEqual(checkSource(dir).filter((f) => WRITE_RULES.has(f.rule)), [], `${c.label}: the rule does not follow a binding (else it belongs above)`);
+      assert.equal(wrote.get(c.file), true, `${c.label}: where no lockdown ran, it writes`);
+      // Locked down, through the one import: the write throws, and the edition says so.
+      const out = await lockedImport(dir);
+      rows.push(`  ${c.label}: ${(/^OUTCOME (.*)$/m.exec(out)?.[1] ?? out.trim())}`);
+      assert.match(out, /^RESULT loaded configSchema,outcome$/m, `${c.label}: ${out}`);
+      assert.match(out, /^OUTCOME "TypeError"$/m, `${c.label}: the frozen built-in refused the write: ${out}`);
+    }
+    console.log(`R10-4 THE LIMIT, LOCKED DOWN (${String(planted.length)}):\n${rows.join("\n")}`);
   });
 });

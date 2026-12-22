@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, describe, it } from "node:test";
 
 import { checkEdition, checkSource, CLEARSEAL_KEYS, editions, exportFindings, type Finding, KINDS, PACKAGE_KEYS, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";
-import { childRefusal, EDITION_LOAD_TIMEOUT_MS, parseReport, REPORT_MARKER } from "../../src/node/edition-loader.ts";
+import { childRefusal, EDITION_LOAD_TIMEOUT_MS, loadEdition, parseReport, REPORT_MARKER } from "../../src/node/edition-loader.ts";
 import { CAGE_METHODS, CAGE_METHODS_COVER_THE_INTERFACE, RecordingCage } from "../../src/containment/cage.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 
@@ -84,8 +84,11 @@ void describe("the supply boundary (N1)", () => {
   for (const [name, label, rule] of committed) {
     void it(`red-proof ${label}: the planted edition goes red, naming the file and the rule`, () => {
       const findings = checkEdition(join(FIXTURES, name));
-      console.log(`PLANTED ${name}\n${show(findings)}`);
-      assert.match(show(findings), rule);
+      // The static rules on the edition where it lies; the loader runs them on its copy, and refuses with no child.
+      const source = checkSource(join(FIXTURES, name));
+      console.log(`PLANTED ${name}\n${show(source.length > 0 ? source : findings)}`);
+      assert.match(show(source.length > 0 ? source : findings), rule);
+      if (source.length > 0) assert.ok(findings.length > 0 && !findings.some((f) => f.rule === "check-failed"), show(findings));
     });
   }
 
@@ -155,32 +158,48 @@ export async function h1() {
     void it(`red-proof ${label}`, () => {
       const dir = make();
       const findings = checkEdition(dir);
-      console.log(`PLANTED ${name}\n${show(findings)}`);
-      assert.match(show(findings), rule);
-      // CSR-WO-3004 R8-1: while any static finding stands, no code of the edition runs: the findings are the static ones.
       const source = checkSource(dir);
-      if (source.length > 0) assert.deepEqual(findings, source, "the export check ran an edition the static rules refused");
+      console.log(`PLANTED ${name}\n${show(source.length > 0 ? source : findings)}`);
+      assert.match(show(source.length > 0 ? source : findings), rule);
+      // CSR-WO-3004 R8-1, R10: while any static finding stands, no code of the edition runs. The loader runs the same rules
+      // on its own copy of the edition (all but the top-level test/ and node_modules/), so an import into those resolves
+      // to no file there, and a path that climbs out lands elsewhere: the copy's findings may word the same refusal
+      // otherwise, and are never empty.
+      if (source.length > 0) assert.ok(findings.length > 0 && !findings.some((f) => f.rule === "check-failed" || f.rule === "entry-unloadable"), `the export check ran an edition the static rules refused: ${show(findings)}`);
     });
   }
 
-  // CSR-WO-3004 R8-1: the export check's own layers, each held with an edition the static rules refuse (so checkEdition
-  // never runs it), by the export check alone. Its report is authenticated by a nonce the edition never sees; it loads the
-  // edition as a node does, after the lockdown and through the load hook.
+  // CSR-WO-3004 R10 (NODE-12, F79): the export check is the core's loader, which applies the static rules to the copy it
+  // would load and starts no child while any finding stands. An edition they refuse never reaches the child's own layers
+  // now: each is refused with the static findings themselves, and nothing of it runs. The load hook's layers are proved
+  // in children that lock down and call the one import (test/node/edition-files.test.ts); the report's nonce is proved
+  // below, with an edition the rules admit.
   const made = (n: string): string => (planted.find(([, name]) => name === n) as (typeof planted)[number])[2]();
-  const child: [string, () => string, RegExp][] = [
-    ["F2: an entry that prints [] and exits when the checker's child loads it", () => made("f2"), /package\.json: check-failed: the export check did not complete: 0 authenticated report lines/],
-    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", () => made("f2-forged"), /check-failed: the export check did not complete: 0 authenticated report lines \(1 report-looking lines\)/],
-    ["F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it", () => made("f2-stdin"), /entry-unloadable: the entry does not load as a node loads it: .* imports node:fs, a built-in its package\.json does not name/],
-    ["an exported Proxy, whose members the check cannot read", () => plantJs("exported-proxy-js", { config: "configuration-schema" }, "export const config = new Proxy({ type: \"object\" }, { ownKeys: () => [] });\n"), /control-exported: export config: carries a Proxy, whose members cannot be read/],
-    ["a core value re-exported: the load hook refuses the edition's import of the core", () => plantJs("reexport-js", START, 'export { loadPinnedRegistry as start } from "@clearseal/core";\n'), /entry-unloadable: the entry does not load as a node loads it: .*imports .*, which is no file of its own/],
+  const refusedFirst: [string, () => string][] = [
+    ["F2: an entry that prints [] and exits when the checker's child loads it", () => made("f2")],
+    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", () => made("f2-forged")],
+    ["F2 variant: an entry that would read stdin for the nonce", () => made("f2-stdin")],
+    ["an exported Proxy, whose members the check cannot read", () => plantJs("exported-proxy-js", { config: "configuration-schema" }, "export const config = new Proxy({ type: \"object\" }, { ownKeys: () => [] });\n")],
+    ["a core value re-exported", () => plantJs("reexport-js", START, 'export { loadPinnedRegistry as start } from "@clearseal/core";\n')],
   ];
-  for (const [label, dir, rule] of child) {
-    void it(`red-proof the export check alone: ${label}`, () => {
-      const findings = runExportCheck(dir());
+  for (const [label, dir] of refusedFirst) {
+    void it(`red-proof R10: the export check alone checks first: ${label} is refused by the static rules, and never runs`, () => {
+      const d = dir();
+      const findings = runExportCheck(d);
       console.log(`EXPORT CHECK ${label}\n${show(findings)}`);
-      assert.match(show(findings), rule);
+      assert.ok(findings.length > 0);
+      assert.deepEqual(findings, checkSource(d), "the export check's findings are the static rules' own: no child ran");
     });
   }
+
+  void it("red-proof: a report line an admitted edition prints, with a nonce it guessed, is not the child's: the child's own report is the one read", () => {
+    const forged = `${REPORT_MARKER}${JSON.stringify({ nonce: "0".repeat(64), result: { findings: [] }, env: [], cwd: "/", write: false, read: false })}`;
+    const dir = plantJs("f2-console", { config: "configuration-schema" }, `console.log(${JSON.stringify(forged)});\nexport const config = 1;\n`);
+    assert.deepEqual(checkSource(dir), [], "the static rules admit it: it names console, a permitted global");
+    const findings = runExportCheck(dir);
+    console.log(`EXPORT CHECK a forged report line\n${show(findings)}`);
+    assert.match(show(findings), /kind-mismatch: export config: declared configuration-schema/, "the child's own report, not the edition's empty one");
+  });
 
   void it("an edition of two exports, with no scaffold, is clean: the node's entry is the core's own", () => {
     const findings = checkSource(plant("own-entry", { definitions: "tool-definitions", configSchema: "configuration-schema" }, { "src/index.ts": `export const definitions = [${TOOL}];\nexport const configSchema = { type: "object" };\n` }));
@@ -223,6 +242,10 @@ export async function h1() {
     const findings = checkSource(dir);
     console.log(`PLANTED symlink\n${show(findings)}`);
     assert.match(show(findings), /src\/reg\.ts: symlink: a symbolic link in an edition's tree/);
+    // CSR-WO-3004 R10 (F79): the loader refuses a link as it refuses a special file, before it copies anything.
+    const loaded = loadEdition(dir, "exports");
+    assert.ok(!loaded.ok && loaded.stage === "setup", JSON.stringify(loaded));
+    assert.match(loaded.detail, /reg\.ts is a link: an edition's tree holds files and directories/);
   });
 
   void it("A8: an edition that patches built-ins cannot blind the check of the next one (each runs in its own process)", () => {
@@ -501,12 +524,14 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
     assert.equal(existsSync(marker), false, "the edition's code never ran");
   });
 
-  void it("red-proof R8-1: the export check alone, with no static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes nothing", () => {
+  void it("red-proof R10 (F79): the export check alone is the core's loader, which checks first: the same edition is refused by its static findings, and none of its code runs", () => {
     const marker = join(OUT, "by-export-check");
-    const findings = runExportCheck(writer("r8-writer-alone", marker));
+    const dir = writer("r8-writer-alone", marker);
+    const findings = runExportCheck(dir);
     console.log(`R8-1 the export check alone: ${show(findings)}`);
-    assert.match(show(findings), /entry-unloadable: the entry does not load as a node loads it: .*--allow-fs-write/);
-    assert.equal(existsSync(marker), false, "the child wrote no file");
+    assert.deepEqual(findings, checkSource(dir), "the loader's own static findings");
+    assert.match(show(findings), /src\/index\.js: process-referenced: process/);
+    assert.equal(existsSync(marker), false, "the edition's code never ran");
   });
 
   void it("R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its export, and its import saw frozen built-ins", () => {
@@ -561,9 +586,10 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
       const dir = plantJs("r8-name", { configSchema: "configuration-schema" }, 'export const configSchema = { type: "object" };\n');
       const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
       writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, name: bad }));
+      assert.ok(checkSource(dir).some((f) => f.rule === "install-time" && f.detail.startsWith(`name: ${JSON.stringify(bad)} is not a package name npm installs`)), bad);
+      // R10: the loader's copy lands at the name's place, so it refuses the name before it copies anything or checks.
       const findings = checkEdition(dir);
-      assert.ok(findings.some((f) => f.rule === "install-time" && f.detail.startsWith(`name: ${JSON.stringify(bad)} is not a package name npm installs`)), `${bad}: ${show(findings)}`);
-      assert.ok(!findings.some((f) => f.rule === "check-failed" || f.rule === "entry-unloadable"), `${bad}: no export check ran`);
+      assert.deepEqual(show(findings), `package.json: check-failed: the export check did not run: ${JSON.stringify(bad)} is not a package name npm installs`, bad);
     }
   });
 
@@ -619,7 +645,7 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
   });
 
   void it("red-proof R8-3: an edition that keeps a timer running from its import is refused at the time limit, not waited on", () => {
-    const dir = plantJs("r8-interval", { definitions: "tool-definitions", configSchema: "configuration-schema" }, `setInterval(() => undefined, 1000);\nexport const configSchema = { type: "object" };\nexport const definitions = [${TOOL}];\n`);
+    const dir = plantJs("r8-interval", { definitions: "tool-definitions", configSchema: "configuration-schema" }, `const again = () => setTimeout(again, 1000);\nagain();\nexport const configSchema = { type: "object" };\nexport const definitions = [${TOOL}];\n`);
     assert.deepEqual(checkSource(dir), [], "the static rules admit it");
     const started = Date.now();
     const findings = checkEdition(dir, { timeoutMs: 3_000 });

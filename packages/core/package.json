@@ -21,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p test/sdk-client/tsconfig.json"
   },
   "dependencies": {
+    "typescript": "6.0.3",
     "z-schema": "12.9.0"
   },
   "devDependencies": {

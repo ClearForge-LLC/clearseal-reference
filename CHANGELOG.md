@@ -484,6 +484,17 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3004 R10:** the core's edition loader checks, then loads. It runs the supply boundary's static rules on the
+  copy it would hand its child, starts no child while they find anything, and holds its child to the files those rules read,
+  by digest; it refuses a link in an edition's tree as it refuses a special file. The rules move into the core
+  (`node/edition-check.ts`), and with them the TypeScript parser becomes the core's second runtime dependency,
+  `typescript` 6.0.3, pinned exactly: the rules read an edition's source with it, and writing a JavaScript parser of
+  our own is the larger risk. Only that file imports it, and the node's own start never loads it. Pin reads an
+  edition's list once, and the manifest it writes is the one its diff showed. Rule (c) permits only the globals the first-party
+  editions use (22 names; how to add one is in `node/RULES.md` NODE-12), resolves a name in a parameter's default where V8
+  does, outside the body's own names, and follows a write to the built-ins through `call`, `apply`, a comma, spread arguments, a readable alias, a
+  prototype reached through an instance, and a built-in module's object. An edition that names a global off the list
+  (`Math`, `Number`, `Set`, `URL`, `setInterval`, …) is now refused until the list adds it.
 - **CSR-WO-3004 R9:** `npm run pin` takes `--edition <package dir>` in place of `--definitions <module>`, and loads the
   edition the node's way, in the core's locked-down child; `--definitions` is refused with the replacement named. The
   supply boundary refuses a name an edition does not bind unless it is a permitted global, a write to a global or a

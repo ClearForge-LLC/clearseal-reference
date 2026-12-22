@@ -23,6 +23,10 @@ export class LockdownError extends Error {
   override name = "LockdownError";
 }
 
+/** The core's child loader's report line (node/edition-loader.ts): its marker, then JSON { nonce, env, cwd, write, read,
+ *  result }. Here, where the child (node/edition-child.ts) can import it without the loader's static rules. */
+export const REPORT_MARKER = "clearseal-edition-report ";
+
 /** Not read: the edition's own tests and its dependencies' trees. Nothing shipped may import into them. */
 export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
 
@@ -100,6 +104,16 @@ export interface EditionFiles {
   readonly files: readonly EditionFile[];
   readonly manifest: EditionFile;
   readonly builtins: readonly string[];
+}
+
+/**
+ * CSR-WO-3004 R10 (NODE-12, F79): holds `files`, a walk in the loader's child, to the digests the static rules recorded
+ * for the copy they read (by path relative to the package, "/"-separated): the same paths, the same bytes, and no other.
+ * Throws when they differ, before anything of the edition loads.
+ */
+export function heldToChecked(files: EditionFiles, checked: Readonly<Record<string, unknown>> | undefined): void {
+  const here = new Map([...files.files, files.manifest].map((f) => [relative(files.root, f.path).split(sep).join("/"), f.sha256] as const));
+  if (checked === undefined || here.size !== Object.keys(checked).length || [...here].some(([k, v]) => !Object.hasOwn(checked, k) || checked[k] !== v)) throw new Error("its files are not the ones the static rules read");
 }
 
 /** The kernel's real path of `path` (fs.realpathSync is lexical on `..` after a link; the native one is not). */

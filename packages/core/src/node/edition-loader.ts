@@ -18,24 +18,23 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 
-import { editionWalk, packageDirFor, SKIP_TOP } from "./edition-files.ts";
+import { type Checked, checkTree, CORE_DIR, corePackages, type Finding, PACKAGE_NAME } from "./edition-check.ts";
+import { editionWalk, REPORT_MARKER, SKIP_TOP } from "./edition-files.ts";
 import { LOCKDOWN_FLAGS } from "./lockdown.ts";
 import { CORE_PACKAGE } from "../release/digest.ts";
 import { parseJsonStrict } from "../transport/json.ts";
 
-/** A package name npm installs (lower case, at most 214 characters, an optional scope): one whose copy lands at its own
- *  place under the install's node_modules, and nowhere else. */
-export const PACKAGE_NAME = /^(?=.{1,214}$)(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+/** Named here for the loader's callers: the static rules' name rule, and the child's report marker. */
+export { PACKAGE_NAME } from "./edition-check.ts";
+export { REPORT_MARKER } from "./edition-files.ts";
+
 
 /** How long a child may run before it is killed and its edition refused. Generous, for a slow runner: the teaching
  *  edition's export check takes well under a second. */
 export const EDITION_LOAD_TIMEOUT_MS = 60_000;
 
-/** The child's report line: its marker, then JSON { nonce, env, cwd, write, read, result }. */
-export const REPORT_MARKER = "clearseal-edition-report ";
 
 /** The scratch directories' prefix, under the system's temporary directory. */
 export const SCRATCH_PREFIX = "clearseal-edition-";
@@ -58,8 +57,13 @@ export interface LoadOptions {
   timeoutMs?: number;
 }
 
-/** What came back: the purpose's plain data, or why there is none. `stage` says whether the child ever ran. */
-export type Loaded = { ok: true; result: Record<string, unknown> } | { ok: false; stage: "setup" | "run"; detail: string };
+/** What came back: the purpose's plain data, or why there is none. `stage` says how far it got: refused before anything
+ *  was copied (`setup`), refused by the static rules on the copy, with their findings, and never run (`check`), or run
+ *  and refused (`run`). */
+export type Loaded =
+  | { ok: true; result: Record<string, unknown> }
+  | { ok: false; stage: "setup" | "run"; detail: string }
+  | { ok: false; stage: "check"; detail: string; findings: readonly Finding[] };
 
 /** The child's report: what its purpose found, and the process it ran in as it saw that process before the edition
  *  loaded (the names of its environment, its working directory, whether it could write a file, whether it could read
@@ -128,8 +132,6 @@ function outsideCheckout(path: string): boolean {
   }
 }
 
-/** This core's package directory: the loader lies at <core>/src/node or <core>/dist/node. */
-const CORE_DIR = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
 
 /** A fresh scratch directory outside every checkout, or why there is none (thrown). The bundle check installs a bundle in
  *  one too (test/boundary/supply-boundary.ts). */
@@ -153,29 +155,19 @@ function installCore(install: string): void {
   const core = join(install, "node_modules", ...CORE_PACKAGE.split("/"));
   if (!existsSync(join(CORE_DIR, "dist", "node", "edition-child.js"))) throw new Error(`the core at ${CORE_DIR} is not built (no dist/node/edition-child.js): build it first`);
   for (const f of ["package.json", "dist", "schemas"]) cpSync(join(CORE_DIR, f), join(core, f), { recursive: true, dereference: true });
-  const copied = new Map<string, string>();
-  const deps = (dir: string): string[] => Object.keys(isRecord(readPackage(dir)["dependencies"]) ? (readPackage(dir)["dependencies"] as Record<string, unknown>) : {});
-  const queue: [string, string][] = deps(CORE_DIR).map((n) => [CORE_DIR, n]);
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    const [from, name] = next;
-    const dir = packageDirFor(name, join(from, "package.json"));
-    if (dir === undefined) throw new Error(`the core's dependency ${name} is not installed beside it`);
-    const real = realpathSync(dir);
-    const prior = copied.get(name);
-    if (prior !== undefined) {
-      if (prior !== real) throw new Error(`the core's tree holds two copies of ${name}`);
-      continue;
-    }
-    copied.set(name, real);
-    cpSync(real, join(install, "node_modules", ...name.split("/")), { recursive: true, dereference: true });
-    for (const d of deps(real)) queue.push([real, d]);
-  }
+  for (const [name, real] of corePackages()) cpSync(real, join(install, "node_modules", ...name.split("/")), { recursive: true, dereference: true });
 }
 
 /**
  * Loads the edition whose package lies in `dir`, for `purpose`, in a locked-down child of its own, and returns what the
  * child reports: plain data. The edition's name must be one npm installs, so its copy lands at its own place (FEEDBACK
- * F69). Never throws for the edition's sake: a failure is `{ ok: false }`, naming whether the child ran.
+ * F69). Never throws for the edition's sake: a failure is `{ ok: false }`, naming how far it got.
+ *
+ * CSR-WO-3004 R10 (NODE-12, FEEDBACK F79): check, then load. A link or special file anywhere in the tree is refused
+ * before anything is copied. The copy is judged by the supply boundary's static rules (node/edition-check.ts), and no
+ * child starts while any finding stands. The child is handed the digest of every file the rules read, holds its own
+ * walk of the copy to exactly those before it imports anything, and its load hook holds each load to them (NODE-9): what
+ * runs is what was checked. No caller can load an edition another way: this is the only call of the child.
  */
 export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions = {}): Loaded {
   const given = options.env ?? {};
@@ -183,13 +175,18 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
   try {
     // F68: an entry that is no file, directory or link (a named pipe, a socket, a device) is refused before anything in
     // the tree is read: reading one can block, and npm installs none.
-    let special: string | undefined;
+    // F79: so is a link. The permission model follows a link wherever it leads, so one shipped in the tree would be a
+    // read outside the copy; and npm's install of an edition from its bundle holds none.
+    let walked: { links: string[]; others: string[] };
     try {
-      special = editionWalk(dir).others[0];
+      walked = editionWalk(dir);
     } catch (err) {
       return { ok: false, stage: "setup", detail: `its tree does not read: ${err instanceof Error ? err.message : "error"}` };
     }
+    const special = walked.others[0];
     if (special !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, special).split(sep).join("/")} is neither a file, a directory nor a link` };
+    const link = walked.links[0];
+    if (link !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, link).split(sep).join("/")} is a link: an edition's tree holds files and directories` };
     let name: unknown;
     try {
       name = readPackage(dir)["name"];
@@ -198,6 +195,7 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
     }
     if (typeof name !== "string" || !PACKAGE_NAME.test(name)) return { ok: false, stage: "setup", detail: `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs` };
     let install: string;
+    let target: string;
     let cwd: string;
     let child: string;
     try {
@@ -206,13 +204,21 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
       cwd = join(scratch, "cwd");
       mkdirSync(cwd);
       installCore(install);
-      const target = join(install, "node_modules", ...name.split("/"));
+      target = join(install, "node_modules", ...name.split("/"));
       if (relative(join(install, "node_modules"), target).split(sep)[0] === "..") throw new Error(`${name} would be copied outside the install`);
       cpSync(dir, target, { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIP_TOP.has(relative(dir, src).split(sep)[0] ?? "") });
       child = join(install, "node_modules", ...CORE_PACKAGE.split("/"), "dist", "node", "edition-child.js");
     } catch (err) {
       return { ok: false, stage: "setup", detail: err instanceof Error ? err.message : "error" };
     }
+    // The static rules, on the copy the child will load. Nothing runs while any finding stands.
+    let checked: Checked;
+    try {
+      checked = checkTree(target);
+    } catch (err) {
+      return { ok: false, stage: "setup", detail: `the static rules did not complete: ${err instanceof Error ? err.message : "error"}` };
+    }
+    if (checked.findings.length > 0) return { ok: false, stage: "check", detail: `${String(checked.findings.length)} finding(s) of the supply boundary's static rules, first ${checked.findings[0]?.file ?? ""}: ${checked.findings[0]?.rule ?? ""}`, findings: checked.findings };
     const timeout = options.timeoutMs ?? EDITION_LOAD_TIMEOUT_MS;
     const nonce = randomBytes(32).toString("hex");
     let out: string;
@@ -221,7 +227,7 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
         encoding: "utf8",
         env: { ...given },
         cwd,
-        input: `${nonce}\n${JSON.stringify(options.request ?? {})}`,
+        input: `${nonce}\n${JSON.stringify({ request: options.request ?? {}, checked: Object.fromEntries(checked.digests) })}`,
         stdio: ["pipe", "pipe", "pipe"],
         timeout,
         killSignal: "SIGKILL",
