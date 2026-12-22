@@ -1273,24 +1273,7 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof the export check's child alone, with no static rule before it: F2 variant: an entry that prints a report line of its own, with a nonce it guessed",
         "red-proof: a report line an admitted edition prints, with a nonce it guessed, is not the child's: the child's own report is the one read"
-      ]
-    },
-    {
-      "id": "boundary-report-required",
-      "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-1007a §1.4(b): anything short of one authenticated, well-formed report is a check-failed finding, never a clean result",
-      "touches": [
-        "packages/core/src/node/edition-loader.ts"
-      ],
-      "stub": "stubs/boundary-report-required.patch",
-      "tests": [
-        "packages/core/test/boundary/supply-boundary.test.ts"
-      ],
-      "mustFail": [
-        "red-proof the export check's child alone, with no static rule before it: F2: an entry that prints [] and exits when the checker's child loads it",
-        "red-proof the export check's child alone, with no static rule before it: F2 variant: an entry that prints a report line of its own, with a nonce it guessed"
       ]
     },
     {
@@ -2367,7 +2350,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4, R11 (the one name rule, rule (g) and the loader): an edition's name is none of the core's tree, nor nested under one",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/boundary-core-tree-name.patch",
       "tests": [
@@ -2520,7 +2503,7 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "red-proof: through the entry, a file that imports a built-in its package.json does not declare is refused at load, by either spelling; declared, it starts",
+        "red-proof: through the entry, a file that imports a built-in its package.json does not declare is refused at start by the rules, and at load by the hook alone, by either spelling; declared, it starts",
         "the declared set is the one read at start: a package.json rewritten after the walk declares nothing more"
       ]
     },
@@ -16518,7 +16501,7 @@
       ],
       "mustFail": [
         "NODE-11 (R8-2): after the lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was fixed first, or sits on a prototype of the global object",
-        "the lockdown: installed from its bundle, signed, and started by the core's entry with the release check on, the edition holds no network global, so it does not load, and reaches nothing"
+        "the lockdown alone: in the node's own sequence with no static rule before it, the edition holds no network global, so it does not load, and reaches nothing"
       ]
     },
     {
@@ -16826,10 +16809,10 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -16844,10 +16827,10 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -16862,10 +16845,10 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -16880,10 +16863,10 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -16898,10 +16881,10 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -16916,9 +16899,9 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -16949,10 +16932,10 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -16982,10 +16965,10 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs",
-        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs"
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "folder: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "linked: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone",
+        "source tree: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
       ]
     },
     {
@@ -17728,7 +17711,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R5 (rule (g), FEEDBACK F40): an edition's name that is no string is refused, not skipped past the core's tree",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/boundary-name-string.patch",
       "tests": [
@@ -17993,7 +17976,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "Rule (g), R8-1, F69: an edition's name is one npm installs, by the one name rule the loader reads too",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/boundary-package-name.patch",
       "tests": [
@@ -18063,8 +18046,7 @@
         "packages/core/test/node/then-export.test.ts"
       ],
       "mustFail": [
-        "the export check refuses the thenable by the static rule and runs none of it; the one import alone, locked down, finds no module namespace",
-        "the node alone: installed from its bundle, signed, and started by the core's entry with the release check on, it refuses the thenable"
+        "the export check refuses the thenable by the static rule and runs none of it; the one import alone, locked down, finds no module namespace"
       ]
     },
     {
@@ -18560,7 +18542,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R11 (F85): the core's tree is every name it declares in any dependency map, an optional package's included",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/placement-core-tree.patch",
       "tests": [
@@ -18577,7 +18559,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R11 (F85), NODE-12: the name rule refuses a built-in module's name",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/placement-builtin.patch",
       "tests": [
@@ -18595,7 +18577,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R11 (F85), NODE-12: the built-in names refused include those Node knows only with its node: prefix",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/placement-builtin-prefixed.patch",
       "tests": [
@@ -18613,7 +18595,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R11 (F85), NODE-12: the name rule refuses a name with a node_modules segment",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/placement-node-modules.patch",
       "tests": [
@@ -18726,7 +18708,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R11 (F85), NODE-12: the name rule refuses a segment ending in a dot or holding ~, which a file system may read as another name",
       "touches": [
-        "packages/core/src/node/edition-check.ts"
+        "packages/core/src/node/edition-name.ts"
       ],
       "stub": "stubs/placement-alias-marks.patch",
       "tests": [
@@ -18794,7 +18776,7 @@
     {
       "id": "parse-module-goal",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-3004 R12-1 (F94), rule (f): the static rules parse each file of an edition in the module goal, as Node runs it",
+      "control": "CSR-WO-3004 R12-1 (F94), rule (f): the static rules parse each file of an edition as a module, the goal Node gives it",
       "touches": [
         "packages/core/src/node/edition-check.ts"
       ],
@@ -18870,6 +18852,73 @@
       ],
       "mustFail": [
         "NODE-11 (R12-2): after the lockdown every symbol-keyed binding of the global object but the tag holds nothing that opens a connection; the check refuses one fixed first"
+      ]
+    },
+    {
+      "id": "start-static-rules",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R12-3 (F95), NODE-12: the entry runs the static rules over the installed edition ahead of the lockdown, and refuses the start on any finding",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/start-static-rules.patch",
+      "tests": [
+        "packages/core/test/node/then-export.test.ts",
+        "packages/core/test/node/network-globals.test.ts",
+        "packages/core/test/node/release-start.test.ts",
+        "packages/core/test/node/edition-files.test.ts"
+      ],
+      "mustFail": [
+        "the node's start: installed from its bundle, signed, and started by the core's entry with the release check on, it refuses the thenable by the static rules",
+        "the node's start: installed from its bundle, signed, and started by the core's entry with the release check on, the edition is refused by the static rules before the lockdown, and reaches nothing",
+        "NODE-7 (CSR-WO-3004 R2-1): with the release check on, a listed and signed module of a kind the boundary does not model is refused at start by the static rules, after the check, before it runs",
+        "NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file the edition's walk does not read is refused at start by the static rules, after the check, before it runs",
+        "dependency: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone"
+      ]
+    },
+    {
+      "id": "start-held-to-checked",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R12-3, NODE-12: the entry holds the files it imports to the digests the static rules recorded",
+      "touches": [
+        "packages/core/src/node/cli.ts"
+      ],
+      "stub": "stubs/start-held-to-checked.patch",
+      "tests": [
+        "packages/core/test/node/cli.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R12-3: a file that changes between the walk and the static rules refuses start, before the lockdown"
+      ]
+    },
+    {
+      "id": "edition-place-name-rule",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R12-3 (F92), RI-46: the release check's edition walk reads the one name rule after its own checks",
+      "touches": [
+        "packages/core/src/release/tree-check.ts"
+      ],
+      "stub": "stubs/edition-place-name-rule.patch",
+      "tests": [
+        "packages/core/test/release/tree-check.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R12-3: an edition at its own place whose name the one name rule refuses is refused, after the walk"
+      ]
+    },
+    {
+      "id": "bundle-tool-name-rule",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3004 R12-3 (F92), RI-41: the bundle tool reads the one name rule after its check of the lockfile's tree",
+      "touches": [
+        "packages/core/src/release/bundle-tool.ts"
+      ],
+      "stub": "stubs/bundle-tool-name-rule.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R12-3: an edition whose name only the one name rule refuses is refused by the bundle tool"
       ]
     }
   ]

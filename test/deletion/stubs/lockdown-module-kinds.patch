@@ -1,7 +1,7 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -754,8 +754,7 @@ export async function lockDown(): Promise<void> {
-     removeNetwork();
+@@ -859,8 +859,7 @@
+     closeSymbolBindings();
      defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
      const globals = fixGlobals(globalNames());
 -    holdModuleKinds();

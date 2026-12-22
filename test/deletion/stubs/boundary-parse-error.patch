@@ -1,7 +1,7 @@
 --- a/packages/core/src/node/edition-check.ts
 +++ b/packages/core/src/node/edition-check.ts
-@@ -357,7 +357,7 @@
-     const src = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, basename(file).includes(".") ? undefined : ts.ScriptKind.JS);
+@@ -350,7 +350,7 @@
+     if (!ts.isExternalModule(src)) add("module-goal", "this file was not parsed as a module, which is how Node runs it: what these rules read would not be what V8 runs");
      // (f) A file these rules cannot read as written is a finding, whatever else they find in it.
      const { diagnostics, checker } = fileProgram(src);
 -    for (const d of diagnostics) {

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -343,7 +343,7 @@
+     // the bytes the rules read: the same paths, the same digests.
+     const checked = checkTree(files.root);
+     const first = checked.findings[0];
+-    if (first !== undefined) {
++    if (first !== undefined && first.file.length < 0) {
+       const more = checked.findings.length > 1 ? ` (and ${String(checked.findings.length - 1)} more)` : "";
+       throw new SettingsError(`the edition ${settings.editionName} breaks the static rules: ${first.file}: ${first.rule}: ${first.detail}${more}; a node starts only an edition the rules pass (node/RULES.md NODE-12)`);
+     }

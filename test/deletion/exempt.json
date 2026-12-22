@@ -286,5 +286,9 @@
   {
     "control": "CSR-WO-3004 R12-1, rule (f): a file the parser did not read as a module is a finding (node/edition-check.ts, module-goal)",
     "reason": "belt-and-suspenders, labelled at the site: the parse just before it forces the module goal, so no file reaches the check unless that option is removed; with only the parse stubbed (row parse-module-goal) it refuses every file, which that row's tests see"
+  },
+  {
+    "control": "CSR-WO-1007a §1.4(b): a child that ends with no authenticated report, or two, is a check-failed finding (node/edition-loader.ts, runChild)",
+    "reason": "a layer since CSR-WO-3004 R12-2: no edition code can end the child before it reports, as process.exit did (the lockdown deletes process); an import that never settles ends the child with a warning, which the child's exit check refuses first (measured), and a line the edition prints with a guessed nonce is set aside by the nonce (row boundary-report-nonce). The report count still refuses a child that crashes after its import"
   }
 ]

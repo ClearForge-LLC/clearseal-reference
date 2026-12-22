@@ -1,8 +1,8 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -753,7 +753,7 @@ export async function lockDown(): Promise<void> {
-     reduceTimeline();
+@@ -858,7 +858,7 @@
      removeNetwork();
+     closeSymbolBindings();
      defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
 -    const globals = fixGlobals(globalNames());
 +    const globals = fixGlobals(globalNames().filter((name) => name !== "setTimeout"));

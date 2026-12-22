@@ -80,7 +80,6 @@ startnode-manifest-loaded
 startnode-manifest-hash-of-bytes
 startnode-core-prefixes
 boundary-report-nonce
-boundary-report-required
 boundary-report-well-formed
 boundary-dist-read
 audit-chain-link
@@ -1200,3 +1199,7 @@ lockdown-process-globals
 lockdown-verify-process-globals
 lockdown-symbol-bindings
 lockdown-verify-symbol-bindings
+start-static-rules
+start-held-to-checked
+edition-place-name-rule
+bundle-tool-name-rule
