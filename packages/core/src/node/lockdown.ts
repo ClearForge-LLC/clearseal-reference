@@ -565,12 +565,30 @@ function removeNetwork(): void {
 export const DETACHING_METHODS: readonly string[] = freeze(["transfer", "transferToFixedLength"]);
 const arrayBufferPrototype = ArrayBuffer.prototype as unknown as Record<string, unknown>;
 
+/**
+ * NODE-13 (CSR-WO-3004a, FEEDBACK F106): the globals that hand the bytes they are given to asynchronous native work
+ * without copying them first, so memory edition code freed after the call (through a route that cannot be deleted, such
+ * as a transfer list) would be read by Node on the thread pool. Measured on Node 24.21 over every global the lockdown
+ * leaves (`test/node/native-bytes.test.ts`): the compression streams (zlib reads each chunk where it lies, later); every
+ * other global that takes bytes copies them at the call or reads them only through the live view. No file of the core
+ * or of its tree uses either. Deleted before the walk; verifyLockdown refuses a process where either remains.
+ */
+export const UNCOPIED_BYTE_GLOBALS: readonly string[] = freeze(["CompressionStream", "DecompressionStream"]);
+
 function removeDetaching(): void {
   for (let i = 0; i < DETACHING_METHODS.length; i++) {
     try {
       delete arrayBufferPrototype[DETACHING_METHODS[i] as string];
     } catch {
       // One fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < UNCOPIED_BYTE_GLOBALS.length; i++) {
+    try {
+      delete g[UNCOPIED_BYTE_GLOBALS[i] as string];
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
     }
   }
 }
@@ -922,6 +940,7 @@ export function verifyLockdown(): void {
   }
   const statics = legacyStatics();
   if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
+  for (let i = 0; i < UNCOPIED_BYTE_GLOBALS.length; i++) if ((UNCOPIED_BYTE_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${UNCOPIED_BYTE_GLOBALS[i] as string} is still defined: edition code could free memory under native work it handed bytes to (node/RULES.md NODE-13)`);
   for (let i = 0; i < DETACHING_METHODS.length; i++) if ((DETACHING_METHODS[i] as string) in arrayBufferPrototype) throw new LockdownError(`ArrayBuffer.prototype.${DETACHING_METHODS[i] as string} is still defined: edition code could free memory under work the core handed Node (node/RULES.md NODE-13)`);
   if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
   for (let i = 0; i < TIMER_GLOBALS.length; i++) {

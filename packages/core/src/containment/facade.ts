@@ -3,7 +3,7 @@
 
 import { type Cage, CageForeign, CageRevoked, type RevokedUse } from "./cage.ts";
 import { inCall, runInCall } from "./call.ts";
-import { freezeFnOwn } from "./own.ts";
+import { freezeFnOwn, handedError } from "./own.ts";
 
 /** What a handler holds as its cage: a frozen plain object whose six methods call the cage behind it. It has no
  *  constructor of its own and no path back to the cage object. */
@@ -11,15 +11,23 @@ export function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, cal
   let revoked = false;
   // SYS-14 (R1): once revoked, each operation refuses before it reaches the cage, as the node's row. SYS-15 (R2): so
   // does a use from another call, or from outside every call, while this one runs.
+  // SYS-21 (FEEDBACK F108): what the hook throws reaches the handler only as handedError hands it.
+  const heard = (use: RevokedUse): void => {
+    try {
+      onRevoked(use);
+    } catch (err) {
+      throw handedError(err);
+    }
+  };
   const live = (kind: RevokedUse["kind"], op: string): void => {
     if (revoked) {
       const use: RevokedUse = { kind, op };
-      onRevoked(use);
+      heard(use);
       throw new CageRevoked(use);
     }
     if (!inCall(call)) {
       const use: RevokedUse = { kind, op, foreign: true };
-      onRevoked(use);
+      heard(use);
       throw new CageForeign(use);
     }
   };

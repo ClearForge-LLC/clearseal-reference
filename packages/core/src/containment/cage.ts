@@ -13,7 +13,7 @@ import process from "node:process";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
-import { appendOwn, applyOwn, errorOf, freezeOwn, handedCall, handedError, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, plainRecord, PromiseOwn, StringOwn, thenOwn } from "./own.ts";
+import { appendOwn, applyOwn, errorOf, freezeOwn, handedCall, handedClass, handedError, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, plainRecord, PromiseOwn, StringOwn, thenOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation, ServiceTrack } from "./systemd.ts";
 import { within } from "./within.ts";
 
@@ -1395,11 +1395,7 @@ export class ListTooLarge extends Error {
  *  each class frozen with its prototype here, at load, so no handler can change what the core's checks (`instanceof`)
  *  or any other holder of one reads. The lockdown freezes them again with the node's roots (node/RULES.md NODE-3). */
 export const CAGE_ERRORS: readonly (abstract new (...a: never[]) => Error)[] = freezeOwn([CageRevoked, CageForeign, ContainmentRefusal, ListTooLarge]);
-for (let i = 0; i < CAGE_ERRORS.length; i++) {
-  const c = CAGE_ERRORS[i] as { prototype: object };
-  freezeOwn(c.prototype);
-  freezeOwn(c);
-}
+for (let i = 0; i < CAGE_ERRORS.length; i++) handedClass(CAGE_ERRORS[i] as abstract new (...a: never[]) => Error);
 
 /**
  * The Cage interface's methods, the one list (CSR-WO-3003 §6, F7): the supply-boundary test's `cage` kind

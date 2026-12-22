@@ -524,9 +524,18 @@ edition before it is installed, and the lockdown holds the node's process whatev
     memory once the new owner is collected: a `structuredClone` with a transfer list, a `MessagePort`'s `postMessage`
     with one, a byte stream's `enqueue` and a BYOB reader's `read`, each followed by dropping the receiver or cancelling
     the stream. Node's web streams transfer through captures the lockdown cannot delete. The copy (SYS-20) closes them
-    for the cage's own steps only. **Open, the round's stop (FEEDBACK §21.4):** with the static rules taken away, edition
-    code can queue its own memory on asynchronous work of Node's own that copies nothing (one such global measured) and
-    free it through one of these routes, so Node reads memory other objects own by then. The static rules refuse every global name this needs; the lockdown alone does not hold. A
+    for the cage's own steps only. **What else frees memory under native work, closed on the other side (FEEDBACK F106):**
+    edition code with the static rules taken away could queue its own memory on asynchronous work of Node's own that
+    copies nothing, then free it through one of these routes, so Node read memory other objects owned by then
+    (measured). The lockdown deletes every global that hands bytes to such work uncopied, `UNCOPIED_BYTE_GLOBALS`: the
+    compression streams, whose chunks zlib reads where they lie, on the thread pool. `verifyLockdown` refuses a process
+    where either is reachable from the global object, by `in`. The inventory (`test/node/native-bytes.test.ts`) classes
+    every global name the lockdown leaves, so a name a later Node adds fails it until it is classed, and measures every
+    one that takes bytes, in a locked-down process with no static rule, under a busy thread pool: each copies the bytes
+    at the call (the blob store, the fetch bodies, every WebCrypto method that takes bytes, a clone, a port's message,
+    `Buffer`, the decoder) or reads them later only through the live view (the web streams, which are JavaScript), so a
+    view freed after the call takes nothing of anyone else's with it. No file of the core or of its tree uses either
+    deleted global. A
     resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a cage step under it fails
     (`EFAULT`) and reads or writes nothing else (measured); the static rules pass an edition that makes one, through a
     buffer's `constructor`, and `crypto.subtle`, the one permitted global that does asynchronous work, copies its input
@@ -535,4 +544,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     method that frees memory at once is defined; the check refuses a process where one was fixed first", "NODE-3
     (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory
     still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses
-    a process whose stat base or an error class was left unfrozen".
+    a process whose stat base or an error class was left unfrozen", "NODE-13 (CSR-WO-3004a F106): after the lockdown
+    neither compression stream is a global; the check refuses a process where one was fixed first, or sits on a
+    prototype of the global object". (`test/node/native-bytes.test.ts`, F106): "the inventory: every global name after
+    the lockdown is classed, the compression streams are gone, and every global that takes bytes copies them or reads
+    only the live view", and its control, "… where no lockdown ran, the same measurement finds the compression stream
+    holding the memory under native work, …".

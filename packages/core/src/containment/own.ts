@@ -228,6 +228,18 @@ const prototypeOfOwn = Object.getPrototypeOf;
 /** The fields of a Node error a handler may read, each copied only when it is an own data property of a primitive type. */
 const HANDED_FIELDS: readonly (readonly [string, string])[] = freezeOwn([freezeOwn(["code", "string"] as const), freezeOwn(["errno", "number"] as const), freezeOwn(["syscall", "string"] as const), freezeOwn(["path", "string"] as const)]);
 
+/** SYS-21 (FEEDBACK F107): the prototypes of the core's own refusal classes, the only errors handedError hands as made. */
+const HANDED_PROTOTYPES: object[] = [];
+
+/** SYS-21: registers one of the core's refusal classes, once, as its module loads: the class and its prototype frozen,
+ *  and the prototype the one handedError passes an instance of through. */
+export function handedClass<C extends abstract new (...a: never[]) => Error>(c: C): C {
+  freezeOwn(c.prototype);
+  freezeOwn(c);
+  appendOwn(HANDED_PROTOTYPES, c.prototype as object);
+  return c;
+}
+
 /** An own data property's value, never a getter's. */
 function dataOf(owner: object, key: string): unknown {
   const d = descriptorOf(owner, key);
@@ -236,13 +248,14 @@ function dataOf(owner: object, key: string): unknown {
 
 /**
  * CSR-WO-3004a R13-2 (containment/RULES.md SYS-21): what a handler is handed in place of an error. An error the core made
- * and froze, of a class frozen with its prototype (the cage's refusals, a service refusal), is handed as it is, so a
- * handler and the core's own checks can tell one apart. Anything else, a Node error above all, which Node may still hold
+ * and froze, whose prototype is that of one of the core's refusal classes (handedClass: the cage's refusals, a service
+ * refusal), is handed as it is, so a handler and the core's own checks can tell one apart; frozenness alone admits
+ * nothing (F107). Anything else, a Node error above all, which Node may still hold
  * and whose prototype is Node's, is copied: a new frozen TypeError, RangeError or Error, with its message and the
  * primitive fields in HANDED_FIELDS. Nothing of the original is reachable from the copy.
  */
 export function handedError(reason: unknown): Error {
-  if (reason instanceof ErrorOwn && isFrozenOwn(reason) && isFrozenOwn(prototypeOfOwn(reason))) return reason;
+  if (reason instanceof ErrorOwn && isFrozenOwn(reason) && holdsOwn(HANDED_PROTOTYPES, prototypeOfOwn(reason) as object)) return reason;
   const Kind = reason instanceof TypeErrorOwn ? TypeErrorOwn : reason instanceof RangeErrorOwn ? RangeErrorOwn : ErrorOwn;
   const message = reason instanceof ErrorOwn ? dataOf(reason, "message") : StringOwn(reason);
   const copy = new Kind(typeof message === "string" ? message : "");

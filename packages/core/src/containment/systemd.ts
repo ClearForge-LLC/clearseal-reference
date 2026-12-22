@@ -34,7 +34,7 @@ import process from "node:process";
 
 import { type CagePolicy, CageRevoked } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";
-import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, freezeFnOwn, handedError, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn, timerHolds } from "./own.ts";
+import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, freezeFnOwn, handedClass, handedError, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn, timerHolds } from "./own.ts";
 
 // Captured at load (SYS-13). The spawn itself is ChildProcess.prototype.spawn, looked up on the child at call time:
 // the reach harness replaces it to judge every spawn, and an edition cannot reach ChildProcess (it may not reference
@@ -117,8 +117,7 @@ export class ServiceRefusal extends Error {
     freezeOwn(this);
   }
 }
-freezeOwn(ServiceRefusal.prototype);
-freezeOwn(ServiceRefusal);
+handedClass(ServiceRefusal);
 
 /** A start the binding refuses: no service manager, or a program that fails its checks (SYS-2, SYS-3). */
 export class SystemdUnavailable extends Error {

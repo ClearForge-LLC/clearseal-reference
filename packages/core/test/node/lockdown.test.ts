@@ -18,7 +18,7 @@ import process from "node:process";
 
 import { CAGE_ERRORS } from "../../src/containment/cage.ts";
 import { ServiceRefusal } from "../../src/containment/systemd.ts";
-import { DETACHING_METHODS, NETWORK_GLOBALS, PROCESS_GLOBALS } from "../../src/node/lockdown.ts";
+import { DETACHING_METHODS, NETWORK_GLOBALS, PROCESS_GLOBALS, UNCOPIED_BYTE_GLOBALS } from "../../src/node/lockdown.ts";
 import { startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
@@ -125,6 +125,7 @@ function open(): string[] {
   for (const name of PROCESS_GLOBALS) if (name in globalThis) out.push(`the global ${name}`);
   // NODE-13 (R13-1): and the ArrayBuffer methods that free memory at once.
   for (const name of DETACHING_METHODS) if (name in ArrayBuffer.prototype) out.push(`ArrayBuffer.prototype.${name}`);
+  for (const name of UNCOPIED_BYTE_GLOBALS) if (name in globalThis) out.push(`the global ${name}`);
   return out;
 }
 
@@ -323,6 +324,18 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(after, /^left \[\] typeof transfer undefined/, "the lockdown leaves neither");
     assert.match(fixed, /^LockdownError: ArrayBuffer\.prototype\.transferToFixedLength is still defined: edition code could free memory under work the core handed Node/);
     assert.match(inherited, /^LockdownError: ArrayBuffer\.prototype\.transfer is still defined/);
+  });
+
+  void it("NODE-13 (CSR-WO-3004a F106): after the lockdown neither compression stream is a global; the check refuses a process where one was fixed first, or sits on a prototype of the global object", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const after = lockdownAfter(`const names = ${JSON.stringify([...UNCOPIED_BYTE_GLOBALS])};\nawait (async () => { const { lockDown } = await import(${lockdown}); await lockDown(); console.log("left " + JSON.stringify(names.filter((n) => n in globalThis))); })();`);
+    const fixed = lockdownAfter("Object.defineProperty(globalThis, 'DecompressionStream', { value: DecompressionStream, writable: false, configurable: false });");
+    const inherited = lockdownAfter("Object.defineProperty(Object.getPrototypeOf(globalThis), 'CompressionStream', { value: CompressionStream, configurable: true });");
+    console.log(`LOCKDOWN the compression streams after the lockdown → ${after}; one fixed first → ${fixed}; one on a prototype of the global object → ${inherited}`);
+    assert.deepEqual([...UNCOPIED_BYTE_GLOBALS], ["CompressionStream", "DecompressionStream"], "the list is these names: a change to it changes this test, NODE-13 and the inventory (native-bytes.test.ts)");
+    assert.match(after, /^left \[\]\npassed$/);
+    assert.match(fixed, /^LockdownError: the global DecompressionStream is still defined: edition code could free memory under native work it handed bytes to/);
+    assert.match(inherited, /^LockdownError: the global CompressionStream is still defined/);
   });
 
   void it("NODE-3 (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses a process whose stat base or an error class was left unfrozen", () => {

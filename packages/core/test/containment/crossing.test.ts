@@ -17,7 +17,7 @@ import { isUint8Array } from "node:util/types";
 import { CAGE_ERRORS, CAGE_METHODS, type Cage, type CageEffects, type CageFile, CageForeign, type CageSocket, cagePolicy, CageRevoked, ContainmentRefusal, ListTooLarge, RecordingCage, withService } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
 import { cageFacade } from "../../src/containment/facade.ts";
-import { handedSignalOwn } from "../../src/containment/own.ts";
+import { handedError, handedSignalOwn } from "../../src/containment/own.ts";
 import { ServiceRefusal } from "../../src/containment/systemd.ts";
 import { ROUTES } from "../fixtures/crossing-tools.ts";
 import { cleanEnv } from "../node/process.ts";
@@ -301,7 +301,7 @@ void describe("CSR-WO-3004a R13-2 (SYS-21): every value and error the cage hands
     assert.match(results[1] ?? "", /The tool call failed/, "the taint itself failed: the record it reached has no prototype");
   });
 
-  void it("an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made, Node's as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing", async () => {
+  void it("an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing", async () => {
     const cage = cageFor([]);
     const notThere = await cage.open(join(ROOT, "missing.txt"), "r").catch((e: unknown) => e as Error);
     const outside = await cage.open(join(DIR, "outside.txt"), "w").catch((e: unknown) => e as Error);
@@ -340,6 +340,26 @@ void describe("CSR-WO-3004a R13-2 (SYS-21): every value and error the cage hands
     const use = { kind: "fs", op: "x" } as const;
     const made = [new CageRevoked(use), new CageForeign(use), new ContainmentRefusal({ kind: "fs", sink: "x", allowed: false }), new ListTooLarge("x"), new ServiceRefusal("show", "x.service", "not-pinned", "x")];
     assert.deepEqual(made.filter((e) => !Object.isFrozen(e)).map((e) => e.name), []);
+    assert.deepEqual(made.filter((e) => handedError(e) !== e).map((e) => e.name), [], "the core's own refusals are handed as made");
+    // F107, F108: what the facade's revocation hook throws, a frozen error of a frozen class not the core's, or a plain
+    // one, reaches the handler as a copy, from the promise and from reached() alike.
+    class Foreign extends Error {}
+    Object.freeze(Foreign.prototype);
+    const foreign = Object.freeze(new Foreign("frozen, not the core's"));
+    for (const thrown of [foreign, new Error("plain")] as Error[]) {
+      const f = cageFacade(cageFor([]), () => {
+        throw thrown;
+      }, {});
+      f.revoke();
+      const fromOpen = await f.cage.open(join(ROOT, "a.txt"), "r").catch((e: unknown) => e);
+      let fromReached: unknown;
+      try {
+        f.cage.reached();
+      } catch (e) {
+        fromReached = e;
+      }
+      for (const got of [fromOpen, fromReached]) assert.ok(got !== thrown && got instanceof Error && Object.isFrozen(got) && Object.getPrototypeOf(got) === Error.prototype && got.message === thrown.message, thrown.message);
+    }
     const signal = handedSignalOwn();
     signal.abort(new Error("handler timeout"));
     assert.ok(Object.isFrozen(signal.signal.reason), "the reason a handler's signal carries is frozen too (SYS-18)");
