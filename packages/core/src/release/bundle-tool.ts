@@ -20,6 +20,7 @@ import process from "node:process";
 import { parseJsonStrict } from "../transport/json.ts";
 import { BUNDLE_MANIFEST, type Bundle, type BundlePackage, bundleText, nameAt, sha256Hex } from "./bundle.ts";
 import { CORE_PACKAGE, distributionListing, ReleaseError } from "./digest.ts";
+import { nameRefusal } from "../node/edition-name.ts";
 
 /** npm's own CLI, run by this node: no shell, the same on every platform. */
 export function npmCli(): string {
@@ -142,6 +143,10 @@ export function buildBundle(opts: { readonly repo: string; readonly editionDir: 
     // The core's tree, each tarball the pin's bytes. An edition by one of its names would take that package's place.
     const pins = coreTree(opts.repo);
     if (pins.some((p) => nameAt(p.path) === edition.name)) throw new ReleaseError(`the edition ${edition.name} is named as a package of the core's tree, whose place it would take (RI-41)`);
+    // CSR-WO-3004 R12-3 (FEEDBACK F92): then the one name rule, as rule (g), the loader and the release check at start read
+    // it, before any tarball of the tree is fetched.
+    const named = nameRefusal(edition.name);
+    if (named !== undefined) throw new ReleaseError(`the edition ${edition.name}: ${named} (RI-41, node/RULES.md NODE-12)`);
     for (const pin of pins) {
       const file = packName(nameAt(pin.path), pin.version);
       if (opts.tarballs === undefined) execFileSync(process.execPath, [npmCli(), "pack", pin.resolved, "--ignore-scripts", "--pack-destination", dir], { cwd: scratch, env: npmFreeEnv(), stdio: ["ignore", "pipe", "pipe"] });

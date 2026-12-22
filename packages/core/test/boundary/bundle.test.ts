@@ -233,6 +233,20 @@ void describe("CSR-WO-3004 R5, rule (j): the supply boundary checks the bundle a
     assert.throws(() => buildBundle({ repo: REPO, editionDir: src, out: join(DIR, "ret-bundle"), tarballs: treeTarballs() }), /the edition ret is named as a package of the core's tree/);
   });
 
+  // R12-3 (FEEDBACK F92): the bundle tool reads the one name rule (node/edition-name.ts) after its own check of the
+  // lockfile's tree, so a name that check does not see is refused before any tarball of the tree is fetched.
+  void it("red-proof R12-3: an edition whose name only the one name rule refuses is refused by the bundle tool", () => {
+    for (const [name, why] of [
+      ["fs", /the edition fs: fs is a built-in module's name \(RI-41, node\/RULES\.md NODE-12\)/],
+      ["notes~1", /the edition notes~1: notes~1 has a segment ending in a dot or holding ~/],
+    ] as const) {
+      const src = mkdtempSync(join(DIR, "named-edition-"));
+      cpSync(join(REPO, "packages", "teaching"), src, { recursive: true, filter: (f) => !f.split(/[\\/]/).includes("node_modules") });
+      writeFileSync(join(src, "package.json"), JSON.stringify({ ...(JSON.parse(readFileSync(join(REPO, "packages", "teaching", "package.json"), "utf8")) as Record<string, unknown>), name }));
+      assert.throws(() => buildBundle({ repo: REPO, editionDir: src, out: join(DIR, `named-bundle-${String(Math.random()).slice(2)}`), tarballs: treeTarballs() }), why, name);
+    }
+  });
+
   void it("a hand-written bundle whose edition takes the place of a package of the core's tree, its tarball named otherwise, is refused by both of its names (RI-41)", () => {
     const findings = checkBundle(
       tampered((p, dir) => {

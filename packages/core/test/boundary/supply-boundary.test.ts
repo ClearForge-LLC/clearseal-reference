@@ -205,8 +205,10 @@ export async function h1() {
     return typeof findings === "string" ? [{ file: "package.json", rule: "check-failed", detail: findings }] : findings;
   };
   const childLayers: [string, () => string, RegExp][] = [
-    ["F2: an entry that prints [] and exits when the checker's child loads it", () => made("f2"), /package\.json: check-failed: the export check did not complete: 0 authenticated report lines/],
-    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", () => made("f2-forged"), /check-failed: the export check did not complete: 0 authenticated report lines \(1 report-looking lines\)/],
+    // R12-2: the global process is gone once locked down, so these two print nothing: they stop at their first name. A line
+    // printed through the console is the next test's.
+    ["F2: an entry that prints [] and exits when the checker's child loads it", () => made("f2"), /dist\/index\.js: entry-unloadable: the entry does not load as a node loads it: process is not defined/],
+    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", () => made("f2-forged"), /dist\/index\.js: entry-unloadable: the entry does not load as a node loads it: process is not defined/],
     ["F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it", () => made("f2-stdin"), /entry-unloadable: the entry does not load as a node loads it: .* imports node:fs, a built-in its package\.json does not name/],
     ["an exported Proxy, whose members the check cannot read", () => plantJs("exported-proxy-alone", { config: "configuration-schema" }, "export const config = new Proxy({ type: \"object\" }, { ownKeys: () => [] });\n"), /control-exported: export config: carries a Proxy, whose members cannot be read/],
     ["a core value re-exported: the edition's root holds no core, so its import of the core resolves to nothing", () => plantJs("reexport-alone", START, 'export { loadPinnedRegistry as start } from "@clearseal/core";\n'), /entry-unloadable: the entry does not load as a node loads it: Cannot find package '@clearseal\/core' imported from /],
@@ -588,12 +590,14 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
     assert.equal(existsSync(marker), false, "the edition's code never ran");
   });
 
-  void it("red-proof R8-1: the child alone, with no static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes nothing", () => {
+  // R12-2: the edition reaches node:fs only through the global process, which the lockdown deletes, so it stops at that
+  // name before the permission model is asked; the grant stays the child's own (its report says it cannot write).
+  void it("red-proof R8-1: the child alone, with no static rule before it, runs the same edition: it is refused at its import, and writes nothing", () => {
     const marker = join(OUT, "by-the-child-alone");
     const loaded = childAlone(writer("r8-writer-child", marker));
     console.log(`R8-1 the child alone: ${JSON.stringify(loaded)}`);
     assert.ok(loaded.ok, JSON.stringify(loaded));
-    assert.match(show(exportFindings(loaded.result) as Finding[]), /entry-unloadable: the entry does not load as a node loads it: .*--allow-fs-write/);
+    assert.match(show(exportFindings(loaded.result) as Finding[]), /entry-unloadable: the entry does not load as a node loads it: process is not defined/);
     assert.equal(existsSync(marker), false, "the child wrote no file");
   });
 

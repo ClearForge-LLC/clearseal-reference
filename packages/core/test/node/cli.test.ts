@@ -13,6 +13,9 @@ import { after, before, describe, it } from "node:test";
 import process from "node:process";
 
 import { runNode } from "../../src/node/cli.ts";
+// The static rules' module, loaded before any test here locks this process down: a start imports it after the release
+// check, and the parser it brings is CommonJS, which a locked-down process no longer loads (NODE-7).
+import "../../src/node/edition-check.ts";
 import { captureSettings, SettingsError } from "../../src/node/settings.ts";
 import { manifestPathFault, PreparedNode } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";

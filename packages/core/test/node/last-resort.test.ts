@@ -71,8 +71,10 @@ before(async () => {
   writeFileSync(join(INSTALLED, "edition", "package.json"), JSON.stringify({ name: `${SCOPE}/edition`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { builtins: [] } }));
   // F24 (R3): the same edition, whose definitions are built by a function the node calls as it starts, and which leaves
   // a failure of its own behind, so it lands while the node starts.
+  // R12-3: the entry checks the edition by the static rules, so the failure is raised through globals they permit: a listener's
+  // throw, which Node reports as uncaught on its next tick, before the node listens (measured).
   mkdirSync(join(INSTALLED, "starting"), { recursive: true });
-  writeFileSync(join(INSTALLED, "starting", "index.js"), EDITION.replace("export const definitions = [", "const list = [").replace("export const configSchema", `export const definitions = () => {\n  queueMicrotask(() => {\n    throw new Error("an edition's failure while the node starts");\n  });\n  return list;\n};\nexport const configSchema`));
+  writeFileSync(join(INSTALLED, "starting", "index.js"), EDITION.replace("export const definitions = [", "const list = [").replace("export const configSchema", `export const definitions = () => {\n  const signal = AbortSignal.abort();\n  signal.addEventListener("failure", () => {\n    throw new Error("an edition's failure while the node starts");\n  });\n  signal.dispatchEvent(new Event("failure"));\n  return list;\n};\nexport const configSchema`));
   writeFileSync(join(INSTALLED, "starting", "package.json"), JSON.stringify({ name: `${SCOPE}/starting`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { builtins: [] } }));
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");

@@ -34,6 +34,9 @@ const VERIFIER: readonly string[] = [
   "containment/own.js",
   "node/cli.js",
   "node/manifest-file.js",
+  // CSR-WO-3004 R12-3: the one name rule for an edition, which the release check's edition walk reads (RI-46). It imports
+  // only the strict JSON reader and the release digest, both above; no parser.
+  "node/edition-name.js",
   "node/names.js",
   "pinning/canonical.js",
   "pinning/manifest-error.js",
@@ -83,6 +86,6 @@ void describe("the entry evaluates the verifier before its check, and nothing el
     assert.deepEqual(modules, [...VERIFIER].sort(), "the modules evaluated before the release check");
     assert.deepEqual(outside.filter((s) => !s.startsWith("node:")), [], "no package outside the core (z-schema above all) before the check");
     // The rest of the core is reached only by import() after the check: start.js and settings.js are not in the closure.
-    for (const late of ["node/start.js", "node/settings.js", "transport/schema.js", "pinning/manifest.js"]) assert.ok(!modules.includes(late), `${late} is evaluated only after the check`);
+    for (const late of ["node/start.js", "node/settings.js", "transport/schema.js", "pinning/manifest.js", "node/edition-check.js"]) assert.ok(!modules.includes(late), `${late} is evaluated only after the check`);
   });
 });

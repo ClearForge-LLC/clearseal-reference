@@ -310,14 +310,14 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     }
   }
   // Only now the rest of the core. A load the hook refuses here is recorded as the check's own refusal is.
-  let core: [typeof import("./settings.ts"), typeof import("./start.ts"), typeof import("./lockdown.ts"), typeof import("./edition-files.ts")];
+  let core: [typeof import("./settings.ts"), typeof import("./start.ts"), typeof import("./lockdown.ts"), typeof import("./edition-files.ts"), typeof import("./edition-check.ts")];
   try {
-    core = [await import("./settings.ts"), await import("./start.ts"), await import("./lockdown.ts"), await import("./edition-files.ts")];
+    core = [await import("./settings.ts"), await import("./start.ts"), await import("./lockdown.ts"), await import("./edition-files.ts"), await import("./edition-check.ts")];
   } catch (err) {
     if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified?.contains);
     throw err;
   }
-  const [{ captureSettings }, { PreparedNode, startNode }, { lockDown }, { editionFilesFor, importEdition }] = core;
+  const [{ captureSettings }, { PreparedNode, startNode }, { lockDown }, { editionFilesFor, heldToChecked, importEdition }, { checkTree }] = core;
   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
   // bytes it read, so the gate parses what was verified.
   const settings = captureSettings(frozen);
@@ -334,6 +334,23 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     let files: ReturnType<typeof editionFilesFor>;
     try {
       files = editionFilesFor(settings.editionName);
+    } catch (err) {
+      throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
+    }
+    // NODE-12 (CSR-WO-3004 R12-3, F95): the static rules over the edition as installed, ahead of the lockdown, as the core's
+    // loader runs them; a finding refuses the start, and no setting skips them. Their module is imported with the rest of
+    // the core, after the release check, so the parser is a module the check covers (RI-18). The files then imported are
+    // the bytes the rules read: the same paths, the same digests.
+    const checked = checkTree(files.root);
+    const first = checked.findings[0];
+    if (first !== undefined) {
+      const more = checked.findings.length > 1 ? ` (and ${String(checked.findings.length - 1)} more)` : "";
+      throw new SettingsError(`the edition ${settings.editionName} breaks the static rules: ${first.file}: ${first.rule}: ${first.detail}${more}; a node starts only an edition the rules pass (node/RULES.md NODE-12)`);
+    }
+    // belt-and-suspenders: the walk and the rules read the one installed tree moments apart; this holds the import to the
+    // bytes the rules read, should the tree change between the two reads.
+    try {
+      heldToChecked(files, Object.fromEntries(checked.digests));
     } catch (err) {
       throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
     }

@@ -3,9 +3,10 @@
 // here on its own:
 // - the boundary reads every identifier as a reference but in the positions it lists, so it names `fetch` and `WebSocket`
 //   in the edition, and the bundle's check refuses the bundle, running none of its code;
-// - the lockdown deletes the network globals before the first edition import, so the edition, installed from its bundle,
-//   signed, and started by the core's own entry with the release check on (the boundary not run at all), does not load:
-//   it holds no network global by any route.
+// - the lockdown deletes the network globals before the first edition import, so the edition, imported in the node's own
+//   sequence with no static rule before it (row 18a's helper), does not load: it holds no network global by any route.
+//   Since R12-3 the entry checks the edition by the static rules too, so the edition, installed from its bundle, signed, and
+//   started by the core's own entry with the release check on, is refused by them before the lockdown.
 // The edition is written at run time to POST to a loopback listener of this test's, on a port the system chose; the
 // listener hears nothing from either layer's run.
 
@@ -27,6 +28,7 @@ import { LOCKDOWN_FLAGS, NETWORK_GLOBALS } from "../../src/node/lockdown.ts";
 import { checkBundle, checkSource } from "../boundary/supply-boundary.ts";
 import { releaseKeys } from "../release/tree.ts";
 import { cleanEnv, startProcess, TEACHING_CONFIG } from "./process.ts";
+import { lockedImport } from "./locked-import.ts";
 import { bundleFor, installBundle, manifestOf } from "./release-root.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-network-globals-"));
@@ -107,7 +109,15 @@ void describe("CSR-WO-3004 R8-2: a network global that appears only in a class's
     assert.deepEqual(heard, [], "the check ran none of the edition's code");
   });
 
-  void it("the lockdown: installed from its bundle, signed, and started by the core's entry with the release check on, the edition holds no network global, so it does not load, and reaches nothing", { timeout: 120_000 }, async () => {
+  void it("the lockdown alone: in the node's own sequence with no static rule before it, the edition holds no network global, so it does not load, and reaches nothing", async () => {
+    const out = await lockedImport(edition);
+    console.log(`NETWORK-GLOBALS the lockdown alone: ${out.trim()}`);
+    assert.match(out, new RegExp(`RESULT ReferenceError: (${NETWORK_GLOBALS.join("|")}) is not defined`));
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    assert.deepEqual(heard, [], "the listener heard nothing");
+  });
+
+  void it("the node's start: installed from its bundle, signed, and started by the core's entry with the release check on, the edition is refused by the static rules before the lockdown, and reaches nothing", { timeout: 120_000 }, async () => {
     const root = installBundle(bundleFor(join(DIR, "release"), edition), join(DIR, "root"));
     const keys = releaseKeys();
     const manifest = buildManifest([TOOL]);
@@ -121,9 +131,9 @@ void describe("CSR-WO-3004 R8-2: a network global that appears only in a class's
     const node = await startProcess(process.execPath, [...LOCKDOWN_FLAGS, join(root, "node_modules", "@clearseal", "core", "dist", "node", "cli.js")], env, { cwd: DIR });
     try {
       console.log(`NETWORK-GLOBALS the signed start:\n${node.output.trim()}`);
-      assert.match(node.output, /release-verified/, "the release check verified the tree: the layer under test is the lockdown");
+      assert.match(node.output, /release-verified/, "the release check verified the tree: the layer under test is the node's start");
       assert.equal(node.url, undefined, "the node did not start");
-      assert.match(node.output, new RegExp(`the edition ${NAME} does not load: (${NETWORK_GLOBALS.join("|")}) is not defined`));
+      assert.match(node.output, new RegExp(`the edition ${NAME} breaks the static rules: index\\.js: forbidden-global: (${NETWORK_GLOBALS.join("|")}): .*NODE-12`));
       // A request the edition sent would arrive within moments; give it a second.
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       assert.deepEqual(heard, [], "the listener heard nothing");

@@ -23,7 +23,8 @@ import { dirname, join, relative, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import process from "node:process";
 
-import { type Checked, checkTree, CORE_DIR, corePackages, type Finding, nameRefusal } from "./edition-check.ts";
+import { type Checked, checkTree, corePackages, type Finding } from "./edition-check.ts";
+import { CORE_DIR, nameRefusal } from "./edition-name.ts";
 import { CORE_ROOT, EDITION_ROOT, editionWalk, REPORT_MARKER, SKIP_TOP } from "./edition-files.ts";
 import { LOCKDOWN_FLAGS } from "./lockdown.ts";
 import { CORE_PACKAGE } from "../release/digest.ts";
@@ -182,7 +183,7 @@ type SetupRefused = { ok: false; stage: "setup"; detail: string };
 
 /**
  * The edition in `dir`, placed: its tree walked, with a link or a special file refused (F68, F79); its name judged
- * (`nameRefusal`, node/edition-check.ts); then, and only then, a scratch directory with this core installed in one root and the edition
+ * (`nameRefusal`, node/edition-name.ts); then, and only then, a scratch directory with this core installed in one root and the edition
  * copied into the other. A refusal is a `setup` stage, and nothing is copied before the last of the refusals that read
  * only `dir`.
  */

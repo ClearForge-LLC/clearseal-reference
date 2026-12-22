@@ -7,12 +7,15 @@
 // boundary's rules run where the boundary runs (node/RULES.md NODE-9 states the split).
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { types } from "node:util";
 
 import { parseJsonStrict } from "../transport/json.ts";
+import { packageDirFor } from "./edition-name.ts";
+
+export { packageDirFor };
 
 /** Captured when the core loads, before any edition code could replace it. */
 const isModuleNamespaceObject = types.isModuleNamespaceObject;
@@ -130,18 +133,6 @@ const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes)
 
 /** Is `path` `root` or under it? Both real paths. */
 const within = (path: string, root: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
-
-/**
- * The directory Node's resolver finds for the package `name`, imported from `from`: the first `node_modules/<name>`
- * at or above `from`'s directory, as ES module resolution looks (it reads no NODE_PATH). Undefined when there is none.
- */
-export function packageDirFor(name: string, from: string): string | undefined {
-  for (let d = dirname(from); ; d = dirname(d)) {
-    const candidate = join(d, "node_modules", ...name.split("/"));
-    if (existsSync(join(candidate, "package.json"))) return candidate;
-    if (dirname(d) === d) return undefined;
-  }
-}
 
 /**
  * NODE-9: the list for the edition `name`, as the core resolves it: its package's root by real path, walked and hashed.

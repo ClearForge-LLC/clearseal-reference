@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -119,10 +119,17 @@ function run(entry: string, edition: string, flags: readonly string[] = [], env:
 
 const NODE_9 = /after the lockdown an edition loads only the files the supply boundary's walk read at start, with the bytes it hashed \(node\/RULES\.md NODE-9\)/;
 
+/** Runs the node's own sequence for `name` in a locked child, from the repository, with no static rule before it: the
+ *  edition's list as the core resolves it, the lockdown, then the one import (R12-3: the entry runs the rules first). */
+const sequenceAlone = (name: string): Promise<string> =>
+  lockedChild(name, "try {\n  const files = editionFilesFor(NAME);\n  await lockDown();\n  const mod = await importEdition(files);\n  console.log(`RESULT loaded ${Object.keys(mod).sort().join(\",\")}`);\n} catch (err) {\n  console.log(`RESULT ${said(err)}`);\n}", DIR, REPO);
+
 void describe("CSR-WO-3004 R3 (NODE-9): through the entry, on every install shape, the node loads only what the walk read", () => {
   for (const shape of ["dependency", "folder", "linked", "source tree"] as const) {
     const entry = shape === "source tree" ? ENTRY_SOURCE : ENTRY_DIST;
-    void it(`${shape}: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs`, async () => {
+    // R12-3: the entry runs the static rules first, so an edition they refuse stops there, naming their first finding;
+    // the hold is then proven by the node's own sequence with no rule before it, on the same install.
+    void it(`${shape}: the edition starts; an entry, an import or a file outside the edition that the walk did not read is refused at start, before it runs, and by the hold alone`, async () => {
       const clean = await run(entry, install(shape, "clean", { "index.js": EDITION }));
       assert.ok(clean.listening, `the clean edition starts:\n${clean.output}`);
       const cases: [string, Record<string, string>, Record<string, unknown> | undefined, RegExp][] = [
@@ -153,9 +160,17 @@ void describe("CSR-WO-3004 R3 (NODE-9): through the entry, on every install shap
         const o = await run(entry, name);
         assert.ok(!o.listening, `${variant}: the node started:\n${o.output}`);
         assert.equal(o.code, 1, `${variant}: exit ${String(o.code)}:\n${o.output}`);
-        if (!(variant === "typescript" && shape === "dependency")) assert.match(o.output, NODE_9, `${variant}: refused by NODE-9:\n${o.output}`);
-        assert.match(o.output, why, `${variant}: naming the file:\n${o.output}`);
         assert.ok(!ranIn(o.output, join(DIR, `${shape}-${variant}`)), `${variant}: the file never ran:\n${o.output}`);
+        const first = checkSource(realpathSync(join(scopeDir, variant)))[0];
+        if (first !== undefined) assert.ok(o.output.includes(`breaks the static rules: ${first.file}: ${first.rule}: ${first.detail}`), `${variant}: refused by the rules' first finding:\n${o.output}`);
+        // The hold: at start where the rules found nothing, and in the node's sequence alone either way.
+        const holds: [string, string][] = first === undefined ? [["start", o.output], ["alone", await sequenceAlone(name)]] : [["alone", await sequenceAlone(name)]];
+        for (const [where, out] of holds) {
+          if (!(variant === "typescript" && shape === "dependency")) assert.match(out, NODE_9, `${variant} (${where}): refused by NODE-9:\n${out}`);
+          assert.match(out, why, `${variant} (${where}): naming the file:\n${out}`);
+          assert.doesNotMatch(out, /RESULT loaded/, `${variant} (${where}): it loaded`);
+          assert.ok(!ranIn(out, join(DIR, `${shape}-${variant}`)), `${variant} (${where}): the file never ran:\n${out}`);
+        }
       }
     });
   }
@@ -295,21 +310,22 @@ const NODE_10 = /a built-in its package.json does not name: an edition's files i
 const USES_PATH = (spelling: string): string => `import { join as joined } from ${JSON.stringify(spelling)};\nif (joined("a", "b") === "") throw new Error("no separator");\n${EDITION}`;
 
 void describe("CSR-WO-3004 R4 (NODE-10): an edition's files import only the built-ins it declared", () => {
-  void it("red-proof: through the entry, a file that imports a built-in its package.json does not declare is refused at load, by either spelling; declared, it starts", async () => {
+  // R12-3: the entry runs the static rules first, and they find the same import; the hook is proven in the node's own
+  // sequence with no rule before it.
+  void it("red-proof: through the entry, a file that imports a built-in its package.json does not declare is refused at start by the rules, and at load by the hook alone, by either spelling; declared, it starts", async () => {
     const declared = await run(ENTRY_DIST, install("dependency", "declared", { "index.js": USES_PATH("node:path") }, { exports: { ".": { default: "./index.js" } }, clearseal: { builtins: ["node:path"] } }));
     assert.ok(declared.listening, `the declared built-in loads:\n${declared.output}`);
     for (const spelling of ["node:path", "path"]) {
       const name = install("dependency", `undeclared-${spelling.replace(":", "-")}`, { "index.js": USES_PATH(spelling) });
       const o = await run(ENTRY_DIST, name);
-      console.log(`NODE-10 an undeclared ${spelling}: listening ${String(o.listening)}, exit ${String(o.code)}`);
+      const alone = await sequenceAlone(name);
+      console.log(`NODE-10 an undeclared ${spelling}: listening ${String(o.listening)}, exit ${String(o.code)}; alone ${alone.trim()}`);
       assert.ok(!o.listening, `the node started:\n${o.output}`);
-      assert.match(o.output, NODE_10, `refused by NODE-10:\n${o.output}`);
-      assert.match(o.output, /imports node:path, a built-in its package.json does not name/, o.output);
+      // The rules name the prefixed spelling undeclared, and refuse the bare one as no edition's to name.
+      assert.match(o.output, spelling === "node:path" ? /breaks the static rules: index\.js: builtin-undeclared: "node:path": not in the edition's clearseal\.builtins/ : /breaks the static rules: index\.js: builtin-forbidden: "path": /, o.output);
+      assert.match(alone, NODE_10, `refused by NODE-10 alone:\n${alone}`);
+      assert.match(alone, /imports node:path, a built-in its package.json does not name/, alone);
     }
-    // An import has no route the static rule misses, so the boundary alone would also find this
-    // edition: the hook holds imports again, independently (NODE-10 states the one route it does not hold).
-    const boundary = checkSource(join(REPO, "node_modules", "@clearseal-r3-dependency", "undeclared-node-path"));
-    assert.ok(boundary.some((f) => f.rule === "builtin-undeclared"), "the static rule finds the same import");
   });
 
   void it("a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs", async () => {

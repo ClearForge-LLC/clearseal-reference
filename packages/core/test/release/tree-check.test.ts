@@ -209,4 +209,19 @@ void describe("CSR-WO-3004 R6, RI-46: the edition's place", () => {
     assert.throws(() => checkEditionPlace(root, core(root), "@clearseal/core"), /the core is the edition's directory/);
     assert.throws(() => checkEditionPlace(root, core(root), "a"), /the core depends on a, the edition's name/);
   });
+
+  // R12-3 (FEEDBACK F92): the walk above refuses what the tree holds; the one name rule (node/edition-name.ts), read last,
+  // refuses the names it does not see. Each name here sits at its own place, named so, carried and declared by nothing
+  // installed, so only the name rule refuses it.
+  void it("red-proof R12-3: an edition at its own place whose name the one name rule refuses is refused, after the walk", () => {
+    for (const [name, why] of [
+      ["fs", /the edition fs: fs is a built-in module's name \(node\/RULES\.md NODE-12\)/],
+      ["test", /the edition test: test is a built-in module's name/],
+      ["ed~1", /the edition ed~1: ed~1 has a segment ending in a dot or holding ~/],
+    ] as const) {
+      const root = installedTree();
+      json(join(root, "node_modules", name, "package.json"), { name, version: "1.0.0", peerDependencies: { "@clearseal/core": "0.0.0" } });
+      assert.throws(() => checkEditionPlace(root, core(root), name), why, name);
+    }
+  });
 });

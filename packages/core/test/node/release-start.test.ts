@@ -277,7 +277,10 @@ void describe("what loads is what was hashed (RI-32)", () => {
     pastes.push(`RELEASE-START ${process.platform} an edition file written between the check and the walk: refused, edition-unlisted`);
   });
 
-  void it("NODE-7 (CSR-WO-3004 R2-1): with the release check on, a listed and signed module of a kind the boundary does not model is refused at load, after the check, before it runs", async () => {
+  // R12-3: once its release check passes, the entry checks the edition by the static rules ahead of the lockdown, so these two editions
+  // stop there. The load layers' own refusals, with no rule before them, are test/node/module-kinds.test.ts (NODE-7) and
+  // the install-shape test of test/node/edition-files.test.ts (NODE-9).
+  void it("NODE-7 (CSR-WO-3004 R2-1): with the release check on, a listed and signed module of a kind the boundary does not model is refused at start by the static rules, after the check, before it runs", async () => {
     const t = tree();
     writeFileSync(at(t.root, "node_modules/@clearseal/teaching/dist/kind.cjs"), MARKS("kind"));
     const entry = at(t.root, "node_modules/@clearseal/teaching/dist/index.js");
@@ -288,7 +291,7 @@ void describe("what loads is what was hashed (RI-32)", () => {
       assert.equal(node.url, undefined, `the node started:\n${node.output}`);
       assert.equal(node.code, 1, `exit ${String(node.code)}:\n${node.output}`);
       assert.match(node.output, /\[audit-seam\] release-verified /, `the release check passed first:\n${node.output}`);
-      assert.match(node.output, /the edition @clearseal\/teaching does not load: \S*kind\.cjs loads as commonjs: after the lockdown .*NODE-7/, `refused by the module kinds:\n${node.output}`);
+      assert.match(node.output, /the edition @clearseal\/teaching breaks the static rules: dist\/kind\.cjs: module-kind: this file would load as commonjs/, `refused by the rules' module kinds:\n${node.output}`);
       assert.ok(!ranIn(node.output, "kind"), "the module never ran");
       pastes.push(`RELEASE-START ${process.platform} a signed module of another kind: verified, then refused at load by NODE-7`);
     } finally {
@@ -296,7 +299,7 @@ void describe("what loads is what was hashed (RI-32)", () => {
     }
   });
 
-  void it("NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file the edition's walk does not read is refused at load, after the check, before it runs", async () => {
+  void it("NODE-9 (CSR-WO-3004 R3): with the release check on, a listed and signed file the edition's walk does not read is refused at start by the static rules, after the check, before it runs", async () => {
     const t = tree();
     const dir = at(t.root, "node_modules/@clearseal/teaching");
     // The edition's own test/ directory, which the walk never reads, shipped and signed: the release listing holds it.
@@ -312,7 +315,7 @@ void describe("what loads is what was hashed (RI-32)", () => {
       assert.equal(node.url, undefined, `the node started:\n${node.output}`);
       assert.equal(node.code, 1, `exit ${String(node.code)}:\n${node.output}`);
       assert.match(node.output, /\[audit-seam\] release-verified /, `the release check passed first:\n${node.output}`);
-      assert.match(node.output, /test.helper\.js is not on @clearseal\/teaching's list: after the lockdown an edition loads only the files the supply boundary's walk read at start, with the bytes it hashed \(node\/RULES\.md NODE-9\)/, `refused by NODE-9:\n${node.output}`);
+      assert.match(node.output, /the edition @clearseal\/teaching breaks the static rules: dist\/index\.js: import-unshipped: "\.\.\/test\/helper\.js" reaches test\//, `refused by the rules' walk:\n${node.output}`);
       assert.ok(!ranIn(node.output, "unread"), "the file never ran");
       pastes.push(`RELEASE-START ${process.platform} a signed file the walk does not read: verified, then refused at load by NODE-9`);
     } finally {

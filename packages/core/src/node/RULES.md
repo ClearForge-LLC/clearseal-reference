@@ -56,9 +56,8 @@ operator's files are containment's CNT-12.
     an edition, exactly the files the boundary's walk reads, with the bytes hashed at start, on every install shape, so
     every "only through `process`" in these rules and in `containment/RULES.md` holds for whatever the
     node runs of an edition.
-  - Not covered: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is not
-    JavaScript from a string, and a module reaches only the imports the edition hands it, so it gives an edition no
-    reach it did not have.
+  - Not covered here: `WebAssembly` compiles a module from bytes (measured by CSR-WO-3004's adversarial pass). That is
+    not JavaScript from a string. Since R12-2 the lockdown deletes the global (NODE-3).
   - Red-proofs: "NODE-2 (item 1): clearseal-node started without --disallow-code-generation-from-strings refuses to
     start, naming the flag", "NODE-3: a process the lockdown has not frozen is refused before an edition import, and so
     is one where a string can still become code" (`test/node/lockdown.test.ts`); "NODE-2 (item 1): edition code makes
@@ -69,8 +68,8 @@ operator's files are containment's CNT-12.
   (`node/lockdown.ts`) runs in the entry before the edition's import, and at `startNode`'s first line, before any of
   the edition's values is read. From the core's own captures (read when the module loads), it:
   - **freezes deeply** everything reachable through own properties, accessors and prototypes from: the value of every
-    own binding of the global object, the language's and Node's alike (`performance`, `crypto`, `navigator`, the web
-    streams, `fetch` and its classes among them), except the global object itself, `process` and `console`; the
+    own binding of the global object, the language's and Node's alike (`performance`, `crypto`, the web
+    streams, `fetch` and its classes among them), except the global object itself and `console`; the
     intrinsics no global name holds (the iterator, generator and async function prototypes, `%TypedArray%`,
     `%ThrowTypeError%`); the Node prototypes the core relies on (`EventEmitter`, the diagnostics `Channel`,
     `ChildProcess` and its native handle's, `Timeout` and `Immediate`, `AsyncLocalStorage` and `AsyncResource`, the
@@ -78,7 +77,7 @@ operator's files are containment's CNT-12.
     of the two built-ins an edition may import, `node:path` (with `posix` and `win32`) and `node:url`, which are the
     core's too (Node's own `join` and `relative` call members of the path object, measured);
   - **freezes what a global's getters hand out** when it is shared: an object a getter answers again on a second read
-    (`crypto.subtle`, whose methods the token library calls at each verification; `navigator.locks`), measured over
+    (`crypto.subtle`, whose methods the token library calls at each verification), measured over
     every getter on every global value's prototype chain;
   - **replaces `console`** with a frozen object holding the console's methods, each calling the console's own. Node's
     console keeps its streams behind setters its methods read at each call, and its getters hand out `process`'s own
@@ -88,6 +87,22 @@ operator's files are containment's CNT-12.
     constructor but the species getter, before the freeze. Each was process-wide state that every match writes and any
     code reads back (the last match and its parts, reached through a literal's `constructor` with no name at all); on
     Node 24.21 there are 19, and no file of the core or of its tree reads one (measured).
+  - **deletes `process` and the process-wide globals** (CSR-WO-3004 R12-2, FEEDBACK F96), before the freeze:
+    `PROCESS_GLOBALS` in `node/lockdown.ts`. With `process` on the global object, any reference a static rule missed
+    was the whole process: it hands out every built-in module with no import for the load hook to judge. The core takes
+    `process` by importing `node:process`, a lint rule over the core's source and the tests holds that, and an edition
+    importing it is refused by the load hook unless it declared it, which the static rules refuse (NODE-10). Each other
+    name is state shared across the process, or a way to make it, that no edition uses: `SharedArrayBuffer` and
+    `Atomics` (memory shared between threads; the core's sleep captures `Atomics` when its module loads), `WebAssembly`
+    (code compiled from bytes), `BroadcastChannel` (messages between threads), `navigator` (the host's identity and its
+    process-wide locks), `WeakRef` and `FinalizationRegistry` (they read the collector's timing). Node's own fetch reads
+    `FinalizationRegistry` when it opens a connection to a new origin, so no fetch works in a locked-down process
+    (measured on Node 24.21); the core uses Node's modules. Kept, each read and named: `structuredClone`,
+    `MessageChannel` and `MessagePort` (they reach no other thread), `Intl`, and the global object's own two names,
+    `globalThis` and `global`.
+  - **closes the global object's symbol-keyed bindings** (R12-2): each configurable one but the tag is deleted, and each
+    other holds an empty frozen object from then on. Node's HTTP client keeps its dispatcher there, under two
+    non-configurable keys, once it has loaded; the dispatcher opens a connection with no global name (F67).
   - **The override mistake:** before a prototype is frozen (any object the walk reaches that is its constructor's
     `prototype`), each of its own configurable data properties becomes an accessor that answers the same value and,
     for any receiver but the prototype, defines the name on the receiver, as Node's own `--frozen-intrinsics` does.
@@ -104,15 +119,17 @@ operator's files are containment's CNT-12.
     about 15 ms.
   - **The check** (`verifyLockdown`), before the edition is read: a string cannot become code (NODE-2); a sample of the
     JavaScript intrinsics, of the Node prototypes and of the global objects is frozen; and a sample of the global
-    bindings holds no value that can be rewritten and no setter; and the `RegExp` constructor the core captured holds no
-    accessor but the species getter (R11). Start is refused otherwise (`LockdownError`). The
+    bindings holds no value that can be rewritten and no setter; the `RegExp` constructor the core captured holds no
+    accessor but the species getter (R11); no name of `PROCESS_GLOBALS` is reachable from the global object, by `in`;
+    and no symbol-keyed binding but the tag holds anything but that empty object (R12-2). Start is refused otherwise
+    (`LockdownError`). The
     check does not trust the walk: it reads the objects themselves. The additions beyond the work order's three groups
     (the module objects, what getters hand out, the console) are proven by the edition-shaped tests, not sampled.
   - **Limits.** `EventEmitter.prototype`'s capture-rejections default stays writable: it is a non-configurable,
     writable data property that Node's `EventEmitter.init` assigns on every new emitter, so neither an accessor nor a
     freeze can hold it without failing every emitter (measured). Its object is sealed with every other member made
     read-only. An edition that reached it could change only whether a new emitter routes an async listener's rejection
-    to its `error` event, and it reaches no emitter's prototype without `process` (NODE-2). Code the operator loads
+    to its `error` event, and it reaches no emitter's prototype without `process`, which the lockdown deletes. Code the operator loads
     with the node (a dependency's own module scope, which runs when the core imports it; an agent loaded with a
     preload flag, which the entry refuses) runs before the lockdown, and whatever it changed first is frozen as it left
     it. The console facade's methods share the console's own state (its group indentation, its counters and timers)
@@ -222,12 +239,12 @@ edition before it is installed, and the lockdown holds the node's process whatev
   forbidden ones, a labelled second layer. The check: none of them is defined, and the global `performance` is the
   clock.
   - **The other process-wide globals**, swept over every global name left after the lockdown (measured on Node
-    24.21), each kept, and why. Process-wide registries the core never writes to, so they carry only what edition
-    code put there: `BroadcastChannel` (one name reaches every channel of that name in the process), `navigator.locks`
-    and the object-URL registry behind `URL.createObjectURL`. Platform constants: the rest of `navigator`. Frozen
-    and holding no other call's state: `crypto` and `crypto.subtle` (NODE-3). What an edition gives them and nothing
-    else: `MessageChannel`, `structuredClone`, `queueMicrotask`, `WebAssembly` (NODE-2), `Atomics` and
-    `SharedArrayBuffer`, the encoders, streams and the fetch data classes. The timers are NODE-5's, `Buffer` NODE-4's.
+    24.21), each kept, and why. Since R12-2 the lockdown deletes `BroadcastChannel`, `navigator`, `WebAssembly`,
+    `Atomics`, `SharedArrayBuffer`, `WeakRef` and `FinalizationRegistry` (NODE-3). A process-wide registry the core
+    never writes to, so it carries only what edition code put there: the object-URL registry behind
+    `URL.createObjectURL`. Frozen and holding no other call's state: `crypto` and `crypto.subtle` (NODE-3). What an
+    edition gives them and nothing else: `MessageChannel`, `structuredClone`, `queueMicrotask`, the encoders, streams
+    and the fetch data classes. The timers are NODE-5's, `Buffer` NODE-4's.
     The names the boundary refuses (`process`, `global`, `globalThis` and the rest of its forbidden globals) stay its
     rule, as before; the network globals among them are NODE-11's too. Shared module state between calls is SYS-15's
     choice.
@@ -346,15 +363,14 @@ edition before it is installed, and the lockdown holds the node's process whatev
     (`fetch` and `WebSocket`, and `EventSource`, which `--experimental-eventsource` defines; `XMLHttpRequest`, which no
     release of Node defines, so one that does is held too). The fetch data classes (`Request`, `Response`, `Headers`,
     `FormData`) open nothing, and stay. The boundary's forbidden globals take the same list. The check: none of them is
-    reachable from the global object, by `in`, so one put on a prototype of the global object first is found too. The
-    global object itself still holds `process`, and, under a symbol key, the dispatcher `fetch` used, which opens a
-    connection without it (measured on Node 24.21, F67). Neither is an edition's: the boundary refuses every name for
-    the global object (rule (c)), and the lockdown's reachability sweep, rerun without the network globals, finds no
-    route to it from what an edition holds.
+    reachable from the global object, by `in`, so one put on a prototype of the global object first is found too. Since
+    R12-2 the global object holds neither `process` (NODE-3) nor the dispatcher `fetch` used, under a symbol key, which
+    opened a connection with no global name (F67): the lockdown closes every symbol-keyed binding, and its check refuses
+    a process where one still holds anything.
   - **What uses them.** The core reaches the network through Node's modules (`node:https`, `node:http`, `node:net`), never
     these globals. The reach harness wraps them in its own process, which the lockdown does not run in; where a global
-    is gone it wraps nothing. A test that locks its own process down and then calls the node over HTTP keeps its own
-    reference to `fetch`, taken when its module loads.
+    is gone it wraps nothing. A test that locks its own process down and then calls the node over HTTP uses a fetch over
+    `node:http` (`test/fixtures/fetch-own.ts`), since Node's own fetch reads a global the lockdown deletes.
   - Red-proofs (`test/boundary/references.test.ts`): "each value position reads or writes its identifier when it runs,
     and each listed name position never does"; "red-proof: every forbidden global, and process, in every value
     position, is named by the boundary in that file"; "no forbidden global, nor process, is named in a position the
@@ -363,7 +379,8 @@ edition before it is installed, and the lockdown holds the node's process whatev
     installed from its bundle, signed, and started by the core's entry with the release check on, the edition holds no
     network global, so it does not load, and reaches nothing"; (`test/node/lockdown.test.ts`) "NODE-11 (R8-2): after the
     lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was
-    fixed first, or sits on a prototype of the global object".
+    fixed first, or sits on a prototype of the global object"; "NODE-11 (R12-2): after the lockdown every symbol-keyed
+    binding of the global object but the tag holds nothing that opens a connection; the check refuses one fixed first".
 
 - **NODE-12** **One function imports edition code** (CSR-WO-3004 R9; FEEDBACK F71, the R8 and R9 Criticals). Each was a
   second path that ran edition code outside the node's lockdown: the export check's own import (R8), then pin's
@@ -377,8 +394,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     check (`exports`) and pin (`pin`). It checks, then loads (CSR-WO-3004 R10, FEEDBACK F79):
     - it walks the edition's tree, and refuses an entry that is a link, as it refuses one that is no file or directory
       (F68), before anything is copied;
-    - it judges the edition's name, before anything is copied (`nameRefusal` in `node/edition-check.ts`, the rule the
-      static rule (g) reads too; R11, FEEDBACK F85): a name npm would not install (F69), the core's own or a package of
+    - it judges the edition's name, before anything is copied (`nameRefusal` in `node/edition-name.ts`, the one name
+      rule, which the static rule (g), the bundle tool and the release check's edition walk read too; R11, FEEDBACK
+      F85; R12-3, F92): a name npm would not install (F69), the core's own or a package of
       its tree (every name it declares in any dependency map, optional ones included), a built-in module's, one with a
       `node_modules` segment, or one with a segment ending in a dot or holding `~` (which a file system may read as
       another name) is refused: each could put the edition where the core resolves, wherever npm installs an edition
@@ -406,9 +424,19 @@ edition before it is installed, and the lockdown holds the node's process whatev
     below, or a write to the built-ins, never runs in the child. The child's own hold is the second, for what the rules
     cannot see: the lockdown (NODE-3), the load hook (NODE-9, NODE-10), Node's permission model (file system, child
     processes, workers, addons and WASI), the report's nonce, and the time limit. The permission model does not limit
-    the network; locked down, edition code holds no network global (NODE-11).
-  - **The node's own start** imports its edition in its own locked-down process and runs no static rule there: the
-    supply boundary is the build's check (rule (k) of the boundary's suite), and the lockdown is the node's.
+    the network; locked down, edition code holds no network global (NODE-11). Each layer holds alone (R12-2, FEEDBACK
+    F94): with the static rules taken away, an edition that names `process` reaches nothing, in the node or in the
+    child, because the lockdown deleted it (NODE-3).
+  - **The child's network.** The permission model does not cover it, and a network namespace of the child's own needs
+    privilege the build host does not grant (user namespaces are restricted there, measured). The limit stands as
+    stated: what limits the child's network is that, locked down, edition code holds no route to it (NODE-3, NODE-11),
+    which the tests above prove with the static rules taken away.
+  - **The entry checks the edition by the static rules** (R12-3, FEEDBACK F95). Once the release check has passed, and
+    ahead of the lockdown, `node/cli.ts` runs `checkTree` over the edition as installed; a finding refuses the start, and no setting
+    skips it. The files it then imports are held to the digests the rules recorded (`heldToChecked`), as in the child.
+    The rules' module, and the parser with it, are imported only after the release check, so they are among the
+    modules the check covers (RI-18). The edition's place is still the release check's (RI-3, RI-46); the node's start
+    does not move the edition to roots of its own.
   - **The permitted globals** (rule (c) of the static rules): an edition may name, as a global, only the names in
     `PERMITTED_GLOBALS` in `node/edition-check.ts`, the globals the first-party editions use (R10, FEEDBACK F76); every
     other is a finding. Adding one is a change to that list and nowhere else, and its request shows:
@@ -446,6 +474,11 @@ edition before it is installed, and the lockdown holds the node's process whatev
     limit: a built-in held in a binding is not followed; …".
   - Red-proofs (`test/node/then-export.test.ts`): the static refusal, the one import alone, the node alone, and the
     limit.
+  - Red-proofs (`test/node/lockdown-alone.test.ts`, R12-2): "the outside review's shape reaches no process in the
+    node's sequence or the loader's child, though it reaches the network with no lockdown"; "no other road the global
+    object offers reaches the process or the network once locked down, and no deleted global is left"; "the built-in
+    itself is held by the load hook: …". (`test/boundary/parse-goal.test.ts`, R12-1): the rules parse each file as a
+    module, as V8 runs it, and the differential over the parse-goal class.
   - Red-proofs (`test/boundary/placement.test.ts`, R11): "red-proof the name rule over the class: …"; "red-proof the
     separate roots, the name rule taken away: …"; "red-proof the separate roots, measured: …"; "the edition's own paths:
     …". (`test/node/regexp-statics.test.ts`, NODE-3): "… after it, none is, …", "red-proof: the lockdown's check

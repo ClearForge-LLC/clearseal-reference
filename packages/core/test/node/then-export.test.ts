@@ -4,8 +4,8 @@
 // - the boundary refuses a `then` export statically, in every form, in every file;
 // - the one import (importEdition) refuses a result that is not a module namespace, so the export check, which loads
 //   through it in the core's child, refuses the edition by that alone;
-// - installed from its bundle, signed, and started by the core's own entry with the release check on (the boundary not
-//   run at all), the node refuses to start on it.
+// - installed from its bundle, signed, and started by the core's own entry with the release check on, the node refuses to
+//   start on it: since R12-3 by the static rules, which its start runs before the lockdown.
 // Its limit, stated: a `then` that hands on another module's namespace passes the runtime check, since it is one. The
 // static rule refuses it; without the boundary, the node takes that module's exports, and the export check, which
 // imports the same way, sees the same namespace the node does, so the two never disagree on what was checked.
@@ -111,7 +111,9 @@ void describe("CSR-WO-3004 R9-3: an edition that exports then (NODE-9; rule (c))
     assert.match(out, /^RESULT \w+: .*did not import as a module namespace/m, out);
   });
 
-  void it("the node alone: installed from its bundle, signed, and started by the core's entry with the release check on, it refuses the thenable", { timeout: 120_000 }, async () => {
+  // R12-3: the entry checks the edition by the static rules ahead of the lockdown, so they refuse it there; the one import's own
+  // refusal, with no rule before it, is the test above.
+  void it("the node's start: installed from its bundle, signed, and started by the core's entry with the release check on, it refuses the thenable by the static rules", { timeout: 120_000 }, async () => {
     const dir = edition("thenable-node", { "index.js": THENABLE });
     const name = "@clearseal-probe/thenable-node";
     const root = installBundle(bundleFor(join(DIR, "release"), dir), join(DIR, "root"));
@@ -127,9 +129,9 @@ void describe("CSR-WO-3004 R9-3: an edition that exports then (NODE-9; rule (c))
     const node = await startProcess(process.execPath, [...LOCKDOWN_FLAGS, join(root, "node_modules", "@clearseal", "core", "dist", "node", "cli.js")], env, { cwd: DIR });
     try {
       console.log(`THEN-EXPORT the signed start:\n${node.output.trim()}`);
-      assert.match(node.output, /release-verified/, "the release check verified the tree: the layer under test is the import's");
+      assert.match(node.output, /release-verified/, "the release check verified the tree: the layer under test is the node's start");
       assert.equal(node.url, undefined, "the node did not start");
-      assert.match(node.output, /did not import as a module namespace/);
+      assert.match(node.output, /the edition @clearseal-probe\/thenable-node breaks the static rules: index\.js: then-export: then: .*NODE-12/);
     } finally {
       await node.stop();
     }

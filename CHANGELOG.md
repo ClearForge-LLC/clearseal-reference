@@ -484,6 +484,17 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3004 R12:** the static rules parse every file of an edition as a module, which is how Node runs it, so a
+  file that neither imports nor exports is read as V8 reads it; a committed differential against V8 covers that
+  class, and a file the parser cannot read as a module is a finding. The lockdown removes `process` from the global
+  object, with the process-wide globals no edition needs (`SharedArrayBuffer`, `Atomics`, `WebAssembly`, `BroadcastChannel`,
+  `navigator`, `WeakRef`, `FinalizationRegistry`), and closes the global object's symbol-keyed bindings, where Node's
+  HTTP client keeps its dispatcher; its check refuses a process that still holds any of them. The core takes `process`
+  from `node:process`. Node's own `fetch` no longer works once a process is locked down. With the static rules taken
+  away, an edition naming `process` reaches nothing, in the node or the loader's child. The entry now checks the
+  edition by the static rules as installed, ahead of the lockdown, refuses it on any finding, and holds what it imports
+  to the digests they read: an edition the rules refuse no longer starts. The edition name rule moves to a module of its
+  own that the bundle tool and the release check's edition walk read too (`node/RULES.md` NODE-3, NODE-11, NODE-12).
 - **CSR-WO-3004 R11:** where an edition's files sit no longer decides what the core resolves. The edition loader
   installs the core and its tree in one root of its scratch directory and copies the edition into another, beside it,
   and its child resolves the edition from there; before anything is copied, it refuses an edition named as the core, a

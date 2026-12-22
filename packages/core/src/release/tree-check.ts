@@ -5,7 +5,8 @@
 //   workspace link leads to its workspace, and no unpinned package is installed where a pinned package's dependency
 //   would resolve to it. The pinned tarball is read from npm's cache by its integrity and is used only once its SHA-512
 //   is the pin, so the cache is trusted for nothing.
-// - RI-46: the edition sits at its own name's place, `<root>/node_modules/<name>`, and its package.json names it; no
+// - RI-46: the edition passes the one name rule (node/edition-name.ts, R12-3), sits at its own name's place,
+//   `<root>/node_modules/<name>`, and its package.json names it; no
 //   package of the core's tree carries its name or declares it. Taken from the installed package.json files, so it
 //   holds whatever checked the bundle (rule (j)) or did not.
 //
@@ -20,9 +21,7 @@ import process from "node:process";
 
 import { parseJsonStrict } from "../transport/json.ts";
 import { ReleaseError, resolved } from "./digest.ts";
-
-/** The dependency maps a package.json or a lockfile entry declares, by which a name is resolved for it. */
-export const DEPENDENCY_MAPS = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
+import { DEPENDENCY_MAPS, nameRefusal } from "../node/edition-name.ts";
 
 /** At most this many differences are named in a refusal. */
 const NAMED = 5;
@@ -282,4 +281,9 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
       if (p !== undefined) queue.push([resolved(p), shown(root, p)]);
     }
   }
+  // CSR-WO-3004 R12-3 (FEEDBACK F92): then the one name rule, read from the core being started, as rule (g), the loader
+  // and the bundle tool read it. It refuses names the walk above does not: a built-in module's, a name the tree declares
+  // but did not install, a segment a file system may read as another name.
+  const refused = nameRefusal(edition, resolved(coreDir));
+  if (refused !== undefined) throw new ReleaseError(`the edition ${edition}: ${refused} (node/RULES.md NODE-12)`);
 }

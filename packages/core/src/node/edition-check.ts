@@ -57,16 +57,16 @@
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
-import { builtinModules, isBuiltin } from "node:module";
+import { builtinModules } from "node:module";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
-import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, packageDirFor, SKIP_TOP } from "./edition-files.ts";
+import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, SKIP_TOP } from "./edition-files.ts";
+import { CORE_DIR, declaredIn, nameRefusal, packageDirFor } from "./edition-name.ts";
 import { MODULE_FORMATS, NETWORK_GLOBALS } from "./lockdown.ts";
 import { CORE_PACKAGE } from "../release/digest.ts";
-import { DEPENDENCY_MAPS } from "../release/tree-check.ts";
 import { parseJsonStrict } from "../transport/json.ts";
 
 export interface Finding {
@@ -136,26 +136,6 @@ const ROOT_FILES: readonly RegExp[] = [/^package\.json$/, /^tsconfig(\.[\w-]+)?\
 /** A directory at the root is the walk's, by a plain name: npm reads some names at install whether file or directory
  *  (a build file, by its extension). */
 const ROOT_DIR = /^[\w-]+$/;
-/** A package name npm installs (lower case, at most 214 characters, an optional scope): one whose copy lands at its own
- *  place under the install's node_modules, and nowhere else. */
-export const PACKAGE_NAME = /^(?=.{1,214}$)(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
-
-/** This core's package directory: this module lies at <core>/src/node or <core>/dist/node. */
-export const CORE_DIR = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
-
-const readPackage = (dir: string): Record<string, unknown> => {
-  const value = parseJsonStrict(readFileSync(join(dir, "package.json"), "utf8"), 64);
-  return isRecord(value) ? value : {};
-};
-
-/** The names a package.json declares in `maps`. */
-const declaredIn = (dir: string, maps: readonly string[]): string[] => {
-  const pkg = readPackage(dir);
-  return maps.flatMap((map) => {
-    const d = pkg[map];
-    return Object.keys(isRecord(d) ? d : {});
-  });
-};
 
 /** This core's production tree as installed beside it: each package by name, at its real path, found as Node's resolver
  *  finds it from the package that depends on it. Throws when a dependency is missing or installed twice apart. */
@@ -177,46 +157,6 @@ export function corePackages(): ReadonlyMap<string, string> {
     for (const d of deps(real)) queue.push([real, d]);
   }
   return found;
-}
-
-/** The names npm installs beside an edition: the core's and every package of its tree. An edition by one of them would be
- *  installed in that package's place, and the core would load its code as its own. Read once, from the installed core. */
-let coreTreeNames: ReadonlySet<string> | undefined;
-const coreTree = (): ReadonlySet<string> => (coreTreeNames ??= treeNames());
-
-/** CSR-WO-3004 R11: every name the core's tree declares, through each dependency map the release check reads (an
- *  optional or peer dependency is a place npm may install), whether installed here or not; an installed one's own
- *  declarations are followed. */
-function treeNames(): Set<string> {
-  const names = new Set<string>([CORE_PACKAGE]);
-  const queue: [string, string][] = declaredIn(CORE_DIR, DEPENDENCY_MAPS).map((n) => [CORE_DIR, n]);
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    const [from, name] = next;
-    if (names.has(name)) continue;
-    names.add(name);
-    const dir = packageDirFor(name, join(from, "package.json"));
-    if (dir !== undefined) for (const d of declaredIn(realpathSync(dir), DEPENDENCY_MAPS)) queue.push([realpathSync(dir), d]);
-  }
-  return names;
-}
-
-/**
- * CSR-WO-3004 R11 (FEEDBACK F85): why an edition may not be named `name`, or undefined. One rule, read by rule (g) on
- * the tree and by the core's loader before it copies anything (node/edition-loader.ts). The name must be one npm
- * installs (F69), and none that could take a place the core resolves from where npm installs an edition beside the
- * core: the core's own or a package of its tree (or one nested under such a name), a built-in module's, or one with a
- * `node_modules` segment, which Node's lookup reads as a directory of its own (the release check refuses such a slot
- * too, RI-3). A segment ending in a dot or holding `~` is refused as well: a file system may read either as another
- * name (a dropped trailing dot, a short name), which this rule does not try to predict.
- */
-export function nameRefusal(name: unknown): string | undefined {
-  if (typeof name !== "string") return "not a string; an edition is installed and imported by its name";
-  if (!PACKAGE_NAME.test(name)) return `${JSON.stringify(name.slice(0, 64))} is not a package name npm installs`;
-  if (name.split("/").some((s) => s.endsWith(".") || s.includes("~"))) return `${name} has a segment ending in a dot or holding ~, which a file system may read as another name`;
-  if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
-  for (const p of coreTree()) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
-  if (isBuiltin(name) || isBuiltin(`node:${name}`)) return `${name} is a built-in module's name`;
-  return undefined;
 }
 
 /**
@@ -603,6 +543,9 @@ function fileProgram(src: ts.SourceFile): { diagnostics: readonly ts.Diagnostic[
   host.getSourceFile = (name) => (name === src.fileName ? src : undefined);
   host.fileExists = (name) => name === src.fileName;
   host.readFile = () => undefined;
+  // The file's own directory, not the process's: every name here is absolute, and the default asks the process, which a
+  // locked-down process no longer holds (R12-2).
+  host.getCurrentDirectory = () => dirname(src.fileName);
   const program = ts.createProgram({ rootNames: [src.fileName], options: { noResolve: true, noLib: true, allowJs: true, types: [], moduleDetection: ts.ModuleDetectionKind.Force }, host });
   return { diagnostics: program.getSyntacticDiagnostics(src), checker: program.getTypeChecker() };
 }

@@ -17,7 +17,7 @@ import { after, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 import process from "node:process";
 
-import { nameRefusal } from "../../src/node/edition-check.ts";
+import { nameRefusal } from "../../src/node/edition-name.ts";
 import { loadEdition } from "../../src/node/edition-loader.ts";
 import { coreTree as lockedTree } from "../../src/release/bundle-tool.ts";
 import { CORE_PACKAGE } from "../../src/release/digest.ts";
