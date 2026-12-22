@@ -1837,3 +1837,15 @@ Not applied, for the owner:
 `Reduction pass (diff): −5 lines net · 6 duplicates removed · 1 dead path removed · 2 protected kept · 5 findings
 below` (the five above; the net count includes the inventory entry, the walk's skip and the headers).
 
+
+### 17.6 Gates
+
+- `node scripts/check.mjs` in a capped scope on the stopped head before this section: 22 steps, each exited 0. The
+  suite passed 2,167 tests in 141 files, with 7 skipped as declared. Its first full run found the two gaps fixed in
+  §17.5 (the environment inventory and a nested checkout in the structural walk).
+- Every row over a file R9 changed is red by its own assertion, ids compared (§17.3): the 46 R9 rows, the 93 others,
+  and the 122 over the reduction's files. Every stub applies. The coverage detector passed 21 of 21.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases in the first drafts of the tests and the
+  commit messages; each was reworded, and a second check finds none.
+- `main` had not moved; the branch holds it. CI's run on the stopped head is reported with the stop.
