@@ -1581,3 +1581,65 @@ applied, for the owner:
   credential. The overlap check against the private notes found phrases in the first drafts of the rules and the
   tests; each was reworded, and a second check finds none.
 - `main` had not moved; the branch holds it.
+
+## 17. R9: one way edition code is loaded, and free names by allowlist
+
+A further outside review of R8's parked head found that an edition the boundary admits reaches `process`, by way of
+the global object, wherever it is imported in a process that has not run the lockdown, and that `pin approve` imports
+it so (F71, Critical, confirmed by the architect). It is R8's Critical class a second time: a tool of the host's that
+loads an edition by a road other than the node's. The gate approved a class-level redesign: this inventory first, then one loader, then a
+stricter rule (c). The reproductions are private; the committed tests rebuild each class from its description.
+
+### 17.0 Every place that runs or imports edition code (written before any R9 code changed)
+
+"Edition code" here is any module an edition ships, or one that stands in for an edition: an edition package, a planted or hostile
+fixture edition, and the teaching edition's own source. Measured by reading every `import(`, `require(`,
+`createRequire`, `import.meta.resolve`, `Worker` and preload site in the tracked tree (the deletion stubs aside),
+every static import of an edition's source, every script in `package.json`, both workflows, `scripts/` and the
+documented commands. "Locked down" means `lockDown()` ran in that process before the import.
+
+**Operator and node paths (shipped, or run on an operator's edition):**
+
+| # | Where | What loads, by which path | Locked down | R9 |
+|---|---|---|---|---|
+| 1 | `node/cli.ts` (the entry, `clearseal-node`) | the configured edition, by name: `editionFilesFor`, then `lockDown()`, then `importEdition` | yes | stays: the node's process is locked down and calls the one import; the namespace check is added there |
+| 2 | `node/edition-files.ts` `importEdition` | the edition's entry (`import(entry)`), after a probe import of its `package.json` that the hook must refuse | the caller's | **the one door**: the only `import(` of an edition anywhere; it refuses to run in a process that is not locked down |
+| 3 | `pinning/cli.ts` `loadDefinitions` (`npm run pin -- diff/approve/verify`) | any module path given, by `import()` in the operator's process, with the operator's environment and working directory | **no** (F71) | **moves**: pin loads the edition through the core's child loader; only a plain-data description crosses back |
+| 4 | `test/boundary/supply-boundary.ts` export check and `supply-boundary-child.ts` (`npm run boundary`, `checkEdition`, `checkBundle`) | the edition by name from a scratch copy, in a child that locks down and calls `importEdition` | yes (child) | **moves**: the child becomes the core's one child loader; the boundary judges the description it returns |
+| 5 | `node/start.ts` `startNode`, `startNodeFromEnv` | nothing: it takes definitions its caller already holds | the caller's | stated: no import of its own; its callers are rows 9 to 12 |
+| 6 | `release/cli.ts` `bundle` (`release/bundle-tool.ts`) | nothing of the edition runs: npm packs it with `--ignore-scripts` | n/a | stated: no import, held by the structural test |
+| 7 | `release/start-check.ts` schema worker, `node/lockdown.ts` probe | core modules and a JSON probe | n/a | stated: no edition code |
+| 8 | The documented install (`npm ci … --ignore-scripts`), the build (`tsc`) | install-time scripts are refused by rule (g) and not run; the build compiles, it runs nothing | n/a | stated |
+
+**Tests, harnesses and tools that import edition code in their own process:**
+
+| # | Where | What loads | Locked down | R9 |
+|---|---|---|---|---|
+| 9 | `packages/teaching/test/hostile.ts` line 77, `selfApprove` | each hostile edition's entry, by `import()`, to build its own manifest; the editions assign the process's environment at load | **no** | **moves**: the manifest is built from the test's own copy of the tool's data; the edition is no longer imported |
+| 10 | `packages/teaching/test/node.ts`, `manifest.test.ts`, `exec-fixture.ts`, `one-writer.test.ts`, `writing.test.ts` | the teaching edition's own source (`../src/*.ts`), statically, for in-process nodes and the manifest drift test | no | stated: first-party source of this repository, reviewed with it; listed by the structural test |
+| 11 | `packages/teaching/test/tour/tour.ts` (`npm run tour`), `spikes/2010-interop/probe.ts` | the teaching edition's source, through row 10's harness | no | stated as row 10 |
+| 12 | `packages/core/test/pinning/cli.test.ts`, `node/start.test.ts` (pin) | test-written definitions modules, through row 3 | no | **moves** with row 3: the tests write edition packages and pin loads them through the child |
+| 13 | `packages/core/test/node/edition-routes.test.ts` | the route and timeline probe fixtures, by `import()` | yes, in the test process | stated: first-party fixtures, imported after the lockdown on purpose to probe it; listed |
+| 14 | `packages/core/test/node/module-kinds.test.ts` | test-written module-kind cases, by `import()`, to record the format Node gives each, then after the lockdown | partly | stated: their bodies are fixed constants the test writes; the test measures Node itself; listed |
+| 15 | `packages/core/test/release/loads.test.ts` | the installed teaching edition's built entry, to record which files a start loads | no | stated: the first-party edition this repository builds; listed |
+| 16 | `packages/core/test/fixtures/tools.ts`, `containment-tools.ts`, imported statically by the transport and containment tests | definitions modules, not editions (no package); their headers regenerate their manifests with `npm run pin` | no | **changes**: pin no longer loads a bare module, so the headers name a test-side regeneration that imports the fixture statically |
+| 17 | Every test that starts the node's entry as a process with `CLEARSEAL_EDITION` (release, bundle, installed, lockdown, network-globals, teaching lockdown and p1-exit tests), `dev/as-harness/walkthrough.ts`, the bundle-offline job | the edition through row 1 | yes | stays: the node's path |
+
+**Not edition code, read and set aside:** `dev/as-harness/server.ts` and `walkthrough.ts` (the identity provider and
+the client library), `spikes/0100-protocol/probe.ts` and `spikes/2010-interop/probe.ts` (the protocol library), the
+workflow scripts' tests (their own source as `data:` modules), `test/containment/*` (the harness and the cage),
+`test/node/lockdown.test.ts`, `preload.test.ts` and `release-start.test.ts` (the core, test-written preloads),
+`test/pinning/vectors.test.ts`, `scripts/*.mjs` (they spawn tests; none imports a module by a computed path), the
+leak gate and the lint configuration.
+
+**The documented commands that load an edition:** `npm run pin -- approve` (`node/RULES.md` NODE-1 and NODE-9's limits,
+the teaching README's store section, `docs/canonical-form.md`'s regeneration note, the CHANGELOG's operator path),
+`npm run boundary -- <bundle>` (README step 2, release RULES), the node's entry (README), and `npm run tour`. R9 moves
+the first two onto the one loader and rewrites NODE-1 and the teaching README to say pin loads the edition the node's
+way; the work orders under `docs/work-orders/` are history and stay as written.
+
+**What the structural test holds**, built from this list: every `import(` and `require(` in the repository (core,
+command-line tools, scripts, teaching, spikes, harness) is read with the TypeScript parser. One whose specifier is a
+string literal naming a built-in or a module of this repository that is no edition passes. Every other is listed by
+file and count with its row above, and `importEdition`'s is the only one that may take an edition's path. A static
+import of an edition's source is listed the same way (row 10). A new site fails the test until it is named.
