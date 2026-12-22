@@ -1854,3 +1854,31 @@ below` (the five above; the net count includes the inventory entry, the walk's s
   credential. The overlap check against the private notes found phrases in the first drafts of the tests and the
   commit messages; each was reworded, and a second check finds none.
 - `main` had not moved; the branch holds it. CI's run on the stopped head is reported with the stop.
+
+## 18. R10: the loader checks what it loads, and pin reads the edition once
+
+R9 stopped on its own adversarial pass (§17.4): pin's child loaded an edition no check had read (F79), and pin showed
+one diff and wrote another manifest (F80); rule (c) bound a parameter's default to the body (F81) and its write check
+missed forms (F82). The gate approved R10: the one loader becomes check-then-load, with the boundary's static rules
+moved into the core; pin reads the edition once; F81 and F82 fixed in rule (c); and the permitted globals narrowed
+(F76). It added one clause to the stopping rule: where the static rules miss a form, and a committed test proves
+the lockdown refuses that same form, the miss is logged Low and does not stop the round; any other miss keeps its
+severity.
+
+### 18.0 What R10 changes in §17.0's list (written before any R10 code changed)
+
+§17.0 stays the inventory; these rows change, and one is added. Measured on R9's stopped head.
+
+| # | Where | R10 |
+|---|---|---|
+| 3, 12 | pin (`pinning/cli.ts`) through `loadEdition` | **changes**: `loadEdition` refuses a link or special file in the edition's tree, copies the tree, runs the static rules on that copy, hashes it, and spawns no child while any finding stands; the child loads only files with those hashes. The child returns one plain description of the definitions, and pin diffs and writes from that data alone |
+| 4 | the export check (`checkEdition`, `npm run boundary`) through `loadEdition` | **changes** as row 3: the static rules run inside the loader, on the copy the child loads, not beside it |
+| 1 | the node's entry, `importEdition` in its own process | **unchanged, stated (decision-needed, Confirm)**: no static check at start. On a release the edition's files are the bundle's, which the boundary checked before release and the signed listing and NODE-9's hashes hold at start; in development mode nothing checked them, as RI-47 states for the whole tree. A check at start would bring the parser into the node's process, before the release check's closure is judged |
+| 18 | `test/node/edition-files.test.ts`, children given script text | **grows**: the tests proving the lockdown refuses a form the static rules also refuse (the gate's new clause), and the red-proofs that once reached an edition with findings through the export check or pin, run the edition in such a child: locked down, then `editionFilesFor` and `importEdition`. Test code only, listed by the structural test with row 18 |
+| 9, 10, 13 to 17, 19 | | unchanged |
+
+**The checker moves into the core.** The static rules (`checkSource` and what it reads) move from
+`test/boundary/supply-boundary.ts` to the core's source, beside the loader. They read an edition's files and never
+import them. Their parser (TypeScript, pinned exactly) becomes a runtime dependency of the core, imported only by the
+checker, which neither the node's entry nor anything it reaches before the release check imports. The bundle rules and
+`checkEdition` stay in the boundary's module, as callers of the loader.
