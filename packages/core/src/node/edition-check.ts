@@ -34,7 +34,9 @@
 //   (g) installing the edition runs none of its code or anyone else's, before any node exists: its package.json
 //       declares only what an allowlist names (the keys, the script names, the core as its one peer by an exact
 //       version, the clearseal block's keys), so it brings no other package and no script npm runs on its own; its
-//       name is none of the core's tree, so it takes no package's place; and its root holds only the entries an
+//       name passes the one name rule the loader also reads (`nameRefusal`: none of the core's tree, a built-in's, a
+//       node_modules segment, or a segment a file system may read as another name), so it takes no place the core
+//       resolves from; and its root holds only the entries an
 //       allowlist names, so it ships nothing npm reads at install (a build file it turns into an install script, a
 //       lockfile that decides what is installed) (CSR-WO-1007c §1.4; CSR-WO-3004 R4). These rules read the package
 //       they are given; a node is installed only from a bundle that (j) checks, so they read what is installed;

@@ -2130,8 +2130,12 @@ Decisions, with what was measured:
     resolve hook recording each resolution: every file lies in the core's root, none in the edition's, and a package
     of the core's tree is among them; and no directory Node's lookup reads from any directory of the core's root lies
     in or above the edition's root;
-  - the edition's own paths: a link is refused at setup; a `main` or `exports` target that leads out of the package
-    is a static finding, and no child starts.
+  - the edition's own paths: a link is refused at setup; a `main` or `exports` target that leads into the placed
+    core's root is refused by its own finding (it leads out of the edition); an import of the edition's own name, or a
+    subpath of it, is refused by its own finding, and with the rules taken away it shadows nothing. Each case names its
+    finding: the stand-ins an edition here ships are findings of their own, so the stage alone would hold with the
+    rule taken away (measured). Until the advisor's check before parking, this test asserted only the stage, and its
+    escaping target stopped one directory short of the core's root.
 - **`test/node/regexp-statics.test.ts`** (new): before the lockdown each of the 19 statics is an accessor; after it,
   none is, and the constructor holds only the species getter; the core's own patterns still match (groups, named
   groups, replacement by group, global matching, the approval route's shape); the check refuses a process where one
@@ -2151,7 +2155,7 @@ Decisions, with what was measured:
 
 ### 19.3 Deletion rows
 
-- **New, 12:** one for each name class the one rule refuses (the core's tree through every dependency map, a
+- **New, 14:** the escape into the core's root and the self-reference (above); one for each name class the one rule refuses (the core's tree through every dependency map, a
   built-in's, a built-in known only with its prefix, a `node_modules` segment, a segment a file system may read as
   another name); the static rule's reading of the rule; the loader's refusal coming before its scratch directory; the
   separate roots (the stub puts the edition in the core's root, as R10 had it); the one import's resolution parent;
@@ -2167,7 +2171,8 @@ Decisions, with what was measured:
   The tests now fail by an assertion naming what was thrown; those rows and every row over the two test files were
   rerun, red.
 - **Second run** (after the one name rule): 141 rows, every row touching a file the fixes changed or naming a test
-  they changed, all red, ids compared, every stub applying. The coverage detector passed 21 of 21 after each run.
+  they changed, all red, ids compared, every stub applying. A third, after the self-reference and escape cases: the 13
+  rows naming the placement test, all red. The coverage detector passed 21 of 21 after each run.
 
 ### 19.4 Adversarial
 
@@ -2185,7 +2190,7 @@ no load path as the class, this round should have stopped at F89.
 
 | ID | Finding | Severity | Fix | Status |
 |---|---|---|---|---|
-| F89 | The core's tree had three definitions. The loader and rule (g) read required dependencies only; the bundle tool adds optional ones, the release check (RI-46) adds optional and peer ones. A pinned, installed optional package's name was admitted by the loader and by rule (g). The release check refused it in the node's own start; the separate roots held in the loader. The class test drew its names from the same set, so it could not see the gap. | Low (no load path) | One name rule (`nameRefusal`) read by rule (g) and the loader, over every name the tree declares in any dependency map, installed or not. The class test now takes the tree from the lockfile as the bundle tool reads it, with an optional package as its control. | Fixed |
+| F89 | The core's tree had three definitions. The loader and rule (g) read required dependencies only; the bundle tool adds optional ones, the release check (RI-46) adds optional and peer ones. A pinned, installed optional package's name was admitted by the loader and by rule (g). The release check refused it in the node's own start; the separate roots held in the loader. The class test drew its names from the same set, so it could not see the gap. | Low (no load path) | One name rule (`nameRefusal`) read by rule (g) and the loader, over every name the tree declares in any dependency map, installed or not. The class test now takes the tree from the lockfile as the bundle tool reads it, with an optional package as its control. The tree's other definitions stay (the loader's install of the core, the bundle tool's pins, RI-46's walk): only the name rule reads the widest. | Fixed |
 | F90 | Rule (g) admitted a built-in's name and a `node_modules` segment, which the loader refused. The loader turned its refusal into a finding, and the release check refused the slot. Both rules admitted a segment ending in a dot, which npm installs, and a file system may read as another name. | Low | The same one rule, which also refuses a segment ending in a dot or holding `~`, without predicting what a file system does with either. | Fixed |
 | F91 | The release check's slot refusal stated that Node's ES resolver skips a directory named `node_modules`. Measured on Node 24.21: the ES lookup searches it as a `node_modules` of its own; CommonJS skips it. The refusal was right, its reason wrong. | Low (text) | The comment, the message, the test title and RI-3's red-proof now state the measured reason. | Fixed |
 | F92 | In the node's own start, the release check's slot rule (RI-3) is the one layer against a `node_modules` slot; RI-46 walks into such a slot and admits it. Neither the node's start nor the bundle tool reads the new name rule: the start's name pattern admits a trailing dot (not `~`), and the bundle tool would build a bundle named `test` or with a trailing dot, which the bundle check then refuses through the loader. On Linux every case probed was refused; whether a trailing dot reaches another package's place on Windows is not measured. | Low (read, not run) | Not built: R11's brief keeps the release path's refusal as the second layer, and it holds. Backlog: have the bundle tool and RI-46 read the same rule. | Open; **Confirm (decision-needed)** below |
@@ -2218,11 +2223,16 @@ A fresh agent ran the four questions over R11's diff; I checked each proposal ag
   (an alias of the export check, a parameter of the bundle check nobody passes, a one-line wrapper of the walk used
   only by tests); and one output helper defined in two new tests. Each is a few lines.
 
+**After the pass** (it ran on the round's first three commits, not on the later fixes), read by me, not made:
+`declaredIn` in the checker and `declared` in the release tree check are two readers of the same dependency maps;
+`treeNames` is a second walk beside `corePackages`; and the static rule's and the loader's readings of the one rule are
+deliberate layers that carry no `belt-and-suspenders:` label. The owner labels them or lets them go.
+
 Reduction pass (diff): net lines not separable (the merge and F89's walk are one commit: loader −16, checker +39, the walk and the new refusal included) · 2 duplicates removed · 1 dead path removed · 2 protected kept · 4 findings below
 
 ### 19.6 Gates
 
-- `node scripts/check.mjs` on the final source: 22 steps, each exited 0; the main suite 2,202 tests in 143 files
+- `node scripts/check.mjs` on the source before the self-reference test: 22 steps, each exited 0; the main suite 2,202 tests in 143 files
   passed, 7 skipped as declared.
 - Deletion rows: §19.3. The coverage detector: 21 of 21.
 - The leak gate over the tree and the history; tsc and eslint over every changed file.

@@ -1193,3 +1193,5 @@ lockdown-verify-regexp-statics
 boundary-import-query-fragment
 placement-alias-marks
 boundary-name-rule-g
+placement-entry-escape
+placement-self-reference

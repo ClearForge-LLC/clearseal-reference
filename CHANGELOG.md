@@ -487,7 +487,10 @@ The tags so far, each beside the commit it names. These lines record tags that a
 - **CSR-WO-3004 R11:** where an edition's files sit no longer decides what the core resolves. The edition loader
   installs the core and its tree in one root of its scratch directory and copies the edition into another, beside it,
   and its child resolves the edition from there; before anything is copied, it refuses an edition named as the core, a
-  package of its tree, a built-in module or a `node_modules` directory. The lockdown deletes `RegExp`'s legacy match
+  package of its tree (any name the tree declares, an optional dependency's included), a built-in module or a
+  `node_modules` directory, or with a segment ending in a dot or holding `~`. The supply boundary's static rules refuse
+  the same names on any tree they judge, bundles and releases included: such a name valid before R11 is now a
+  finding. The release check's refusal of a `node_modules` package slot states its measured reason. The lockdown deletes `RegExp`'s legacy match
   statics, and refuses a process where one remains. The static rules refuse a relative import carrying a query string or
   a fragment. The write rule is stated as covering writes it can name directly, the lockdown being every other form's
   layer, with each form found so far shown refused locked down (`node/RULES.md` NODE-3, NODE-9, NODE-12).

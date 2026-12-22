@@ -18760,6 +18760,36 @@
         "red-proof install-time code: an edition named @other/node_modules, which could take a place the core resolves, is refused",
         "red-proof install-time code: an edition named z-sche~1, which could take a place the core resolves, is refused"
       ]
+    },
+    {
+      "id": "placement-entry-escape",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), rule (b): a package field whose target leads out of the edition, into the placed core's root, is a static finding",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/placement-entry-escape.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "the edition's own paths: a link it ships is refused at setup, its own node_modules is not copied, a package field that leads out of its package is a static finding, and so is a self-reference by name or subpath, which with the rules taken away shadows nothing: no child starts"
+      ]
+    },
+    {
+      "id": "placement-self-reference",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), rule (b): an edition's import of a bare name, its own or a subpath of it, is a static finding",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/placement-self-reference.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "the edition's own paths: a link it ships is refused at setup, its own node_modules is not copied, a package field that leads out of its package is a static finding, and so is a self-reference by name or subpath, which with the rules taken away shadows nothing: no child starts"
+      ]
     }
   ]
 }
