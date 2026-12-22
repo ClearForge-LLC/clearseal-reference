@@ -657,6 +657,30 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
     the edition passes its rules (a) to (i), no package of the tree declares install-time code (rule (g)'s
     allowlist, now over every package), and every package's `package.json` names the package its path installs (npm
     installs a tarball at the path its lockfile names, whatever name the tarball gives itself).
+
+    **The check runs no code it has not cleared** (rule (k); CSR-WO-3004 R8-1, R8-3). The core's bytes are judged
+    first, and no code of the edition runs while any finding stands, of any rule. Only then does the export check run
+    the edition, from that scratch install and never from the repository, as a node would: in a child that locks
+    itself down and imports it through the core's one import (node/RULES.md NODE-9, NODE-10), with none of the
+    operator's variables, an empty working directory of its own outside any checkout, no grant to write (Node's
+    permission model), and a time limit, at which an edition still running is refused. Before R8 the export check ran
+    an edition with a finding, unlocked, as the operator, in the repository.
+    - Red-proofs (`test/boundary/supply-boundary.test.ts`): "red-proof R8-1: an edition that writes a file at import is
+      refused by its static findings, and none of its code runs"; "red-proof R8-1: the export check alone, with no
+      static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes
+      nothing"; "R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its
+      export, and its import saw frozen built-ins"; "R8-1: the child holds none of the caller's variables, runs in its
+      own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused";
+      "R8-1: the export check runs in no checkout: a temporary directory inside one is refused, and the check runs
+      nothing there"; "red-proof R8-3: an edition that keeps a timer running from its import is refused at the time limit,
+      not waited on"; (`test/node/network-globals.test.ts`) "the boundary names each network global in the heritage
+      clause, and the bundle's check refuses the bundle without running any of its code".
+    - **Limits.** On Windows the platform's process launcher adds the few variables a Windows process needs (its
+      system and user directories, `PATH`, `TEMP`) to the child's empty environment; those names, and only those, are
+      allowed there. The child reads files anywhere: it must read the core, its tree, the edition and itself, and the
+      edition reads nothing (rule (c) leaves it no `process`, rule (i) no file module). The copy is taken after the
+      static rules read the edition's directory; a process of the operator's own that rewrites that directory between
+      the two is outside what the check defends against.
   - Red-proofs (`test/boundary/bundle.test.ts`): "the teaching edition's bundle passes"; "a package the repository's
     lockfile does not pin is refused, wherever it installs, and so is one that declares an install script"; "a pin
     moved or missing is refused"; "a tarball whose bytes are not its integrity, and an entry of the directory that is

@@ -11,7 +11,9 @@
 //       a finding; so is a package entry or exports target it did not read. There is nowhere left to hide
 //       code that runs when the entry is imported (CSR-WO-1007b §1.5);
 //   (c) `process` and `import.meta` are not referenced at all (by name, alias, destructuring,
-//       parentheses or computed access);
+//       parentheses or computed access), and neither is a forbidden global. Every identifier is read as a reference
+//       but in the positions `isReference` lists as names, so a position it never met is a reference, refused
+//       (CSR-WO-3004 R8-2: a class's heritage clause was read as a type, and hid a network global);
 //   (d) no property of a namespace import of the core is read, even a type-only one's;
 //   (e) so process.getBuiltinModule, createRequire, loadEnvFile and every other process member are
 //       unreachable: (c) removes process itself;
@@ -38,6 +40,12 @@
 //       lockfile path; every tarball is its pin's bytes; no lockfile entry links, chooses by platform or marks install
 //       scripts; the core is this repository's; and installed as documented, the tree is the manifest's listing, the
 //       edition passes (a) to (i), and no package of the tree declares install-time code (CSR-WO-3004 R5).
+//   (k) the check is never where an edition's code runs unchecked (CSR-WO-3004 R8-1, R8-3): no code of the edition runs
+//       while any finding stands, of any rule, the bundle's core judged by its bytes first; the export check then runs
+//       it as a node would, in a child that locks itself down and imports the edition through the core's one import
+//       (node/RULES.md NODE-9, NODE-10), from a copy installed beside a copy of the core in scratch outside any checkout,
+//       with none of the caller's variables, an empty working directory of its own, no grant to write (Node's
+//       permission model), and a time limit.
 // The kinds and the one allowed value import are data in this one place.
 //
 // What this is and is not: DEFENSE IN DEPTH. Static reading of JavaScript is best effort against a
@@ -50,11 +58,12 @@
 // edition cannot patch the checker's own built-ins, and the child's report is authenticated by a nonce
 // the loaded entry never sees (checkExports), so an entry that prints a result of its own is refused;
 // an entry with arbitrary code could still look for the nonce in its own process's memory, which is
-// why dist/, where the entry usually lives, is read by these same static rules (CSR-WO-1007a, F3).
+// why dist/, where the entry usually lives, is read by these same static rules (CSR-WO-1007a, F3), and why
+// the export check runs only an edition they admit, under rule (k).
 
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
@@ -63,7 +72,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 
 import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
-import { LOCKDOWN_FLAGS, MODULE_FORMATS } from "../../src/node/lockdown.ts";
+import { LOCKDOWN_FLAGS, MODULE_FORMATS, NETWORK_GLOBALS } from "../../src/node/lockdown.ts";
 import { type Bundle, BUNDLE_MANIFEST, nameAt, parseBundle, sha256Hex, treeDiffers } from "../../src/release/bundle.ts";
 import { BUNDLE_INSTALL, coreTree, integrityOf, isolatedNpm } from "../../src/release/bundle-tool.ts";
 import { CORE_PACKAGE, distributionListing } from "../../src/release/digest.ts";
@@ -93,8 +102,9 @@ export const BIN_CORE_IMPORTS: ReadonlySet<string> = new Set<string>();
 
 const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 
-/** Globals that load code or reach out without an import: refused wherever they are referenced. */
-const FORBIDDEN_GLOBALS = new Set(["eval", "Function", "fetch", "WebSocket", "XMLHttpRequest", "EventSource", "globalThis", "global", "require", "module", "Proxy", "Reflect",
+/** Globals that load code or reach out without an import: refused wherever they are referenced. The network globals are
+ *  the lockdown's one list (NODE-11), which deletes them too. */
+export const FORBIDDEN_GLOBALS: ReadonlySet<string> = new Set(["eval", "Function", ...NETWORK_GLOBALS, "globalThis", "global", "require", "module", "Proxy", "Reflect",
   // belt-and-suspenders: CSR-WO-3004 R2-2 (node/RULES.md NODE-8), the process-wide timeline's globals, which the
   // lockdown removes; named here too, so an edition that counts on them is refused before any node runs it.
   "Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"]);
@@ -112,6 +122,8 @@ export const PACKAGE_KEYS: ReadonlySet<string> = new Set(["name", "version", "pr
 export const SCRIPT_NAMES: ReadonlySet<string> = new Set(["build", "typecheck", "test", "lint"]);
 export const CLEARSEAL_KEYS: ReadonlySet<string> = new Set(["exports", "builtins"]);
 const PEER = "@clearseal/core";
+/** A package name npm installs, scoped or not, lowercase, of at most 214 characters. */
+const PACKAGE_NAME = /^(?=.{1,214}$)(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 /** The peer's value: an exact version, which npm resolves by the operator's own registry and nothing the edition names
  *  (an alias, a git or file spec, a URL, a range, a tag); each part without a leading zero and of a safe size, so npm
  *  reads it as a version and never as a tag. */
@@ -214,16 +226,51 @@ function moduleKind(file: string, edition: string, what: string): Finding | unde
 
 const nameOf = (n: ts.PropertyName | ts.BindingName | undefined): string | undefined => (n !== undefined && (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNumericLiteral(n)) ? n.text : undefined);
 
-/** Is this identifier a reference (an expression), rather than a name being declared or a member
- *  being named? */
+/**
+ * Is this identifier a reference, read or written as a value? CSR-WO-3004 R8-2: every identifier is, except in the
+ * positions listed here, each by the parent's kind and the slot the identifier fills, so a node kind these rules never
+ * met reads as a reference and is refused, not passed. Not a reference:
+ * - a name being declared: a binding, function, class, parameter, type parameter, type, interface, enum or namespace;
+ * - a member's name: after `.`, a property key, a method or accessor name, a destructuring key, an enum member, a JSX
+ *   attribute's name, the name after `import.` or `new.`;
+ * - an import's or export's name (an export with no source names a local binding, which the module declares);
+ * - a label;
+ * - a type position, which no JavaScript file holds (rule (f) refuses its syntax there) and which an edition's
+ *   TypeScript never runs (NODE-9 loads JavaScript only): a type's name, a `typeof` type query, and the names of an
+ *   `implements` clause or an interface's `extends`. A class's `extends` is a value: the class's prototype is it.
+ * A shorthand property (`{ fetch }`) is a reference: it reads the binding it names.
+ */
 function isReference(id: ts.Identifier): boolean {
   const p = id.parent;
-  if ((ts.isPropertyAccessExpression(p) && p.name === id) || (ts.isQualifiedName(p) && p.right === id)) return false;
-  if ((ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodSignature(p) || ts.isEnumMember(p)) && p.name === id) return false;
-  if ((ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isFunctionDeclaration(p) || ts.isClassDeclaration(p) || ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p) || ts.isBindingElement(p) || ts.isFunctionExpression(p) || ts.isClassExpression(p)) && p.name === id) return false;
-  if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p) || ts.isExportSpecifier(p) || ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) return false;
-  if (ts.isTypeReferenceNode(p) || ts.isExpressionWithTypeArguments(p) || ts.isTypeQueryNode(p)) return false;
-  return true;
+  return !(declaredName(id, p) || memberName(id, p) || moduleName(id, p) || labelName(id, p) || typeName(id));
+}
+
+/** The node kinds whose `name` slot declares a binding or a type. */
+const declares = (p: ts.Node): boolean =>
+  ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p) || ts.isClassDeclaration(p) || ts.isClassExpression(p) || ts.isBindingElement(p) ||
+  ts.isTypeParameterDeclaration(p) || ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p) || ts.isEnumDeclaration(p) || ts.isModuleDeclaration(p) || ts.isImportEqualsDeclaration(p) || ts.isNamespaceExportDeclaration(p);
+const declaredName = (id: ts.Identifier, p: ts.Node): boolean => declares(p) && (p as ts.NamedDeclaration).name === id;
+
+/** The node kinds whose `name` slot names a member, never a binding. */
+const names = (p: ts.Node): boolean =>
+  ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodSignature(p) ||
+  ts.isEnumMember(p) || ts.isJsxAttribute(p) || ts.isPropertyAccessExpression(p) || ts.isMetaProperty(p) || ts.isNamedTupleMember(p);
+const memberName = (id: ts.Identifier, p: ts.Node): boolean => (names(p) && (p as ts.NamedDeclaration).name === id) || (ts.isQualifiedName(p) && p.right === id) || (ts.isBindingElement(p) && p.propertyName === id);
+
+const moduleName = (id: ts.Identifier, p: ts.Node): boolean =>
+  ((ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) && (p.name === id || p.propertyName === id)) || ((ts.isImportClause(p) || ts.isNamespaceImport(p) || ts.isNamespaceExport(p)) && p.name === id);
+
+const labelName = (id: ts.Identifier, p: ts.Node): boolean => (ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) && p.label === id;
+
+/** A type position: the identifier, or the qualified name it heads, is a type's name or a type query's, or the
+ *  expression of an `implements` clause or an interface's `extends`. */
+function typeName(id: ts.Identifier): boolean {
+  let n: ts.Node = id;
+  while (ts.isQualifiedName(n.parent) && n.parent.left === n) n = n.parent;
+  const p = n.parent;
+  if ((ts.isTypeReferenceNode(p) && p.typeName === n) || (ts.isTypeQueryNode(p) && p.exprName === n) || (ts.isImportTypeNode(p) && p.qualifier === n) || (ts.isTypePredicateNode(p) && p.parameterName === n)) return true;
+  if (ts.isExpressionWithTypeArguments(p) && p.expression === n && ts.isHeritageClause(p.parent)) return p.parent.token === ts.SyntaxKind.ImplementsKeyword || ts.isInterfaceDeclaration(p.parent.parent);
+  return false;
 }
 
 /** The static rules, over every source file of the edition. */
@@ -400,6 +447,9 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
   // FEEDBACK F40: a name that is no string is refused, not skipped.
   if (typeof pkg["name"] !== "string") add("name: not a string; an edition is installed and imported by its name");
   else if (CORE_TREE.has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
+  // CSR-WO-3004 R8-1: the export check installs the edition at node_modules/<name>, so its name is a package name npm
+  // installs, and nothing that leads out of that place.
+  else if (!PACKAGE_NAME.test(pkg["name"])) add(`name: ${JSON.stringify(pkg["name"].slice(0, 64))} is not a package name npm installs`);
   const scripts = pkg["scripts"];
   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
   if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);
@@ -425,7 +475,8 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
   try {
     text = readFileSync(join(dir, "package.json"), "utf8");
   } catch {
-    return undefined; // A missing package.json is the export check's finding, not this one's.
+    findings.push({ file: "package.json", rule: "no-entry", detail: 'no package.json: an edition has one entry, exports["."]' });
+    return undefined;
   }
   let pkg: Record<string, unknown>;
   try {
@@ -434,6 +485,7 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
     findings.push({ file: "package.json", rule: "package-json", detail: `${err instanceof Error ? err.message : "unreadable"}: Node and these rules would read the package's fields apart (FEEDBACK F22)` });
     return undefined;
   }
+  oneEntry(pkg["exports"], findings);
   const targets: string[] = [];
   // A target under a "types" condition is for the type checker, never loaded by a node: the one target not judged here.
   // Under any other condition, whatever file it names is code like any other (CSR-WO-3004 R3).
@@ -462,22 +514,48 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
   return pkg;
 }
 
-/** The child's report line: its marker, then JSON { nonce, findings }. */
+/**
+ * The one entry an edition has: `exports["."]`, a file or an object of the `types` and `default` conditions alone, and no
+ * other subpath. Read here, before any code of the edition runs (CSR-WO-3004 R8-1; the export check read it before).
+ */
+function oneEntry(exp: unknown, findings: Finding[]): void {
+  const add = (rule: string, detail: string): void => {
+    findings.push({ file: "package.json", rule, detail });
+  };
+  const dot = typeof exp === "string" ? exp : isRecord(exp) ? exp["."] : undefined;
+  if (isRecord(dot)) {
+    const extra = Object.keys(dot).filter((c) => c !== "types" && c !== "default");
+    if (extra.length > 0) add("conditional-exports", `exports["."] has conditions ${extra.join(", ")}: an edition has one entry, and what is checked is what loads`);
+  }
+  if (typeof (isRecord(dot) ? dot["default"] : dot) !== "string") add("no-entry", 'an edition has one entry, exports["."]');
+  if (isRecord(exp) && Object.keys(exp).some((k) => k !== ".")) add("conditional-exports", 'an edition exports one entry, "."');
+}
+
+/** The child's report line: its marker, then JSON { nonce, findings, env, cwd, write }. */
 export const REPORT_MARKER = "clearseal-supply-boundary-report ";
 
 const isFinding = (v: unknown): v is Finding =>
   typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).sort().join(",") === "detail,file,rule" && ["file", "rule", "detail"].every((k) => typeof (v as Record<string, unknown>)[k] === "string");
 
+/** The child's report: its findings, and the process it ran in as it saw that process before the edition loaded (the
+ *  names of its environment, its working directory, whether it could write a file). */
+export interface Report {
+  findings: Finding[];
+  env: string[];
+  cwd: string;
+  write: boolean;
+}
+
 /**
- * The child's findings from its stdout, trusted only if authenticated. The nonce reaches the child on
+ * The child's report from its stdout, trusted only if authenticated. The nonce reaches the child on
  * stdin, which the child reads to its end before it loads anything of the edition's; the loaded entry
  * can print anything, but not a line carrying a nonce it never saw. Exactly one report line must carry
- * this nonce and a well-formed findings array; anything else (no line, two, a wrong nonce, a malformed
- * array, a non-zero exit) is a check-failed finding, never a clean result.
+ * this nonce and a well-formed report; anything else (no line, two, a wrong nonce, a malformed
+ * report, a non-zero exit) is a check-failed finding, never a clean result.
  */
-export function parseReport(stdout: string, nonce: string): Finding[] | string {
+export function parseReport(stdout: string, nonce: string): Report | string {
   const lines = stdout.split("\n").filter((l) => l.startsWith(REPORT_MARKER));
-  const ours: unknown[] = [];
+  const ours: Record<string, unknown>[] = [];
   for (const line of lines) {
     let value: unknown;
     try {
@@ -485,39 +563,141 @@ export function parseReport(stdout: string, nonce: string): Finding[] | string {
     } catch {
       continue;
     }
-    if (typeof value === "object" && value !== null && (value as { nonce?: unknown }).nonce === nonce) ours.push((value as { findings?: unknown }).findings);
+    if (isRecord(value) && value["nonce"] === nonce) ours.push(value);
   }
   if (ours.length !== 1) return `${String(ours.length)} authenticated report lines (${String(lines.length)} report-looking lines): the child's own report is missing or doubled`;
-  const findings = ours[0];
+  const { findings, env, cwd, write } = ours[0] ?? {};
   if (!Array.isArray(findings) || !findings.every(isFinding)) return "the authenticated report does not carry a well-formed findings array";
-  return findings;
+  if (!Array.isArray(env) || !env.every((k) => typeof k === "string") || typeof cwd !== "string" || typeof write !== "boolean") return "the authenticated report does not say what process the child ran in";
+  return { findings, env, cwd, write };
 }
 
-/** The runtime rules, run in a fresh node process for this edition alone. */
-function checkExports(dir: string): Finding[] {
-  const env = { ...process.env };
-  delete env["NODE_TEST_CONTEXT"];
-  const nonce = randomBytes(32).toString("hex");
+/** CSR-WO-3004 R8-3: how long the export check may run before its child is killed and the edition refused. Generous, for
+ *  a slow runner: the teaching edition's check takes well under a second. */
+export const EXPORT_CHECK_TIMEOUT_MS = 60_000;
+
+export interface ExportCheckOptions {
+  /** The time limit, in milliseconds (EXPORT_CHECK_TIMEOUT_MS by default). */
+  timeoutMs?: number;
+}
+
+/**
+ * The child's environment (CSR-WO-3004 R8-1): none of the caller's variables. On Windows the platform's process launcher
+ * (libuv's) adds the few a Windows process needs, from the caller's environment, to any environment it is given; those
+ * names, and only those, are allowed there.
+ */
+export const CHILD_ENV: Readonly<Record<string, string>> = Object.freeze({});
+const WINDOWS_ADDED: ReadonlySet<string> = new Set(["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "PATH", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "WINDIR"]);
+/** The child writes no file: Node's permission model, reading allowed (the core, its tree, the edition, the child
+ *  itself), and no other grant (no write, no child process, no worker, no add-on). */
+export const CHILD_PERMISSIONS: readonly string[] = Object.freeze(["--permission", "--allow-fs-read=*"]);
+
+/** Is `path` outside every git checkout: no directory at or above it holds a `.git`? */
+function outsideCheckout(path: string): boolean {
+  for (let d = path; ; d = dirname(d)) {
+    if (existsSync(join(d, ".git"))) return false;
+    if (dirname(d) === d) return true;
+  }
+}
+
+/** A fresh scratch directory for one export check, outside every checkout, or a reason there is none. */
+function exportScratch(): string {
+  const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), "clearseal-boundary-exports-")));
+  if (!outsideCheckout(scratch) || scratch.startsWith(REPO)) {
+    rmSync(scratch, { recursive: true, force: true });
+    throw new Error(`the system's temporary directory (${tmpdir()}) lies inside a checkout, and the export check runs no edition code there`);
+  }
+  return scratch;
+}
+
+/** The repository's core as an installed package under `root` (its package.json and the files it ships), with its
+ *  production tree at the repository lockfile's pins: what a node holds, copied, so nothing resolves back into the
+ *  checkout. */
+function installCore(root: string): void {
+  const core = join(root, "node_modules", ...CORE_PACKAGE.split("/"));
+  for (const f of ["package.json", "dist", "schemas"]) cpSync(join(REPO, "packages", "core", f), join(core, f), { recursive: true });
+  for (const p of PINS) cpSync(join(REPO, ...p.path.split("/")), join(root, ...p.path.split("/")), { recursive: true, dereference: true });
+}
+
+/**
+ * The runtime rules (CSR-WO-3004 R8-1), for the edition `name` installed beside the core under `root`, a directory of the
+ * export check's own scratch. The child runs the edition as a node would and nothing more: the lockdown's flags and the
+ * lockdown first, the edition read by the core's walk and imported through the core's one import (NODE-9, NODE-10), with
+ * no variable of the caller's environment, an empty working directory of its own outside any checkout, no grant to write,
+ * and a time limit (R8-3). It reports what process it ran in, and a report that says otherwise is refused.
+ */
+function checkExports(scratch: string, root: string, name: string, options: ExportCheckOptions): Finding[] {
   const failed = (detail: string): Finding[] => [{ file: "package.json", rule: "check-failed", detail: `the export check did not complete: ${detail}` }];
+  const cwd = join(scratch, "cwd");
+  mkdirSync(cwd);
+  const timeout = options.timeoutMs ?? EXPORT_CHECK_TIMEOUT_MS;
+  const nonce = randomBytes(32).toString("hex");
   let out: string;
   try {
-    out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, CHILD, dir], { encoding: "utf8", env, input: nonce, stdio: ["pipe", "pipe", "pipe"] });
+    out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...CHILD_PERMISSIONS, CHILD, join(root, "node_modules", ...CORE_PACKAGE.split("/")), name], { encoding: "utf8", env: { ...CHILD_ENV }, cwd, input: nonce, stdio: ["pipe", "pipe", "pipe"], timeout, killSignal: "SIGKILL" });
   } catch (err) {
-    // An edition that crashes the check, or exits it early, is refused, not waved through.
-    const e = err as { stderr?: string; message?: string };
+    // An edition that crashes the check, exits it early or outruns its limit is refused, not waved through.
+    const e = err as { code?: string; signal?: string | null; stderr?: string; message?: string };
+    if (e.code === "ETIMEDOUT" || e.signal === "SIGKILL") return failed(`it did not finish within ${String(timeout)} ms`);
     return failed((e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "");
   }
   const report = parseReport(out, nonce);
-  return typeof report === "string" ? failed(report) : report;
+  if (typeof report === "string") return failed(report);
+  const wrong = childRefusal(report, cwd);
+  return wrong === undefined ? report.findings : failed(wrong);
 }
 
-/** Every finding for the edition in `dir`; none means it keeps to the boundary. */
-export function checkEdition(dir: string): Finding[] {
+/** Why the child's report is refused for the process it says it ran in, or undefined: a variable beyond CHILD_ENV (on
+ *  Windows, beyond what the launcher adds too), a working directory other than its own `cwd`, or a grant to write. */
+export function childRefusal(report: Report, cwd: string, platform: string = process.platform): string | undefined {
+  // On Windows a name that starts with "=" is a drive's current directory, kept by the process itself, not a variable.
+  const extra = report.env.filter((k) => !(platform === "win32" && (WINDOWS_ADDED.has(k.toUpperCase()) || k.startsWith("="))) && !Object.hasOwn(CHILD_ENV, k));
+  if (extra.length > 0) return `its child held variables of the caller's environment (${extra.slice(0, 8).join(", ")})`;
+  let same = false;
+  try {
+    same = realpathSync.native(report.cwd) === realpathSync.native(cwd);
+  } catch {
+    // A directory that does not exist is not its own.
+  }
+  if (!same) return "its child ran in another working directory than its own empty one";
+  if (report.write) return "its child could write files";
+  return undefined;
+}
+
+/** The edition's package name, as its package.json gives it (checkSource has held it to a name npm installs). */
+const editionName = (dir: string): string => (packageJson(readFileSync(join(dir, "package.json"), "utf8"))["name"] as string);
+
+/**
+ * Every finding for the edition in `dir`; none means it keeps to the boundary. CSR-WO-3004 R8-1: no code of the edition
+ * runs while any static finding stands, whatever its rule.
+ */
+export function checkEdition(dir: string, options: ExportCheckOptions = {}): Finding[] {
   const source = checkSource(dir);
-  // (h) An edition with a file of a kind these rules do not model is not loaded by the export check either: its code
-  // would run in the checker's process under rules nothing here read.
-  if (source.some((f) => f.rule === "module-kind")) return source;
-  return [...source, ...checkExports(dir)];
+  return source.length > 0 ? source : runExportCheck(dir, options);
+}
+
+/**
+ * The export check alone, with no static rule before it: checkEdition's second half, exported so a test can hold the
+ * child's own layers to account with an edition the static rules refuse. It runs on a copy of the edition (its tree but
+ * the top-level test/ and node_modules/, which nothing shipped imports) installed beside a copy of the core in scratch
+ * outside the checkout, never on a path inside the repository.
+ */
+export function runExportCheck(dir: string, options: ExportCheckOptions = {}): Finding[] {
+  const name = editionName(dir);
+  let scratch: string;
+  try {
+    scratch = exportScratch();
+  } catch (err) {
+    return [{ file: "package.json", rule: "check-failed", detail: `the export check did not run: ${err instanceof Error ? err.message : "error"}` }];
+  }
+  try {
+    const root = join(scratch, "root");
+    installCore(root);
+    cpSync(dir, join(root, "node_modules", ...name.split("/")), { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIP_TOP.has(relative(dir, src).split(sep)[0] ?? "") });
+    return checkExports(scratch, root, name, options);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 /** (j) The lockfile fields a bundle's entry may hold (CSR-WO-3004 R5): what a package declares and where its tarball is
@@ -542,7 +722,7 @@ const INSTALL_SCRIPTS: ReadonlySet<string> = new Set(["preinstall", "install", "
  *   is held to every edition rule (checkEdition), and no package of the tree declares an install script or ships a build
  *   file.
  */
-export function checkBundle(dir: string): Finding[] {
+export function checkBundle(dir: string, options: ExportCheckOptions = {}): Finding[] {
   const findings: Finding[] = [];
   const add = (file: string, detail: string): void => {
     findings.push({ file, rule: "bundle", detail: `${detail}: a node is installed from its checked bundle, and nothing else` });
@@ -626,8 +806,15 @@ export function checkBundle(dir: string): Finding[] {
   // The edition in a place of the core's tree would run when that package is loaded, before the lockdown (RI-41).
   if (CORE_TREE.has(bundle.edition)) add(edition.path, "the edition is named as a package of the core's tree, whose place it would take");
   // Installed as documented, in scratch (offline, scripts disabled, whatever the findings so far): the listing, the
-  // edition's rules, and install-time code anywhere in the tree.
-  const scratch = mkdtempSync(join(tmpdir(), "clearseal-boundary-bundle-"));
+  // edition's static rules, and install-time code anywhere in the tree. The core's bytes are judged first, by packing this
+  // repository's, and no code of the edition runs while any finding stands (CSR-WO-3004 R8-1).
+  let scratch: string;
+  try {
+    scratch = exportScratch();
+  } catch (err) {
+    add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? err.message : "error"})`);
+    return findings;
+  }
   try {
     const packs = join(scratch, "packs");
     mkdirSync(packs);
@@ -644,7 +831,7 @@ export function checkBundle(dir: string): Finding[] {
     for (const path of listing.packages) {
       const at = join(root, ...path.split("/"));
       const manifest = parseJsonStrict(readFileSync(join(at, "package.json"), "utf8"), 64);
-      if (path === edition.path) for (const f of checkEdition(at)) findings.push({ ...f, file: `${path}/${f.file}` });
+      if (path === edition.path) for (const f of checkSource(at)) findings.push({ ...f, file: `${path}/${f.file}` });
       else {
         const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
         for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name)) add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);
@@ -655,6 +842,8 @@ export function checkBundle(dir: string): Finding[] {
       // above reads names, so a package is the one its path names.
       if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
     }
+    // The export check, on the tree as installed here, its core this repository's by the bytes judged above.
+    if (findings.length === 0) for (const f of checkExports(scratch, root, bundle.edition, options)) findings.push({ ...f, file: `${edition.path}/${f.file}` });
   } catch (err) {
     add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);
   } finally {

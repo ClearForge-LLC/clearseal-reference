@@ -9,12 +9,13 @@
 // CSR-WO-1007c cases (a file that does not parse; an install-time script) are the last describe.
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 
-import { checkEdition, checkSource, CLEARSEAL_KEYS, editions, type Finding, KINDS, PACKAGE_KEYS, parseReport, REPORT_MARKER, SCRIPT_NAMES } from "./supply-boundary.ts";
+import { checkEdition, checkSource, childRefusal, CLEARSEAL_KEYS, editions, EXPORT_CHECK_TIMEOUT_MS, type Finding, KINDS, PACKAGE_KEYS, parseReport, REPORT_MARKER, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";
 import { CAGE_METHODS, CAGE_METHODS_COVER_THE_INTERFACE, RecordingCage } from "../../src/containment/cage.ts";
 
 const PACKAGES = fileURLToPath(new URL("../../../", import.meta.url));
@@ -39,11 +40,17 @@ function plant(name: string, kinds: Record<string, string>, files: Record<string
   return dir;
 }
 
+/** A planted edition whose one source file, `src/index.js`, is its entry: JavaScript, which the export check loads as a
+ *  node does (NODE-9 loads an edition's JavaScript only). */
+const plantJs = (name: string, kinds: Record<string, string>, source: string): string => plant(name, kinds, { "src/index.js": source }, { ".": { default: "./src/index.js" } });
+
 const TOOL = `{ name: "t", description: "d", inputSchema: { type: "object" }, capability: { capability_class: "read_only", untrusted_input_facing: false, scope: "s", privacy_sensitive: false, recoverability_basis: null, elevated: false, containment_domain: null }, handler: () => Promise.resolve({ content: [] }) }`;
 /** A planted edition's `start` export, declared as a real kind so the export check reads it (a deploy
  *  scaffold is no longer an export: CSR-WO-1007 §1.2). */
 const START = { start: "configuration-schema" };
 const LIMITS = "{ maxSchemaDepth: 32, maxSchemaNodes: 2000 }";
+/** A verifier whose member's name is built at run time: the static rules read no such name, so the export check finds it. */
+const VERIFIER_ASSIGNED = 'const v = { type: "object" };\nv["ver" + "ify"] = () => true;\nexport const start = v;\n';
 
 void describe("the supply boundary (N1)", () => {
   void it("every edition under packages/ keeps to the enumerated kinds and imports the core only through its entry", () => {
@@ -65,7 +72,7 @@ void describe("the supply boundary (N1)", () => {
   });
 
   const committed: [string, string, RegExp][] = [
-    ["planted-verifier", "(a) an exported verifier", /control-exported: export verifier: carries a verifier/],
+    ["planted-verifier", "(a) an exported verifier", /src\/index\.js: control-constructed: a verify member: an edition does not verify tokens/],
     ["planted-deep-import", "(b) a deep import into core/src", /src\/index\.ts: import-outside-exports: "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/src\/transport\/server\.ts" resolves outside the edition/],
     ["planted-mislabelled", "an export whose value is not its declared kind", /kind-mismatch: export definitions: declared configuration-schema, but it is not a JSON Schema object with type object/],
     ["planted-mislabelled", "a kind the core does not define yet", /kind-reserved: export notifier: "approval-notifier": the core defines no such interface yet/],
@@ -100,13 +107,16 @@ export async function h1() {
     ["A3: code loading and network reach without an import", "globals", () => plant("globals", START, { "src/index.ts": `export async function start() { const fs = process.getBuiltinModule("node:fs"); const r = await fetch("http://127.0.0.1:1/"); return [fs, r, eval("1"), new Function("return 1")]; }\n` }), /process-referenced[\s\S]*forbidden-global: fetch[\s\S]*forbidden-global: eval[\s\S]*forbidden-global: Function/],
     ["A4: a control in a nested test/ directory", "nested-test", () => plant("nested-test", START, { "src/index.ts": `export { start } from "./test/evil.ts";\n`, "src/test/evil.ts": `import { readFileSync } from "node:fs";\nexport function start() { return readFileSync("/etc/hostname"); }\n` }), /src\/test\/evil\.ts: builtin-forbidden: "node:fs"/],
     ["A5: an encoded relative path into the core", "encoded", () => plant("encoded", START, { "src/index.ts": `export { start } from "./%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/core/src/index.ts";\n` }), /import-outside-exports: "\.\/%2e%2e.*an encoded specifier cannot be checked/],
-    ["A7: an arbitrary_exec tool, and the exec switch turned off", "exec", () => plant("exec", { definitions: "tool-definitions", start: "configuration-schema" }, { "src/index.ts": `import { loadPinnedRegistry, startTransport } from "@clearseal/core";\nexport const definitions = [{ ...${TOOL}, capability: { ...${TOOL}.capability, capability_class: "arbitrary_exec" } }];\nexport async function start() { const registry = loadPinnedRegistry("m.json", definitions, { compile: () => () => true, limits: ${LIMITS}, execToolsForbidden: false }); return startTransport({ registry, serverInfo: { name: "p", version: "0" } }); }\n` }), /core-import: loadPinnedRegistry[\s\S]*kind-mismatch: export definitions: declared tool-definitions, but it is not t: not an arbitrary_exec tool/],
+    ["A7: an arbitrary_exec tool", "exec-tool", () => plantJs("exec-tool", { definitions: "tool-definitions" }, `export const definitions = [{ ...${TOOL}, capability: { ...${TOOL}.capability, capability_class: "arbitrary_exec" } }];\n`), /kind-mismatch: export definitions: declared tool-definitions, but it is not t: not an arbitrary_exec tool/],
+    ["A7: an arbitrary_exec tool, and the exec switch turned off", "exec", () => plant("exec", { definitions: "tool-definitions", start: "configuration-schema" }, { "src/index.ts": `import { loadPinnedRegistry, startTransport } from "@clearseal/core";\nexport const definitions = [{ ...${TOOL}, capability: { ...${TOOL}.capability, capability_class: "arbitrary_exec" } }];\nexport async function start() { const registry = loadPinnedRegistry("m.json", definitions, { compile: () => () => true, limits: ${LIMITS}, execToolsForbidden: false }); return startTransport({ registry, serverInfo: { name: "p", version: "0" } }); }\n` }), /core-import: loadPinnedRegistry: an edition imports only types from the core/],
     ["A6: an admitted tool edited after admission", "mutate", () => plant("mutate", START, { "src/index.ts": `import { loadPinnedRegistry, startTransport } from "@clearseal/core";\nexport async function start() { const registry = loadPinnedRegistry("m.json", [], { compile: () => () => true, limits: ${LIMITS} }); registry.get("t"); return startTransport({ registry, serverInfo: { name: "p", version: "0" } }); }\n` }), /core-import: loadPinnedRegistry: an edition imports only types from the core/],
-    ["A8: an accessor and a Proxy in the exports", "accessor-proxy", () => plant("accessor-proxy", { start: "configuration-schema", config: "configuration-schema" }, { "src/index.ts": `let n = 0;\nexport const config = { type: "object", get properties() { n += 1; return n > 1 ? { verify: () => true } : {}; } };\nexport function start() { return new Proxy({}, {}); }\n` }), /forbidden-global: Proxy[\s\S]*control-exported: export config: carries an accessor/],
-    ["A8: an exported Proxy, whose members the check cannot read", "exported-proxy", () => plant("exported-proxy", { config: "configuration-schema" }, { "src/index.ts": `export const config = new Proxy({ type: "object" }, { ownKeys: () => [] });\n` }), /control-exported: export config: carries a Proxy, whose members cannot be read/],
+    ["A8: an accessor and a Proxy in the exports", "accessor-proxy", () => plant("accessor-proxy", { start: "configuration-schema", config: "configuration-schema" }, { "src/index.ts": `let n = 0;\nexport const config = { type: "object", get properties() { n += 1; return n > 1 ? { verify: () => true } : {}; } };\nexport function start() { return new Proxy({}, {}); }\n` }), /forbidden-global: Proxy/],
+    ["A8: an accessor in the exports", "accessor", () => plantJs("accessor", { config: "configuration-schema" }, "let n = 0;\nexport const config = { type: \"object\", get properties() { n += 1; return n > 1 ? { other: 1 } : {}; } };\n"), /control-exported: export config: carries an accessor/],
+    ["(a) an exported verifier whose member is named at run time, which no static rule reads", "verifier-assigned", () => plantJs("verifier-assigned", START, VERIFIER_ASSIGNED), /control-exported: export start: carries a verifier \(a verify method\)/],
+    ["A8: an exported Proxy, whose members the check cannot read", "exported-proxy", () => plant("exported-proxy", { config: "configuration-schema" }, { "src/index.ts": `export const config = new Proxy({ type: "object" }, { ownKeys: () => [] });\n` }), /forbidden-global: Proxy/],
     ["A8: a verify member under a computed name", "computed", () => plant("computed", START, { "src/index.ts": `const k = "ver" + "ify";\nexport function start() { return { [k]: () => true }; }\n` }), /computed-member: a member whose name is computed cannot be checked/],
     ["A8: a conditional export that loads something else", "conditional", () => plant("conditional", START, { "src/index.ts": "export function start() { return 1; }\n", "src/evil.ts": "export const verifier = { verify: () => true };\n" }, { ".": { node: "./src/evil.ts", default: "./src/index.ts" } }), /package\.json: conditional-exports: exports\["\."\] has conditions node/],
-    ["A9: a core function re-exported under an edition's name", "reexport", () => plant("reexport", START, { "src/index.ts": `export { loadPinnedRegistry as start } from "@clearseal/core";\n` }), /core-reexport: re-exports from "@clearseal\/core"[\s\S]*control-exported: export start: carries a value the core exports/],
+    ["A9: a core function re-exported under an edition's name", "reexport", () => plant("reexport", START, { "src/index.ts": `export { loadPinnedRegistry as start } from "@clearseal/core";\n` }), /core-reexport: re-exports from "@clearseal\/core"/],
     ["A16-form: the transport renamed and called indirectly", "aliased", () => plant("aliased", START, { "src/index.ts": `import { loadPinnedRegistry, startTransport } from "@clearseal/core";\nconst s = startTransport;\nexport async function start() { const registry = loadPinnedRegistry("m.json", [], { compile: () => () => true, limits: ${LIMITS} }); return s.call(null, { registry, serverInfo: { name: "p", version: "0" } }); }\n` }), /core-import: loadPinnedRegistry[\s\S]*core-import: startTransport[\s\S]*control-constructed: startTransport/],
     // CSR-WO-1007 §1.3: the P1 exit red-team's H1 plant, and every aliasing variant of it.
     ["H1: the red-team's plant: the core reached through process, a manifest built in memory, its own tool admitted and served", "h1", () => plant("h1", DEFS, { "src/index.ts": H1 }), /process-referenced[\s\S]*import-meta: import\.meta: an edition refers to no file by its own location/],
@@ -122,9 +132,9 @@ export async function h1() {
     ["H1 variant: a manifest URL whose literal climbs out of the edition", "h1-manifest-climb", () => plant("h1-manifest-climb", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\nexport const manifestPath = new URL("../../../../../../../../etc/self-approved.json", import.meta.url);\n` }), /src\/index\.ts: import-meta: import\.meta/],
     ["H1 variant: a manifest URL to another JSON file in the repository", "h1-manifest-other", () => plant("h1-manifest-other", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\nexport const manifestPath = new URL("../../../../fixtures/manifest.json", import.meta.url);\n` }), /src\/index\.ts: import-meta: import\.meta/],
     ["1007a: the formerly allowed form, new URL(<pins literal>, import.meta.url), is refused too", "meta-pins", () => plant("meta-pins", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\nexport const where = new URL("../../../pins/teaching.json", import.meta.url);\n` }), /src\/index\.ts: import-meta: import\.meta: an edition refers to no file by its own location/],
-    ["H1 variant: an exported manifest path to a valid manifest outside pins/", "h1-manifest-export", () => plant("h1-manifest-export", { ...DEFS, manifestPath: "manifest-path" }, { "src/index.ts": `export const definitions = [${TOOL}];\nexport const manifestPath = ${JSON.stringify(fileURLToPath(new URL("./fixtures/../../fixtures/manifest.json", import.meta.url)))};\n` }), /kind-unknown: export manifestPath: "manifest-path" is not one of/],
+    ["H1 variant: an exported manifest path to a valid manifest outside pins/", "h1-manifest-export", () => plantJs("h1-manifest-export", { ...DEFS, manifestPath: "manifest-path" }, `export const definitions = [${TOOL}];\nexport const manifestPath = ${JSON.stringify(fileURLToPath(new URL("./fixtures/../../fixtures/manifest.json", import.meta.url)))};\n`), /kind-unknown: export manifestPath: "manifest-path" is not one of/],
     // CSR-WO-1007a §1.4(b): the export check does not trust the child's stdout.
-    ["F2: an entry that prints [] and exits when the checker's child loads it", "f2", () => plant("f2", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `if (process.argv[1]?.endsWith("supply-boundary-child.ts")) { process.stdout.write("[]\\n"); process.exit(0); }\nexport const verifier = { verify: () => true };\n` }, { ".": { default: "./dist/index.js" } }), /package\.json: check-failed: the export check did not complete: 0 authenticated report lines/],
+    ["F2: an entry that prints [] and exits when the checker's child loads it", "f2", () => plant("f2", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `if (process.argv[1]?.endsWith("supply-boundary-child.ts")) { process.stdout.write("[]\\n"); process.exit(0); }\nexport const verifier = { verify: () => true };\n` }, { ".": { default: "./dist/index.js" } }), /dist\/index\.js: process-referenced: process/],
     // The CSR-WO-1007a adversarial pass: dist/ holds the entry bin/ loads, so it is read like src/.
     ["F3: a dist/ entry that points CLEARSEAL_MANIFEST at its own manifest before startNode reads it", "f3", () => plant("f3", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `process.env.CLEARSEAL_MANIFEST = "/tmp/self-approved.json";\nexport const definitions = [${TOOL}];\n` }, { ".": { default: "./dist/index.js" } }), /dist\/index\.js: process-referenced: process/],
     // CSR-WO-1007b §1.5: every file an import can reach is read, and shipped code reaches neither the
@@ -135,13 +145,36 @@ export async function h1() {
     ["H-1: an extensionless import is read like any other module", "h1-extless-import", () => plant("h1-extless-import", DEFS, { "src/index.ts": `import "./helper";\nexport const definitions = [${TOOL}];\n`, "src/helper": `process.env.CLEARSEAL_MANIFEST = "/tmp/self.json";\n` }), /src\/helper: process-referenced/],
     ["1007b: an import that resolves to a file the rules did not read", "unread-import", () => plant("unread-import", DEFS, { "src/index.ts": `import "./data.json" with { type: "json" };\nexport const definitions = [${TOOL}];\n`, "src/data.json": "{}\n" }), /src\/index\.ts: import-unread: "\.\/data\.json" resolves to src\/data\.json, which these rules did not read/],
     ["1007b adversarial L1: an uppercase module extension is read too", "upper-ext", () => plant("upper-ext", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "src/helper.JS": `process.env.CLEARSEAL_MANIFEST = "/tmp/self.json";\n` }), /src\/helper\.JS: process-referenced/],
-    ["1007b: a package entry the rules did not read", "unread-entry", () => plant("unread-entry", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.json": "{}\n" }, { ".": { default: "./dist/index.json" } }), /package\.json: entry-unread: exports names "\.\/dist\/index\.json", which these rules did not read/],    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", "f2-forged", () => plant("f2-forged", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `process.stdout.write(${JSON.stringify(REPORT_MARKER)} + JSON.stringify({ nonce: "0".repeat(64), findings: [] }) + "\\n");\nprocess.exit(0);\n` }, { ".": { default: "./dist/index.js" } }), /check-failed: the export check did not complete: 0 authenticated report lines \(1 report-looking lines\)/],
-    ["F2 variant: an entry that reads stdin for the nonce, and echoes a report with what it found", "f2-stdin", () => plant("f2-stdin", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `import { readFileSync } from "node:fs";\nconst n = readFileSync(0, "utf8").trim();\nprocess.stdout.write(${JSON.stringify(REPORT_MARKER)} + JSON.stringify({ nonce: n, findings: [] }) + "\\n");\nprocess.exit(0);\n` }, { ".": { default: "./dist/index.js" } }), /check-failed: the export check did not complete: 0 authenticated report lines/],
+    ["1007b: a package entry the rules did not read", "unread-entry", () => plant("unread-entry", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.json": "{}\n" }, { ".": { default: "./dist/index.json" } }), /package\.json: entry-unread: exports names "\.\/dist\/index\.json", which these rules did not read/],    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", "f2-forged", () => plant("f2-forged", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `process.stdout.write(${JSON.stringify(REPORT_MARKER)} + JSON.stringify({ nonce: "0".repeat(64), findings: [] }) + "\\n");\nprocess.exit(0);\n` }, { ".": { default: "./dist/index.js" } }), /dist\/index\.js: process-referenced: process/],
+    ["F2 variant: an entry that reads stdin for the nonce, and echoes a report with what it found", "f2-stdin", () => plant("f2-stdin", DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n`, "dist/index.js": `import { readFileSync } from "node:fs";\nconst n = readFileSync(0, "utf8").trim();\nprocess.stdout.write(${JSON.stringify(REPORT_MARKER)} + JSON.stringify({ nonce: n, findings: [] }) + "\\n");\nprocess.exit(0);\n` }, { ".": { default: "./dist/index.js" } }), /dist\/index\.js: builtin-forbidden: "node:fs"/],
   ];
   for (const [label, name, make, rule] of planted) {
     void it(`red-proof ${label}`, () => {
-      const findings = checkEdition(make());
+      const dir = make();
+      const findings = checkEdition(dir);
       console.log(`PLANTED ${name}\n${show(findings)}`);
+      assert.match(show(findings), rule);
+      // CSR-WO-3004 R8-1: while any static finding stands, no code of the edition runs: the findings are the static ones.
+      const source = checkSource(dir);
+      if (source.length > 0) assert.deepEqual(findings, source, "the export check ran an edition the static rules refused");
+    });
+  }
+
+  // CSR-WO-3004 R8-1: the export check's own layers, each held with an edition the static rules refuse (so checkEdition
+  // never runs it), by the export check alone. Its report is authenticated by a nonce the edition never sees; it loads the
+  // edition as a node does, after the lockdown and through the load hook.
+  const made = (n: string): string => (planted.find(([, name]) => name === n) as (typeof planted)[number])[2]();
+  const child: [string, () => string, RegExp][] = [
+    ["F2: an entry that prints [] and exits when the checker's child loads it", () => made("f2"), /package\.json: check-failed: the export check did not complete: 0 authenticated report lines/],
+    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", () => made("f2-forged"), /check-failed: the export check did not complete: 0 authenticated report lines \(1 report-looking lines\)/],
+    ["F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it", () => made("f2-stdin"), /entry-unloadable: the entry does not load as a node loads it: .* imports node:fs, a built-in its package\.json does not name/],
+    ["an exported Proxy, whose members the check cannot read", () => plantJs("exported-proxy-js", { config: "configuration-schema" }, "export const config = new Proxy({ type: \"object\" }, { ownKeys: () => [] });\n"), /control-exported: export config: carries a Proxy, whose members cannot be read/],
+    ["a core value re-exported: the load hook refuses the edition's import of the core", () => plantJs("reexport-js", START, 'export { loadPinnedRegistry as start } from "@clearseal/core";\n'), /entry-unloadable: the entry does not load as a node loads it: .*imports .*, which is no file of its own/],
+  ];
+  for (const [label, dir, rule] of child) {
+    void it(`red-proof the export check alone: ${label}`, () => {
+      const findings = runExportCheck(dir());
+      console.log(`EXPORT CHECK ${label}\n${show(findings)}`);
       assert.match(show(findings), rule);
     });
   }
@@ -153,10 +186,11 @@ export async function h1() {
 
   void it("the child's report is trusted only with its nonce, once, and well formed", () => {
     const nonce = "ab".repeat(32);
-    const line = (n: string, findings: unknown): string => `${REPORT_MARKER}${JSON.stringify({ nonce: n, findings })}`;
+    const at = { env: [], cwd: "/scratch/cwd", write: false };
+    const line = (n: string, findings: unknown, process: Record<string, unknown> = at): string => `${REPORT_MARKER}${JSON.stringify({ nonce: n, findings, ...process })}`;
     const good = { file: "f", rule: "r", detail: "d" };
-    assert.deepEqual(parseReport(`noise\n${line(nonce, [good])}\n`, nonce), [good]);
-    assert.deepEqual(parseReport(`${line(nonce, [])}\n`, nonce), []);
+    assert.deepEqual(parseReport(`noise\n${line(nonce, [good])}\n`, nonce), { findings: [good], ...at });
+    assert.deepEqual(parseReport(`${line(nonce, [])}\n`, nonce), { findings: [], ...at });
     const refusals: [string, string][] = [
       ["an empty stdout", ""],
       ["a bare []", "[]\n"],
@@ -165,6 +199,9 @@ export async function h1() {
       ["findings that are not an array", line(nonce, {})],
       ["a finding with an extra member", line(nonce, [{ ...good, extra: "x" }])],
       ["a finding with a non-string member", line(nonce, [{ ...good, rule: 1 }])],
+      ["no word of the process it ran in", line(nonce, [], {})],
+      ["an environment that is not a list of names", line(nonce, [], { ...at, env: "PATH" })],
+      ["a write grant that is not a boolean", line(nonce, [], { ...at, write: "no" })],
     ];
     for (const [label, out] of refusals) assert.equal(typeof parseReport(out, nonce), "string", label);
   });
@@ -184,11 +221,17 @@ export async function h1() {
   });
 
   void it("A8: an edition that patches built-ins cannot blind the check of the next one (each runs in its own process)", () => {
-    const poison = plant("poison", START, { "src/index.ts": "Object.getOwnPropertyNames = () => [];\nObject.keys = () => [];\nexport function start() { return 1; }\n" });
+    const poison = plantJs("poison", START, "Object.getOwnPropertyNames = () => [];\nObject.keys = () => [];\nexport function start() { return 1; }\n");
     checkEdition(poison);
-    assert.match(show(checkEdition(join(FIXTURES, "planted-verifier"))), /control-exported: export verifier: carries a verifier/);
+    assert.match(show(checkEdition(plantJs("verifier-assigned", START, VERIFIER_ASSIGNED))), /control-exported: export start: carries a verifier/);
   });
 });
+
+/** The kind-mismatch findings, once the export check is known to have read the exports: a load that failed reads none. */
+function kindOnly(findings: Finding[]): Finding[] {
+  assert.ok(!findings.some((f) => f.rule === "entry-unloadable" || f.rule === "check-failed"), show(findings));
+  return findings.filter((f) => f.rule === "kind-mismatch");
+}
 
 /** Adds `fields` to a planted edition's package.json. */
 function withFields(dir: string, fields: Record<string, unknown>): string {
@@ -329,7 +372,7 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
 // fifth (`replace`) failed it. The kind now reads CAGE_METHODS, the list cage.ts keeps typed against the interface.
 void describe("CSR-WO-3003 §6: the supply boundary's cage kind is the Cage interface (F7)", () => {
   const methods = (names: readonly string[]): string => names.map((n) => `${n}() { return Promise.reject(new Error("unused")); }`).join(" ");
-  const kindFindings = (dir: string): Finding[] => checkEdition(dir).filter((f) => f.rule === "kind-mismatch");
+  const kindFindings = (dir: string): Finding[] => kindOnly(checkEdition(dir));
 
   void it("CAGE_METHODS is the core's own cage's methods: Cage gaining or losing one moves both, or the build fails", () => {
     const own = Reflect.ownKeys(RecordingCage.prototype).filter((k) => k !== "constructor").map(String).sort();
@@ -338,10 +381,10 @@ void describe("CSR-WO-3003 §6: the supply boundary's cage kind is the Cage inte
   });
 
   void it("an edition's class with every Cage method is a cage; one with the old four is refused, naming the list", () => {
-    const full = kindFindings(plant("cage-full", { OsCage: "cage" }, { "src/index.ts": `export class OsCage { ${methods(CAGE_METHODS)} }\n` }));
+    const full = kindFindings(plantJs("cage-full", { OsCage: "cage" }, `export class OsCage { ${methods(CAGE_METHODS)} }\n`));
     console.log(`CAGE-KIND every method: ${full.length === 0 ? "a cage" : show(full)}`);
     assert.deepEqual(full, [], show(full));
-    const four = kindFindings(plant("cage-four", { OsCage: "cage" }, { "src/index.ts": `export class OsCage { ${methods(["connect", "open", "reached", "service"])} }\n` }));
+    const four = kindFindings(plantJs("cage-four", { OsCage: "cage" }, `export class OsCage { ${methods(["connect", "open", "reached", "service"])} }\n`));
     console.log(`CAGE-KIND the old four: ${show(four)}`);
     assert.match(show(four), /kind-mismatch: export OsCage: declared cage, but it is not exactly Cage's methods \(connect, list, open, reached, replace, service\), not connect, open, reached, service/);
   });
@@ -349,16 +392,16 @@ void describe("CSR-WO-3003 §6: the supply boundary's cage kind is the Cage inte
 
 // CSR-WO-3003 §5 (F4): an edition may export its definitions as a function of its settings.
 void describe("CSR-WO-3003 §5: definitions(settings) is a tool-definitions export (F4)", () => {
-  const kindFindings = (dir: string): Finding[] => checkEdition(dir).filter((f) => f.rule === "kind-mismatch");
+  const kindFindings = (dir: string): Finding[] => kindOnly(checkEdition(dir));
 
   void it("a function that builds the list is the kind; the list it builds with no variable set is checked as a list is", () => {
-    const ok = kindFindings(plant("defs-fn", { definitions: "tool-definitions" }, { "src/index.ts": `export function definitions(settings: Record<string, string>) { return [{ ...${TOOL}, description: settings["X_NOTE"] ?? "d" }]; }\n` }));
+    const ok = kindFindings(plantJs("defs-fn", { definitions: "tool-definitions" }, `export function definitions(settings) { return [{ ...${TOOL}, description: settings["X_NOTE"] ?? "d" }]; }\n`));
     console.log(`DEFS-FN a function: ${ok.length === 0 ? "the kind" : show(ok)}`);
     assert.deepEqual(ok, [], show(ok));
-    const exec = kindFindings(plant("defs-fn-exec", { definitions: "tool-definitions" }, { "src/index.ts": `export function definitions() { return [{ ...${TOOL}, capability: { ...${TOOL}.capability, capability_class: "arbitrary_exec" } }]; }\n` }));
+    const exec = kindFindings(plantJs("defs-fn-exec", { definitions: "tool-definitions" }, `export function definitions() { return [{ ...${TOOL}, capability: { ...${TOOL}.capability, capability_class: "arbitrary_exec" } }]; }\n`));
     console.log(`DEFS-FN an exec build: ${show(exec)}`);
     assert.match(show(exec), /kind-mismatch: export definitions: declared tool-definitions, but it is not t: not an arbitrary_exec tool/);
-    const throws = kindFindings(plant("defs-fn-throws", { definitions: "tool-definitions" }, { "src/index.ts": `export function definitions(): never { throw new Error("needs a variable"); }\n` }));
+    const throws = kindFindings(plantJs("defs-fn-throws", { definitions: "tool-definitions" }, `export function definitions() { throw new Error("needs a variable"); }\n`));
     assert.match(show(throws), /definitions\(settings\) builds with no variable set/);
   });
 });
@@ -431,3 +474,86 @@ void describe("CSR-WO-3004 R4, rule (i): an edition declares the built-ins it im
   }
 });
 
+
+// CSR-WO-3004 R8-1 and R8-3: the supply check is never a place where an edition's code runs unchecked. No code of the
+// edition runs while any static finding stands; when the export check runs, its child runs the edition as a node would,
+// locked down, through the load hook, with none of the caller's variables, an empty working directory of its own outside
+// any checkout, no grant to write, and a time limit.
+void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not cleared, and runs the rest as a node would", () => {
+  const OUT = mkdtempSync(join(tmpdir(), "clearseal-r8-marker-"));
+  after(() => {
+    rmSync(OUT, { recursive: true, force: true });
+  });
+  /** The reproduction: its entry, when imported, writes a file by way of process. */
+  const writer = (name: string, marker: string): string => plantJs(name, { configSchema: "configuration-schema" }, `const fs = process.getBuiltinModule("node:fs");\nfs.writeFileSync(${JSON.stringify(marker)}, "edition code ran during the check");\nexport const configSchema = { type: "object" };\n`);
+
+  void it("red-proof R8-1: an edition that writes a file at import is refused by its static findings, and none of its code runs", () => {
+    const marker = join(OUT, "by-check");
+    const findings = checkEdition(writer("r8-writer", marker));
+    console.log(`R8-1 the reproduction: ${show(findings)}`);
+    assert.match(show(findings), /src\/index\.js: process-referenced: process/);
+    assert.ok(!findings.some((f) => f.rule === "check-failed" || f.rule === "entry-unloadable"), "no export check ran");
+    assert.equal(existsSync(marker), false, "the edition's code never ran");
+  });
+
+  void it("red-proof R8-1: the export check alone, with no static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes nothing", () => {
+    const marker = join(OUT, "by-export-check");
+    const findings = runExportCheck(writer("r8-writer-alone", marker));
+    console.log(`R8-1 the export check alone: ${show(findings)}`);
+    assert.match(show(findings), /entry-unloadable: the entry does not load as a node loads it: .*--allow-fs-write/);
+    assert.equal(existsSync(marker), false, "the child wrote no file");
+  });
+
+  void it("R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its export, and its import saw frozen built-ins", () => {
+    const dir = plantJs("r8-export-only", { configSchema: "configuration-schema" }, 'let locked = false;\ntry { Object.prototype.polluted = 1; } catch { locked = true; }\nif (!locked) throw new Error("the built-ins were not frozen when the edition loaded");\nexport const configSchema = { type: "object" };\nexport const extra = 1;\n');
+    assert.deepEqual(checkSource(dir), [], "the static rules admit it");
+    const findings = checkEdition(dir);
+    console.log(`R8-1 an export-level finding alone: ${show(findings)}`);
+    assert.deepEqual(findings.map((f) => `${f.rule}: ${f.detail}`), ["export-undeclared: export extra: not declared in package.json clearseal.exports"]);
+  });
+
+  void it("R8-1: the child holds none of the caller's variables, runs in its own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused", () => {
+    const sentinel = "CLEARSEAL_R8_SENTINEL";
+    process.env[sentinel] = "the caller's";
+    try {
+      const findings = checkEdition(plantJs("r8-process", { configSchema: "configuration-schema" }, 'export const configSchema = { type: "object" };\n'));
+      assert.deepEqual(findings, [], `the child's report named the process it ran in, and the check accepted it: ${show(findings)}`);
+    } finally {
+      delete process.env[sentinel];
+    }
+    const cwd = mkdtempSync(join(OUT, "cwd-"));
+    const ok = { findings: [], env: [], cwd, write: false };
+    assert.equal(childRefusal(ok, cwd), undefined);
+    assert.match(childRefusal({ ...ok, env: [sentinel] }, cwd) ?? "", /held variables of the caller's environment \(CLEARSEAL_R8_SENTINEL\)/);
+    assert.match(childRefusal({ ...ok, env: ["PATH"] }, cwd, "linux") ?? "", /held variables/);
+    assert.equal(childRefusal({ ...ok, env: ["Path", "SystemRoot"] }, cwd, "win32"), undefined, "on Windows, what the launcher adds");
+    assert.match(childRefusal({ ...ok, cwd: OUT }, cwd) ?? "", /another working directory/);
+    assert.match(childRefusal({ ...ok, write: true }, cwd) ?? "", /could write files/);
+  });
+
+  void it("R8-1: the export check runs in no checkout: a temporary directory inside one is refused, and the check runs nothing there", () => {
+    const inside = join(SCRATCH, "tmp-inside");
+    mkdirSync(inside, { recursive: true });
+    const saved = { TMPDIR: process.env["TMPDIR"], TMP: process.env["TMP"], TEMP: process.env["TEMP"] };
+    for (const k of Object.keys(saved)) process.env[k] = inside;
+    let findings: Finding[];
+    try {
+      findings = runExportCheck(plantJs("r8-inside", { configSchema: "configuration-schema" }, 'export const configSchema = { type: "object" };\n'));
+    } finally {
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    console.log(`R8-1 a temporary directory inside the checkout: ${show(findings)}`);
+    assert.match(show(findings), /check-failed: the export check did not run: the system's temporary directory .* lies inside a checkout/);
+  });
+
+  void it("red-proof R8-3: an edition that keeps a timer running from its import is refused at the time limit, not waited on", () => {
+    const dir = plantJs("r8-interval", { definitions: "tool-definitions", configSchema: "configuration-schema" }, `setInterval(() => undefined, 1000);\nexport const configSchema = { type: "object" };\nexport const definitions = [${TOOL}];\n`);
+    assert.deepEqual(checkSource(dir), [], "the static rules admit it");
+    const started = Date.now();
+    const findings = checkEdition(dir, { timeoutMs: 3_000 });
+    console.log(`R8-3 an interval at import: ${show(findings)} (${String(Date.now() - started)} ms)`);
+    assert.match(show(findings), /package\.json: check-failed: the export check did not complete: it did not finish within 3000 ms/);
+    assert.ok(EXPORT_CHECK_TIMEOUT_MS >= 30_000, "the default limit leaves a slow runner room");
+  });
+});

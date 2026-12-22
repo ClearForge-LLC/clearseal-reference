@@ -3,6 +3,6 @@
 
 export const definitions = [{ name: "x" }];
 
-export const notifier = { notify: (): void => undefined };
+export const notifier = { notify: () => undefined };
 
 export const extra = "an undeclared export";

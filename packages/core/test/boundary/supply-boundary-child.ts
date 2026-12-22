@@ -1,18 +1,20 @@
-// The supply boundary's runtime rules, run in a fresh process for one edition (supply-boundary.ts
-// starts it): the edition's own code cannot have patched this process's built-ins before the checks
-// below captured them. Its report is authenticated (CSR-WO-1007a §1.4b): the parent writes a nonce
-// on stdin, read here to its end before anything of the edition's loads, and the one report line
-// carries it. The loaded entry can print, or exit early, but cannot write a line the parent accepts.
+// The supply boundary's runtime rules, run in a fresh process for one edition (supply-boundary.ts starts it). CSR-WO-3004
+// R8-1: it runs the edition as a node would, and nothing more. The edition lies installed beside a copy of the core, in the
+// export check's scratch outside any checkout; this process takes the core's own lockdown, walk and import from that copy,
+// locks itself down before any code of the edition runs, and imports the edition through the core's one import, so its
+// load hook holds the edition to the files the walk read and the built-ins it declared (node/RULES.md NODE-9, NODE-10).
+// The parent gives it no variable of its own environment, an empty working directory, no grant to write, and a time limit.
+// The edition's own code cannot have patched this process's built-ins before the checks below captured them. Its report
+// is authenticated (CSR-WO-1007a §1.4b): the parent writes a nonce on stdin, read here to its end before anything of the
+// edition's loads, and the one report line carries it.
 //
-// Usage: node supply-boundary-child.ts <edition dir>   (the nonce on stdin)
+// Usage: node <the lockdown's flags> <the permission flags> supply-boundary-child.ts <core dir> <edition name>
+//   (the nonce on stdin)
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { types } from "node:util";
-
-// CSR-WO-3003 §6 (F7): the Cage interface's methods, the one list the core keeps beside the interface.
-import { CAGE_METHODS } from "../../src/containment/cage.ts";
 
 // Before any edition code runs: the nonce, from stdin, read to its end, so nothing is left there.
 const nonce = readFileSync(0, "utf8").trim();
@@ -21,6 +23,10 @@ if (!/^[0-9a-f]{64}$/.test(nonce)) {
   process.exit(2);
 }
 const REPORT_MARKER = "clearseal-supply-boundary-report ";
+// The process this runs in, as it is before the edition loads: the parent refuses a report that names another.
+const env = Object.keys(process.env);
+const cwd = process.cwd();
+const write = process.permission.has("fs.write");
 
 // Captured before any edition code runs.
 const ownKeys = Reflect.ownKeys;
@@ -44,18 +50,24 @@ interface Finding {
   detail: string;
 }
 
-const dir = process.argv[2] as string;
+const [coreDir, name] = process.argv.slice(2) as [string, string];
 const findings: Finding[] = [];
 
-// The core as an edition sees it: its package entry. Loaded by a computed specifier so the core's own
-// typecheck, which runs before the build, need not resolve it.
-const CORE_ENTRY = "@clearseal/core";
-const core = (await import(CORE_ENTRY)) as Record<string, unknown> & {
+// The core as the node holds it: the installed copy beside the edition, by its own files.
+const at = (file: string): string => pathToFileURL(join(coreDir, "dist", ...file.split("/"))).href;
+const core = (await import(at("index.js"))) as Record<string, unknown> & {
   PinGate: abstract new (...args: never[]) => object;
   PinnedRegistry: { isGenuine: (value: unknown) => boolean };
+  CAGE_METHODS: readonly string[];
+};
+const { lockDown } = (await import(at("node/lockdown.js"))) as { lockDown: () => Promise<void> };
+const { editionFilesFor, importEdition } = (await import(at("node/edition-files.js"))) as {
+  editionFilesFor: (name: string) => { manifest: { path: string } };
+  importEdition: (files: unknown) => Promise<Record<string, unknown>>;
 };
 const coreValues = new Set<unknown>(Object.values(core).filter((v) => typeof v === "function" || (typeof v === "object" && v !== null)));
 const isGenuine = core.PinnedRegistry.isGenuine;
+const CAGE_METHODS = core.CAGE_METHODS;
 
 const isObject = (v: unknown): v is Record<PropertyKey, unknown> => typeof v === "object" && v !== null;
 const isClass = (v: unknown): boolean => typeof v === "function" && /^class[\s{]/.test(sourceOf(v));
@@ -124,53 +136,47 @@ function controlIn(v: unknown, seen = new Set<unknown>()): string | undefined {
   return undefined;
 }
 
-const pkg = parse(readFileSync(join(dir, "package.json"), "utf8")) as { exports?: unknown; clearseal?: { exports?: Record<string, string> } };
-const exp = pkg.exports;
-let entry: unknown;
-if (typeof exp === "string") entry = exp;
-else if (isObject(exp) && typeof exp["."] === "string") entry = exp["."];
-else if (isObject(exp) && isObject(exp["."])) {
-  const conditions = Object.keys(exp["."]);
-  const extra = conditions.filter((c) => c !== "types" && c !== "default");
-  if (extra.length > 0) findings.push({ file: "package.json", rule: "conditional-exports", detail: `exports["."] has conditions ${extra.join(", ")}: an edition has one entry, and what is checked is what loads` });
-  entry = exp["."]["default"];
+// As the node's entry does: the edition's list read before the lockdown, the lockdown, then the one import. The kinds the
+// edition declares are read from the package.json the walk hashed, before any of its code runs.
+let entry = "package.json";
+let mod: Record<string, unknown> = {};
+let declared: Record<string, string> = {};
+try {
+  const files = editionFilesFor(name);
+  const pkg = parse(readFileSync(files.manifest.path, "utf8")) as { exports?: unknown; clearseal?: { exports?: Record<string, string> } };
+  declared = pkg.clearseal?.exports ?? {};
+  // The entry's file, to name in a finding: the static rules held exports["."] to one file.
+  const dot: unknown = typeof pkg.exports === "string" ? pkg.exports : isObject(pkg.exports) ? pkg.exports["."] : undefined;
+  const file: unknown = isObject(dot) ? dot["default"] : dot;
+  if (typeof file === "string") entry = file;
+  await lockDown();
+  mod = await importEdition(files);
+} catch (err) {
+  findings.push({ file: entry, rule: "entry-unloadable", detail: `the entry does not load as a node loads it: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}` });
 }
-if (isObject(exp) && Object.keys(exp).some((k) => k !== ".")) findings.push({ file: "package.json", rule: "conditional-exports", detail: 'an edition exports one entry, "."' });
-
-if (typeof entry !== "string") {
-  findings.push({ file: "package.json", rule: "no-entry", detail: 'an edition has one entry, exports["."]' });
-} else {
-  const declared = pkg.clearseal?.exports ?? {};
-  let mod: Record<string, unknown> = {};
-  try {
-    mod = (await import(pathToFileURL(join(dir, entry)).href)) as Record<string, unknown>;
-  } catch (err) {
-    findings.push({ file: entry, rule: "entry-unloadable", detail: `the entry does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}` });
+// A module namespace's string keys are its exports (its Symbol.toStringTag is not one).
+for (const exported of objectKeys(mod)) {
+  const value = mod[exported];
+  const add = (rule: string, detail: string): void => {
+    findings.push({ file: entry, rule, detail: `export ${exported}: ${detail}` });
+  };
+  const kind = declared[exported];
+  if (kind === undefined) {
+    add("export-undeclared", "not declared in package.json clearseal.exports");
+    continue;
   }
-  // A module namespace's string keys are its exports (its Symbol.toStringTag is not one).
-  for (const name of objectKeys(mod)) {
-    const value = mod[name];
-    const add = (rule: string, detail: string): void => {
-      findings.push({ file: entry, rule, detail: `export ${name}: ${detail}` });
-    };
-    const kind = declared[name];
-    if (kind === undefined) {
-      add("export-undeclared", "not declared in package.json clearseal.exports");
-      continue;
-    }
-    if (kind === "approval-notifier" || kind === "audit-store") {
-      add("kind-reserved", `"${kind}": the core defines no such interface yet`);
-      continue;
-    }
-    const check = CHECKS[kind];
-    if (check === undefined) {
-      add("kind-unknown", `"${kind}" is not one of ${[...Object.keys(CHECKS), "approval-notifier", "audit-store"].join(", ")}`);
-      continue;
-    }
-    const wrong = check(value);
-    if (wrong !== undefined) add("kind-mismatch", `declared ${kind}, but it is not ${wrong}`);
-    const control = controlIn(value);
-    if (control !== undefined) add("control-exported", `carries ${control}`);
+  if (kind === "approval-notifier" || kind === "audit-store") {
+    add("kind-reserved", `"${kind}": the core defines no such interface yet`);
+    continue;
   }
+  const check = CHECKS[kind];
+  if (check === undefined) {
+    add("kind-unknown", `"${kind}" is not one of ${[...Object.keys(CHECKS), "approval-notifier", "audit-store"].join(", ")}`);
+    continue;
+  }
+  const wrong = check(value);
+  if (wrong !== undefined) add("kind-mismatch", `declared ${kind}, but it is not ${wrong}`);
+  const control = controlIn(value);
+  if (control !== undefined) add("control-exported", `carries ${control}`);
 }
-stdout(`${REPORT_MARKER}${stringify({ nonce, findings })}\n`);
+stdout(`${REPORT_MARKER}${stringify({ nonce, findings, env, cwd, write })}\n`);

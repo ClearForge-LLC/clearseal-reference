@@ -2,6 +2,6 @@
   "name": "@clearseal-fixture/planted-verifier",
   "private": true,
   "type": "module",
-  "exports": { ".": { "default": "./src/index.ts" } },
+  "exports": { ".": { "default": "./src/index.js" } },
   "clearseal": { "exports": { "start": "configuration-schema", "verifier": "configuration-schema" }, "builtins": [] }
 }

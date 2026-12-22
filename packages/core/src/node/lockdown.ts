@@ -32,6 +32,9 @@
 // after the lockdown (NODE-7), and the process-wide performance timeline, of which edition code keeps only the clock
 // (NODE-8).
 //
+// R8 adds one: the globals that open a network connection, which the lockdown deletes, so an edition holds none of them
+// by any route the supply boundary misreads (NODE-11).
+//
 // What this is not: code the operator loads with the node (a dependency's own module scope, an agent loaded with a
 // preload flag, which the entry refuses) runs before this, and anything it changed first is frozen as it left it.
 // The captures of CSR-WO-3003 R2 and R3 (containment/own.ts) stay, as a second, labelled layer.
@@ -521,6 +524,25 @@ const TIMELINE_GLOBALS = freeze(["Performance", "PerformanceEntry", "Performance
 /** NODE-8: what the global `performance` becomes: the clock, over the core's own capture, and nothing of the timeline. */
 const clockFacade = freeze({ __proto__: null, now: freeze((): number => monotonicNowOwn()), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
 
+/** NODE-11 (CSR-WO-3004 R8-2): the globals that open a network connection, measured over every global name in an ES module
+ *  on Node 24.21: `fetch` and `WebSocket`, and `EventSource`, which `--experimental-eventsource` defines. No release of
+ *  Node defines `XMLHttpRequest`; it is named so that one that does is held too. The fetch data classes (`Request`,
+ *  `Response`, `Headers`, `FormData`) open nothing. The core reaches the network through Node's modules (`node:https`,
+ *  `node:http`, `node:net`), never these. */
+export const NETWORK_GLOBALS: readonly string[] = freeze(["fetch", "WebSocket", "EventSource", "XMLHttpRequest"]);
+
+/** NODE-11: deletes the network globals, before fixGlobals fixes the global bindings. */
+function removeNetwork(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < NETWORK_GLOBALS.length; i++) {
+    try {
+      delete g[NETWORK_GLOBALS[i] as string];
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
 /** Removes the timeline globals and puts the clock in place of `performance`, before fixGlobals fixes the binding. */
 function reduceTimeline(): void {
   const g = globalThis as Record<string, unknown>;
@@ -729,6 +751,7 @@ export async function lockDown(): Promise<void> {
     deepFreeze(immediateHandleMethods);
     installTimerFacade();
     reduceTimeline();
+    removeNetwork();
     defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
     const globals = fixGlobals(globalNames());
     holdModuleKinds();
@@ -764,6 +787,8 @@ export function verifyLockdown(): void {
   if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
   if (!kindsHeld) throw new LockdownError("the module kinds are not held: a module the supply boundary does not model could load after the lockdown (node/RULES.md NODE-7)");
   for (let i = 0; i < TIMELINE_GLOBALS.length; i++) if (hasOwn(globalThis, TIMELINE_GLOBALS[i] as string)) throw new LockdownError(`the global ${TIMELINE_GLOBALS[i] as string} is still defined: an edition could read the process-wide timeline (node/RULES.md NODE-8)`);
+  // NODE-11: by `in`, so a name an earlier module put on a prototype of the global object is found too.
+  for (let i = 0; i < NETWORK_GLOBALS.length; i++) if ((NETWORK_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${NETWORK_GLOBALS[i] as string} is still defined: edition code could open a network connection outside its cage (node/RULES.md NODE-11)`);
   if ((globalThis as Record<string, unknown>)["performance"] !== clockFacade) throw new LockdownError("the global performance is not the clock: an edition could read the process-wide timeline (node/RULES.md NODE-8)");
   for (const name of ["setImmediate", "setTimeout", "clearTimeout", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
     const d = getOwnPropertyDescriptor(globalThis, name);

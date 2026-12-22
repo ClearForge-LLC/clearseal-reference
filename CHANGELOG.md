@@ -467,10 +467,19 @@ The tags so far, each beside the commit it names. These lines record tags that a
   mode (the release check off) is no boundary, so F42 and F52 are its stated limits and RI-44 to RI-46 its drift
   diagnostics; it needs `CLEARSEAL_DEVELOPMENT=unsigned-tree` beside `RELEASE_INTEGRITY=off`, which start refuses with
   the check on, with a signed manifest, and where the node is a systemd unit's main process; and every such start writes
-  a `development-mode` row that a checkpoint signs at once, one stderr line, and `/health`'s `mode` (RI-47).
+  a `development-mode` row that a checkpoint signs at once, one stderr line, and `/health`'s `mode` (RI-47). R8, on
+  the external red team's findings: the supply check is never where an edition's code runs unchecked (rule (k)): no
+  edition code runs while any finding stands, and the export check runs the edition as a node would, locked down,
+  through the load hook, from a scratch install outside any checkout, with an empty environment, its own working
+  directory, no grant to write and a time limit; rule (c) reads every identifier as a reference but in the positions it
+  lists as names, so a class's heritage clause no longer hides a forbidden global; and the lockdown deletes the network
+  globals (NODE-11).
 
 ### Changed
 
+- **CSR-WO-3004 R8:** after the lockdown an edition finds no `fetch`, `WebSocket`, `EventSource` or `XMLHttpRequest`
+  global (NODE-11). The supply check reads an edition's one-entry rules (`conditional-exports`, `no-entry`) statically,
+  refuses a package name npm would not install, and loads an edition's entry only as JavaScript, as the node does.
 - **CSR-WO-3004 R7:** `RELEASE_INTEGRITY=off` alone refuses start: add `CLEARSEAL_DEVELOPMENT=unsigned-tree` (RI-47).
   With the check off, a manifest whose build block is signed refuses start: a release starts verified. The
   `release-integrity-off` row is now `development-mode { tree, start }`, `tree` being `install`, `workspace` or

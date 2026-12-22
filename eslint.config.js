@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 export default defineConfig(
   // The lockdown probes are hostile edition code, not control source: they try built-ins on purpose, so no type-aware
   // rule admits them. They are held to the edition's own rules instead: their tests assert the supply boundary finds nothing.
-  { ignores: ["**/node_modules/", "**/dist/", "**/coverage/", "packages/teaching/test/fixtures/lockdown-probe/index.js", "packages/core/test/fixtures/route-probe/index.js", "packages/core/test/fixtures/timeline-probe/index.js"] },
+  { ignores: ["**/node_modules/", "**/dist/", "**/coverage/", "packages/teaching/test/fixtures/lockdown-probe/index.js", "packages/core/test/fixtures/route-probe/index.js", "packages/core/test/fixtures/timeline-probe/index.js", "packages/core/test/boundary/fixtures/planted-verifier/src/index.js", "packages/core/test/boundary/fixtures/planted-mislabelled/src/index.js"] },
   js.configs.recommended,
   {
     // Every script and module extension, so no file in control source can sit outside the

@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { Duplex, PassThrough, Readable, Transform, Writable } from "node:stream";
 import { after, before, describe, it } from "node:test";
 
+import { NETWORK_GLOBALS } from "../../src/node/lockdown.ts";
 import { startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
@@ -99,7 +100,7 @@ function groups(): { intrinsics: [string, object][]; node: [string, object][]; g
       ["Buffer", Buffer], ["Buffer.prototype", Buffer.prototype], ["URL.prototype", URL.prototype], ["AbortController.prototype", AbortController.prototype],
       ["AbortSignal", AbortSignal], ["AbortSignal.prototype", AbortSignal.prototype], ["EventTarget.prototype", EventTarget.prototype],
     ]),
-    globals: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "Promise", "AbortSignal", "AbortController", "Buffer", "URL", "fetch", "Object", "Array", "Function", "Reflect", "JSON"],
+    globals: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "Promise", "AbortSignal", "AbortController", "Buffer", "URL", "crypto", "Object", "Array", "Function", "Reflect", "JSON"],
   };
 }
 
@@ -112,6 +113,8 @@ function open(): string[] {
     const d = Object.getOwnPropertyDescriptor(globalThis, name);
     if (d === undefined || d.configurable !== false || ("value" in d && d.writable !== false)) out.push(`the global ${name}`);
   }
+  // NODE-11: the network globals are gone, not fixed.
+  for (const name of NETWORK_GLOBALS) if (name in globalThis) out.push(`the network global ${name}`);
   return out;
 }
 
@@ -253,6 +256,16 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(hook, /^LockdownError: the module kinds are not held/);
     assert.match(observer, /^LockdownError: the global PerformanceObserver is still defined/);
     assert.match(clock, /^LockdownError: the global performance is not the clock/);
+  });
+
+  void it("NODE-11 (R8-2): after the lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was fixed first, or sits on a prototype of the global object", () => {
+    const after = lockdownAfter(`const names = ${JSON.stringify([...NETWORK_GLOBALS])};\nawait (async () => { const { lockDown } = await import(${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)}); await lockDown(); console.log("left " + JSON.stringify(names.filter((n) => n in globalThis))); })();`);
+    const fixed = lockdownAfter("Object.defineProperty(globalThis, 'fetch', { value: fetch, writable: false, configurable: false });");
+    const inherited = lockdownAfter("Object.prototype.WebSocket = WebSocket;");
+    console.log(`LOCKDOWN the network globals after the lockdown → ${after}; fetch fixed first → ${fixed}; WebSocket on a prototype → ${inherited}`);
+    assert.match(after, /^left \[\]/, "the lockdown leaves no network global");
+    assert.match(fixed, /^LockdownError: the global fetch is still defined: edition code could open a network connection outside its cage/);
+    assert.match(inherited, /^LockdownError: the global WebSocket is still defined/);
   });
 
   void it("F20 (R2-6): the timer handles' shared methods, the formatter's stylize functions and the clock's function are frozen", () => {

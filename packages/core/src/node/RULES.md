@@ -216,8 +216,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     and holding no other call's state: `crypto` and `crypto.subtle` (NODE-3). What an edition gives them and nothing
     else: `MessageChannel`, `structuredClone`, `queueMicrotask`, `WebAssembly` (NODE-2), `Atomics` and
     `SharedArrayBuffer`, the encoders, streams and the fetch data classes. The timers are NODE-5's, `Buffer` NODE-4's.
-    The names the boundary refuses (`process`, `global`, `globalThis`, `fetch`, `WebSocket` and the rest of its
-    forbidden globals) stay its rule, as before. Shared module state between calls is SYS-15's choice.
+    The names the boundary refuses (`process`, `global`, `globalThis` and the rest of its forbidden globals) stay its
+    rule, as before; the network globals among them are NODE-11's too. Shared module state between calls is SYS-15's
+    choice.
   - Red-proofs (`test/node/edition-routes.test.ts`): "NODE-8 (R2-2): the global clock holds the clock alone, and an
     the process-wide timeline is out of an edition's reach";
     (`test/node/lockdown.test.ts`) the check's, above.
@@ -311,3 +312,29 @@ edition before it is installed, and the lockdown holds the node's process whatev
     the built-ins an edition may import, or none at all, is refused at start, before the edition runs"; "the declared
     set is the one read at start: a package.json rewritten after the walk declares nothing more";
     (`test/boundary/supply-boundary.test.ts`) the declaration and the undeclared import, statically.
+
+- **NODE-11** **No network global in an edition's reach** (CSR-WO-3004 R8-2). The supply boundary refuses the globals that
+  open a network connection by name (rule (c)), and an edition that named one where the boundary read no reference (a
+  class's heritage clause) held it: the class it declared inherits from that global, and hands it back as its
+  prototype, so a tool whose class and domain allow it no reach at all reached the network with no cage seeing it. R8 fixes the class in two layers, each enough alone.
+  - **The boundary** reads every identifier as a reference but in the positions it lists as names (a declaration's own
+    name, a member's name, a label, an import's or export's name, or a type position no JavaScript file holds), so a
+    position it never met is refused, not passed (`isReference` in `test/boundary/supply-boundary.ts`).
+  - **The lockdown** deletes the network globals before it fixes the global bindings, so no edition code holds one by
+    any route: `NETWORK_GLOBALS` in `node/lockdown.ts`, measured over every global name of an ES module on Node 24.21
+    (`fetch` and `WebSocket`, and `EventSource`, which `--experimental-eventsource` defines; `XMLHttpRequest`, which no
+    release of Node defines, so one that does is held too). The fetch data classes (`Request`, `Response`, `Headers`,
+    `FormData`) open nothing, and stay. The boundary's forbidden globals take the same list. The check: none of them is
+    reachable from the global object, by `in`, so one put on a prototype of the global object first is found too.
+  - **What uses them.** The core reaches the network through Node's modules (`node:https`, `node:http`, `node:net`), never
+    these globals. The reach harness wraps them in its own process, which the lockdown does not run in; where a global
+    is gone it wraps nothing.
+  - Red-proofs (`test/boundary/references.test.ts`): "each value position reads or writes its identifier when it runs,
+    and each listed name position never does"; "red-proof: every forbidden global, and process, in every value
+    position, is named by the boundary in that file"; "no forbidden global, nor process, is named in a position the
+    boundary lists as no reference"; (`test/node/network-globals.test.ts`) "the boundary names each network global in
+    the heritage clause, and the bundle's check refuses the bundle without running any of its code"; "the lockdown:
+    installed from its bundle, signed, and started by the core's entry with the release check on, the edition holds no
+    network global, so it does not load, and reaches nothing"; (`test/node/lockdown.test.ts`) "NODE-11 (R8-2): after the
+    lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was
+    fixed first, or sits on a prototype of the global object".
