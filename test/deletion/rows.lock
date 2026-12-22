@@ -1181,3 +1181,13 @@ files-held-to-checked
 child-held-to-checked
 pin-one-load
 pin-plain-copy
+placement-core-tree
+placement-builtin
+placement-builtin-prefixed
+placement-node-modules
+placement-before-copy
+placement-separate-roots
+placement-resolve-parent
+lockdown-regexp-statics
+lockdown-verify-regexp-statics
+boundary-import-query-fragment

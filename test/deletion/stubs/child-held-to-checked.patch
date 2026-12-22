@@ -1,8 +1,8 @@
 --- a/packages/core/src/node/edition-child.ts
 +++ b/packages/core/src/node/edition-child.ts
-@@ -294,7 +294,7 @@
+@@ -298,7 +298,7 @@
  try {
-   const files = editionFilesFor(name);
+   const files = editionFilesFor(name, from);
    // The files this child would load are the bytes the static rules read: the same paths, the same digests.
 -  heldToChecked(files, checked);
 +  if (checked === undefined) heldToChecked(files, checked);

@@ -17862,8 +17862,7 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof the export check's child alone, with no static rule before it: F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it",
-        "red-proof the export check's child alone, with no static rule before it: a core value re-exported: the load hook refuses the edition's import of the core"
+        "red-proof the export check's child alone, with no static rule before it: F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it"
       ]
     },
     {
@@ -18546,6 +18545,165 @@
       ],
       "mustFail": [
         "red-proof R10 (F80): an edition whose list answers differently each time it is read shows the manifest pin writes, and no other"
+      ]
+    },
+    {
+      "id": "placement-core-tree",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the loader refuses an edition named as the core or a package of its tree, before anything is copied",
+      "touches": [
+        "packages/core/src/node/edition-loader.ts"
+      ],
+      "stub": "stubs/placement-core-tree.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
+        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+      ]
+    },
+    {
+      "id": "placement-builtin",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the loader refuses an edition named as a built-in module, before anything is copied",
+      "touches": [
+        "packages/core/src/node/edition-loader.ts"
+      ],
+      "stub": "stubs/placement-builtin.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
+        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+      ]
+    },
+    {
+      "id": "placement-builtin-prefixed",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the built-in names refused include those Node knows only with its node: prefix",
+      "touches": [
+        "packages/core/src/node/edition-loader.ts"
+      ],
+      "stub": "stubs/placement-builtin-prefixed.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
+        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+      ]
+    },
+    {
+      "id": "placement-node-modules",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the loader refuses an edition name with a node_modules segment, before anything is copied",
+      "touches": [
+        "packages/core/src/node/edition-loader.ts"
+      ],
+      "stub": "stubs/placement-node-modules.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
+        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+      ]
+    },
+    {
+      "id": "placement-before-copy",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the edition's name is judged before the loader makes its scratch directory",
+      "touches": [
+        "packages/core/src/node/edition-loader.ts"
+      ],
+      "stub": "stubs/placement-before-copy.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied"
+      ]
+    },
+    {
+      "id": "placement-separate-roots",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the core and its tree in one root, the edition in another; no lookup from the core passes through the edition's",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/placement-separate-roots.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts",
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the separate roots, the name rule taken away: placed under each name of the class, an edition that ships a stand-in for every package of the core's tree shadows none; the child's own report comes back",
+        "red-proof the separate roots, measured: every module the child's graph resolves from the core's root lies in it, none in the edition's, and no directory Node's lookup reads from the core's root lies in or above the edition's",
+        "red-proof the export check's child alone, with no static rule before it: a core value re-exported: the edition's root holds no core, so its import of the core resolves to nothing"
+      ]
+    },
+    {
+      "id": "placement-resolve-parent",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-9: the one import resolves an edition's name from the file its walk resolved it from",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/placement-resolve-parent.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the separate roots, the name rule taken away: placed under each name of the class, an edition that ships a stand-in for every package of the core's tree shadows none; the child's own report comes back"
+      ]
+    },
+    {
+      "id": "lockdown-regexp-statics",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R11 (F86), NODE-3: the lockdown deletes the RegExp constructor's legacy match statics before it freezes",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-regexp-statics.patch",
+      "tests": [
+        "packages/core/test/node/regexp-statics.test.ts"
+      ],
+      "mustFail": [
+        "before the lockdown each of the 19 is an accessor on the constructor; after it, none is, and the constructor holds no accessor but the species getter",
+        "red-proof F86: a locked-down edition that reads the last match through a literal's constructor, after the core matched a path holding a key, reads nothing, and cannot write one"
+      ]
+    },
+    {
+      "id": "lockdown-verify-regexp-statics",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R11 (F86), NODE-3: the lockdown's check refuses a process where the RegExp constructor holds an accessor but the species getter",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-regexp-statics.patch",
+      "tests": [
+        "packages/core/test/node/regexp-statics.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: the lockdown's check refuses a process where a static remains, one fixed before the node ran so the lockdown cannot delete it"
+      ]
+    },
+    {
+      "id": "boundary-import-query-fragment",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F88), rule (b): a relative import carrying a query string or a fragment is a finding",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-import-query-fragment.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R11 (F88): an import carrying a query string, which makes its file another module",
+        "red-proof R11 (F88): an import carrying a fragment"
       ]
     }
   ]

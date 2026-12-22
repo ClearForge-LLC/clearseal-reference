@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -30,7 +30,7 @@
+ /** CSR-WO-3004 R11 (F85): the loader's scratch directory's two roots, by fixed names of the core's own: the core and its
+  *  tree in one, the edition in the other. The child finds the edition's root beside its own. */
+ export const CORE_ROOT = "core";
+-export const EDITION_ROOT = "edition";
++export const EDITION_ROOT = "core";
+ 
+ /** Not read: the edition's own tests and its dependencies' trees. Nothing shipped may import into them. */
+ export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);

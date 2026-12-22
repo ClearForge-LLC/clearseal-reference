@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -223,7 +223,7 @@
+   } catch (err) {
+     return { ok: false, stage: "setup", detail: `its package.json does not read: ${err instanceof Error ? err.message : "error"}` };
+   }
+-  const refused = placementRefusal(name);
++  const refused = (rmSync(scratchDir(), { recursive: true, force: true }), placementRefusal(name));
+   if (refused !== undefined || typeof name !== "string") return { ok: false, stage: "setup", detail: refused ?? "no name" };
+   let scratch: string | undefined;
+   try {

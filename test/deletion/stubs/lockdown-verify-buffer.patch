@@ -1,9 +1,9 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -653,7 +653,7 @@ export function verifyLockdown(): void {
-     const [name, obj] = samples[i] as [string, object];
-     if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
+@@ -821,7 +821,7 @@
    }
+   const statics = legacyStatics();
+   if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
 -  if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
 +  if (!bufferReuseClosed() && (false as boolean)) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
    for (let i = 0; i < TIMER_GLOBALS.length; i++) {

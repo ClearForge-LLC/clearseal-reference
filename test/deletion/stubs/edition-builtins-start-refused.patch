@@ -1,6 +1,6 @@
 --- a/packages/core/src/node/edition-files.ts
 +++ b/packages/core/src/node/edition-files.ts
-@@ -134,7 +134,8 @@ export function editionFilesFor(name: string, from: string = fileURLToPath(impor
+@@ -163,7 +163,8 @@
    try {
      builtins = declaredBuiltins(parseJsonStrict(bytes.toString("utf8"), 64));
    } catch (err) {
@@ -8,5 +8,5 @@
 +    void err;
 +    builtins = Object.freeze([]);
    }
-   return Object.freeze({ name, root, files: Object.freeze(files), manifest: Object.freeze({ path: manifestPath, sha256: sha256(bytes) }), builtins });
+   return Object.freeze({ name, from, root, files: Object.freeze(files), manifest: Object.freeze({ path: manifestPath, sha256: sha256(bytes) }), builtins });
  }

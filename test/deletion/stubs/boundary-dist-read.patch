@@ -1,7 +1,7 @@
 --- a/packages/core/src/node/edition-files.ts
 +++ b/packages/core/src/node/edition-files.ts
-@@ -28,7 +28,7 @@
- export const REPORT_MARKER = "clearseal-edition-report ";
+@@ -33,7 +33,7 @@
+ export const EDITION_ROOT = "edition";
  
  /** Not read: the edition's own tests and its dependencies' trees. Nothing shipped may import into them. */
 -export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
