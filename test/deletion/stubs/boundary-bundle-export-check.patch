@@ -1,9 +1,9 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -837,7 +837,6 @@
-       if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
+@@ -840,7 +840,6 @@
      }
-     // The export check, on the tree as installed here, its core this repository's by the bytes judged above.
+     // The export check, on the edition as installed here, run by this repository's built core (the core's loader copies
+     // its own dist; the bundle's core was held to this repository's by its bytes above).
 -    if (findings.length === 0) for (const f of runExportCheck(join(root, ...edition.path.split("/")), options)) findings.push({ ...f, file: `${edition.path}/${f.file}` });
    } catch (err) {
      add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);
