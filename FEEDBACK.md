@@ -362,6 +362,11 @@ pass's documentation items were already fixed on the head it did not see.
 | F94 | **The third outside review of R11's head.** The static rules parsed a file that neither imports nor exports as a script, though Node runs it as a module, so the two read one file as different code and an edition hid a use of `process` from every rule; the lockdown left `process`, so it ran | `node/edition-check.ts` | **Critical** (architect confirmed); **fixed in R12** | Each file parsed in the module goal; a committed differential against V8 over the parse-goal class; the lockdown holds alone (F96) | Fixed |
 | F95 | **The same review.** The node's own start ran no static rule: only an operator step nothing verifies put an edition under them | `node/cli.ts` | Medium; **fixed in R12** | The entry runs the rules over the edition as installed, ahead of the lockdown, refuses on any finding, and holds the import to their digests | Fixed |
 | F96 | **The same review.** The lockdown left `process` and the process-wide globals on the global object, so any miss of rule (c), or a start that skipped the rules, was the whole process | `node/lockdown.ts` | Low; **fixed in R12** | The lockdown deletes them and closes the global object's symbol-keyed bindings; its check refuses a process that holds any | Fixed |
+| F97 | **R12's adversarial pass.** The lockdown deletes `navigator` but keeps the `Navigator` interface, whose getters might hand out the process-wide lock manager | `node/lockdown.ts` | — | Measured: every getter brand-checks and throws on another receiver; the constructor is illegal, a subclass too (§20.4) | Refuted |
+| F98 | **The same pass.** The deleted intrinsics are no longer reached by the deep freeze | `node/lockdown.ts` | Low (no road found) | A walk of everything reachable from the global object after the lockdown reaches none of them (§20.4) | Stated |
+| F99 | **The same pass.** The bundle tool read the name rule against the core it runs from, not the core it bundles | `release/bundle-tool.ts` | Low; **fixed in R12** | It passes the bundled repository's core; no test tells the two apart (§20.4) | Fixed, not proven apart |
+| F100 | **The same pass.** The format the rules judge reads a nested `package.json` the digests do not cover | `node/edition-check.ts` | Low (hardening) | The load hook refuses any format but a module, against the bytes the walk held (§20.4) | Stated |
+| F101 | **The same pass.** The global object's symbol-keyed bindings are closed once, at the lockdown, and the global object is not frozen | `node/lockdown.ts` | Low (hardening) | Node's two bindings are made read-only and not configurable; freezing the global object stays NODE-11's open question (§20.4) | Stated |
 
 ## 2. What was built
 
@@ -2301,7 +2306,7 @@ Confirm).
 | 20 | `test/boundary/parse-goal.test.ts` | test-written files, each imported once in a child with an empty environment, to record how V8 runs it | **no**: the child is the oracle; its bodies are fixed constants the test writes, and a recording getter, not the network, is the canary |
 | 21 | `test/node/lockdown-alone.test.ts` | the outside review's shape and the other roads, through row 18a and row 18b; the control imports the same entry where no lockdown ran | yes, but the control |
 | 17, moved to 18a | the teaching lockdown probe, the H-1 editions, `network-globals`, `then-export`, `last-resort`, `release-start`'s NODE-7 and NODE-9, `supply-boundary`'s F2 and R8-1, the edition-files install shapes and NODE-10 | the entry's start of each now asserts the static rules' refusal, and the layer it proved is proved in the node's sequence with the rules taken away | yes |
-| — | `test/node/cli.test.ts` | no edition code: the rules' module (TypeScript is CommonJS) is imported before the test locks its own process down, as the entry imports it before the lockdown | yes |
+| 22 | `test/node/cli.test.ts` | the rules' module (TypeScript is CommonJS) is imported before the test locks its own process down, as the entry imports it before the lockdown; and one child that starts a node on a test-written edition through the entry's module, with one read of the edition's entry changed, which the start refuses before any import | yes, and the child's start refuses before its lockdown |
 
 ### 20.1 What was built
 
@@ -2365,7 +2370,8 @@ Decisions, with what was measured:
   failure now raised through permitted globals); the teaching lockdown probe (refused at start; every route measured in
   the node's sequence, at import and in a call); the H-1 end-to-end test (each variant refused by the rules under both
   pin settings after the operator's manifest is read, and in the node's sequence alone by NODE-9 or by the missing
-  `process`); the export check's child-alone F2 and R8-1 cases (each now stops at its first name, `process`).
+  `process`; with the pin check not strict, the pin layer is no longer reached through these editions, since the rules
+  stop them first: it stays proven by the pinning tests and N4's start tests); the export check's child-alone F2 and R8-1 cases (each now stops at its first name, `process`).
 
 ### 20.3 Deletion rows
 
@@ -2445,6 +2451,7 @@ Reduction pass (diff): −2 net · 1 duplicate removed · 1 dead path removed ·
 - `node scripts/check.mjs` on the parked source: in the park report.
 - Deletion rows: §20.3. The coverage detector: 21 of 21.
 - The leak gate over the tree and the history; tsc and eslint over every changed file.
-- CI: the interim head (`0381437`) ran every job; Ubuntu's suite passed, and Windows' failed one control, which
-  wanted the dispatcher's request line where Windows had cut the connection at the control's exit (§20.3's helper
-  change; the road was live). CI on the parked head: in the park report.
+- CI: the interim head (`0381437`) ran every job; Ubuntu's suite passed, and Windows' failed one control: both of the
+  dispatcher's connections reached the listener there, but said nothing before they closed. Why is not measured (the
+  child's exit at 300 ms cutting the request is the likely reading). The control now waits a second and counts a
+  connection that said nothing as live, since it reached the listener. CI on the parked head: in the park report.
