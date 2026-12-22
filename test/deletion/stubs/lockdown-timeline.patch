@@ -1,14 +1,14 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -699,6 +699,7 @@
+@@ -700,6 +700,7 @@
    for (let i = 0; i < keys.length; i++) {
      const name = keys[i];
      if (typeof name !== "string") continue;
 +    if (name === "performance" || (TIMELINE_GLOBALS as readonly string[]).includes(name)) continue;
-     if (!hasOwnOwn(GLOBAL_CLASSES, name)) {
+     if (!hasOwn(GLOBAL_CLASSES, name)) {
        out[out.length] = `${name} (not classed)`;
        continue;
-@@ -1056,7 +1057,6 @@
+@@ -1057,7 +1058,6 @@
      deepFreeze(timeoutHandleMethods);
      deepFreeze(immediateHandleMethods);
      installTimerFacade();
@@ -16,7 +16,7 @@
      removeNetwork();
      closeSymbolBindings();
      defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
-@@ -1100,14 +1100,12 @@
+@@ -1101,14 +1101,12 @@
    }
    if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
    if (!kindsHeld) throw new LockdownError("the module kinds are not held: a module the supply boundary does not model could load after the lockdown (node/RULES.md NODE-7)");

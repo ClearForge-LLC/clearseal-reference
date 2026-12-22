@@ -1,9 +1,9 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -700,7 +700,6 @@
+@@ -701,7 +701,6 @@
      const name = keys[i];
      if (typeof name !== "string") continue;
-     if (!hasOwnOwn(GLOBAL_CLASSES, name)) {
+     if (!hasOwn(GLOBAL_CLASSES, name)) {
 -      out[out.length] = `${name} (not classed)`;
        continue;
      }
