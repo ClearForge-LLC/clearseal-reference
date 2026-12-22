@@ -532,4 +532,4 @@ edition before it is installed, and the lockdown holds the node's process whatev
     method that frees memory at once is defined; the check refuses a process where one was fixed first", "NODE-3
     (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory
     still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses
-    a process whose stat base was left unfrozen".
+    a process whose stat base or an error class was left unfrozen".
