@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -456,7 +456,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
    const block = pkg["clearseal"];
    if (isRecord(block)) for (const key of Object.keys(block)) if (!CLEARSEAL_KEYS.has(key)) add(`clearseal.${key}: not a field of the clearseal block`);

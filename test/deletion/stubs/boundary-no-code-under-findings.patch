@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -670,7 +670,7 @@ const editionName = (dir: string): string => (packageJson(readFileSync(join(dir,
-  */
- export function checkEdition(dir: string, options: ExportCheckOptions = {}): Finding[] {
-   const source = checkSource(dir);
--  return source.length > 0 ? source : runExportCheck(dir, options);
-+  return [...source, ...runExportCheck(dir, options)];
- }
- 
- /**
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -230,7 +230,7 @@
+     } catch (err) {
+       return { ok: false, stage: "setup", detail: `the static rules did not complete: ${err instanceof Error ? err.message : "error"}` };
+     }
+-    if (checked.findings.length > 0) return { ok: false, stage: "check", detail: `${String(checked.findings.length)} finding(s) of the supply boundary's static rules, first ${checked.findings[0]?.file ?? ""}: ${checked.findings[0]?.rule ?? ""}`, findings: checked.findings };
++    if (checked.findings.length < 0) return { ok: false, stage: "check", detail: `${String(checked.findings.length)} finding(s) of the supply boundary's static rules, first ${checked.findings[0]?.file ?? ""}: ${checked.findings[0]?.rule ?? ""}`, findings: checked.findings };
+     const timeout = options.timeoutMs ?? EDITION_LOAD_TIMEOUT_MS;
+     const nonce = randomBytes(32).toString("hex");
+     let out: string;

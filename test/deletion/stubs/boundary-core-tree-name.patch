@@ -1,10 +1,10 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -443,7 +443,6 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -690,7 +690,6 @@
    for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
    // FEEDBACK F40: a name that is no string is refused, not skipped.
    if (typeof pkg["name"] !== "string") add("name: not a string; an edition is installed and imported by its name");
--  else if (CORE_TREE.has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
+-  else if (coreTree().has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
    // CSR-WO-3004 R8-1: the export check installs the edition at node_modules/<name>, so its name is a package name npm
    // installs, and nothing that leads out of that place.
    else if (!PACKAGE_NAME.test(pkg["name"])) add(`name: ${JSON.stringify(pkg["name"].slice(0, 64))} is not a package name npm installs`);

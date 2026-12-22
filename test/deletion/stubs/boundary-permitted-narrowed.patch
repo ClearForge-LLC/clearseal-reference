@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -95,7 +95,7 @@
+  */
+ export const PERMITTED_GLOBALS: ReadonlySet<string> = new Set([
+   // ECMAScript's own.
+-  "Array", "Date", "Error", "JSON", "Map", "Object", "Promise", "RegExp", "String", "Symbol", "undefined",
++  "Array", "Date", "Error", "JSON", "Map", "Math", "Object", "Promise", "RegExp", "String", "Symbol", "undefined",
+   // The platform's, as the lockdown leaves them: data, text, events, the timer and clock facades, the console facade and
+   // the web crypto object.
+   "AbortSignal", "Buffer", "Event", "TextDecoder", "clearImmediate", "clearTimeout", "console", "crypto", "performance", "setImmediate", "setTimeout",

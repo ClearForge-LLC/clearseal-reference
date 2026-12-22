@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -430,7 +430,7 @@
          if (t === "process") add("process-referenced", "process: an edition reads nothing from the process; the core reads the configuration and starts the node");
          if (FORBIDDEN_GLOBALS.has(t)) add("forbidden-global", `${t}: code loading and network access go through the core and the cage`);

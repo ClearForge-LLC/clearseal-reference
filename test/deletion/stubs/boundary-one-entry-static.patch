@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -482,7 +482,6 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
      findings.push({ file: "package.json", rule: "package-json", detail: `${err instanceof Error ? err.message : "unreadable"}: Node and these rules would read the package's fields apart (FEEDBACK F22)` });
      return undefined;

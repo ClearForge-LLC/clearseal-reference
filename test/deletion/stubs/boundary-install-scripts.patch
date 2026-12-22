@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -449,7 +449,6 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
    else if (!PACKAGE_NAME.test(pkg["name"])) add(`name: ${JSON.stringify(pkg["name"].slice(0, 64))} is not a package name npm installs`);
    const scripts = pkg["scripts"];

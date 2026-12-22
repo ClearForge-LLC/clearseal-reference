@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -217,7 +217,7 @@ export function nodeFormat(file: string, edition: string): string {
  /** (h) The finding for a file whose kind these rules do not model, or undefined for an ES module. */
  function moduleKind(file: string, edition: string, what: string): Finding | undefined {

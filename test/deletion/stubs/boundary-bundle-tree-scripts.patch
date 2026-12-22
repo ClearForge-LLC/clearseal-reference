@@ -1,8 +1,8 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -831,7 +831,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
-       if (path === edition.path) for (const f of checkSource(at)) findings.push({ ...f, file: `${path}/${f.file}` });
-       else {
+@@ -238,7 +238,7 @@
+       // The edition's own rules, (a) to (i), are the loader's below: it runs them on its copy before anything else.
+       if (path !== edition.path) {
          const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
 -        for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name)) add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);
 +        for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name) && name === "") add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);

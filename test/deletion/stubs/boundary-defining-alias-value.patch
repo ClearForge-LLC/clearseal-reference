@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -496,7 +496,7 @@
+         while (ts.isParenthesizedExpression(up.parent) || (ts.isBinaryExpression(up.parent) && up.parent.operatorToken.kind === ts.SyntaxKind.CommaToken && up.parent.right === up)) up = up.parent;
+         const called = ts.isCallExpression(up.parent) && up.parent.expression === up;
+         const viaCallApply = (ts.isPropertyAccessExpression(up.parent) || ts.isElementAccessExpression(up.parent)) && ["call", "apply"].includes(accessedName(up.parent) ?? "") && ts.isCallExpression(up.parent.parent) && up.parent.parent.expression === up.parent;
+-        if (!called && !viaCallApply) add("defining-alias", `${node.getText(src).slice(0, 80)}: a defining function taken as a value, whose writes these rules cannot follow`);
++        if (!called && !viaCallApply && node.pos < 0) add("defining-alias", `${node.getText(src).slice(0, 80)}: a defining function taken as a value, whose writes these rules cannot follow`);
+       }
+       const copied = ts.isBindingElement(node) && node.propertyName !== undefined ? nameOf(node.propertyName) : undefined;
+       if (copied !== undefined && (DEFINING_CALLS.has(copied) || DEFINING_METHODS.has(copied))) add("defining-alias", `${node.getText(src).slice(0, 80)}: a defining function copied under another name, whose writes these rules cannot follow`);

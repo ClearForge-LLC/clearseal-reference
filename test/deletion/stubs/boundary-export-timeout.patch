@@ -1,8 +1,8 @@
 --- a/packages/core/src/node/edition-loader.ts
 +++ b/packages/core/src/node/edition-loader.ts
-@@ -232,7 +232,7 @@
+@@ -241,7 +241,7 @@
          cwd,
-         input: `${nonce}\n${JSON.stringify(options.request ?? {})}`,
+         input: `${nonce}\n${JSON.stringify({ request: options.request ?? {}, checked: Object.fromEntries(checked.digests) })}`,
          stdio: ["pipe", "pipe", "pipe"],
 -        timeout,
 +        timeout: timeout + EDITION_LOAD_TIMEOUT_MS,

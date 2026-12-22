@@ -1,9 +1,9 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -840,7 +840,6 @@
-     }
-     // The export check, on the edition as installed here, run by this repository's built core (the core's loader copies
-     // its own dist; the bundle's core was held to this repository's by its bytes above).
+@@ -249,7 +249,6 @@
+     // The edition's rules and the export check, on the edition as installed here, by the core's loader with this
+     // repository's built core (it copies its own dist; the bundle's core was held to this repository's by its bytes
+     // above). It runs only when the bundle itself has no finding: no code of the edition runs while any stands (rule (k)).
 -    if (findings.length === 0) for (const f of runExportCheck(join(root, ...edition.path.split("/")), options)) findings.push({ ...f, file: `${edition.path}/${f.file}` });
    } catch (err) {
      add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);

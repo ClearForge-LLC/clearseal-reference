@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -375,7 +375,7 @@
      for (const stmt of src.statements) {
        // R9-3: a module namespace that exports `then` is a thenable: the import that loads the edition resolves through it,

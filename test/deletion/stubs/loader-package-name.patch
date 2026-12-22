@@ -7,5 +7,5 @@
 -    if (typeof name !== "string" || !PACKAGE_NAME.test(name)) return { ok: false, stage: "setup", detail: `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs` };
 +    if (typeof name !== "string") return { ok: false, stage: "setup", detail: `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs` };
      let install: string;
+     let target: string;
      let cwd: string;
-     let child: string;

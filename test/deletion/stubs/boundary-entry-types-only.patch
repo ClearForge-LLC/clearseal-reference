@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -488,7 +488,7 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
    // Under any other condition, whatever file it names is code like any other (CSR-WO-3004 R3).
    const collect = (v: unknown, key: string): void => {

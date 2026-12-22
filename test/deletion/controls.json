@@ -159,7 +159,7 @@
       ],
       "mustFail": [
         "red-proof (a) an exported verifier whose member is named at run time, which no static rule reads",
-        "red-proof the export check alone: an exported Proxy, whose members the check cannot read"
+        "red-proof the export check's child alone, with no static rule before it: an exported Proxy, whose members the check cannot read"
       ],
       "stub": "stubs/supply-boundary-control-exported.patch"
     },
@@ -243,7 +243,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "the supply-boundary checker refuses every value import from the core but startNode",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-core-imports.patch",
       "tests": [
@@ -259,7 +259,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007b §1.3: an edition imports no core value at all (the node's entry is the core's own)",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-startnode-bin-only.patch",
       "tests": [
@@ -274,7 +274,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "the supply-boundary checker refuses every reference to process, however aliased (red-team H1)",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-process.patch",
       "tests": [
@@ -293,7 +293,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "the supply-boundary checker refuses import.meta in every form but new URL(<literal>, import.meta.url)",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-import-meta.patch",
       "tests": [
@@ -309,7 +309,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "the supply-boundary checker refuses reading any property of a core namespace, type-only included",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-namespace-access.patch",
       "tests": [
@@ -324,7 +324,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "the supply-boundary checker refuses a type-only core import used as a value",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-type-as-value.patch",
       "tests": [
@@ -339,7 +339,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "the supply-boundary checker allows new URL(<literal>, import.meta.url) only when the literal names a .json file in the repository's pins/",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "tests": [
         "packages/core/test/boundary/supply-boundary.test.ts"
@@ -1273,7 +1273,8 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof the export check alone: F2 variant: an entry that prints a report line of its own, with a nonce it guessed"
+        "red-proof the export check's child alone, with no static rule before it: F2 variant: an entry that prints a report line of its own, with a nonce it guessed",
+        "red-proof: a report line an admitted edition prints, with a nonce it guessed, is not the child's: the child's own report is the one read"
       ]
     },
     {
@@ -1288,8 +1289,8 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof the export check alone: F2: an entry that prints [] and exits when the checker's child loads it",
-        "red-proof the export check alone: F2 variant: an entry that prints a report line of its own, with a nonce it guessed"
+        "red-proof the export check's child alone, with no static rule before it: F2: an entry that prints [] and exits when the checker's child loads it",
+        "red-proof the export check's child alone, with no static rule before it: F2 variant: an entry that prints a report line of its own, with a nonce it guessed"
       ]
     },
     {
@@ -2106,7 +2107,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007b §1.5: shipped code may not import into the edition's test/ or node_modules/",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-import-unshipped.patch",
       "tests": [
@@ -2122,7 +2123,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007b §1.5: an import that resolves to a file the rules did not read is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-import-unread.patch",
       "tests": [
@@ -2137,7 +2138,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007b §1.5: a package entry the rules did not read is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-entry-unread.patch",
       "tests": [
@@ -2240,7 +2241,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007c §1.3: any syntactic diagnostic for an edition file is a finding naming the file and the diagnostic",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-parse-error.patch",
       "tests": [
@@ -2257,7 +2258,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007c §1.3: a file with no extension is parsed as the JavaScript Node loads it as",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-extensionless-as-js.patch",
       "tests": [
@@ -2272,7 +2273,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007c §1.4, CSR-WO-3004 R4 (rule (g)): an edition declares only scripts from an allowlist of names npm runs only when asked, so any script npm runs on its own, named or not, is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-install-scripts.patch",
       "tests": [
@@ -2291,7 +2292,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-1007c §1.4, CSR-WO-3004 R4 (rule (g)): every entry at an edition's root but a directory is a file the walk read or one an allowlist names, so a file or link npm reads at install (a build file it runs, a lockfile that decides what it installs) is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-binding-gyp.patch",
       "tests": [
@@ -2309,7 +2310,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (g)): an edition's package.json holds only the fields an allowlist names, so a field npm acts on at install (another package to bring, in any of its fields) is a finding without being named",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-package-keys.patch",
       "tests": [
@@ -2328,7 +2329,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (g)): an edition's one peer is the core, since npm installs a peer beside it",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-peer-core.patch",
       "tests": [
@@ -2345,7 +2346,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (g)): the core's peer is an exact version, so the edition names nothing npm installs as the core (an alias, a git or file spec, a range, a tag)",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-peer-version.patch",
       "tests": [
@@ -2366,7 +2367,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (g)): an edition's name is none of the core's tree, read from the core's manifest and the lockfile, so installing it takes no package's place",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-core-tree-name.patch",
       "tests": [
@@ -2383,7 +2384,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (g)): a directory at an edition's root has a plain name, so none is one npm reads at install by its extension",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-root-dirs.patch",
       "tests": [
@@ -2398,7 +2399,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (g)): the clearseal block holds only the fields the allowlist names",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-clearseal-keys.patch",
       "tests": [
@@ -2413,7 +2414,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (i), NODE-10): a file that imports a built-in its edition did not declare is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-builtins-undeclared.patch",
       "tests": [
@@ -2428,7 +2429,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R4 (rule (i), NODE-10): a declaration that fails the one reading is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-builtins-declaration.patch",
       "tests": [
@@ -16415,7 +16416,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R2-1, NODE-7, the supply boundary's rule (h): every file it reads, import target, entry and exports target is refused unless Node would load it as an ES module (the stub admits every kind)",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-module-kind.patch",
       "tests": [
@@ -16430,7 +16431,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R2-2, NODE-8: the supply boundary names the timeline's globals among its forbidden ones, a labelled second layer (the stub drops them)",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-timeline-names.patch",
       "tests": [
@@ -16784,7 +16785,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R3 (F22): the boundary reads each package.json with the strict reader, so a key given twice is a finding (the stub reads it leniently)",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-package-json-strict.patch",
       "tests": [
@@ -16800,7 +16801,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R3: the boundary judges an entry under every condition but types, whatever file it names",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-entry-types-only.patch",
       "tests": [
@@ -17720,26 +17721,11 @@
       ]
     },
     {
-      "id": "boundary-bundle-edition-rules",
-      "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-3004 R5 (rule (j)): the edition as the bundle installs it passes rules (a) to (i)",
-      "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
-      ],
-      "stub": "stubs/boundary-bundle-edition-rules.patch",
-      "tests": [
-        "packages/core/test/boundary/bundle.test.ts"
-      ],
-      "mustFail": [
-        "the edition as the bundle installs it is held to its own rules: one that reads process is refused"
-      ]
-    },
-    {
       "id": "boundary-name-string",
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R5 (rule (g), FEEDBACK F40): an edition's name that is no string is refused, not skipped past the core's tree",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-name-string.patch",
       "tests": [
@@ -17756,7 +17742,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "Rule (c), R8-2: a class's extends clause is a value position, read as a reference",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-heritage-value.patch",
       "tests": [
@@ -17773,7 +17759,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "Rule (c), R8-2: only a declaration's own name slot is no reference; its initializer and the rest are",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-declared-slot.patch",
       "tests": [
@@ -17788,7 +17774,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "Rule (c), R8-2: only a member's name slot is no reference; its value, and the object a member is read from, are",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-member-slot.patch",
       "tests": [
@@ -17801,17 +17787,21 @@
     {
       "id": "boundary-no-code-under-findings",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "Rule (k), R8-1: no code of an edition runs while any static finding stands",
+      "control": "Rule (k), R8-1, R10 (F79): the core's loader starts no child while any static finding stands",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-loader.ts"
       ],
       "stub": "stubs/boundary-no-code-under-findings.patch",
       "tests": [
-        "packages/core/test/boundary/supply-boundary.test.ts"
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/pinning/cli.test.ts",
+        "packages/core/test/boundary/bundle.test.ts"
       ],
       "mustFail": [
         "red-proof R8-1: an edition that writes a file at import is refused by its static findings, and none of its code runs",
-        "R8-1: an edition's name is one npm installs, so its copy lands at its own place in the check's scratch, and no other is copied"
+        "red-proof R10 (F79): the export check alone is the core's loader, which checks first: the same edition is refused by its static findings, and none of its code runs",
+        "red-proof R10 (F79): pin refuses an edition the static rules refuse before any child runs, and a link in its tree before anything is copied",
+        "the edition as the bundle installs it is held to its own rules: one that reads process is refused"
       ]
     },
     {
@@ -17823,10 +17813,10 @@
       ],
       "stub": "stubs/boundary-bundle-no-code-under-findings.patch",
       "tests": [
-        "packages/core/test/node/network-globals.test.ts"
+        "packages/core/test/boundary/bundle.test.ts"
       ],
       "mustFail": [
-        "the boundary names each network global in the heritage clause, and the bundle's check refuses the bundle without running any of its code"
+        "red-proof (rule (k)): while the bundle itself has a finding, the export check does not run: an edition whose only fault is an undeclared export shows none"
       ]
     },
     {
@@ -17841,7 +17831,8 @@
         "packages/core/test/boundary/bundle.test.ts"
       ],
       "mustFail": [
-        "the bundle's export check runs on the edition as the bundle installs it: one whose only fault is an undeclared export, which no static rule reads, is refused (CSR-WO-3004 R8-1)"
+        "the bundle's export check runs on the edition as the bundle installs it: one whose only fault is an undeclared export, which no static rule reads, is refused (CSR-WO-3004 R8-1)",
+        "the edition as the bundle installs it is held to its own rules: one that reads process is refused"
       ]
     },
     {
@@ -17871,7 +17862,8 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof the export check alone: F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it"
+        "red-proof the export check's child alone, with no static rule before it: F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it",
+        "red-proof the export check's child alone, with no static rule before it: a core value re-exported: the load hook refuses the edition's import of the core"
       ]
     },
     {
@@ -17946,7 +17938,7 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof R8-1: the export check alone, with no static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes nothing"
+        "R8-1: the child holds none of the caller's variables, runs in its own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused"
       ]
     },
     {
@@ -17999,7 +17991,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "Rule (g), R8-1: an edition's name is one npm installs, so its scratch copy lands at its own place",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-package-name.patch",
       "tests": [
@@ -18014,7 +18006,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "Rule (k), R8-1: an edition's one entry is read statically, before any of its code runs",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-one-entry-static.patch",
       "tests": [
@@ -18066,7 +18058,7 @@
         "packages/core/test/node/then-export.test.ts"
       ],
       "mustFail": [
-        "the export check alone refuses the thenable: the one import finds no module namespace",
+        "the export check refuses the thenable by the static rule and runs none of it; the one import alone, locked down, finds no module namespace",
         "the node alone: installed from its bundle, signed, and started by the core's entry with the release check on, it refuses the thenable"
       ]
     },
@@ -18090,7 +18082,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R9-3, rule (c): an edition file that exports then, in any form, is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-then-export.patch",
       "tests": [
@@ -18098,7 +18090,7 @@
       ],
       "mustFail": [
         "the boundary refuses a then export in every form, in every file of the edition",
-        "the limit: a then that hands on another module's namespace is refused statically; without the boundary the export check sees the namespace the node would take"
+        "the limit: a then that hands on another module's namespace is refused statically; without the boundary the one import takes that namespace"
       ]
     },
     {
@@ -18106,7 +18098,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R9-2, rule (c): a name a file does not bind must be a permitted global",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-free-name.patch",
       "tests": [
@@ -18121,14 +18113,15 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R9-2, rule (c): a write to a global, a member of one or a prototype is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-global-write.patch",
       "tests": [
         "packages/core/test/boundary/free-names.test.ts"
       ],
       "mustFail": [
-        "a write to a built-in, a member of one or a prototype is refused in each form; one through an alias is the lockdown's (its stated limit)"
+        "a write to a built-in, a member of one or a prototype is refused in each form",
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
       ]
     },
     {
@@ -18136,14 +18129,14 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R9-2, rule (c): a write of __proto__ is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-prototype-write.patch",
       "tests": [
         "packages/core/test/boundary/free-names.test.ts"
       ],
       "mustFail": [
-        "a write to a built-in, a member of one or a prototype is refused in each form; one through an alias is the lockdown's (its stated limit)"
+        "a write to a built-in, a member of one or a prototype is refused in each form"
       ]
     },
     {
@@ -18151,7 +18144,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "FEEDBACK F68, rule (h): an entry of an edition's tree that is no file, directory or link is a finding",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-special-file.patch",
       "tests": [
@@ -18166,7 +18159,7 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "FEEDBACK F68, rule (h): with such an entry in the tree the static rules read nothing more",
       "touches": [
-        "packages/core/test/boundary/supply-boundary.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-special-file-first.patch",
       "tests": [
@@ -18233,7 +18226,7 @@
         "packages/core/test/pinning/cli.test.ts"
       ],
       "mustFail": [
-        "pin's child holds only the edition's own variables, runs in a directory of its own outside any checkout, and cannot write"
+        "pin's child holds only the edition's own variables, runs in a directory of its own outside any checkout, and cannot write: its report says so, and pin goes on only then"
       ]
     },
     {
@@ -18279,6 +18272,280 @@
       ],
       "mustFail": [
         "red-proof RT8-5: pin prints an edition's own text with its control and format characters escaped"
+      ]
+    },
+    {
+      "id": "boundary-param-scope",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-3 (F81), rule (c): a name in a parameter's default resolves outside the body's own declarations",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-param-scope.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "every use V8 resolves through the global object's prototypes is named by the boundary, and no declared name is"
+      ]
+    },
+    {
+      "id": "boundary-builtin-module-write",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a built-in module's object is written as a global is",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-builtin-module-write.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-prototype-through-member",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a write through an instance's constructor or __proto__ reaches a prototype",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-prototype-through-member.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-prototype-through-call",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a write through getPrototypeOf of an object reaches a prototype",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-prototype-through-call.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-defining-call-follow",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a defining function called by call writes to its second argument",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-defining-call-follow.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-defining-apply-follow",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a defining function called by apply writes to the first element of its list",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-defining-apply-follow.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-defining-spread-follow",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a defining call's spread arguments are read to their first element",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-defining-spread-follow.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-defining-unread-spread",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a defining call spread from what the rules cannot read is refused",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-defining-unread-spread.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-defining-unread-list",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a defining function applied to a list the rules cannot read is refused",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-defining-unread-list.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-defining-alias-value",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a defining function taken as a value is refused",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-defining-alias-value.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-defining-alias-copy",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a defining function destructured under another name is refused",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-defining-alias-copy.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-comma-callee",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-4 (F82), rule (c): a callee behind a comma is read as the function it calls",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-comma-callee.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "each form writes the built-ins where no lockdown ran, and the rule refuses each"
+      ]
+    },
+    {
+      "id": "boundary-permitted-narrowed",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-5 (F76), rule (c): the permitted globals are those the first-party editions use (the stub adds one back)",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-permitted-narrowed.patch",
+      "tests": [
+        "packages/core/test/boundary/free-names.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R10-5 (F76): the list is the globals the first-party editions use; each name R10 took off it is named, and each kept passes"
+      ]
+    },
+    {
+      "id": "loader-link-refused",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10 (F79), NODE-12: the core's loader refuses a link in an edition's tree before anything is copied",
+      "touches": [
+        "packages/core/src/node/edition-loader.ts"
+      ],
+      "stub": "stubs/loader-link-refused.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/pinning/cli.test.ts"
+      ],
+      "mustFail": [
+        "red-proof A5: a symbolic link in an edition's tree",
+        "red-proof R10 (F79): pin refuses an edition the static rules refuse before any child runs, and a link in its tree before anything is copied"
+      ]
+    },
+    {
+      "id": "files-held-to-checked",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10 (F79), NODE-12: a walk is refused unless it holds exactly the files, by digest, the static rules read",
+      "touches": [
+        "packages/core/src/node/edition-files.ts"
+      ],
+      "stub": "stubs/files-held-to-checked.patch",
+      "tests": [
+        "packages/core/test/node/edition-files.test.ts",
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a walk is held to the digests the static rules recorded: another digest, a missing path, an extra one, or none at all is refused; the same set passes",
+        "red-proof R10 (F79): the child alone, handed digests that are not its copy's, loads nothing: an edition the rules admit is refused by its own hold"
+      ]
+    },
+    {
+      "id": "child-held-to-checked",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10 (F79), NODE-12: the loader's child holds its walk to the checked digests before it imports anything",
+      "touches": [
+        "packages/core/src/node/edition-child.ts"
+      ],
+      "stub": "stubs/child-held-to-checked.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R10 (F79): the child alone, handed digests that are not its copy's, loads nothing: an edition the rules admit is refused by its own hold"
+      ]
+    },
+    {
+      "id": "pin-one-load",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-2 (F80), NODE-1: pin writes the manifest built from the entries its diff showed, from one load",
+      "touches": [
+        "packages/core/src/pinning/cli.ts"
+      ],
+      "stub": "stubs/pin-one-load.patch",
+      "tests": [
+        "packages/core/test/pinning/cli.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R10 (F80): an edition whose list differs each time it is loaded shows the manifest pin writes: pin loads it once"
+      ]
+    },
+    {
+      "id": "pin-plain-copy",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R10-2 (F80), NODE-1: pin's child reads the edition's list once, into a plain copy",
+      "touches": [
+        "packages/core/src/node/edition-child.ts"
+      ],
+      "stub": "stubs/pin-plain-copy.patch",
+      "tests": [
+        "packages/core/test/pinning/cli.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R10 (F80): an edition whose list answers differently each time it is read shows the manifest pin writes, and no other"
       ]
     }
   ]

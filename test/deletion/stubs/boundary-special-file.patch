@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -182,7 +182,7 @@
    const { files, links, others } = editionWalk(dir);
    const at = (p: string): string => relative(dir, p).split(sep).join("/");

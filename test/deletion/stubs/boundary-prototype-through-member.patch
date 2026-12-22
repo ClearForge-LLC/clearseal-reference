@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -609,7 +609,7 @@
+       x = unwrapped(callee);
+     } else if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) {
+       const n = accessedName(x);
+-      if (n === "constructor" || n === "__proto__") return true;
++      if ((n === "constructor" || n === "__proto__") && x.pos < 0) return true;
+       x = unwrapped(x.expression);
+     } else return false;
+   }

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -198,7 +198,7 @@
+     const special = walked.others[0];
+     if (special !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, special).split(sep).join("/")} is neither a file, a directory nor a link` };
+     const link = walked.links[0];
+-    if (link !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, link).split(sep).join("/")} is a link: an edition's tree holds files and directories` };
++    if (link !== undefined && link.length < 0) return { ok: false, stage: "setup", detail: `${relative(dir, link).split(sep).join("/")} is a link: an edition's tree holds files and directories` };
+     let name: unknown;
+     try {
+       name = readPackage(dir)["name"];

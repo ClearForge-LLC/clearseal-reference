@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/cli.ts
++++ b/packages/core/src/pinning/cli.ts
+@@ -206,7 +206,7 @@
+       return 2;
+     }
+     // A repeated identity is refused here, as the diff above showed it; the manifest is the one the diff was made from.
+-    const manifest = manifestOf(arraysOf(hashed));
++    const manifest = manifestOf(arraysOf(hashedFrom(inChild(args.edition, { command: args.command }, env)["entries"])));
+     // Held to the strict reader before it is written, and written as it reads.
+     writeFileSync(args.manifest, serializeManifest(parseManifest(serializeManifest(manifest))));
+     out(`approved: ${args.manifest} written with ${String(manifest.tools.length)} tool(s), ${String(manifest.resources.length)} resource(s), ${String(manifest.resource_templates.length)} resource template(s) and ${String(manifest.prompts.length)} prompt(s)`);

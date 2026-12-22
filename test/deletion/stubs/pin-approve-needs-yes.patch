@@ -1,6 +1,6 @@
 --- a/packages/core/src/pinning/cli.ts
 +++ b/packages/core/src/pinning/cli.ts
-@@ -190,10 +190,6 @@
+@@ -201,10 +201,6 @@
      out(formatDiff(lines.map((l) => ({ ...l, name: printable(l.name) }))));
      const changed = lines.some((l) => l.status !== "unchanged");
      if (args.command === "diff") return changed ? 1 : 0;
@@ -8,6 +8,6 @@
 -      err("approve writes the manifest only with --yes, after the diff above has been read");
 -      return 2;
 -    }
-     const manifest = said["manifest"];
-     const counts = said["counts"] as Record<string, unknown> | undefined;
-     if (typeof manifest !== "string" || typeof counts !== "object" || counts === null) throw new Error("the child's manifest is not one");
+     // A repeated identity is refused here, as the diff above showed it; the manifest is the one the diff was made from.
+     const manifest = manifestOf(arraysOf(hashed));
+     // Held to the strict reader before it is written, and written as it reads.

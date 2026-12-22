@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/edition-loader.ts
 +++ b/packages/core/src/node/edition-loader.ts
-@@ -228,7 +228,7 @@
+@@ -237,7 +237,7 @@
      try {
        out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...childPermissions(install), child, name, purpose], {
          encoding: "utf8",
 -        env: { ...given },
 +        env: { ...process.env, ...given },
          cwd,
-         input: `${nonce}\n${JSON.stringify(options.request ?? {})}`,
+         input: `${nonce}\n${JSON.stringify({ request: options.request ?? {}, checked: Object.fromEntries(checked.digests) })}`,
          stdio: ["pipe", "pipe", "pipe"],

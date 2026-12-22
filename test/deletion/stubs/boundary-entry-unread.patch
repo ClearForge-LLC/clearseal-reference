@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -505,7 +505,7 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
        continue;
      }

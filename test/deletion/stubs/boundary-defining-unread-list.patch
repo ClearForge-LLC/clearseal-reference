@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -486,7 +486,7 @@
+         if (via !== undefined && accessedName(callee) === "apply") {
+           const list = node.arguments[1] === undefined ? undefined : unwrapped(node.arguments[1]);
+           if (list !== undefined && ts.isArrayLiteralExpression(list)) firstOf(list.elements);
+-          else add("defining-call-unread", `${node.getText(src).slice(0, 80)}: the object a defining call writes to is in a list these rules cannot read`);
++          else if (node.pos < 0) add("defining-call-unread", `${node.getText(src).slice(0, 80)}: the object a defining call writes to is in a list these rules cannot read`);
+         }
+       }
+       written.push(...defined);

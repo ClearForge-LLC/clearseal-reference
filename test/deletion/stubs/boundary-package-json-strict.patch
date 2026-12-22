@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -161,7 +161,7 @@ function sourceFiles(dir: string, findings: Finding[]): string[] {
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -194,7 +194,7 @@
  /** F22 (CSR-WO-3004 R3): a package.json as Node's own reader must read it, one value for each key: a key given twice (in
   *  any spelling, escapes decoded) is read one way here and another way by Node, so the file is refused, not guessed. */
  function packageJson(text: string): Record<string, unknown> {
 -  const value = parseJsonStrict(text, 64);
-+  const value = JSON.parse(text) as unknown;
++  const value = JSON.parse(text) as ReturnType<typeof parseJsonStrict>;
    return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
  }
  /** The `type` of the package scope `file` is in, as Node finds it: the nearest package.json at or above the file's

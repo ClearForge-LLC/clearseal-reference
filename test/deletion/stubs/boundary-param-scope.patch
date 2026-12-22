@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -568,7 +568,7 @@
+ function seenFrom(id: ts.Identifier, d: ts.Node): boolean {
+   for (let x: ts.Node = id; x.parent !== undefined; x = x.parent) {
+     const f = x.parent;
+-    if (ts.isParameter(x) && ts.isFunctionLike(f) && "body" in f && f.body !== undefined && inside(d, f.body)) return false;
++    if (ts.isParameter(x) && ts.isFunctionLike(f) && "body" in f && f.body !== undefined && inside(d, f.body) && d.pos < 0) return false;
+   }
+   return true;
+ }

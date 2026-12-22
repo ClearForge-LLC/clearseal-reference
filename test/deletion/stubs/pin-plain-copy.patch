@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -243,7 +243,7 @@
+     d = builtEdition({ definitions: d as ConfiguredEdition["definitions"], configSchema: schema }, editionSettings(schema, ownEnv)).definitions;
+   }
+   // CSR-WO-3004 R10 (F80): a single plain copy of the list, read once; everything pin sees comes from it.
+-  const definitions = plainDefinitions(d);
++  const definitions = plainDefinitions(d) && (d as DefinitionsInput);
+   if (definitions === undefined) return { error: `${name} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}, each a list of plain values` };
+   if (request["command"] === "verify") {
+     const manifest = request["manifest"];

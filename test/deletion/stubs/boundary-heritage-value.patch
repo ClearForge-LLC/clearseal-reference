@@ -1,5 +1,5 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
 @@ -266,7 +266,7 @@ function typeName(id: ts.Identifier): boolean {
    while (ts.isQualifiedName(n.parent) && n.parent.left === n) n = n.parent;
    const p = n.parent;
