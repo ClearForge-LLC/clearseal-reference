@@ -21,7 +21,7 @@ import { parseJsonStrict } from "../transport/json.ts";
 import { ReleaseError, resolved } from "./digest.ts";
 
 /** The dependency maps a package.json or a lockfile entry declares, by which a name is resolved for it. */
-const DEPENDENCY_MAPS = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
+export const DEPENDENCY_MAPS = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
 
 /** At most this many differences are named in a refusal. */
 const NAMED = 5;

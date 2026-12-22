@@ -1,6 +1,6 @@
 // CSR-WO-3004 R11 (FEEDBACK F85; the placement class of R6's RI-46): where an edition's files sit never decides what the
 // core resolves. Two layers, each proved with the other taken away:
-// - the loader judges an edition's name before anything is copied (`placementRefusal`): every name that could take a
+// - the loader judges an edition's name before anything is copied (`nameRefusal`): every name that could take a
 //   place the core resolves from where npm installs an edition beside the core, the whole class, is refused at setup;
 // - the loader's scratch directory holds the core and its tree in one root and the edition in another, so no lookup
 //   from the core passes through the edition's: an edition placed there under each such name, its name not judged,
@@ -16,8 +16,11 @@ import { dirname, join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { coreTree } from "../../src/node/edition-check.ts";
-import { loadEdition, placementRefusal } from "../../src/node/edition-loader.ts";
+import { nameRefusal } from "../../src/node/edition-check.ts";
+import { loadEdition } from "../../src/node/edition-loader.ts";
+import { coreTree as lockedTree } from "../../src/release/bundle-tool.ts";
+import { CORE_PACKAGE } from "../../src/release/digest.ts";
+import { REPO } from "../node/process.ts";
 import { childUnjudged, placedUnjudged } from "./child-alone.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-placement-"));
@@ -36,6 +39,13 @@ function attempt<T>(label: string, run: () => T): T {
 const shown = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v)).split("\n").filter((l) => !l.includes("file://")).join("\n");
 after(() => rmSync(DIR, { recursive: true, force: true }));
 
+/** The core's tree by the repository's lockfile, as the bundle tool reads it (every package npm installs for the core,
+ *  optional ones included), and the core: a source of the class apart from the rule under test. */
+const leaf = (path: string): string => path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
+const TREE: readonly string[] = [CORE_PACKAGE, ...new Set(lockedTree(REPO).map((p) => leaf(p.path)))];
+/** The lockfile's optional packages of the tree: the control that the class reaches past `dependencies`. */
+const OPTIONAL: readonly string[] = lockedTree(REPO).filter((p) => p.entry["optional"] === true).map((p) => leaf(p.path));
+
 let n = 0;
 /** An edition the static rules admit, named `name`, whose entry exports one name its package.json does not declare (the
  *  child's export rules find it: proof the child's own report came back), and which ships, for every package of the
@@ -53,7 +63,7 @@ J.stringify = function (v, a, b) {
 };
 export default {};
 `;
-  for (const dep of coreTree()) {
+  for (const dep of TREE) {
     files[`${dep}/package.json`] = JSON.stringify({ name: dep, type: "module", exports: "./index.js", main: "./index.js" });
     files[`${dep}/index.js`] = payload;
   }
@@ -68,15 +78,20 @@ export default {};
 /** The core's tree's names, the core's own, every built-in module's name npm could install, and each name with a
  *  `node_modules` segment: the names an edition could take to be installed where the core resolves. */
 const CLASS: readonly string[] = [
-  ...coreTree(),
+  ...TREE,
   ...builtinModules.filter((m) => !m.startsWith("_") && !m.includes("/") && !m.startsWith("node:")),
   "test",
   "@clearseal/node_modules",
   "@other/node_modules",
+  // Names a file system may read as another's: a trailing dot, a short name.
+  "@other/node_modules.",
+  "z-schema.",
+  "z-sche~1",
+  "@clearseal/core.",
 ];
 /** The class as the separate roots meet it: a built-in's name stands for all of them, since Node resolves a built-in's
  *  name before any lookup, and each placement copies the core's whole tree. */
-const PLACED: readonly string[] = [...coreTree(), "fs", "test", "@clearseal/node_modules", "@other/node_modules"];
+const PLACED: readonly string[] = [...TREE, "fs", "test", "@clearseal/node_modules", "@other/node_modules"];
 /** Spellings of those names a file system may treat as the same directory (case, a look-alike letter, full width): each is
  *  no name npm installs, so the name rule refuses it first. */
 const VARIANTS: readonly string[] = ["Z-Schema", "@ClearSeal/core", "z-schem\u0430", "\uff5a-schema", "@clearseal/Node_Modules", "TypeScript"];
@@ -91,7 +106,7 @@ void describe("CSR-WO-3004 R11 (F85): an edition's name never places its files w
         const r = attempt(name, () => loadEdition(shadowing(name), "exports"));
         assert.equal(r.ok, false, name);
         assert.equal(r.ok ? "" : r.stage, "setup", `${name}: ${shown(r)}`);
-        const why = placementRefusal(name);
+        const why = nameRefusal(name);
         assert.ok(why !== undefined, name);
         assert.equal(r.ok ? "" : r.detail, why, name);
         if (VARIANTS.includes(name)) assert.match(why, /is not a package name npm installs/, name);
@@ -103,15 +118,15 @@ void describe("CSR-WO-3004 R11 (F85): an edition's name never places its files w
     assert.ok(!existsSync(join(DIR, "absent")), "nothing was created");
   });
 
-  void it("each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted", () => {
-    assert.match(placementRefusal("@clearseal/core") ?? "", /is the core's or a package of the core's tree/);
-    for (const dep of coreTree()) assert.match(placementRefusal(dep) ?? "", /is the core's or a package of the core's tree/, dep);
-    assert.match(placementRefusal("fs") ?? "", /is a built-in module's name/);
-    assert.match(placementRefusal("test") ?? "", /is a built-in module's name/);
-    assert.match(placementRefusal("@clearseal/node_modules") ?? "", /names a node_modules directory/);
-    assert.match(placementRefusal("@other/node_modules") ?? "", /names a node_modules directory/);
-    assert.equal(placementRefusal("@clearseal/teaching"), undefined);
-    assert.equal(placementRefusal("@example/notes"), undefined);
+  void it("each refusal names its reason: the core's tree by its lockfile, optional dependencies included, a built-in, a node_modules segment, a segment a file system may read as another name; a name outside the class is admitted", () => {
+    assert.ok(OPTIONAL.length > 0, `the lockfile's tree holds an optional package: ${TREE.join(", ")}`);
+    for (const dep of TREE) assert.match(nameRefusal(dep) ?? "", /is the core's or a package of the core's tree/, dep);
+    for (const alias of ["z-schema.", "z-sche~1", "@x/node_modules."]) assert.match(nameRefusal(alias) ?? "", /a segment ending in a dot or holding ~/, alias);
+    assert.match(nameRefusal("fs") ?? "", /is a built-in module's name/);
+    assert.match(nameRefusal("test") ?? "", /is a built-in module's name/);
+    assert.match(nameRefusal("@clearseal/node_modules") ?? "", /names a node_modules directory/);
+    assert.equal(nameRefusal("@clearseal/teaching"), undefined);
+    assert.equal(nameRefusal("@example/notes"), undefined);
   });
 
   void it("red-proof the separate roots, the name rule taken away: placed under each name of the class, an edition that ships a stand-in for every package of the core's tree shadows none; the child's own report comes back", () => {

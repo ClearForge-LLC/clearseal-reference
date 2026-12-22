@@ -18,12 +18,11 @@
 
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { type Checked, checkTree, CORE_DIR, corePackages, coreTree, type Finding, PACKAGE_NAME } from "./edition-check.ts";
+import { type Checked, checkTree, CORE_DIR, corePackages, type Finding, nameRefusal } from "./edition-check.ts";
 import { CORE_ROOT, EDITION_ROOT, editionWalk, REPORT_MARKER, SKIP_TOP } from "./edition-files.ts";
 import { LOCKDOWN_FLAGS } from "./lockdown.ts";
 import { CORE_PACKAGE } from "../release/digest.ts";
@@ -166,22 +165,6 @@ export function childOutcome(out: string, nonce: string, cwd: string, given: Rea
   return wrong === undefined ? { ok: true, result: report.result } : { ok: false, stage: "run", detail: wrong };
 }
 
-/**
- * CSR-WO-3004 R11 (FEEDBACK F85): why an edition named `name` is not placed, or undefined; judged before anything is
- * copied. Its name must be one npm installs (F69), and none that could take a place the core resolves from where npm
- * installs an edition beside the core: the core's own name or a package of its tree (or one nested under such a name),
- * a built-in module's name, or a name with a `node_modules` segment, which Node's lookup would read as a directory of
- * its own (the release check refuses such a slot too, RI-3). The loader's separate roots are the second layer: there,
- * no name places the edition where the core looks.
- */
-export function placementRefusal(name: unknown): string | undefined {
-  if (typeof name !== "string" || !PACKAGE_NAME.test(name)) return `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs`;
-  if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
-  for (const p of coreTree()) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
-  if (isBuiltin(name) || isBuiltin(`node:${name}`)) return `${name} is a built-in module's name`;
-  return undefined;
-}
-
 /** An edition placed for its child: the scratch directory that holds it all (the caller removes it), the core's root,
  *  the edition's root and its copy in it, the child's working directory, and the child's script. */
 export interface Placed {
@@ -198,7 +181,7 @@ type SetupRefused = { ok: false; stage: "setup"; detail: string };
 
 /**
  * The edition in `dir`, placed: its tree walked, with a link or a special file refused (F68, F79); its name judged
- * (`placementRefusal`); then, and only then, a scratch directory with this core installed in one root and the edition
+ * (`nameRefusal`, node/edition-check.ts); then, and only then, a scratch directory with this core installed in one root and the edition
  * copied into the other. A refusal is a `setup` stage, and nothing is copied before the last of the refusals that read
  * only `dir`.
  */
@@ -223,8 +206,9 @@ export function placeEdition(dir: string): Placed | SetupRefused {
   } catch (err) {
     return { ok: false, stage: "setup", detail: `its package.json does not read: ${err instanceof Error ? err.message : "error"}` };
   }
-  const refused = placementRefusal(name);
-  if (refused !== undefined || typeof name !== "string") return { ok: false, stage: "setup", detail: refused ?? "no name" };
+  const refused = nameRefusal(name);
+  if (refused !== undefined) return { ok: false, stage: "setup", detail: refused };
+  const named = name as string;
   let scratch: string | undefined;
   try {
     scratch = scratchDir();
@@ -233,10 +217,10 @@ export function placeEdition(dir: string): Placed | SetupRefused {
     const cwd = join(scratch, CWD);
     mkdirSync(cwd);
     installCore(core);
-    const target = join(edition, "node_modules", ...name.split("/"));
+    const target = join(edition, "node_modules", ...named.split("/"));
     cpSync(dir, target, { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIP_TOP.has(relative(dir, src).split(sep)[0] ?? "") });
     const child = join(core, "node_modules", ...CORE_PACKAGE.split("/"), "dist", "node", "edition-child.js");
-    return { name, scratch, core, edition, target, cwd, child };
+    return { name: named, scratch, core, edition, target, cwd, child };
   } catch (err) {
     if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
     return { ok: false, stage: "setup", detail: err instanceof Error ? err.message : "error" };

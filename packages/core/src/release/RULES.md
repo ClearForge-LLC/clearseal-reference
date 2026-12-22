@@ -80,7 +80,7 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
 
   Red-proofs: "a changed byte in a production dependency changes the digest, and in its own dependency too" and "an
   installed package that no covered package declares is covered" [release-covers-installed]; "a package slot named
-  node_modules is refused, since Node's ES module resolver would skip its own node_modules"
+  node_modules is refused, since Node's two resolvers read such a directory differently"
   [release-slot-node-modules]; "a directory in
   node_modules without a package.json is refused" [release-package-json-required]; "a dot entry in node_modules is
   refused: npm's .bin and its hidden lockfile included" [release-dot-entry-refused].

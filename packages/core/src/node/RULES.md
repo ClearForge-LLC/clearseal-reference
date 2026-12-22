@@ -377,10 +377,12 @@ edition before it is installed, and the lockdown holds the node's process whatev
     check (`exports`) and pin (`pin`). It checks, then loads (CSR-WO-3004 R10, FEEDBACK F79):
     - it walks the edition's tree, and refuses an entry that is a link, as it refuses one that is no file or directory
       (F68), before anything is copied;
-    - it judges the edition's name, before anything is copied (`placementRefusal`; R11, FEEDBACK F85): a name npm
-      would not install (F69), the core's own or a package of its tree, a built-in module's, or one with a
-      `node_modules` segment is refused: each could put the edition where the core resolves, wherever npm installs an
-      edition beside the core;
+    - it judges the edition's name, before anything is copied (`nameRefusal` in `node/edition-check.ts`, the rule the
+      static rule (g) reads too; R11, FEEDBACK F85): a name npm would not install (F69), the core's own or a package of
+      its tree (every name it declares in any dependency map, optional ones included), a built-in module's, one with a
+      `node_modules` segment, or one with a segment ending in a dot or holding `~` (which a file system may read as
+      another name) is refused: each could put the edition where the core resolves, wherever npm installs an edition
+      beside the core;
     - in a scratch directory outside any checkout, it installs a copy of the core and its tree in one root, and copies
       the edition into another, beside it (R11). No lookup Node makes from the core's files passes through the
       edition's root, so where the edition's files sit decides nothing the core resolves, whatever its name; the child
