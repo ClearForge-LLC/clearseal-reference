@@ -20,7 +20,8 @@ operator's files are containment's CNT-12.
   - `npm run pin -- approve --edition <package dir>` builds the list the same way, from the environment it is run in,
     and loads the edition the node's way (NODE-12): in the core's locked-down child, through the one import, handed
     only the variables under the edition's own prefix. Only the diff and the manifest come back, as data. An operator
-    pins with the node's environment.
+    pins with the node's environment. Open (FEEDBACK F80): the child builds the diff and the manifest from two reads of
+    the edition's list, so an edition can make them disagree; and NODE-12's open limit (F79) applies to pin.
   - The supply boundary checks the list the function builds with no variable set. A build under other settings is
     judged at start by the pin gate and the registry's exec refusal (N7).
   - Red-proofs (`test/node/start.test.ts`):
@@ -374,6 +375,11 @@ edition before it is installed, and the lockdown holds the node's process whatev
   - **Limits.** Node 24's permission model limits the file system, child processes, workers, addons and WASI. It does
     not limit the network: a child that could reach a connection could still open one. The child is locked down, so
     edition code holds no network global (NODE-11). Its built-ins are held to those it declares (NODE-10).
+  - **Open (FEEDBACK F79, R9's stop).** These hold for an edition the supply boundary has passed, as the export
+    check's is. Pin loads an edition no check has read, and such an edition can name `process` in the child: it can
+    then write a report of its own (the nonce is in its own process), reach the network, and read outside its copy
+    through a link it ships, because the copy keeps links and the permission model follows them. The child is a
+    second layer for such an edition, not its whole hold. The fix is the gate's to rule.
   - **Held by** `test/node/one-door.test.ts`, built from FEEDBACK §17.0's list. It reads every source file of the
     repository with the TypeScript parser, and lists by file, count and row each load of a computed or edition
     specifier. The load of an edition's entry must be `importEdition`'s. The test also lists the static imports of the

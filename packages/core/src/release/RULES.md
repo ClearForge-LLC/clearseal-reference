@@ -680,7 +680,9 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
     - **Limits.** On Windows the platform's process launcher adds the few variables a Windows process needs (its
       system and user directories, `PATH`, `TEMP`) to the child's empty environment; those names, and only those, are
       allowed there. Since R9 (FEEDBACK RT8-3) the child's read grant is its scratch install alone: the core, its tree,
-      the edition and itself, so it reads no other process's state (`/proc/<parent>/environ`) or any file outside.
+      the edition and itself, so it reads no other process's state (`/proc/<parent>/environ`) or any file outside, except
+      through a link the edition ships, which the permission model follows (FEEDBACK F79, open; this check's edition has
+      passed the static rules first).
       Node 24's permission model does not limit the network (node/RULES.md NODE-12's limits). The copy is taken after the
       static rules read the edition's directory; a process of the operator's own that rewrites that directory between
       the two is outside what the check defends against.

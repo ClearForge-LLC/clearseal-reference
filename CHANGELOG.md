@@ -476,7 +476,8 @@ The tags so far, each beside the commit it names. These lines record tags that a
   globals (NODE-11). R9, on the second external red team's findings: one function imports edition code (NODE-12).
   The node calls `importEdition` in its own locked-down process; the export check and pin reach it only through the
   core's child loader (`node/edition-loader.ts`), which runs locked down from a scratch install, reads only that
-  install, and returns plain data. A structural test holds the list of every load site. Rule (c) resolves every
+  install, and returns plain data (for an edition no check has read, as pin's is, that hold is open: FEEDBACK F79 and
+  F80). A structural test holds the list of every load site. Rule (c) resolves every
   identifier with the TypeScript checker: a name the file does not bind must be a permitted global. Writes to a
   global, a member of one, a prototype or `__proto__` are findings, and so is a `then` export, in any form. The import
   refuses anything but a module namespace.

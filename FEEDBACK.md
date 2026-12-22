@@ -192,17 +192,21 @@ imports edition code with one core loader as every tool's way to it, then rule (
   the edition chose, escape sequence included), sent data over loopback, and read files outside its copy through a
   link it ships, the operator's own process environment among them. Writing, spawning and a direct read outside the
   copy were refused. The export check's road is not open the same way: its edition has passed the static rules first.
+  No document orders the boundary check before pin: pin takes any package directory (NODE-1, the teaching README),
+  so whether its input is untrusted, which makes this Critical, is the gate's ruling.
 - **F80, High:** an edition the boundary admits whole can make `pin approve` show one diff and write another manifest,
   because the child builds the diff and the manifest from two reads of the edition's live list. Reproduced: the
   operator saw `unchanged`, the manifest written admits a changed tool, and the old manifest refuses it as drifted.
   Older than R9; R9 kept it.
 - **F81, Medium:** rule (c) resolves a name used in a parameter's default to a function the body declares, where V8
   resolves it outside the function. Reproduced: an edition with no findings reached `process` when imported with no
-  lockdown (no importer of that kind is left, by §17.0 and its test), and, locked down, reached globals the permitted
-  list withholds.
-- **F82, Medium:** rule (c)'s write check misses writes through a called or spread defining function and through a
-  prototype reached from an instance, beyond F77's alias, and writes to a built-in module's object. Each wrote in a
-  process with no lockdown; the lockdown freezes those objects in the node (NODE-3).
+  lockdown (no importer of that kind is left, by §17.0 and its test). Locked down, it reaches globals the permitted
+  list withholds (`WebAssembly`, `navigator`, measured). It does not reach the global object, `Function`, `eval`,
+  `Reflect`, `Proxy` or `process` that way: each is refused by name whatever binds it (measured, each in the same
+  shape, through the boundary and a locked-down child).
+- **F82, Medium:** rule (c)'s write check misses a defining function reached indirectly, a prototype reached through
+  an instance, and a built-in module's object, beyond F77's alias. Rerun on the head: 8 forms wrote with no finding in
+  a process with no lockdown, besides F77's alias; the lockdown freezes those objects in the node (NODE-3).
 
 The stopping rule is no Critical, High or Medium, so R9 stops with questions for the gate (§1, F79 to F82):
 - **F79:** does pin load only an edition its checker has passed, and if so does the checker (now test code) move into
@@ -340,11 +344,11 @@ pass's documentation items were already fixed on the head it did not see.
 | F76 | **R9, a decision.** The permitted globals are every own property of the global object after the lockdown except those that load code, reach the process or the global object, hide what they do, or reach another thread or process-wide state (about 110 names). The first-party editions use 23 of them | rule (c) | Low; decision-needed | Kept wide: each is found on the global object before any prototype, so none is the class; narrowing to the names used is a policy choice | **Confirm** |
 | F77 | **R9, a stated limit.** Rule (c)'s write check follows a write's target to a global by name, not through an alias (`const p = Object.getPrototypeOf({}); p.x = 1`) | rule (c) | Low; stated (R9) | The lockdown freezes the built-ins (NODE-3), so such a write throws; the static check is its second layer, tested to name each direct form and to pass the alias | No; logged |
 | F78 | **R9, found by the builder.** The hostile teaching tests built each hostile edition's manifest by importing it into the test runner's own process, which ran the edition's load-time code there | `packages/teaching/test/hostile.ts` | Low; fixed (R9) | The manifest is built from the test's own copy of the tool | No; fixed |
-| F79 | **R9's adversarial pass.** Pin's locked-down child loads an edition no check has read, so the edition can name `process`: it forged the child's report, reached the network, and read outside its copy through a shipped link, the operator's process environment included | NODE-12, `node/edition-loader.ts`, `pinning/cli.ts` | High (Critical if pinning an unchecked edition is a supported flow); open | Pin loads only an edition its checker has passed (the checker into the core, or a checked bundle only); the loader refuses links as it refuses special files; NODE-12 states the child as a second layer, not the edition's whole hold | **Yes** |
+| F79 | **R9's adversarial pass.** Pin's locked-down child loads an edition no check has read, so the edition can name `process`: it forged the child's report, reached the network, and read outside its copy through a shipped link, the operator's process environment included. No document orders the boundary check before pin | NODE-12, `node/edition-loader.ts`, `pinning/cli.ts` | High (Critical if pinning an unchecked edition is a supported flow); open | Pin loads only an edition its checker has passed (the checker into the core, or a checked bundle only); the loader refuses links as it refuses special files; NODE-12 states the child as a second layer, not the edition's whole hold | **Yes** |
 | F80 | **R9's adversarial pass.** `pin approve` shows a diff and writes a manifest built from two separate reads of the edition's live list, so an edition with no findings shows one and writes another | `node/edition-child.ts`, `pinning/cli.ts` | High; open (older than R9) | The child returns one manifest built from one plain copy; the parent computes the diff from the old and new manifests as data | **Yes** |
-| F81 | **R9's adversarial pass.** Rule (c) binds a name in a parameter's default to a function declared in the body; V8 resolves it outside the function, so the global object's prototype chain answers it | rule (c) | Medium; open | Resolve a parameter's default in the parameter scope, which the body's declarations do not reach; matrix cases for each function form | **Yes** |
-| F82 | **R9's adversarial pass.** Rule (c)'s write check misses a defining function reached by a call, `call`/`apply` or a spread, a prototype reached through an instance, and a built-in module's object | rule (c) | Medium; open | Follow those forms to their target and treat a built-in module's object as a global; or state the check as the lockdown's second layer (NODE-3 freezes each) | **Yes** |
-| F83 | **R9's adversarial pass.** The structural test finds load sites by their spelling: seven spellings (a spawned node, an aliased `createRequire`, `vm`, a namespaced `Worker`, a package import map, an aliased `import.meta`) pass it. None exists in the tree today | `test/node/one-door.test.ts` | Low; logged | Read the sites from the binder, as rule (c) does | No; logged |
+| F81 | **R9's adversarial pass.** Rule (c) binds a name in a parameter's default to a function declared in the body; V8 resolves it outside the function, so the global object's prototype chain answers it. Locked down it reaches the withheld globals, not the forbidden ones (each refused by name, measured) | rule (c) | Medium; open | Resolve a parameter's default in the parameter scope, which the body's declarations do not reach; matrix cases for each function form | **Yes** |
+| F82 | **R9's adversarial pass.** Rule (c)'s write check misses a defining function reached indirectly, a prototype reached through an instance, and a built-in module's object (8 forms, rerun by the builder) | rule (c) | Medium; open | Follow those forms to their target and treat a built-in module's object as a global; or state the check as the lockdown's second layer (NODE-3 freezes each) | **Yes** |
+| F83 | **R9's adversarial pass, reported, not rerun by the builder.** The structural test finds load sites by their spelling; the pass planted seven other spellings of a load and each passed it. Its sweep found none in the tree today | `test/node/one-door.test.ts` | Low; logged | Read the sites from the binder, as rule (c) does | No; logged |
 | F84 | **R9's adversarial pass, confirming F72's stated limit.** A `then` that hands on a namespace of the edition's own passes the runtime check; the static rule refuses it | NODE-9 | Low; stated (R9) | As F72 | No; logged |
 
 ## 2. What was built
@@ -1787,14 +1791,15 @@ Decisions, with what was measured:
   row is an exemption with that reason.
 - **Results:** all 46 rows red by their own assertions. Two first missed because their stubs broke TypeScript's
   narrowing, so the copy did not build; both were rewritten to keep the types and are red. The 93 other rows over a
-  file R9 changed are red on the new tree, ids compared. After the reduction (§17.5), four stubs whose context moved
+  file R9 changed are red on the new tree, ids compared (93 of 93). After the reduction (§17.5), four stubs whose context moved
   were regenerated, and the 122 rows over its files were run again (§17.6).
 
 ### 17.4 Adversarial pass
 
 A fresh agent attacked R9's code head on an isolated copy, loopback only, in three passes: rule (c) against V8, the
 loader and pin, and roads around the structural test. The builder reran each Medium-or-above reproduction on the
-current head, and each reproduced: F79 to F82, the stop. Lows: F83, and F84, which confirms F72's stated limit. Its
+current head, and each reproduced (F82's eight write forms and F81's reach under the lockdown measured by the builder):
+F79 to F82, the stop. Lows: F83 (the pass's report), and F84, which confirms F72's stated limit. Its
 documentation items (NODE-12's text, NODE-9's old limit, the teaching README) were fixed in the commit after the head it
 attacked.
 
