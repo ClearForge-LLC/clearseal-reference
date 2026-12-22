@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -619,7 +619,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -796,7 +796,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
    for (const p of bundle.packages) {
      if (p === core || p === edition) continue;
      const pin = pins.get(p.path);

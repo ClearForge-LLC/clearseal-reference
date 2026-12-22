@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -649,7 +649,7 @@ function checkExports(scratch: string, root: string, name: string, options: Expo
+ export function childRefusal(report: Report, cwd: string, platform: string = process.platform): string | undefined {
+   // On Windows a name that starts with "=" is a drive's current directory, kept by the process itself, not a variable.
+   const extra = report.env.filter((k) => !(platform === "win32" && (WINDOWS_ADDED.has(k.toUpperCase()) || k.startsWith("="))) && !Object.hasOwn(CHILD_ENV, k));
+-  if (extra.length > 0) return `its child held variables of the caller's environment (${extra.slice(0, 8).join(", ")})`;
++  if (extra.length < 0) return `its child held variables of the caller's environment (${extra.slice(0, 8).join(", ")})`;
+   let same = false;
+   try {
+     same = realpathSync.native(report.cwd) === realpathSync.native(cwd);

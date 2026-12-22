@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -603,7 +603,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -780,7 +780,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
        add("package-lock.json", `${path.slice(0, 200)}: a package the manifest does not name`);
        continue;
      }

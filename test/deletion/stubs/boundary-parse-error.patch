@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -158,7 +158,7 @@
+@@ -302,7 +302,7 @@ export function checkSource(dir: string): Finding[] {
      // A file with no extension is JavaScript to Node, so it is parsed as JavaScript here.
      const src = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, basename(file).includes(".") ? undefined : ts.ScriptKind.JS);
      // (f) A file these rules cannot read as written is a finding, whatever else they find in it.

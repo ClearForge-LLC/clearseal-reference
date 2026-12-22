@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -411,7 +411,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
+@@ -454,7 +454,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
    if (peers !== undefined && !(isRecord(peers) && Object.keys(peers).every((k) => k === PEER))) add(`peerDependencies: an edition's one peer is ${PEER}`);
    if (isRecord(peers) && Object.hasOwn(peers, PEER) && !(typeof peers[PEER] === "string" && PEER_VERSION.test(peers[PEER]))) add(`peerDependencies.${PEER}: ${JSON.stringify(peers[PEER]).slice(0, 64)} is not an exact version, so the edition would name what npm installs as the core`);
    const block = pkg["clearseal"];

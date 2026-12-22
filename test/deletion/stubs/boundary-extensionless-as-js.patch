@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -156,7 +156,7 @@
+@@ -300,7 +300,7 @@ export function checkSource(dir: string): Finding[] {
        findings.push({ file: rel, rule, detail });
      };
      // A file with no extension is JavaScript to Node, so it is parsed as JavaScript here.

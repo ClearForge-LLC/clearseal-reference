@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -220,7 +220,7 @@ export function checkSource(dir: string): Finding[] {
+@@ -286,7 +286,7 @@ export function checkSource(dir: string): Finding[] {
      try {
        declared = new Set(declaredBuiltins(pkg));
      } catch (err) {

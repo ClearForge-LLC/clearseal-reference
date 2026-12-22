@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -246,7 +246,7 @@ function isReference(id: ts.Identifier): boolean {
+ const declares = (p: ts.Node): boolean =>
+   ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p) || ts.isClassDeclaration(p) || ts.isClassExpression(p) || ts.isBindingElement(p) ||
+   ts.isTypeParameterDeclaration(p) || ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p) || ts.isEnumDeclaration(p) || ts.isModuleDeclaration(p) || ts.isImportEqualsDeclaration(p) || ts.isNamespaceExportDeclaration(p);
+-const declaredName = (id: ts.Identifier, p: ts.Node): boolean => declares(p) && (p as ts.NamedDeclaration).name === id;
++const declaredName = (id: ts.Identifier, p: ts.Node): boolean => declares(p) && ((p as ts.NamedDeclaration).name === id || id.text !== "");
+ 
+ /** The node kinds whose `name` slot names a member, never a binding. */
+ const names = (p: ts.Node): boolean =>

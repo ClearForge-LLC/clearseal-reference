@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -565,7 +565,7 @@ export function parseReport(stdout: string, nonce: string): Report | string {
+   if (ours.length !== 1) return `${String(ours.length)} authenticated report lines (${String(lines.length)} report-looking lines): the child's own report is missing or doubled`;
+   const { findings, env, cwd, write } = ours[0] ?? {};
+   if (!Array.isArray(findings) || !findings.every(isFinding)) return "the authenticated report does not carry a well-formed findings array";
+-  if (!Array.isArray(env) || !env.every((k) => typeof k === "string") || typeof cwd !== "string" || typeof write !== "boolean") return "the authenticated report does not say what process the child ran in";
++  if (!Array.isArray(env) && typeof cwd !== "string" && typeof write !== "boolean") return "the authenticated report does not say what process the child ran in";
+   return { findings, env, cwd, write };
+ }
+ 

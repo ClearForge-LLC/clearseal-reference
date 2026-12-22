@@ -1,9 +1,9 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -79,9 +79,7 @@ const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:
- 
- /** Globals that load code or reach out without an import: refused wherever they are referenced. */
- const FORBIDDEN_GLOBALS = new Set(["eval", "Function", "fetch", "WebSocket", "XMLHttpRequest", "EventSource", "globalThis", "global", "require", "module", "Proxy", "Reflect",
+@@ -102,9 +102,7 @@ const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:
+ /** Globals that load code or reach out without an import: refused wherever they are referenced. The network globals are
+  *  the lockdown's one list (NODE-11), which deletes them too. */
+ export const FORBIDDEN_GLOBALS: ReadonlySet<string> = new Set(["eval", "Function", ...NETWORK_GLOBALS, "globalThis", "global", "require", "module", "Proxy", "Reflect",
 -  // belt-and-suspenders: CSR-WO-3004 R2-2 (node/RULES.md NODE-8), the process-wide timeline's globals, which the
 -  // lockdown removes; named here too, so an edition that counts on them is refused before any node runs it.
 -  "Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"]);

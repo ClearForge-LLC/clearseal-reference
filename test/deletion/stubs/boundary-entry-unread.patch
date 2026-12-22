@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -431,7 +431,7 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
+@@ -505,7 +505,7 @@ function entryFilesChecked(dir: string, edition: string, read: ReadonlySet<strin
        continue;
      }
      if (target !== edition && !target.startsWith(`${edition}${sep}`)) findings.push({ file: "package.json", rule: "entry-unread", detail: `exports names "${t}", which resolves outside the edition` });

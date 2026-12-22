@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -788,7 +788,7 @@ export function verifyLockdown(): void {
+   if (!kindsHeld) throw new LockdownError("the module kinds are not held: a module the supply boundary does not model could load after the lockdown (node/RULES.md NODE-7)");
+   for (let i = 0; i < TIMELINE_GLOBALS.length; i++) if (hasOwn(globalThis, TIMELINE_GLOBALS[i] as string)) throw new LockdownError(`the global ${TIMELINE_GLOBALS[i] as string} is still defined: an edition could read the process-wide timeline (node/RULES.md NODE-8)`);
+   // NODE-11: by `in`, so a name an earlier module put on a prototype of the global object is found too.
+-  for (let i = 0; i < NETWORK_GLOBALS.length; i++) if ((NETWORK_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${NETWORK_GLOBALS[i] as string} is still defined: edition code could open a network connection outside its cage (node/RULES.md NODE-11)`);
++  for (let i = 0; i < NETWORK_GLOBALS.length; i++) if ((NETWORK_GLOBALS[i] as string) in globalThis && i < 0) throw new LockdownError(`the global ${NETWORK_GLOBALS[i] as string} is still defined: edition code could open a network connection outside its cage (node/RULES.md NODE-11)`);
+   if ((globalThis as Record<string, unknown>)["performance"] !== clockFacade) throw new LockdownError("the global performance is not the clock: an edition could read the process-wide timeline (node/RULES.md NODE-8)");
+   for (const name of ["setImmediate", "setTimeout", "clearTimeout", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
+     const d = getOwnPropertyDescriptor(globalThis, name);

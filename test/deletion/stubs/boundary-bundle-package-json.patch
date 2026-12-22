@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -590,7 +590,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -767,7 +767,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
    const dependencies = { [CORE_PACKAGE]: `file:${core.tarball}`, [bundle.edition]: `file:${edition.tarball}` };
    const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
    const sorted = (o: unknown): unknown => (isRecord(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])) : o);

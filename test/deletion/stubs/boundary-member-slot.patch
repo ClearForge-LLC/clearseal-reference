@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -252,7 +252,7 @@ const declaredName = (id: ts.Identifier, p: ts.Node): boolean => declares(p) &&
+ const names = (p: ts.Node): boolean =>
+   ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodSignature(p) ||
+   ts.isEnumMember(p) || ts.isJsxAttribute(p) || ts.isPropertyAccessExpression(p) || ts.isMetaProperty(p) || ts.isNamedTupleMember(p);
+-const memberName = (id: ts.Identifier, p: ts.Node): boolean => (names(p) && (p as ts.NamedDeclaration).name === id) || (ts.isQualifiedName(p) && p.right === id) || (ts.isBindingElement(p) && p.propertyName === id);
++const memberName = (id: ts.Identifier, p: ts.Node): boolean => (names(p) && ((p as ts.NamedDeclaration).name === id || id.text !== "")) || (ts.isQualifiedName(p) && p.right === id) || (ts.isBindingElement(p) && p.propertyName === id);
+ 
+ const moduleName = (id: ts.Identifier, p: ts.Node): boolean =>
+   ((ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) && (p.name === id || p.propertyName === id)) || ((ts.isImportClause(p) || ts.isNamespaceImport(p) || ts.isNamespaceExport(p)) && p.name === id);

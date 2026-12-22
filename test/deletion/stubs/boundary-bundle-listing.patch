@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -640,7 +640,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -824,7 +824,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
      rmSync(join(root, "node_modules", ".package-lock.json"), { force: true });
      const listing = distributionListing(root, bundle.edition);
      const differs = treeDiffers(listing, bundle);

@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -193,7 +193,7 @@ export function checkSource(dir: string): Finding[] {
+@@ -366,7 +366,7 @@ export function checkSource(dir: string): Finding[] {
                  continue;
                }
                const imported = (el.propertyName ?? el.name).text;

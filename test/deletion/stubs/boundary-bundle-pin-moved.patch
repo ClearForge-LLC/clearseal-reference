@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -620,7 +620,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -797,7 +797,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
      if (p === core || p === edition) continue;
      const pin = pins.get(p.path);
      if (pin === undefined) add(p.path, "a package the repository's lockfile does not pin: a bundle holds the core, the edition and the core's tree as the repository's lockfile pins it");

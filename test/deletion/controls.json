@@ -158,7 +158,8 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof (a) an exported verifier: the planted edition goes red, naming the file and the rule"
+        "red-proof (a) an exported verifier whose member is named at run time, which no static rule reads",
+        "red-proof the export check alone: an exported Proxy, whose members the check cannot read"
       ],
       "stub": "stubs/supply-boundary-control-exported.patch"
     },
@@ -1272,8 +1273,7 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof F2 variant: an entry that prints a report line of its own, with a nonce it guessed",
-        "the child's report is trusted only with its nonce, once, and well formed"
+        "red-proof the export check alone: F2 variant: an entry that prints a report line of its own, with a nonce it guessed"
       ]
     },
     {
@@ -1288,9 +1288,8 @@
         "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof F2: an entry that prints [] and exits when the checker's child loads it",
-        "red-proof F2 variant: an entry that prints a report line of its own, with a nonce it guessed",
-        "red-proof F2 variant: an entry that reads stdin for the nonce, and echoes a report with what it found"
+        "red-proof the export check alone: F2: an entry that prints [] and exits when the checker's child loads it",
+        "red-proof the export check alone: F2 variant: an entry that prints a report line of its own, with a nonce it guessed"
       ]
     },
     {
@@ -16502,6 +16501,38 @@
       ]
     },
     {
+      "id": "lockdown-network",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "NODE-11 (CSR-WO-3004 R8-2): the lockdown deletes the network globals before any edition code runs",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-network.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts",
+        "packages/core/test/node/network-globals.test.ts"
+      ],
+      "mustFail": [
+        "NODE-11 (R8-2): after the lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was fixed first, or sits on a prototype of the global object",
+        "the lockdown: installed from its bundle, signed, and started by the core's entry with the release check on, the edition holds no network global, so it does not load, and reaches nothing"
+      ]
+    },
+    {
+      "id": "lockdown-verify-network",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "NODE-11: verifyLockdown refuses a process where a network global is reachable from the global object",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-network.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-11 (R8-2): after the lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was fixed first, or sits on a prototype of the global object"
+      ]
+    },
+    {
       "id": "lockdown-handle-methods",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-3004 R2-6, F20, NODE-5: the methods all timer handles share are frozen with what they hold",
@@ -17733,6 +17764,264 @@
         "red-proof install-time code: an edition whose name is 42, no string, is refused",
         "red-proof install-time code: an edition whose name is [\"ret\"], no string, is refused",
         "red-proof install-time code: an edition whose name is null, no string, is refused"
+      ]
+    },
+    {
+      "id": "boundary-heritage-value",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (c), R8-2: a class's extends clause is a value position, read as a reference",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-heritage-value.patch",
+      "tests": [
+        "packages/core/test/boundary/references.test.ts",
+        "packages/core/test/node/network-globals.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: every forbidden global, and process, in every value position, is named by the boundary in that file",
+        "the boundary names each network global in the heritage clause, and the bundle's check refuses the bundle without running any of its code"
+      ]
+    },
+    {
+      "id": "boundary-declared-slot",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (c), R8-2: only a declaration's own name slot is no reference; its initializer and the rest are",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-declared-slot.patch",
+      "tests": [
+        "packages/core/test/boundary/references.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: every forbidden global, and process, in every value position, is named by the boundary in that file"
+      ]
+    },
+    {
+      "id": "boundary-member-slot",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (c), R8-2: only a member's name slot is no reference; its value, and the object a member is read from, are",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-member-slot.patch",
+      "tests": [
+        "packages/core/test/boundary/references.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: every forbidden global, and process, in every value position, is named by the boundary in that file"
+      ]
+    },
+    {
+      "id": "boundary-no-code-under-findings",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: no code of an edition runs while any static finding stands",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-no-code-under-findings.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R8-1: an edition that writes a file at import is refused by its static findings, and none of its code runs",
+        "R8-1: an edition's name is one npm installs, so its copy lands at its own place in the check's scratch, and no other is copied"
+      ]
+    },
+    {
+      "id": "boundary-bundle-no-code-under-findings",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1, RI-41: a bundle's export check runs only when no finding stands, its core's bytes judged first",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-no-code-under-findings.patch",
+      "tests": [
+        "packages/core/test/node/network-globals.test.ts"
+      ],
+      "mustFail": [
+        "the boundary names each network global in the heritage clause, and the bundle's check refuses the bundle without running any of its code"
+      ]
+    },
+    {
+      "id": "boundary-child-lockdown",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: the export check's child locks itself down before it imports the edition",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary-child.ts"
+      ],
+      "stub": "stubs/boundary-child-lockdown.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its export, and its import saw frozen built-ins"
+      ]
+    },
+    {
+      "id": "boundary-child-env",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: the export check's child holds none of the caller's variables",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-child-env.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: the child holds none of the caller's variables, runs in its own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused"
+      ]
+    },
+    {
+      "id": "boundary-child-env-refusal",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: a child report naming a variable beyond its empty environment is refused",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-child-env-refusal.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: the child holds none of the caller's variables, runs in its own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused"
+      ]
+    },
+    {
+      "id": "boundary-child-cwd",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: the export check's child runs in an empty working directory of its own, outside any checkout",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-child-cwd.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: the child holds none of the caller's variables, runs in its own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused"
+      ]
+    },
+    {
+      "id": "boundary-child-cwd-refusal",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: a child report naming another working directory is refused",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-child-cwd-refusal.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: the child holds none of the caller's variables, runs in its own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused"
+      ]
+    },
+    {
+      "id": "boundary-child-permissions",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: the export check's child has no grant to write (Node's permission model)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-child-permissions.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R8-1: the export check alone, with no static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes nothing"
+      ]
+    },
+    {
+      "id": "boundary-child-write-refusal",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: a child report saying it could write is refused",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-child-write-refusal.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: the child holds none of the caller's variables, runs in its own empty working directory outside any checkout, and cannot write; a report that says otherwise is refused"
+      ]
+    },
+    {
+      "id": "boundary-export-timeout",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-3: the export check's child is killed at its time limit and the edition refused",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-export-timeout.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof R8-3: an edition that keeps a timer running from its import is refused at the time limit, not waited on"
+      ]
+    },
+    {
+      "id": "boundary-scratch-outside-checkout",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: the export check runs nothing in a scratch directory inside a checkout",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-scratch-outside-checkout.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: the export check runs in no checkout: a temporary directory inside one is refused, and the check runs nothing there"
+      ]
+    },
+    {
+      "id": "boundary-package-name",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (g), R8-1: an edition's name is one npm installs, so its scratch copy lands at its own place",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-package-name.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "R8-1: an edition's name is one npm installs, so its copy lands at its own place in the check's scratch, and no other is copied"
+      ]
+    },
+    {
+      "id": "boundary-one-entry-static",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: an edition's one entry is read statically, before any of its code runs",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-one-entry-static.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof A8: a conditional export that loads something else"
+      ]
+    },
+    {
+      "id": "boundary-report-process",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: the child's report says what process it ran in, or is refused",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-report-process.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "the child's report is trusted only with its nonce, once, and well formed"
       ]
     }
   ]

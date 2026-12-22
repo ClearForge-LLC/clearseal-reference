@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -299,7 +299,7 @@ export function checkSource(dir: string): Finding[] {
+@@ -373,7 +373,7 @@ export function checkSource(dir: string): Finding[] {
          else if (spec.startsWith(".")) relativeSpecifier(spec);
          else if (BUILTINS.has(spec)) {
            if (!ALLOWED_BUILTINS.has(spec)) add("builtin-forbidden", `"${spec}": an edition reaches outside the process only through a tool's cage`);

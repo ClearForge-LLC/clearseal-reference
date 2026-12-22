@@ -1,0 +1,10 @@
+--- a/packages/core/test/boundary/supply-boundary-child.ts
++++ b/packages/core/test/boundary/supply-boundary-child.ts
+@@ -149,7 +149,6 @@ try {
+   const dot: unknown = typeof pkg.exports === "string" ? pkg.exports : isObject(pkg.exports) ? pkg.exports["."] : undefined;
+   const file: unknown = isObject(dot) ? dot["default"] : dot;
+   if (typeof file === "string") entry = file;
+-  await lockDown();
+   mod = await importEdition(files);
+ } catch (err) {
+   findings.push({ file: entry, rule: "entry-unloadable", detail: `the entry does not load as a node loads it: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}` });

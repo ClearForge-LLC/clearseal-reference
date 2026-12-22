@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -630,7 +630,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -816,7 +816,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
      const packs = join(scratch, "packs");
      mkdirSync(packs);
      const [own] = JSON.parse(isolatedNpm(["pack", "--json", "--pack-destination", packs, join(REPO, "packages", "core")], scratch, scratch)) as { filename: string }[];

@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -670,7 +670,7 @@ const editionName = (dir: string): string => (packageJson(readFileSync(join(dir,
+  */
+ export function checkEdition(dir: string, options: ExportCheckOptions = {}): Finding[] {
+   const source = checkSource(dir);
+-  return source.length > 0 ? source : runExportCheck(dir, options);
++  return [...source, ...runExportCheck(dir, options)];
+ }
+ 
+ /**

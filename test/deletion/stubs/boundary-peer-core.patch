@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -379,7 +379,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
+@@ -451,7 +451,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
    if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
    if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);
    const peers = pkg["peerDependencies"];

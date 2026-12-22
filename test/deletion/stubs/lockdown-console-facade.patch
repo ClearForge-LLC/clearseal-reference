@@ -1,9 +1,9 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -705,7 +705,6 @@ export async function lockDown(): Promise<void> {
-     deepFreeze(immediateHandleMethods);
+@@ -752,7 +752,6 @@ export async function lockDown(): Promise<void> {
      installTimerFacade();
      reduceTimeline();
+     removeNetwork();
 -    defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
      const globals = fixGlobals(globalNames());
      holdModuleKinds();

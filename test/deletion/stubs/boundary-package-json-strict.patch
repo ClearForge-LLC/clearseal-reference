@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -117,7 +117,7 @@ function sourceFiles(dir: string, findings: Finding[]): string[] {
+@@ -161,7 +161,7 @@ function sourceFiles(dir: string, findings: Finding[]): string[] {
  /** F22 (CSR-WO-3004 R3): a package.json as Node's own reader must read it, one value for each key: a key given twice (in
   *  any spelling, escapes decoded) is read one way here and another way by Node, so the file is refused, not guessed. */
  function packageJson(text: string): Record<string, unknown> {

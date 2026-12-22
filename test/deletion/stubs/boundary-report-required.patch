@@ -1,11 +1,11 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -299,7 +299,7 @@ function checkExports(dir: string): Finding[] {
+@@ -639,7 +639,7 @@ function checkExports(scratch: string, root: string, name: string, options: Expo
      return failed((e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "");
    }
    const report = parseReport(out, nonce);
--  return typeof report === "string" ? failed(report) : report;
-+  return typeof report === "string" ? [] : report;
+-  if (typeof report === "string") return failed(report);
++  if (typeof report === "string") return [];
+   const wrong = childRefusal(report, cwd);
+   return wrong === undefined ? report.findings : failed(wrong);
  }
- 
- /** Every finding for the edition in `dir`; none means it keeps to the boundary. */

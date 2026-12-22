@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -562,7 +562,6 @@ export function checkBundle(dir: string): Finding[] {
+@@ -739,7 +739,6 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
    const text = (f: string): string | undefined => {
      try {
        const bytes = readFileSync(join(dir, f));

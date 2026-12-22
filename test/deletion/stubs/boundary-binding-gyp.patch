@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -413,7 +413,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
+@@ -456,7 +456,7 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
    const block = pkg["clearseal"];
    if (isRecord(block)) for (const key of Object.keys(block)) if (!CLEARSEAL_KEYS.has(key)) add(`clearseal.${key}: not a field of the clearseal block`);
    for (const e of readdirSync(dir, { withFileTypes: true })) {

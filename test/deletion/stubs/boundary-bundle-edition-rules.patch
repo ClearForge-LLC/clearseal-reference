@@ -1,11 +1,11 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -644,7 +644,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -828,7 +828,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
      for (const path of listing.packages) {
        const at = join(root, ...path.split("/"));
        const manifest = parseJsonStrict(readFileSync(join(at, "package.json"), "utf8"), 64);
--      if (path === edition.path) for (const f of checkEdition(at)) findings.push({ ...f, file: `${path}/${f.file}` });
-+      if (path === edition.path) for (const f of checkEdition(at).filter((x) => x.file === "")) findings.push({ ...f, file: `${path}/${f.file}` });
+-      if (path === edition.path) for (const f of checkSource(at)) findings.push({ ...f, file: `${path}/${f.file}` });
++      if (path === edition.path) for (const f of checkSource(at).filter((x) => x.file === "")) findings.push({ ...f, file: `${path}/${f.file}` });
        else {
          const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
          for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name)) add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);

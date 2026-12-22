@@ -1,10 +1,9 @@
 --- a/packages/core/test/boundary/supply-boundary-child.ts
 +++ b/packages/core/test/boundary/supply-boundary-child.ts
-@@ -154,7 +154,6 @@ if (typeof entry !== "string") {
-     const wrong = check(value);
-     if (wrong !== undefined) add("kind-mismatch", `declared ${kind}, but it is not ${wrong}`);
-     const control = controlIn(value);
--    if (control !== undefined) add("control-exported", `carries ${control}`);
-   }
+@@ -177,6 +177,5 @@ for (const exported of objectKeys(mod)) {
+   const wrong = check(value);
+   if (wrong !== undefined) add("kind-mismatch", `declared ${kind}, but it is not ${wrong}`);
+   const control = controlIn(value);
+-  if (control !== undefined) add("control-exported", `carries ${control}`);
  }
- stdout(`${REPORT_MARKER}${stringify({ nonce, findings })}\n`);
+ stdout(`${REPORT_MARKER}${stringify({ nonce, findings, env, cwd, write })}\n`);

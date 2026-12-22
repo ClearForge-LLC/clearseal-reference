@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -557,7 +557,7 @@ export function checkBundle(dir: string): Finding[] {
+@@ -734,7 +734,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
    const byPath = new Map(bundle.packages.map((p) => [p.path, p] as const));
    // The directory: the three files and one tarball per package, regular files only.
    const tarballs = new Set(bundle.packages.map((p) => p.tarball));

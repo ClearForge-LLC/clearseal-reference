@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -258,7 +258,7 @@ export function checkSource(dir: string): Finding[] {
+@@ -331,7 +331,7 @@ export function checkSource(dir: string): Finding[] {
          add("import-unshipped", `"${spec}" reaches ${inside[0] ?? ""}/: shipped code imports neither the edition's tests nor its dependencies' trees, and code there runs when the entry is imported`);
          return;
        }

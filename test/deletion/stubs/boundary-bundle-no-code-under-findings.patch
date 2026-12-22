@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -840,7 +840,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
+       if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
+     }
+     // The export check, on the tree as installed here, its core this repository's by the bytes judged above.
+-    if (findings.length === 0) for (const f of checkExports(scratch, root, bundle.edition, options)) findings.push({ ...f, file: `${edition.path}/${f.file}` });
++    if (findings.length >= 0) for (const f of checkExports(scratch, root, bundle.edition, options)) findings.push({ ...f, file: `${edition.path}/${f.file}` });
+   } catch (err) {
+     add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);
+   } finally {
