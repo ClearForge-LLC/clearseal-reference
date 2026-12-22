@@ -13,9 +13,9 @@
 // test/ and node_modules/. A new site fails this test until it is named here, with its row.
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 import ts from "typescript";
 
@@ -26,7 +26,11 @@ import { REPO } from "./process.ts";
 const SKIP = new Set(["node_modules", "dist", "coverage", ".git", ".planted"]);
 const CODE = /\.(ts|mts|cts|js|mjs|cjs)$/;
 
+/** A directory that is a checkout of its own (a worktree inside this one) is not this repository's source. */
+const nested = (dir: string): boolean => resolve(dir) !== resolve(REPO) && existsSync(join(dir, ".git"));
+
 function walk(dir: string, out: string[] = []): string[] {
+  if (nested(dir)) return out;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(e.name)) continue;
     const p = join(dir, e.name);
@@ -43,6 +47,7 @@ const FILES = walk(REPO).sort();
 const EDITIONS = findEditions(REPO);
 
 function findEditions(dir: string, out: string[] = []): string[] {
+  if (nested(dir)) return out;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(e.name) || relative(REPO, join(dir, e.name)).split(sep).join("/") === "test/deletion") continue;
     const p = join(dir, e.name);

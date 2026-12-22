@@ -32,6 +32,8 @@ import { builtEdition, type ConfiguredEdition, CORE_PREFIXES, editionSettings, r
 import { diffManifest } from "../pinning/cli.ts";
 import { buildManifest, type DefinitionsInput, definitionsOf, serializeManifest } from "../pinning/manifest.ts";
 import { PinGate } from "../pinning/gate.ts";
+import { TAG_FIELDS } from "../pinning/canonical.ts";
+import { REPORT_MARKER } from "./edition-loader.ts";
 
 // Before any edition code runs: the nonce and the request, from stdin, read to its end, so nothing is left there.
 const input = readFileSync(0, "utf8");
@@ -41,7 +43,6 @@ if (!/^[0-9a-f]{64}$/.test(nonce)) {
   process.stderr.write("edition-child: no nonce on stdin\n");
   process.exit(2);
 }
-const REPORT_MARKER = "clearseal-edition-report ";
 // The process this runs in, as it is before the edition loads: the loader refuses a report that names another. This file
 // lies at <install>/node_modules/@clearseal/core/dist/node/; the scratch directory that holds the install must not be
 // readable, nor anything else outside it.
@@ -87,7 +88,6 @@ const CAGE_METHODS = core.CAGE_METHODS;
 
 const isObject = (v: unknown): v is Record<PropertyKey, unknown> => typeof v === "object" && v !== null;
 const isClass = (v: unknown): boolean => typeof v === "function" && /^class[\s{]/.test(sourceOf(v));
-const TAG_FIELDS = ["capability_class", "untrusted_input_facing", "scope", "privacy_sensitive", "recoverability_basis", "elevated", "containment_domain"];
 const firstLine = (err: unknown): string => (err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error");
 
 /**

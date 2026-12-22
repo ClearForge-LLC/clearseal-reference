@@ -34,7 +34,6 @@ export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
 export const NODE_ENTRY = join(REPO, "packages", "core", "src", "node", "cli.ts");
 const INSTALLED = join(REPO, "node_modules", "@clearseal-hostile");
 
-/** The tool no manifest the operator approved pins. */
 /** The hostile tool as the test knows it: the manifest it self-approves is built from this, never by importing the
  *  edition (CSR-WO-3004 R9, NODE-12: edition code is loaded by the core's loader alone). */
 const HOSTILE: PinnableTool = {
@@ -74,11 +73,6 @@ export interface Hostile {
 function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
-}
-
-/** Approves the edition's tool into `manifest`, as its author would, from the test's own copy of it. */
-function selfApprove(manifest: string): void {
-  writeFileSync(manifest, serializeManifest(buildManifest([HOSTILE])));
 }
 
 /**
@@ -122,7 +116,8 @@ export function install(route: Route, suffix = String(process.pid)): Hostile {
       break;
   }
   write(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-hostile/${short}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: entry } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" }, builtins: [] } }, null, 2));
-  selfApprove(ownManifest);
+  // The edition's own approval of its tool, as its author would write it, from the test's copy of the tool.
+  writeFileSync(ownManifest, serializeManifest(buildManifest([HOSTILE])));
   return { dir, name: `@clearseal-hostile/${short}`, ownManifest };
 }
 

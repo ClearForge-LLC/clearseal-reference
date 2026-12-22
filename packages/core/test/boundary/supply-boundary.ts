@@ -75,7 +75,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 
 import { ALLOWED_BUILTINS, declaredBuiltins, editionWalk, SKIP_TOP } from "../../src/node/edition-files.ts";
-import { EDITION_LOAD_TIMEOUT_MS, loadEdition, PACKAGE_NAME, scratchDir } from "../../src/node/edition-loader.ts";
+import { loadEdition, PACKAGE_NAME, scratchDir } from "../../src/node/edition-loader.ts";
 import { MODULE_FORMATS, NETWORK_GLOBALS } from "../../src/node/lockdown.ts";
 import { type Bundle, BUNDLE_MANIFEST, nameAt, parseBundle, sha256Hex, treeDiffers } from "../../src/release/bundle.ts";
 import { BUNDLE_INSTALL, coreTree, integrityOf, isolatedNpm } from "../../src/release/bundle-tool.ts";
@@ -178,9 +178,8 @@ const CORE_TREE: ReadonlySet<string> = new Set([PEER, ...PINS.map((p) => nameAt(
  * (CSR-WO-1007b's H-1). The node admits that same list at start and loads nothing else of the edition (NODE-9), and an
  * import that resolves to a file outside it is a finding here: reachability is closed. Those two directories are not
  * held to these rules (a test imports node:test; a dependency is its own author's), and nothing shipped may import into
- * them (UNSHIPPED).
+ * them (SKIP_TOP).
  */
-const UNSHIPPED: readonly string[] = [...SKIP_TOP];
 
 /** The edition's source files, by the core's walk. A symbolic link anywhere in the tree is itself a finding, and so is
  *  an entry that is neither a file nor a directory (F68); `special` says whether there was one. */
@@ -364,7 +363,7 @@ export function checkSource(dir: string): Finding[] {
         return;
       }
       const inside = relative(edition, target).split(sep);
-      if (inside.length > 1 && UNSHIPPED.includes(inside[0] as string)) {
+      if (inside.length > 1 && SKIP_TOP.has(inside[0] as string)) {
         add("import-unshipped", `"${spec}" reaches ${inside[0] ?? ""}/: shipped code imports neither the edition's tests nor its dependencies' trees, and code there runs when the entry is imported`);
         return;
       }
@@ -659,12 +658,9 @@ function oneEntry(exp: unknown, findings: Finding[]): void {
   if (isRecord(exp) && Object.keys(exp).some((k) => k !== ".")) add("conditional-exports", 'an edition exports one entry, "."');
 }
 
-/** CSR-WO-3004 R8-3: how long the export check may run before its child is killed and the edition refused: the core
- *  loader's limit (node/edition-loader.ts). */
-export const EXPORT_CHECK_TIMEOUT_MS = EDITION_LOAD_TIMEOUT_MS;
-
 export interface ExportCheckOptions {
-  /** The time limit, in milliseconds (EXPORT_CHECK_TIMEOUT_MS by default). */
+  /** CSR-WO-3004 R8-3: the time limit, in milliseconds, after which the child is killed and the edition refused (the
+   *  core loader's EDITION_LOAD_TIMEOUT_MS by default). */
   timeoutMs?: number;
 }
 
@@ -694,7 +690,7 @@ export function checkEdition(dir: string, options: ExportCheckOptions = {}): Fin
  * checkout, never on a path inside the repository.
  */
 export function runExportCheck(dir: string, options: ExportCheckOptions = {}): Finding[] {
-  const loaded = loadEdition(dir, "exports", { timeoutMs: options.timeoutMs ?? EXPORT_CHECK_TIMEOUT_MS });
+  const loaded = loadEdition(dir, "exports", options);
   if (!loaded.ok) return [{ file: "package.json", rule: "check-failed", detail: `the export check did not ${loaded.stage === "setup" ? "run" : "complete"}: ${loaded.detail}` }];
   const findings = exportFindings(loaded.result);
   return typeof findings === "string" ? [{ file: "package.json", rule: "check-failed", detail: `the export check did not complete: ${findings}` }] : findings;
@@ -842,7 +838,8 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
       // above reads names, so a package is the one its path names.
       if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
     }
-    // The export check, on the tree as installed here, its core this repository's by the bytes judged above.
+    // The export check, on the edition as installed here, run by this repository's built core (the core's loader copies
+    // its own dist; the bundle's core was held to this repository's by its bytes above).
     if (findings.length === 0) for (const f of runExportCheck(join(root, ...edition.path.split("/")), options)) findings.push({ ...f, file: `${edition.path}/${f.file}` });
   } catch (err) {
     add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);

@@ -114,7 +114,7 @@ const within = (path: string, root: string): boolean => path === root || path.st
  * The directory Node's resolver finds for the package `name`, imported from `from`: the first `node_modules/<name>`
  * at or above `from`'s directory, as ES module resolution looks (it reads no NODE_PATH). Undefined when there is none.
  */
-function packageDirFor(name: string, from: string): string | undefined {
+export function packageDirFor(name: string, from: string): string | undefined {
   for (let d = dirname(from); ; d = dirname(d)) {
     const candidate = join(d, "node_modules", ...name.split("/"));
     if (existsSync(join(candidate, "package.json"))) return candidate;

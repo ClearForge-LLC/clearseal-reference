@@ -21,8 +21,9 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 
-import { editionWalk, SKIP_TOP } from "./edition-files.ts";
+import { editionWalk, packageDirFor, SKIP_TOP } from "./edition-files.ts";
 import { LOCKDOWN_FLAGS } from "./lockdown.ts";
+import { CORE_PACKAGE } from "../release/digest.ts";
 import { parseJsonStrict } from "../transport/json.ts";
 
 /** A package name npm installs (lower case, at most 214 characters, an optional scope): one whose copy lands at its own
@@ -129,7 +130,6 @@ function outsideCheckout(path: string): boolean {
 
 /** This core's package directory: the loader lies at <core>/src/node or <core>/dist/node. */
 const CORE_DIR = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
-const CORE_NAME = "@clearseal/core";
 
 /** A fresh scratch directory outside every checkout, or why there is none (thrown). The bundle check installs a bundle in
  *  one too (test/boundary/supply-boundary.ts). */
@@ -147,19 +147,10 @@ const readPackage = (dir: string): Record<string, unknown> => {
   return isRecord(value) ? value : {};
 };
 
-/** The directory of package `name` as Node resolves it from `from`: the nearest node_modules at or above it. */
-function packageDirFrom(from: string, name: string): string | undefined {
-  for (let d = from; ; d = dirname(d)) {
-    const candidate = join(d, "node_modules", ...name.split("/"));
-    if (existsSync(join(candidate, "package.json"))) return candidate;
-    if (dirname(d) === d) return undefined;
-  }
-}
-
 /** This core as an installed package under `install`: its package.json, its built files and its schemas, and its production
  *  tree as installed beside it, each package by its real path, so nothing resolves back to where the core came from. */
 function installCore(install: string): void {
-  const core = join(install, "node_modules", ...CORE_NAME.split("/"));
+  const core = join(install, "node_modules", ...CORE_PACKAGE.split("/"));
   if (!existsSync(join(CORE_DIR, "dist", "node", "edition-child.js"))) throw new Error(`the core at ${CORE_DIR} is not built (no dist/node/edition-child.js): build it first`);
   for (const f of ["package.json", "dist", "schemas"]) cpSync(join(CORE_DIR, f), join(core, f), { recursive: true, dereference: true });
   const copied = new Map<string, string>();
@@ -167,7 +158,7 @@ function installCore(install: string): void {
   const queue: [string, string][] = deps(CORE_DIR).map((n) => [CORE_DIR, n]);
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     const [from, name] = next;
-    const dir = packageDirFrom(from, name);
+    const dir = packageDirFor(name, join(from, "package.json"));
     if (dir === undefined) throw new Error(`the core's dependency ${name} is not installed beside it`);
     const real = realpathSync(dir);
     const prior = copied.get(name);
@@ -218,7 +209,7 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
       const target = join(install, "node_modules", ...name.split("/"));
       if (relative(join(install, "node_modules"), target).split(sep)[0] === "..") throw new Error(`${name} would be copied outside the install`);
       cpSync(dir, target, { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIP_TOP.has(relative(dir, src).split(sep)[0] ?? "") });
-      child = join(install, "node_modules", ...CORE_NAME.split("/"), "dist", "node", "edition-child.js");
+      child = join(install, "node_modules", ...CORE_PACKAGE.split("/"), "dist", "node", "edition-child.js");
     } catch (err) {
       return { ok: false, stage: "setup", detail: err instanceof Error ? err.message : "error" };
     }
