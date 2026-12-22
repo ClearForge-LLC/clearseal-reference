@@ -1,9 +1,10 @@
 # CSR-WO-3004a — Copies at the cage's native boundary, frozen data back
 
-> **Status: built; parked with every CI job green for the architect's review and the external red team.** Started on
-> the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`) merged. It is that work order's thirteenth round, run as
-> a work order and pull request of its own. No release until it lands. One question for the architect is in FEEDBACK
-> §21 (decision-needed): whether the lockdown should also close the detaching routes the cage's copy already closes.
+> **Status: built, then stopped on a new finding of its own adversarial pass (FEEDBACK §21.4).** Started on the gate's
+> go of 2026-12-22, after PR #167 (`CSR-WO-3004`) merged. It is that work order's thirteenth round, run as a work order
+> of its own. No release until it lands. The cage's copy and its plain data hold. The lockdown alone does not hold the
+> class against Node's own asynchronous work, which edition code past the static rules could call; the question of
+> which side to close is the architect's.
 >
 > **Security-critical.** It changes what crosses the cage's boundary in both directions. The architect reviews it, and
 > an external red team runs before merge.

@@ -523,11 +523,14 @@ edition before it is installed, and the lockdown holds the node's process whatev
   - **Limits, stated (measured on Node 24.21, each collection forced):** four more routes detach a buffer and free its
     memory once the new owner is collected: a `structuredClone` with a transfer list, a `MessagePort`'s `postMessage`
     with one, a byte stream's `enqueue` and a BYOB reader's `read`, each followed by dropping the receiver or cancelling
-    the stream. Node's web streams transfer through captures the lockdown cannot delete. These stay: the copy (SYS-20)
-    is what closes them for the cage, and whether the lockdown should also close them (refuse a transfer list, delete
-    `MessageChannel`, refuse a byte stream's detaching methods) is the architect's (FEEDBACK §21, decision-needed). A
-    resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a step under it fails (`EFAULT`)
-    and reads or writes nothing else (measured).
+    the stream. Node's web streams transfer through captures the lockdown cannot delete. The copy (SYS-20) closes them
+    for the cage's own steps only. **Open, the round's stop (FEEDBACK §21.4):** with the static rules taken away, edition
+    code can queue its own memory on asynchronous work of Node's own that copies nothing (one such global measured) and
+    free it through one of these routes, so Node reads memory other objects own by then. The static rules refuse every global name this needs; the lockdown alone does not hold. A
+    resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a cage step under it fails
+    (`EFAULT`) and reads or writes nothing else (measured); the static rules pass an edition that makes one, through a
+    buffer's `constructor`, and `crypto.subtle`, the one permitted global that does asynchronous work, copies its input
+    (measured).
   - Red-proofs (`test/node/lockdown.test.ts`): "NODE-13 (CSR-WO-3004a R13-1): after the lockdown neither ArrayBuffer
     method that frees memory at once is defined; the check refuses a process where one was fixed first", "NODE-3
     (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory

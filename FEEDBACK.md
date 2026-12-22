@@ -371,6 +371,9 @@ pass's documentation items were already fixed on the head it did not see.
 | F103 | **The same review.** `stat` answered Node's own stat object, whose prototype every type check in the process reads, unfrozen; the core's error classes were unfrozen too | `containment/cage.ts`, `containment/systemd.ts` | Medium; **fixed in CSR-WO-3004a** | Frozen plain records and errors only; the cage's checks read mode bits; the lockdown freezes the stat prototypes and the core's errors (SYS-21, NODE-3) | Confirm the error classes (§21.1) |
 | F104 | **The same review.** After the lockdown edition code can still add a name to the global object | `node/lockdown.ts` | Low | Stated with what was measured (NODE-11) | — |
 | F105 | **The same review.** The node's start waits on the static rules for as long as they run | `node/cli.ts`, `node/edition-check.ts` | Low | Stated with what was measured (NODE-12) | — |
+| F106 | **CSR-WO-3004a's adversarial pass; the round's stop.** With the static rules taken away, the lockdown alone leaves edition code a way to put its own memory under asynchronous work of Node's own that copies nothing, and to free it there, so Node reads memory other objects own by then. Measured after the lockdown, with forced collection. The static rules refuse every global name it needs, and a rules-passing edition reaches no such work (measured) | `node/lockdown.ts` | Medium proposed (High-class result behind a static-rules miss; the lockdown does not hold alone) | §21.4: close the consumers, refuse the transfers, or state the limit | **Yes** |
+| F107 | **The same pass (hardening).** `handedError` passed any frozen error with a frozen prototype through uncopied, not only the core's refusal classes | `containment/own.ts` | Low (hardening) | Pass through by class identity | Not built: stopped |
+| F108 | **The same pass (hardening).** The facade's six methods do not convert what the revocation hook throws | `containment/facade.ts` | Low (hardening) | Convert the hook's throw as `handedError` does | Not built: stopped |
 
 ## 2. What was built
 
@@ -2514,10 +2517,10 @@ the memory freed in between; collections forced where a route needs one):
 | a byte stream's `enqueue`, the stream cancelled | yes | still detaches |
 | a BYOB reader's `read`, the reader cancelled | yes | still detaches |
 | `resize(0)` on a resizable buffer | no: the step failed (`EFAULT`) | kept |
-| a `CompressionStream`'s write | did not detach | |
+| a `CompressionStream`'s write | the write itself does not detach | |
 
-So deleting the two methods closes two of six routes. The copy closes every route that frees a handler's memory,
-listed or not. Served by a node of the core's over HTTP, the unfixed cage wrote heap bytes into the file on each
+So deleting the two methods closes two of six routes. For the cage's own steps the copy closes every route that
+frees a handler's memory, listed or not; it does not reach Node's own work that edition code calls directly (§21.4). Served by a node of the core's over HTTP, the unfixed cage wrote heap bytes into the file on each
 `transfer` run, and in one run the process aborted on a double free.
 
 ### 21.1 What was built
@@ -2531,14 +2534,11 @@ listed or not. Served by a node of the core's over HTTP, the unfixed cage wrote 
 | The two Lows | | The global object staying extensible, measured and stated (F104, NODE-11); the static rules' time at start, measured and stated (F105, NODE-12) | |
 
 Decisions, with what was measured:
-- **Decision-needed: the detaching routes the lockdown leaves.** `structuredClone` and a `MessagePort` with a transfer
-  list, a byte stream's `enqueue` and a BYOB reader's `read` each still detach a buffer after the lockdown, and each
-  freed memory under a direct write once its receiver was collected (measured with forced collection). The cage
-  never gives native work a handler's memory (SYS-20), so none reaches the core's work; each is a route only to
-  memory the handler owns. Not built, because each closing changes what an edition may use: refuse a transfer list
-  in `structuredClone`, delete `MessageChannel` and `MessagePort` (kept in R12, §20.1), and refuse the byte streams'
-  detaching paths, which Node's own web streams reach through captures the lockdown cannot delete. Ruling needed:
-  close some or all in the lockdown as further layers, or keep the limit stated in NODE-13.
+- **Decision-needed, now the round's stop (§21.4): the detaching routes the lockdown leaves.** `structuredClone` and a
+  `MessagePort` with a transfer list, a byte stream's `enqueue` and a BYOB reader's `read` each still detach a buffer
+  after the lockdown, and each freed memory under a direct write once its receiver was collected (measured with forced
+  collection). The cage never gives native work a handler's memory (SYS-20). Node's own work that edition code calls
+  directly is another matter: §21.4.
 - **Confirm: the core's errors stay classes.** "Plain frozen errors" is built as: an error of the core's own refusal
   classes (`CageRevoked`, `CageForeign`, `ContainmentRefusal`, `ListTooLarge`, `ServiceRefusal`) is frozen as it is
   made, and each class and its prototype are frozen when the module loads, so a handler can still tell a refusal
@@ -2556,3 +2556,73 @@ Decisions, with what was measured:
 - **Removed, not a layer lost:** the base cage's `bytesOf` carried a `belt-and-suspenders:` label, because Node's write
   refused anything but a view or a string as well. Node no longer sees what the handler passed, so the cage's
   `TypeError` is now the only refusal; the label went with the code it described.
+
+### 21.2 Tests and red-proofs
+
+- **`test/containment/crossing.test.ts`** (new), with `crossing-child.ts` and `test/fixtures/crossing-tools.ts`:
+  - a structural table of every method of the cage, a file and a connection, and what crosses each;
+  - every native write and read step, spied through the cage's effects, is given none of the handler's buffers, and
+    bytes changed after the call are not written;
+  - a view detached, transferred, cloned or shrunk under a held read is refused when the step settles;
+  - a connection's write is a copy (an 8 MiB write, the view changed after the call, against a loopback peer) and its
+    read a copy;
+  - the two reproductions, served by a node of the core's over HTTP in a child: on every detaching route the tools
+    write and read only their own bytes; the stat taint reaches no prototype, and a directory open stays refused;
+  - the stat record; the type checks under a forged stat prototype, both ways; every error frozen (Node's copied,
+    each core class frozen as it is made, a throwing revocation hook's error copied); a host, a port, a name or a mode
+    that is no primitive runs nothing; and a walk of everything the cage, its facades, results and errors give a
+    handler.
+- **`test/node/lockdown.test.ts`:** NODE-13's deletion and its check; the stat prototypes and the core's errors frozen
+  by the lockdown, the error classes with their own load-time freeze taken away, and the check refusing an unfrozen
+  stat base or error class.
+- **`test/containment/systemd.test.ts`:** the unit handle and its methods frozen, and every rejection of a call frozen.
+- Against R12's head (a scratch worktree) the reproductions behaved as the outside review reported: heap bytes in the
+  written file on each `transfer` run, one abort on a double free, file bytes in zeroed buffers on reads, and the
+  directory open passing after the taint.
+
+### 21.3 Deletion rows
+
+Not run: the round stopped first (§21.4). The rows this round needs are drafted (one each for the copy in, the copy
+out and its refusal, the core read buffer, each handed conversion, each class's freeze, the stat record, each type
+check's mode bits, the facade's and the handle's freezes, the type guards, and the lockdown's deletion, roots and
+check), with 29 existing stubs whose context changed to regenerate and 149 rows over the changed files to rerun.
+
+### 21.4 Adversarial and the stop
+
+A fresh read-only reviewer took the source diff against R12's head, with the attacker a pinned edition after the
+lockdown. It found no defect in the cage's copy or its plain data: every native step in `containment/` is given the
+cage's bytes alone, and the copy runs before the first await with no handler code between the check and the set. It
+raised two hardening items and one lead, each measured or checked here:
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| F106 | **The lead, measured: the stop.** The copy closes the class for the cage's steps only. Node's own asynchronous work that edition code calls directly can still be handed the edition's own memory, and one such API copies nothing: queued behind a busy thread pool, then freed through a route NODE-13 leaves (§21.0), its output carried other objects' bytes in two of three runs on two routes, and a few bytes in one of three on a third (forced collection; after the lockdown). With the static rules in place none of it is reachable: they refuse every global name it needs, the one permitted global that does asynchronous work copies its input (measured), and no other such work is reachable through the permitted names. They do pass an edition that makes a resizable buffer and shrinks it, which reaches nothing so far. So the static rules hold and the lockdown alone does not, the reverse of the Low exception for a checker miss the lockdown blocks | Medium proposed | **Stopped: decision-needed** |
+| F107 | `handedError` decides what passes uncopied by frozenness, not by class identity; after the lockdown any frozen error with a frozen prototype would pass | Low (hardening) | Not built (stopped): pass through only the core's refusal classes, by prototype identity |
+| F108 | The facade's methods throw what the revocation hook throws, unconverted. The node's hook does not throw (its writer catches store failures) | Low (hardening) | Not built (stopped): convert the hook's throw |
+| — | A connection's read hands the handler a value typed `CoreBytes`: harmless, since every inbound path copies again, but it weakens the type's claim | note | Not built (stopped) |
+
+**The question (decision-needed).** Which side should close the class in the second layer?
+1. Delete the consumers. Delete the native-backed globals no permitted global needs and that run on edition memory
+   asynchronously without a copy, as R12 deleted `PROCESS_GLOBALS`: the compression streams. Each further one found
+   would be measured and deleted the same way.
+2. Refuse the frees. Refuse transfer lists (`structuredClone`, `postMessage`, by deleting `MessageChannel` and
+   `MessagePort` or wrapping `structuredClone`). The byte streams' detaching paths cannot be deleted: Node's web
+   streams reach them through captures.
+3. State the limit, with the static rules as the only layer for this class.
+
+Option 1 is the smallest change that holds alone on what was measured. Nothing is built until you rule.
+
+### 21.5 Reduction
+
+The step queue's rejections went back to `errorOf`: every function a handler holds converts through `handedCall`, so
+the queue's own conversion was a second copy of one mechanism. `handedCall`'s catch of a synchronous throw is labelled
+`belt-and-suspenders:`. The base cage's labelled refusal in `bytesOf` went with the code it backed (§21.1).
+
+Reduction pass (diff): −0 net · 1 duplicate removed · 0 dead paths removed · 1 protected kept · 0 findings below
+
+### 21.6 Gates
+
+- tsc and eslint over every changed file: clean. The full suite on the first committed source (`scripts/test.mjs` over
+  every package, capped): every test passed, only declared skips. Since the reduction, the containment and lockdown
+  suites passed; the transport, node and teaching suites and `scripts/check.mjs` were not rerun.
+- Not run, because the round stopped: the deletion rows, the leak gate, CI. Nothing was pushed.
