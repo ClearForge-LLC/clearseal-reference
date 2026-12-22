@@ -1,11 +1,11 @@
---- a/packages/core/src/node/edition-loader.ts
-+++ b/packages/core/src/node/edition-loader.ts
-@@ -177,7 +177,7 @@
- export function placementRefusal(name: unknown): string | undefined {
-   if (typeof name !== "string" || !PACKAGE_NAME.test(name)) return `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs`;
-   if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
--  for (const p of coreTree()) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
-+  for (const p of coreTree()) if ((name === p || name.startsWith(`${p}/`)) && p === "") return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
-   if (isBuiltin(name) || isBuiltin(`node:${name}`)) return `${name} is a built-in module's name`;
-   return undefined;
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -191,7 +191,7 @@
+     if (names.has(name)) continue;
+     names.add(name);
+     const dir = packageDirFor(name, join(from, "package.json"));
+-    if (dir !== undefined) for (const d of declaredIn(realpathSync(dir), DEPENDENCY_MAPS)) queue.push([realpathSync(dir), d]);
++    if (dir !== undefined) for (const d of declaredIn(realpathSync(dir), ["dependencies"])) queue.push([realpathSync(dir), d]);
+   }
+   return names;
  }

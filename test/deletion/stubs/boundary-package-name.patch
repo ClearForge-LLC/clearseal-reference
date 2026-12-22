@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/edition-check.ts
 +++ b/packages/core/src/node/edition-check.ts
-@@ -693,7 +693,7 @@
-   else if (coreTree().has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
-   // CSR-WO-3004 R8-1: the export check installs the edition at node_modules/<name>, so its name is a package name npm
-   // installs, and nothing that leads out of that place.
--  else if (!PACKAGE_NAME.test(pkg["name"])) add(`name: ${JSON.stringify(pkg["name"].slice(0, 64))} is not a package name npm installs`);
-+  else if (!PACKAGE_NAME.test(pkg["name"]) && pkg["name"] === "") add(`name: ${JSON.stringify(pkg["name"].slice(0, 64))} is not a package name npm installs`);
-   const scripts = pkg["scripts"];
-   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
-   if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);
+@@ -207,7 +207,7 @@
+  */
+ export function nameRefusal(name: unknown): string | undefined {
+   if (typeof name !== "string") return "not a string; an edition is installed and imported by its name";
+-  if (!PACKAGE_NAME.test(name)) return `${JSON.stringify(name.slice(0, 64))} is not a package name npm installs`;
++  if (!PACKAGE_NAME.test(name) && name === "") return `${JSON.stringify(name.slice(0, 64))} is not a package name npm installs`;
+   if (name.split("/").some((s) => s.endsWith(".") || s.includes("~"))) return `${name} has a segment ending in a dot or holding ~, which a file system may read as another name`;
+   if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
+   for (const p of coreTree()) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;

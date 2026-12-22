@@ -2365,18 +2365,21 @@
     {
       "id": "boundary-core-tree-name",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-3004 R4 (rule (g)): an edition's name is none of the core's tree, read from the core's manifest and the lockfile, so installing it takes no package's place",
+      "control": "CSR-WO-3004 R4, R11 (the one name rule, rule (g) and the loader): an edition's name is none of the core's tree, nor nested under one",
       "touches": [
         "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-core-tree-name.patch",
       "tests": [
-        "packages/core/test/boundary/supply-boundary.test.ts"
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/boundary/placement.test.ts"
       ],
       "mustFail": [
         "red-proof install-time code: an edition named @clearseal/core, of the core's tree, is refused",
         "red-proof install-time code: an edition named z-schema, of the core's tree, is refused",
-        "red-proof install-time code: an edition named ret, of the core's tree, is refused"
+        "red-proof install-time code: an edition named ret, of the core's tree, is refused",
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
+        "each refusal names its reason: the core's tree by its lockfile, optional dependencies included, a built-in, a node_modules segment, a segment a file system may read as another name; a name outside the class is admitted"
       ]
     },
     {
@@ -11353,7 +11356,7 @@
         "packages/core/test/release/digest.test.ts"
       ],
       "mustFail": [
-        "a package slot named node_modules is refused, since Node's ES module resolver would skip its own node_modules"
+        "a package slot named node_modules is refused, since Node's two resolvers read such a directory differently"
       ],
       "stub": "stubs/release-slot-node-modules.patch"
     },
@@ -17988,16 +17991,19 @@
     {
       "id": "boundary-package-name",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "Rule (g), R8-1: an edition's name is one npm installs, so its scratch copy lands at its own place",
+      "control": "Rule (g), R8-1, F69: an edition's name is one npm installs, by the one name rule the loader reads too",
       "touches": [
         "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/boundary-package-name.patch",
       "tests": [
-        "packages/core/test/boundary/supply-boundary.test.ts"
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/boundary/placement.test.ts"
       ],
       "mustFail": [
-        "R8-1: an edition's name is one npm installs, so its copy lands at its own place in the check's scratch, and no other is copied"
+        "R8-1: an edition's name is one npm installs, so its copy lands at its own place in the check's scratch, and no other is copied",
+        "red-proof F69: the export check alone refuses a name npm would not install, so no copy lands outside its scratch",
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied"
       ]
     },
     {
@@ -18186,16 +18192,18 @@
     {
       "id": "loader-package-name",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "FEEDBACK F69, NODE-12: the core's loader refuses an edition whose name npm would not install",
+      "control": "FEEDBACK F69, F85, NODE-12: the core's loader judges the edition's name by the one name rule",
       "touches": [
         "packages/core/src/node/edition-loader.ts"
       ],
       "stub": "stubs/loader-package-name.patch",
       "tests": [
-        "packages/core/test/boundary/supply-boundary.test.ts"
+        "packages/core/test/boundary/supply-boundary.test.ts",
+        "packages/core/test/boundary/placement.test.ts"
       ],
       "mustFail": [
-        "red-proof F69: the export check alone refuses a name npm would not install, so no copy lands outside its scratch"
+        "red-proof F69: the export check alone refuses a name npm would not install, so no copy lands outside its scratch",
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied"
       ]
     },
     {
@@ -18550,33 +18558,36 @@
     {
       "id": "placement-core-tree",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-3004 R11 (F85), NODE-12: the loader refuses an edition named as the core or a package of its tree, before anything is copied",
+      "control": "CSR-WO-3004 R11 (F85): the core's tree is every name it declares in any dependency map, an optional package's included",
       "touches": [
-        "packages/core/src/node/edition-loader.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/placement-core-tree.patch",
       "tests": [
-        "packages/core/test/boundary/placement.test.ts"
+        "packages/core/test/boundary/placement.test.ts",
+        "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
-        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
-        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+        "each refusal names its reason: the core's tree by its lockfile, optional dependencies included, a built-in, a node_modules segment, a segment a file system may read as another name; a name outside the class is admitted",
+        "red-proof install-time code: an edition named commander, which could take a place the core resolves, is refused"
       ]
     },
     {
       "id": "placement-builtin",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-3004 R11 (F85), NODE-12: the loader refuses an edition named as a built-in module, before anything is copied",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the name rule refuses a built-in module's name",
       "touches": [
-        "packages/core/src/node/edition-loader.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/placement-builtin.patch",
       "tests": [
-        "packages/core/test/boundary/placement.test.ts"
+        "packages/core/test/boundary/placement.test.ts",
+        "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
         "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
-        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+        "each refusal names its reason: the core's tree by its lockfile, optional dependencies included, a built-in, a node_modules segment, a segment a file system may read as another name; a name outside the class is admitted",
+        "red-proof install-time code: an edition named fs, which could take a place the core resolves, is refused"
       ]
     },
     {
@@ -18584,31 +18595,35 @@
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "CSR-WO-3004 R11 (F85), NODE-12: the built-in names refused include those Node knows only with its node: prefix",
       "touches": [
-        "packages/core/src/node/edition-loader.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/placement-builtin-prefixed.patch",
       "tests": [
-        "packages/core/test/boundary/placement.test.ts"
+        "packages/core/test/boundary/placement.test.ts",
+        "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
         "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
-        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+        "each refusal names its reason: the core's tree by its lockfile, optional dependencies included, a built-in, a node_modules segment, a segment a file system may read as another name; a name outside the class is admitted",
+        "red-proof install-time code: an edition named test, which could take a place the core resolves, is refused"
       ]
     },
     {
       "id": "placement-node-modules",
       "section8": "Verify-before-register; drift and unpinned refused",
-      "control": "CSR-WO-3004 R11 (F85), NODE-12: the loader refuses an edition name with a node_modules segment, before anything is copied",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the name rule refuses a name with a node_modules segment",
       "touches": [
-        "packages/core/src/node/edition-loader.ts"
+        "packages/core/src/node/edition-check.ts"
       ],
       "stub": "stubs/placement-node-modules.patch",
       "tests": [
-        "packages/core/test/boundary/placement.test.ts"
+        "packages/core/test/boundary/placement.test.ts",
+        "packages/core/test/boundary/supply-boundary.test.ts"
       ],
       "mustFail": [
         "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
-        "each refusal names its reason: the core's tree, a built-in, a node_modules segment; a name outside the class is admitted"
+        "each refusal names its reason: the core's tree by its lockfile, optional dependencies included, a built-in, a node_modules segment, a segment a file system may read as another name; a name outside the class is admitted",
+        "red-proof install-time code: an edition named @other/node_modules, which could take a place the core resolves, is refused"
       ]
     },
     {
@@ -18704,6 +18719,46 @@
       "mustFail": [
         "red-proof R11 (F88): an import carrying a query string, which makes its file another module",
         "red-proof R11 (F88): an import carrying a fragment"
+      ]
+    },
+    {
+      "id": "placement-alias-marks",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11 (F85), NODE-12: the name rule refuses a segment ending in a dot or holding ~, which a file system may read as another name",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/placement-alias-marks.patch",
+      "tests": [
+        "packages/core/test/boundary/placement.test.ts",
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the name rule over the class: each name of the core's tree, the core's own, each built-in's, and each with a node_modules segment is refused at setup, before anything is copied",
+        "each refusal names its reason: the core's tree by its lockfile, optional dependencies included, a built-in, a node_modules segment, a segment a file system may read as another name; a name outside the class is admitted",
+        "red-proof install-time code: an edition named z-sche~1, which could take a place the core resolves, is refused"
+      ]
+    },
+    {
+      "id": "boundary-name-rule-g",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R11, rule (g): the static rules read the one name rule, so a bundle or release tree is judged by it",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/boundary-name-rule-g.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof install-time code: an edition named @clearseal/core, of the core's tree, is refused",
+        "red-proof install-time code: an edition named z-schema, of the core's tree, is refused",
+        "red-proof install-time code: an edition named ret, of the core's tree, is refused",
+        "red-proof install-time code: an edition named commander, which could take a place the core resolves, is refused",
+        "red-proof install-time code: an edition named fs, which could take a place the core resolves, is refused",
+        "red-proof install-time code: an edition named test, which could take a place the core resolves, is refused",
+        "red-proof install-time code: an edition named @other/node_modules, which could take a place the core resolves, is refused",
+        "red-proof install-time code: an edition named z-sche~1, which could take a place the core resolves, is refused"
       ]
     }
   ]

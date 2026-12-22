@@ -1,7 +1,7 @@
 --- a/packages/core/src/node/edition-check.ts
 +++ b/packages/core/src/node/edition-check.ts
-@@ -449,7 +449,6 @@ function installTime(pkg: Record<string, unknown>, dir: string, walked: Readonly
-   else if (!PACKAGE_NAME.test(pkg["name"])) add(`name: ${JSON.stringify(pkg["name"].slice(0, 64))} is not a package name npm installs`);
+@@ -742,7 +742,6 @@
+   if (named !== undefined) add(`name: ${named}`);
    const scripts = pkg["scripts"];
    if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
 -  if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);

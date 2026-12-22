@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/edition-check.ts
 +++ b/packages/core/src/node/edition-check.ts
-@@ -687,7 +687,7 @@
+@@ -736,7 +736,7 @@
    const add = (detail: string): void => {
      findings.push({ file: "package.json", rule: "install-time", detail: `${detail}: installing an edition runs none of its code or anyone else's, before any node exists` });
    };
 -  for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
 +  for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key) && Number.isNaN(0)) add(`${key}: not a field an edition's package.json may declare`);
-   // FEEDBACK F40: a name that is no string is refused, not skipped.
-   if (typeof pkg["name"] !== "string") add("name: not a string; an edition is installed and imported by its name");
-   else if (coreTree().has(pkg["name"])) add(`name: ${pkg["name"].slice(0, 64)} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`);
+   // FEEDBACK F40 (a name that is no string is refused, not skipped), R8-1, R11: the one name rule the loader also reads.
+   const named = nameRefusal(pkg["name"]);
+   if (named !== undefined) add(`name: ${named}`);

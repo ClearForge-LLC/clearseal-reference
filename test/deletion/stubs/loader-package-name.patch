@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/edition-loader.ts
 +++ b/packages/core/src/node/edition-loader.ts
-@@ -175,7 +175,7 @@
-  * no name places the edition where the core looks.
-  */
- export function placementRefusal(name: unknown): string | undefined {
--  if (typeof name !== "string" || !PACKAGE_NAME.test(name)) return `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs`;
-+  if (typeof name !== "string") return `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs`;
-   if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
-   for (const p of coreTree()) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
-   if (isBuiltin(name) || isBuiltin(`node:${name}`)) return `${name} is a built-in module's name`;
+@@ -206,7 +206,7 @@
+   } catch (err) {
+     return { ok: false, stage: "setup", detail: `its package.json does not read: ${err instanceof Error ? err.message : "error"}` };
+   }
+-  const refused = nameRefusal(name);
++  const refused: string | undefined = undefined;
+   if (refused !== undefined) return { ok: false, stage: "setup", detail: refused };
+   const named = name as string;
+   let scratch: string | undefined;
