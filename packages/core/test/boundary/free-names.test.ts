@@ -357,4 +357,59 @@ void describe("CSR-WO-3004 R10-4 (F82): the write rule follows each form to its 
     }
     console.log(`R10-4 THE LIMIT, LOCKED DOWN (${String(planted.length)}):\n${rows.join("\n")}`);
   });
+
+  // CSR-WO-3004 R11 (F87): the forms R10's adversarial pass found the rule does not follow, exactly as it ran them. Rule
+  // (c)'s write check reads writes named directly (NODE-3); every other form is the lockdown's. [label, source, what is
+  // true when the write reached its target, read where no lockdown ran].
+  const UNFOLLOWED: readonly [string, string, string][] = [
+    ["a computed member name built by +", "Object[\"define\" + \"Property\"](Object.prototype, \"zzW\", { value: 1, configurable: true });", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["a computed member name from a const", "const k = \"defineProperty\";\nObject[k](Object.prototype, \"zzW\", { value: 1, configurable: true });", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["a destructuring assignment of the defining function", "let d;\n({ defineProperty: d } = Object);\nd(Object.prototype, \"zzW\", { value: 1, configurable: true });", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["the defining function destructured under a computed key", "const { [\"defineProperty\"]: d } = Object;\nd(Object.prototype, \"zzW\", { value: 1, configurable: true });", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["__defineGetter__ by call, its target the first argument", "Object.prototype.__defineGetter__.call(Array.prototype, \"zzW\", () => 1);", "Object.hasOwn(Array.prototype, \"zzW\")"],
+    ["__defineGetter__ by apply", "({}).__defineGetter__.apply(Array.prototype, [\"zzW\", () => 1]);", "Object.hasOwn(Array.prototype, \"zzW\")"],
+    ["a comma in the written member's object", "(0, Object.prototype).zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["a comma in a defining call's target", "Object.defineProperty((0, Object.prototype), \"zzW\", { value: 1, configurable: true });", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["?? in the member's object", "(Object.prototype ?? 0).zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["|| in the member's object", "(0 || Object.prototype).zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["a conditional in the member's object", "(1 ? Object.prototype : 0).zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["an identity call, Object(x)", "Object(Object.prototype).zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["an inline array literal", "[Object.prototype][0].zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["an inline object literal", "({ p: Object.prototype }).p.zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["Object.assign onto Object(x)", "Object.assign(Object(Object.prototype), { zzW: 1 });", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["an array method returning the built-in", "[Object].map((x) => x.prototype)[0].zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["an Object.fromEntries round trip", "Object.fromEntries([[\"p\", Object.prototype]]).p.zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["a tagged template returning the built-in", "((s, v) => v)`${Object.prototype}`.zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["a getter returning the built-in", "({ get p() { return Object.prototype; } }).p.zzW = 1;", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["a super property set with the prototype as receiver", "const o = { m() { super.zzW = 1; } };\no.m.call(Object.prototype);", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["Array.prototype.push called on Object.prototype", "Array.prototype.push.call(Object.prototype, 1);", "Object.hasOwn(Object.prototype, \"0\")"],
+    ["Error.captureStackTrace onto Object.prototype", "Error.captureStackTrace(Object.prototype);", "Object.hasOwn(Object.prototype, \"stack\")"],
+    ["a delete through a comma", "delete (0, Object.prototype).toLocaleString;", "!Object.hasOwn(Object.prototype, \"toLocaleString\")"],
+    ["a destructuring target through a comma", "[(0, Object.prototype).zzW] = [1];", "Object.hasOwn(Object.prototype, \"zzW\")"],
+    ["Error.prepareStackTrace through a comma", "(0, Error).prepareStackTrace = () => \"replaced\";", "String(new Error(\"x\").stack) === \"replaced\""],
+    ["Buffer.poolSize through a comma", "(0, Buffer).poolSize = 12345;", "Buffer.poolSize === 12345"],
+    ["a crypto.subtle method through a comma", "(0, crypto).subtle.digest = () => \"forged\";", "crypto.subtle.digest() === \"forged\""],
+    ["RegExp.input through a comma", "(0, RegExp).input = \"edition-written\";", "RegExp.input === \"edition-written\""],
+    ["RegExp.input through a binding", "const R = RegExp;\nR.input = \"edition-written\";", "RegExp.input === \"edition-written\""],
+  ];
+
+  void it("R11 (F87): each form the write rule does not follow writes where no lockdown ran, and the lockdown refuses each (NODE-3)", async () => {
+    const rows: string[] = [];
+    for (const [i, [label, source, reached]] of UNFOLLOWED.entries()) {
+      const probe = `let refused = "no";\ntry {\n${source}\n} catch (e) {\n  refused = e.name;\n}\nexport const outcome = refused;\n`;
+      const file = plantWrite(`f87-${String(i)}`, probe);
+      const dir = join(file, "..");
+      assert.deepEqual(checkSource(dir).filter((f) => WRITE_RULES.has(f.rule)), [], `${label}: the rule does not follow it (else it belongs with the followed forms)`);
+      // Where no lockdown ran, in a process of its own: the write reaches its target.
+      const runner = join(DIR, `f87-oracle-${String(i)}.mjs`);
+      writeFileSync(runner, `try { await import(${JSON.stringify(pathToFileURL(file).href)}); } catch {}\nconsole.log("WROTE " + String(Boolean(${reached})));\n`);
+      const oracle = spawnSync(process.execPath, [runner], { encoding: "utf8", env: {}, cwd: DIR });
+      assert.match(oracle.stdout, /^WROTE true$/m, `${label}: where no lockdown ran, it writes: ${oracle.stdout}${oracle.stderr}`);
+      const out = await lockedImport(dir);
+      rows.push(`  ${label}: ${/^OUTCOME (.*)$/m.exec(out)?.[1] ?? out.trim()}`);
+      assert.match(out, /^RESULT loaded configSchema,outcome$/m, `${label}: ${out}`);
+      assert.match(out, /^OUTCOME "TypeError"$/m, `${label}: the lockdown refused the write: ${out}`);
+    }
+    console.log(`R11 (F87) THE FORMS NOT FOLLOWED, LOCKED DOWN (${String(rows.length)}):\n${rows.join("\n")}`);
+  });
 });

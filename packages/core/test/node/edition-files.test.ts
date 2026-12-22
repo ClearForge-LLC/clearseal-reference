@@ -14,7 +14,6 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { pathToFileURL } from "node:url";
 
 import { type EditionFile, type EditionFiles, heldToChecked } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
@@ -23,6 +22,7 @@ import { buildManifest, type PinnableTool, serializeManifest } from "../../src/p
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { cleanEnv, ENTRY_SOURCE, MARKS, ranIn, REPO } from "./process.ts";
+import { lockedChild } from "./locked-import.ts";
 
 const ENTRY_DIST = join(REPO, "packages", "core", "dist", "node", "cli.js");
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-edition-files-"));
@@ -160,25 +160,15 @@ void describe("CSR-WO-3004 R3 (NODE-9): through the entry, on every install shap
   }
 });
 
-/** Runs `body` (module source, after the lockdown, with `editionFilesFor`, `importEdition` and `NAME` in scope) in a
- *  process of its own, and returns what it printed. */
-function inChild(name: string, body: string): Promise<string> {
-  const src = (f: string): string => JSON.stringify(pathToFileURL(join(REPO, "packages", "core", "src", "node", f)).href);
-  const script = join(DIR, `child-${String(Math.random()).slice(2)}.ts`);
-  writeFileSync(script, `import { lockDown } from ${src("lockdown.ts")};\nimport { editionFilesFor, importEdition } from ${src("edition-files.ts")};\nconst NAME = ${JSON.stringify(name)};\nconst said = (err: unknown): string => (err instanceof Error ? \`\${err.name}: \${err.message.split("\\n")[0] ?? ""}\` : String(err));\n${body}\n`);
-  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, script], { env: cleanEnv(), cwd: REPO, stdio: ["ignore", "pipe", "pipe"] });
-  let output = "";
-  child.stdout.on("data", (c: Buffer) => (output += c.toString()));
-  child.stderr.on("data", (c: Buffer) => (output += c.toString()));
-  return new Promise((resolve) => child.on("close", () => resolve(output)));
-}
+/** Runs `body` in a locked child of its own, its script in DIR and its working directory the repository's. */
+const inChild = (name: string, body: string): Promise<string> => lockedChild(name, body, DIR, REPO);
 
 void describe("CSR-WO-3004 R10 (NODE-12, F79): the loader's child loads only the files the static rules read", () => {
   void it("red-proof: a walk is held to the digests the static rules recorded: another digest, a missing path, an extra one, or none at all is refused; the same set passes", () => {
     const root = join(DIR, "held");
     writeEdition(root, "@clearseal-r10/held", { "index.js": EDITION, "lib/a.js": "export const a = 1;\n" });
     const file = (path: string, sha256: string): EditionFile => ({ path: join(root, ...path.split("/")), sha256 });
-    const files: EditionFiles = { name: "@clearseal-r10/held", root, files: [file("index.js", "a".repeat(64)), file("lib/a.js", "b".repeat(64))], manifest: file("package.json", "c".repeat(64)), builtins: [] };
+    const files: EditionFiles = { name: "@clearseal-r10/held", from: root, root, files: [file("index.js", "a".repeat(64)), file("lib/a.js", "b".repeat(64))], manifest: file("package.json", "c".repeat(64)), builtins: [] };
     const same = { "index.js": "a".repeat(64), "lib/a.js": "b".repeat(64), "package.json": "c".repeat(64) };
     assert.doesNotThrow(() => heldToChecked(files, same));
     const refused: [string, Record<string, unknown> | undefined][] = [

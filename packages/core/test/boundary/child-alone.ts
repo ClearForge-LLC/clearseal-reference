@@ -2,57 +2,62 @@
 // first and starts no child while they find anything, so an edition they refuse never reaches the child's layers: the
 // report's nonce, the requirement of one report, the one import and its load hook, the export rules' refusal of what
 // they cannot read, and Node's permission model. Each of those is a second layer, and a second layer is proved by
-// running it with the first taken away. This harness does exactly what the loader does but that: it installs the core
-// and copies the edition into scratch outside any checkout, records the copy's digests as the rules would (ignoring
-// their findings), starts the core's child on it with the loader's own flags, and reads its output with the loader's own
-// reading (`childOutcome`). Test code only; never shipped, and no source file can reach it.
+// running it with the first taken away. This harness does exactly what the loader does but that: the loader's own
+// placement (`placeEdition`) and its own start of the child (`runChild`), handed the copy's digests as the rules record
+// them, their findings left out (R11: one placement and one start, not a copy of them). Test code only; never shipped.
 
-import { randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import { checkTree } from "../../src/node/edition-check.ts";
-import { SKIP_TOP } from "../../src/node/edition-files.ts";
-import { childOutcome, childPermissions, installCore, type Loaded, scratchDir } from "../../src/node/edition-loader.ts";
-import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
-import { CORE_PACKAGE } from "../../src/release/digest.ts";
+import { type Loaded, type Placed, placeEdition, runChild } from "../../src/node/edition-loader.ts";
 
 /** Runs the core's child for `purpose` on the edition in `dir`, with no static rule before it. `alter`, if given, changes
  *  the digests the child is handed (a test of the child's hold to them). */
 export function childAlone(dir: string, purpose: "exports" | "pin" = "exports", alter?: (digests: Record<string, string>) => Record<string, string>): Loaded {
-  const name = (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name: string }).name;
-  const scratch = scratchDir();
+  const placed = placeEdition(dir);
+  if (!("child" in placed)) return placed;
   try {
-    const install = join(scratch, "install");
-    const cwd = join(scratch, "cwd");
-    mkdirSync(cwd);
-    installCore(install);
-    const target = join(install, "node_modules", ...name.split("/"));
-    cpSync(dir, target, { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIP_TOP.has(relative(dir, src).split(sep)[0] ?? "") });
     // The digests the rules record; their findings are what this harness takes away.
-    const digests = Object.fromEntries(checkTree(target).digests);
-    const checked = alter === undefined ? digests : alter(digests);
-    const nonce = randomBytes(32).toString("hex");
-    const child = join(install, "node_modules", ...CORE_PACKAGE.split("/"), "dist", "node", "edition-child.js");
-    let out: string;
-    try {
-      out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...childPermissions(install), child, name, purpose], {
-        encoding: "utf8",
-        env: {},
-        cwd,
-        input: `${nonce}\n${JSON.stringify({ request: {}, checked })}`,
-        stdio: ["pipe", "pipe", "pipe"],
-        timeout: 60_000,
-        killSignal: "SIGKILL",
-        windowsHide: true,
-      });
-    } catch (err) {
-      const e = err as { stderr?: string; message?: string };
-      return { ok: false, stage: "run", detail: (e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "" };
-    }
-    return childOutcome(out, nonce, cwd, {});
+    const digests = Object.fromEntries(checkTree(placed.target).digests);
+    return runChild(placed, purpose, alter === undefined ? digests : alter(digests));
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(placed.scratch, { recursive: true, force: true });
+  }
+}
+
+/**
+ * CSR-WO-3004 R11 (F85): the edition in `dir`, placed as the loader places it but with its name not judged, so the
+ * separate roots are proved with the name refusal taken away. A copy under a name the refusal admits goes through the
+ * loader's own placement, then moves, within the edition's root, to where its own name would put it. The caller removes
+ * `scratch`.
+ */
+export function placedUnjudged(dir: string): Placed {
+  const name = (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name: string }).name;
+  const admitted = mkdtempSync(join(tmpdir(), "clearseal-unjudged-"));
+  try {
+    cpSync(dir, admitted, { recursive: true });
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+    writeFileSync(join(admitted, "package.json"), JSON.stringify({ ...pkg, name: "clearseal-r11-unjudged" }));
+    const placed = placeEdition(admitted);
+    if (!("child" in placed)) throw new Error(`the admitted copy was not placed: ${placed.detail}`);
+    const target = join(placed.edition, "node_modules", ...name.split("/"));
+    mkdirSync(dirname(target), { recursive: true });
+    renameSync(placed.target, target);
+    cpSync(join(dir, "package.json"), join(target, "package.json"));
+    return { ...placed, name, target };
+  } finally {
+    rmSync(admitted, { recursive: true, force: true });
+  }
+}
+
+/** The child for `purpose` on the edition in `dir`, placed unjudged, with no static rule before it. */
+export function childUnjudged(dir: string, purpose: "exports" | "pin" = "exports"): Loaded {
+  const placed = placedUnjudged(dir);
+  try {
+    return runChild(placed, purpose, Object.fromEntries(checkTree(placed.target).digests));
+  } finally {
+    rmSync(placed.scratch, { recursive: true, force: true });
   }
 }

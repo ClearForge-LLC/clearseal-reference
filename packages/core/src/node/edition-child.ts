@@ -1,7 +1,8 @@
 // CSR-WO-3004 R9: the child of the core's one loader (node/edition-loader.ts starts it). It loads one edition as the node
 // does, in a process of its own, and sends back plain data alone: the edition's values never leave it. The loader installs
-// the edition beside a copy of this core in a scratch directory outside any checkout and runs this file from that copy,
-// with the lockdown's flags, Node's permission model reading that install alone and writing nothing, the environment the
+// a copy of this core in one root of a scratch directory outside any checkout, and the edition in another beside it (R11),
+// and runs this file from that copy, with the lockdown's flags, Node's permission model reading those two roots alone and
+// writing nothing, the environment the
 // purpose needs and no more, an empty working directory of its own, and a time limit. Here the core's walk reads the
 // edition's files, the lockdown runs, and the core's one import (importEdition) loads it, so the load hook holds it to
 // the files the walk read and the built-ins it declared (node/RULES.md NODE-9, NODE-10).
@@ -27,7 +28,7 @@ import { types } from "node:util";
 
 import * as core from "../index.ts";
 import { lockDown } from "./lockdown.ts";
-import { editionFilesFor, heldToChecked, importEdition, REPORT_MARKER } from "./edition-files.ts";
+import { EDITION_ROOT, editionFilesFor, heldToChecked, importEdition, REPORT_MARKER } from "./edition-files.ts";
 import { builtEdition, type ConfiguredEdition, CORE_PREFIXES, editionSettings, readEditionConfig } from "./start.ts";
 import { type DefinitionsInput, hashedEntries } from "../pinning/manifest.ts";
 import { PinGate } from "../pinning/gate.ts";
@@ -42,13 +43,16 @@ if (!/^[0-9a-f]{64}$/.test(nonce)) {
   process.exit(2);
 }
 // The process this runs in, as it is before the edition loads: the loader refuses a report that names another. This file
-// lies at <install>/node_modules/@clearseal/core/dist/node/; the scratch directory that holds the install must not be
-// readable, nor anything else outside it.
+// lies at <core root>/node_modules/@clearseal/core/dist/node/; the scratch directory that holds the two roots must not be
+// readable, nor anything else outside them.
 const env = Object.keys(process.env);
 const cwd = process.cwd();
 const write = process.permission.has("fs.write");
 const install = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..");
 const read = process.permission.has("fs.read", dirname(install));
+// R11 (F85): the edition's root, beside the core's, and the file in it the edition's name is resolved from: the walk and
+// the one import both look from there, never from the core's own files.
+const from = join(dirname(install), EDITION_ROOT, "edition-child");
 const ownEnv: Record<string, string | undefined> = { ...process.env };
 
 // Captured before any edition code runs.
@@ -292,7 +296,7 @@ let mod: Record<string, unknown> | undefined;
 let declared: Record<string, string> = {};
 let failure: string | undefined;
 try {
-  const files = editionFilesFor(name);
+  const files = editionFilesFor(name, from);
   // The files this child would load are the bytes the static rules read: the same paths, the same digests.
   heldToChecked(files, checked);
   const pkg = parse(readFileSync(files.manifest.path, "utf8")) as { exports?: unknown; clearseal?: { exports?: Record<string, string> } };

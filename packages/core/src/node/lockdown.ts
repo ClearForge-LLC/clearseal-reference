@@ -57,7 +57,7 @@ import { Worker } from "node:worker_threads";
 // Imported for its load: the core's own captures (the limit timers among them) are read before lockDown replaces a
 // timer global, whatever imports this module first (NODE-5).
 import { monotonicNowOwn, OwnWeakMap } from "../containment/own.ts";
-import { judgeEditionLoad, judgeEditionResolve, LockdownError } from "./edition-files.ts";
+import { editionParent, judgeEditionLoad, judgeEditionResolve, LockdownError } from "./edition-files.ts";
 
 export { LockdownError } from "./edition-files.ts";
 
@@ -83,6 +83,9 @@ const setImmediateOwn = setImmediate;
 const clearImmediateOwn = clearImmediate;
 const setIntervalOwn = setInterval;
 const bufferAllocOwn = getOwnPropertyDescriptor(Buffer, "alloc")?.value as (size: number) => Buffer;
+/** NODE-3 (R11): the RegExp constructor and its species key, as this module found them. */
+const RegExpOwn: object = RegExp;
+const speciesKey: symbol = Symbol.species;
 
 /** NODE-2: the flags every start of the node carries (the installed command's `#!` line, the release's unit, the
  *  documented start line, and every test that starts one): V8 refuses to make code from a string. */
@@ -491,7 +494,9 @@ function holdModuleKinds(): void {
       // release's hooks run inside nextResolve and refuse a path outside its root as Node spells it; where the kernel's
       // real path is spelled otherwise (a short name on Windows), their refusal would come first and hide this rule's.
       if (specifier.startsWith("file:")) judgeEditionResolve(specifier, context.parentURL);
-      const resolved = nextResolve(specifier, context);
+      // NODE-9 (R11): the one import's resolution of an edition's name, from the file its walk resolved it from.
+      const parentURL = editionParent(specifier, context.parentURL);
+      const resolved = nextResolve(specifier, parentURL === context.parentURL ? context : { ...context, parentURL });
       judgeEditionResolve(resolved.url, context.parentURL);
       return resolved;
     },
@@ -541,6 +546,40 @@ function removeNetwork(): void {
       // A binding fixed before the node ran: refused by verifyLockdown.
     }
   }
+}
+
+/**
+ * NODE-3 (CSR-WO-3004 R11, FEEDBACK F86): the legacy match statics, process-wide state every regular expression's match
+ * writes and any code reads back (the last match and its parts, through `/x/.constructor` with no name at all). Each is
+ * an accessor on the constructor; measured on Node 24.21 there are 19 (`input` and `$_`, `lastMatch` and `$&`,
+ * `lastParen` and `$+`, `leftContext` and `` $` ``, `rightContext` and `$'`, `$1` to `$9`), each configurable, and no
+ * file of the core or of its tree reads one. Every own accessor of the constructor but the species getter is deleted,
+ * before the freeze; one a later Node adds is deleted too.
+ */
+function removeLegacyStatics(): void {
+  const keys = ownKeys(RegExpOwn);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i] as PropertyKey;
+    const d = getOwnPropertyDescriptor(RegExpOwn, key);
+    if (key === speciesKey || d === undefined || hasOwn(d, "value")) continue;
+    try {
+      delete (RegExpOwn as Record<PropertyKey, unknown>)[key];
+    } catch {
+      // One made non-configurable before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/** NODE-3: the constructor's own accessors but the species getter, by name: none once the lockdown has run. */
+function legacyStatics(): string[] {
+  const left: string[] = [];
+  const keys = ownKeys(RegExpOwn);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i] as PropertyKey;
+    const d = getOwnPropertyDescriptor(RegExpOwn, key);
+    if (key !== speciesKey && d !== undefined && !hasOwn(d, "value")) left[left.length] = String(key);
+  }
+  return left;
 }
 
 /** Removes the timeline globals and puts the clock in place of `performance`, before fixGlobals fixes the binding. */
@@ -738,6 +777,7 @@ function freezeHandedOut(receivers: readonly unknown[]): void {
 export async function lockDown(): Promise<void> {
   if (groups === undefined) {
     closeBufferReuse();
+    removeLegacyStatics();
     const intrinsics = intrinsicRoots();
     const node = await nodeRoots();
     for (let i = 0; i < intrinsics.prototypes.length; i++) enableOverrides(intrinsics.prototypes[i] as object);
@@ -779,6 +819,8 @@ export function verifyLockdown(): void {
     const [name, obj] = samples[i] as [string, object];
     if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
   }
+  const statics = legacyStatics();
+  if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
   if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
   for (let i = 0; i < TIMER_GLOBALS.length; i++) {
     const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];

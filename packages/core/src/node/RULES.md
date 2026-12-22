@@ -84,6 +84,10 @@ operator's files are containment's CNT-12.
     console keeps its streams behind setters its methods read at each call, and its getters hand out `process`'s own
     streams; the core writes its audit seam through it;
   - **fixes every global binding**: non-writable and non-configurable.
+  - **deletes the constructor's legacy match statics** (CSR-WO-3004 R11, FEEDBACK F86): every own accessor of the `RegExp`
+    constructor but the species getter, before the freeze. Each was process-wide state that every match writes and any
+    code reads back (the last match and its parts, reached through a literal's `constructor` with no name at all); on
+    Node 24.21 there are 19, and no file of the core or of its tree reads one (measured).
   - **The override mistake:** before a prototype is frozen (any object the walk reaches that is its constructor's
     `prototype`), each of its own configurable data properties becomes an accessor that answers the same value and,
     for any receiver but the prototype, defines the name on the receiver, as Node's own `--frozen-intrinsics` does.
@@ -100,7 +104,8 @@ operator's files are containment's CNT-12.
     about 15 ms.
   - **The check** (`verifyLockdown`), before the edition is read: a string cannot become code (NODE-2); a sample of the
     JavaScript intrinsics, of the Node prototypes and of the global objects is frozen; and a sample of the global
-    bindings holds no value that can be rewritten and no setter. Start is refused otherwise (`LockdownError`). The
+    bindings holds no value that can be rewritten and no setter; and the `RegExp` constructor the core captured holds no
+    accessor but the species getter (R11). Start is refused otherwise (`LockdownError`). The
     check does not trust the walk: it reads the objects themselves. The additions beyond the work order's three groups
     (the module objects, what getters hand out, the console) are proven by the edition-shaped tests, not sampled.
   - **Limits.** `EventEmitter.prototype`'s capture-rejections default stays writable: it is a non-configurable,
@@ -238,7 +243,10 @@ edition before it is installed, and the lockdown holds the node's process whatev
     `test/` and `node_modules/`, of the kinds the boundary reads, and no link
     followed. The supply boundary reads that walk's files (it imports it, the one copy). At start, before the lockdown,
     the entry finds the edition's package where Node's resolver finds it (the first `node_modules/<name>` above the
-    core), takes its root by the kernel's real path, walks it, and hashes each file (`editionFilesFor`). The list is the
+    core), takes its root by the kernel's real path, walks it, and hashes each file (`editionFilesFor`). The one import
+    resolves the edition's name from the same place the walk looked from (`from`; R11, FEEDBACK F85): in the node, the
+    core's own file, beside which npm installs the edition; in the loader's child, a file of the edition's own root
+    (NODE-12). The lockdown's resolve hook gives that one resolution its parent, and no other. The list is the
     core's, computed from the tree it is about to import, never taken from anything the edition ships, and frozen. Cost,
     measured: the teaching edition's 16 files, 0.3 to 1.1 ms.
   - **The hook.** The lockdown's load hook (NODE-7's) holds every admitted list, after NODE-7 has judged the kind:
@@ -368,8 +376,16 @@ edition before it is installed, and the lockdown holds the node's process whatev
   - **Every other purpose** goes through the core's child loader, `loadEdition` (`node/edition-loader.ts`): the export
     check (`exports`) and pin (`pin`). It checks, then loads (CSR-WO-3004 R10, FEEDBACK F79):
     - it walks the edition's tree, and refuses an entry that is a link, as it refuses one that is no file or directory
-      (F68), and a name npm would not install (F69), before anything is copied;
-    - it copies the edition into a scratch install beside a copy of the core, outside any checkout;
+      (F68), before anything is copied;
+    - it judges the edition's name, before anything is copied (`placementRefusal`; R11, FEEDBACK F85): a name npm
+      would not install (F69), the core's own or a package of its tree, a built-in module's, or one with a
+      `node_modules` segment is refused: each could put the edition where the core resolves, wherever npm installs an
+      edition beside the core;
+    - in a scratch directory outside any checkout, it installs a copy of the core and its tree in one root, and copies
+      the edition into another, beside it (R11). No lookup Node makes from the core's files passes through the
+      edition's root, so where the edition's files sit decides nothing the core resolves, whatever its name; the child
+      resolves the edition from its own root (NODE-9). The name rule is this placement's first layer, the separate
+      roots its second, and the release check's refusal of such a slot (RI-3) the node's own;
     - it runs the supply boundary's static rules on that copy (`checkTree` in `node/edition-check.ts`, which is core
       code), recording each file it reads by its digest; while any finding stands it returns the findings and starts
       nothing;
@@ -381,7 +397,7 @@ edition before it is installed, and the lockdown holds the node's process whatev
     - from that scratch install;
     - in an empty working directory of its own;
     - with exactly the variables its caller hands it (pin: those under the edition's prefix; the export check: none);
-    - with no write grant, and a read grant of its scratch install alone (FEEDBACK RT8-3);
+    - with no write grant, and read grants of the two roots alone (FEEDBACK RT8-3);
     - under a time limit, killed when it is reached.
     A report that says the child ran otherwise is refused.
   - **Two layers.** The static rules are the first: an edition that names `process`, a global off the permitted list
@@ -404,6 +420,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     comma or with spread arguments, or under an alias it can read; a prototype reached through an instance. It reads no
     binding's value, so a built-in held in a binding, an array or a parameter is not followed: the lockdown is that
     form's layer, and `test/boundary/free-names.test.ts` shows it refusing each such form, locked down (NODE-3).
+    Stated whole (R11, FEEDBACK F87): the write check reads writes it can name directly, in the forms above; every other
+    form (a computed member name, an operator or a call that hands the built-in back, a receiver set by `call`, `apply`
+    or `super`) is the lockdown's, and the same test shows the lockdown refusing each form found so far.
   - **Held by** `test/node/one-door.test.ts`, built from FEEDBACK §17.0's list. It reads every source file of the
     repository with the TypeScript parser, and lists by file, count and row each load of a computed or edition
     specifier. The load of an edition's entry must be `importEdition`'s. The test also lists the static imports of the
@@ -425,3 +444,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     limit: a built-in held in a binding is not followed; …".
   - Red-proofs (`test/node/then-export.test.ts`): the static refusal, the one import alone, the node alone, and the
     limit.
+  - Red-proofs (`test/boundary/placement.test.ts`, R11): "red-proof the name rule over the class: …"; "red-proof the
+    separate roots, the name rule taken away: …"; "red-proof the separate roots, measured: …"; "the edition's own paths:
+    …". (`test/node/regexp-statics.test.ts`, NODE-3): "… after it, none is, …", "red-proof: the lockdown's check
+    refuses a process where a static remains, …", "red-proof F86: …". (`test/boundary/free-names.test.ts`): "R11
+    (F87): each form the write rule does not follow writes where no lockdown ran, and the lockdown refuses each
+    (NODE-3)".

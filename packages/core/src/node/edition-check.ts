@@ -8,8 +8,9 @@
 //       entry is the core's own (`clearseal-node`), so an edition ships no scaffold (CSR-WO-1007b §1.3);
 //   (b) every file an import can reach is read: the walk covers the whole tree, extensions or none, and an
 //       import that reaches the edition's own test/ or node_modules/, or any file the walk did not read, is
-//       a finding; so is a package entry or exports target it did not read. There is nowhere left to hide
-//       code that runs when the entry is imported (CSR-WO-1007b §1.5);
+//       a finding; so is a package entry or exports target it did not read, and a relative specifier with an
+//       encoding, a query or a fragment (R11, F88: the last two name a read file as another module). There is
+//       nowhere left to hide code that runs when the entry is imported (CSR-WO-1007b §1.5);
 //   (c) `process` and `import.meta` are not referenced at all (by name, alias, destructuring,
 //       parentheses or computed access), and neither is a forbidden global. Every identifier is read as a reference
 //       but in the positions `isReference` lists as names, so a position it never met is a reference, refused
@@ -170,7 +171,7 @@ export function corePackages(): ReadonlyMap<string, string> {
 /** The names npm installs beside an edition: the core's and every package of its tree. An edition by one of them would be
  *  installed in that package's place, and the core would load its code as its own. Read once, from the installed core. */
 let coreTreeNames: ReadonlySet<string> | undefined;
-const coreTree = (): ReadonlySet<string> => (coreTreeNames ??= new Set([CORE_PACKAGE, ...corePackages().keys()]));
+export const coreTree = (): ReadonlySet<string> => (coreTreeNames ??= new Set([CORE_PACKAGE, ...corePackages().keys()]));
 
 /**
  * The edition's shipped tree is what the core's walk reads (node/edition-files.ts, `editionWalk`, the one copy): every
@@ -368,6 +369,12 @@ export function checkTree(dir: string): Checked {
     const relativeSpecifier = (spec: string): void => {
       if (spec.includes("%")) {
         add("import-outside-exports", `"${spec}": an encoded specifier cannot be checked`);
+        return;
+      }
+      // CSR-WO-3004 R11 (F88): a query or a fragment makes the same file another module, evaluated again; the load hook
+      // refuses one at load (NODE-9), and these rules refuse it before anything runs.
+      if (spec.includes("?") || spec.includes("#")) {
+        add("import-outside-exports", `"${spec}": a specifier carrying a query string or a fragment names a file as another module`);
         return;
       }
       let target: string;

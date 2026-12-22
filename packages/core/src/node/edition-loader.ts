@@ -4,11 +4,13 @@
 // refuses a process the lockdown has not locked down (node/RULES.md NODE-12; the structural test, test/node/one-door.test.ts,
 // holds that no other import of an edition's code is written in the repository).
 //
-// What runs: the edition, copied beside a copy of this core and the core's production tree into a fresh scratch directory
-// outside any checkout, is loaded there by node/edition-child.ts, started with
+// What runs: in a fresh scratch directory outside any checkout, a copy of this core and the core's production tree is
+// installed in one root and the edition is copied into another, beside it (R11, FEEDBACK F85): no lookup Node makes from
+// the core's files passes through the edition's root, so where the edition's files sit never decides what the core
+// resolves, whatever the edition is named. The edition is loaded there by node/edition-child.ts, started with
 // - the lockdown's flags, and the child locks itself down before any code of the edition's runs;
-// - Node's permission model reading that install alone (the core, its tree, the edition, the child itself), and no
-//   other grant: no write, no child process, no worker, no add-on. Node 24's permission model has no network grant to
+// - Node's permission model reading those two roots alone (the core, its tree and the child itself; the edition), and
+//   no other grant: no write, no child process, no worker, no add-on. Node 24's permission model has no network grant to
 //   withhold; the edition reaches no network module (NODE-10), and the lockdown removes the network globals (NODE-11);
 // - the variables the caller hands it and none of its own environment;
 // - an empty working directory of its own, beside the install, and a time limit.
@@ -16,18 +18,18 @@
 
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { type Checked, checkTree, CORE_DIR, corePackages, type Finding, PACKAGE_NAME } from "./edition-check.ts";
-import { editionWalk, REPORT_MARKER, SKIP_TOP } from "./edition-files.ts";
+import { type Checked, checkTree, CORE_DIR, corePackages, coreTree, type Finding, PACKAGE_NAME } from "./edition-check.ts";
+import { CORE_ROOT, EDITION_ROOT, editionWalk, REPORT_MARKER, SKIP_TOP } from "./edition-files.ts";
 import { LOCKDOWN_FLAGS } from "./lockdown.ts";
 import { CORE_PACKAGE } from "../release/digest.ts";
 import { parseJsonStrict } from "../transport/json.ts";
 
-/** Named here for the loader's callers: the static rules' name rule, and the child's report marker. */
-export { PACKAGE_NAME } from "./edition-check.ts";
+/** Named here for the loader's callers: the child's report marker. */
 export { REPORT_MARKER } from "./edition-files.ts";
 
 
@@ -43,8 +45,11 @@ export const SCRATCH_PREFIX = "clearseal-edition-";
  *  environment, to any environment it is given; those names, and only those, are allowed there beyond the caller's. */
 const WINDOWS_ADDED: ReadonlySet<string> = new Set(["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "PATH", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "WINDIR"]);
 
-/** The child's permission flags: reading the install under `install` alone, and no other grant. */
-export const childPermissions = (install: string): string[] => ["--permission", `--allow-fs-read=${install}`];
+/** The child's permission flags: reading the core's root and the edition's alone, and no other grant. */
+export const childPermissions = (core: string, edition: string): string[] => ["--permission", `--allow-fs-read=${core}`, `--allow-fs-read=${edition}`];
+
+/** The child's empty working directory, in the scratch directory beside the two roots. */
+const CWD = "cwd";
 
 export type Purpose = "exports" | "pin";
 
@@ -161,6 +166,115 @@ export function childOutcome(out: string, nonce: string, cwd: string, given: Rea
   return wrong === undefined ? { ok: true, result: report.result } : { ok: false, stage: "run", detail: wrong };
 }
 
+/**
+ * CSR-WO-3004 R11 (FEEDBACK F85): why an edition named `name` is not placed, or undefined; judged before anything is
+ * copied. Its name must be one npm installs (F69), and none that could take a place the core resolves from where npm
+ * installs an edition beside the core: the core's own name or a package of its tree (or one nested under such a name),
+ * a built-in module's name, or a name with a `node_modules` segment, which Node's lookup would read as a directory of
+ * its own (the release check refuses such a slot too, RI-3). The loader's separate roots are the second layer: there,
+ * no name places the edition where the core looks.
+ */
+export function placementRefusal(name: unknown): string | undefined {
+  if (typeof name !== "string" || !PACKAGE_NAME.test(name)) return `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs`;
+  if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
+  for (const p of coreTree()) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
+  if (isBuiltin(name) || isBuiltin(`node:${name}`)) return `${name} is a built-in module's name`;
+  return undefined;
+}
+
+/** An edition placed for its child: the scratch directory that holds it all (the caller removes it), the core's root,
+ *  the edition's root and its copy in it, the child's working directory, and the child's script. */
+export interface Placed {
+  readonly name: string;
+  readonly scratch: string;
+  readonly core: string;
+  readonly edition: string;
+  readonly target: string;
+  readonly cwd: string;
+  readonly child: string;
+}
+
+type SetupRefused = { ok: false; stage: "setup"; detail: string };
+
+/**
+ * The edition in `dir`, placed: its tree walked, with a link or a special file refused (F68, F79); its name judged
+ * (`placementRefusal`); then, and only then, a scratch directory with this core installed in one root and the edition
+ * copied into the other. A refusal is a `setup` stage, and nothing is copied before the last of the refusals that read
+ * only `dir`.
+ */
+export function placeEdition(dir: string): Placed | SetupRefused {
+  // F68: an entry that is no file, directory or link (a named pipe, a socket, a device) is refused before anything in
+  // the tree is read: reading one can block, and npm installs none.
+  // F79: so is a link. The permission model follows a link wherever it leads, so one shipped in the tree would be a
+  // read outside the copy; and npm's install of an edition from its bundle holds none.
+  let walked: { links: string[]; others: string[] };
+  try {
+    walked = editionWalk(dir);
+  } catch (err) {
+    return { ok: false, stage: "setup", detail: `its tree does not read: ${err instanceof Error ? err.message : "error"}` };
+  }
+  const special = walked.others[0];
+  if (special !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, special).split(sep).join("/")} is neither a file, a directory nor a link` };
+  const link = walked.links[0];
+  if (link !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, link).split(sep).join("/")} is a link: an edition's tree holds files and directories` };
+  let name: unknown;
+  try {
+    name = readPackage(dir)["name"];
+  } catch (err) {
+    return { ok: false, stage: "setup", detail: `its package.json does not read: ${err instanceof Error ? err.message : "error"}` };
+  }
+  const refused = placementRefusal(name);
+  if (refused !== undefined || typeof name !== "string") return { ok: false, stage: "setup", detail: refused ?? "no name" };
+  let scratch: string | undefined;
+  try {
+    scratch = scratchDir();
+    const core = join(scratch, CORE_ROOT);
+    const edition = join(scratch, EDITION_ROOT);
+    const cwd = join(scratch, CWD);
+    mkdirSync(cwd);
+    installCore(core);
+    const target = join(edition, "node_modules", ...name.split("/"));
+    cpSync(dir, target, { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIP_TOP.has(relative(dir, src).split(sep)[0] ?? "") });
+    const child = join(core, "node_modules", ...CORE_PACKAGE.split("/"), "dist", "node", "edition-child.js");
+    return { name, scratch, core, edition, target, cwd, child };
+  } catch (err) {
+    if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
+    return { ok: false, stage: "setup", detail: err instanceof Error ? err.message : "error" };
+  }
+}
+
+/**
+ * Starts the core's child on a placed edition for `purpose`, handing it the digests `checked` its walk must hold to,
+ * and reads what it reports. The child's only start: the loader calls it once the static rules found nothing, and the
+ * tests of the child's own layers (test/boundary/child-alone.ts) call it with the rules' findings left out; the structural
+ * test (test/node/one-door.test.ts) holds that nothing else does.
+ */
+export function runChild(p: Placed, purpose: Purpose, checked: Readonly<Record<string, string>>, options: LoadOptions = {}): Loaded {
+  const given = options.env ?? {};
+  const timeout = options.timeoutMs ?? EDITION_LOAD_TIMEOUT_MS;
+  const nonce = randomBytes(32).toString("hex");
+  let out: string;
+  try {
+    out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...childPermissions(p.core, p.edition), p.child, p.name, purpose], {
+      encoding: "utf8",
+      env: { ...given },
+      cwd: p.cwd,
+      input: `${nonce}\n${JSON.stringify({ request: options.request ?? {}, checked })}`,
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout,
+      killSignal: "SIGKILL",
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    });
+  } catch (err) {
+    // An edition that crashes its child, exits it early or outruns its limit is refused, not waved through.
+    const e = err as { code?: string; signal?: string | null; stderr?: string; message?: string };
+    if (e.code === "ETIMEDOUT" || e.signal === "SIGKILL") return { ok: false, stage: "run", detail: `it did not finish within ${String(timeout)} ms` };
+    return { ok: false, stage: "run", detail: (e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "" };
+  }
+  return childOutcome(out, nonce, p.cwd, given);
+}
+
 /** This core as an installed package under `install`: its package.json, its built files and its schemas, and its production
  *  tree as installed beside it, each package by its real path, so nothing resolves back to where the core came from. */
 export function installCore(install: string): void {
@@ -172,8 +286,8 @@ export function installCore(install: string): void {
 
 /**
  * Loads the edition whose package lies in `dir`, for `purpose`, in a locked-down child of its own, and returns what the
- * child reports: plain data. The edition's name must be one npm installs, so its copy lands at its own place (FEEDBACK
- * F69). Never throws for the edition's sake: a failure is `{ ok: false }`, naming how far it got.
+ * child reports: plain data. The edition is placed first (`placeEdition`: its tree and its name judged before anything
+ * is copied, then the two roots). Never throws for the edition's sake: a failure is `{ ok: false }`, naming how far it got.
  *
  * CSR-WO-3004 R10 (NODE-12, FEEDBACK F79): check, then load. A link or special file anywhere in the tree is refused
  * before anything is copied. The copy is judged by the supply boundary's static rules (node/edition-check.ts), and no
@@ -182,78 +296,19 @@ export function installCore(install: string): void {
  * runs is what was checked. No caller can load an edition another way: this is the only call of the child.
  */
 export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions = {}): Loaded {
-  const given = options.env ?? {};
-  let scratch: string | undefined;
+  const placed = placeEdition(dir);
+  if (!("child" in placed)) return placed;
   try {
-    // F68: an entry that is no file, directory or link (a named pipe, a socket, a device) is refused before anything in
-    // the tree is read: reading one can block, and npm installs none.
-    // F79: so is a link. The permission model follows a link wherever it leads, so one shipped in the tree would be a
-    // read outside the copy; and npm's install of an edition from its bundle holds none.
-    let walked: { links: string[]; others: string[] };
-    try {
-      walked = editionWalk(dir);
-    } catch (err) {
-      return { ok: false, stage: "setup", detail: `its tree does not read: ${err instanceof Error ? err.message : "error"}` };
-    }
-    const special = walked.others[0];
-    if (special !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, special).split(sep).join("/")} is neither a file, a directory nor a link` };
-    const link = walked.links[0];
-    if (link !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, link).split(sep).join("/")} is a link: an edition's tree holds files and directories` };
-    let name: unknown;
-    try {
-      name = readPackage(dir)["name"];
-    } catch (err) {
-      return { ok: false, stage: "setup", detail: `its package.json does not read: ${err instanceof Error ? err.message : "error"}` };
-    }
-    if (typeof name !== "string" || !PACKAGE_NAME.test(name)) return { ok: false, stage: "setup", detail: `${JSON.stringify(typeof name === "string" ? name.slice(0, 64) : name)} is not a package name npm installs` };
-    let install: string;
-    let target: string;
-    let cwd: string;
-    let child: string;
-    try {
-      scratch = scratchDir();
-      install = join(scratch, "install");
-      cwd = join(scratch, "cwd");
-      mkdirSync(cwd);
-      installCore(install);
-      target = join(install, "node_modules", ...name.split("/"));
-      if (relative(join(install, "node_modules"), target).split(sep)[0] === "..") throw new Error(`${name} would be copied outside the install`);
-      cpSync(dir, target, { recursive: true, verbatimSymlinks: true, filter: (src) => !SKIP_TOP.has(relative(dir, src).split(sep)[0] ?? "") });
-      child = join(install, "node_modules", ...CORE_PACKAGE.split("/"), "dist", "node", "edition-child.js");
-    } catch (err) {
-      return { ok: false, stage: "setup", detail: err instanceof Error ? err.message : "error" };
-    }
     // The static rules, on the copy the child will load. Nothing runs while any finding stands.
     let checked: Checked;
     try {
-      checked = checkTree(target);
+      checked = checkTree(placed.target);
     } catch (err) {
       return { ok: false, stage: "setup", detail: `the static rules did not complete: ${err instanceof Error ? err.message : "error"}` };
     }
     if (checked.findings.length > 0) return { ok: false, stage: "check", detail: `${String(checked.findings.length)} finding(s) of the supply boundary's static rules, first ${checked.findings[0]?.file ?? ""}: ${checked.findings[0]?.rule ?? ""}`, findings: checked.findings };
-    const timeout = options.timeoutMs ?? EDITION_LOAD_TIMEOUT_MS;
-    const nonce = randomBytes(32).toString("hex");
-    let out: string;
-    try {
-      out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...childPermissions(install), child, name, purpose], {
-        encoding: "utf8",
-        env: { ...given },
-        cwd,
-        input: `${nonce}\n${JSON.stringify({ request: options.request ?? {}, checked: Object.fromEntries(checked.digests) })}`,
-        stdio: ["pipe", "pipe", "pipe"],
-        timeout,
-        killSignal: "SIGKILL",
-        maxBuffer: 16 * 1024 * 1024,
-        windowsHide: true,
-      });
-    } catch (err) {
-      // An edition that crashes its child, exits it early or outruns its limit is refused, not waved through.
-      const e = err as { code?: string; signal?: string | null; stderr?: string; message?: string };
-      if (e.code === "ETIMEDOUT" || e.signal === "SIGKILL") return { ok: false, stage: "run", detail: `it did not finish within ${String(timeout)} ms` };
-      return { ok: false, stage: "run", detail: (e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "" };
-    }
-    return childOutcome(out, nonce, cwd, given);
+    return runChild(placed, purpose, Object.fromEntries(checked.digests), options);
   } finally {
-    if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
+    rmSync(placed.scratch, { recursive: true, force: true });
   }
 }

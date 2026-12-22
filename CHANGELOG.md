@@ -484,6 +484,13 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3004 R11:** where an edition's files sit no longer decides what the core resolves. The edition loader
+  installs the core and its tree in one root of its scratch directory and copies the edition into another, beside it,
+  and its child resolves the edition from there; before anything is copied, it refuses an edition named as the core, a
+  package of its tree, a built-in module or a `node_modules` directory. The lockdown deletes `RegExp`'s legacy match
+  statics, and refuses a process where one remains. The static rules refuse a relative import carrying a query string or
+  a fragment. The write rule is stated as covering writes it can name directly, the lockdown being every other form's
+  layer, with each form found so far shown refused locked down (`node/RULES.md` NODE-3, NODE-9, NODE-12).
 - **CSR-WO-3004 R10:** the core's edition loader checks, then loads. It runs the supply boundary's static rules on the
   copy it would hand its child, starts no child while they find anything, and holds its child to the files those rules read,
   by digest; it refuses a link in an edition's tree as it refuses a special file. The rules move into the core

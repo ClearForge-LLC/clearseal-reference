@@ -27,6 +27,11 @@ export class LockdownError extends Error {
  *  result }. Here, where the child (node/edition-child.ts) can import it without the loader's static rules. */
 export const REPORT_MARKER = "clearseal-edition-report ";
 
+/** CSR-WO-3004 R11 (F85): the loader's scratch directory's two roots, by fixed names of the core's own: the core and its
+ *  tree in one, the edition in the other. The child finds the edition's root beside its own. */
+export const CORE_ROOT = "core";
+export const EDITION_ROOT = "edition";
+
 /** Not read: the edition's own tests and its dependencies' trees. Nothing shipped may import into them. */
 export const SKIP_TOP: ReadonlySet<string> = new Set(["test", "node_modules"]);
 
@@ -100,6 +105,8 @@ export interface EditionFile {
  *  package.json as read at start with the built-ins it declares (NODE-10). */
 export interface EditionFiles {
   readonly name: string;
+  /** The file the name is resolved from, by the walk and by the one import alike (R11, F85). */
+  readonly from: string;
   readonly root: string;
   readonly files: readonly EditionFile[];
   readonly manifest: EditionFile;
@@ -158,7 +165,7 @@ export function editionFilesFor(name: string, from: string = fileURLToPath(impor
   } catch (err) {
     throw new LockdownError(`${name}'s package.json: ${err instanceof Error ? err.message : "unreadable"} (node/RULES.md NODE-10)`);
   }
-  return Object.freeze({ name, root, files: Object.freeze(files), manifest: Object.freeze({ path: manifestPath, sha256: sha256(bytes) }), builtins });
+  return Object.freeze({ name, from, root, files: Object.freeze(files), manifest: Object.freeze({ path: manifestPath, sha256: sha256(bytes) }), builtins });
 }
 
 /** An admitted edition, for the hook: its root, its files by real path, and the built-ins it declared (NODE-10). */
@@ -187,6 +194,20 @@ function editionAt(path: string): Admitted | undefined {
   let found: Admitted | undefined;
   for (const e of admitted.values()) if (within(path, e.root) && (found === undefined || e.root.length > found.root.length)) found = e;
   return found;
+}
+
+/** The name the one import is resolving right now, and the parent it resolves it from (set only around that call). */
+let resolving: { readonly name: string; readonly parentURL: string } | undefined;
+
+/**
+ * CSR-WO-3004 R11 (NODE-9, FEEDBACK F85): the parent Node resolves `specifier` from, for the lockdown's resolve hook. The
+ * one import resolves an edition's name from the file its walk resolved it from: in the node's process that is this
+ * module itself, beside which npm installs the edition; in the loader's child it is a file of the edition's own root,
+ * which no lookup from the core passes through. Every other resolution keeps its own parent.
+ */
+export function editionParent(specifier: string, parentURL: string | undefined): string | undefined {
+  const r = resolving;
+  return r !== undefined && specifier === r.name && parentURL === import.meta.url ? r.parentURL : parentURL;
 }
 
 /** A `file:` URL's path, by the kernel's real path where it has one, else as written (for a file that does not exist). */
@@ -268,8 +289,8 @@ export interface SignedListing {
  * to the signed listing with the same bytes, or the start is refused by the release's own refusal: the walk and the check
  * read the tree at two moments. Then admits `files` for loading in this thread (replacing an earlier list for the same
  * root) and tries the hook: the edition's own package.json, which no walk reads, must be refused by name, or the list is
- * not held and the import is refused. Then resolves the edition by name, as Node would, refuses unless its entry is on
- * the list, and imports that entry.
+ * not held and the import is refused. Then resolves the edition by name, as Node would, from the file its walk resolved
+ * it from (`files.from`), refuses unless its entry is on the list, and imports that entry.
  *
  * CSR-WO-3004 R9: the one door. No other import of an edition's code is written anywhere in the repository (the structural
  * test in test/node/one-door.test.ts holds that, from FEEDBACK §17.0's list), and this one refuses to run in a process the
@@ -297,11 +318,14 @@ export async function importEdition(files: EditionFiles, signed?: SignedListing)
   }
   if (!held) throw new LockdownError(`the load hook did not refuse a file of ${files.name} that is not on its list: the edition's files are not held (node/RULES.md NODE-9)`);
   let entry: string;
+  resolving = Object.freeze({ name: files.name, parentURL: pathToFileURL(files.from).href });
   try {
     entry = import.meta.resolve(files.name);
   } catch (err) {
     // The hook judges the resolution too: a refusal of NODE-9's is named in the message's first line.
     throw new LockdownError(`${files.name} does not resolve: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
+  } finally {
+    resolving = undefined;
   }
   const { edition, real } = entry.startsWith("file:") ? editionOfUrl(entry) : { edition: undefined, real: undefined };
   // An entry that resolves outside every admitted root (a package field that leads out of the package) is judged here.

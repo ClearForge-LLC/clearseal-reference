@@ -190,6 +190,7 @@ const SCRIPTS: Record<string, string> = {
   "packages/core/test/boundary/install-time.test.ts": "planted edition source and npm's install, run in scratch",
   "packages/core/test/boundary/references.test.ts": "planted edition source, read by the boundary's rules",
   "packages/core/test/boundary/bundle.test.ts": "planted edition source, bundled and checked; never imported",
+  "packages/core/test/boundary/placement.test.ts": "planted edition source, through the loader and its child; and a child that imports the core's own modules from the loader's placement, to measure what they resolve (R11)",
   "packages/core/test/node/one-door.test.ts": "this test's own patterns for the text it looks for; no script",
   "packages/core/test/node/edition-files.test.ts": "row 18: children that lock down and call editionFilesFor and importEdition, the one door itself",
   "packages/core/test/node/locked-import.ts": "row 18's child as a helper: it locks down and calls editionFilesFor and importEdition, for tests that prove the lockdown alone (R10)",
@@ -242,6 +243,11 @@ void describe("CSR-WO-3004 R9-1 (NODE-12): one function imports edition code, he
   void it("createRequire, import.meta.resolve and new Worker appear only where listed", () => {
     console.log(`ONE-DOOR other loaders: ${JSON.stringify(Object.fromEntries(m.other))}`);
     assert.deepEqual(Object.fromEntries(m.other), Object.fromEntries(Object.entries(OTHER).map(([f, [v]]) => [f, v])));
+  });
+
+  void it("CSR-WO-3004 R11: the loader's start of its child, which runs no static rule, is named in the loader and in the harness that proves the child's layers alone, and nowhere else", () => {
+    const named = FILES.filter((f) => f !== "packages/core/test/node/one-door.test.ts" && /\brunChild\b/.test(readFileSync(join(REPO, f), "utf8")));
+    assert.deepEqual(named, ["packages/core/src/node/edition-loader.ts", "packages/core/test/boundary/child-alone.ts"]);
   });
 
   void it("every file that hands a node text to run, or carries module-loading text, is named, so its text is read before it passes", () => {
