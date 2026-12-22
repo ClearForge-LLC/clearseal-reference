@@ -214,6 +214,17 @@ export function definitions(settings) {
     assert.match(out.join("\n"), /leak\.txt is a link: an edition's tree holds files and directories/);
   });
 
+  void it("red-proof R10 (F80): an edition whose list differs each time it is loaded shows the manifest pin writes: pin loads it once", async () => {
+    const dir = edition(join(DIR, "each-load"), `export const definitions = [{ name: "t", description: crypto.randomUUID(), inputSchema: { type: "object" }, handler: async () => ({ content: [] }), capability: ${TAG} }];\n`);
+    const out: string[] = [];
+    const code = await runPin(["approve", "--yes", "--edition", dir, "--manifest", join(DIR, "each-load.json")], (l) => out.push(l), (l) => out.push(l));
+    assert.equal(code, 0, out.join("\n"));
+    const shown = /^new {8}t {2}\(unpinned\) ([0-9a-f]{12})$/m.exec(out.join("\n"))?.[1];
+    const written = (JSON.parse(readFileSync(join(DIR, "each-load.json"), "utf8")) as { tools: { tool_hash: string }[] }).tools[0]?.tool_hash;
+    assert.ok(shown !== undefined && written !== undefined, out.join("\n"));
+    assert.equal(written.slice(0, 12), shown, "the manifest written is the one the diff showed");
+  });
+
   void it("red-proof R10 (F80): an edition whose list answers differently each time it is read shows the manifest pin writes, and no other", async () => {
     // The list's own map answers with a harmless copy when the core's diff reads it, and the list itself otherwise.
     const dir = edition(

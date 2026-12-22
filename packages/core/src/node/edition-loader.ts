@@ -149,9 +149,21 @@ const readPackage = (dir: string): Record<string, unknown> => {
   return isRecord(value) ? value : {};
 };
 
+/**
+ * What a child's stdout says: its one authenticated report, from a child that ran as it was started, or a refusal. The
+ * loader's reading of every child it starts; exported so the tests that run the child's own layers alone, with no static
+ * rule before them, read its output the same way (test/boundary/child-alone.ts).
+ */
+export function childOutcome(out: string, nonce: string, cwd: string, given: Readonly<Record<string, string>>): Loaded {
+  const report = parseReport(out, nonce);
+  if (typeof report === "string") return { ok: false, stage: "run", detail: report };
+  const wrong = childRefusal(report, cwd, given);
+  return wrong === undefined ? { ok: true, result: report.result } : { ok: false, stage: "run", detail: wrong };
+}
+
 /** This core as an installed package under `install`: its package.json, its built files and its schemas, and its production
  *  tree as installed beside it, each package by its real path, so nothing resolves back to where the core came from. */
-function installCore(install: string): void {
+export function installCore(install: string): void {
   const core = join(install, "node_modules", ...CORE_PACKAGE.split("/"));
   if (!existsSync(join(CORE_DIR, "dist", "node", "edition-child.js"))) throw new Error(`the core at ${CORE_DIR} is not built (no dist/node/edition-child.js): build it first`);
   for (const f of ["package.json", "dist", "schemas"]) cpSync(join(CORE_DIR, f), join(core, f), { recursive: true, dereference: true });
@@ -240,10 +252,7 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
       if (e.code === "ETIMEDOUT" || e.signal === "SIGKILL") return { ok: false, stage: "run", detail: `it did not finish within ${String(timeout)} ms` };
       return { ok: false, stage: "run", detail: (e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "" };
     }
-    const report = parseReport(out, nonce);
-    if (typeof report === "string") return { ok: false, stage: "run", detail: report };
-    const wrong = childRefusal(report, cwd, given);
-    return wrong === undefined ? { ok: true, result: report.result } : { ok: false, stage: "run", detail: wrong };
+    return childOutcome(out, nonce, cwd, given);
   } finally {
     if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
   }

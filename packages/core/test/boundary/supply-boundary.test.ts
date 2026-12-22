@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, describe, it } from "node:test";
 
+import { childAlone } from "./child-alone.ts";
 import { checkEdition, checkSource, CLEARSEAL_KEYS, editions, exportFindings, type Finding, KINDS, PACKAGE_KEYS, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";
 import { childRefusal, EDITION_LOAD_TIMEOUT_MS, loadEdition, parseReport, REPORT_MARKER } from "../../src/node/edition-loader.ts";
 import { CAGE_METHODS, CAGE_METHODS_COVER_THE_INTERFACE, RecordingCage } from "../../src/containment/cage.ts";
@@ -191,6 +192,42 @@ export async function h1() {
       assert.deepEqual(findings, checkSource(d), "the export check's findings are the static rules' own: no child ran");
     });
   }
+
+  // The child's own layers, each held with an edition the static rules refuse, by the child alone: the harness runs the
+  // core's child as the loader does, with the static rules taken away (child-alone.ts).
+  const alone = (dir: string): Finding[] => {
+    const loaded = childAlone(dir);
+    if (!loaded.ok) return [{ file: "package.json", rule: "check-failed", detail: `the export check did not complete: ${loaded.detail}` }];
+    const findings = exportFindings(loaded.result);
+    return typeof findings === "string" ? [{ file: "package.json", rule: "check-failed", detail: findings }] : findings;
+  };
+  const childLayers: [string, () => string, RegExp][] = [
+    ["F2: an entry that prints [] and exits when the checker's child loads it", () => made("f2"), /package\.json: check-failed: the export check did not complete: 0 authenticated report lines/],
+    ["F2 variant: an entry that prints a report line of its own, with a nonce it guessed", () => made("f2-forged"), /check-failed: the export check did not complete: 0 authenticated report lines \(1 report-looking lines\)/],
+    ["F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it", () => made("f2-stdin"), /entry-unloadable: the entry does not load as a node loads it: .* imports node:fs, a built-in its package\.json does not name/],
+    ["an exported Proxy, whose members the check cannot read", () => plantJs("exported-proxy-alone", { config: "configuration-schema" }, "export const config = new Proxy({ type: \"object\" }, { ownKeys: () => [] });\n"), /control-exported: export config: carries a Proxy, whose members cannot be read/],
+    ["a core value re-exported: the load hook refuses the edition's import of the core", () => plantJs("reexport-alone", START, 'export { loadPinnedRegistry as start } from "@clearseal/core";\n'), /entry-unloadable: the entry does not load as a node loads it: .*imports .*, which is no file of its own/],
+  ];
+  for (const [label, dir, rule] of childLayers) {
+    void it(`red-proof the export check's child alone, with no static rule before it: ${label}`, () => {
+      const findings = alone(dir());
+      console.log(`THE CHILD ALONE ${label}\n${show(findings)}`);
+      assert.match(show(findings), rule);
+    });
+  }
+
+  void it("red-proof R10 (F79): the child alone, handed digests that are not its copy's, loads nothing: an edition the rules admit is refused by its own hold", () => {
+    const dir = plantJs("held-alone", { config: "configuration-schema" }, 'export const config = { type: "object" };\n');
+    assert.ok(childAlone(dir).ok, "with the copy's own digests it loads");
+    for (const [label, alter] of [
+      ["one digest changed", (d: Record<string, string>) => ({ ...d, "package.json": "0".repeat(64) })],
+      ["none at all", () => ({})],
+    ] as const) {
+      const loaded = childAlone(dir, "exports", alter);
+      assert.ok(loaded.ok, JSON.stringify(loaded));
+      assert.match(show(exportFindings(loaded.result) as Finding[]), /its files are not the ones the static rules read/, label);
+    }
+  });
 
   void it("red-proof: a report line an admitted edition prints, with a nonce it guessed, is not the child's: the child's own report is the one read", () => {
     const forged = `${REPORT_MARKER}${JSON.stringify({ nonce: "0".repeat(64), result: { findings: [] }, env: [], cwd: "/", write: false, read: false })}`;
@@ -532,6 +569,15 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
     assert.deepEqual(findings, checkSource(dir), "the loader's own static findings");
     assert.match(show(findings), /src\/index\.js: process-referenced: process/);
     assert.equal(existsSync(marker), false, "the edition's code never ran");
+  });
+
+  void it("red-proof R8-1: the child alone, with no static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes nothing", () => {
+    const marker = join(OUT, "by-the-child-alone");
+    const loaded = childAlone(writer("r8-writer-child", marker));
+    console.log(`R8-1 the child alone: ${JSON.stringify(loaded)}`);
+    assert.ok(loaded.ok, JSON.stringify(loaded));
+    assert.match(show(exportFindings(loaded.result) as Finding[]), /entry-unloadable: the entry does not load as a node loads it: .*--allow-fs-write/);
+    assert.equal(existsSync(marker), false, "the child wrote no file");
   });
 
   void it("R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its export, and its import saw frozen built-ins", () => {

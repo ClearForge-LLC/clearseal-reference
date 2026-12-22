@@ -306,6 +306,9 @@ void describe("CSR-WO-3004 R10-4 (F82): the write rule follows each form to its 
     ["a built-in module's object, a member replaced", 'import path from "node:path";\npath.join = () => "/x";', "path.join"],
     ["a built-in module's object by its namespace's default", 'import * as p from "node:path";\np.default.zzW = 1;', "path"],
     ["a built-in module's object, defined on", 'import url from "node:url";\nObject.defineProperty(url, "zzW", { value: 1, configurable: true });', "url"],
+    // Arguments the rule cannot read to their target: refused as such.
+    ["the defining function by apply with a list it cannot read", 'const args = [Object.prototype, "zzW", { value: 1, configurable: true }];\nObject.defineProperty.apply(null, args);', "Object.prototype"],
+    ["the defining function with a spread it cannot read", "const args = [Object.prototype, { zzW: 1 }];\nObject.assign(...args);", "Object.prototype"],
   ];
 
   void it("each form writes the built-ins where no lockdown ran, and the rule refuses each", () => {
