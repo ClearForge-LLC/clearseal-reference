@@ -15,8 +15,6 @@ import { types } from "node:util";
 import { parseJsonStrict } from "../transport/json.ts";
 import { packageDirFor } from "./edition-name.ts";
 
-export { packageDirFor };
-
 /** Captured when the core loads, before any edition code could replace it. */
 const isModuleNamespaceObject = types.isModuleNamespaceObject;
 

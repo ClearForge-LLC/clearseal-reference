@@ -309,6 +309,21 @@ for (const [label, files] of [["changed", changed], ["added", added]]) {
 const NODE_10 = /a built-in its package.json does not name: an edition's files import only the built-ins its package.json declared at start \(node\/RULES\.md NODE-10\)/;
 const USES_PATH = (spelling: string): string => `import { join as joined } from ${JSON.stringify(spelling)};\nif (joined("a", "b") === "") throw new Error("no separator");\n${EDITION}`;
 
+// R12-3: the entry's static rules now refuse every edition that would show a missing lockdown by what it reaches, so the
+// entry's own lockdown is proven by an edition the rules admit, which refuses to load unless the shared prototypes are
+// already frozen when it is imported.
+const LOCKED_FIRST = `if (!Object.isFrozen(Object.prototype) || !Object.isFrozen(Array.prototype) || !Object.isFrozen(Promise)) throw new Error("imported before the lockdown");\n`;
+
+void describe("CSR-WO-3004 item 2 (NODE-3): the entry locks the process down before it imports the edition", () => {
+  void it("an edition the static rules admit, which refuses to load unless the process is already locked down, starts through the entry", async () => {
+    const name = install("dependency", "locked-first", { "index.js": `${LOCKED_FIRST}${EDITION}` });
+    const o = await run(ENTRY_DIST, name);
+    console.log(`NODE-3 locked down before the import: listening ${String(o.listening)}, exit ${String(o.code)}`);
+    assert.ok(o.listening, `the edition was imported before the lockdown, or did not start:\n${o.output}`);
+    assert.doesNotMatch(o.output, /imported before the lockdown/, o.output);
+  });
+});
+
 void describe("CSR-WO-3004 R4 (NODE-10): an edition's files import only the built-ins it declared", () => {
   // R12-3: the entry runs the static rules first, and they find the same import; the hook is proven in the node's own
   // sequence with no rule before it.
