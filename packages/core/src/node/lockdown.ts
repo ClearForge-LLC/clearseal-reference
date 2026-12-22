@@ -32,8 +32,8 @@
 // after the lockdown (NODE-7), and the process-wide performance timeline, of which edition code keeps only the clock
 // (NODE-8).
 //
-// R8 adds one: the globals that open a network connection, which the lockdown deletes, so an edition holds none of them
-// by any route the supply boundary misreads (NODE-11).
+// R8 adds one: the globals that open a network connection, which the lockdown deletes, so an edition that names one
+// where the supply boundary misreads the name holds nothing (NODE-11).
 //
 // What this is not: code the operator loads with the node (a dependency's own module scope, an agent loaded with a
 // preload flag, which the entry refuses) runs before this, and anything it changed first is frozen as it left it.

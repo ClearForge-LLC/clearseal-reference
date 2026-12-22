@@ -292,6 +292,13 @@ holds, and the severity of F60 to F62 is for the gate to confirm. R7 is parked (
 | F61 | **R7's adversarial pass.** A caller that builds its own settings with the check off reaches development mode without the setting; the stderr line names the two settings as fixed text | RI-47, RI-20 | Low; stated (R7) | Stated: the one reader holds for the entry and for `captureSettings`; a caller that builds settings is code inside the node | **Confirm** |
 | F62 | **R7's adversarial pass, reproduced by the builder.** `startNode` reads a prepared node by its properties, so an object `prepare` did not make serves with no row and no line, and `/health` reports whatever release it holds. Older than R7 | `node/start.ts`, RI-47 | Low; stated (R7) | Stated with F61. A brand check on `startNode` would close one door of a path that has others (the transport takes its release report from its caller) | **Confirm** |
 | F63 | **R7's adversarial pass, reproduced by the builder.** The unit marker is overridden or unset by the unit's own environment settings, with node still the main process, and systemd before 248 sets no marker | RI-47 | Low; stated (R7) | RI-47 names both among what cannot be told apart; the README gives the version | No; logged |
+| F64 | **The external red team, confirmed by the architect.** The supply check ran the edition it judged: the export check imported an edition whatever its static findings but one rule's, in a child with no lockdown, the caller's whole environment, the repository as its working directory and no time limit, so an edition's code ran as the operator before any rule had cleared it | rule (k), `test/boundary/supply-boundary.ts`, the child | Critical; fixed (R8) | No edition code runs while any finding stands; the export check runs the edition as a node would, locked down and through the load hook, from a copy in scratch outside any checkout, with an empty environment, its own working directory, no grant to write and a time limit; a bundle's core is judged by its bytes first | No; fixed |
+| F65 | **The external red team, confirmed by the architect.** Rule (c) read an identifier in a class's heritage clause as a type, so a network global named only there passed the boundary, and the class handed it back at run time | rule (c), NODE-11 | High; fixed (R8) | The boundary reads every identifier as a reference but in the name positions it lists, tested over every value position against every forbidden name; the lockdown deletes the network globals, so either layer alone holds | No; fixed |
+| F66 | **The external red team.** The export check had no time limit, so an edition that kept its import running held the check forever | rule (k) | Low; fixed (R8) | A time limit and a kill signal; the edition is refused at the limit | No; fixed |
+| F67 | **R8's adversarial pass, reproduced by the builder.** After the lockdown the global object still holds, under a symbol key, the dispatcher the global `fetch` used, which opens a connection without it; it is created when the core's lockdown module loads, and the lockdown's check reads names only. An edition reaches it only through the global object, which also holds `process`, so it adds nothing to what that object already gives. The boundary refuses every name for the global object, and a reachability sweep from what an edition holds (about 16,000 objects, after the lockdown) found no route to it | NODE-11 | Low; stated (R8) | NODE-11's text says the lockdown removes the globals by name and that the global object is held by the boundary, not that no route exists; the property cannot be deleted (it is not configurable) | **Confirm** |
+| F68 | **R8's adversarial pass.** A named pipe in an edition's source directory stops the static check before its export check's time limit applies: one named as a nested `package.json` is read and blocks; one under another name is skipped by the walk, and the copy into scratch then throws, which refuses the edition by exception rather than a finding. npm extracts no named pipe, so a bundle cannot carry one | rules (h), (k) | Low; open | The walk refuses any entry that is neither a regular file nor a directory, and no reader of the check opens one | **Confirm** for the next round |
+| F69 | **R8's adversarial pass.** The export check alone (`runExportCheck`), exported for the tests, does not check the edition's name itself: a name with dot segments copies outside its scratch directory. `checkEdition` runs it only after the static rules refuse such a name | rule (k), the tests' entry point | Low; open | The export check refuses a name npm would not install on its own | **Confirm** for the next round |
+| F70 | **R8, found by the builder in the full check.** Suites that start a node in their own process called the global `fetch` after its lockdown, which R8 deletes | the tests | Low; fixed (R8) | Each such module keeps its own reference, taken when it loads; NODE-11 says so | No; fixed |
 
 ## 2. What was built
 
@@ -1453,3 +1460,116 @@ Both touch lines the stubs anchor on, so both are logged for the next round; nei
 - `main` had not moved; the branch holds it.
 - **CI on the first pushed head** (the code, the rows and the stubs): every job passed, the Windows leg and every
   deletion shard included. CI's run on the parked head is reported with the park.
+
+## 16. R8: the supply check runs no edition code it has not cleared, and a network global hides in no position
+
+The external red team found two classes in the supply check, which the architect confirmed (F64, Critical;
+F65, High), and a Low (F66). The gate approved R8 to fix each at class level. The reproductions are private; the
+committed tests rebuild each class from its description.
+
+### 16.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R8-1 | the check ran the edition it judged | No edition code runs while any finding stands, of any rule: `checkEdition` returns the static findings alone, and `checkBundle` judges the core's bytes and every static rule before the export check. The export check runs the edition as a node would: a child that locks itself down and imports it through the core's walk and one import, from a copy installed beside a copy of the core in a fresh scratch directory outside any checkout, with an empty environment, an empty working directory of its own, Node's permission model with reading only, and a time limit. The child reports the process it ran in, and the parent refuses a report that names another. The one-entry rules are now static, and a package name npm would not install is refused, so the copy lands at its own place | rule (k), RI-41 |
+| R8-2, the boundary | a forbidden global in a position read as a name | `isReference` lists the positions that are names (a declaration's own name, a member's, an import's or export's, a label, a type position), each by its parent's kind and slot; any other identifier reads as a reference. A class's `extends` is a value | rule (c) |
+| R8-2, the lockdown | a network global in edition code's reach | `lockDown` deletes `fetch`, `WebSocket`, `EventSource` and `XMLHttpRequest` (measured on Node 24.21), and `verifyLockdown` refuses a process where one is still reachable by `in`. The boundary's forbidden globals take the same list | NODE-11 |
+| R8-3 | no time limit | A limit (60 s by default) and a kill signal; the edition is refused at the limit | rule (k) |
+
+Decisions, with what was measured:
+- **Where the child runs.** NODE-9 resolves an edition by name from the core's own location, so the child imports
+  from a copy of the core (its package file, `dist`, `schemas`) and its pinned tree, about 11 ms to copy; the edition
+  is copied beside it. An edition's `.ts` source is refused at load (NODE-9 loads JavaScript only), so the boundary's
+  planted editions that the child must load are JavaScript now.
+- **The environment.** Empty. On Windows the platform's process launcher adds the variables a process needs; those
+  names, and only those, are allowed there.
+- **The write grant.** Node's permission model with `--allow-fs-read=*` runs the lockdown and the hook unchanged
+  (measured); a write is refused with the permission model's error.
+- **The network globals.** Measured over every global name of an ES module: `fetch` and `WebSocket` are present,
+  `EventSource` only under its flag, `XMLHttpRequest` in no release. The fetch data classes open nothing and stay.
+
+### 16.2 Tests and red-proofs
+
+- **`test/boundary/supply-boundary.test.ts`**, describe "R8-1, R8-3":
+  - an edition that writes a file at import is refused by its static findings, and writes nothing;
+  - the export check alone runs it without a write grant, and it is refused at its import;
+  - an edition with only an export-level finding loads with frozen built-ins and is refused for its export;
+  - the child holds none of the caller's variables, runs in its own directory and cannot write, and each refusal of
+    a report that says otherwise;
+  - a temporary directory inside a checkout runs nothing;
+  - four names npm would not install are refused statically, with no export check;
+  - an edition that keeps a timer running is refused at a 3 s limit, within a wall-clock bound.
+- The planted editions the export check must load are JavaScript; a new table runs the export check alone over the
+  report forgeries. 126 tests pass.
+- **`test/boundary/references.test.ts`** (new): 71 value positions and 30 name positions, each first run under V8
+  with a probe that counts reads and writes; then every forbidden name, `process` included (20), in every value
+  position is named by the boundary, and none in a name position.
+- **`test/node/network-globals.test.ts`** (new, loopback only): an edition whose network globals appear only in a
+  class's heritage clause is named by the boundary, and its bundle is refused with no export check; installed from
+  its bundle, signed and started by the core's entry with the release check on, it does not load, and the listener
+  hears nothing.
+- **`test/node/lockdown.test.ts`**: after the lockdown no network global is reachable; a process where one was fixed
+  first, or sits on a prototype of the global object, is refused.
+
+### 16.3 Deletion rows
+
+- **19 new rows**: the lockdown's removal and its check; rule (c)'s heritage, declaration and member slots; no
+  edition code under a finding, for an edition and for a bundle; the child's lockdown, environment, working
+  directory, write grant and time limit, and the parent's refusal of each; the scratch outside any checkout; the
+  package name; the static one-entry rule; the report's process fields.
+- **Seven older stubs rewritten** on the lines R8 changed; 70 more regenerated where R8 moved their context, each
+  changed line as before and each removed line unique in its file. Every stub on `lockdown.ts` (33) applies and
+  builds in a scratch worktree.
+- **Three older rows renamed their tests**: their planted editions are now refused by a static rule before the
+  child runs, so they name the export check's own tests. A fourth new row first missed: the probe let the
+  lockdown's own refusal escape as an uncaught error, so the runner traced it outside the test; the probe now reports
+  it as its result.
+- **All 106 rows over a file R8 changed are red by their own assertions** (six capped streams, ids compared), and
+  the four that missed, with every row on the changed lockdown test, were rerun red (19). The coverage gate passes
+  21 of 21.
+
+### 16.4 Adversarial pass
+
+A fresh agent attacked R8 on an isolated copy of the code, loopback only, with three passes. It found nothing at
+Critical, High or Medium, and three Lows:
+- F67, reproduced by the builder: the dispatcher behind `fetch` stays on the global object under a symbol key. It is
+  reachable only through the global object, which holds `process` too; NODE-11's text is narrowed to what holds;
+- F68: a named pipe in a source directory blocks or crashes the static check, before any time limit;
+- F69: the export check's test entry point does not check the name itself.
+
+What held, with evidence:
+- **The parse differential**: 88 variants, each run by the boundary and under V8 with a trap on every forbidden name,
+  with no miss: identifier escapes, line terminators in comments, hashbang, HTML-like comments, static blocks,
+  `using`, decorators, accessor fields, JSX in JavaScript, deferred imports, import attributes, labels, tagged
+  templates, every heritage spelling, destructuring and loop targets, and regular expressions after every keyword
+  that changes how a slash is read.
+- **The checker**: it reads no configuration from the edition; the bundle's install wrote nothing outside its root
+  under link, workspace, traversal and tarball-entry attacks; a forged report line is ignored, and the report cannot
+  be poisoned through the built-ins.
+- **The lockdown's reachability**, without the network globals: sweeps from every global an edition may name, their
+  instances, and what the console's formatter hands a callback (about 16,000 objects) found no route to the global
+  object, `process` or a dispatcher.
+
+### 16.5 Reduction pass (diff)
+
+A fresh agent read R8's diff with the four questions. Applied: the set of core values an edition may import, which
+nothing read (rule (a) refuses every value import of the core), and the header sentence that described it. Not
+applied, for the owner:
+- the child's checks for a core value, a pin gate and a registry, which no edition can now hold (rule (a) and the
+  load hook refuse every way in); unlabelled, so a second layer to label or let go;
+- the empty environment constant, which could be a literal;
+- the child's re-reading of the entry's file name, for a finding's label only;
+- the kind names, listed in the boundary and again in the child (older than R8).
+
+`Reduction pass (diff): −3 lines · 0 duplicates removed · 1 dead path removed · 0 protected kept · 4 findings below`
+(the four above).
+
+### 16.6 Gates
+
+- `node scripts/check.mjs` in a capped scope on the head before this section: 22 steps, each exited 0. The suite
+  passed 2,145 tests in 138 files, with 7 skipped as declared. Its first run found F70.
+- Rows and stubs as in §16.3. Lint and both typecheck configurations are inside that run.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases in the first drafts of the rules and the
+  tests; each was reworded, and a second check finds none.
+- `main` had not moved; the branch holds it.

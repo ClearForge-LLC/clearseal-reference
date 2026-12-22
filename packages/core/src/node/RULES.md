@@ -321,11 +321,15 @@ edition before it is installed, and the lockdown holds the node's process whatev
     name, a member's name, a label, an import's or export's name, or a type position no JavaScript file holds), so a
     position it never met is refused, not passed (`isReference` in `test/boundary/supply-boundary.ts`).
   - **The lockdown** deletes the network globals before it fixes the global bindings, so no edition code holds one by
-    any route: `NETWORK_GLOBALS` in `node/lockdown.ts`, measured over every global name of an ES module on Node 24.21
+    its name: `NETWORK_GLOBALS` in `node/lockdown.ts`, measured over every global name of an ES module on Node 24.21
     (`fetch` and `WebSocket`, and `EventSource`, which `--experimental-eventsource` defines; `XMLHttpRequest`, which no
     release of Node defines, so one that does is held too). The fetch data classes (`Request`, `Response`, `Headers`,
     `FormData`) open nothing, and stay. The boundary's forbidden globals take the same list. The check: none of them is
-    reachable from the global object, by `in`, so one put on a prototype of the global object first is found too.
+    reachable from the global object, by `in`, so one put on a prototype of the global object first is found too. The
+    global object itself still holds `process`, and, under a symbol key, the dispatcher `fetch` used, which opens a
+    connection without it (measured on Node 24.21, F67). Neither is an edition's: the boundary refuses every name for
+    the global object (rule (c)), and the lockdown's reachability sweep, rerun without the network globals, finds no
+    route to it from what an edition holds.
   - **What uses them.** The core reaches the network through Node's modules (`node:https`, `node:http`, `node:net`), never
     these globals. The reach harness wraps them in its own process, which the lockdown does not run in; where a global
     is gone it wraps nothing. A test that locks its own process down and then calls the node over HTTP keeps its own
