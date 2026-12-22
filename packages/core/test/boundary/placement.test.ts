@@ -21,6 +21,19 @@ import { loadEdition, placementRefusal } from "../../src/node/edition-loader.ts"
 import { childUnjudged, placedUnjudged } from "./child-alone.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-placement-"));
+
+/** `run()`, or a failed assertion naming what it threw: the loader never throws for an edition's sake, and neither may
+ *  what this test does around it. */
+function attempt<T>(label: string, run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    return assert.fail(`${label}: threw ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : String(err)}`);
+  }
+}
+
+/** A result or an output, for a message: no stack line. */
+const shown = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v)).split("\n").filter((l) => !l.includes("file://")).join("\n");
 after(() => rmSync(DIR, { recursive: true, force: true }));
 
 let n = 0;
@@ -75,9 +88,9 @@ void describe("CSR-WO-3004 R11 (F85): an edition's name never places its files w
     process.env["TMPDIR"] = join(DIR, "absent", "tmp");
     try {
       for (const name of [...CLASS, ...VARIANTS]) {
-        const r = loadEdition(shadowing(name), "exports");
+        const r = attempt(name, () => loadEdition(shadowing(name), "exports"));
         assert.equal(r.ok, false, name);
-        assert.equal(r.ok ? "" : r.stage, "setup", `${name}: ${JSON.stringify(r)}`);
+        assert.equal(r.ok ? "" : r.stage, "setup", `${name}: ${shown(r)}`);
         const why = placementRefusal(name);
         assert.ok(why !== undefined, name);
         assert.equal(r.ok ? "" : r.detail, why, name);
@@ -103,18 +116,18 @@ void describe("CSR-WO-3004 R11 (F85): an edition's name never places its files w
 
   void it("red-proof the separate roots, the name rule taken away: placed under each name of the class, an edition that ships a stand-in for every package of the core's tree shadows none; the child's own report comes back", () => {
     for (const name of PLACED) {
-      const r = childUnjudged(shadowing(name));
-      assert.ok(r.ok, `${name}: ${JSON.stringify(r)}`);
-      assert.ok(r.ok && !("shadowed" in r.result), `${name}: the core loaded the edition's stand-in: ${JSON.stringify(r)}`);
+      const r = attempt(name, () => childUnjudged(shadowing(name)));
+      assert.ok(r.ok, `${name}: ${shown(r)}`);
+      assert.ok(r.ok && !("shadowed" in r.result), `${name}: the core loaded the edition's stand-in: ${shown(r)}`);
       const findings = (r.ok ? r.result["findings"] : undefined) as { rule: string; detail: string }[] | undefined;
       // A built-in's name resolves to the built-in before any lookup: the one import refuses it, as no file of the list.
-      if (isBuiltin(name)) assert.ok(findings?.some((f) => f.rule === "entry-unloadable" && f.detail.includes(`node:${name} is not on its list`)), `${name}: ${JSON.stringify(r)}`);
-      else assert.ok(findings?.some((f) => f.rule === "export-undeclared"), `${name}: the child's own finding: ${JSON.stringify(r)}`);
+      if (isBuiltin(name)) assert.ok(findings?.some((f) => f.rule === "entry-unloadable" && f.detail.includes(`node:${name} is not on its list`)), `${name}: ${shown(r)}`);
+      else assert.ok(findings?.some((f) => f.rule === "export-undeclared"), `${name}: the child's own finding: ${shown(r)}`);
     }
   });
 
   void it("red-proof the separate roots, measured: every module the child's graph resolves from the core's root lies in it, none in the edition's, and no directory Node's lookup reads from the core's root lies in or above the edition's", () => {
-    const placed = placedUnjudged(shadowing("@clearseal/node_modules"));
+    const placed = attempt("placed", () => placedUnjudged(shadowing("@clearseal/node_modules")));
     try {
       const core = join(placed.core, "node_modules", "@clearseal", "core");
       const child = join(core, "dist", "node", "edition-child.js");
@@ -131,7 +144,7 @@ for (const m of ${JSON.stringify(imports.map((s) => pathToFileURL(join(dirname(c
 console.log(JSON.stringify(seen));
 `,
       );
-      const seen = JSON.parse(execFileSync(process.execPath, [script], { cwd: placed.cwd, env: {}, encoding: "utf8" }).trim().split("\n").at(-1) ?? "[]") as string[];
+      const seen = JSON.parse(attempt("the measuring child", () => execFileSync(process.execPath, [script], { cwd: placed.cwd, env: {}, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim().split("\n").at(-1) ?? "[]") as string[];
       const files = seen.filter((u) => u.startsWith("file:"));
       assert.ok(files.length > 20, `resolutions measured: ${String(files.length)}`);
       const coreUrl = `${pathToFileURL(placed.core).href}/`;
@@ -173,7 +186,7 @@ console.log(JSON.stringify(seen));
       const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
       writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, ...fields }));
       const r = loadEdition(dir, "exports");
-      assert.equal(r.ok ? "" : r.stage, "check", `${label}: ${JSON.stringify(r)}`);
+      assert.equal(r.ok ? "" : r.stage, "check", `${label}: ${shown(r)}`);
     }
   });
 });
