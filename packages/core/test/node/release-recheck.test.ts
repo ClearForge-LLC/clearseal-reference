@@ -27,6 +27,9 @@ import { AUDIENCE, ISSUER } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { bundleOfTree, cleanup, releaseKeys, REPO, teachingTree, tempDir } from "../release/tree.ts";
 
+/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
+const fetch = globalThis.fetch;
+
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-recheck-"));
 after(() => {
   rmSync(DIR, { recursive: true, force: true });

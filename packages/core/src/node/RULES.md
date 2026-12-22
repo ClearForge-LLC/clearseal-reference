@@ -328,7 +328,8 @@ edition before it is installed, and the lockdown holds the node's process whatev
     reachable from the global object, by `in`, so one put on a prototype of the global object first is found too.
   - **What uses them.** The core reaches the network through Node's modules (`node:https`, `node:http`, `node:net`), never
     these globals. The reach harness wraps them in its own process, which the lockdown does not run in; where a global
-    is gone it wraps nothing.
+    is gone it wraps nothing. A test that locks its own process down and then calls the node over HTTP keeps its own
+    reference to `fetch`, taken when its module loads.
   - Red-proofs (`test/boundary/references.test.ts`): "each value position reads or writes its identifier when it runs,
     and each listed name position never does"; "red-proof: every forbidden global, and process, in every value
     position, is named by the boundary in that file"; "no forbidden global, nor process, is named in a position the

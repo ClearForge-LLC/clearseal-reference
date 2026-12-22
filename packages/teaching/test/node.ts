@@ -24,6 +24,9 @@ import { AUDIENCE, ISSUER, TestIssuer } from "../../core/test/auth/issuer.ts";
 import { configSchema } from "../src/index.ts";
 import { toolsFor } from "../src/tools.ts";
 
+/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
+const fetch = globalThis.fetch;
+
 export { AUDIENCE, ISSUER, TestIssuer };
 
 /** The audience a delegated approver's token is minted for: never the node's own (APR-9). */

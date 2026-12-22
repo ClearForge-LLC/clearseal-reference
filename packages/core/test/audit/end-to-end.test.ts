@@ -30,6 +30,9 @@ import { modern } from "../transport/helpers.ts";
 import { windowRig } from "../ceiling/harness.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
+/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
+const fetch = globalThis.fetch;
+
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-audit-e2e-"));
 const pastes: string[] = [];
 let issuer: TestIssuer;

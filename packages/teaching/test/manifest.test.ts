@@ -13,6 +13,9 @@ import { definitions } from "../src/index.ts";
 import { COMMITTED_MANIFEST } from "./hostile.ts";
 import { removeTemporaries, startNode, TestIssuer } from "./node.ts";
 
+/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
+const fetch = globalThis.fetch;
+
 const manifest = readFileSync(COMMITTED_MANIFEST, "utf8");
 
 void describe("the committed manifest (pins/teaching.json)", () => {

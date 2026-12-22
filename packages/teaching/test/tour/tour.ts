@@ -29,6 +29,9 @@ import { type PinnableTool, provenance } from "@clearseal/core";
 import { notesExec } from "../exec-fixture.ts";
 import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, notification, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, temporaries, TestIssuer, textOf, windowPolicy } from "../node.ts";
 
+/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
+const fetch = globalThis.fetch;
+
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const AUDIT_CLI = `${REPO}packages/core/src/audit/cli.ts`;
 

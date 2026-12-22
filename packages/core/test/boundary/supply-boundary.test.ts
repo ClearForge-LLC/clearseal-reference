@@ -17,6 +17,7 @@ import { after, describe, it } from "node:test";
 
 import { checkEdition, checkSource, childRefusal, CLEARSEAL_KEYS, editions, EXPORT_CHECK_TIMEOUT_MS, type Finding, KINDS, PACKAGE_KEYS, parseReport, REPORT_MARKER, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";
 import { CAGE_METHODS, CAGE_METHODS_COVER_THE_INTERFACE, RecordingCage } from "../../src/containment/cage.ts";
+import { withinBound } from "../fixtures/wall-clock.ts";
 
 const PACKAGES = fileURLToPath(new URL("../../../", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url));
@@ -565,7 +566,7 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
     const findings = checkEdition(dir, { timeoutMs: 3_000 });
     console.log(`R8-3 an interval at import: ${show(findings)} (${String(Date.now() - started)} ms)`);
     assert.match(show(findings), /package\.json: check-failed: the export check did not complete: it did not finish within 3000 ms/);
-    assert.ok(Date.now() - started < 30_000, "the child was killed at its limit, not later");
+    withinBound(Date.now() - started < 30_000, "the child was killed at its limit, not later");
     assert.ok(EXPORT_CHECK_TIMEOUT_MS >= 30_000, "the default limit leaves a slow runner room");
   });
 });

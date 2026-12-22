@@ -17,6 +17,9 @@ import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern } from "../transport/helpers.ts";
 
+/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
+const fetch = globalThis.fetch;
+
 const POSIX = process.platform !== "win32";
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-window-"));
 const MANIFEST = join(DIR, "manifest.json");
