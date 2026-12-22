@@ -286,6 +286,6 @@ void describe("npm run release (RI-15; §1.3)", () => {
     const d = run(["digest", "--root", s.root, "--edition", "@clearseal/teaching", "--manifest", s.manifest, "--listing"]);
     assert.equal(d.code, 0);
     assert.match(d.out, /node_modules\/@clearseal\/teaching\/dist\/index\.js/);
-    assert.match(d.out, /^release digest: [0-9a-f]{64} \(\d+ files in 8 packages\)$/m);
+    assert.match(d.out, /^release digest: [0-9a-f]{64} \(\d+ files in 9 packages\)$/m);
   });
 });

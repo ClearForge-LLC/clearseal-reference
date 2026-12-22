@@ -39,7 +39,7 @@ import { cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkSource, type Finding } from "../../src/node/edition-check.ts";
+import { type Finding } from "../../src/node/edition-check.ts";
 import { loadEdition, scratchDir } from "../../src/node/edition-loader.ts";
 import { type Bundle, BUNDLE_MANIFEST, nameAt, parseBundle, sha256Hex, treeDiffers } from "../../src/release/bundle.ts";
 import { BUNDLE_INSTALL, coreTree, integrityOf, isolatedNpm } from "../../src/release/bundle-tool.ts";
@@ -235,8 +235,8 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
     for (const path of listing.packages) {
       const at = join(root, ...path.split("/"));
       const manifest = parseJsonStrict(readFileSync(join(at, "package.json"), "utf8"), 64);
-      if (path === edition.path) for (const f of checkSource(at)) findings.push({ ...f, file: `${path}/${f.file}` });
-      else {
+      // The edition's own rules, (a) to (i), are the loader's below: it runs them on its copy before anything else.
+      if (path !== edition.path) {
         const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
         for (const name of isRecord(scripts) ? Object.keys(scripts) : []) if (INSTALL_SCRIPTS.has(name)) add(`${path}/package.json`, `scripts.${name}: a script npm runs at install`);
         if (isRecord(manifest) && manifest["gypfile"] !== undefined) add(`${path}/package.json`, "gypfile: a build npm runs at install");
@@ -246,8 +246,9 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
       // above reads names, so a package is the one its path names.
       if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
     }
-    // The export check, on the edition as installed here, run by this repository's built core (the core's loader copies
-    // its own dist; the bundle's core was held to this repository's by its bytes above).
+    // The edition's rules and the export check, on the edition as installed here, by the core's loader with this
+    // repository's built core (it copies its own dist; the bundle's core was held to this repository's by its bytes
+    // above). It runs only when the bundle itself has no finding: no code of the edition runs while any stands (rule (k)).
     if (findings.length === 0) for (const f of runExportCheck(join(root, ...edition.path.split("/")), options)) findings.push({ ...f, file: `${edition.path}/${f.file}` });
   } catch (err) {
     add(BUNDLE_MANIFEST, `the bundle's install could not be checked (${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"})`);

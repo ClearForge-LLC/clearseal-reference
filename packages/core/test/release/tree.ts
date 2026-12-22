@@ -91,7 +91,7 @@ export function teachingTree(): string {
     for (const f of readdirSync(from)) if (NPM_ALWAYS_PACKED.test(f) && lstatSync(join(from, f)).isFile()) cpSync(join(from, f), join(to, f));
   }
   // The core's production closure, by its declared dependencies, from the repository's node_modules.
-  const queue = ["z-schema"];
+  const queue = Object.keys((JSON.parse(readFileSync(join(REPO, "packages", "core", "package.json"), "utf8")) as { dependencies?: Record<string, string> }).dependencies ?? {});
   const seen = new Set<string>();
   while (queue.length > 0) {
     const name = queue.shift() as string;

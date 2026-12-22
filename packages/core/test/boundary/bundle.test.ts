@@ -41,9 +41,9 @@ interface Parts {
 }
 
 /** A copy of the bundle with `edit` applied to its three files (and `files` to its directory), the manifest's hashes kept current. */
-function tampered(edit: (p: Parts, dir: string) => void): string {
+function tampered(edit: (p: Parts, dir: string) => void, base = BUNDLE): string {
   const dir = join(DIR, `t${String(++n)}`);
-  cpSync(BUNDLE, dir, { recursive: true });
+  cpSync(base, dir, { recursive: true });
   const read = (f: string): unknown => JSON.parse(readFileSync(join(dir, f), "utf8"));
   const parts: Parts = { manifest: parseBundle(readFileSync(join(dir, BUNDLE_MANIFEST), "utf8")) as Parts["manifest"], pkg: read("package.json") as Parts["pkg"], lock: read("package-lock.json") as Parts["lock"] };
   parts.manifest = { ...parts.manifest, packages: [...parts.manifest.packages] };
@@ -212,6 +212,17 @@ void describe("CSR-WO-3004 R5, rule (j): the supply boundary checks the bundle a
     buildBundle({ repo: REPO, editionDir: src, out: bundle, tarballs: treeTarballs() });
     const findings = checkBundle(bundle);
     assert.deepEqual(findings.map((f) => `${f.file}: ${f.rule}: ${f.detail}`), ["node_modules/@clearseal/teaching/./dist/index.js: export-undeclared: export extra: not declared in package.json clearseal.exports"], detailed(findings));
+  });
+
+  void it("red-proof (rule (k)): while the bundle itself has a finding, the export check does not run: an edition whose only fault is an undeclared export shows none", () => {
+    const src = mkdtempSync(join(DIR, "gated-edition-"));
+    cpSync(join(REPO, "packages", "teaching"), src, { recursive: true, filter: (f) => !f.split(/[\\/]/).includes("node_modules") });
+    writeFileSync(join(src, "dist", "index.js"), `${readFileSync(join(src, "dist", "index.js"), "utf8")}\nexport const extra = 1;\n`);
+    const base = join(DIR, "gated-bundle");
+    buildBundle({ repo: REPO, editionDir: src, out: base, tarballs: treeTarballs() });
+    const findings = checkBundle(tampered((p, dir) => addPackage(p, dir, "node_modules/left-padder", { name: "left-padder", version: "1.0.0", scripts: { postinstall: "node index.js" } }, {}, true), base));
+    assert.ok(findings.some((f) => f.file === "node_modules/left-padder/package.json"), `the bundle's own finding:\n${detailed(findings)}`);
+    assert.ok(!findings.some((f) => f.rule === "export-undeclared"), `no export check ran:\n${detailed(findings)}`);
   });
 
   void it("an edition named as a package of the core's tree is refused by the bundle tool (rule (g) refuses the name too)", () => {
