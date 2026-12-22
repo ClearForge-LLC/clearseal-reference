@@ -13,10 +13,10 @@ import { lockedChild, lockedImport } from "./locked-import.ts";
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-regexp-statics-"));
 after(() => rmSync(DIR, { recursive: true, force: true }));
 
-/** The 19 statics Node 24.21 defines, by name. */
 /** A child's output, for a message: no stack line. */
 const shown = (out: string): string => out.split("\n").filter((l) => !l.includes("file://")).join("\n");
 
+/** The 19 statics Node 24.21 defines, by name. */
 const STATICS = ["input", "$_", "lastMatch", "$&", "lastParen", "$+", "leftContext", "$`", "rightContext", "$'", "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9"];
 
 void describe("CSR-WO-3004 R11 (NODE-3, F86): the legacy RegExp statics", () => {
