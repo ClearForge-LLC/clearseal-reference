@@ -25,6 +25,7 @@ import { byIdentity, objectHash } from "./canonical.ts";
 import { PinGate } from "./gate.ts";
 import { type Loaded, loadEdition } from "../node/edition-loader.ts";
 import { CORE_PREFIXES } from "../node/start.ts";
+import { printable } from "../release/digest.ts";
 import { canonicalInputs, type DefinitionsInput, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED, VERSION_2_REFUSED } from "./manifest.ts";
 
 export type DiffStatus = "unchanged" | "drifted" | "new" | "removed" | "duplicate";
@@ -114,20 +115,6 @@ function parseArgs(argv: readonly string[]): Args {
   return { command, edition, manifest, yes };
 }
 
-/** A line of the edition's for the operator's terminal: every control character (C0, DEL, C1) and every mark that turns
- *  text around (the bidirectional controls) shown as an escape, never sent, and the length capped (RT8-5). */
-export function printable(text: string, max = 400): string {
-  let shown = "";
-  for (const c of text) {
-    const n = c.codePointAt(0) ?? 0;
-    shown += n < 0x20 || (n >= 0x7f && n <= 0x9f) || UNSHOWN.has(n) || (n >= 0x202a && n <= 0x202e) || (n >= 0x2066 && n <= 0x2069) ? `\\u${n.toString(16).padStart(4, "0")}` : c;
-  }
-  return shown.length > max ? `${shown.slice(0, max)}…` : shown;
-}
-/** The single marks printable() escapes beside the ranges: Arabic letter mark, the two directional marks, and the line
- *  and paragraph separators. */
-const UNSHOWN: ReadonlySet<number> = new Set([0x061c, 0x200e, 0x200f, 0x2028, 0x2029]);
-
 /** What the child said, or the reason it said nothing usable. */
 function childSaid(dir: string, loaded: Loaded): Record<string, unknown> {
   if (!loaded.ok) throw new Error(`${dir} did not load in the core's locked-down child: ${loaded.detail}`);
@@ -216,7 +203,7 @@ function pin(argv: readonly string[], out: (line: string) => void, err: (line: s
     return 0;
   } catch (e) {
     if (e instanceof Error) {
-      err(printable(`${e.name}: ${e.message}`, 2000));
+      err(printable(`${e.name}: ${e.message}`));
       return 1;
     }
     throw e;

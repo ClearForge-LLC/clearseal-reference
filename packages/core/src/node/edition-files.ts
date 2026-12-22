@@ -63,11 +63,14 @@ const isWalked = (name: string): boolean => (/\.(ts|mts|cts|js|mjs|cjs|tsx|jsx)$
 /**
  * The edition's files as the boundary reads them: everything under `dir` but the top-level test/ and node_modules/,
  * dist/ included, of the kinds `isWalked` reads. A symbolic link is never followed: it is returned in
- * `links`, and the files it leads to are not read through it.
+ * `links`, and the files it leads to are not read through it. An entry that is neither a file, a directory nor a link
+ * (a named pipe, a socket, a device) is returned in `others`, whatever its name, and never opened (F68: a read of a
+ * named pipe blocks).
  */
-export function editionWalk(dir: string): { files: string[]; links: string[] } {
+export function editionWalk(dir: string): { files: string[]; links: string[]; others: string[] } {
   const files: string[] = [];
   const links: string[] = [];
+  const others: string[] = [];
   const walk = (d: string, top: boolean): void => {
     for (const name of readdirSync(d)) {
       if (top && SKIP_TOP.has(name)) continue;
@@ -75,11 +78,12 @@ export function editionWalk(dir: string): { files: string[]; links: string[] } {
       const st = lstatSync(p);
       if (st.isSymbolicLink()) links.push(p);
       else if (st.isDirectory()) walk(p, false);
-      else if (st.isFile() && isWalked(name)) files.push(p);
+      else if (!st.isFile()) others.push(p);
+      else if (isWalked(name)) files.push(p);
     }
   };
   walk(dir, true);
-  return { files: files.sort(), links: links.sort() };
+  return { files: files.sort(), links: links.sort(), others: others.sort() };
 }
 
 /** One file the node admits: its real path, by the kernel's resolver, and the SHA-256 of its bytes. */

@@ -15,13 +15,13 @@
 // The child reports, under the nonce it read from stdin, the process it ran in, and a report that names another is refused.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 
-import { SKIP_TOP } from "./edition-files.ts";
+import { editionWalk, SKIP_TOP } from "./edition-files.ts";
 import { LOCKDOWN_FLAGS } from "./lockdown.ts";
 import { parseJsonStrict } from "../transport/json.ts";
 
@@ -181,18 +181,6 @@ function installCore(install: string): void {
   }
 }
 
-/** The edition's tree, refusing an entry that is no file, directory or link (a named pipe, a socket, a device): reading
- *  one could block, and npm installs none (FEEDBACK F68). The top-level test/ and node_modules/ are not copied. */
-function checkKinds(dir: string, top = true): void {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (top && SKIP_TOP.has(e.name)) continue;
-    const path = join(dir, e.name);
-    const st = lstatSync(path);
-    if (st.isDirectory()) checkKinds(path, false);
-    else if (!st.isFile() && !st.isSymbolicLink()) throw new Error(`${relative(dir, path) || e.name} is neither a file, a directory nor a link`);
-  }
-}
-
 /**
  * Loads the edition whose package lies in `dir`, for `purpose`, in a locked-down child of its own, and returns what the
  * child reports: plain data. The edition's name must be one npm installs, so its copy lands at its own place (FEEDBACK
@@ -202,6 +190,15 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
   const given = options.env ?? {};
   let scratch: string | undefined;
   try {
+    // F68: an entry that is no file, directory or link (a named pipe, a socket, a device) is refused before anything in
+    // the tree is read: reading one can block, and npm installs none.
+    let special: string | undefined;
+    try {
+      special = editionWalk(dir).others[0];
+    } catch (err) {
+      return { ok: false, stage: "setup", detail: `its tree does not read: ${err instanceof Error ? err.message : "error"}` };
+    }
+    if (special !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, special).split(sep).join("/")} is neither a file, a directory nor a link` };
     let name: unknown;
     try {
       name = readPackage(dir)["name"];
@@ -213,7 +210,6 @@ export function loadEdition(dir: string, purpose: Purpose, options: LoadOptions 
     let cwd: string;
     let child: string;
     try {
-      checkKinds(dir);
       scratch = scratchDir();
       install = join(scratch, "install");
       cwd = join(scratch, "cwd");

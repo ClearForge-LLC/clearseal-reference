@@ -9,10 +9,11 @@
 // CSR-WO-1007c cases (a file that does not parse; an install-time script) are the last describe.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, describe, it } from "node:test";
 
 import { checkEdition, checkSource, CLEARSEAL_KEYS, editions, EXPORT_CHECK_TIMEOUT_MS, exportFindings, type Finding, KINDS, PACKAGE_KEYS, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";
@@ -563,6 +564,57 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
       const findings = checkEdition(dir);
       assert.ok(findings.some((f) => f.rule === "install-time" && f.detail.startsWith(`name: ${JSON.stringify(bad)} is not a package name npm installs`)), `${bad}: ${show(findings)}`);
       assert.ok(!findings.some((f) => f.rule === "check-failed" || f.rule === "entry-unloadable"), `${bad}: no export check ran`);
+    }
+  });
+
+  void it("red-proof RT8-4: a builder's list is walked for controls as an exported list is, and a schema is judged plain JSON by its structure, never by its own toJSON", () => {
+    // The builder hands back a list whose tool's input schema holds an accessor: exported directly, the same list is
+    // refused for it; built, it was read only for its shape before.
+    const accessor = `{ type: "object", get properties() { return {}; } }`;
+    const tool = TOOL.replace('inputSchema: { type: "object" }', `inputSchema: ${accessor}`);
+    const built = runExportCheck(plantJs("rt8-4-builder", { definitions: "tool-definitions" }, `export const definitions = () => [${tool}];\n`));
+    assert.match(show(built), /control-exported: export definitions: carries an accessor \(properties\)/, show(built));
+    const listed = runExportCheck(plantJs("rt8-4-list", { definitions: "tool-definitions" }, `export const definitions = [${tool}];\n`));
+    assert.match(show(listed), /control-exported: export definitions: carries an accessor \(properties\)/, show(listed));
+    // A schema that would stringify to plain JSON through its own toJSON, and one with a Map in it: neither is plain data.
+    for (const [label, schema] of [
+      ["a toJSON", '{ type: "object", toJSON() { return { type: "object" }; } }'],
+      ["a Map", '{ type: "object", properties: new Map() }'],
+      ["a class instance", '{ type: "object", properties: new (class P {})() }'],
+    ] as const) {
+      const findings = runExportCheck(plantJs(`rt8-4-${label.replace(/\W+/g, "-").toLowerCase()}`, { configSchema: "configuration-schema" }, `export const configSchema = ${schema};\n`));
+      assert.match(show(findings), /kind-mismatch: export configSchema: declared configuration-schema, but it is not plain JSON data/, `${label}: ${show(findings)}`);
+    }
+    const plain = runExportCheck(plantJs("rt8-4-plain", { configSchema: "configuration-schema" }, 'export const configSchema = { type: "object", properties: { A: { type: "string" } }, required: [], additionalProperties: false };\n'));
+    assert.deepEqual(plain, [], show(plain));
+  });
+
+  void it("red-proof F68: a named pipe anywhere in an edition's tree is refused by name, before anything is read, by the static rules and by the export check alone", { skip: process.platform === "win32" ? "a named pipe in a directory is a POSIX file kind; Windows has none" : false }, () => {
+    for (const where of ["package.json", "sub/package.json", "src/helper.js", "notes.txt"]) {
+      const dir = plantJs(`f68-${where.replace(/\W+/g, "-").toLowerCase()}`, { configSchema: "configuration-schema" }, 'export const configSchema = { type: "object" };\n');
+      mkdirSync(join(dir, dirname(where)), { recursive: true });
+      if (where === "package.json") rmSync(join(dir, where));
+      const made = spawnSync("mkfifo", [join(dir, where)]);
+      assert.equal(made.status, 0, "mkfifo made the pipe");
+      // Each check runs in a child with a time limit: a read of the pipe would block its thread for good.
+      const run = (call: string): string => {
+        const r = spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(fileURLToPath(new URL("./supply-boundary.ts", import.meta.url))).href)});\nconsole.log("FOUND " + JSON.stringify(m.${call}(${JSON.stringify(dir)})));`], { encoding: "utf8", timeout: 30_000 });
+        assert.equal(r.signal, null, `${where}: ${call} returned, it did not block on the pipe`);
+        return /^FOUND (.*)$/m.exec(r.stdout)?.[1] ?? r.stderr;
+      };
+      const statics = JSON.parse(run("checkSource")) as Finding[];
+      assert.deepEqual(statics.filter((f) => f.rule === "special-file").map((f) => f.file), [where], `${where}: ${show(statics)}`);
+      const exports = JSON.parse(run("runExportCheck")) as Finding[];
+      assert.match(show(exports), new RegExp(`check-failed: the export check did not run: ${where.replace(/\./g, "\\.")} is neither a file, a directory nor a link`), where);
+    }
+  });
+
+  void it("red-proof F69: the export check alone refuses a name npm would not install, so no copy lands outside its scratch", () => {
+    for (const bad of ["../f69-escape", "@clearseal-planted/../../f69-escape", "/f69-escape", "F69-Upper"]) {
+      const dir = plantJs("f69-name", { configSchema: "configuration-schema" }, 'export const configSchema = { type: "object" };\n');
+      const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, name: bad }));
+      assert.match(show(runExportCheck(dir)), new RegExp(`check-failed: the export check did not run: ${JSON.stringify(bad).replace(/[./]/g, "\\$&")} is not a package name npm installs`), bad);
     }
   });
 

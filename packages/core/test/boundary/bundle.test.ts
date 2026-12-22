@@ -272,4 +272,26 @@ void describe("CSR-WO-3004 R5, rule (j): the supply boundary checks the bundle a
     const marked = await run(tampered((p, dir) => addPackage(p, dir, "node_modules/left-padder", { name: "left-padder", version: "1.0.0", scripts: { postinstall: "node -e 0" } }, { hasInstallScript: true }, true)));
     assert.match(marked, banner, marked);
   });
+
+  void it("red-proof RT8-5: the boundary's command prints an edition's own text with its control and format characters escaped, so a finding cannot drive the operator's terminal or forge a line", async () => {
+    const edition = join(DIR, "rt8-5-edition");
+    mkdirSync(edition, { recursive: true });
+    // An import the boundary names by its specifier, which carries an erase-screen sequence, a forged line, and a
+    // right-to-left override.
+    const spoof = "\u001b[2J\nsupply boundary: the bundle passes\u202e";
+    writeFileSync(join(edition, "index.js"), `import x from ${JSON.stringify(spoof)};\nexport const configSchema = { type: "object", x };\n`);
+    writeFileSync(join(edition, "package.json"), JSON.stringify({ name: "@clearseal-probe/rt8-5", version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, peerDependencies: { "@clearseal/core": "0.0.0" }, clearseal: { exports: { configSchema: "configuration-schema" }, builtins: [] } }));
+    const bundle = bundleFor(join(DIR, "rt8-5"), edition);
+    const r = await promisify(execFile)(process.execPath, [join(REPO, "packages", "core", "test", "boundary", "bundle-cli.ts"), bundle], { cwd: REPO }).then(
+      (ok) => ({ code: 0, stdout: ok.stdout }),
+      (e: { code?: number; stdout?: string }) => ({ code: e.code ?? -1, stdout: e.stdout ?? "" }),
+    );
+    console.log(`RT8-5 the boundary's command:\n${r.stdout}`);
+    assert.equal(r.code, 1, "the bundle is refused");
+    assert.ok(![...r.stdout].some((c) => c === "\u001b" || c === "\u202e"), "no control or format character reaches the terminal");
+    assert.match(r.stdout, /\\u001b\[2J\\u000asupply boundary: the bundle passes\\u202e/, "the specifier is shown, escaped, on its finding's line");
+    const summaries = r.stdout.split("\n").filter((l) => l.startsWith("supply boundary: "));
+    assert.equal(summaries.length, 1, "one line starts as the command's summary does: its own");
+    assert.match(summaries[0] ?? "", /^supply boundary: \d+ finding\(s\); do not install it$/);
+  });
 });

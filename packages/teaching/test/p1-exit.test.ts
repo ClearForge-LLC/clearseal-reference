@@ -148,7 +148,7 @@ void describe("P1 exit gate: against a real teaching node", () => {
     const base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile, CLEARSEAL_MANIFEST: COMMITTED_MANIFEST, AUDIT_STORE: "seam-only" };
     const rows: string[] = [];
     for (const route of ROUTES) {
-      const h = await install(route);
+      const h = install(route);
       try {
         // Defense in depth: the checker reads every file an import can reach, so each variant is a
         // finding. The guarantee below does not depend on it.

@@ -176,11 +176,14 @@ const CORE_TREE: ReadonlySet<string> = new Set([PEER, ...PINS.map((p) => nameAt(
  */
 const UNSHIPPED: readonly string[] = [...SKIP_TOP];
 
-/** The edition's source files, by the core's walk. A symbolic link anywhere in the tree is itself a finding. */
-function sourceFiles(dir: string, findings: Finding[]): string[] {
-  const { files, links } = editionWalk(dir);
-  for (const p of links) findings.push({ file: relative(dir, p).split(sep).join("/"), rule: "symlink", detail: "a symbolic link in an edition's tree could lead anywhere; editions hold files" });
-  return files;
+/** The edition's source files, by the core's walk. A symbolic link anywhere in the tree is itself a finding, and so is
+ *  an entry that is neither a file nor a directory (F68); `special` says whether there was one. */
+function sourceFiles(dir: string, findings: Finding[]): { files: string[]; special: boolean } {
+  const { files, links, others } = editionWalk(dir);
+  const at = (p: string): string => relative(dir, p).split(sep).join("/");
+  for (const p of links) findings.push({ file: at(p), rule: "symlink", detail: "a symbolic link in an edition's tree could lead anywhere; editions hold files" });
+  for (const p of others) findings.push({ file: at(p), rule: "special-file", detail: "neither a file nor a directory (a named pipe, a socket, a device): editions hold files, and reading one can block" });
+  return { files, special: others.length > 0 };
 }
 
 /** F22 (CSR-WO-3004 R3): a package.json as Node's own reader must read it, one value for each key: a key given twice (in
@@ -299,7 +302,9 @@ function typeName(id: ts.Identifier): boolean {
 export function checkSource(dir: string): Finding[] {
   const findings: Finding[] = [];
   const edition = realpathSync(dir);
-  const files = sourceFiles(dir, findings);
+  const { files, special } = sourceFiles(dir, findings);
+  // F68: with a special file anywhere in the tree, nothing more is read: a named pipe opened as a package.json blocks.
+  if (special) return findings;
   // Every file the walk read, by its real path: an import that reaches anything else reaches code these
   // rules never saw (CSR-WO-1007b §1.5).
   const read = new Set(files.map((f) => realpathSync(f)));

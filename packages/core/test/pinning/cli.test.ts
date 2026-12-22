@@ -151,6 +151,17 @@ export const definitions = [{ name: \`probe.\${outcome}\`, description: "d", inp
     assert.equal(readFileSync(marker, "utf8"), "edition code reached process");
   });
 
+  void it("red-proof RT8-5: pin prints an edition's own text with its control and format characters escaped", async () => {
+    const dir = edition(join(DIR, "spoof"), 'export const configSchema = { type: "object", "x-clearseal-env-prefix": "SPOOF_", properties: { SPOOF_RESOURCE_URL: { type: "string", "x-clearseal-setting": "resource-url" } }, required: ["SPOOF_RESOURCE_URL"], additionalProperties: false };\nexport function definitions() {\n  throw new Error("a\\u001b[2Jb\\u202e\\nverify: 1 admitted, 0 refused");\n}\n', { definitions: "tool-definitions", configSchema: "configuration-schema" });
+    const lines: string[] = [];
+    await runPin(["diff", "--edition", dir, "--manifest", join(DIR, "spoof.json")], (l) => lines.push(l), (l) => lines.push(l), { SPOOF_RESOURCE_URL: "https://spoof.example/mcp" });
+    const text = lines.join("\n");
+    console.log(`RT8-5 pin on an edition's escape sequence:\n${text}`);
+    assert.ok(![...text].some((c) => c === "\u001b" || c === "\u202e"), "no control or format character reaches the terminal");
+    assert.match(text, /a\\u001b\[2Jb\\u202e/, "the message is shown, escaped");
+    assert.ok(!lines.some((l) => l.startsWith("verify:")), "and forges no line of pin's own (the child keeps an error's first line)");
+  });
+
   void it("pin's child holds only the edition's own variables, runs in a directory of its own outside any checkout, and cannot write", async () => {
     const schema = { type: "object", "x-clearseal-env-prefix": "PINR9_", properties: { PINR9_RESOURCE_URL: { type: "string", "x-clearseal-setting": "resource-url" }, PINR9_NOTE: { type: "string" } }, required: ["PINR9_RESOURCE_URL"], additionalProperties: false };
     const dir = edition(
