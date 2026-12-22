@@ -351,9 +351,9 @@ pass's documentation items were already fixed on the head it did not see.
 | F83 | **R9's adversarial pass, reported, not rerun by the builder.** The structural test finds load sites by their spelling; the pass planted seven other spellings of a load and each passed it. Its sweep found none in the tree today | `test/node/one-door.test.ts` | Low; logged | Read the sites from the binder, as rule (c) does | No; logged |
 | F84 | **R9's adversarial pass, confirming F72's stated limit.** A `then` that hands on a namespace of the edition's own passes the runtime check; the static rule refuses it | NODE-9 | Low; stated (R9) | As F72 | No; logged |
 | F85 | **R10's adversarial pass, rerun by the builder.** Edition placement: the name of an edition the loader admits can put the edition's own files where the core's scratch copy resolves its dependencies, so edition code runs in the loader's child before the lockdown and outside the one import, unseen by the static rules. Shown: a forged report, and a pin of entries the edition does not define. No road to `process` was found; the permission model held. The release path refuses such names already (read, not run) | NODE-12, `node/edition-loader.ts` | High (Critical on F79's scale: pinning is the supported flow); open | Install the core copy where no edition's files can be on its resolution path, and refuse such names before anything is copied | **Yes** |
-| F86 | **R10's adversarial pass, rerun by the builder.** The legacy `RegExp` statics (the last match and its groups) are process-wide state that the lockdown leaves settable and readable, and reachable without the name (through a literal's `constructor`, a permitted global or a binding). A locked-down edition read the last match of core code run after it loaded, a secret-bearing path among them; a token was not shown to leak | NODE-3, rule (c) | Medium; open | The lockdown deletes the legacy statics before it freezes, with a test that each is gone | **Yes** |
+| F86 | **R10's adversarial pass, rerun by the builder.** The legacy `RegExp` statics (the last match and its parts, 19 accessors) are process-wide state the lockdown leaves settable and readable, and an edition reaches them without the name. Shown: a locked-down edition read the last match of the core's own route pattern, run after it loaded by the probe's code standing in for the core; a leak from the node's own serving path was not shown end to end, and a token was not shown to leak | NODE-3, rule (c) | Medium; open | The lockdown removes the legacy statics before it freezes, with a test that each is gone | **Yes** |
 | F87 | **R10's adversarial pass, rerun by the builder.** 29 more write forms pass rule (c): a computed member name, a destructuring assignment or computed key of a defining function, `__defineGetter__` by `call` or `apply` (its target is the first argument), a comma, `??`, `||` or a conditional in the written object, an identity call, an inline literal, a method or getter returning a built-in, `super` with a prototype as receiver, and others. V8 writes each with no lockdown; locked down, 27 throw (measured), the two others are F86. No committed test shows the lockdown refusing these exact forms, so under the gate's clause they keep Medium | rule (c), NODE-3 | Medium by the gate's clause (Low in substance for the 27); open | Add the 27 exact forms to the committed limit test, or state the rule as writes named directly, the lockdown being the layer for every other form | **Yes** |
-| F88 | **R10's adversarial pass.** An import with a query or a fragment passes the static rules and is refused by the load hook (fails closed); an edition named as a core dependency is copied over the core's scratch copy before the rules refuse it | `node/edition-check.ts`, `node/edition-loader.ts` | Low; logged | Refuse both statically; check the name before copying (with F85) | No; logged |
+| F88 | **R10's adversarial pass.** An import with a query or a fragment passes the static rules and is refused by the load hook (fails closed); an edition's name is checked only after its files are copied into the scratch install | `node/edition-check.ts`, `node/edition-loader.ts` | Low; logged | Refuse both statically; check the name before copying (with F85) | No; logged |
 
 ## 2. What was built
 
@@ -1894,7 +1894,9 @@ checker, which neither the node's entry nor anything it reaches before the relea
 | 18a | `packages/core/test/node/locked-import.ts` | row 18's child as a helper for other suites: a test-written edition copied into the repository's `node_modules` for one run, then a child that locks down and calls `editionFilesFor` and `importEdition`. It proves the lockdown alone refuses a form the static rules refuse too, or miss (F77's limit) | yes |
 | 18b | `packages/core/test/boundary/child-alone.ts` | the core's own child (`dist/node/edition-child.js`), started as the loader starts it, with the static rules' findings taken away: it proves the child's own layers (the report's nonce, one report required, the one import, the Proxy refusal, the permission model, the hold to the digests) on editions the rules refuse | yes (the child) |
 
-Neither is reachable from any source file. Row 3's tests in `node/start.test.ts` now run pin as its own process (`npm
+Neither is reachable from any source file. `test/release/tree.ts`, the helper that builds the test release tree, now
+copies the closure of the core's declared dependencies, not a list of its own: the parser is now one of them, so the
+listing counts nine packages. Row 3's tests in `node/start.test.ts` now run pin as its own process (`npm
 run pin`'s command), since that test's process has started nodes and is locked down.
 
 ### 18.1 What was built
@@ -1917,6 +1919,8 @@ Decisions, with what was measured:
   those paths with those bytes, `package.json` included.
 - **Tests that ran refused editions through the export check** now run them where the layer lives: the one import
   alone (`locked-import.ts`) or the child alone (`child-alone.ts`). The loader itself has no way to skip the rules.
+- **The bundle check** no longer runs the edition's rules itself on the installed edition: the loader runs them on its
+  copy first. It still starts no loader while the bundle has a finding of its own (rule (k)).
 
 ### 18.2 Tests and red-proofs
 
@@ -1947,6 +1951,8 @@ Decisions, with what was measured:
 - **`test/node/then-export.test.ts`:** the thenable is refused by the static rule and runs none of it; the one import
   alone refuses it locked down; the sibling-namespace limit is refused statically, and the one import alone takes the
   sibling's namespace.
+- **`test/boundary/bundle.test.ts`:** a bundle with a finding of its own runs no export check: an edition whose only
+  fault is export-level shows none. **`test/release/sign.test.ts`:** the listing counts nine packages.
 - **`packages/teaching/test/lockdown.test.ts`:** the loader refuses the probe edition by its static findings alone; the
   node still starts and serves it, locked down.
 
@@ -1978,10 +1984,10 @@ Decisions, with what was measured:
 ### 18.4 Adversarial pass
 
 A fresh agent attacked R10's head on its own scratch copy, by probes that import the repository read-only, loopback
-only. The builder reran each Medium-or-above reproduction on the current head, and each reproduced: F85 (High), F86
-and F87 (Medium). Low: F88. **The round stops on them** (§18.6).
+only. The builder reran every probe on the current head and rebuilt output, and each gave the pass's result: F85
+(High), F86 and F87 (Medium). Low: F88. **The round stops on them** (§18.6).
 
-What held, with evidence:
+What held, rerun by the builder:
 - **Rule (c)'s names:** of 81 resolution cases (static blocks, class fields and computed keys, catch-parameter
   defaults, loop heads, `switch`, labels, `using`, 15 parameter-default shapes, and parser differentials: type
   arguments in a `.js` file, line terminators in comments, odd whitespace, hashbang, HTML-like comments, escapes), V8
@@ -2033,10 +2039,9 @@ check differ (length and one character), and nothing says whether on purpose.
 **The stop.** R10's adversarial pass found a new High (F85) and two new Mediums (F86, F87), each rerun by the builder.
 Under the kickoff's rule the round stops here and is not parked. Every other R10 item is built, tested and held by a
 row. The questions for the gate:
-1. **F85 (High).** Refuse, in the loader, an edition name that can sit on the core copy's module search path (as the
-   release check refuses such a slot), and check the name against the core's tree before copying? Or install the
-   core copy where no edition's directory can be on its path? The builder recommends both: the name refusal is one
-   line, and the placement removes the class.
+1. **F85 (High).** Refuse, in the loader, the edition names that place its files on the core copy's resolution path,
+   checked before anything is copied? Or install the core copy where no edition's files can be on that path? The
+   builder recommends both: the refusal is one line, and the placement removes the class.
 2. **F86 (Medium).** Should the lockdown delete the legacy `RegExp` statics (19 accessors), with a test that each is
    gone after the lockdown? Recommended. It is a lockdown change, NODE-3's to state.
 3. **F87 (Medium by the clause).** Add the 27 measured forms to the committed limit test, which makes them Low under
