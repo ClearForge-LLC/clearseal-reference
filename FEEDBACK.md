@@ -2452,6 +2452,9 @@ Reduction pass (diff): −2 net · 1 duplicate removed · 1 dead path removed ·
 - Deletion rows: §20.3. The coverage detector: 21 of 21.
 - The leak gate over the tree and the history; tsc and eslint over every changed file.
 - CI: the interim head (`0381437`) ran every job; Ubuntu's suite passed, and Windows' failed one control: both of the
-  dispatcher's connections reached the listener there, but said nothing before they closed. Why is not measured (the
-  child's exit at 300 ms cutting the request is the likely reading). The control now waits a second and counts a
-  connection that said nothing as live, since it reached the listener. CI on the parked head: in the park report.
+  dispatcher's connections reached the listener there, but said nothing before they closed. The control now waits a
+  second and counts a connection that said nothing as live, since it reached the listener. On the parked head's run
+  Windows still heard two silent connections after the longer wait, so the child's exit cutting the request is not the
+  cause; why the dispatcher writes no request there is not measured. Each still opened a connection from a process
+  with no lockdown, which is what the control must show. CI on the parked head (`c2f763d`, run 51123339652): every
+  job passed.
