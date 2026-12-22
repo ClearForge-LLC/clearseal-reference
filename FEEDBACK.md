@@ -1574,8 +1574,8 @@ applied, for the owner:
 
 ### 16.6 Gates
 
-- `node scripts/check.mjs` in a capped scope on the head before this section: 22 steps, each exited 0. The suite
-  passed 2,145 tests in 138 files, with 7 skipped as declared. Its first run found F70.
+- `node scripts/check.mjs` in a capped scope on the head before this section's last edit: 22 steps, each exited 0.
+  The suite passed 2,146 tests in 138 files, with 7 skipped as declared. Its first full run found F70.
 - Rows and stubs as in §16.3. Lint and both typecheck configurations are inside that run.
 - The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
   credential. The overlap check against the private notes found phrases in the first drafts of the rules and the
