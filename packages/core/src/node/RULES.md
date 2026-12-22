@@ -551,11 +551,11 @@ edition before it is installed, and the lockdown holds the node's process whatev
     prototype's. A built-in reachable only deeper (an object a method returns, its prototype's prototype) can change
     without changing it, and no start compares Node's version, so a Node other than the pinned one (24.21.0) is held
     to the table only at those two levels. WebCrypto is measured on one algorithm for each method that takes bytes (HMAC,
-    AES-GCM, AES-CTR, PBKDF2, HKDF, ML-KEM), and on three of its byte parameters (a PBKDF2 salt, HKDF's info,
-    AES-GCM's additional data); the other algorithms, an IV, a counter, RSA-OAEP's label and a signature given to
-    `verify` are not measured, and rest on Node copying every byte input of an asynchronous job as it is made (read,
-    not measured). The `view-only` class rests on the web streams being JavaScript in Node 24.21: the measurement cannot
-    tell a JavaScript reader that refuses a detached view from a native one that does, as the decompressing stream
+    AES-GCM, AES-CTR, PBKDF2, HKDF, ML-KEM, RSA-OAEP), and on its byte parameters: a PBKDF2 salt, HKDF's info, AES-GCM's
+    IV and additional data, AES-CTR's counter, RSA-OAEP's label and the signature `verify` is given, each copied at the
+    call (measured). Its other algorithms are not measured: that Node copies their inputs as it does these is assumed.
+    The `view-only` class rests on the web streams being JavaScript in Node 24.21 (assumed, not measured): the
+    measurement cannot tell a JavaScript reader that refuses a detached view from a native one that does, as the decompressing stream
     did. A probe whose plain call answers nothing fails the inventory, so a probe that only refuses measures no
     class. A resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a cage step under it
     fails (`EFAULT`) and reads or writes nothing else (measured); the static rules pass an edition that makes one,

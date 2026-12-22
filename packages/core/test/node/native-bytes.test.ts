@@ -50,6 +50,10 @@ const PROBES = `{
   "crypto.subtle.deriveKey (salt)": async (v) => crypto.subtle.exportKey("raw", await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: v, iterations: 2 }, keys.pbkdf2, { name: "HMAC", hash: "SHA-256", length: 256 }, true, ["sign"])),
   "crypto.subtle.deriveBits (HKDF info)": (v) => crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(16), info: v.subarray(0, 1024) }, keys.hkdf, 256),
   "crypto.subtle.encrypt (additionalData)": (v) => crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(12), additionalData: v }, keys.gcm, new Uint8Array(16)),
+  "crypto.subtle.encrypt (iv)": (v) => crypto.subtle.encrypt({ name: "AES-GCM", iv: v }, keys.gcm, new Uint8Array(1024)),
+  "crypto.subtle.decrypt (counter)": (v) => crypto.subtle.decrypt({ name: "AES-CTR", counter: v, length: 64 }, keys.ctr, new Uint8Array(1024)),
+  "crypto.subtle.verify (signature)": (v) => crypto.subtle.verify("HMAC", keys.hmac, v, new Uint8Array(1024)),
+  "crypto.subtle.decrypt (RSA-OAEP label)": (v) => crypto.subtle.decrypt({ name: "RSA-OAEP", label: v }, keys.oaep.privateKey, keys.oaepCiphertext),
   "crypto.subtle.decapsulateBits": (v) => crypto.subtle.decapsulateBits({ name: "ML-KEM-768" }, keys.kem.privateKey, v),
   "crypto.subtle.decapsulateKey": async (v) => crypto.subtle.exportKey("raw", await crypto.subtle.decapsulateKey({ name: "ML-KEM-768" }, keys.kem.privateKey, v, { name: "HMAC", hash: "SHA-256" }, true, ["sign"])),
   "crypto.subtle.unwrapKey": async (v) => crypto.subtle.exportKey("raw", await crypto.subtle.unwrapKey("raw", v, keys.ctrWrap, { name: "AES-CTR", counter: new Uint8Array(16), length: 64 }, { name: "HMAC", hash: "SHA-256" }, true, ["sign"])),
@@ -94,12 +98,16 @@ const keys = {
 };
 keys.ciphertext = (await crypto.subtle.encapsulateBits({ name: "ML-KEM-768" }, keys.kem.publicKey)).ciphertext;
 keys.mac = await crypto.subtle.sign("HMAC", keys.hmac, new Uint8Array(SIZE).fill(0x41));
+keys.shortMac = new Uint8Array(await crypto.subtle.sign("HMAC", keys.hmac, new Uint8Array(1024)));
+keys.oaep = await crypto.subtle.generateKey({ name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, false, ["encrypt", "decrypt"]);
+keys.oaepCiphertext = await crypto.subtle.encrypt({ name: "RSA-OAEP", label: new Uint8Array(SIZE).fill(0x41) }, keys.oaep.publicKey, new Uint8Array(16));
 /** A stream's whole output, bytes concatenated or text joined. */
 const readAll = async (readable) => { const parts = []; const r = readable.getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; parts.push(value); } return typeof parts[0] === "string" ? parts.join("") : Buffer.concat(parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength))); };
 const probes = ${PROBES};
 const busy = () => Array.from({ length: 4 }, () => crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new Uint8Array(16), iterations: 200000 }, pbkdf2, 256));
 const tick = () => new Promise((r) => setImmediate(r));
-const original = (name) => (name === "DecompressionStream" ? new Uint8Array(gzipSync(Buffer.alloc(SIZE, 0x41))) : name.startsWith("crypto.subtle.decapsulate") ? new Uint8Array(keys.ciphertext.slice(0)) : new Uint8Array(SIZE).fill(0x41));
+// Each probe's own input, of the size its parameter takes: a fixed-size one is still a view an edition could free.
+const original = (name) => (name === "DecompressionStream" ? new Uint8Array(gzipSync(Buffer.alloc(SIZE, 0x41))) : name.startsWith("crypto.subtle.decapsulate") ? new Uint8Array(keys.ciphertext.slice(0)) : name.endsWith("(iv)") ? new Uint8Array(12).fill(0x41) : name.endsWith("(counter)") ? new Uint8Array(16).fill(0x41) : name.endsWith("(signature)") ? keys.shortMac.slice(0) : new Uint8Array(SIZE).fill(0x41));
 const norm = (x) => x instanceof ArrayBuffer || ArrayBuffer.isView(x) ? createHash("sha256").update(new Uint8Array(x.buffer ?? x, x.byteOffset ?? 0, x.byteLength)).digest("hex").slice(0, 16) : typeof x === "string" ? "text " + createHash("sha256").update(x).digest("hex").slice(0, 16) : String(x);
 const kept = [];
 const once = async (name, k, act) => {
@@ -173,12 +181,12 @@ void describe("CSR-WO-3004a (F106, NODE-13): no global the lockdown leaves hands
     const probesOf = (cls: string): string[] => Object.keys(per).filter((k) => Object.entries(MEASURED_BY).some(([n, probe]) => GLOBAL_CLASSES[n]?.[0] === cls && (k === probe || (probe.endsWith(".") && k.startsWith(probe)))));
     for (const k of probesOf("copies")) assert.ok((per[k] ?? "").split(/ (?=\d+:)/).every((e) => /^\d+:as called\/held$/.test(e)), `${k} reads its bytes as called: ${per[k] ?? ""}`);
     for (const k of probesOf("view-only")) assert.ok(!/read later\/held/.test(per[k] ?? ""), `${k} reads only the live view: ${per[k] ?? ""}`);
-    // WebCrypto: each method that takes bytes is measured above on its data, for one algorithm, and three byte parameters
-    // (a salt, HKDF's info, AES-GCM's additional data). Other algorithms, an IV, a counter, RSA-OAEP's label and a
-    // signature given to verify are not measured: a stated limit (node/RULES.md NODE-13).
+    // WebCrypto: each method that takes bytes is measured above on its data, for one algorithm, and on its byte
+    // parameters: a salt, HKDF's info, AES-GCM's IV and additional data, AES-CTR's counter, RSA-OAEP's label, and the
+    // signature verify is given. Other algorithms are not measured: a stated limit (node/RULES.md NODE-13).
     const measured = Object.keys(per).filter((k) => k.startsWith("crypto.subtle.")).map((k) => (k.split(".")[2] ?? "").split(" ")[0]);
-    // No byte data of their own to measure: wrapKey's only bytes are its algorithm's (an IV, a counter), not measured
-    // here (a stated limit, node/RULES.md NODE-13).
+    // No byte data of their own to measure: wrapKey's only bytes are its algorithm's (an IV, a counter), whose
+    // conversion is measured above on encrypt and decrypt.
     const noBytes = ["constructor", "encapsulateBits", "encapsulateKey", "exportKey", "generateKey", "getPublicKey", "wrapKey"];
     assert.deepEqual(subtle.filter((m) => !noBytes.includes(m) && !measured.includes(m)), [], "a WebCrypto method that takes bytes and is not measured");
   });
