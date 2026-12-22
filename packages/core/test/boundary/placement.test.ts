@@ -184,7 +184,7 @@ console.log(JSON.stringify(seen));
     }
   });
 
-  void it("the edition's own paths: a link it ships is refused at setup, its own node_modules is not copied, and a package field that leads out of its package is a static finding: no child starts", () => {
+  void it("the edition's own paths: a link it ships is refused at setup, its own node_modules is not copied, a package field that leads out of its package is a static finding, and so is a self-reference by name or subpath, which with the rules taken away shadows nothing: no child starts", () => {
     const linked = shadowing("@example/linked");
     try {
       symlinkSync(join(linked, "index.js"), join(linked, "l.js"));
@@ -194,14 +194,32 @@ console.log(JSON.stringify(seen));
     const r1 = loadEdition(linked, "exports");
     if (existsSync(join(linked, "l.js"))) assert.match(r1.ok ? "" : r1.detail, /l\.js is a link/);
     for (const [label, fields] of [
-      ["main", { main: "../../../core/node_modules/z-schema/index.js" }],
-      ["exports", { exports: { ".": { default: "../../../core/node_modules/z-schema/index.js" } } }],
+      ["main", { main: "../../../../core/node_modules/z-schema/package.json" }],
+      ["exports", { exports: { ".": { default: "../../../../core/node_modules/z-schema/package.json" } } }],
     ] as const) {
       const dir = shadowing(`@example/escape-${label}`);
       const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
       writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, ...fields }));
       const r = loadEdition(dir, "exports");
-      assert.equal(r.ok ? "" : r.stage, "check", `${label}: ${shown(r)}`);
+      // The target is a file of the placed core's root, which exists. The stand-ins are findings of their own, so the
+      // stage alone would hold with this rule taken away: the finding is named.
+      assert.ok(!r.ok && r.stage === "check" && (r.findings ?? []).some((f) => f.file === "package.json" && f.rule === "entry-unread" && f.detail.endsWith("which resolves outside the edition")), `${label}: ${shown(r)}`);
+    }
+    // Self-reference: an edition that imports its own name, or a subpath of it, is a static finding; with the rules taken
+    // away, the import resolves in the edition's root, where no package of the core's tree is, and nothing is shadowed.
+    for (const [label, entry, fields] of [
+      ["its own name", 'import "@example/self-name";\n', {}],
+      ["a subpath of its own name", 'import "@example/self-sub/z";\n', { exports: { ".": { default: "./index.js" }, "./z": "./z-schema/index.js" } }],
+    ] as const) {
+      const name = label === "its own name" ? "@example/self-name" : "@example/self-sub";
+      const dir = shadowing(name);
+      writeFileSync(join(dir, "index.js"), entry + readFileSync(join(dir, "index.js"), "utf8"));
+      const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, ...fields }));
+      const r = loadEdition(dir, "exports");
+      assert.ok(!r.ok && r.stage === "check" && (r.findings ?? []).some((f) => f.file === "index.js" && f.rule === "import-outside-exports" && f.detail.includes(name)), `${label}: ${shown(r)}`);
+      const u = attempt(label, () => childUnjudged(dir));
+      assert.ok(!(u.ok && "shadowed" in u.result), `${label}: the core loaded the edition's stand-in: ${shown(u)}`);
     }
   });
 });
