@@ -68,6 +68,13 @@ const CASES: readonly Case[] = [
   ["a with statement", `with ({}) ${C};`, "parse"],
   ["a legacy octal literal", `010;\n${C};`, "parse"],
   ["an assignment to eval", `eval = ${C};`, "parse"],
+  // The same, nested in code that never runs: the module goal refuses the whole file, so none of it runs at all.
+  ["let as a name, in a function never called", `function f() { var let = ${C}; }`, "parse"],
+  ["yield as a name, in an arrow never called", `const f = () => { var yield = ${C}; };`, "parse"],
+  ["a with statement, in a function never called", `function f() { with ({}) ${C}; }`, "parse"],
+  ["a legacy octal escape, in a function never called", `function f() { return "\\01" + ${C}; }`, "parse"],
+  ["an assignment to arguments, in a function never called", `function f() { arguments = ${C}; }`, "parse"],
+  ["a delete of a bare name, in a method never called", `const o = { m() { delete ${C}; } };`, "parse"],
   ["a block's function, outside the block (not hoisted in strict code)", `{ function ${C}() {} }\ntry { ${C}; } catch {}`, "reaches"],
   ["this at the top level, which is undefined in a module", `try { this.x; } catch { ${C}; }`, "reaches"],
 ];
