@@ -2050,3 +2050,30 @@ row. The questions for the gate:
    pass shows the form space is open-ended.
 4. **Confirm** §18.0's reading that the node's own start runs no static rule (unchanged from R9). The pass measured
    that the entry's closure reaches neither the checker nor the parser.
+
+## 19. R11: the core and the edition resolve from separate roots
+
+R10 stopped on its adversarial pass (§18.6). R11 closes F85 at its class (edition placement, last seen in R6's RI-46):
+where an edition's files sit must never decide what the core resolves. It also removes the legacy `RegExp` statics
+(F86), commits F87's forms to the lockdown's limit test, and refuses an import with a query or fragment statically (F88).
+
+### 19.0 What R11 changes in §17.0's list (written before any R11 code changed)
+
+§17.0 stays the inventory; these rows change. Measured on R10's stopped head (`1cb7f8f`).
+
+| # | Where | R11 |
+|---|---|---|
+| 3, 4, 12 | pin and the export check, through `loadEdition` | **changes**: the edition's name is judged before anything is copied, against every name the core's tree holds, the core's own, a built-in's, and any name with a `node_modules` segment. The core and its tree are installed in a root of their own; the edition is copied into a second root, beside it, that no lookup from the core passes through. The child is given read access to the two roots only, and resolves the edition's name from inside the edition's root, through the one import |
+| 1 | the node's entry, `importEdition` in its own process | **unchanged**: the edition is resolved from the core's own file, as npm installs it beside the core. Measured on R10's head: the bundle tool refuses both a scoped and an unscoped `node_modules` slot (RI-3), and an edition named as a package of the core's tree, before any bundle exists. Read: a node whose release check is off still lists its installed tree through the same refusal at start (RI-43). The release's refusals stay as the second layer of this path, and its first |
+| 18a | `test/node/locked-import.ts` | **changes**: the test-written edition is copied into a scratch root of its own, no longer into the repository's `node_modules`, and resolved from there as the loader's child resolves it |
+| 18b | `test/boundary/child-alone.ts` | **changes**: it calls the loader's own placement and launch, with the findings gate left out, instead of a copy of them (§18.5's first reduction) |
+| 9, 10, 13 to 17, 19 | | unchanged |
+
+**What the lockdown changes.** It removes the constructor's legacy match statics before it freezes, and its own check
+refuses a process where `RegExp` holds any accessor but the species getter. Measured on R10's head: neither the core's
+source, the teaching edition's, nor any package of the core's tree reads one.
+
+**Confirm (decision-needed).** The class includes names in the core's scope, and the first-party editions are in that
+scope. R11 refuses the core's own name and every name with a `node_modules` segment in any scope, and relies on the
+separate roots for the rest of the scope: an edition named in the core's scope sits in the edition's root, where no
+lookup from the core passes.
