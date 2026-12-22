@@ -529,24 +529,47 @@ edition before it is installed, and the lockdown holds the node's process whatev
     copies nothing, then free it through one of these routes, so Node read memory other objects owned by then
     (measured). The lockdown deletes every global that hands bytes to such work uncopied, `UNCOPIED_BYTE_GLOBALS`: the
     compression streams, whose chunks zlib reads where they lie, on the thread pool. `verifyLockdown` refuses a process
-    where either is reachable from the global object, by `in`. The inventory (`test/node/native-bytes.test.ts`) classes
-    every global name the lockdown leaves, so a name a later Node adds fails it until it is classed, and measures every
-    one that takes bytes, in a locked-down process with no static rule, under a busy thread pool: each copies the bytes
-    at the call (the blob store, the fetch bodies, every WebCrypto method that takes bytes, a clone, a port's message,
-    `Buffer`, the decoder) or reads them later only through the live view (the web streams, which are JavaScript), so a
-    view freed after the call takes nothing of anyone else's with it. No file of the core or of its tree uses either
-    deleted global. A
-    resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a cage step under it fails
-    (`EFAULT`) and reads or writes nothing else (measured); the static rules pass an edition that makes one, through a
-    buffer's `constructor`, and `crypto.subtle`, the one permitted global that does asynchronous work, copies its input
-    (measured).
+    where either is reachable from the global object, by `in`. No file of the core or of its tree uses either.
+  - **Fail-closed on every global (F106, the gate's ruling):** `GLOBAL_CLASSES` (`node/lockdown.ts`) classes each
+    name the global object holds after the lockdown: `copies` (it takes a byte view and copies it, or reads it whole,
+    at the call), `view-only` (it holds a view only in JavaScript and reads it later through the live view, the web
+    streams) or `none` (it hands no byte view to asynchronous native work), with a fingerprint of its members: its
+    own keys and those of its `prototype` (a constructor) or of its prototype (any other object). `verifyLockdown`,
+    last of its checks, refuses a process holding a name the table does not class or a classed name whose members
+    differ, so a Node that adds a global, or a member to one, stops the start until the name is measured and classed.
+    The inventory (`test/node/native-bytes.test.ts`) reads the table and measures every name classed as taking bytes,
+    in a locked-down process with no static rule, under a busy thread pool. A name so classed that no probe answers
+    for fails it. Each `copies` name reads its bytes as called at every delay; no `view-only` name answers the original
+    bytes once the view is gone. Each runs from a file: a script given with `-e` sees every built-in module as a global,
+    which the check refuses as unclassed.
+  - **What this takes away from edition authors, stated:** no compression or decompression at all, since
+    `CompressionStream` and `DecompressionStream` are gone and `node:zlib` was never importable;
+    `ArrayBuffer.prototype.transfer` and `transferToFixedLength` are gone too (`slice`, or `structuredClone` with no
+    transfer list, copies instead). A platform global a later Node adds is unavailable until it is measured and
+    classed, and so is a later Node whose classed globals gained a member: the start is refused, not the global hidden.
+  - **Limits of the classification, stated:** the fingerprint reads two levels of names, a global's own and its
+    prototype's. A built-in reachable only deeper (an object a method returns, its prototype's prototype) can change
+    without changing it, and no start compares Node's version, so a Node other than the pinned one (24.21.0) is held
+    to the table only at those two levels. WebCrypto is measured on one algorithm for each method that takes bytes (HMAC,
+    AES-GCM, AES-CTR, PBKDF2, HKDF, ML-KEM), and on three of its byte parameters (a PBKDF2 salt, HKDF's info,
+    AES-GCM's additional data); the other algorithms, an IV, a counter, RSA-OAEP's label and a signature given to
+    `verify` are not measured, and rest on Node copying every byte input of an asynchronous job as it is made (read,
+    not measured). The `view-only` class rests on the web streams being JavaScript in Node 24.21: the measurement cannot
+    tell a JavaScript reader that refuses a detached view from a native one that does, as the decompressing stream
+    did. A probe whose plain call answers nothing fails the inventory, so a probe that only refuses measures no
+    class. A resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a cage step under it
+    fails (`EFAULT`) and reads or writes nothing else (measured); the static rules pass an edition that makes one,
+    through a buffer's `constructor`. Several permitted globals start asynchronous work (the blob store's reads,
+    WebCrypto's jobs, the fetch bodies); each copies its input at the call (measured).
   - Red-proofs (`test/node/lockdown.test.ts`): "NODE-13 (CSR-WO-3004a R13-1): after the lockdown neither ArrayBuffer
     method that frees memory at once is defined; the check refuses a process where one was fixed first", "NODE-3
     (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory
     still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses
     a process whose stat base or an error class was left unfrozen", "NODE-13 (CSR-WO-3004a F106): after the lockdown
     neither compression stream is a global; the check refuses a process where one was fixed first, or sits on a
-    prototype of the global object". (`test/node/native-bytes.test.ts`, F106): "the inventory: every global name after
+    prototype of the global object", "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a
+    global the lockdown does not class, a classed one whose members are not those classed, a name on the global
+    object's prototypes, or a self name that is not the global object, and a process as Node makes it passes". (`test/node/native-bytes.test.ts`, F106): "the inventory: every global name after
     the lockdown is classed, the compression streams are gone, and every global that takes bytes copies them or reads
     only the live view", and its control, "… where no lockdown ran, the same measurement finds the compression stream
     holding the memory under native work, …".

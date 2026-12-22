@@ -1,10 +1,9 @@
 # CSR-WO-3004a — Copies at the cage's native boundary, frozen data back
 
-> **Status: built, then stopped on a new finding of its own adversarial pass (FEEDBACK §21.4).** Started on the gate's
-> go of 2026-12-22, after PR #167 (`CSR-WO-3004`) merged. It is that work order's thirteenth round, run as a work order
-> of its own. No release until it lands. The cage's copy and its plain data hold. The lockdown alone does not hold the
-> class against Node's own asynchronous work, which edition code past the static rules could call; the question of
-> which side to close is the architect's.
+> **Status: built and parked (FEEDBACK §21).** Started on the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`)
+> merged. It is that work order's thirteenth round, run as a work order of its own. No release until it lands. Its
+> adversarial pass found that the lockdown alone did not hold the class against Node's own asynchronous work (F106);
+> the gate ruled the consumers deleted and the inventory made fail-closed, which item 4 builds.
 >
 > **Security-critical.** It changes what crosses the cage's boundary in both directions. The architect reviews it, and
 > an external red team runs before merge.
@@ -41,6 +40,12 @@ core's own classes.
    (NODE-3):** the lockdown freezes the stat and directory-entry prototypes and the core's handed errors.
 3. **The two Lows stated or bounded** (FEEDBACK §21.1): the global object staying extensible, and the static rules'
    time at the node's start.
+4. **The second layer for Node's own work (F106, the gate's ruling; NODE-13).** The lockdown deletes the globals that
+   hand bytes to asynchronous native work uncopied (the compression streams), classes every global it leaves as
+   copying its bytes, reading only the live view, or taking none, with a fingerprint of its members, and its check
+   refuses a start holding a global it does not class. A test measures every global classed as taking bytes. **What
+   edition authors lose, stated:** compression of any kind, and `ArrayBuffer`'s `transfer` and
+   `transferToFixedLength`; a global a later Node adds is unavailable, and stops the start, until it is classed.
 
 ## Passes
 

@@ -573,6 +573,8 @@ const arrayBufferPrototype = ArrayBuffer.prototype as unknown as Record<string, 
  * leaves (`test/node/native-bytes.test.ts`): the compression streams (zlib reads each chunk where it lies, later); every
  * other global that takes bytes copies them at the call or reads them only through the live view. No file of the core
  * or of its tree uses either. Deleted before the walk; verifyLockdown refuses a process where either remains.
+ * belt-and-suspenders: GLOBAL_CLASSES classes neither, so the fail-closed check would refuse a remaining one as
+ * unclassed too; this check names it, and the gate's ruling on F106 asks for it.
  */
 export const UNCOPIED_BYTE_GLOBALS: readonly string[] = freeze(["CompressionStream", "DecompressionStream"]);
 
