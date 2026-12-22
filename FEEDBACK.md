@@ -1624,19 +1624,39 @@ documented commands. "Locked down" means `lockDown()` ran in that process before
 | 15 | `packages/core/test/release/loads.test.ts` | the installed teaching edition's built entry, to record which files a start loads | no | stated: the first-party edition this repository builds; listed |
 | 16 | `packages/core/test/fixtures/tools.ts`, `containment-tools.ts`, imported statically by the transport and containment tests | definitions modules, not editions (no package); their headers regenerate their manifests with `npm run pin` | no | **changes**: pin no longer loads a bare module, so the headers name a test-side regeneration that imports the fixture statically |
 | 17 | Every test that starts the node's entry as a process with `CLEARSEAL_EDITION` (release, bundle, installed, lockdown, network-globals, teaching lockdown and p1-exit tests), `dev/as-harness/walkthrough.ts`, the bundle-offline job | the edition through row 1 | yes | stays: the node's path |
+| 18 | `packages/core/test/node/edition-files.test.ts` | test-written editions, in children it starts with script text: each locks down, then `editionFilesFor` and `importEdition`; one calls `importEdition` without the lockdown and is refused by the hook probe | yes, but the one refused | stays: it tests the one door itself; the refusal without the lockdown becomes `importEdition`'s own |
+| 19 | `packages/teaching/test/fixtures/lockdown-probe` | a fixture edition, through the node's entry (row 17) | yes | stays |
+
+**Script text handed to a child node**, which a parser of this repository's files reads as a string, not a call:
+`edition-files.test.ts` (row 18, the only one that loads an edition), `node/lockdown.test.ts`, `node/preload.test.ts`,
+`containment/corrections.test.ts`, `boundary/install-time.test.ts`, `pinning/vectors.test.ts`,
+`tooling/deletion-baseline.test.ts` and the release check's worker source (`release/start-check.ts`). The structural
+test lists these files by name, so a new one is named before it passes, and states that it cannot read inside them.
+
+**Workers:** the schema pool's worker (`transport/schema-pool.ts`, the release check's variant in
+`release/start-check.ts`) and its tests run the core's schema worker, never edition code.
 
 **Not edition code, read and set aside:** `dev/as-harness/server.ts` and `walkthrough.ts` (the identity provider and
 the client library), `spikes/0100-protocol/probe.ts` and `spikes/2010-interop/probe.ts` (the protocol library), the
 workflow scripts' tests (their own source as `data:` modules), `test/containment/*` (the harness and the cage),
 `test/node/lockdown.test.ts`, `preload.test.ts` and `release-start.test.ts` (the core, test-written preloads),
 `test/pinning/vectors.test.ts`, `scripts/*.mjs` (they spawn tests; none imports a module by a computed path), the
-leak gate and the lint configuration.
+leak gate and the lint configuration, the packages' `build` scripts (they remove `dist` and run the compiler), and
+provenance's `npm pack` (scripts disabled; it packs, it runs nothing).
 
 **The documented commands that load an edition:** `npm run pin -- approve` (`node/RULES.md` NODE-1 and NODE-9's limits,
 the teaching README's store section, `docs/canonical-form.md`'s regeneration note, the CHANGELOG's operator path),
 `npm run boundary -- <bundle>` (README step 2, release RULES), the node's entry (README), and `npm run tour`. R9 moves
 the first two onto the one loader and rewrites NODE-1 and the teaching README to say pin loads the edition the node's
 way; the work orders under `docs/work-orders/` are history and stay as written.
+
+**How "one loader" is read here (decision-needed, Confirm).** A node serves its handlers in its own process, so it
+cannot take the edition back as plain data from a child. The one door is therefore `importEdition`: the only import of
+an edition's entry in the repository, refusing to run in a process the lockdown has not locked down. The node's entry
+calls it in its own locked-down process (row 1). Every other purpose (the export check, pin, any later tool) reaches it
+only through the core's child loader: a child process that locks itself down as the export check's did, and whose one
+authenticated report line is all that comes back, as data. So the node, the export check and pin load an edition by one function, under one lockdown,
+and only the node keeps the values.
 
 **What the structural test holds**, built from this list: every `import(` and `require(` in the repository (core,
 command-line tools, scripts, teaching, spikes, harness) is read with the TypeScript parser. One whose specifier is a
