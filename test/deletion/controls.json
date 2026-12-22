@@ -16157,7 +16157,7 @@
     {
       "id": "lockdown-timer-facade",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3004 R1-2, NODE-5: the timer globals an edition can name are the facade's, which hands out no Node timer (the stub leaves Node's, with the check's clause for them)",
+      "control": "CSR-WO-3004 R1-2, NODE-5: the timer globals an edition can name are the facade's, which hands out no Node timer (the stub leaves Node's, with the check's clause for them and the classification's fingerprint of them, CSR-WO-3004a F106, a later layer that refuses the same start)",
       "touches": [
         "packages/core/src/node/lockdown.ts"
       ],
@@ -19692,7 +19692,7 @@
         "packages/core/test/node/lockdown.test.ts"
       ],
       "mustFail": [
-        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes"
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, a classed one whose members are not those classed, a name on the global object's prototypes, or a self name that is not the global object, and a process as Node makes it passes"
       ]
     },
     {
@@ -19707,7 +19707,7 @@
         "packages/core/test/node/lockdown.test.ts"
       ],
       "mustFail": [
-        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes"
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, a classed one whose members are not those classed, a name on the global object's prototypes, or a self name that is not the global object, and a process as Node makes it passes"
       ]
     },
     {
@@ -19783,6 +19783,36 @@
       ],
       "mustFail": [
         "a read and a readFile read into the cage's own buffer, in steps of at most 64 KiB, and copy out once the step has settled; readFile hands a buffer no step wrote into"
+      ]
+    },
+    {
+      "id": "lockdown-classes-prototypes",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (F106, fail-closed): a name held on a prototype of the global object before Object.prototype is unclassed",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-classes-prototypes.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, a classed one whose members are not those classed, a name on the global object's prototypes, or a self name that is not the global object, and a process as Node makes it passes"
+      ]
+    },
+    {
+      "id": "lockdown-classes-self",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (F106, fail-closed): a self name (global, globalThis) that is not the global object is unclassed",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-classes-self.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, a classed one whose members are not those classed, a name on the global object's prototypes, or a self name that is not the global object, and a process as Node makes it passes"
       ]
     }
   ]

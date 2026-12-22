@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -703,7 +703,7 @@
-     }
-     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) continue;
-     const members = globalMembers(name);
--    if (members !== (GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]) out[out.length] = `${name} (members ${members}, classed with ${(GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]})`;
-+    if (members !== members) out[out.length] = `${name} (members ${members}, classed with ${(GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]})`;
+@@ -712,7 +712,7 @@
+     const entry = GLOBAL_CLASSES[name] as readonly [GlobalClass, ...string[]];
+     let known = false;
+     for (let j = 1; j < entry.length; j++) if (entry[j] === members) known = true;
+-    if (!known) out[out.length] = `${name} (members ${members}, classed with ${entry[1] as string})`;
++    if (!known && (false as boolean)) out[out.length] = `${name} (members ${members}, classed with ${entry[1] as string})`;
    }
-   return out;
- }
+   // A bare name resolves through the global object's prototypes too: each one before Object.prototype (a frozen
+   // intrinsic, the language's) holds nothing but its constructor.

@@ -1,10 +1,10 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -698,7 +698,6 @@
+@@ -700,7 +700,6 @@
      const name = keys[i];
      if (typeof name !== "string") continue;
      if (!hasOwnOwn(GLOBAL_CLASSES, name)) {
 -      out[out.length] = `${name} (not classed)`;
        continue;
      }
-     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) continue;
+     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) {
