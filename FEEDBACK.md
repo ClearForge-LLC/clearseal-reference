@@ -350,10 +350,15 @@ pass's documentation items were already fixed on the head it did not see.
 | F82 | **R9's adversarial pass.** Rule (c)'s write check misses a defining function reached indirectly, a prototype reached through an instance, and a built-in module's object (8 forms, rerun by the builder; **corrected in R10: 9 forms beside F77's alias**, counted from the pass's own probe) | rule (c) | Medium; **fixed (R10-4)**: 16 forms tested against V8, each refused; a binding's value is F77's limit | Follow those forms to their target and treat a built-in module's object as a global; or state the check as the lockdown's second layer (NODE-3 freezes each) | **Yes** |
 | F83 | **R9's adversarial pass, reported, not rerun by the builder.** The structural test finds load sites by their spelling; the pass planted seven other spellings of a load and each passed it. Its sweep found none in the tree today | `test/node/one-door.test.ts` | Low; logged | Read the sites from the binder, as rule (c) does | No; logged |
 | F84 | **R9's adversarial pass, confirming F72's stated limit.** A `then` that hands on a namespace of the edition's own passes the runtime check; the static rule refuses it | NODE-9 | Low; stated (R9) | As F72 | No; logged |
-| F85 | **R10's adversarial pass, rerun by the builder.** Edition placement: the name of an edition the loader admits can put the edition's own files where the core's scratch copy resolves its dependencies, so edition code runs in the loader's child before the lockdown and outside the one import, unseen by the static rules. Shown: a forged report, and a pin of entries the edition does not define. No road to `process` was found; the permission model held. The release path refuses such names already (read, not run) | NODE-12, `node/edition-loader.ts` | High (Critical on F79's scale: pinning is the supported flow); open | Install the core copy where no edition's files can be on its resolution path, and refuse such names before anything is copied | **Yes** |
-| F86 | **R10's adversarial pass, rerun by the builder.** The legacy `RegExp` statics (the last match and its parts, 19 accessors) are process-wide state the lockdown leaves settable and readable, and an edition reaches them without the name. Shown: a locked-down edition read the last match of the core's own route pattern, run after it loaded by the probe's code standing in for the core; a leak from the node's own serving path was not shown end to end, and a token was not shown to leak | NODE-3, rule (c) | Medium; open | The lockdown removes the legacy statics before it freezes, with a test that each is gone | **Yes** |
-| F87 | **R10's adversarial pass, rerun by the builder.** 29 more write forms pass rule (c): a computed member name, a destructuring assignment or computed key of a defining function, `__defineGetter__` by `call` or `apply` (its target is the first argument), a comma, `??`, `||` or a conditional in the written object, an identity call, an inline literal, a method or getter returning a built-in, `super` with a prototype as receiver, and others. V8 writes each with no lockdown; locked down, 27 throw (measured), the two others are F86. No committed test shows the lockdown refusing these exact forms, so under the gate's clause they keep Medium | rule (c), NODE-3 | Medium by the gate's clause (Low in substance for the 27); open | Add the 27 exact forms to the committed limit test, or state the rule as writes named directly, the lockdown being the layer for every other form | **Yes** |
-| F88 | **R10's adversarial pass.** An import with a query or a fragment passes the static rules and is refused by the load hook (fails closed); an edition's name is checked only after its files are copied into the scratch install | `node/edition-check.ts`, `node/edition-loader.ts` | Low; logged | Refuse both statically; check the name before copying (with F85) | No; logged |
+| F85 | **R10's adversarial pass, rerun by the builder.** Edition placement: the name of an edition the loader admits can put the edition's own files where the core's scratch copy resolves its dependencies, so edition code runs in the loader's child before the lockdown and outside the one import, unseen by the static rules. Shown: a forged report, and a pin of entries the edition does not define. No road to `process` was found; the permission model held. The release path refuses such names already (read, not run) | NODE-12, `node/edition-loader.ts` | High (Critical on F79's scale); **fixed in R11** | R11: the loader's two roots, and the name refused before anything is copied (§19.1); the class held by `test/boundary/placement.test.ts` | Fixed |
+| F86 | **R10's adversarial pass, rerun by the builder.** The legacy `RegExp` statics (the last match and its parts, 19 accessors) are process-wide state the lockdown leaves settable and readable, and an edition reaches them without the name. Shown: a locked-down edition read the last match of the core's own route pattern, run after it loaded by the probe's code standing in for the core; a leak from the node's own serving path was not shown end to end, and a token was not shown to leak | NODE-3, rule (c) | Medium; **fixed in R11** | R11: the lockdown deletes every accessor of the constructor but the species getter, and its check refuses a process that keeps one (NODE-3) | Fixed |
+| F87 | **R10's adversarial pass, rerun by the builder.** 29 more write forms pass rule (c): a computed member name, a destructuring assignment or computed key of a defining function, `__defineGetter__` by `call` or `apply` (its target is the first argument), a comma, `??`, `|| **Low (R11)**: the committed limit test shows the lockdown refusing each of the 29 exact forms | R11: the forms in `test/boundary/free-names.test.ts`'s limit test; rule (c)'s write check stated as writes it can name directly (NODE-12) | No; logged | Add the 27 exact forms to the committed limit test, or state the rule as writes named directly, the lockdown being the layer for every other form | **Yes** |
+| F88 | **R10's adversarial pass.** An import with a query or a fragment passes the static rules and is refused by the load hook (fails closed); an edition's name is checked only after its files are copied into the scratch install | `node/edition-check.ts`, `node/edition-loader.ts` | Low; **fixed in R11** | R11: a relative import carrying a query string or a fragment is a finding (rule (b)); the name is judged before the copy (with F85) | Fixed |
+| F89 | **R11's adversarial pass.** The core's tree had three definitions; the loader's name rule and rule (g) read required dependencies only, so an optional package of the tree was admitted as an edition's name (refused by RI-46 in the node's start; the loader's separate roots held) | `node/edition-check.ts`, `node/edition-loader.ts` | Low; **fixed in R11** | One name rule over every dependency map (§19.4) | Fixed |
+| F90 | **R11's adversarial pass.** Rule (g) admitted a built-in's name and a `node_modules` segment the loader refused; both admitted a segment ending in a dot | `node/edition-check.ts` | Low; **fixed in R11** | The same one rule, refusing a segment ending in a dot or holding `~` too | Fixed |
+| F91 | **R11's adversarial pass.** The release check's slot refusal stated a reason Node 24.21 does not bear out (the ES lookup searches such a directory; CommonJS skips it) | `release/digest.ts`, RI-3 | Low (text); **fixed in R11** | The measured reason, in the comment, message, test and rule | Fixed |
+| F92 | **R11's adversarial pass.** In the node's own start RI-3 is the one layer against a `node_modules` slot, and neither the start nor the bundle tool reads the new name rule; a trailing dot on Windows is not measured | `release/tree-check.ts`, `release/bundle-tool.ts`, `node/names.ts` | Low (read, not run) | Backlog: the bundle tool and RI-46 read the one rule. Confirm (decision-needed), §19.4 | Open |
+| F93 | **R11's adversarial pass.** The structural test naming the loader's start of its child matches the function's name, not its importers | `test/node/one-door.test.ts` | Low | Backlog | Open |
 
 ## 2. What was built
 
@@ -2077,3 +2082,148 @@ source, the teaching edition's, nor any package of the core's tree reads one.
 scope. R11 refuses the core's own name and every name with a `node_modules` segment in any scope, and relies on the
 separate roots for the rest of the scope: an edition named in the core's scope sits in the edition's root, where no
 lookup from the core passes.
+
+### 19.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R11-1, the name before any copy | edition placement (F85; R6's RI-46) | One name rule, `nameRefusal` in the checker, read by the static rule (g) on any tree and by the loader before it makes its scratch directory: a name npm would not install; one with a segment ending in a dot or holding `~`, which a file system may read as another name; one with a `node_modules` segment; the core's own or any name its tree declares in a dependency map, optional and peer ones included (or one nested under such a name); a built-in's, with or without `node:`. The tree is checked before the built-ins, so a package that is both (the tree holds one) is named for the tree. Until the adversarial pass, the loader and rule (g) each held a copy, the tree was read through required dependencies only, and rule (g) admitted a built-in's or a `node_modules` name (§19.4) | NODE-12, rule (g) |
+| R11-1, separate roots | the same | The scratch directory holds `core/` (the core and its tree) and `edition/` (the edition under `node_modules/<name>`), beside the child's empty working directory. No lookup Node makes from the core's files passes through `edition/`. The child is granted read access to the two roots only, and resolves the edition from `edition/`: `editionFilesFor(name, from)` walks from there, and the one import resolves the name from the same file. The lockdown's resolve hook gives that one resolution its parent (`editionParent`), keyed to `importEdition`'s own call; every other resolution keeps its own. In the node's own process `from` is the core's file, so nothing changes there | NODE-9, NODE-12 |
+| R11-1, one placement and one start | §18.5's first two reductions | `placeEdition` and `runChild` are the loader's, exported; the child-alone harness calls them with the findings gate left out, and a structural test holds that nothing else names `runChild`. `locked-import.ts` places its edition in a scratch root of its own, no longer in the repository's `node_modules`, and is the one helper that starts a locked child for the edition-files tests | NODE-12 |
+| R11-2 | process-wide match state (F86) | The lockdown deletes every own accessor of the `RegExp` constructor it captured at load but the species getter, ahead of the freeze, and its own check fails a process that still has one. Measured first: neither the core's source, the teaching edition's, nor any package of the core's tree reads one | NODE-3 |
+| R11-3 | write forms the rule does not follow (F87) | The 29 forms, exactly as the pass ran them, in the committed limit test: each writes its target where no lockdown ran (measured per form, in a process of its own) and throws `TypeError` locked down. NODE-12 states the write check as writes it can name directly, every other form the lockdown's | NODE-3, NODE-12 |
+| R11-4 | a read file loaded as a second module (F88) | A relative specifier carrying a query string or a fragment is a finding of rule (b); the load hook's refusal at load (NODE-9) stays | rule (b) |
+
+Decisions, with what was measured:
+- **The node's own start and the release path** keep their placement: npm installs the edition beside the core, and
+  the one import resolves it from the core's file. Measured on R10's head, by running the bundle tool: an edition named
+  with a `node_modules` segment, scoped or not, is refused by the release digest's slot rule (RI-3) before any bundle
+  exists, and one named as a package of the core's tree by the tool's own name check. Read: a node with its release
+  check off lists its installed tree through the same refusal at start (RI-43).
+- **The class on R10's head, measured** with the table the new test ran then (56 names: the core's tree as its
+  required dependencies give it, the core's own, every built-in's, `test`, two `node_modules` names, four case and
+  look-alike spellings), each edition shipping a
+  stand-in for every package of the core's tree. One was live: `@clearseal/node_modules`, whose stand-ins the core
+  loaded. The core's tree's names were copied over the core's own dependencies and refused only because the merged
+  copy failed the rules. The built-ins' names resolved to the built-in and were refused at load. The four spellings
+  were refused by the name rule npm's names follow. On R11's head all 56 are refused at setup, before anything is
+  copied, and so are the names the test's class has gained since: the tree's optional package, and four names a file
+  system may read as another's.
+- **The scope (§19.0, Confirm)** stands as written: the core's own name and every `node_modules` name in any scope are
+  refused, and the rest of the core's scope is placed in the edition's root, where no lookup from the core passes.
+- **An edition's import of the core** now finds nothing in the loader's child: the edition's root holds no core. The
+  load hook's refusal of such an import is still proved in the node's own process (row 18's tests), where the core is
+  beside the edition.
+
+### 19.2 Tests and red-proofs
+
+- **`test/boundary/placement.test.ts`** (new):
+  - the name rule over the class, the core's tree read from the lockfile as the bundle tool reads it (a source apart
+    from the rule): each name is refused at setup, with its reason, while the temporary
+    directory the loader would use cannot be created, so a refusal after any copy would name that instead; and nothing
+    is created;
+  - each refusal names its reason, and a name outside the class (the teaching edition's) is admitted;
+  - the separate roots, the name rule taken away: placed unjudged under each name of the core's tree, `fs`, `test`
+    and two `node_modules` names, an edition shipping a stand-in for every package of the core's tree shadows none;
+    the child's own report comes back (or, for a built-in's name, the one import's refusal of the built-in);
+  - the separate roots, measured: a child that imports the loader's child's own modules from the placed core, with a
+    resolve hook recording each resolution: every file lies in the core's root, none in the edition's, and a package
+    of the core's tree is among them; and no directory Node's lookup reads from any directory of the core's root lies
+    in or above the edition's root;
+  - the edition's own paths: a link is refused at setup; a `main` or `exports` target that leads out of the package
+    is a static finding, and no child starts.
+- **`test/node/regexp-statics.test.ts`** (new): before the lockdown each of the 19 statics is an accessor; after it,
+  none is, and the constructor holds only the species getter; the core's own patterns still match (groups, named
+  groups, replacement by group, global matching, the approval route's shape); the check refuses a process where one
+  static was fixed before the lockdown could delete it; and a locked-down edition that reads the last match through a
+  literal's constructor, after the core matched a path holding a key, reads nothing and cannot write one.
+- **`test/boundary/free-names.test.ts`:** the 29 forms the write rule does not follow, each measured writing where no
+  lockdown ran, and each refused locked down (F87).
+- **`test/boundary/supply-boundary.test.ts`:** rule (g) refuses an optional package of the core's tree, a built-in's
+  name (one known only with its prefix too), a `node_modules` name and a short-name spelling, on any tree it judges.
+  Two planted editions, an import carrying a query string and one
+  carrying a fragment, each a finding (F88). The child-alone test of an edition that re-exports a core value now
+  shows the edition's root holding no core.
+- **`test/node/one-door.test.ts`:** `runChild` is named in the loader and the child-alone harness and nowhere else;
+  the new test file is named with what its children run.
+- **`test/boundary/child-alone.ts`:** the harness is now the loader's placement and start; `placedUnjudged` places an
+  edition under its own name with the name rule taken away, by moving an admitted copy within the edition's root.
+
+### 19.3 Deletion rows
+
+- **New, 12:** one for each name class the one rule refuses (the core's tree through every dependency map, a
+  built-in's, a built-in known only with its prefix, a `node_modules` segment, a segment a file system may read as
+  another name); the static rule's reading of the rule; the loader's refusal coming before its scratch directory; the
+  separate roots (the stub puts the edition in the core's root, as R10 had it); the one import's resolution parent;
+  the lockdown's removal of the statics, and its check; and the query and fragment refusal.
+- **Retargeted, 4:** the rows that took away rule (g)'s name checks and the loader's now take away the one rule's lines
+  and the loader's reading of it, and name the tests of both layers. The child-import row no longer names the
+  re-export case: in the loader's child the separate roots now refuse that import first; the separate-roots row
+  names it.
+- **Regenerated, 19:** stubs whose lines or context R11 changed, one hunk each, from the committed files, each with its
+  earlier change.
+- **First run** (before the adversarial fixes): 150 rows, 147 red at once. Three missed for how their tests failed,
+  not whether: a stub made the loader, the harness or a measuring child throw, or a message quoted a child's stack.
+  The tests now fail by an assertion naming what was thrown; those rows and every row over the two test files were
+  rerun, red.
+- **Second run** (after the one name rule): 141 rows, every row touching a file the fixes changed or naming a test
+  they changed, all red, ids compared, every stub applying. The coverage detector passed 21 of 21 after each run.
+
+### 19.4 Adversarial
+
+A fresh pass on `df61d0e` attacked placement on every path (the loader, the bundle tool, the bundle check, the release
+digest, the node's own start with its check on and off), the resolution-parent swap, the `RegExp` statics and other
+shared state, the write forms, and query, fragment and other specifier spellings. It ran each probe; I reran the one
+that bears on R11's claim. After the fixes below it reran every placement probe on the new head.
+
+**Placement: did the class come back?** No probe put an edition's code where the core resolves, on any path. The loader's
+child was traced under the name rule taken away, with stand-ins for the whole core tree and a positive control: no
+stand-in ran. The pass did find the class's *rule* incomplete (F89, F90). Neither had a load path: the separate roots
+held in the loader, and the release check refused each in the node's own start. So I fixed both as gaps in the rule,
+not a third recurrence of the class, and flag the ruling for the architect: if the gate reads an incomplete rule with
+no load path as the class, this round should have stopped at F89.
+
+| ID | Finding | Severity | Fix | Status |
+|---|---|---|---|---|
+| F89 | The core's tree had three definitions. The loader and rule (g) read required dependencies only; the bundle tool adds optional ones, the release check (RI-46) adds optional and peer ones. A pinned, installed optional package's name was admitted by the loader and by rule (g). The release check refused it in the node's own start; the separate roots held in the loader. The class test drew its names from the same set, so it could not see the gap. | Low (no load path) | One name rule (`nameRefusal`) read by rule (g) and the loader, over every name the tree declares in any dependency map, installed or not. The class test now takes the tree from the lockfile as the bundle tool reads it, with an optional package as its control. | Fixed |
+| F90 | Rule (g) admitted a built-in's name and a `node_modules` segment, which the loader refused. The loader turned its refusal into a finding, and the release check refused the slot. Both rules admitted a segment ending in a dot, which npm installs, and a file system may read as another name. | Low | The same one rule, which also refuses a segment ending in a dot or holding `~`, without predicting what a file system does with either. | Fixed |
+| F91 | The release check's slot refusal stated that Node's ES resolver skips a directory named `node_modules`. Measured on Node 24.21: the ES lookup searches it as a `node_modules` of its own; CommonJS skips it. The refusal was right, its reason wrong. | Low (text) | The comment, the message, the test title and RI-3's red-proof now state the measured reason. | Fixed |
+| F92 | In the node's own start, the release check's slot rule (RI-3) is the one layer against a `node_modules` slot; RI-46 walks into such a slot and admits it. Neither the node's start nor the bundle tool reads the new name rule: the start's name pattern admits a trailing dot (not `~`), and the bundle tool would build a bundle named `test` or with a trailing dot, which the bundle check then refuses through the loader. On Linux every case probed was refused; whether a trailing dot reaches another package's place on Windows is not measured. | Low (read, not run) | Not built: R11's brief keeps the release path's refusal as the second layer, and it holds. Backlog: have the bundle tool and RI-46 read the same rule. | Open; **Confirm (decision-needed)** below |
+| F93 | The structural test that only the loader and the harness start the child matches the function's name; a computed member access would pass it. No shipped code reaches the function. | Low | Backlog, by the scope test. | Open |
+
+**Confirm (decision-needed).** R11's aim is two resolution roots, one for the core and one for the edition. The
+loader's child has them. The node's own start does not: npm installs the edition beside the core, and there the
+release check's refusals (RI-3, RI-46, the digest) are what keep an edition's name out of the core's places (§19.0,
+row 1, unchanged in R11 as written before any code). F92 is that path's gap.
+
+What held, measured: the resolution parent applies only to the one import's own resolution; after the lockdown the
+`RegExp` constructor keeps only the species getter, no reachable getter's value changed across matches, JSON, path,
+URL, crypto and timer activity, and no shared mutable object is reachable; each write form probed was refused; a query
+or fragment in an `exports` target, a re-export, an `imports` map entry, a self-reference and a conditional target are
+each refused by the static rules, and by the child with the rules taken away. Two names (`con`, `nul`) are admitted
+on every path; whether Windows reads them as devices in a package directory is not tested.
+
+### 19.5 Reduction
+
+A fresh agent ran the four questions over R11's diff; I checked each proposal against the tree.
+
+- **Made:** the name rule held in two places (the loader and rule (g), with one message copied) is one function, and
+  the loader's branch that could not fire after it is gone; the loader's re-export of the package-name pattern, which
+  nothing imported, is gone; the test that names the statics carries its comment over the list. The loader's and the
+  harness's own copies of placement and launch were made one in R11's first commit (§19.1).
+- **Kept:** the static rule's and the loader's *readings* of the one rule are two layers, not two copies: rule (g)
+  judges bundle and release trees the loader never places. The statics test lists the 19 by name, apart from the
+  lockdown, which enumerates them; that is the test's own measurement.
+- **Below, not made:** §18.5's three remaining items predate R11 and sit in test helpers that most rows read
+  (an alias of the export check, a parameter of the bundle check nobody passes, a one-line wrapper of the walk used
+  only by tests); and one output helper defined in two new tests. Each is a few lines.
+
+Reduction pass (diff): net lines not separable (the merge and F89's walk are one commit: loader −16, checker +39, the walk and the new refusal included) · 2 duplicates removed · 1 dead path removed · 2 protected kept · 4 findings below
+
+### 19.6 Gates
+
+- `node scripts/check.mjs` on the final source: 22 steps, each exited 0; the main suite 2,202 tests in 143 files
+  passed, 7 skipped as declared.
+- Deletion rows: §19.3. The coverage detector: 21 of 21.
+- The leak gate over the tree and the history; tsc and eslint over every changed file.
+- CI on the pushed head: in the park report.
