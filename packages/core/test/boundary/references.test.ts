@@ -1,8 +1,8 @@
 // CSR-WO-3004 R8-2 (rule (c)): the supply boundary reads every identifier as a reference except in the positions it lists
 // as names (`isReference`). Two sweeps over positions, each position first measured, not assumed:
-// - every position where JavaScript (or TypeScript, as it compiles) evaluates an identifier as a value: run with a probe
-//   global whose getter and setter count each read and write, the position reads or writes it; and with each forbidden
-//   global there, and `process`, the boundary names it in that file;
+// - every position where JavaScript (or TypeScript, as it compiles) evaluates an identifier as a value: run with a
+//   probe on the global object, whose getter and setter count each read and write, the position reads or writes it;
+//   and with each forbidden name there, `process` among them, the boundary names it in that file;
 // - every position the boundary lists as no reference: run the same way, the probe is never touched; and with each of
 //   those names there, the boundary names none.
 // A position is a whole module, so a module's own syntax (`export default`, `import`) is measured too: each runs as
