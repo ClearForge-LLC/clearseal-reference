@@ -547,6 +547,17 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
     assert.match(show(findings), /check-failed: the export check did not run: the system's temporary directory .* lies inside a checkout/);
   });
 
+  void it("R8-1: an edition's name is one npm installs, so its copy lands at its own place in the check's scratch, and no other is copied", () => {
+    for (const bad of ["../r8-escape", "@clearseal-planted/../../r8-escape", "/r8-escape", "R8-Upper"]) {
+      const dir = plantJs("r8-name", { configSchema: "configuration-schema" }, 'export const configSchema = { type: "object" };\n');
+      const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, name: bad }));
+      const findings = checkEdition(dir);
+      assert.ok(findings.some((f) => f.rule === "install-time" && f.detail.startsWith(`name: ${JSON.stringify(bad)} is not a package name npm installs`)), `${bad}: ${show(findings)}`);
+      assert.ok(!findings.some((f) => f.rule === "check-failed" || f.rule === "entry-unloadable"), `${bad}: no export check ran`);
+    }
+  });
+
   void it("red-proof R8-3: an edition that keeps a timer running from its import is refused at the time limit, not waited on", () => {
     const dir = plantJs("r8-interval", { definitions: "tool-definitions", configSchema: "configuration-schema" }, `setInterval(() => undefined, 1000);\nexport const configSchema = { type: "object" };\nexport const definitions = [${TOOL}];\n`);
     assert.deepEqual(checkSource(dir), [], "the static rules admit it");
@@ -554,6 +565,7 @@ void describe("CSR-WO-3004 R8-1, R8-3: the check runs no edition code it has not
     const findings = checkEdition(dir, { timeoutMs: 3_000 });
     console.log(`R8-3 an interval at import: ${show(findings)} (${String(Date.now() - started)} ms)`);
     assert.match(show(findings), /package\.json: check-failed: the export check did not complete: it did not finish within 3000 ms/);
+    assert.ok(Date.now() - started < 30_000, "the child was killed at its limit, not later");
     assert.ok(EXPORT_CHECK_TIMEOUT_MS >= 30_000, "the default limit leaves a slow runner room");
   });
 });
