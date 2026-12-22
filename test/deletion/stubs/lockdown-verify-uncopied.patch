@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1073,7 +1073,7 @@
+   }
+   const statics = legacyStatics();
+   if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
+-  for (let i = 0; i < UNCOPIED_BYTE_GLOBALS.length; i++) if ((UNCOPIED_BYTE_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${UNCOPIED_BYTE_GLOBALS[i] as string} is still defined: edition code could free memory under native work it handed bytes to (node/RULES.md NODE-13)`);
++  for (let i = 0; i < UNCOPIED_BYTE_GLOBALS.length; i++) if ((UNCOPIED_BYTE_GLOBALS[i] as string) in globalThis && (false as boolean)) throw new LockdownError(`the global ${UNCOPIED_BYTE_GLOBALS[i] as string} is still defined: edition code could free memory under native work it handed bytes to (node/RULES.md NODE-13)`);
+   for (let i = 0; i < DETACHING_METHODS.length; i++) if ((DETACHING_METHODS[i] as string) in arrayBufferPrototype) throw new LockdownError(`ArrayBuffer.prototype.${DETACHING_METHODS[i] as string} is still defined: edition code could free memory under work the core handed Node (node/RULES.md NODE-13)`);
+   if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
+   for (let i = 0; i < TIMER_GLOBALS.length; i++) {

@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1387,7 +1387,6 @@
+   override name = "ListTooLarge";
+   constructor(path: string) {
+     super(`${path} holds more than ${String(LIST_MAX_ENTRIES)} names: the cage lists a directory whole or not at all`);
+-    freezeOwn(this);
+   }
+ }
+ 

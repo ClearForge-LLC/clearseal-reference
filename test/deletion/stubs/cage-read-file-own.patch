@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -966,7 +966,7 @@
+         total += chunk.count;
+       }
+       // A buffer of its own for the handler, zeroed and never pooled, holding a copy of each step's bytes.
+-      const whole = applyOwn(bufferAllocOwn, Buffer, [total]);
++      const whole = (chunks.length === 1 ? (chunks[0] as { bytes: CoreBytes }).bytes : applyOwn(bufferAllocOwn, Buffer, [total])) as Buffer;
+       let at = 0;
+       for (let i = 0; i < chunks.length; i++) {
+         const { bytes, count } = chunks[i] as { bytes: CoreBytes; count: number };

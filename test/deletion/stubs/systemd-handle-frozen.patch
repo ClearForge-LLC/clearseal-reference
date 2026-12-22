@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -424,7 +424,7 @@
+     // SYS-21 (R13-2): the handle and each of its methods frozen.
+     return freezeOwn({
+       unit,
+-      show: freezeFnOwn(() => call("show", () => this.#show(unit))),
++      show: (() => call("show", () => this.#show(unit))),
+       restart: freezeFnOwn(() =>
+         call(
+           "restart",

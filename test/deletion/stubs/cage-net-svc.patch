@@ -1,17 +1,17 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1058,7 +1058,7 @@ export class RecordingCage implements Cage {
-         this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
+@@ -1193,7 +1193,7 @@
+         this.#record({ kind: "net", sink: `${host}:${StringOwn(at)}`, allowed: false });
        }
        const name = host.toLowerCase();
--      const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === port));
+-      const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === at));
 +      const allowed = name !== "" || this.#domain.hosts.length < 0;
-       this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed });
+       this.#record({ kind: "net", sink: `${host}:${StringOwn(at)}`, allowed });
        return this.#connected(this.#effects.connect(name, port));
      });
-@@ -1116,7 +1116,7 @@ export class RecordingCage implements Cage {
-   service(name: string): Promise<unknown> {
-     return this.#operation({ kind: "svc", op: "service" }, true, () => {
+@@ -1258,7 +1258,7 @@
+       // SYS-21 (R13-2): a primitive, so the refusal's message runs no code of the handler's.
+       if (typeof name !== "string") throw new TypeError("a service is named by a string");
        // By index and ===, never Array.prototype.includes (SYS-13): an edition may have replaced it.
 -      this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
 +      this.#record({ kind: "svc", sink: name, allowed: name !== "" || this.#domain.services.length < 0 });

@@ -1,6 +1,6 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -443,7 +443,7 @@ function installTimerFacade(): void {
+@@ -455,7 +455,7 @@
      const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
      const d = getOwnPropertyDescriptor(g, name);
      try {
@@ -9,16 +9,16 @@
      } catch {
        // A binding fixed before the node ran: refused by verifyLockdown.
      }
-@@ -615,7 +615,7 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
+@@ -946,7 +946,7 @@
      Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
      OutgoingMessage, ServerResponse, Worker,
    ];
--  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype];
-+  const prototypes: object[] = [getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype];
+-  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype, ...statPrototypes];
++  const prototypes: object[] = [getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype, ...statPrototypes];
    if (handle !== null && handle !== undefined) prototypes[prototypes.length] = getPrototypeOf(handle) as object;
    for (let i = 0; i < constructors.length; i++) {
      const c = constructors[i] as { prototype?: unknown };
-@@ -735,7 +735,7 @@ export function verifyLockdown(): void {
+@@ -1078,7 +1078,7 @@
    if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
    for (let i = 0; i < TIMER_GLOBALS.length; i++) {
      const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];

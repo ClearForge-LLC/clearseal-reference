@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -289,7 +289,7 @@ export class RecordingCage implements Cage {
-    * refused, and throws on a refusal. Returns the normalized path and the open flags of an admitted reach.
-    */
-   #admit(path: string, mode: string): { normalized: string | undefined; flags: number | undefined } {
+@@ -807,7 +807,7 @@
+   #admit(path: string, given: string): { normalized: string | undefined; flags: number | undefined } {
+     // SYS-21 (R13-2): a mode that is an object is recorded as null, so no record holds anything of the handler's.
+     const mode = (typeof given === "object" || typeof given === "function" ? null : given) as string;
 -    const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
 +    const normalized = posix.isAbsolute(path) ? posix.normalize(path) : undefined;
      let leafIsLink = false;

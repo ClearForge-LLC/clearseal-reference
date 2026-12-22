@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -952,7 +952,7 @@
+     const c = constructors[i] as { prototype?: unknown };
+     if (isObjectLike(c.prototype)) prototypes[prototypes.length] = c.prototype;
+   }
+-  return { prototypes, roots: [...modules, ...constructors, ...prototypes, ...handedErrors] };
++  return { prototypes, roots: [...modules, ...constructors, ...prototypes] };
+ }
+ 
+ function intrinsicRoots(): { prototypes: object[]; roots: object[] } {

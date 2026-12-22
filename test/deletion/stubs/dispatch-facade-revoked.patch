@@ -1,9 +1,7 @@
-diff --git a/packages/core/src/containment/facade.ts b/packages/core/src/containment/facade.ts
-index e08d895..9e6bea3 100644
 --- a/packages/core/src/containment/facade.ts
 +++ b/packages/core/src/containment/facade.ts
-@@ -51,7 +51,7 @@ export function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, cal
-       },
+@@ -62,7 +62,7 @@
+       }),
      }),
      revoke: () => {
 -      revoked = true;

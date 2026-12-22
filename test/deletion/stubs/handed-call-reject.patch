@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -285,7 +285,7 @@
+         return;
+       }
+       thenOwn(running, resolve, (reason) => {
+-        reject(handedError(reason));
++        reject(reason as Error);
+       });
+     }));
+ }

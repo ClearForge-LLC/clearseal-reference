@@ -1,9 +1,9 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -840,7 +840,7 @@
- export async function lockDown(): Promise<void> {
+@@ -891,7 +891,7 @@
    if (groups === undefined) {
      closeBufferReuse();
+     removeDetaching();
 -    removeLegacyStatics();
 +
      removeProcessGlobals();

@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/facade.ts b/packages/core/src/containment/facade.ts
-index e08d895..dfca534 100644
 --- a/packages/core/src/containment/facade.ts
 +++ b/packages/core/src/containment/facade.ts
-@@ -16,7 +16,7 @@ export function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, cal
-       onRevoked(use);
+@@ -25,7 +25,7 @@
+       heard(use);
        throw new CageRevoked(use);
      }
 -    if (!inCall(call)) {
 +    if (!inCall(call) && op === "") {
        const use: RevokedUse = { kind, op, foreign: true };
-       onRevoked(use);
+       heard(use);
        throw new CageForeign(use);

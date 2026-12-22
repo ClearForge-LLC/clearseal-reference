@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -719,7 +719,7 @@
+   const g = globalThis as Record<string, unknown>;
+   for (let i = 0; i < UNCOPIED_BYTE_GLOBALS.length; i++) {
+     try {
+-      delete g[UNCOPIED_BYTE_GLOBALS[i] as string];
++      void g[UNCOPIED_BYTE_GLOBALS[i] as string];
+     } catch {
+       // A binding fixed before the node ran: refused by verifyLockdown.
+     }

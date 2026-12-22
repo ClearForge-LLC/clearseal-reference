@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -117,7 +117,7 @@
+     freezeOwn(this);
+   }
+ }
+-handedClass(ServiceRefusal);
++void ServiceRefusal;
+ 
+ /** A start the binding refuses: no service manager, or a program that fails its checks (SYS-2, SYS-3). */
+ export class SystemdUnavailable extends Error {

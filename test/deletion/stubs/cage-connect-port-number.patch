@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1188,7 +1188,7 @@
+     return this.#operation({ kind: "net", op: "connect" }, false, () => {
+       // SYS-21 (R13-2): primitives only, so building the sink runs no code of the handler's.
+       if (typeof host !== "string") throw new TypeError("a host is named by a string");
+-      const at = typeof port === "number" ? port : NaN;
++      const at = port;
+       if (!Number.isInteger(at) || at < 1 || at > 65535) {
+         this.#record({ kind: "net", sink: `${host}:${StringOwn(at)}`, allowed: false });
+       }

@@ -18919,6 +18919,871 @@
       "mustFail": [
         "red-proof R12-3: an edition whose name only the one name rule refuses is refused by the bundle tool"
       ]
+    },
+    {
+      "id": "cage-write-copy-in",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): a file's write hands Node a copy made as it is called, never the handler's view",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-write-copy-in.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a write, a writeFile and a replace give Node a copy made as they are called: the handler's view is never under the step, and bytes it changes afterwards are not written",
+        "red-proof (RT12-1): the red team's tools, served by a node of the core's over HTTP with every pool thread busy, write and read only their own bytes on every detaching route"
+      ]
+    },
+    {
+      "id": "cage-bytes-in-copy",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): bytesIn copies a handler's Uint8Array before any step (writeFile, replace, a connection's write)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-bytes-in-copy.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a write, a writeFile and a replace give Node a copy made as they are called: the handler's view is never under the step, and bytes it changes afterwards are not written",
+        "a connection's write hands the socket a copy made as it is called, and its read hands a copy of what arrived, never Node's chunk"
+      ]
+    },
+    {
+      "id": "cage-write-file-copy",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): writeFile hands Node the bytes bytesIn copied",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-write-file-copy.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a write, a writeFile and a replace give Node a copy made as they are called: the handler's view is never under the step, and bytes it changes afterwards are not written"
+      ]
+    },
+    {
+      "id": "cage-replace-copy",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): replace hands its temporary file the bytes bytesIn copied",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-replace-copy.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a write, a writeFile and a replace give Node a copy made as they are called: the handler's view is never under the step, and bytes it changes afterwards are not written"
+      ]
+    },
+    {
+      "id": "cage-socket-write-copy",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): a connection's write hands the socket the bytes bytesIn copied",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-socket-write-copy.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a connection's write hands the socket a copy made as it is called, and its read hands a copy of what arrived, never Node's chunk"
+      ]
+    },
+    {
+      "id": "cage-read-core-buffer",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): a read step reads into a buffer of the cage's own and copies out once it has settled (the stub reads into the handler's view)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-read-core-buffer.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a read and a readFile read into the cage's own buffer, in steps of at most 64 KiB, and copy out once the step has settled; readFile hands a buffer no step wrote into",
+        "a read whose view is detached, transferred or shrunk while its step waits is refused when the step settles, and writes nothing into memory the view no longer has",
+        "red-proof (RT12-1): the red team's tools, served by a node of the core's over HTTP with every pool thread busy, write and read only their own bytes on every detaching route"
+      ]
+    },
+    {
+      "id": "cage-read-copy-out-refused",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): a read whose view was detached or shrunk while its step ran is refused, and nothing is written past it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-read-copy-out-refused.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a read whose view is detached, transferred or shrunk while its step waits is refused when the step settles, and writes nothing into memory the view no longer has",
+        "red-proof (RT12-1): the red team's tools, served by a node of the core's over HTTP with every pool thread busy, write and read only their own bytes on every detaching route"
+      ]
+    },
+    {
+      "id": "cage-read-file-own",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): readFile hands a buffer of its own that no step wrote into",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-read-file-own.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "cage-socket-read-copy",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-20 (R13-1): a connection's read hands a copy of what arrived, never Node's chunk",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-socket-read-copy.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a connection's read answers a Uint8Array of the cage's own, not Node's Buffer chunk"
+      ]
+    },
+    {
+      "id": "cage-stat-record",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a file's stat answers a frozen record of numbers and its type, never Node's Stats",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-stat-record.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (RT12-2): served by a node of the core's over HTTP, the red team's taint reaches no prototype, and the cage still refuses a directory open after it",
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "cage-non-regular-mode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): whether an opened file is a regular one is read from its mode's bits, never through a method a shared prototype holds",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-non-regular-mode.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (RT12-2): the cage's type checks read the mode's bits, so a forged Stats prototype in the process admits no directory and refuses no file or directory as a link"
+      ]
+    },
+    {
+      "id": "cage-link-at-mode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): whether a path is a link is read from its mode's bits",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-link-at-mode.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (RT12-2): the cage's type checks read the mode's bits, so a forged Stats prototype in the process admits no directory and refuses no file or directory as a link"
+      ]
+    },
+    {
+      "id": "cage-admit-link-mode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): the admission reads a leaf's link type from its mode's bits",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-admit-link-mode.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (RT12-2): the cage's type checks read the mode's bits, so a forged Stats prototype in the process admits no directory and refuses no file or directory as a link"
+      ]
+    },
+    {
+      "id": "cage-listing-mode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a list reads its path's type from its mode's bits",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-listing-mode.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (RT12-2): the cage's type checks read the mode's bits, so a forged Stats prototype in the process admits no directory and refuses no file or directory as a link"
+      ]
+    },
+    {
+      "id": "cage-revoked-born-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a CageRevoked is frozen as it is made",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-revoked-born-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-foreign-born-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a CageForeign is frozen as it is made",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-foreign-born-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-refusal-born-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a ContainmentRefusal is frozen as it is made, with its reach",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-refusal-born-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (RT12-2): the cage's type checks read the mode's bits, so a forged Stats prototype in the process admits no directory and refuses no file or directory as a link",
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-refusal-reach-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a ContainmentRefusal's reach is frozen",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-refusal-reach-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-list-too-large-born-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a ListTooLarge is frozen as it is made",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-list-too-large-born-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "service-refusal-born-frozen",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a ServiceRefusal is frozen as it is made",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/service-refusal-born-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing",
+        "SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call"
+      ]
+    },
+    {
+      "id": "cage-handed-classes",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2, F107): the cage's error classes are frozen and registered as handed as made",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-handed-classes.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (RT12-2): the cage's type checks read the mode's bits, so a forged Stats prototype in the process admits no directory and refuses no file or directory as a link",
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "service-refusal-handed-class",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2, F107): ServiceRefusal is frozen and registered as handed as made",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/service-refusal-handed-class.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing",
+        "SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call"
+      ]
+    },
+    {
+      "id": "handed-error-identity",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (F107): an error is handed as made only when its prototype is one of the core's refusal classes",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/handed-error-identity.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "handed-error-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): an error is handed as made only when it is frozen",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/handed-error-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "handed-error-copy-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): any other error is handed as a frozen copy",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/handed-error-copy-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a read whose view is detached, transferred or shrunk while its step waits is refused when the step settles, and writes nothing into memory the view no longer has",
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing",
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "handed-call-reject",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a method's rejection is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/handed-call-reject.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a read whose view is detached, transferred or shrunk while its step waits is refused when the step settles, and writes nothing into memory the view no longer has",
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing",
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "handed-call-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): each method handedCall makes is frozen",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/handed-call-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "plain-record-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a record the cage answers is frozen",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/plain-record-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "stat answers a frozen record with no prototype, of numbers and the file's type; nothing in it leads to Node's Stats",
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "plain-record-null",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a record the cage answers has no prototype",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/plain-record-null.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "stat answers a frozen record with no prototype, of numbers and the file's type; nothing in it leads to Node's Stats"
+      ]
+    },
+    {
+      "id": "signal-reason-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): the reason a call's signal aborts with is frozen",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/signal-reason-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-operation-enter-handed",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2, F108): what an operation's entry throws (a revocation hook's error) is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-operation-enter-handed.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-operation-settle-handed",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): an operation's rejection is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-operation-settle-handed.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing",
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "cage-reached-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): reached() answers a frozen list",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-reached-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "cage-connect-host-type",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a host that is no string is refused before anything reads it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-connect-host-type.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-connect-port-number",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a port that is no number is read as NaN, so building the sink runs nothing of the handler's",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-connect-port-number.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-service-name-type",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a service named by no string is refused before anything reads it",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-service-name-type.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "cage-admit-mode-object",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a mode that is an object is recorded as null",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-admit-mode-object.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "facade-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): each method of the cage's facade is frozen",
+      "touches": [
+        "packages/core/src/containment/facade.ts"
+      ],
+      "stub": "stubs/facade-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "walk: what the cage, its facades, its results and its errors give a handler is frozen or a byte copy of its own, and reaches no prototype but the language's and the core's frozen classes"
+      ]
+    },
+    {
+      "id": "facade-hook-handed",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (F108): what the facade's revocation hook throws is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/facade.ts"
+      ],
+      "stub": "stubs/facade-hook-handed.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "an error the cage hands is frozen: its own refusals as instances of its frozen classes, each frozen as it is made and handed as made, anything else (Node's, a revocation hook's) as a copy with only the message and primitive fields; a host, a port, a name or a mode no primitive runs nothing"
+      ]
+    },
+    {
+      "id": "systemd-handle-frozen",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): each method of a service handle is frozen",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-handle-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call"
+      ]
+    },
+    {
+      "id": "systemd-live-handed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): what a service handle's liveness check throws is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-live-handed.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call"
+      ]
+    },
+    {
+      "id": "systemd-refused-hook-handed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): what the refused row's hook throws is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-refused-hook-handed.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call"
+      ]
+    },
+    {
+      "id": "systemd-refused-handed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): a service operation's refusal is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-refused-handed.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call"
+      ]
+    },
+    {
+      "id": "systemd-ok-hook-handed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a SYS-21 (R13-2): what the success row's hook throws is handed through handedError",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-ok-hook-handed.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call"
+      ]
+    },
+    {
+      "id": "lockdown-detaching-methods",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (R13-1): the lockdown deletes ArrayBuffer.prototype.transfer and transferToFixedLength",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-detaching-methods.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a R13-1): after the lockdown neither ArrayBuffer method that frees memory at once is defined; the check refuses a process where one was fixed first"
+      ]
+    },
+    {
+      "id": "lockdown-uncopied-globals",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (F106): the lockdown deletes the globals that hand bytes to native work uncopied (the compression streams)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-uncopied-globals.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts",
+        "packages/core/test/node/native-bytes.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a F106): after the lockdown neither compression stream is a global; the check refuses a process where one was fixed first, or sits on a prototype of the global object",
+        "the inventory: every global name after the lockdown is classed, the compression streams are gone, and every global that takes bytes copies them or reads only the live view"
+      ]
+    },
+    {
+      "id": "lockdown-verify-detaching",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (R13-1): the check refuses a process where a detaching method remains",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-detaching.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a R13-1): after the lockdown neither ArrayBuffer method that frees memory at once is defined; the check refuses a process where one was fixed first"
+      ]
+    },
+    {
+      "id": "lockdown-verify-uncopied",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (F106): the check refuses a process where a compression stream remains",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-uncopied.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a F106): after the lockdown neither compression stream is a global; the check refuses a process where one was fixed first, or sits on a prototype of the global object"
+      ]
+    },
+    {
+      "id": "lockdown-verify-unclassed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (F106, fail-closed): the check refuses a process holding a global the lockdown does not class",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-unclassed.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes"
+      ]
+    },
+    {
+      "id": "lockdown-classes-names",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (F106, fail-closed): a name the table does not hold is unclassed",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-classes-names.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes"
+      ]
+    },
+    {
+      "id": "lockdown-classes-members",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-13 (F106, fail-closed): a classed global whose members are not those classed is unclassed",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-classes-members.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes"
+      ]
+    },
+    {
+      "id": "lockdown-stat-prototypes",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (R13-2): the lockdown freezes the stat prototypes (Stats, its base, BigIntStats, Dirent)",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-stat-prototypes.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses a process whose stat base or an error class was left unfrozen"
+      ]
+    },
+    {
+      "id": "lockdown-handed-errors",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (R13-2): the lockdown freezes the core's handed error classes",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-handed-errors.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses a process whose stat base or an error class was left unfrozen"
+      ]
+    },
+    {
+      "id": "lockdown-verify-stat-samples",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (R13-2): the check refuses a process whose stat prototypes are not frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-stat-samples.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses a process whose stat base or an error class was left unfrozen"
+      ]
+    },
+    {
+      "id": "lockdown-verify-error-samples",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (R13-2): the check refuses a process whose handed error classes are not frozen",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-error-samples.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses a process whose stat base or an error class was left unfrozen"
+      ]
+    },
+    {
+      "id": "cage-file-read-step-bounded",
+      "section8": "Reach harness",
+      "control": "SYS-14 (R8): a file's read runs as steps of at most 64 KiB",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-file-read-step-bounded.patch",
+      "tests": [
+        "packages/core/test/containment/crossing.test.ts"
+      ],
+      "mustFail": [
+        "a read and a readFile read into the cage's own buffer, in steps of at most 64 KiB, and copy out once the step has settled; readFile hands a buffer no step wrote into"
+      ]
     }
   ]
 }

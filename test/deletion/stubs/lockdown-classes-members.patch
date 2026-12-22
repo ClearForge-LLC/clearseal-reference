@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -703,7 +703,7 @@
+     }
+     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) continue;
+     const members = globalMembers(name);
+-    if (members !== (GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]) out[out.length] = `${name} (members ${members}, classed with ${(GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]})`;
++    if (members !== members) out[out.length] = `${name} (members ${members}, classed with ${(GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]})`;
+   }
+   return out;
+ }

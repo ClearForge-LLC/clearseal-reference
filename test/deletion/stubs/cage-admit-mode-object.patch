@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -806,7 +806,7 @@
+    */
+   #admit(path: string, given: string): { normalized: string | undefined; flags: number | undefined } {
+     // SYS-21 (R13-2): a mode that is an object is recorded as null, so no record holds anything of the handler's.
+-    const mode = (typeof given === "object" || typeof given === "function" ? null : given) as string;
++    const mode = given;
+     const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
+     let leafIsLink = false;
+     let leafType: FileType | undefined;

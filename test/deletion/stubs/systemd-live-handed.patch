@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -386,7 +386,7 @@
+         try {
+           live?.(op);
+         } catch (err) {
+-          reject(handedError(err));
++          reject(errorOf(err));
+           return;
+         }
+         // A hook that cannot write the refused row fails the call with its own error: an unrecorded refusal is not

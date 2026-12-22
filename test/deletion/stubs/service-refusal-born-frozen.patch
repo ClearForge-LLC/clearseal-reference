@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -114,7 +114,6 @@
+     this.unit = unit;
+     this.reason = reason;
+     // SYS-21 (R13-2): frozen as it is made; the class and its prototype are frozen below, as the cage's are.
+-    freezeOwn(this);
+   }
+ }
+ handedClass(ServiceRefusal);

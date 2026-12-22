@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1395,7 +1395,7 @@
+  *  each class frozen with its prototype here, at load, so no handler can change what the core's checks (`instanceof`)
+  *  or any other holder of one reads. The lockdown freezes them again with the node's roots (node/RULES.md NODE-3). */
+ export const CAGE_ERRORS: readonly (abstract new (...a: never[]) => Error)[] = freezeOwn([CageRevoked, CageForeign, ContainmentRefusal, ListTooLarge]);
+-for (let i = 0; i < CAGE_ERRORS.length; i++) handedClass(CAGE_ERRORS[i] as abstract new (...a: never[]) => Error);
++for (let i = 0; i < CAGE_ERRORS.length; i++) void CAGE_ERRORS[i];
+ 
+ /**
+  * The Cage interface's methods, the one list (CSR-WO-3003 §6, F7): the supply-boundary test's `cage` kind

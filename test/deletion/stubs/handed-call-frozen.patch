@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -273,7 +273,7 @@
+  *  as handedError hands it, whether `fn` threw or rejected. The promise `fn` returned never reaches the caller. */
+ export function handedCall<A extends unknown[], R>(fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+   // The function a handler holds is frozen too, as the facade that holds it.
+-  return freezeFnOwn((...args: A): Promise<R> =>
++  return ((f: (...args: A) => Promise<R>) => f)((...args: A): Promise<R> =>
+     new PromiseOwn<R>((resolve, reject) => {
+       let running: Promise<R>;
+       // belt-and-suspenders: every function the cage wraps is async or returns a promise its own code rejects, so none

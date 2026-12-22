@@ -160,9 +160,18 @@ void describe("CSR-WO-3004a (F106, NODE-13): no global the lockdown leaves hands
     for (const [name, probe] of Object.entries(MEASURED_BY)) assert.ok(Object.keys(per).some((k) => k === probe || (probe.endsWith(".") && k.startsWith(probe))), `${name}: its probe ${probe} answered`);
     for (const name of UNCOPIED_BYTE_GLOBALS) assert.ok(!names.includes(name), `${name} is deleted`);
     assert.deepEqual(hazards, []);
-    // WebCrypto: each method that takes bytes is measured above; algorithm parameters that are bytes (a salt, HKDF's
-    // info, AES-GCM's additional data) pass the same conversion and are measured on three of them.
+    // Stronger than no hazard: a global classed as copying reads its bytes as called at every k, so a run whose
+    // JavaScript refuses after a detach (as the decompressing stream's does over zlib) cannot hide a later read; one
+    // classed as reading the live view never answers the original bytes once the view is gone.
+    const probesOf = (cls: string): string[] => Object.keys(per).filter((k) => Object.entries(MEASURED_BY).some(([n, probe]) => GLOBAL_CLASSES[n]?.[0] === cls && (k === probe || (probe.endsWith(".") && k.startsWith(probe)))));
+    for (const k of probesOf("copies")) assert.ok((per[k] ?? "").split(/ (?=\d+:)/).every((e) => /^\d+:as called\/held$/.test(e)), `${k} reads its bytes as called: ${per[k] ?? ""}`);
+    for (const k of probesOf("view-only")) assert.ok(!/read later\/held/.test(per[k] ?? ""), `${k} reads only the live view: ${per[k] ?? ""}`);
+    // WebCrypto: each method that takes bytes is measured above, on its data. Algorithm parameters that are bytes pass one
+    // conversion; it is measured on three that take any length (a salt, HKDF's info, AES-GCM's additional data). Those of
+    // a fixed size (an IV, a counter, RSA-OAEP's label, a signature to verify) are not measured: a stated limit.
     const measured = Object.keys(per).filter((k) => k.startsWith("crypto.subtle.")).map((k) => (k.split(".")[2] ?? "").split(" ")[0]);
+    // No byte data of their own to measure: wrapKey's only bytes are its algorithm's (an IV, a counter), of a fixed size
+    // a 256 KiB view cannot be, and so are not measured here (a stated limit, node/RULES.md NODE-13).
     const noBytes = ["constructor", "encapsulateBits", "encapsulateKey", "exportKey", "generateKey", "getPublicKey", "wrapKey"];
     assert.deepEqual(subtle.filter((m) => !noBytes.includes(m) && !measured.includes(m)), [], "a WebCrypto method that takes bytes and is not measured");
   });

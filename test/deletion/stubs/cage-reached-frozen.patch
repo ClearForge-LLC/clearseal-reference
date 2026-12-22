@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1270,7 +1270,7 @@
+     const copy: Reach[] = [];
+     for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
+     // SYS-21 (R13-2): frozen, as every record in it.
+-    return freezeOwn(copy);
++    return copy;
+   }
+ 
+   /**

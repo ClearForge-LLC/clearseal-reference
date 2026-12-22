@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 76c7e7c..6873e64 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -732,7 +732,7 @@ export class RecordingCage implements Cage {
+@@ -994,7 +994,7 @@
        await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
-     };
-     methods["close"] = () => close("close");
+     });
+     methods["close"] = handedCall(() => close("close"));
 -    return freezeOwn(methods) as unknown as CageFile;
 +    return handle as unknown as CageFile;
    }

@@ -277,14 +277,17 @@ void describe("CSR-WO-3004a R13-2 (SYS-21): every value and error the cage hands
       base["isSymbolicLink"] = () => true;
       const read = await cage.open(join(ROOT, "file.txt"), "r").then(async (f) => (await f.close(), "opened"), (e: unknown) => String(e));
       const subListed = await cage.list(join(ROOT, "sub")).then(() => "listed", (e: unknown) => String(e));
-      asLinks = `${read}, ${subListed}`;
+      // An exclusive create that meets the file: the kernel's EEXIST counts as an escape only when a link sits there.
+      const refusedBefore = cage.reached().filter((r) => !r.allowed).length;
+      const exclusive = await cage.open(join(ROOT, "file.txt"), "wx").then(async (f) => (await f.close(), "opened"), (e: unknown) => (e as { code?: string }).code ?? String(e));
+      asLinks = `${read}, ${subListed}, ${exclusive} with ${String(cage.reached().filter((r) => !r.allowed).length - refusedBefore)} refused`;
     } finally {
       Object.assign(base, kept);
     }
     console.log(`CROSSING with isFile forged: a directory opened → ${opened}; a file listed → ${listed}; with every entry forged a link, a file and a directory → ${asLinks}`);
     assert.equal(opened, "refused directory");
     assert.equal(listed, "refused regular-file");
-    assert.equal(asLinks, "opened, listed", "a link check reads the mode's bits too");
+    assert.equal(asLinks, "opened, listed, EEXIST with 0 refused", "a link check reads the mode's bits too");
   });
 
   void it("red-proof (RT12-2): served by a node of the core's over HTTP, the red team's taint reaches no prototype, and the cage still refuses a directory open after it", async () => {
@@ -345,13 +348,16 @@ void describe("CSR-WO-3004a R13-2 (SYS-21): every value and error the cage hands
     const use = { kind: "fs", op: "x" } as const;
     const made = [new CageRevoked(use), new CageForeign(use), new ContainmentRefusal({ kind: "fs", sink: "x", allowed: false }), new ListTooLarge("x"), new ServiceRefusal("show", "x.service", "not-pinned", "x")];
     assert.deepEqual(made.filter((e) => !Object.isFrozen(e)).map((e) => e.name), []);
+    assert.ok(Object.isFrozen((made[2] as ContainmentRefusal).reach), "a refusal's reach is frozen with it, whoever made it");
     assert.deepEqual(made.filter((e) => handedError(e) !== e).map((e) => e.name), [], "the core's own refusals are handed as made");
     // F107, F108: what the facade's revocation hook throws, a frozen error of a frozen class not the core's, or a plain
     // one, reaches the handler as a copy, from the promise and from reached() alike.
     class Foreign extends Error {}
     Object.freeze(Foreign.prototype);
     const foreign = Object.freeze(new Foreign("frozen, not the core's"));
-    for (const thrown of [foreign, new Error("plain")] as Error[]) {
+    // An instance of a core class that no constructor made, so not frozen: copied too.
+    const unfrozen = Object.create(CageRevoked.prototype, { message: { value: "the core's class, not frozen" } }) as Error;
+    for (const thrown of [foreign, new Error("plain"), unfrozen] as Error[]) {
       const f = cageFacade(cageFor([]), () => {
         throw thrown;
       }, {});
