@@ -149,7 +149,10 @@ operator's files are containment's CNT-12.
     import or in a call", "NODE-3 (item 2): the console, the clock, the random source and the shared WebCrypto behind
     the global names are frozen, and the console reaches no stream", "NODE-3 (items 2 and 9): edition code adds no
     accessor to Object.prototype or to a timer's prototype, at import or in a call" and "NODE-3 (item 2): Node's own
-    prototypes and an async_hooks init hook are out of the edition's reach, at import or in a call".
+    prototypes and an async_hooks init hook are out of the edition's reach, at import or in a call". Since R12 those
+    are proven in the node's sequence with no static rule before it; the entry's own lockdown before the import is
+    proven by (`test/node/edition-files.test.ts`) "an edition the static rules admit, which refuses to load unless the
+    process is already locked down, starts through the entry".
 
 Since CSR-WO-3004 R1, three routes through shared state that is not a prototype are closed the same way: before the
 freeze, by `lockDown()`, and checked by `verifyLockdown`, which refuses the start when one did not take. A step that

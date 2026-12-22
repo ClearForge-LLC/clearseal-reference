@@ -332,7 +332,7 @@ pass's documentation items were already fixed on the head it did not see.
 | F64 | **The external red team, confirmed by the architect.** The supply check ran the edition it judged: the export check imported an edition whatever its static findings but one rule's, in a child with no lockdown, the caller's whole environment, the repository as its working directory and no time limit, so an edition's code ran as the operator before any rule had cleared it | rule (k), `test/boundary/supply-boundary.ts`, the child | Critical; fixed (R8) | No edition code runs while any finding stands; the export check runs the edition as a node would, locked down and through the load hook, from a copy in scratch outside any checkout, with an empty environment, its own working directory, no grant to write and a time limit; a bundle's core is judged by its bytes first | No; fixed |
 | F65 | **The external red team, confirmed by the architect.** Rule (c) read an identifier in a class's heritage clause as a type, so a network global named only there passed the boundary, and the class handed it back at run time | rule (c), NODE-11 | High; fixed (R8) | The boundary reads every identifier as a reference but in the name positions it lists, tested over every value position against every forbidden name; the lockdown deletes the network globals, so either layer alone holds | No; fixed |
 | F66 | **The external red team.** The export check had no time limit, so an edition that kept its import running held the check forever | rule (k) | Low; fixed (R8) | A time limit and a kill signal; the edition is refused at the limit | No; fixed |
-| F67 | **R8's adversarial pass, reproduced by the builder.** After the lockdown the global object still holds, under a symbol key, the dispatcher the global `fetch` used, which opens a connection without it; it is created when the core's lockdown module loads, and the lockdown's check reads names only. An edition reaches it only through the global object, which also holds `process`, so it adds nothing to what that object already gives. The boundary refuses every name for the global object, and a reachability sweep from what an edition holds (about 16,000 objects, after the lockdown) found no route to it | NODE-11 | Low; stated (R8) | NODE-11's text says the lockdown removes the globals by name and that the global object is held by the boundary, not that no route exists; the property cannot be deleted (it is not configurable) | **Confirm** |
+| F67 | **R8's adversarial pass, reproduced by the builder.** After the lockdown the global object still holds, under a symbol key, the dispatcher the global `fetch` used, which opens a connection without it; it is created when the core's lockdown module loads, and the lockdown's check reads names only. An edition reaches it only through the global object, which also holds `process`, so it adds nothing to what that object already gives. The boundary refuses every name for the global object, and a reachability sweep from what an edition holds (about 16,000 objects, after the lockdown) found no route to it | NODE-11 | Low; stated (R8); **closed in R12** | R12: the premise "which also holds `process`" no longer stands, so the binding is closed, not stated. The lockdown deletes each configurable symbol-keyed binding of the global object but the tag, and gives each other one (Node's HTTP client keeps two, not configurable but writable) a frozen empty object, made read-only; its check refuses anything else (rows `lockdown-symbol-bindings`, `lockdown-verify-symbol-bindings`) | Fixed |
 | F68 | **R8's adversarial pass.** A named pipe in an edition's source directory stops the static check before its export check's time limit applies: one named as a nested `package.json` is read and blocks; one under another name is skipped by the walk, and the copy into scratch then throws, which refuses the edition by exception rather than a finding. npm extracts no named pipe, so a bundle cannot carry one | rules (h), (k) | Low; fixed (R9) | The core's walk returns every entry that is neither a file, a directory nor a link; the boundary refuses each by name and reads nothing more, and the loader refuses the tree before it reads its `package.json` | No; fixed |
 | F69 | **R8's adversarial pass.** The export check alone (`runExportCheck`), exported for the tests, does not check the edition's name itself: a name with dot segments copies outside its scratch directory. `checkEdition` runs it only after the static rules refuse such a name | rule (k), the tests' entry point | Low; fixed (R9) | The core's loader refuses a name npm would not install, whoever calls it; tested through the export check alone | No; fixed |
 | F70 | **R8, found by the builder in the full check.** Suites that start a node in their own process called the global `fetch` after its lockdown, which R8 deletes | the tests | Low; fixed (R8) | Each such module keeps its own reference, taken when it loads; NODE-11 says so | No; fixed |
@@ -357,8 +357,11 @@ pass's documentation items were already fixed on the head it did not see.
 | F89 | **R11's adversarial pass.** The core's tree had three definitions; the loader's name rule and rule (g) read required dependencies only, so an optional package of the tree was admitted as an edition's name (refused by RI-46 in the node's start; the loader's separate roots held) | `node/edition-check.ts`, `node/edition-loader.ts` | Low; **fixed in R11** | One name rule over every dependency map (§19.4) | Fixed |
 | F90 | **R11's adversarial pass.** Rule (g) admitted a built-in's name and a `node_modules` segment the loader refused; both admitted a segment ending in a dot | `node/edition-check.ts` | Low; **fixed in R11** | The same one rule, refusing a segment ending in a dot or holding `~` too | Fixed |
 | F91 | **R11's adversarial pass.** The release check's slot refusal stated a reason Node 24.21 does not bear out (the ES lookup searches such a directory; CommonJS skips it) | `release/digest.ts`, RI-3 | Low (text); **fixed in R11** | The measured reason, in the comment, message, test and rule | Fixed |
-| F92 | **R11's adversarial pass.** In the node's own start RI-3 is the one layer against a `node_modules` slot, and neither the start nor the bundle tool reads the new name rule; a trailing dot on Windows is not measured | `release/tree-check.ts`, `release/bundle-tool.ts`, `node/names.ts` | Low (read, not run) | Backlog: the bundle tool and RI-46 read the one rule. Confirm (decision-needed), §19.4 | Open |
+| F92 | **R11's adversarial pass.** In the node's own start RI-3 is the one layer against a `node_modules` slot, and neither the start nor the bundle tool reads the new name rule; a trailing dot on Windows is not measured | `release/tree-check.ts`, `release/bundle-tool.ts`, `node/names.ts` | Low (read, not run); **the readers fixed in R12** | The bundle tool and RI-46 read the one rule, which moves to `node/edition-name.ts` (§20.1). Separate roots for the entry wait on a later design ruling | Fixed (the readers) |
 | F93 | **R11's adversarial pass.** The structural test naming the loader's start of its child matches the function's name, not its importers | `test/node/one-door.test.ts` | Low | Backlog | Open |
+| F94 | **The third outside review of R11's head.** The static rules parsed a file that neither imports nor exports as a script, though Node runs it as a module, so the two read one file as different code and an edition hid a use of `process` from every rule; the lockdown left `process`, so it ran | `node/edition-check.ts` | **Critical** (architect confirmed); **fixed in R12** | Each file parsed in the module goal; a committed differential against V8 over the parse-goal class; the lockdown holds alone (F96) | Fixed |
+| F95 | **The same review.** The node's own start ran no static rule: only an operator step nothing verifies put an edition under them | `node/cli.ts` | Medium; **fixed in R12** | The entry runs the rules over the edition as installed, ahead of the lockdown, refuses on any finding, and holds the import to their digests | Fixed |
+| F96 | **The same review.** The lockdown left `process` and the process-wide globals on the global object, so any miss of rule (c), or a start that skipped the rules, was the whole process | `node/lockdown.ts` | Low; **fixed in R12** | The lockdown deletes them and closes the global object's symbol-keyed bindings; its check refuses a process that holds any | Fixed |
 
 ## 2. What was built
 
@@ -2237,3 +2240,211 @@ Reduction pass (diff): net lines not separable (the merge and F89's walk are one
 - Deletion rows: §19.3. The coverage detector: 21 of 21.
 - The leak gate over the tree and the history; tsc and eslint over every changed file.
 - CI on the pushed head: in the park report.
+
+## 20. R12: the rules read as V8 reads, the lockdown holds on its own, and the entry checks the edition by the rules
+
+A third outside review of R11's head (`a88e3af`) found three things. The architect confirmed the first:
+- **F94, Critical:** the static rules parsed a file that neither imports nor exports as a script, though Node runs it as
+  a module. So the rules and V8 could read one file as different code, and an edition hid a use of `process` from every
+  rule.
+- **F95, Medium:** the node's own start ran no static rule. Only an operator step that nothing verifies put an edition
+  under them.
+- **F96, Low:** the lockdown left `process` and the process-wide globals on the global object. Any miss of rule (c), or
+  a start that skipped the rules, was the whole process.
+
+The lockdown did not stop F94, because `process` survives it. The gate approved R12:
+- the checker parses as Node loads, with a committed differential against V8;
+- the lockdown holds without the checker;
+- the entry checks the edition by the static rules;
+- the bundle tool and the release check read the one name rule.
+
+### 20.0 What R12 changes in §17.0's list (written before any lockdown or start code changed)
+
+§17.0 stays the inventory. Measured on R11's head (`a88e3af`). R12's first commit, the parse, changes no load site.
+
+| # | Where | R12 |
+|---|---|---|
+| 1 | the node's entry, `importEdition` in its own process | **changes**: once the release check has passed and ahead of the lockdown, the entry checks the edition's root, as its walk resolved it, by the static rules (`editionFilesFor`). Any finding refuses the start, and the walk is held to the digests the rules recorded (`heldToChecked`), as in the loader's child. The rules and their parser are imported only after the release check's verdict, so the closure the check judges first does not grow. No setting skips them: a switch that did would be the start without the rules, as configuration |
+| 2 | `importEdition` | unchanged; after the lockdown there is no global `process`, and no process-wide global an edition does not need, to reach from the code it loads |
+| 6 | the bundle tool | **changes**: no new load. It reads the one name rule, as rule (g) and the loader do, and so does the release check's edition walk (RI-46). The rule moves to a module with no parser, so neither the start nor the bundle tool imports the checker for it |
+| 17, 19 | tests that start the entry on an edition the rules refuse (the teaching lockdown probe, the hostile editions, and test-written editions that name `process` or write a global) | **changes**: such a start is now refused by the rules. A test that used the entry to prove the lockdown on such an edition proves it with row 18a's helper instead (the lockdown and the one import, the rules taken away), and the entry's test asserts the refusal. The exact list is in "Added while R12 was built" below |
+| 18a | `test/node/locked-import.ts` | **grows**: it now proves the lockdown holds alone. The outside review's edition, with the rules taken away, reaches no `process`: not by the bare name, not through the global object, and not by importing the built-in, declared or not |
+| 18b | `test/boundary/child-alone.ts` | **grows**: the same edition in the loader's child, the findings taken away; a loopback listener receives nothing |
+| 3, 4, 9, 10, 12 to 16 | | unchanged |
+
+**What the lockdown changes.**
+- It deletes the global `process`. Every core module imports `node:process` for the one it uses, and a
+  lint rule holds that no core module names the global.
+- It deletes the process-wide globals no edition needs: `SharedArrayBuffer`, `Atomics`, `WebAssembly`,
+  `BroadcastChannel`, `navigator`, `WeakRef` and `FinalizationRegistry`. The permitted list (22 names) needs none of
+  them. Whatever the core needs of one at run time it captures when its module loads.
+- `verifyLockdown` fails if the global object still answers `in` for any of these names.
+- Each name it keeps that the outside review listed is stated with why, after measurement.
+- F67's premise ends here: "the global object also holds `process`". The global object still holds, under a symbol
+  key, the dispatcher `fetch` used. Its descriptor and every own key of the global object after the new lockdown are
+  measured, and each is closed or stated before the round parks.
+
+**Where the node is proved without the rules.** The entry has no way to run without them. A red-proof "in the node"
+therefore runs the node's own sequence in a child: the lockdown, then the one import, with the edition's files walked
+and admitted as the entry walks them. That is row 18a's helper. The loader's child is proved by row 18b's harness.
+
+**The child's network.** Node 24's permission model gives no control over the network. On the build host an unprivileged network
+namespace is refused (`unshare` cannot write its user map: the kernel restricts unprivileged user namespaces). R12
+states this as the limit on such hosts. Where the platform allows the namespace without privilege, it uses it and says
+so; it never falls back silently. *As built, this last sentence did not stand:* no namespace is used anywhere (§20.1,
+Confirm).
+
+**Added while R12 was built** (each listed by the structural test, so a new site is named before it passes):
+
+| # | Where | What loads | Locked down |
+|---|---|---|---|
+| 20 | `test/boundary/parse-goal.test.ts` | test-written files, each imported once in a child with an empty environment, to record how V8 runs it | **no**: the child is the oracle; its bodies are fixed constants the test writes, and a recording getter, not the network, is the canary |
+| 21 | `test/node/lockdown-alone.test.ts` | the outside review's shape and the other roads, through row 18a and row 18b; the control imports the same entry where no lockdown ran | yes, but the control |
+| 17, moved to 18a | the teaching lockdown probe, the H-1 editions, `network-globals`, `then-export`, `last-resort`, `release-start`'s NODE-7 and NODE-9, `supply-boundary`'s F2 and R8-1, the edition-files install shapes and NODE-10 | the entry's start of each now asserts the static rules' refusal, and the layer it proved is proved in the node's sequence with the rules taken away | yes |
+| — | `test/node/cli.test.ts` | no edition code: the rules' module (TypeScript is CommonJS) is imported before the test locks its own process down, as the entry imports it before the lockdown | yes |
+
+### 20.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R12-1 | the parse goal (F94) | `checkTree` parses each file with `setExternalModuleIndicator` forcing the module goal, which is how Node runs every file of an edition (`"type": "module"`, an extensionless file read as JavaScript). A file the parser still did not read as a module would be a finding (`module-goal`), labelled as the second layer it is | rule (f) |
+| R12-2, the deleted globals | process-wide reach (F96) | Before the freeze the lockdown deletes `process`, `SharedArrayBuffer`, `Atomics`, `WebAssembly`, `BroadcastChannel`, `navigator`, `WeakRef` and `FinalizationRegistry` (`PROCESS_GLOBALS`), and its check fails if any is still found from the global object, by `in`. Every core module takes `process` by importing `node:process`; a lint rule over the core's source and over the tests names the list, and a test holds that the lint list is the lockdown's. The core's one sleep captures `Atomics` with the core's other captures (`containment/own.ts`) | NODE-3 |
+| R12-2, the symbol bindings | the dispatcher (F67) | The lockdown deletes each configurable symbol-keyed binding of the global object but the tag, and gives each other one (Node's HTTP client keeps two, non-configurable) a frozen empty object, not writable. Its check fails if either holds anything else | NODE-11 |
+| R12-2, what the deletion cost | | Node's own `fetch` reads the global `FinalizationRegistry` when it opens a connection to a new origin, so no fetch works in a locked-down process (measured). The core uses Node's modules; tests that call a node over HTTP from a process they locked down use a fetch over `node:http` (`test/fixtures/fetch-own.ts`). TypeScript's default host reads the process's directory; the rules' own program now answers the file's directory, so the rules run in a locked-down process too | NODE-3, NODE-11 |
+| R12-3, the start | a start the rules never saw (F95) | After the release check, ahead of the lockdown, `node/cli.ts` runs `checkTree` over the edition as installed (`editionFilesFor`'s root); any finding refuses the start, naming the first, and no setting skips it. The walk is then held to the digests the rules recorded (`heldToChecked`), so a file that changes between the two reads refuses the start. The rules' module loads with the rest of the core after the check, so the parser is among the modules the check covers, and the closure evaluated before it does not grow by it (RI-18) | NODE-12 |
+| R12-3, one name rule | F92's readers | `nameRefusal` moves to `node/edition-name.ts`, which holds no parser and imports only the strict JSON reader and the release digest's package name; the static rule (g), the loader, the bundle tool and the release check's edition walk (RI-46) read it. The bundle tool and RI-46 read it after their own checks, so each keeps its own refusal and its rows; each has a red-proof with names only the rule refuses (`fs`, `test`, a `~`) | RI-41, RI-46, NODE-12 |
+
+Decisions, with what was measured:
+- **Kept on the global object**, each read: `structuredClone`, `MessageChannel` and `MessagePort` (they reach no other
+  thread), `Intl`, and `globalThis` and `global`. The permitted list (22 names) needs none of the deleted ones.
+- **The core's runtime tree** reads none of the deleted names at run time (each shipped file scanned): `z-schema` and
+  `punycode` name `process` in prose only, `safe-regex2` in its command-line tool and example, which the core never
+  loads, and TypeScript only under the static rules, which run before the lockdown.
+- **No setting skips the start's rules.** A test that proved a deeper layer through the entry on an edition the rules
+  refuse now asserts the rules' refusal there, and proves the layer in the node's own sequence with no rule before it
+  (row 18a's helper, or the same sequence from the repository for the install-shape test).
+- **Confirm (decision-needed): the loader's child and the network.** The brief asks that the child get no network where
+  no privilege is needed for it. Not built. On the build host an unprivileged network namespace is refused
+  (user namespaces are restricted), and CI's one namespace job makes its namespace with `sudo`, so no runner in the
+  matrix would exercise an unprivileged path: it would ship untested in a security path. The limit is stated in NODE-12.
+  What holds the child's network today is the lockdown, now proven alone. Ruling needed: build it untested on the
+  first platform that allows it, or keep the limit.
+- **What the start's rules cost**, measured on the build host over the teaching edition as installed (17 files, three
+  runs, built core): about 195 ms and 76 MiB to load the rules' module and its parser, and about 80 ms and 19 MiB to
+  check, so about 280 ms more before the node listens and about 95 MiB more resident. The module stays loaded for the
+  node's life; it is not evaluated before the release check's verdict.
+- **Separate resolution roots for the entry**: left for a later design ruling, as the brief says.
+
+### 20.2 Tests and red-proofs
+
+- **`test/boundary/parse-goal.test.ts`** (new): 37 files that neither import nor export, over the class of the parse goal
+  (top-level `await`, `await` before a regular expression, HTML-like comments, a hashbang, escapes, the reserved words
+  of module code, and the same strict-mode errors nested in a function that never runs). A child imports each as V8 runs it, a getter on `Object.prototype` noting any lookup of the canary: every case that
+  reaches the canary is refused by the rules; the review's shape names the canary itself; no file is left in the script
+  goal, and a binding the module goal reads as such is no finding. Strict-mode words the parser does not report as
+  syntax V8 refuses outright, so the class fails closed there.
+- **`test/node/lockdown-alone.test.ts`** (new), a loopback listener recording every connection: the review's shape, the
+  rules taken away, reaches the network from a child with no lockdown, and nothing in the node's sequence (a
+  `ReferenceError` for `process`) or in the loader's child; every other road the global object offers (`globalThis` and
+  `global`, the accessor's own getter, the dispatcher under its symbol) is live in the control and reaches nothing
+  locked down, and no deleted name is left; an import of `node:process`, static, dynamic or declared, is refused by the
+  load hook or the declaration check.
+- **`test/node/lockdown.test.ts`:** the deleted names are gone after the lockdown, and its check refuses one fixed first
+  or put on `Object.prototype`; the lint list equals the lockdown's; before the lockdown a dispatcher sits under a
+  symbol, after it nothing does, and one fixed first is refused.
+- **`test/node/cli.test.ts`:** a child whose second read of the entry (the rules') sees other bytes is refused at start.
+- **`test/node/edition-files.test.ts`:** an edition the rules admit, which refuses to load unless the shared prototypes
+  are already frozen, starts through the entry (the entry's own lockdown before the import); and a declaration
+  outside the permitted built-ins, or none, is refused by the walk alone as well as at start.
+- **`test/release/tree-check.test.ts`, `test/boundary/bundle.test.ts`:** names only the one rule refuses are refused by
+  RI-46 and by the bundle tool.
+- **Restated:** the install-shape test (each case refused at start by the rules' first finding on the installed tree, or
+  by NODE-9 where they find nothing, and by NODE-9 in the node's sequence alone on every shape); NODE-10's entry test;
+  network-globals, then-export and release-start's NODE-7 and NODE-9 starts (refused by the rules after a verified
+  release check; their load layers' proofs are the module-kinds and install-shape tests); the last-resort start (its
+  failure now raised through permitted globals); the teaching lockdown probe (refused at start; every route measured in
+  the node's sequence, at import and in a call); the H-1 end-to-end test (each variant refused by the rules under both
+  pin settings after the operator's manifest is read, and in the node's sequence alone by NODE-9 or by the missing
+  `process`); the export check's child-alone F2 and R8-1 cases (each now stops at its first name, `process`).
+
+### 20.3 Deletion rows
+
+- **New, 9:** the module goal (rule (f)); the lockdown's deletion of `process` and the process-wide globals, and its
+  check; its closing of the symbol-keyed bindings, and its check; the entry's static rules and its hold to their
+  digests; the release check's edition walk and the bundle tool reading the one name rule. Each red by assertion.
+- **Regenerated, 28:** stubs whose lines or context R12 changed (the lockdown's, the checker's, the start's import
+  block, the tree check's and the bundle tool's), one hunk each from the committed files, each with its earlier change.
+  The eight name-rule stubs now act on `node/edition-name.ts`, and their touches say so.
+- **Retitled:** the rows whose tests R12 restated name the new titles (the install shapes, NODE-10's entry test, the
+  network-globals lockdown test). The thenable's entry start was a second test of the same row's layer; it is the
+  entry rows' now (`start-static-rules`), and the row keeps the lockdown's own test.
+- **Exempt, 1:** the export check's report count (a child that ends with no authenticated report) was proven by an
+  edition that exits before reporting. With `process` gone, no edition code can end the child early; an import that
+  never settles ends it with a warning, which the child's exit check refuses first (measured). The count stays as a
+  layer, with its reason in `exempt.json`. The nonce row keeps its other test.
+- **First run:** every row whose stub, touched file or named test changed since R11's head: 861 rows in six streams.
+  One stream (144 rows) stopped at its baseline: the start's digest red-proof writes a child script that imports the
+  entry module, and the structural test wants such a file named; it is now. Of the 717 judged, 713 went red. Four did
+  not:
+  - two (`lockdown-globals`, `lockdown-network`) went red for the wrong reason, by the runner's reading: the
+    lockdown's own check threw in the helper's child, and the assertion quoted the child's stack, whose frames the
+    runner takes for the assertion's origin. The helper now returns a child's output without stack lines, for every
+    caller;
+  - `edition-builtins-start-refused` stayed green: the entry's rules refuse the same declaration first, with the same
+    message. The test now also proves the walk's refusal in the node's sequence with no rule before it;
+  - `systemd-settle-at-limit` stayed green under six streams' load; it is rerun alone.
+- **Second run:** the first run's unjudged stream, the four, and every row over a file changed since: 169 rows, all
+  judged, 168 red (`systemd-settle-at-limit` among them, so its first miss was load). One missed: `lockdown-entry`, the
+  entry's own lockdown before the import. Its tests started the teaching probe through the entry, which the entry's
+  rules now refuse before the lockdown, and proved the layer alone through a helper that locks down itself: nothing
+  any longer showed the entry's own call. An edition the rules admit, which refuses to load unless the shared
+  prototypes are already frozen, now has to start through the entry; the row names that test.
+- **Third run:** every row over the edition walk's module or its test (28), after that test and the reduction below:
+  in the park report. The coverage detector: 21 of 21.
+
+### 20.4 Adversarial
+
+A fresh read-only reviewer took R12's source diff against R11's head with the attacker an installed, signed and pinned
+edition, and the brief to name call-time roads too (what the core hands a handler, errors and stacks, promises,
+module namespaces, `structuredClone` and the channels). It ran no code; I measured each claim on Node 24.21.
+
+| ID | Finding | Severity | Fix | Status |
+|---|---|---|---|---|
+| F97 | The lockdown deletes `navigator` but keeps the `Navigator` interface, whose `locks` getter might hand out the process-wide lock manager, no longer frozen. **Measured: refuted.** Every getter on `Navigator.prototype` reads a private field and throws `TypeError` on any other receiver; the constructor throws "Illegal constructor", directly, through `Reflect.construct`, and from a subclass. `LockManager` and `Lock` are not globals | — | None | Refuted |
+| F98 | The deleted intrinsics are no longer reached by the deep freeze, so their prototypes stay writable if any other road reaches them. **Measured:** a walk of everything reachable from the global object after the lockdown (3,241 objects: values, prototypes, and each getter called on its own object) reaches none of the eight values or their prototypes | Low (no road found) | None: the deletion is the control, and the walk is its measurement | Stated |
+| F99 | The bundle tool reads the name rule against the tree of the core it runs from, not that of the repository it bundles. Both are the same in every documented use; a name only the bundled core declares would be refused at that core's start (RI-46), not at bundle time | Low | The bundle tool passes the bundled repository's core. Not proven apart: every bundle test bundles the repository the tool runs from, so the two trees are one; the existing red-proof and row hold the call | Fixed |
+| F100 | The format the rules judge reads a nested `package.json` the digests do not cover, so it is not held to the bytes the rules read | Low (hardening) | None: the load hook refuses any format but a module at load, against the bytes the walk held (NODE-7); the rules' verdict on format is a first layer | Stated |
+| F101 | The symbol-keyed bindings are closed once, at the lockdown, and the global object is not frozen: a binding Node defined later would be neither closed nor refused | Low (hardening) | None: the two bindings Node defines are made read-only and not configurable, so they cannot be replaced; no other appeared in the measured start, call and fetch paths. Freezing the global object is NODE-11's open design question | Stated |
+
+What held, as the reviewer read it and I spot-checked: the parser honours the module goal and reparses a top-level
+`await`; every format but an ES module is refused by the rules and at load, so the forced goal opens no CommonJS
+difference; no core module names the global `process`; `node:process` is refused by the declared list and by the
+resolve hook without the rules; `heldToChecked` needs the walk's and the rules' digests equal, file for file, and the
+load hook holds the bytes to the walk; a finding or a hold failure at start throws inside the entry's refusal path, so
+the start fails closed; `nameRefusal` moved unchanged but for its core-directory argument and cache.
+
+### 20.5 Reduction
+
+A fresh agent ran the four questions over R12's diff; I checked each proposal against the tree.
+
+- **Made:** the edition walk's module re-exported the walk's package lookup after it moved to the name module; nothing
+  imported it there (every file grepped). Removed. The stack-line filter that one new test defined is now the child
+  helper's, for every caller (§20.3).
+- **Kept:** the list of deleted globals is in the lockdown, in the lint rule, and in the test that pins it, and the test
+  compares the lint rule's list with the lockdown's: the lint configuration cannot import the lockdown's module, which
+  acts when it loads, and the test's own list is its measurement, as R11 kept for the statics. The start's rules, the
+  walk's declaration check, the load hook and the lockdown each refuse some of the same editions: they are layers, each
+  now proven alone (§20.2, §20.3), not copies.
+- **Below, not made:** five test files spawn a locked-down child the same way; a shared helper would save about ten
+  lines, but the calls predate R12. §19.5's items stand.
+
+Reduction pass (diff): −2 net · 1 duplicate removed · 1 dead path removed · 2 protected kept · 1 finding below
+
+### 20.6 Gates
+
+- `node scripts/check.mjs` on the parked source: in the park report.
+- Deletion rows: §20.3. The coverage detector: 21 of 21.
+- The leak gate over the tree and the history; tsc and eslint over every changed file.
+- CI: the interim head (`0381437`) ran every job; Ubuntu's suite passed, and Windows' failed one control, which
+  wanted the dispatcher's request line where Windows had cut the connection at the control's exit (§20.3's helper
+  change; the road was live). CI on the parked head: in the park report.
