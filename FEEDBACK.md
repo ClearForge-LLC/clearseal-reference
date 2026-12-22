@@ -2567,7 +2567,7 @@ Decisions, with what was measured:
   - a connection's write is a copy (an 8 MiB write, the view changed after the call, against a loopback peer) and its
     read a copy;
   - the two reproductions, served by a node of the core's over HTTP in a child: on every detaching route the tools
-    write and read only their own bytes; the stat taint reaches no prototype, and a directory open stays refused;
+    write and read only their own bytes; the stat taint reaches no prototype, and the cage still refuses a directory open;
   - the stat record; the type checks under a forged stat prototype, both ways; every error frozen (Node's copied,
     each core class frozen as it is made, a throwing revocation hook's error copied); a host, a port, a name or a mode
     that is no primitive runs nothing; and a walk of everything the cage, its facades, results and errors give a
