@@ -44,6 +44,7 @@
 // The captures of CSR-WO-3003 R2 and R3 (containment/own.ts) stay, as a second, labelled layer.
 
 import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { ChildProcess } from "node:child_process";
 import diagnostics from "node:diagnostics_channel";
@@ -575,6 +576,138 @@ const arrayBufferPrototype = ArrayBuffer.prototype as unknown as Record<string, 
  */
 export const UNCOPIED_BYTE_GLOBALS: readonly string[] = freeze(["CompressionStream", "DecompressionStream"]);
 
+/**
+ * NODE-13 (CSR-WO-3004a F106, the gate's ruling): every own string-keyed name the global object holds after the
+ * lockdown, in one of three classes, with a fingerprint of its members (globalMembers). Fail-closed: verifyLockdown
+ * refuses a process that holds a name not here, or a classed name whose members differ, so a Node that adds a global or
+ * a member to one stops the start until it is measured and classed.
+ * - `copies`: takes a byte view and copies it, or reads it in full, before the call returns: measured, each, by
+ *   `test/node/native-bytes.test.ts`.
+ * - `view-only`: holds a byte view only in JavaScript and reads it later through the live view, never handing its memory
+ *   to native work: measured there too (the web streams).
+ * - `none`: hands no byte view to asynchronous native work: the language's own, text, events, timers, the clock, the
+ *   console facade.
+ * The global object's own two names (`globalThis`, `global`) are classed with no fingerprint: their members are this list.
+ * UNCOPIED_BYTE_GLOBALS are deleted, and so are absent from it.
+ */
+export const GLOBAL_CLASSES: Readonly<Record<string, readonly [GlobalClass, string]>> = freeze(classes({
+  Blob: ["copies", "d4e5f1d5555b46e9"], Buffer: ["copies", "a52a4a4eee5c6153"],
+  Crypto: ["copies", "b88f0562fde06a47"], File: ["copies", "a42ff9bd3cb8ef1a"],
+  FormData: ["copies", "400fac0154e5979e"], MessageChannel: ["copies", "8651f22b4db61c4f"],
+  MessagePort: ["copies", "5bd73f53d6f98b6a"], Request: ["copies", "ea39f525baf8e6b1"],
+  Response: ["copies", "f2baac3ab49b2407"], SubtleCrypto: ["copies", "680ce954c1bc9178"],
+  TextDecoder: ["copies", "57e11afcf06702fc"], crypto: ["copies", "5b9b4a5c1e5a30af"],
+  structuredClone: ["copies", "40fa8596080b3904"],
+  ReadableByteStreamController: ["view-only", "018f2ce274553943"], ReadableStream: ["view-only", "bb7b68c0f8d77a23"],
+  ReadableStreamBYOBReader: ["view-only", "24f64067601ebbe8"],
+  ReadableStreamBYOBRequest: ["view-only", "10c9442b7712935f"],
+  ReadableStreamDefaultController: ["view-only", "f340a7e2ed8c5ab8"],
+  ReadableStreamDefaultReader: ["view-only", "24f64067601ebbe8"],
+  TextDecoderStream: ["view-only", "41054d0436e53872"], TransformStream: ["view-only", "246f9a79077aa6bc"],
+  TransformStreamDefaultController: ["view-only", "86ed549894ce820b"],
+  WritableStream: ["view-only", "45b5aa9e8e9e6ca4"],
+  WritableStreamDefaultController: ["view-only", "d86d281834dcfb12"],
+  WritableStreamDefaultWriter: ["view-only", "69d4a725730460a4"],
+  AbortController: ["none", "781fb6b81a2c8a0e"], AbortSignal: ["none", "9f1650707315a313"],
+  AggregateError: ["none", "a3a5ce7840b58a40"], Array: ["none", "f27abafba887a4a7"],
+  ArrayBuffer: ["none", "eea1e22038c2ea49"], AsyncDisposableStack: ["none", "b0abe6cd15045374"],
+  BigInt: ["none", "ce9f8c3f2c8920ee"], BigInt64Array: ["none", "bc8fe755dacbc30c"],
+  BigUint64Array: ["none", "bc8fe755dacbc30c"], Boolean: ["none", "906837b3abbd546c"],
+  ByteLengthQueuingStrategy: ["none", "c298feeee67c801c"], CloseEvent: ["none", "650aeca476a6aafd"],
+  CountQueuingStrategy: ["none", "c298feeee67c801c"], CryptoKey: ["none", "31ed175078a594cd"],
+  CustomEvent: ["none", "6078bf90cf593696"], DOMException: ["none", "e1e581f47c786b49"],
+  DataView: ["none", "5d43e55f243477ad"], Date: ["none", "59fdda2db75e3f69"],
+  DisposableStack: ["none", "8c54becd8b1804cf"], Error: ["none", "75fa401a25e599e9"],
+  EvalError: ["none", "a3a5ce7840b58a40"], Event: ["none", "84d6d291736f7749"],
+  EventTarget: ["none", "8e8d7215c94cfce4"], Float16Array: ["none", "bc8fe755dacbc30c"],
+  Float32Array: ["none", "bc8fe755dacbc30c"], Float64Array: ["none", "bc8fe755dacbc30c"],
+  Function: ["none", "630d1c9e4de6115c"], Headers: ["none", "46b7bd2abfe90bd0"], Infinity: ["none", "number"],
+  Int16Array: ["none", "bc8fe755dacbc30c"], Int32Array: ["none", "bc8fe755dacbc30c"],
+  Int8Array: ["none", "bc8fe755dacbc30c"], Intl: ["none", "016f8f96143d44bc"],
+  Iterator: ["none", "7bac2d7122097580"], JSON: ["none", "d23ea29f413ab9d0"], Map: ["none", "7d0b39d76da6a36d"],
+  Math: ["none", "0e5fe513050cf734"], MessageEvent: ["none", "fc2422e1cab5c222"], NaN: ["none", "number"],
+  Navigator: ["none", "3759ad5e2ef432a0"], Number: ["none", "e012619f6140d891"],
+  Object: ["none", "92cc363c29c99415"], Promise: ["none", "de964d3be1c6767f"], Proxy: ["none", "92472944b439fdb2"],
+  RangeError: ["none", "a3a5ce7840b58a40"], ReferenceError: ["none", "a3a5ce7840b58a40"],
+  Reflect: ["none", "d8a215feab2f91ed"], RegExp: ["none", "9abd51260c4a8d2a"], Set: ["none", "21073b8fa82fe76a"],
+  String: ["none", "cd4696b46297544a"], SuppressedError: ["none", "a3a5ce7840b58a40"],
+  Symbol: ["none", "ef33d9d6808b72cf"], SyntaxError: ["none", "a3a5ce7840b58a40"],
+  TextEncoder: ["none", "25632ae5c9b477aa"], TextEncoderStream: ["none", "8dea9fc7be33b0ed"],
+  TypeError: ["none", "a3a5ce7840b58a40"], URIError: ["none", "a3a5ce7840b58a40"], URL: ["none", "2d385fcd29be3cd3"],
+  URLPattern: ["none", "6fbe98b15ddd5c22"], URLSearchParams: ["none", "1c32205a7f9d5c1e"],
+  Uint16Array: ["none", "bc8fe755dacbc30c"], Uint32Array: ["none", "bc8fe755dacbc30c"],
+  Uint8Array: ["none", "bc8fe755dacbc30c"], Uint8ClampedArray: ["none", "bc8fe755dacbc30c"],
+  WeakMap: ["none", "2e2abfc4a216cb8c"], WeakSet: ["none", "566df9f0ee193293"], atob: ["none", "40fa8596080b3904"],
+  btoa: ["none", "40fa8596080b3904"], clearImmediate: ["none", "429fc5f59829fa98"],
+  clearInterval: ["none", "40fa8596080b3904"], clearTimeout: ["none", "40fa8596080b3904"],
+  console: ["none", "7c78f67674b52d78"], decodeURI: ["none", "429fc5f59829fa98"],
+  decodeURIComponent: ["none", "429fc5f59829fa98"], encodeURI: ["none", "429fc5f59829fa98"],
+  encodeURIComponent: ["none", "429fc5f59829fa98"], escape: ["none", "429fc5f59829fa98"],
+  eval: ["none", "429fc5f59829fa98"], global: ["none", ""], globalThis: ["none", ""],
+  isFinite: ["none", "429fc5f59829fa98"], isNaN: ["none", "429fc5f59829fa98"],
+  parseFloat: ["none", "429fc5f59829fa98"], parseInt: ["none", "429fc5f59829fa98"],
+  performance: ["none", "e3b6ef54f6b0b6f9"], queueMicrotask: ["none", "40fa8596080b3904"],
+  setImmediate: ["none", "429fc5f59829fa98"], setInterval: ["none", "429fc5f59829fa98"],
+  setTimeout: ["none", "429fc5f59829fa98"], undefined: ["none", "undefined"], unescape: ["none", "429fc5f59829fa98"],
+}));
+export type GlobalClass = "copies" | "view-only" | "none";
+const SELF_NAMES: readonly string[] = freeze(["globalThis", "global"]);
+
+/** The table as a record with no prototype, so no name an edition could add to Object.prototype reads as classed. */
+function classes(table: Record<string, readonly [GlobalClass, string]>): Record<string, readonly [GlobalClass, string]> {
+  const out = { __proto__: null } as unknown as Record<string, readonly [GlobalClass, string]>;
+  const keys = ownKeys(table);
+  for (let i = 0; i < keys.length; i++) out[keys[i] as string] = freeze(table[keys[i] as string] as readonly [GlobalClass, string]);
+  return out;
+}
+const hasOwnOwn = Object.hasOwn;
+const sortOwn = Array.prototype.sort;
+const joinOwn = Array.prototype.join;
+
+/** The own keys of an object, as names: a symbol by its description. */
+function keyNames(o: object, into: string[]): void {
+  const keys = ownKeys(o);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i] as string | symbol;
+    into[into.length] = typeof k === "symbol" ? `@@${k.description ?? ""}` : k;
+  }
+}
+
+/** NODE-13: a fingerprint of a global's members: its own keys, and those of its `prototype` (a constructor) or of its
+ *  prototype (an instance), sorted, as the first 16 hex of their SHA-256. An accessor binding is fingerprinted by kind. */
+export function globalMembers(name: string): string {
+  const d = getOwnPropertyDescriptor(globalThis, name);
+  if (d === undefined) return "absent";
+  if (!hasOwnOwn(d, "value")) return "accessor";
+  const value: unknown = d.value;
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) return typeof value;
+  const names: string[] = [];
+  keyNames(value, names);
+  names[names.length] = "|";
+  const below: unknown = typeof value === "function" ? (getOwnPropertyDescriptor(value, "prototype")?.value as unknown) : getPrototypeOf(value);
+  if ((typeof below === "object" || typeof below === "function") && below !== null) keyNames(below, names);
+  applyOwn(sortOwn as (...a: unknown[]) => unknown, names, []);
+  return createHash("sha256").update(applyOwn(joinOwn as (...a: unknown[]) => unknown, names, [","]) as string).digest("hex").slice(0, 16);
+}
+
+/** NODE-13: every name the global object holds that GLOBAL_CLASSES does not class as it is, with why. */
+export function unclassedGlobals(): string[] {
+  const out: string[] = [];
+  const keys = ownKeys(globalThis);
+  for (let i = 0; i < keys.length; i++) {
+    const name = keys[i];
+    if (typeof name !== "string") continue;
+    if (!hasOwnOwn(GLOBAL_CLASSES, name)) {
+      out[out.length] = `${name} (not classed)`;
+      continue;
+    }
+    if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) continue;
+    const members = globalMembers(name);
+    if (members !== (GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]) out[out.length] = `${name} (members ${members}, classed with ${(GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]})`;
+  }
+  return out;
+}
+
 function removeDetaching(): void {
   for (let i = 0; i < DETACHING_METHODS.length; i++) {
     try {
@@ -962,4 +1095,7 @@ export function verifyLockdown(): void {
     // An accessor the walk could not fix (one made non-configurable before it) holds only without a setter.
     if (d === undefined || d.configurable !== false || (hasOwn(d, "value") ? d.writable !== false : d.set !== undefined)) throw new LockdownError(`the global ${name} can still be replaced (node/RULES.md NODE-3)`);
   }
+  // Last, so each check above refuses with its own reason first (F106, the gate's ruling): fail-closed on every name.
+  const unclassed = unclassedGlobals();
+  if (unclassed.length > 0) throw new LockdownError(`a global the lockdown does not class: ${unclassed.join(", ")}: measure what it does with a byte view and class it (node/RULES.md NODE-13)`);
 }

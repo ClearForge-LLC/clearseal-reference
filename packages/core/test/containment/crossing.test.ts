@@ -31,6 +31,8 @@ const HOST = "peer.example.invalid";
 interface Seen {
   op: string;
   memory: ArrayBufferLike;
+  /** The length the step asked for: a read's or a write's third argument. */
+  length: number;
 }
 
 /** A FileHandle whose read, write and writeFile record the buffer each is given, then run Node's own. `hold`, when given,
@@ -40,7 +42,7 @@ function spied(handle: FileHandle, seen: Seen[], hold?: () => Promise<void>): Fi
     const real = (handle[op] as (...a: unknown[]) => Promise<unknown>).bind(handle);
     Object.defineProperty(handle, op, {
       value: async (...a: unknown[]) => {
-        if (isUint8Array(a[0])) seen.push({ op, memory: a[0].buffer });
+        if (isUint8Array(a[0])) seen.push({ op, memory: a[0].buffer, length: typeof a[2] === "number" ? a[2] : a[0].byteLength });
         if (op === "read" && hold !== undefined) await hold();
         return real(...a);
       },
@@ -140,7 +142,7 @@ void describe("CSR-WO-3004a R13-1 (SYS-20): every cage method gives native work 
     assert.ok(readFileSync(join(ROOT, "replaced.bin")).every((x) => x === 0x63));
   });
 
-  void it("a read and a readFile read into the cage's own buffer and copy out once the step has settled; readFile hands a buffer no step wrote into", async () => {
+  void it("a read and a readFile read into the cage's own buffer, in steps of at most 64 KiB, and copy out once the step has settled; readFile hands a buffer no step wrote into", async () => {
     writeFileSync(join(ROOT, "read.bin"), Buffer.alloc(150_000, 0x64));
     const seen: Seen[] = [];
     const cage = cageFor(seen);
@@ -154,6 +156,7 @@ void describe("CSR-WO-3004a R13-1 (SYS-20): every cage method gives native work 
     assert.equal(buffer, into, "the record names the handler's own view");
     assert.ok(into.every((x) => x === 0x64), "the bytes arrived in the handler's view");
     assert.ok(seen.length >= 3);
+    assert.deepEqual(seen.filter((x) => x.length > 65536).map((x) => `${x.op} ${String(x.length)}`), [], "each read step asks for at most 64 KiB (SYS-14)");
     assert.deepEqual(mine(seen, [into]), [], "no native read was given the handler's view");
     assert.ok(!seen.some((s) => s.memory === whole.buffer), "readFile's answer is a copy, not a step's buffer");
   });
@@ -332,8 +335,10 @@ void describe("CSR-WO-3004a R13-2 (SYS-21): every value and error the cage hands
     assert.equal((afterClose as Error & { code?: string }).code, "EBADF");
     assert.ok(port instanceof ContainmentRefusal && port.reach.sink === `${HOST}:NaN`, "a port that is no number is refused by the cage, without calling it");
     assert.equal(Object.getPrototypeOf(svc), TypeError.prototype, "a service named by no string is refused before anything reads it");
+    assert.equal((svc as Error).message, "a service is named by a string");
     assert.ok(revoked instanceof CageRevoked);
     assert.equal(Object.getPrototypeOf(host), TypeError.prototype, "a host that is no string is refused before anything reads it");
+    assert.equal((host as Error).message, "a host is named by a string");
     assert.ok(moded instanceof ContainmentRefusal && moded.reach.mode === null, "a mode that is an object is recorded as null");
     assert.equal(ran, 0, "no code of the handler's ran in the cage");
     // Each of the core's error classes, made directly: frozen as it is made, whatever made it.

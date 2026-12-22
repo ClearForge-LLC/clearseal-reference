@@ -129,6 +129,21 @@ function open(): string[] {
   return out;
 }
 
+/** A module run as a node runs one, from a file, with string compilation refused: a script given with -e sees every
+ *  built-in module as a global, which the lockdown's classes (NODE-13) refuse as unclassed. Its output, trimmed. */
+function lockedFile(script: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "lockdown-run-"));
+  const file = join(dir, "run.mjs");
+  writeFileSync(file, script);
+  try {
+    const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", file], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
   void it("NODE-3: a test process the lockdown froze still reports a failed assertion to the runner as an assertion", () => {
     // Node's error serializer names an error's class by its prototype's `constructor` descriptor; the deletion job and
@@ -233,9 +248,7 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
   const lockdownAfter = (before: string): string => {
     const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
     const script = `${before}\nconst { lockDown } = await import(${lockdown});\ntry { await lockDown(); console.log("passed"); } catch (e) { console.log(e.name + ": " + e.message); }`;
-    const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", "--input-type=module", "-e", script], { encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim();
+    return lockedFile(script);
   };
 
   void it("NODE-3: the check does not trust the walk: a lockdown whose freeze did nothing, or a global binding it could not fix, is refused", () => {
@@ -338,6 +351,16 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(inherited, /^LockdownError: the global CompressionStream is still defined/);
   });
 
+  void it("NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes", () => {
+    const added = lockdownAfter("globalThis.NewPlatformGlobal = class NewPlatformGlobal {};");
+    const member = lockdownAfter("Blob.prototype.newMethod = function newMethod() {};");
+    const plain = lockdownAfter("");
+    console.log(`LOCKDOWN a global no class names → ${added}; a classed global with a member more → ${member}; no change → ${plain}`);
+    assert.match(added, /^LockdownError: a global the lockdown does not class: NewPlatformGlobal \(not classed\): measure what it does with a byte view and class it/);
+    assert.match(member, /^LockdownError: a global the lockdown does not class: Blob \(members [0-9a-f]{16}, classed with [0-9a-f]{16}\)/);
+    assert.match(plain, /^passed$/);
+  });
+
   void it("NODE-3 (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses a process whose stat base or an error class was left unfrozen", () => {
     const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
     const cage = JSON.stringify(new URL("../../src/containment/cage.ts", import.meta.url).href);
@@ -357,10 +380,9 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
   void it("F20 (R2-6): the timer handles' shared methods, the formatter's stylize functions and the clock's function are frozen", () => {
     const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
     const script = `const { lockDown } = await import(${lockdown});\nawait lockDown();\nconst { inspect } = await import("node:util");\nconst handed = [];\nconst o = { [inspect.custom]: (d, options) => { handed.push(options.stylize); return ""; } };\ninspect(o); inspect(o, { colors: true });\nconst t = setTimeout(() => undefined, 0); clearTimeout(t); const i = setImmediate(() => undefined); clearImmediate(i);\nconsole.log(JSON.stringify({ timeout: [t.ref, t.unref, t.hasRef, t.refresh, t.close].every(Object.isFrozen), immediate: [i.ref, i.unref, i.hasRef].every(Object.isFrozen), stylize: handed.length === 2 && handed.every(Object.isFrozen), clock: Object.isFrozen(performance.now) }));`;
-    const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", "--input-type=module", "-e", script], { encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-    console.log(`LOCKDOWN shared functions frozen: ${r.stdout.trim()}`);
-    assert.deepEqual(JSON.parse(r.stdout.trim()), { timeout: true, immediate: true, stylize: true, clock: true });
+    const out = lockedFile(script);
+    console.log(`LOCKDOWN shared functions frozen: ${out}`);
+    assert.deepEqual(JSON.parse(out), { timeout: true, immediate: true, stylize: true, clock: true });
   });
 
 });

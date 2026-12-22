@@ -3,8 +3,9 @@
 // to asynchronous native work, which a later free (a transfer list, a byte stream's queue) would leave reading memory other
 // objects own. The compression streams did, and the lockdown deletes them.
 //
-// The inventory: every own string-keyed name of the global object after the lockdown, each in one class below. A name a
-// later Node adds fails the first test until it is classed. Each name that takes bytes is measured by `measure`: the call
+// The inventory: every own string-keyed name of the global object after the lockdown, each in one class of the lockdown's
+// GLOBAL_CLASSES, which verifyLockdown holds a start to: a name a later Node adds, or a member it adds to a classed one,
+// stops the start until it is measured here and classed. Each name classed as taking bytes is measured by `measure`: the call
 // is made with the libuv pool busy, then after k turns of the event loop the view is either filled with other bytes or
 // detached by a transfer whose receiver is kept alive. An API that answers the filled bytes read the view after the call;
 // one that still answers the original bytes after the detach held the memory, not the view. Doing both is the hazard:
@@ -18,22 +19,21 @@ import { join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
 
-import { UNCOPIED_BYTE_GLOBALS } from "../../src/node/lockdown.ts";
+import { GLOBAL_CLASSES, UNCOPIED_BYTE_GLOBALS } from "../../src/node/lockdown.ts";
 
-/** The language's own: no byte view reaches native work through any of them. */
-const LANGUAGE = ["AggregateError", "Array", "ArrayBuffer", "AsyncDisposableStack", "BigInt", "BigInt64Array", "BigUint64Array", "Boolean", "DataView", "Date", "DisposableStack", "Error", "EvalError", "Float16Array", "Float32Array", "Float64Array", "Function", "Infinity", "Int16Array", "Int32Array", "Int8Array", "Intl", "Iterator", "JSON", "Map", "Math", "NaN", "Number", "Object", "Promise", "Proxy", "RangeError", "ReferenceError", "Reflect", "RegExp", "Set", "String", "Symbol", "SuppressedError", "SyntaxError", "TypeError", "URIError", "Uint16Array", "Uint32Array", "Uint8Array", "Uint8ClampedArray", "WeakMap", "WeakSet", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "eval", "globalThis", "isFinite", "isNaN", "parseFloat", "parseInt", "undefined", "unescape"];
-/** The platform's that take no bytes: text, events, timers, the clock, the console facade, the global object's name. */
-const NO_BYTES = ["AbortController", "AbortSignal", "ByteLengthQueuingStrategy", "CloseEvent", "CountQueuingStrategy", "CryptoKey", "CustomEvent", "DOMException", "Event", "EventTarget", "Headers", "Navigator", "TextEncoder", "TextEncoderStream", "URL", "URLPattern", "URLSearchParams", "atob", "btoa", "clearImmediate", "clearInterval", "clearTimeout", "console", "global", "performance", "queueMicrotask", "setImmediate", "setInterval", "setTimeout"];
-/** Synchronous: the bytes are read before the call returns, by `Buffer`'s methods, the decoder, a clone, a port's message
- *  (serialized as it is posted) and the message event. Measured below with the others. */
-const SYNCHRONOUS = ["Buffer", "MessageChannel", "MessageEvent", "MessagePort", "TextDecoder", "structuredClone"];
-/** The web streams: JavaScript, holding a chunk as a view; a byte stream's queue takes the view's buffer by transfer. */
-const STREAMS = ["ReadableByteStreamController", "ReadableStream", "ReadableStreamBYOBReader", "ReadableStreamBYOBRequest", "ReadableStreamDefaultController", "ReadableStreamDefaultReader", "TextDecoderStream", "TransformStream", "TransformStreamDefaultController", "WritableStream", "WritableStreamDefaultController", "WritableStreamDefaultWriter"];
-/** Taking bytes into data a later asynchronous read answers: the blob store, the fetch bodies, WebCrypto (each method
- *  that takes bytes measured, and every method classed). */
-const LATER = ["Blob", "Crypto", "File", "FormData", "Request", "Response", "SubtleCrypto", "crypto"];
+/** Which probe below measures each name GLOBAL_CLASSES classes as taking bytes: its own, or, for a stream's reader,
+ *  writer, controller or request, the stream that makes it and that it reads or writes through. A name classed so with
+ *  no probe here fails the inventory: classed is not measured until a probe answers for it. */
+const MEASURED_BY: Record<string, string> = {
+  Blob: "Blob", File: "File", FormData: "FormData (a blob)", Request: "Request", Response: "Response",
+  Crypto: "crypto.subtle.", SubtleCrypto: "crypto.subtle.", crypto: "crypto.subtle.",
+  Buffer: "Buffer", TextDecoder: "TextDecoder", structuredClone: "structuredClone", MessageChannel: "MessagePort", MessagePort: "MessagePort",
+  ReadableStream: "ReadableStream (bytes)", ReadableByteStreamController: "ReadableStream (bytes)", ReadableStreamDefaultReader: "ReadableStream (bytes)",
+  ReadableStreamBYOBReader: "ReadableStream (BYOB)", ReadableStreamBYOBRequest: "ReadableStream (BYOB)", ReadableStreamDefaultController: "TransformStream",
+  TransformStream: "TransformStream", TransformStreamDefaultController: "TransformStream", TextDecoderStream: "TextDecoderStream",
+  WritableStream: "WritableStream", WritableStreamDefaultController: "WritableStream", WritableStreamDefaultWriter: "WritableStream",
+};
 
-/** Each API that takes bytes, as one call answering a promise of bytes, text or a verdict. */
 const PROBES = `{
   Blob: (v) => new Blob([v]).arrayBuffer(),
   File: (v) => new File([v], "f").arrayBuffer(),
@@ -59,6 +59,8 @@ const PROBES = `{
   MessagePort: (v) => new Promise((resolve) => { const { port1, port2 } = new MessageChannel(); port2.onmessage = (e) => { resolve(e.data); port1.close(); port2.close(); }; port1.postMessage(v); }),
   TextDecoderStream: (v) => { const s = new TextDecoderStream(); const w = s.writable.getWriter(); void w.write(v); void w.close(); return readAll(s.readable); },
   WritableStream: (v) => new Promise((resolve) => { const w = new WritableStream({ write: (chunk) => new Promise((r) => setTimeout(r, 20)).then(() => { try { resolve(new Uint8Array(chunk)); } catch (e) { resolve("refused " + e.name); } }) }).getWriter(); void w.write(v); }),
+  TransformStream: (v) => { const t = new TransformStream(); const w = t.writable.getWriter(); void w.write(v); void w.close(); return readAll(t.readable); },
+  "ReadableStream (BYOB)": (v) => { const s = new ReadableStream({ type: "bytes", start(c) { c.enqueue(v); c.close(); } }); const r = s.getReader({ mode: "byob" }); return r.read(new Uint8Array(v.byteLength)).then(({ value }) => value); },
   "ReadableStream (bytes)": (v) => readAll(new ReadableStream({ type: "bytes", start(c) { c.enqueue(v); c.close(); } })),
   ...(typeof CompressionStream === "function" ? {
     CompressionStream: (v) => { const s = new CompressionStream("gzip"); const w = s.writable.getWriter(); void w.write(v); void w.close(); return readAll(s.readable); },
@@ -148,9 +150,14 @@ void describe("CSR-WO-3004a (F106, NODE-13): no global the lockdown leaves hands
   void it("the inventory: every global name after the lockdown is classed, the compression streams are gone, and every global that takes bytes copies them or reads only the live view", () => {
     const { names, hazards, per, subtle } = measure(true);
     console.log(`NATIVE-BYTES locked down:\n${Object.entries(per).map(([k, v]) => `  ${k}: ${v}`).join("\n")}\n  hazards: ${JSON.stringify(hazards)}`);
-    const classed = [...LANGUAGE, ...NO_BYTES, ...SYNCHRONOUS, ...STREAMS, ...LATER].sort();
-    assert.deepEqual(names.filter((n) => !classed.includes(n)), [], "a global no class names: measure it and class it");
+    // The lockdown refuses a name it does not class (verifyLockdown); the table names no global the lockdown leaves no more.
+    const classed = Object.keys(GLOBAL_CLASSES).sort();
     assert.deepEqual(classed.filter((n) => !names.includes(n)), [], "a classed global the lockdown leaves no more");
+    assert.deepEqual(names.filter((n) => !classed.includes(n)), []);
+    const takesBytes = classed.filter((n) => GLOBAL_CLASSES[n]?.[0] !== "none");
+    assert.deepEqual(takesBytes.filter((n) => !(n in MEASURED_BY)), [], "a global classed as taking bytes that no probe measures");
+    assert.deepEqual(Object.keys(MEASURED_BY).filter((n) => !takesBytes.includes(n)), [], "a probe for a global the table does not class as taking bytes");
+    for (const [name, probe] of Object.entries(MEASURED_BY)) assert.ok(Object.keys(per).some((k) => k === probe || (probe.endsWith(".") && k.startsWith(probe))), `${name}: its probe ${probe} answered`);
     for (const name of UNCOPIED_BYTE_GLOBALS) assert.ok(!names.includes(name), `${name} is deleted`);
     assert.deepEqual(hazards, []);
     // WebCrypto: each method that takes bytes is measured above; algorithm parameters that are bytes (a salt, HKDF's
