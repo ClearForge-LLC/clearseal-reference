@@ -259,7 +259,7 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
   });
 
   void it("NODE-11 (R8-2): after the lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was fixed first, or sits on a prototype of the global object", () => {
-    const after = lockdownAfter(`const names = ${JSON.stringify([...NETWORK_GLOBALS])};\nawait (async () => { const { lockDown } = await import(${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)}); await lockDown(); console.log("left " + JSON.stringify(names.filter((n) => n in globalThis))); })();`);
+    const after = lockdownAfter(`const names = ${JSON.stringify([...NETWORK_GLOBALS])};\nawait (async () => { const { lockDown } = await import(${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)}); try { await lockDown(); } catch (e) { console.log(e.name + ": " + e.message); } console.log("left " + JSON.stringify(names.filter((n) => n in globalThis))); })();`);
     const fixed = lockdownAfter("Object.defineProperty(globalThis, 'fetch', { value: fetch, writable: false, configurable: false });");
     const inherited = lockdownAfter("Object.prototype.WebSocket = WebSocket;");
     console.log(`LOCKDOWN the network globals after the lockdown → ${after}; fetch fixed first → ${fixed}; WebSocket on a prototype → ${inherited}`);

@@ -46,7 +46,7 @@
 //       (node/RULES.md NODE-9, NODE-10), from a copy installed beside a copy of the core in scratch outside any checkout,
 //       with none of the caller's variables, an empty working directory of its own, no grant to write (Node's
 //       permission model), and a time limit.
-// The kinds and the one allowed value import are data in this one place.
+// The kinds are listed in KINDS, and the child's checks name them too; an edition imports no value of the core.
 //
 // What this is and is not: DEFENSE IN DEPTH. Static reading of JavaScript is best effort against a
 // hostile author, not a sandbox, and an author with arbitrary code in the node's process can defeat
@@ -96,9 +96,6 @@ export const KINDS: Readonly<Record<string, "checked" | null>> = Object.freeze({
   "approval-notifier": null,
   "audit-store": null,
 });
-
-/** The core values an edition may import: none. The node's entry is the core's own (CSR-WO-1007b §1.3). */
-export const BIN_CORE_IMPORTS: ReadonlySet<string> = new Set<string>();
 
 const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 
