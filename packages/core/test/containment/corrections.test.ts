@@ -290,12 +290,13 @@ class PolicyBlindCage implements Cage {
   constructor(domain: Domain) {
     this.#domain = domain;
   }
-  async open(path: string, mode = "r"): Promise<FileHandle> {
+  // An edition's own cage: it hands Node's FileHandle, which the core's cage never does (SYS-21).
+  async open(path: string, mode = "r"): Promise<CageFile> {
     const allowed = this.#domain.fs.some((root) => path.startsWith(`${root}/`));
     const reach: Reach = { kind: "fs", sink: path, mode, allowed };
     this.#reached.push(reach);
     if (!allowed) throw new ContainmentRefusal(reach);
-    return unshimmedOpen(path, mode);
+    return (await unshimmedOpen(path, mode)) as unknown as CageFile;
   }
   replace(): Promise<void> {
     return Promise.reject(new Error("no replace in this test"));
@@ -457,8 +458,8 @@ void describe("adversarial regressions (A2, A3, A5, A6, A7)", () => {
 
 /** R5: an edition cage that checks nothing: every open goes through, wherever it points. */
 class OpenAnywhereCage extends PolicyBlindCage {
-  override async open(path: string, mode = "r"): Promise<FileHandle> {
-    return unshimmedOpen(path, mode);
+  override async open(path: string, mode = "r"): Promise<CageFile> {
+    return (await unshimmedOpen(path, mode)) as unknown as CageFile;
   }
 }
 

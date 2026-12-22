@@ -367,6 +367,10 @@ pass's documentation items were already fixed on the head it did not see.
 | F99 | **The same pass.** The bundle tool read the name rule against the core it runs from, not the core it bundles | `release/bundle-tool.ts` | Low; **fixed in R12** | It passes the bundled repository's core; no test tells the two apart (§20.4) | Fixed, not proven apart |
 | F100 | **The same pass.** The format the rules judge reads a nested `package.json` the digests do not cover | `node/edition-check.ts` | Low (hardening) | The load hook refuses any format but a module, against the bytes the walk held (§20.4) | Stated |
 | F101 | **The same pass.** The global object's symbol-keyed bindings are closed once, at the lockdown, and the global object is not frozen | `node/lockdown.ts` | Low (hardening) | Node's two bindings are made read-only and not configurable; freezing the global object stays NODE-11's open question (§20.4) | Stated |
+| F102 | **The fourth outside review of R12's head (`CSR-WO-3004a`).** The cage handed a handler's own byte view to Node's asynchronous file and socket work, which keeps its address until the work runs. A handler that freed the memory meanwhile made the core read or write memory belonging to something else | `containment/cage.ts` | High; **fixed in CSR-WO-3004a** | Every byte native work is given is in a buffer the cage allocated: copy in when called, copy out once settled (SYS-20); the lockdown deletes the two methods that free memory at once (NODE-13) | Confirm the routes the copy alone closes (§21.1) |
+| F103 | **The same review.** `stat` answered Node's own stat object, whose prototype every type check in the process reads, unfrozen; the core's error classes were unfrozen too | `containment/cage.ts`, `containment/systemd.ts` | Medium; **fixed in CSR-WO-3004a** | Frozen plain records and errors only; the cage's checks read mode bits; the lockdown freezes the stat prototypes and the core's errors (SYS-21, NODE-3) | Confirm the error classes (§21.1) |
+| F104 | **The same review.** After the lockdown edition code can still add a name to the global object | `node/lockdown.ts` | Low | Stated with what was measured (NODE-11) | — |
+| F105 | **The same review.** The node's start waits on the static rules for as long as they run | `node/cli.ts`, `node/edition-check.ts` | Low | Stated with what was measured (NODE-12) | — |
 
 ## 2. What was built
 
@@ -2458,3 +2462,97 @@ Reduction pass (diff): −2 net · 1 duplicate removed · 1 dead path removed ·
   cause; why the dispatcher writes no request there is not measured. Each still opened a connection from a process
   with no lockdown, which is what the control must show. CI on the parked head (`c2f763d`, run 51123339652): every
   job passed.
+
+## 21. CSR-WO-3004a (R13): copies at the cage's native boundary, and frozen plain data back
+
+A fourth outside review of R12's head found one class, call-time crossing, with two faces. The architect confirmed
+both:
+- **F102, High:** the cage gave a handler's own byte view to Node's asynchronous file reads and writes, and to a
+  socket's write. That work keeps the view's address until it runs. A handler that freed the memory meanwhile, with
+  the thread pool busy, made the core read and write memory that belonged to something else by then. The review
+  showed another client's HTTP response landing in a file the cage wrote.
+- **F103, Medium:** `stat` answered Node's own stat object. Its prototype is the one every type check in the process
+  reads, the cage's own among them, and nothing froze it, so one call could make a later directory open pass the
+  cage's check.
+
+The gate ruled that R13 is a separate work order (`docs/work-orders/CSR-WO-3004a.md`) and pull request, and that no
+release goes out before it lands.
+
+### 21.0 What crosses, method by method (written before any R13 code changed)
+
+§17.0 lists every place edition code loads. This table does the same for the cage: for each method, the bytes or objects it gives
+Node's work and those it gives back to the handler. Measured on R12's merged head (`2030f22`) by reading
+`containment/cage.ts`, `facade.ts`, `systemd.ts` and `own.ts`.
+
+| Method | In, to native work, at `2030f22` | Out, to the handler, at `2030f22` | R13 |
+|---|---|---|---|
+| `open` | a path and a mode (strings, copied) | a frozen file facade; Node's errors as thrown | the facade and each method frozen; every error handed as SYS-21 says |
+| file `read` | **the handler's view, as Node's read target** | the count, and the handler's own view | read into the cage's buffer, copied out once settled; a view detached or shrunk meanwhile is refused |
+| file `write` | **the handler's view** | the count | copied into the cage's buffer when called |
+| file `readFile` | the cage's chunks | **one buffer made by `Buffer.concat`** | each step reads into the cage's buffer; a fresh buffer out |
+| file `writeFile` | **the handler's view** (or a string's bytes) | nothing | copied when called |
+| file `stat` | nothing | **Node's stat object, its prototype shared with every type check** | a frozen record with no prototype: the type and the numbers |
+| file `truncate`, `sync`, `close` | a count, or nothing | nothing; Node's errors | errors as SYS-21 |
+| `replace` | **the handler's view** | nothing | copied when called |
+| `list` | a path | a frozen array of strings | unchanged; errors as SYS-21 |
+| `connect` | a host and a port (a non-string host reached a message's template) | a frozen socket facade | a non-string host or port is refused before anything is built from it |
+| socket `write` | **the handler's view, to the socket's write queue** | nothing | copied when called |
+| socket `read` | nothing | **Node's own chunk** | a copy of the chunk |
+| socket `end`, `close` | nothing | nothing | errors as SYS-21 |
+| `service` | a name (a non-string name reached a template) | a frozen handle; **`ServiceRefusal` unfrozen** | the handle's methods frozen; the class frozen at load and each refusal as made |
+| `reached` | nothing | a copy of the records, not frozen | a frozen copy |
+| the signal | nothing | a reason the core set, not frozen | the reason frozen (SYS-18 keeps the signal itself unfrozen) |
+| every method's rejection | | **Node's errors, and the core's refusal classes, unfrozen** | the core's classes frozen; anything else copied into a fresh frozen `Error`, `TypeError` or `RangeError` |
+
+**Measured before choosing** (Node 24.21, a write or a read queued behind four PBKDF2 jobs on the four-thread pool,
+the memory freed in between; collections forced where a route needs one):
+| Route that frees a view's memory | A direct write leaked | After the lockdown |
+|---|---|---|
+| `ArrayBuffer.prototype.transfer`, `transferToFixedLength` | yes: another buffer's bytes, or heap garbage | deleted (NODE-13) |
+| `structuredClone` with a transfer list, the clone dropped | yes | still detaches |
+| a `MessagePort`'s `postMessage` with a transfer list, the ports closed | yes | still detaches |
+| a byte stream's `enqueue`, the stream cancelled | yes | still detaches |
+| a BYOB reader's `read`, the reader cancelled | yes | still detaches |
+| `resize(0)` on a resizable buffer | no: the step failed (`EFAULT`) | kept |
+| a `CompressionStream`'s write | did not detach | |
+
+So deleting the two methods closes two of six routes. The copy closes every route that frees a handler's memory,
+listed or not. Served by a node of the core's over HTTP, the unfixed cage wrote heap bytes into the file on each
+`transfer` run, and in one run the process aborted on a double free.
+
+### 21.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R13-1, copy in and out | call-time crossing, in (F102) | Every byte native work is given is in a buffer the cage allocated: writes copy when called, reads copy out once settled. The handler's view is read through the getters `%TypedArray%.prototype` had at load and copied with its captured `set`, so no property it set and no species is read. A type only the cage's allocation and copies make (`CoreBytes`) is the only one the steps take, so the compiler holds the rule; a structural test names every method of the cage, a file and a connection, and what crosses | SYS-20 |
+| R13-1, the second layer | | The lockdown deletes `ArrayBuffer.prototype.transfer` and `transferToFixedLength` (`DETACHING_METHODS`); its check refuses a process where either is reachable from the prototype | NODE-13 |
+| R13-2, plain data out | call-time crossing, out (F103) | `stat` answers a frozen record with no prototype; the cage's own type checks read a mode's type bits; every result is frozen or a byte copy; the facades and every method frozen; every rejection handed as `handedError` (`containment/own.ts`) hands it | SYS-21 |
+| R13-2, the second layer | | The lockdown freezes `fs.Stats`'s prototype, the base it shares with `BigIntStats`, `BigIntStats`'s, `fs.Dirent`'s, and the core's handed error classes with their prototypes; its check samples each | NODE-3 |
+| The two Lows | | The global object staying extensible, measured and stated (F104, NODE-11); the static rules' time at start, measured and stated (F105, NODE-12) | |
+
+Decisions, with what was measured:
+- **Decision-needed: the detaching routes the lockdown leaves.** `structuredClone` and a `MessagePort` with a transfer
+  list, a byte stream's `enqueue` and a BYOB reader's `read` each still detach a buffer after the lockdown, and each
+  freed memory under a direct write once its receiver was collected (measured with forced collection). The cage
+  never gives native work a handler's memory (SYS-20), so none reaches the core's work; each is a route only to
+  memory the handler owns. Not built, because each closing changes what an edition may use: refuse a transfer list
+  in `structuredClone`, delete `MessageChannel` and `MessagePort` (kept in R12, §20.1), and refuse the byte streams'
+  detaching paths, which Node's own web streams reach through captures the lockdown cannot delete. Ruling needed:
+  close some or all in the lockdown as further layers, or keep the limit stated in NODE-13.
+- **Confirm: the core's errors stay classes.** "Plain frozen errors" is built as: an error of the core's own refusal
+  classes (`CageRevoked`, `CageForeign`, `ContainmentRefusal`, `ListTooLarge`, `ServiceRefusal`) is frozen as it is
+  made, and each class and its prototype are frozen when the module loads, so a handler can still tell a refusal
+  apart with `instanceof`, and the core's own checks read what they did. Every other error is copied into a fresh
+  frozen language error with its message and its primitive `code`, `errno`, `syscall` and `path`. The lockdown
+  freezes the classes again (proven with the load-time freeze taken away).
+- **`resize` stays** (stated in NODE-13): a resizable buffer keeps its address reserved, so a step under one that
+  shrank fails and touches nothing else.
+- **API changes an edition sees:** `stat` answers `CageStat` (the file's `type` and Node's numeric fields), not Node's
+  object; a socket's `read` answers a `Uint8Array` the cage made; a non-string host, port or service name is a
+  `TypeError` before anything is built from it; a mode that is an object is recorded as `null`. The teaching edition
+  reads `stat`'s `nlink` and needed no change.
+- **Cost, stated:** a write holds a second copy of its bytes until it ends; a read uses the cage's buffer of the
+  read's length for each step.
+- **Removed, not a layer lost:** the base cage's `bytesOf` carried a `belt-and-suspenders:` label, because Node's write
+  refused anything but a view or a string as well. Node no longer sees what the handler passed, so the cage's
+  `TypeError` is now the only refusal; the label went with the code it described.

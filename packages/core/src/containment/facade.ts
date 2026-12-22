@@ -3,6 +3,7 @@
 
 import { type Cage, CageForeign, CageRevoked, type RevokedUse } from "./cage.ts";
 import { inCall, runInCall } from "./call.ts";
+import { freezeFnOwn } from "./own.ts";
 
 /** What a handler holds as its cage: a frozen plain object whose six methods call the cage behind it. It has no
  *  constructor of its own and no path back to the cage object. */
@@ -22,33 +23,35 @@ export function cageFacade(cage: Cage, onRevoked: (use: RevokedUse) => void, cal
       throw new CageForeign(use);
     }
   };
+  // SYS-21 (R13-2): each method a handler holds is frozen with the object that holds it.
+  const frozen = freezeFnOwn;
   return {
     cage: Object.freeze({
-      open: async (path: string, mode?: string) => {
+      open: frozen(async (path: string, mode?: string) => {
         live("fs", "open");
         return cage.open(path, mode);
-      },
-      replace: async (path: string, bytes: Uint8Array) => {
+      }),
+      replace: frozen(async (path: string, bytes: Uint8Array) => {
         live("fs", "replace");
         return cage.replace(path, bytes);
-      },
-      list: async (path: string) => {
+      }),
+      list: frozen(async (path: string) => {
         live("fs", "list");
         return cage.list(path);
-      },
-      connect: async (host: string, port: number) => {
+      }),
+      connect: frozen(async (host: string, port: number) => {
         live("net", "connect");
         return cage.connect(host, port);
-      },
-      service: async (name: string) => {
+      }),
+      service: frozen(async (name: string) => {
         live("svc", "service");
         return cage.service(name);
-      },
+      }),
       // R3: as every other method, only for its own call while that call runs.
-      reached: () => {
+      reached: frozen(() => {
         live("cage", "reached");
         return cage.reached();
-      },
+      }),
     }),
     revoke: () => {
       revoked = true;

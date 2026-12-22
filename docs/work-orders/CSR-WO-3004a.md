@@ -1,0 +1,48 @@
+# CSR-WO-3004a — Copies at the cage's native boundary, frozen data back
+
+> **Status: built; parked with every CI job green for the architect's review and the external red team.** Started on
+> the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`) merged. It is that work order's thirteenth round, run as
+> a work order and pull request of its own. No release until it lands. One question for the architect is in FEEDBACK
+> §21 (decision-needed): whether the lockdown should also close the detaching routes the cage's copy already closes.
+>
+> **Security-critical.** It changes what crosses the cage's boundary in both directions. The architect reviews it, and
+> an external red team runs before merge.
+
+**Repo:** `ClearForge-LLC/clearseal-reference` · **Base:** `main` at the squash of #167. **Branch:**
+`wo/CSR-WO-3004a`. **Phase:** P3.
+
+**Grounds:** `containment/RULES.md` SYS-13 to SYS-19; `node/RULES.md` NODE-3; FEEDBACK §17.0 (the inventory) and §20.
+
+## Why
+
+The outside review of R12's head found one class with two faces, both confirmed: **call-time crossing.** The core
+handed objects a handler owns to Node's asynchronous native work, and handed a handler live objects of Node's and the
+core's own classes.
+
+- **In (High).** A read or a write of the cage passed the handler's own byte view to Node's thread-pool work, which
+  keeps the view's address until the work runs. A handler that freed that memory in the meantime made the core read
+  or write memory that belonged to something else by then.
+- **Out (Medium).** `stat` answered Node's own stat object. Its prototype is the one every type check in the process
+  reads through, the cage's own among them, and nothing froze it, so one call could change what every later check
+  saw. The core's error classes were unfrozen too.
+
+## What it builds
+
+1. **Copy in, copy out (R13-1, `containment/RULES.md` SYS-20).** Every byte the cage gives native work is in a buffer
+   the cage allocated and no handler holds: writes copy when called, reads read into the cage's buffer and copy out
+   once settled, refusing a view that was detached or shrunk meanwhile. A type only the cage's allocation makes holds
+   it at compile time; a structural test names every method and what crosses it. **Second layer (NODE-13):** the
+   lockdown deletes the two `ArrayBuffer` methods that free memory at once, and its check refuses a process where one
+   remains.
+2. **Frozen plain data back (R13-2, SYS-21).** Every result is a frozen record, a frozen array or a byte copy; `stat`
+   answers numbers and a type, never Node's object; every error is frozen, the core's own refusal classes frozen at
+   load and anything else copied into a plain error. The cage's type checks read the mode's bits. **Second layer
+   (NODE-3):** the lockdown freezes the stat and directory-entry prototypes and the core's handed errors.
+3. **The two Lows stated or bounded** (FEEDBACK §21.1): the global object staying extensible, and the static rules'
+   time at the node's start.
+
+## Passes
+
+Reproductions of both findings as committed tests, each layer proven with the other taken away; deletion rows for
+every guard this changes; an adversarial pass and a reduction pass; FEEDBACK §21 as §20 is, whose first table lists, for each cage
+method, what it gives Node's work and what it gives back.

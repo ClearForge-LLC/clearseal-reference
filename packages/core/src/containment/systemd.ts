@@ -34,7 +34,7 @@ import process from "node:process";
 
 import { type CagePolicy, CageRevoked } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";
-import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn, timerHolds } from "./own.ts";
+import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, freezeFnOwn, handedError, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn, timerHolds } from "./own.ts";
 
 // Captured at load (SYS-13). The spawn itself is ChildProcess.prototype.spawn, looked up on the child at call time:
 // the reach harness replaces it to judge every spawn, and an edition cannot reach ChildProcess (it may not reference
@@ -113,8 +113,12 @@ export class ServiceRefusal extends Error {
     this.operation = operation;
     this.unit = unit;
     this.reason = reason;
+    // SYS-21 (R13-2): frozen as it is made; the class and its prototype are frozen below, as the cage's are.
+    freezeOwn(this);
   }
 }
+freezeOwn(ServiceRefusal.prototype);
+freezeOwn(ServiceRefusal);
 
 /** A start the binding refuses: no service manager, or a program that fails its checks (SYS-2, SYS-3). */
 export class SystemdUnavailable extends Error {
@@ -379,10 +383,11 @@ export class SystemdBinding {
     // throws on a success never records it as refused (SYS-9, R1).
     const call = <T>(op: ServiceOperation, work: () => Promise<T>): Promise<T> =>
       new PromiseOwn<T>((resolve, reject) => {
+        // SYS-21 (R13-2): each rejection as the handler is handed it, after the outcome row's own check of it.
         try {
           live?.(op);
         } catch (err) {
-          reject(errorOf(err));
+          reject(handedError(err));
           return;
         }
         // A hook that cannot write the refused row fails the call with its own error: an unrecorded refusal is not
@@ -391,10 +396,10 @@ export class SystemdBinding {
           try {
             onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed" });
           } catch (hookErr) {
-            reject(errorOf(hookErr));
+            reject(handedError(hookErr));
             return;
           }
-          reject(errorOf(err));
+          reject(handedError(err));
         };
         let running: Promise<T>;
         try {
@@ -409,7 +414,7 @@ export class SystemdBinding {
             try {
               onCall?.({ op, unit, phase: "ended", outcome: "ok" });
             } catch (err) {
-              reject(errorOf(err));
+              reject(handedError(err));
               return;
             }
             resolve(value);
@@ -417,10 +422,11 @@ export class SystemdBinding {
           refused,
         );
       });
+    // SYS-21 (R13-2): the handle and each of its methods frozen.
     return freezeOwn({
       unit,
-      show: () => call("show", () => this.#show(unit)),
-      restart: () =>
+      show: freezeFnOwn(() => call("show", () => this.#show(unit))),
+      restart: freezeFnOwn(() =>
         call(
           "restart",
           () =>
@@ -449,8 +455,8 @@ export class SystemdBinding {
                 reject,
               );
             }),
-        ),
-      journal: (request: { lines: number; sinceSeconds: number }) =>
+        )),
+      journal: freezeFnOwn((request: { lines: number; sinceSeconds: number }) =>
         call("journal", () => {
           const lines = bounded("journal", unit, "lines", (request as { lines?: unknown } | null)?.lines, JOURNAL_MAX_LINES);
           const seconds = bounded("journal", unit, "sinceSeconds", (request as { sinceSeconds?: unknown } | null)?.sinceSeconds, JOURNAL_MAX_SINCE_SECONDS);
@@ -458,7 +464,7 @@ export class SystemdBinding {
           return new PromiseOwn<readonly string[]>((resolve, reject) => {
             thenOwn(this.#run("journal", unit, this.#journalctl, { lines, since }), (out) => resolve(freezeOwn(linesOf(out))), reject);
           });
-        }),
+        })),
     });
   }
 

@@ -9,14 +9,16 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ChildProcess, spawnSync } from "node:child_process";
 import diagnostics from "node:diagnostics_channel";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { Dirent, lstatSync, mkdtempSync, rmSync, Stats, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Duplex, PassThrough, Readable, Transform, Writable } from "node:stream";
 import { after, before, describe, it } from "node:test";
 import process from "node:process";
 
-import { NETWORK_GLOBALS, PROCESS_GLOBALS } from "../../src/node/lockdown.ts";
+import { CAGE_ERRORS } from "../../src/containment/cage.ts";
+import { ServiceRefusal } from "../../src/containment/systemd.ts";
+import { DETACHING_METHODS, NETWORK_GLOBALS, PROCESS_GLOBALS } from "../../src/node/lockdown.ts";
 import { startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
@@ -100,6 +102,9 @@ function groups(): { intrinsics: [string, object][]; node: [string, object][]; g
       ["Writable.prototype", Writable.prototype], ["Duplex.prototype", Duplex.prototype], ["Transform.prototype", Transform.prototype], ["PassThrough.prototype", PassThrough.prototype],
       ["Buffer", Buffer], ["Buffer.prototype", Buffer.prototype], ["URL.prototype", URL.prototype], ["AbortController.prototype", AbortController.prototype],
       ["AbortSignal", AbortSignal], ["AbortSignal.prototype", AbortSignal.prototype], ["EventTarget.prototype", EventTarget.prototype],
+      // NODE-3 (CSR-WO-3004a R13-2): what the core's type checks read through, and the core's errors a handler is handed.
+      ["fs.Stats.prototype", Stats.prototype], ["StatsBase.prototype", proto(Stats.prototype)], ["BigIntStats.prototype", proto(lstatSync(".", { bigint: true }))],
+      ["fs.Dirent.prototype", Dirent.prototype], ...[...CAGE_ERRORS, ServiceRefusal].flatMap((c) => [[c.name, c], [`${c.name}.prototype`, c.prototype]] as [string, unknown][]),
     ]),
     globals: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "Promise", "AbortSignal", "AbortController", "Buffer", "URL", "crypto", "Object", "Array", "Function", "Reflect", "JSON"],
   };
@@ -118,6 +123,8 @@ function open(): string[] {
   for (const name of NETWORK_GLOBALS) if (name in globalThis) out.push(`the network global ${name}`);
   // NODE-3 (R12-2): process and the process-wide globals are gone too.
   for (const name of PROCESS_GLOBALS) if (name in globalThis) out.push(`the global ${name}`);
+  // NODE-13 (R13-1): and the ArrayBuffer methods that free memory at once.
+  for (const name of DETACHING_METHODS) if (name in ArrayBuffer.prototype) out.push(`ArrayBuffer.prototype.${name}`);
   return out;
 }
 
@@ -304,6 +311,32 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(after, /^left \[\]/, "the lockdown leaves no network global");
     assert.match(fixed, /^LockdownError: the global fetch is still defined: edition code could open a network connection outside its cage/);
     assert.match(inherited, /^LockdownError: the global WebSocket is still defined/);
+  });
+
+  void it("NODE-13 (CSR-WO-3004a R13-1): after the lockdown neither ArrayBuffer method that frees memory at once is defined; the check refuses a process where one was fixed first", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const after = lockdownAfter(`const names = ${JSON.stringify([...DETACHING_METHODS])};\nawait (async () => { const { lockDown } = await import(${lockdown}); try { await lockDown(); } catch (e) { console.log(e.name + ": " + e.message); } const b = new ArrayBuffer(8); console.log("left " + JSON.stringify(names.filter((n) => n in ArrayBuffer.prototype)) + " typeof transfer " + typeof b.transfer); })();`);
+    const fixed = lockdownAfter("Object.defineProperty(ArrayBuffer.prototype, 'transferToFixedLength', { value: ArrayBuffer.prototype.transferToFixedLength, writable: false, configurable: false });");
+    const inherited = lockdownAfter("Object.defineProperty(Object.prototype, 'transfer', { value: ArrayBuffer.prototype.transfer, configurable: true });");
+    console.log(`LOCKDOWN the detaching methods after the lockdown → ${after}; one fixed first → ${fixed}; one on Object.prototype → ${inherited}`);
+    assert.deepEqual([...DETACHING_METHODS], ["transfer", "transferToFixedLength"], "the list is these names: a change to it changes this test and NODE-13");
+    assert.match(after, /^left \[\] typeof transfer undefined/, "the lockdown leaves neither");
+    assert.match(fixed, /^LockdownError: ArrayBuffer\.prototype\.transferToFixedLength is still defined: edition code could free memory under work the core handed Node/);
+    assert.match(inherited, /^LockdownError: ArrayBuffer\.prototype\.transfer is still defined/);
+  });
+
+  void it("NODE-3 (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses a process whose stat base was left unfrozen", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const cage = JSON.stringify(new URL("../../src/containment/cage.ts", import.meta.url).href);
+    const writes = lockdownAfter(`await (async () => { const { lockDown } = await import(${lockdown}); const { CageRevoked } = await import(${cage}); const fs = await import("node:fs"); await lockDown(); const st = fs.lstatSync("."); const base = Object.getPrototypeOf(Object.getPrototypeOf(st)); const tried = []; for (const [what, write] of [["StatsBase.prototype.isFile", () => { base.isFile = () => true; }], ["Dirent.prototype.isFile", () => { fs.Dirent.prototype.isFile = () => true; }], ["CageRevoked[Symbol.hasInstance]", () => Object.defineProperty(CageRevoked, Symbol.hasInstance, { value: () => true })], ["CageRevoked.prototype.message", () => { CageRevoked.prototype.message = "x"; }]]) { try { write(); tried.push(what + " written"); } catch (e) { tried.push(what + " " + e.name); } } console.log(tried.join("; ") + " | . is a directory " + fs.lstatSync(".").isDirectory() + ", a file " + fs.lstatSync(".").isFile()); })();`);
+    const unfrozen = lockdownAfter("const fs = await import('node:fs'); const base = Object.getPrototypeOf(fs.Stats.prototype); const freeze = Object.freeze; Object.freeze = (o) => (o === base ? o : freeze(o));");
+    // The lockdown's layer alone: the freeze the core's modules make of their error classes at load does nothing here.
+    const systemd = JSON.stringify(new URL("../../src/containment/systemd.ts", import.meta.url).href);
+    const classesAlone = lockdownAfter(`const freeze = Object.freeze; let skip = true; const names = ["CageRevoked", "CageForeign", "ContainmentRefusal", "ListTooLarge", "ServiceRefusal"]; const named = (o) => (typeof o === "function" ? o.name : Object.hasOwn(o, "constructor") ? o.constructor.name : ""); Object.freeze = (o) => (skip && names.includes(named(o)) ? o : freeze(o));\nawait (async () => { const { lockDown } = await import(${lockdown}); const { CAGE_ERRORS } = await import(${cage}); const { ServiceRefusal } = await import(${systemd}); const classes = [...CAGE_ERRORS, ServiceRefusal]; const held = () => classes.filter((c) => Object.isFrozen(c) && Object.isFrozen(c.prototype)).length; const before = held(); skip = false; await lockDown(); console.log("classes frozen before the lockdown " + before + ", after it " + held() + " of " + classes.length); })();`);
+    console.log(`LOCKDOWN writes after the lockdown → ${writes}; the stat base left unfrozen → ${unfrozen}; the error classes, their load-time freeze taken away → ${classesAlone}`);
+    assert.match(classesAlone, /^classes frozen before the lockdown 0, after it 5 of 5\npassed$/);
+    assert.match(writes, /^StatsBase\.prototype\.isFile TypeError; Dirent\.prototype\.isFile TypeError; CageRevoked\[Symbol\.hasInstance\] TypeError; CageRevoked\.prototype\.message TypeError \| \. is a directory true, a file false\npassed$/);
+    assert.match(unfrozen, /^LockdownError: StatsBase\.prototype is not frozen/);
   });
 
   void it("F20 (R2-6): the timer handles' shared methods, the formatter's stylize functions and the clock's function are frozen", () => {

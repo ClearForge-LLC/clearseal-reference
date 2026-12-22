@@ -35,6 +35,10 @@
 // R8 adds one: the globals that open a network connection, which the lockdown deletes, so an edition that names one
 // where the supply boundary misreads the name holds nothing (NODE-11).
 //
+// CSR-WO-3004a adds one, behind the cage's copies (containment/RULES.md SYS-20): the two ArrayBuffer methods that free a
+// buffer's memory at once, which the lockdown deletes (NODE-13); and it adds to the roots the objects whose prototypes the
+// cage's checks share with Node, and the core's errors a handler is handed (NODE-3, SYS-21).
+//
 // What this is not: code the operator loads with the node (a dependency's own module scope, an agent loaded with a
 // preload flag, which the entry refuses) runs before this, and anything it changed first is frozen as it left it.
 // The captures of CSR-WO-3003 R2 and R3 (containment/own.ts) stay, as a second, labelled layer.
@@ -44,6 +48,7 @@ import { Buffer } from "node:buffer";
 import { ChildProcess } from "node:child_process";
 import diagnostics from "node:diagnostics_channel";
 import { EventEmitter } from "node:events";
+import { Dirent, lstatSync, Stats } from "node:fs";
 import { opendir, open } from "node:fs/promises";
 import { IncomingMessage, OutgoingMessage, Server as HttpServer, ServerResponse } from "node:http";
 import { Server as NetServer, Socket } from "node:net";
@@ -57,6 +62,8 @@ import { Worker } from "node:worker_threads";
 // Imported for its load: the core's own captures (the limit timers among them) are read before lockDown replaces a
 // timer global, whatever imports this module first (NODE-5).
 import { monotonicNowOwn, OwnWeakMap } from "../containment/own.ts";
+import { CAGE_ERRORS } from "../containment/cage.ts";
+import { ServiceRefusal } from "../containment/systemd.ts";
 import { editionParent, judgeEditionLoad, judgeEditionResolve, LockdownError } from "./edition-files.ts";
 
 export { LockdownError } from "./edition-files.ts";
@@ -549,6 +556,26 @@ function removeNetwork(): void {
 }
 
 /**
+ * NODE-13 (CSR-WO-3004a R13-1): the ArrayBuffer methods that detach a buffer and release its memory at once, so memory
+ * edition code held could be freed under work Node had already been given its address for. Measured on Node 24.21 with a
+ * write queued behind a full thread pool: after `transfer(0)` or `transferToFixedLength(0)` the file held another
+ * buffer's bytes. No file of the core or its tree calls either. Deleted before the freeze; verifyLockdown refuses a
+ * process where either remains. The cage never gives native work a handler's memory (SYS-20): this is the second layer.
+ */
+export const DETACHING_METHODS: readonly string[] = freeze(["transfer", "transferToFixedLength"]);
+const arrayBufferPrototype = ArrayBuffer.prototype as unknown as Record<string, unknown>;
+
+function removeDetaching(): void {
+  for (let i = 0; i < DETACHING_METHODS.length; i++) {
+    try {
+      delete arrayBufferPrototype[DETACHING_METHODS[i] as string];
+    } catch {
+      // One fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/**
  * NODE-3 (CSR-WO-3004 R11, FEEDBACK F86): the legacy match statics, process-wide state every regular expression's match
  * writes and any code reads back (the last match and its parts, through `/x/.constructor` with no name at all). Each is
  * an accessor on the constructor; measured on Node 24.21 there are 19 (`input` and `$_`, `lastMatch` and `$&`,
@@ -755,6 +782,11 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
   const dirPrototype = getPrototypeOf(dir) as object;
   await dir.close();
   const channelPrototype = getPrototypeOf(diagnostics.channel("clearseal:lockdown")) as object;
+  // NODE-3 (CSR-WO-3004a R13-2): a stat result's prototype and the base it shares with the big-integer one, and a
+  // directory entry's, which every check of a file's type in the process reads through; and the core's errors a handler
+  // is handed (containment/RULES.md SYS-21), whose classes the core already froze at load.
+  const statPrototypes: object[] = [Stats.prototype, getPrototypeOf(Stats.prototype) as object, getPrototypeOf(lstatSync(here, { bigint: true })) as object, Dirent.prototype];
+  const handedErrors: object[] = [...CAGE_ERRORS, ServiceRefusal];
   // The two built-in modules an edition may import (the supply boundary's ALLOWED_BUILTINS): their module objects are
   // shared with the core, and Node's own join and relative call members of the path object (measured).
   const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions(), ...inspectStylizers()];
@@ -763,13 +795,13 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
     OutgoingMessage, ServerResponse, Worker,
   ];
-  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype];
+  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype, ...statPrototypes];
   if (handle !== null && handle !== undefined) prototypes[prototypes.length] = getPrototypeOf(handle) as object;
   for (let i = 0; i < constructors.length; i++) {
     const c = constructors[i] as { prototype?: unknown };
     if (isObjectLike(c.prototype)) prototypes[prototypes.length] = c.prototype;
   }
-  return { prototypes, roots: [...modules, ...constructors, ...prototypes] };
+  return { prototypes, roots: [...modules, ...constructors, ...prototypes, ...handedErrors] };
 }
 
 function intrinsicRoots(): { prototypes: object[]; roots: object[] } {
@@ -840,6 +872,7 @@ function freezeHandedOut(receivers: readonly unknown[]): void {
 export async function lockDown(): Promise<void> {
   if (groups === undefined) {
     closeBufferReuse();
+    removeDetaching();
     removeLegacyStatics();
     removeProcessGlobals();
     const intrinsics = intrinsicRoots();
@@ -879,6 +912,9 @@ export function verifyLockdown(): void {
     sample("EventEmitter.prototype", EventEmitter.prototype), sample("ChildProcess.prototype", ChildProcess.prototype),
     sample("AsyncLocalStorage.prototype", AsyncLocalStorage.prototype), sample("Readable.prototype", Readable.prototype), sample("Buffer.prototype", Buffer.prototype),
     sample("AbortSignal", AbortSignal), sample("performance", performance),
+    // NODE-3 (R13-2): what the cage's type checks read through, and the core's errors a handler is handed.
+    sample("fs.Stats.prototype", Stats.prototype), sample("StatsBase.prototype", getPrototypeOf(Stats.prototype)), sample("fs.Dirent.prototype", Dirent.prototype),
+    ...CAGE_ERRORS.map((c) => sample(c.name, c)), sample("ServiceRefusal", ServiceRefusal),
   ];
   for (let i = 0; i < samples.length; i++) {
     const [name, obj] = samples[i] as [string, object];
@@ -886,6 +922,7 @@ export function verifyLockdown(): void {
   }
   const statics = legacyStatics();
   if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
+  for (let i = 0; i < DETACHING_METHODS.length; i++) if ((DETACHING_METHODS[i] as string) in arrayBufferPrototype) throw new LockdownError(`ArrayBuffer.prototype.${DETACHING_METHODS[i] as string} is still defined: edition code could free memory under work the core handed Node (node/RULES.md NODE-13)`);
   if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
   for (let i = 0; i < TIMER_GLOBALS.length; i++) {
     const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];

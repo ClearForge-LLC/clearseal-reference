@@ -31,6 +31,8 @@ export const sleepOwn = (ms: number): void => {
 export const applyOwn: <R>(fn: (...args: never[]) => R, self: unknown, args: readonly unknown[]) => R = reflectApply as never;
 
 export const freezeOwn: <T>(value: T) => Readonly<T> = Object.freeze;
+/** Object.freeze for a function, keeping its type: a frozen function is still called as it was. */
+export const freezeFnOwn: <F extends (...a: never[]) => unknown>(fn: F) => F = Object.freeze;
 const objectCreate = Object.create;
 const reflectGet = Reflect.get;
 /** A built-in method read once, at load, from `owner`. Never called unbound: always through applyOwn, with the
@@ -185,7 +187,8 @@ const controllerSignal = (descriptorOf(AbortController.prototype, "signal") as {
  *  reaches only the handler. */
 export function handedSignalOwn(): { readonly signal: AbortSignal; readonly abort: (reason: Error) => void } {
   const controller = new AbortControllerOwn();
-  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [reason]) });
+  // R13-2: the reason the handler reads from its signal is frozen, as every error it is handed.
+  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [freezeOwn(reason)]) });
 }
 
 const performanceOwn = performance;
@@ -216,4 +219,69 @@ const ErrorOwn = Error;
  *  Function.prototype[Symbol.hasInstance], which no code can replace: it is neither writable nor configurable.) */
 export function errorOf(reason: unknown): Error {
   return reason instanceof ErrorOwn ? reason : new ErrorOwn(StringOwn(reason));
+}
+
+const TypeErrorOwn = TypeError;
+const RangeErrorOwn = RangeError;
+const isFrozenOwn = Object.isFrozen;
+const prototypeOfOwn = Object.getPrototypeOf;
+/** The fields of a Node error a handler may read, each copied only when it is an own data property of a primitive type. */
+const HANDED_FIELDS: readonly (readonly [string, string])[] = freezeOwn([freezeOwn(["code", "string"] as const), freezeOwn(["errno", "number"] as const), freezeOwn(["syscall", "string"] as const), freezeOwn(["path", "string"] as const)]);
+
+/** An own data property's value, never a getter's. */
+function dataOf(owner: object, key: string): unknown {
+  const d = descriptorOf(owner, key);
+  return d !== undefined && hasOwnOwn(d, "value") ? d.value : undefined;
+}
+
+/**
+ * CSR-WO-3004a R13-2 (containment/RULES.md SYS-21): what a handler is handed in place of an error. An error the core made
+ * and froze, of a class frozen with its prototype (the cage's refusals, a service refusal), is handed as it is, so a
+ * handler and the core's own checks can tell one apart. Anything else, a Node error above all, which Node may still hold
+ * and whose prototype is Node's, is copied: a new frozen TypeError, RangeError or Error, with its message and the
+ * primitive fields in HANDED_FIELDS. Nothing of the original is reachable from the copy.
+ */
+export function handedError(reason: unknown): Error {
+  if (reason instanceof ErrorOwn && isFrozenOwn(reason) && isFrozenOwn(prototypeOfOwn(reason))) return reason;
+  const Kind = reason instanceof TypeErrorOwn ? TypeErrorOwn : reason instanceof RangeErrorOwn ? RangeErrorOwn : ErrorOwn;
+  const message = reason instanceof ErrorOwn ? dataOf(reason, "message") : StringOwn(reason);
+  const copy = new Kind(typeof message === "string" ? message : "");
+  if (reason instanceof ErrorOwn) {
+    for (let i = 0; i < HANDED_FIELDS.length; i++) {
+      const [key, type] = HANDED_FIELDS[i] as readonly [string, string];
+      const value = dataOf(reason, key);
+      if (typeof value === type) fixOwn(copy, key, value);
+    }
+  }
+  return freezeOwn(copy);
+}
+
+/** R13-2: `fn` as a handler calls it: a new promise each call, settling with what `fn` settles with, and an error only
+ *  as handedError hands it, whether `fn` threw or rejected. The promise `fn` returned never reaches the caller. */
+export function handedCall<A extends unknown[], R>(fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  // The function a handler holds is frozen too, as the facade that holds it.
+  return freezeFnOwn((...args: A): Promise<R> =>
+    new PromiseOwn<R>((resolve, reject) => {
+      let running: Promise<R>;
+      // belt-and-suspenders: every function the cage wraps is async or returns a promise its own code rejects, so none
+      // throws as it is called; one that did would otherwise reject this promise with what it threw, unconverted.
+      try {
+        running = applyOwn(fn as unknown as (...a: never[]) => Promise<R>, undefined, args);
+      } catch (err) {
+        reject(handedError(err));
+        return;
+      }
+      thenOwn(running, resolve, (reason) => {
+        reject(handedError(reason));
+      });
+    }));
+}
+
+/** R13-2: a frozen record with no prototype holding `fields`, what the cage hands a handler in place of an object of its
+ *  own or Node's. */
+export function plainRecord<T extends object>(fields: T): Readonly<T> {
+  const record = nullObject<Record<string, unknown>>();
+  const keys = ownKeys(fields);
+  for (let i = 0; i < keys.length; i++) fixOwn(record, keys[i] as string, reflectGet(fields, keys[i] as PropertyKey));
+  return freezeOwn(record) as Readonly<T>;
 }

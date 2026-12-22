@@ -102,8 +102,13 @@ operator's files are containment's CNT-12.
     command-line tool and its example, which the core never loads, and TypeScript only where the static rules reach
     it, which run before the lockdown (and, given the file's own directory for the current one, run locked down too).
     Kept, each read and named: `structuredClone`,
-    `MessageChannel` and `MessagePort` (they reach no other thread), `Intl`, and the global object's own two names,
-    `globalThis` and `global`.
+    `MessageChannel` and `MessagePort` (they reach no other thread; since CSR-WO-3004a each is known to detach a buffer
+    it transfers, NODE-13's limit), `Intl`, and the global object's own two names, `globalThis` and `global`.
+  - **freezes the stat prototypes and the core's handed errors** (CSR-WO-3004a R13-2): `fs.Stats`'s prototype and the
+    base it shares with `BigIntStats`'s, `BigIntStats`'s, and `fs.Dirent`'s, through which every check of a file's type
+    in the process reads (the cage's, the release re-check's, the audit store's); and the core's error classes a
+    handler is handed, with their prototypes (containment/RULES.md SYS-21), which the core already froze when their
+    modules loaded. The cage hands a handler none of the four prototypes (SYS-21); this is the second layer.
   - **closes the global object's symbol-keyed bindings** (R12-2): each configurable one but the tag is deleted, and each
     other holds an empty frozen object from then on. Node's HTTP client keeps its dispatcher there, under two
     non-configurable keys, once it has loaded; the dispatcher opens a connection with no global name (F67).
@@ -125,7 +130,9 @@ operator's files are containment's CNT-12.
     JavaScript intrinsics, of the Node prototypes and of the global objects is frozen; and a sample of the global
     bindings holds no value that can be rewritten and no setter; the `RegExp` constructor the core captured holds no
     accessor but the species getter (R11); no name of `PROCESS_GLOBALS` is reachable from the global object, by `in`;
-    and no symbol-keyed binding but the tag holds anything but that empty object (R12-2). Start is refused otherwise
+    no symbol-keyed binding but the tag holds anything but that empty object (R12-2); the stat and directory-entry
+    prototypes and the core's handed errors are frozen, and no name of `DETACHING_METHODS` is reachable from
+    `ArrayBuffer.prototype` (CSR-WO-3004a, NODE-13). Start is refused otherwise
     (`LockdownError`). The
     check does not trust the walk: it reads the objects themselves. The additions beyond the work order's three groups
     (the module objects, what getters hand out, the console) are proven by the edition-shaped tests, not sampled.
@@ -374,6 +381,13 @@ edition before it is installed, and the lockdown holds the node's process whatev
     R12-2 the global object holds neither `process` (NODE-3) nor the dispatcher `fetch` used, under a symbol key, which
     opened a connection with no global name (F67): the lockdown closes every symbol-keyed binding, and its check refuses
     a process where one still holds anything.
+  - **New global names, stated** (CSR-WO-3004a; F101's open question). The global object is not frozen: after the
+    lockdown edition code can add a global name, measured on Node 24.21, but replace, delete or redefine none it found: every binding is
+    fixed, and every prototype on the global object's chain is frozen. A new name holds only what the edition put there,
+    shared between its own calls as its module scope already is (SYS-15). It matters only to code that reads a global
+    name nothing defined, at call time: the core captures what it reads when its modules load, and Node itself added no
+    global name after the lockdown in the measured start, call and network paths. Freezing the global object, or
+    refusing new names, is not built: a later Node that defines a global lazily would fail in a locked-down process.
   - **What uses them.** The core reaches the network through Node's modules (`node:https`, `node:http`, `node:net`), never
     these globals. The reach harness wraps them in its own process, which the lockdown does not run in; where a global
     is gone it wraps nothing. A test that locks its own process down and then calls the node over HTTP uses a fetch over
@@ -444,6 +458,12 @@ edition before it is installed, and the lockdown holds the node's process whatev
     The rules' module, and the parser with it, are imported only after the release check, so they are among the
     modules the check covers (RI-18). The edition's place is still the release check's (RI-3, RI-46); the node's start
     does not move the edition to roots of its own.
+    **Their time is not bounded, stated** (CSR-WO-3004a). The rules read an edition the operator installed and the
+    release check verified, before the node listens, so nothing a client sends reaches them; their time grows with the
+    edition's size (measured on Node 24.21: about 0.1 s for the teaching edition's 17 files, about 1.5 s for one file of
+    7 MB). A nesting deeper than the parser's stack throws, and the start is refused, as for a finding; in the loader's
+    child the same throw is a refusal (`the static rules did not complete`). No time limit is added: a start that took
+    too long would be the operator's own edition, refused nowhere else either.
   - **The permitted globals** (rule (c) of the static rules): an edition may name, as a global, only the names in
     `PERMITTED_GLOBALS` in `node/edition-check.ts`, the globals the first-party editions use (R10, FEEDBACK F76); every
     other is a finding. Adding one is a change to that list and nowhere else, and its request shows:
@@ -492,3 +512,24 @@ edition before it is installed, and the lockdown holds the node's process whatev
     refuses a process where a static remains, …", "red-proof F86: …". (`test/boundary/free-names.test.ts`): "R11
     (F87): each form the write rule does not follow writes where no lockdown ran, and the lockdown refuses each
     (NODE-3)".
+- **NODE-13** **No method that frees a buffer's memory at once** (CSR-WO-3004a R13-1). The lockdown deletes
+  `ArrayBuffer.prototype.transfer` and `transferToFixedLength` (`DETACHING_METHODS` in `node/lockdown.ts`) before the
+  freeze, and `verifyLockdown` refuses a process where either is still reachable from the prototype, by `in`. Each
+  detaches a buffer and releases its memory at once, so memory edition code held could be freed under work Node had
+  already been given its address for; measured on Node 24.21, with a write queued behind a full thread pool, the file
+  then held another buffer's bytes. No file of the core or of its tree calls either; Node's own streams use their
+  captures. The cage never gives native work memory a handler holds (containment/RULES.md SYS-20): this is the second
+  layer, and the cage's copy holds without it.
+  - **Limits, stated (measured on Node 24.21, each collection forced):** four more routes detach a buffer and free its
+    memory once the new owner is collected: a `structuredClone` with a transfer list, a `MessagePort`'s `postMessage`
+    with one, a byte stream's `enqueue` and a BYOB reader's `read`, each followed by dropping the receiver or cancelling
+    the stream. Node's web streams transfer through captures the lockdown cannot delete. These stay: the copy (SYS-20)
+    is what closes them for the cage, and whether the lockdown should also close them (refuse a transfer list, delete
+    `MessageChannel`, refuse a byte stream's detaching methods) is the architect's (FEEDBACK §21, decision-needed). A
+    resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a step under it fails (`EFAULT`)
+    and reads or writes nothing else (measured).
+  - Red-proofs (`test/node/lockdown.test.ts`): "NODE-13 (CSR-WO-3004a R13-1): after the lockdown neither ArrayBuffer
+    method that frees memory at once is defined; the check refuses a process where one was fixed first", "NODE-3
+    (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory
+    still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses
+    a process whose stat base was left unfrozen".
