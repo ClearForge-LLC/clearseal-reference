@@ -4,14 +4,20 @@
 // every setting is unchanged, and an inventory names every `process.env` read in the core's source.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { runNode } from "../../src/node/cli.ts";
+// The static rules' module, loaded before any test here locks this process down: a start imports it after the release
+// check, and the parser it brings is CommonJS, which a locked-down process no longer loads (NODE-7).
+import "../../src/node/edition-check.ts";
+import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";
 import { captureSettings, SettingsError } from "../../src/node/settings.ts";
 import { manifestPathFault, PreparedNode } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
@@ -42,7 +48,7 @@ before(async () => {
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
-  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal-cli-test/edition", CLEARSEAL_MANIFEST: MANIFEST, AUDIT_STORE: "seam-only", CLI_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal-cli-test/edition", CLEARSEAL_MANIFEST: MANIFEST, AUDIT_STORE: "seam-only", CLI_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca };
 });
 after(async () => {
   await issuer.close();
@@ -56,7 +62,7 @@ function installEdition(name: string, source: string): string {
   const dir = join(INSTALLED, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "index.js"), source);
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-cli-test/${name}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-cli-test/${name}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { builtins: [] } }));
   return `@clearseal-cli-test/${name}`;
 }
 
@@ -117,6 +123,8 @@ void describe("CSR-WO-1007b §1.2: the snapshot is the only environment the core
       "transport/request-state.ts": { count: 1, why: "requestStateKeyFromEnv's default parameter; the capture step passes the snapshot" },
       "pinning/registry.ts": { count: 2, why: "pinStrictFromEnv's and execToolsForbiddenFromEnv's default parameters; the capture step passes the snapshot" },
       "pinning/cli.ts": { count: 1, why: "runPin's default parameter: the operator's pin command, never a node, builds an edition's definitions(settings) from the environment it is run in (CSR-WO-3003 §5, NODE-1)" },
+      "node/edition-child.ts": { count: 2, why: "the core's child loader, never a node (node/RULES.md NODE-12): the names of its own environment, for its report, and the copy pin's purpose builds an edition's definitions(settings) from; its loader hands it only the variables its caller names" },
+      "release/bundle-tool.ts": { count: 2, why: "the operator's bundle command, never a node (release/RULES.md RI-41): npm's own path when npm runs it, and the environment it hands npm's process, npm's settings and NODE_OPTIONS dropped" },
     };
     /** A reader called with no argument reads process.env through its default: the indirect reads. */
     const READERS = ["captureSettings", "auditFromEnv", "jwtVerifierFromEnv", "requestStateKeyFromEnv", "pinStrictFromEnv", "execToolsForbiddenFromEnv"];
@@ -208,6 +216,41 @@ void describe("CSR-WO-1007b §1.1: the entry names the edition, and checks what 
     } finally {
       await node.close();
     }
+  });
+
+  // R12-3 (F95): the walk hashes the edition, then the rules read it again. A child whose second read of the entry sees
+  // other bytes (a file changed between the two) is refused: the import is held to what the rules read, not only to
+  // what the walk hashed.
+  void it("red-proof R12-3: a file that changes between the walk and the static rules refuses start, before the lockdown", () => {
+    const name = installEdition("changes", TOOL_SOURCE);
+    const script = join(DIR, "changes-between.ts");
+    writeFileSync(
+      script,
+      `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const real = fs.readFileSync;
+let reads = 0;
+fs.readFileSync = (path, ...rest) => {
+  const out = real(path, ...rest);
+  if (!String(path).endsWith(${JSON.stringify(join("changes", "index.js"))}) || ++reads !== 2) return out;
+  return typeof out === "string" ? out + "\\n// changed\\n" : Buffer.concat([out, Buffer.from("\\n// changed\\n")]);
+};
+syncBuiltinESMExports();
+const { runNode } = await import(${JSON.stringify(pathToFileURL(join(SRC, "node", "cli.ts")).href)});
+try {
+  const node = await runNode(JSON.parse(process.argv[2]));
+  console.log("STARTED");
+  await node.close();
+} catch (err) {
+  console.log("REFUSED " + String(err instanceof Error ? err.message : err).split("\\n")[0]);
+}
+console.log("READS " + String(reads));
+`,
+    );
+    const r = spawnSync(process.execPath, [...LOCKDOWN_FLAGS, script, JSON.stringify({ ...base, CLEARSEAL_EDITION: name })], { encoding: "utf8", cwd: REPO });
+    console.log(`R12-3 a file changed between the walk and the rules: ${r.stdout.trim()}`);
+    assert.match(r.stdout, /^REFUSED the edition @clearseal-cli-test\/changes does not load: its files are not the ones the static rules read$/m);
+    assert.match(r.stdout, /^READS 2$/m, "the change was the rules' read, the walk's being the first");
   });
 
   void it("an edition that does not load refuses start, naming it", async () => {

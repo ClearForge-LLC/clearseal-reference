@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { after, it } from "node:test";
+import process from "node:process";
 
 import { cagePolicy, ContainmentRefusal, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";

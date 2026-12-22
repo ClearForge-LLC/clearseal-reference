@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -188,7 +188,7 @@ export function judgeEditionLoad(url: string, format: unknown, source: unknown):
+   const { edition, real } = editionOfUrl(url);
+   if (edition === undefined) return;
+   const where = real ?? fileURLToPath(url);
+-  if (format !== EDITION_FORMAT) refuse(`${where} loads as ${String(format)}, and an edition's files load as JavaScript modules only`);
++  if (format !== EDITION_FORMAT && false) refuse(`${where} loads as ${String(format)}, and an edition's files load as JavaScript modules only`);
+   // A file off the list has no digest, so no bytes match it; every load was judged at its resolution first, which names it.
+   const expected = real === undefined ? undefined : edition.files.get(real);
+   const bytes = bytesOf(source);

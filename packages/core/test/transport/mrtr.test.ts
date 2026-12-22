@@ -2,7 +2,7 @@
 // sealed and opened only by the core, bound to principal, method, tool and expiry.
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { openState, REQUEST_STATE_KEY_ENV, requestStateKeyFromEnv, RequestStateKeyError, sealState } from "../../src/transport/request-state.ts";
@@ -106,6 +106,15 @@ void describe("MR-5 the sealed binding, unit level", () => {
     refusedWith(() => openState(key, token.slice(0, -4), binding, 2000), /integrity/);
     refusedWith(() => openState(key, `${token}.x`, binding, 2000), /malformed/);
     refusedWith(() => openState(key, token.replace(".", ".+"), binding, 2000), /malformed/);
+  });
+  void it("MR-5 (CSR-WO-3004 item 10): a state sealed under the key with an expiry that is no finite number is refused, never open forever", () => {
+    // Sealed by hand, as sealState would, since sealState writes a number JSON can hold: the expiry is the text 1e999
+    // (Infinity once parsed) or -1e999.
+    for (const exp of ["1e999", "-1e999"]) {
+      const json = `{"args":"digest-of-args","exp":${exp},"method":"tools/call","principal":"p1","state":1,"tool":"ask"}`;
+      const tag = createHmac("sha256", key).update("clearseal/request-state/v1\0").update(json).digest("base64url");
+      refusedWith(() => openState(key, `${Buffer.from(json).toString("base64url")}.${tag}`, binding, 2000), /malformed|expired/);
+    }
   });
   void it("the key is named in env, never valued; a short key refuses to start", () => {
     assert.equal(REQUEST_STATE_KEY_ENV, "CLEARSEAL_REQUEST_STATE_KEY");

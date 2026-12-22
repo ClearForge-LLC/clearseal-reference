@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { captureSettings, SettingsError } from "../../src/node/settings.ts";
 import { PreparedNode, startNode } from "../../src/node/start.ts";
@@ -16,6 +17,9 @@ import type { RunningTransport } from "../../src/transport/server.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern } from "../transport/helpers.ts";
+
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../fixtures/fetch-own.ts";
 
 const POSIX = process.platform !== "win32";
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-window-"));
@@ -47,7 +51,7 @@ before(async () => {
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
-  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal-window-test/edition", CLEARSEAL_MANIFEST: MANIFEST, AUDIT_STORE: "seam-only", WIN_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal-window-test/edition", CLEARSEAL_MANIFEST: MANIFEST, AUDIT_STORE: "seam-only", WIN_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
 });
 after(async () => {
   await issuer.close();

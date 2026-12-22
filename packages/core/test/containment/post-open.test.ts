@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile, stat as statFile } from "node:fs/promises";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { type CageEffects, ContainmentRefusal, type Reach, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";

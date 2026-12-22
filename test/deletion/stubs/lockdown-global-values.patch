@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -686,7 +686,7 @@
+ 
+ /** The global bindings that are not frozen: the global object itself (no edition can name it, and Node defines on it),
+  *  and `console`, which is replaced by a facade. `process` is deleted (R12-2). */
+-const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "console"]);
++const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "console", "String"]);
+ 
+ /** Every own string-named binding of the global object, the language's and Node's alike. */
+ function globalNames(): string[] {

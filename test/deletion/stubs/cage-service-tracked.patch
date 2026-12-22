@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1119,7 +1119,7 @@ export class RecordingCage implements Cage {
+       this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
+       // The handle's operations hear this call's hook (SYS-9), are live while this cage is (SYS-14), and are each the
+       // cage's operation, counted in flight (item 5).
+-      return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }), (op, start) => this.#operation({ kind: "svc", op, unit: name }, true, start));
++      return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }));
+     });
+   }
+ 

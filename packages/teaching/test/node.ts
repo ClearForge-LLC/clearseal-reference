@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import process from "node:process";
 
 import { buildManifest, type PinnableTool, type RunningTransport, serializeManifest, startNodeFromEnv as coreStartNode } from "@clearseal/core";
 
@@ -23,6 +24,9 @@ import { type AuditKit, auditKit } from "../../core/test/audit/keys.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../../core/test/auth/issuer.ts";
 import { configSchema } from "../src/index.ts";
 import { toolsFor } from "../src/tools.ts";
+
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../../core/test/fixtures/fetch-own.ts";
 
 export { AUDIENCE, ISSUER, TestIssuer };
 
@@ -86,7 +90,7 @@ export async function startNode(issuer: TestIssuer, root: string, manifest: stri
     TEACHING_HOST: "127.0.0.1",
     TEACHING_PORT: "0",
     ...authEnv(issuer),
-    RELEASE_INTEGRITY: "off",
+    RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree",
     CLEARSEAL_EDITION: "@clearseal/teaching",
     CLEARSEAL_MANIFEST: manifest,
     PIN_STRICT: undefined,

@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -165,7 +165,6 @@ export function judgeEditionResolve(url: string, parentURL: string | undefined):
+   }
+   const parsed = new URL(url);
+   const { edition, real } = editionOfUrl(`file://${parsed.pathname}`);
+-  if (from !== undefined && edition !== from) refuse(`${from.name} imports ${fileURLToPath(url)}, which is no file of its own`);
+   if (edition === undefined) return;
+   if (parsed.search !== "" || parsed.hash !== "") refuse(`${fileURLToPath(`file://${parsed.pathname}`)} is named with a search or a hash`);
+   if (real === undefined || !edition.files.has(real)) refuse(`${real ?? fileURLToPath(url)} is not on ${edition.name}'s list`);

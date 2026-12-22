@@ -59,7 +59,7 @@ Kinds of field:
 | `manifest-loaded` | `node/start.ts` | node | path (config), sha256 (hex64) |
 | `manifest-refused` | `node/start.ts` | node | path (config), sha256 (hex64), reason (errname) |
 | `release-verified` | `node/start.ts` (CSR-WO-2019b, release/RULES.md RI-21) | node | digest (hex64), commit (code), kid (code), keyValidTo (config) |
-| `release-integrity-off` | `node/start.ts` (RI-20, RI-21) | node | (none) |
+| `development-mode` | `node/start.ts` (RI-21, RI-47) | node | tree (code), start (code) |
 | `release-refused` | `node/cli.ts`, `node/start.ts` (RI-19, RI-21, RI-25) | node | reason (code) |
 | `release-key-expiring` | `node/start.ts` (RI-26) | node | kid (code), keyValidTo (config), days (int) |
 | `release-drift` | `node/start.ts` (RI-27) | node | digest (hex64) |
@@ -81,6 +81,9 @@ Kinds of field:
 | `containment-refused` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), kind (code), sink (**digest**), sinkDigest (argdigest), sinkLength (int), variables (**digest**), fileType (code) |
 | `handler-timeout`, `client-disconnect` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), limitMs (int) |
 | `handler-error` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
+| `handler-result` | `transport/dispatch.ts` (CSR-WO-3004 R1, containment/RULES.md SYS-17) | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), reason (code) |
+| `handler-crashed` | `transport/dispatch.ts` (CSR-WO-3004 R2, containment/RULES.md SYS-19): a call the node's last resort stopped while its handler ran | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
+| `node-last-resort` | `node/start.ts` (CSR-WO-3004 R2, SYS-19): an uncaught failure reached the process | node | class (code), inFlight (int) |
 | `legacy-input-required` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `request-state-unsealable` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `tool-call` | `transport/dispatch.ts` | caller | tool (tool), outcome (code), args (argdigest) |
@@ -228,7 +231,7 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
 
   Red-proofs: "start is refused for each missing or invalid AUDIT_* setting" [audit-start-fail-closed], [audit-log-not-a-key], [audit-strong-digest-key].
 - **AU-22** The one exception is `AUDIT_STORE=seam-only`, for development. It keeps today's stderr line and writes an `audit-unanchored` row first. It refuses start if any store setting is also set, so a configured store is never silently ignored. Any other `AUDIT_STORE` value refuses start. Red-proof: "seam-only starts with its audit-unanchored row" [audit-seam-only].
-- **AU-23** `manifest-loaded` is the first row a start writes to a new log, and it is written only after the manifest parses (CSR-WO-1007b §1.6). A manifest that is read but refused writes `manifest-refused` with the same path and hash instead, and start is refused. On a resumed log it follows `audit-resumed` (AU-25). The start's release row follows `manifest-loaded`: `release-verified` or `release-integrity-off` (CSR-WO-2019b, release/RULES.md RI-21). A start the release check refuses never reads the manifest into the gate, so its first row is `release-refused` instead; one refused after the gate parsed (`keys-shared`, or `file-inside-root` for a file other than the log and the anchor) writes `manifest-loaded`, then `release-refused`. A log or an anchor inside the release root is refused before the store opens, so that refusal's row is the stderr line (release/RULES.md RI-23). Red-proof: "manifest-loaded is the first row of the run" [audit-first-row].
+- **AU-23** `manifest-loaded` is the first row a start writes to a new log, and it is written only after the manifest parses (CSR-WO-1007b §1.6). A manifest that is read but refused writes `manifest-refused` with the same path and hash instead, and start is refused. On a resumed log it follows `audit-resumed` (AU-25). The start's release row follows `manifest-loaded`: `release-verified`, or `development-mode`, which the store has a checkpoint sign at once (CSR-WO-2019b, release/RULES.md RI-21, RI-47). A start the release check refuses never reads the manifest into the gate, so its first row is `release-refused` instead; one refused after the gate parsed (`keys-shared`, or `file-inside-root` for a file other than the log and the anchor) writes `manifest-loaded`, then `release-refused`. A log or an anchor inside the release root is refused before the store opens, so that refusal's row is the stderr line (release/RULES.md RI-23). Red-proof: "manifest-loaded is the first row of the run" [audit-first-row].
 - **AU-24** On start the store checks the anchor's last checkpoint against the log. A log shorter than that checkpoint, or one whose row at `count - 1` does not hash to its `head`, refuses start. So does a checkpoint under the store's own kid whose signature does not verify under its own key. A checkpoint under another kid, from a rotated key, is left to `audit verify` and its allowlist. **After a failed fsync (R5, stated):** the anchor's last line on disk is the last checkpoint. If the line whose fsync failed survived, the next start checks it as any other and goes on from its seq; if it was lost (a crash before the disk kept it), the line before it is the last and the store goes on from that, so its next checkpoint signs the lost line's seq again, over another count. That seq is then signed twice, though the anchor on disk holds it once: a copy of the lost line taken before the crash and the later line disagree, and `verify` reads only the anchor it is given. A log the surviving line does not match still refuses start. Red-proofs: "the store refuses to start on a log behind its last checkpoint" [audit-start-anchor-count, audit-start-anchor-head] and "the store checks its own last checkpoint's signature at start" [audit-start-anchor-signature].
 - **AU-25** A store that resumes a log with rows in it writes `audit-resumed` as the run's first row. The row records `fromSeq` and `unanchored`, the number of rows after the last checkpoint that this run adopts and will cover with its next checkpoint (AU-12). Red-proof: "a resumed store records the unanchored rows it adopts" [audit-resumed].
 
@@ -326,7 +329,11 @@ No event carries a token, a header value or a JSON-RPC id. The transport never p
   - A log begun under the file anchor and continued under the journal reads its earlier runs' starts as
     `checkpoint-dropped` (exit 4): their checkpoints are in the anchor file, not the journal.
   - Code running in the node's process can write to its standard output. Lines it forges fail their signatures and
-    read as tampering, and so a false alarm is possible. That code could equally write to a file anchor.
+    read as tampering, and so a false alarm is possible. **Re-read for CSR-WO-3004:** still open, by design. An
+    edition reaches neither `process` nor the console's streams (node/RULES.md NODE-2, NODE-3), but it may print
+    through the console, which writes to standard output; the anchor's own writes go through a write read at load. A
+    forged line is never an accepted checkpoint. Code the operator loads with the node could equally write to a file
+    anchor.
   - **A known exception (FEEDBACK F35).** A later run's first checkpoint dropped from the export reads clean (exit 0),
     not `checkpoint-dropped`, when its checkpoint carries on without a gap from the earlier run's last. The next checkpoint covers the
     dropped one's rows, so no row goes unanchored and nothing is hidden; only the notice that AU-12's window widened

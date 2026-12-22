@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-name.ts
++++ b/packages/core/src/node/edition-name.ts
+@@ -77,7 +77,7 @@
+  * name (a dropped trailing dot, a short name), which this rule does not try to predict.
+  */
+ export function nameRefusal(name: unknown, coreDir: string = CORE_DIR): string | undefined {
+-  if (typeof name !== "string") return "not a string; an edition is installed and imported by its name";
++  if (typeof name !== "string") return undefined;
+   if (!PACKAGE_NAME.test(name)) return `${JSON.stringify(name.slice(0, 64))} is not a package name npm installs`;
+   if (name.split("/").some((s) => s.endsWith(".") || s.includes("~"))) return `${name} has a segment ending in a dot or holding ~, which a file system may read as another name`;
+   if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;

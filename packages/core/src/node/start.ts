@@ -25,27 +25,31 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Worker } from "node:worker_threads";
+import process from "node:process";
 
 import { resolveReal } from "../containment/cage.ts";
 import { within } from "../containment/within.ts";
 import { type Admission, PinGate } from "../pinning/gate.ts";
 import { ManifestError, type PinnableTool } from "../pinning/manifest.ts";
+import { lockDown } from "./lockdown.ts";
 import { type ManifestFile, readManifestFile } from "./manifest-file.ts";
 import { PinnedRegistry } from "../pinning/registry.ts";
 import { DEFAULT_LIMITS } from "../transport/config.ts";
 import { compileSchema } from "../transport/schema.ts";
 import { ValidationPool } from "../transport/schema-pool.ts";
-import { renderAuditLine, type RunningTransport, startTransport } from "../transport/server.ts";
+import { renderAuditLine, type RunningTransport, startTransport, writeSeamLine } from "../transport/server.ts";
 import { openAuditStore } from "../audit/config.ts";
 import type { AuditFields } from "../audit/store.ts";
-import { captureSettings, NodeStartError, type Settings } from "./settings.ts";
+import { captureSettings, NodeStartError, type Settings, SettingsError } from "./settings.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { type Notifier, StderrNotifier, WebhookNotifier } from "../approval/notifier.ts";
 import { GuardedWebhookNotifier } from "../approval/webhook-guard.ts";
 import { DEFAULT_APPROVAL } from "../approval/settings.ts";
 import { checkPolicyPinned, parseWindowPolicy, type WindowPolicy, WindowPolicyError, windowableTools } from "../ceiling/policy.ts";
 import { PURPOSE_LABEL, WindowBook } from "../ceiling/windows.ts";
-import { keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
+import { monotonicNowOwn } from "../containment/own.ts";
+import { carriesSignature, coreLocation, DEVELOPMENT_SETTING, DEVELOPMENT_VALUE, keyWindowEndsSoon, RELEASE_WARNING_DAYS, type ReleaseHealth, ReleaseRefused, type VerifiedRelease } from "../release/start-check.ts";
+import { resolved } from "../release/digest.ts";
 
 export { NodeStartError, SettingsError, type Settings } from "./settings.ts";
 export { type ManifestFile, manifestPathFault, readManifestFile } from "./manifest-file.ts";
@@ -79,7 +83,7 @@ const EDITION_KEYS: readonly string[] = ["definitions", "configSchema"];
 /** Environment-variable prefixes that are the core's own: an edition's schema may not claim them. The prefix of every
  *  variable the core reads or inspects (CSR-WO-3003: definitions(settings) receives the edition's variables, so a
  *  prefix the core shares would hand it the core's own; a test holds this list to the names in the core's source). */
-export const CORE_PREFIXES: readonly string[] = ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_", "AUDIT_", "APPROVAL_", "JOURNAL_", "RATE_", "RELEASE_", "TRIPWIRE_", "NODE_", "LD_", "DYLD_", "OPENSSL_"];
+export const CORE_PREFIXES: readonly string[] = ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_", "AUDIT_", "APPROVAL_", "JOURNAL_", "RATE_", "RELEASE_", "TRIPWIRE_", "NODE_", "LD_", "DYLD_", "OPENSSL_", "SYSTEMD_"];
 
 export interface StartNodeOptions {
   /** The audit seam; observes every row when a store is configured, and replaces the stderr line when
@@ -188,7 +192,7 @@ export class PreparedNode {
   readonly windowPolicy: LoadedWindowPolicy | undefined;
   readonly audit: (event: string, fields: AuditFields) => void;
   readonly #store: ReturnType<typeof openAuditStore>;
-  #running: RunningTransport | undefined;
+  #running: RunningNode | undefined;
   #stopping = false;
   /** What the release check verified, for /health (RI-22); set once, by prepare. */
   readonly #release: ReleaseHealth;
@@ -247,7 +251,7 @@ export class PreparedNode {
   };
 
   /** Records the transport this node is serving on, so a failed audit row can close it. */
-  hold(t: RunningTransport): RunningTransport {
+  hold(t: RunningTransport): RunningNode {
     // RI-27: a drift found while the node was starting (a worker replaced before the transport listened) stops it here.
     if (this.#drifted) {
       this.#stopping = true;
@@ -256,21 +260,38 @@ export class PreparedNode {
       throw new ReleaseRefused("digest-differs", "the tree changed while the node was starting: a schema worker's replacement found it no longer digests to the verified release (RI-27)");
     }
     // Closing the node closes the store after the transport: its last rows, then a final checkpoint.
-    this.#running = Object.freeze({
+    const close = async (): Promise<void> => {
+      try {
+        await t.close();
+      } finally {
+        await this.#store?.close();
+      }
+    };
+    const running: RunningNode = Object.freeze({
       port: t.port,
       url: t.url,
       config: t.config,
       inFlight: () => t.inFlight(),
       ...(t.approvalUrl === undefined ? {} : { approvalUrl: t.approvalUrl }),
-      close: async (): Promise<void> => {
+      stop: (graceMs?: number) => t.stop(graceMs),
+      // SYS-19 (CSR-WO-3004 R2-5): the node's row naming the class first, then every call in flight stopped and answered
+      // with its row, then the transport closed and the store flushed with its final checkpoint.
+      lastResort: async (cls: LastResortClass): Promise<void> => {
+        this.#stopping = true;
         try {
-          await t.close();
+          this.audit("node-last-resort", { class: cls, inFlight: t.inFlight() });
         } finally {
-          await this.#store?.close();
+          try {
+            await t.stop();
+          } finally {
+            await close();
+          }
         }
       },
+      close,
     });
-    return this.#running;
+    this.#running = running;
+    return running;
   }
 
   /** Closes the store; for a start that failed after prepare. */
@@ -283,17 +304,24 @@ export class PreparedNode {
    * manifest-loaded row is written only after the parse succeeds (CSR-WO-1007b §1.6); a manifest that
    * is read but refused writes manifest-refused with the same path and hash, and start is refused.
    */
-  static prepare(settings: Settings, options: StartNodeOptions = {}, release?: VerifiedRelease): PreparedNode {
+  static prepare(settings: Settings, options: StartNodeOptions = {}, release?: VerifiedRelease, entry?: "install" | "workspace"): PreparedNode {
     // RI-20: a start the release check did not verify is an explicit RELEASE_INTEGRITY=off, never a default.
-    if ((release === undefined) !== (settings.release.integrity === "off")) throw new NodeStartError(release === undefined ? "no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off (release/RULES.md RI-20)" : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");
+    if ((release === undefined) !== (settings.release.integrity === "off")) throw new NodeStartError(release === undefined ? `no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off and ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE} (release/RULES.md RI-20, RI-47)` : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");
+    // RI-47 (F47): where the tree lies. The entry names the tree it checked; a start in this process is placed by the
+    // core's own location, and an installed core starts only by its entry, which holds it to its bundle (RI-43).
+    const tree = entry ?? coreLocation(resolved(fileURLToPath(new URL("../../", import.meta.url))));
+    if (release === undefined && entry === undefined && tree === "install") throw new NodeStartError("an installed core starts only by its entry (clearseal-node), which holds the tree to its bundle, the release check on or off (release/RULES.md RI-43, RI-47)");
     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
+    // RI-47: a manifest whose build block carries a signature is a release's, which starts verified, never in
+    // development mode.
+    if (release === undefined && carriesSignature(file.bytes)) throw new SettingsError(`CLEARSEAL_MANIFEST (${file.path}) carries a signed build block: it is a release's manifest, and a release starts with the check on, never in development mode (release/RULES.md RI-47)`);
     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
     // The log and the anchor are never the manifest (nor the key files: the store checks those).
     const manifestStat = statSync(file.path, { bigint: true });
     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
     const stderr = (event: string, fields: AuditFields): void => {
-      console.error(renderAuditLine(event, fields));
+      writeSeamLine(renderAuditLine(event, fields));
     };
     const prepared = { value: undefined as PreparedNode | undefined };
     // With a store, every row goes to it, and options.audit (the core's tests) observes. Without one
@@ -331,7 +359,7 @@ export class PreparedNode {
       }
       audit("manifest-loaded", { path: file.path, sha256 });
       // RI-21: after the gate has recomputed manifest_hash over the verified bytes, never before.
-      const health = releaseStarted(release, settings, audit, file.path);
+      const health = releaseStarted(release, settings, audit, file.path, { tree, start: entry === undefined ? "in-process" : "entry", anchor: () => store?.checkpoint() });
       const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);
       node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
       node.#workerUrl = options.validationWorkerUrl;
@@ -353,13 +381,16 @@ function insideRootRefusal(f: { setting: string; path: string }): ReleaseRefused
 /**
  * RI-21, RI-25, RI-26: the start's release row. A verified tree writes release-verified with its digest, commit, kid
  * and the key window's end, and release-key-expiring when that end is RELEASE_WARNING_DAYS away or less; a key set that
- * shares a kid or a key with the audit signing key refuses start first. RELEASE_INTEGRITY=off writes
- * release-integrity-off and warns on stderr, at every start.
+ * shares a kid or a key with the audit signing key refuses start first. Development mode (RI-47) writes
+ * development-mode, naming where the tree lies and how it was started, has a checkpoint sign it at once, and warns on
+ * stderr in one line, at every start, before the first call.
  */
-function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, now: number = Date.now()): ReleaseHealth {
+function releaseStarted(release: VerifiedRelease | undefined, settings: Settings, audit: (event: string, fields: AuditFields) => void, manifestPath: string, mode: { readonly tree: "install" | "workspace" | "other"; readonly start: "entry" | "in-process"; readonly anchor: () => void }, now: number = Date.now()): ReleaseHealth {
   if (release === undefined) {
-    audit("release-integrity-off", {});
-    console.error("clearseal-node: RELEASE_INTEGRITY=off: no release check verified this tree; a development setting, never a release's");
+    audit("development-mode", { tree: mode.tree, start: mode.start });
+    // AU-12: rows after the last checkpoint can be cut unnoticed; this one is signed before the node serves.
+    mode.anchor();
+    writeSeamLine(`clearseal-node: DEVELOPMENT MODE: the release check is off (RELEASE_INTEGRITY=off, ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE}); nothing verified this tree, which is never a release (release/RULES.md RI-47)`);
     return Object.freeze({ integrity: "off" });
   }
   // RI-25: the release key set and the audit signing key are kept apart, by kid and by key.
@@ -496,7 +527,10 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
  * settings, the manifest already read and parsed. Refuses to start (throws) on a configuration outside
  * the edition's schema, or a drifted, unpinned or removed tool under the strict default.
  */
-export async function startNode(edition: Edition | ConfiguredEdition, prepared: PreparedNode): Promise<RunningTransport> {
+export async function startNode(edition: Edition | ConfiguredEdition, prepared: PreparedNode): Promise<RunningNode> {
+  // NODE-3: the process is locked down before any of the edition's values is read (the entry did it before the edition's
+  // import; a caller that started here is locked now), and refused otherwise.
+  await lockDown();
   if (typeof edition !== "object" || edition === null || !(Array.isArray(edition.definitions) || typeof edition.definitions === "function") || typeof edition.configSchema !== "object" || edition.configSchema === null) {
     throw new NodeStartError("startNode takes an edition's definitions and configSchema");
   }
@@ -506,7 +540,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
   // The edition's own variables, from the snapshot's frozen copy: never from process.env (§1.2).
   const config = readEditionConfig(edition.configSchema, settings.env);
   const limits = DEFAULT_LIMITS;
-  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }), ...(prepared.spawnWorker === undefined ? {} : { workerFactory: prepared.spawnWorker }) });
+  const pool = new ValidationPool({ workers: limits.validationWorkers, timeoutMs: limits.validationTimeoutMs, maxInFlight: limits.maxInFlight, onEvent: prepared.audit, beforeReplace: prepared.releaseRecheck, ...(prepared.workerUrl === undefined ? {} : { workerUrl: prepared.workerUrl }), ...(prepared.spawnWorker === undefined ? {} : { workerFactory: prepared.spawnWorker }) });
   // CSR-WO-2001: the approval backend, when the operator configured one in the snapshot. Without it the
   // registry refuses every elevated tool, exactly as before (APR-14).
   let approval: ApprovalService | undefined;
@@ -522,7 +556,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
     // CSR-WO-2003 §1.6.1 (APR-30): the webhook is reached only past the address guard, unless the operator allows.
     const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new GuardedWebhookNotifier(settings.approval.webhookUrl);
     const notifier: Notifier = webhook ?? new StderrNotifier();
-    const clock = (): number => performance.now();
+    const clock = monotonicNowOwn;
     let windows: WindowBook | undefined;
     try {
       windows = prepared.windowPolicy === undefined ? undefined : windowBookFor(prepared, prepared.windowPolicy, edition.definitions, clock);
@@ -581,7 +615,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
  * holds the edition's values: the core's own tests. A deployed node uses the entry (node/cli.ts), which
  * takes the snapshot before it imports the edition — the ordering this function cannot prove.
  */
-export async function startNodeFromEnv(edition: Edition | ConfiguredEdition, env: NodeJS.ProcessEnv = process.env, options: StartNodeOptions = {}): Promise<RunningTransport> {
+export async function startNodeFromEnv(edition: Edition | ConfiguredEdition, env: NodeJS.ProcessEnv = process.env, options: StartNodeOptions = {}): Promise<RunningNode> {
   const prepared = PreparedNode.prepare(captureSettings(env), options);
   try {
     return await startNode(edition, prepared);
@@ -589,4 +623,14 @@ export async function startNodeFromEnv(edition: Edition | ConfiguredEdition, env
     await prepared.close();
     throw err;
   }
+}
+
+/** SYS-19 (CSR-WO-3004 R2-5): what reached the process with no handler of its own. */
+export type LastResortClass = "uncaught-exception" | "unhandled-rejection";
+
+/** A running node, with its last resort. */
+export interface RunningNode extends RunningTransport {
+  /** For an uncaught exception or an unhandled rejection: the node's row naming the class, every call in flight stopped
+   *  and answered with its own row, the transport closed, the store flushed and checkpointed. The caller then exits. */
+  lastResort(cls: LastResortClass): Promise<void>;
 }

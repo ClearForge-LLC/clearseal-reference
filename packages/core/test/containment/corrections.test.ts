@@ -13,6 +13,7 @@ import { type AddressInfo, connect as netConnect, createServer, Socket } from "n
 import { Readable } from "node:stream";
 import { after, before, describe, it } from "node:test";
 import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
+import process from "node:process";
 
 import { type Cage, type CageEffects, type CageFile, type CagePolicy, type CageSocket, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
 import { type Domain, parseDomain } from "../../src/containment/domain.ts";

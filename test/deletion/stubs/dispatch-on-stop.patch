@@ -1,0 +1,12 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -691,7 +691,8 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+       reject(new HandlerTimeout("client disconnected"));
+     }, { once: true });
+     // SYS-19 (R2-5): the node's last resort ends the call as the limit would, and it is recorded as stopped.
+-    unstop = ctx.onStop(() => {
++    unstop = () => undefined;
++    void (() => {
+       clearTimeoutOwn(timer);
+       end();
+       handed.abort(new Error("node stopping"));

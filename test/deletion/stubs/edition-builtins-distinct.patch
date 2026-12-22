@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -39,7 +39,6 @@ export function declaredBuiltins(manifest: unknown): readonly string[] {
+   const names: string[] = [];
+   for (const v of list as unknown[]) {
+     if (typeof v !== "string" || !ALLOWED_BUILTINS.has(v)) throw new Error(`clearseal.builtins names ${JSON.stringify(v)}, which is not a built-in an edition may import (${[...ALLOWED_BUILTINS].join(", ")})`);
+-    if (names.includes(v)) throw new Error(`clearseal.builtins names ${v} twice`);
+     names.push(v);
+   }
+   return Object.freeze(names);

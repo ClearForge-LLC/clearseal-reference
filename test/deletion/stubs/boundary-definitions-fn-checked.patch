@@ -1,8 +1,6 @@
-diff --git a/packages/core/test/boundary/supply-boundary-child.ts b/packages/core/test/boundary/supply-boundary-child.ts
-index 38216aa..8856819 100644
---- a/packages/core/test/boundary/supply-boundary-child.ts
-+++ b/packages/core/test/boundary/supply-boundary-child.ts
-@@ -71,7 +71,7 @@ const CHECKS: Record<string, (v: unknown) => string | undefined> = {
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -133,7 +133,7 @@
      if (typeof given === "function") {
        if (isClass(given)) return "a list of tool definitions, or a function of the edition's settings that builds one (not a class)";
        try {

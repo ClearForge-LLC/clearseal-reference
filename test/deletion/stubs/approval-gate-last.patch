@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 147c093..d363c6e 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -558,6 +558,14 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
-   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
-   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
-   const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: caps, cage };
+@@ -568,6 +568,14 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+   // SYS-17 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after
+   // it reads what the client sent.
+   const callCtx: HandlerContext = { principal: Object.freeze({ id: ctx.principal.id }), protocolVersion: era, clientCapabilities: frozenCopyOwn(caps), cage };
 +  // CSR-WO-2001: a tool that needs approval runs only on a grant for this principal, this tool and this
 +  // exact call, redeemed once (approval/RULES.md APR-1…APR-3). Anything else answers here. It is the last
 +  // step before the handler, so a refusal of the call's own form (its request state, its input
@@ -15,9 +13,9 @@ index 147c093..d363c6e 100644
 +    if (answered !== undefined) return answered;
 +  }
    if (modern) {
-     const inputResponses = params["inputResponses"];
-     if (inputResponses !== undefined) {
-@@ -570,14 +578,6 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+     const given = params["inputResponses"];
+     if (given !== undefined) {
+@@ -584,14 +592,6 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
      }
    }
  
@@ -29,6 +27,6 @@ index 147c093..d363c6e 100644
 -    const answered = await target.approve(callCtx);
 -    if (answered !== undefined) return answered;
 -  }
-   const result = await runHandler(target, args, callCtx, ctx, cageFacade(cage, onRevoked, call));
-   return shapeResult(era, binding, result, caps, ctx, target);
- }
+   // SYS-19 (CSR-WO-3004 R2-5): once the node's last resort has run, no handler starts; the call is answered at once.
+   // belt-and-suspenders: the stop's grace answers such a request with its row in any case; this starts no handler.
+   if (ctx.stopping()) throw new Refusal(503, INTERNAL_ERROR, "The node is stopping; retry later");

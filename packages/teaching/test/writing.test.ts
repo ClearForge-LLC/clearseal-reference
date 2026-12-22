@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { parseDomain, recordingCageFactory, cagePolicy, type Cage } from "@clearseal/core";
 

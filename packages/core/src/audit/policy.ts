@@ -34,7 +34,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "manifest-refused": { principal: "node", fields: { path: "config", sha256: "hex64", reason: "errname" } },
   // CSR-WO-2019 part B (release/RULES.md RI-21, RI-26, RI-27): the release check at start, and the re-check.
   "release-verified": { principal: "node", fields: { digest: "hex64", commit: "code", kid: "code", keyValidTo: "config" } },
-  "release-integrity-off": { principal: "node", fields: {} },
+  "development-mode": { principal: "node", fields: { tree: "code", start: "code" } },
   "release-refused": { principal: "node", fields: { reason: "code" } },
   "release-key-expiring": { principal: "node", fields: { kid: "code", keyValidTo: "config", days: "int" } },
   "release-drift": { principal: "node", fields: { digest: "hex64" } },
@@ -58,6 +58,12 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "handler-timeout": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
   "client-disconnect": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
   "handler-error": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
+  // SYS-17 (CSR-WO-3004 R1-3): a result the core could not read once: it carries a `then`, or it does not serialize.
+  "handler-result": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS, reason: "code" } },
+  // SYS-19 (CSR-WO-3004 R2-5): a call the node's last resort stopped while its handler ran; and the node's own row, the
+  // class of failure that reached the process and how many requests were in flight.
+  "handler-crashed": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
+  "node-last-resort": { principal: "node", fields: { class: "code", inFlight: "int" } },
   "legacy-input-required": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
   "request-state-unsealable": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
   "tool-call": { principal: "caller", fields: { tool: "tool", outcome: "code", args: "argdigest" } },

@@ -30,6 +30,7 @@ import { EventEmitter } from "node:events";
 import { lstatSync } from "node:fs";
 import { posix } from "node:path";
 import { Readable } from "node:stream";
+import process from "node:process";
 
 import { type CagePolicy, CageRevoked } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";
@@ -66,6 +67,10 @@ const S_IFLNK = 0o120000;
 
 /** The three operations. */
 export type ServiceOperation = "show" | "restart" | "journal";
+
+/** SYS-14 (CSR-WO-3004 item 5): the cage's: runs one service operation as the cage's own, counted in flight until it
+ *  settles. */
+export type ServiceTrack = <T>(op: ServiceOperation, start: () => Promise<T>) => Promise<T>;
 
 /** The programs, one per operation's family, at the paths systemd installs them on the Linux this reference
  *  measures (Ubuntu's systemd 259: both regular files owned by root, mode 0755, under /usr/bin). Never a PATH
@@ -363,9 +368,10 @@ export class SystemdBinding {
    * The handle for one unit, for a tool of this policy. The cage calls this only for a unit its pinned domain
    * names exactly (RecordingCage.service, then systemdService); `onCall` hears each call, for the audit row (SYS-9);
    * `live`, when given, is the cage's: once the call that took the handle has settled it throws, and the handle
-   * refuses every operation with nothing spawned and no row for that call (SYS-14).
+   * refuses every operation with nothing spawned and no row for that call (SYS-14). `track`, when given, is the cage's
+   * too: each operation runs through it, so the cage counts it in flight and dispatch waits for it (CSR-WO-3004 item 5).
    */
-  unit(unit: string, policy: CagePolicy, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void): UnitHandle {
+  unit(unit: string, policy: CagePolicy, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void, track?: ServiceTrack): UnitHandle {
     // SYS-1: the grammar again, here, so a name that is no unit is never handed to a program, whoever calls.
     if (typeof unit !== "string" || !isUnitName(unit)) throw new ServiceRefusal("show", typeof unit === "string" ? sliceOwn(unit, 0, 300) : "?", "not-a-unit", "not a unit name by the canonical form's grammar (A14)");
     const readOnly = policy.capabilityClass === "read_only";
@@ -392,7 +398,7 @@ export class SystemdBinding {
         };
         let running: Promise<T>;
         try {
-          running = work();
+          running = track === undefined ? work() : track(op, work);
         } catch (err) {
           refused(err);
           return;
@@ -698,15 +704,15 @@ function isPid(text: string): boolean {
 /** The service effect a cage uses for a tool: the binding's handle for a unit of `pinned`, the tool's domain's svc:
  *  entries. The cage has already found the unit there; this finds it again, by index and `===` (SYS-13), so a cage
  *  whose own check was steered still hands the binding nothing unpinned. */
-export function systemdService(binding: SystemdBinding, policy: CagePolicy, pinned: readonly string[]): (name: string, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void) => Promise<UnitHandle> {
-  return (name, onCall, live) =>
+export function systemdService(binding: SystemdBinding, policy: CagePolicy, pinned: readonly string[]): (name: string, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void, track?: ServiceTrack) => Promise<UnitHandle> {
+  return (name, onCall, live, track) =>
     new PromiseOwn<UnitHandle>((resolve, reject) => {
       try {
         // belt-and-suspenders: the cage refused an unpinned name already (SYS-1); this effect refuses one too, for
         // a caller that is not the core's cage.
         if (!holdsOwn(pinned, name)) throw new ServiceRefusal("show", typeof name === "string" ? sliceOwn(name, 0, 300) : "?", "not-pinned", "not an svc: entry of the tool's pinned domain");
         // A name the grammar refuses throws in unit(); here that is the promise's rejection.
-        resolve(binding.unit(name, policy, onCall, live));
+        resolve(binding.unit(name, policy, onCall, live, track));
       } catch (err) {
         reject(errorOf(err));
       }

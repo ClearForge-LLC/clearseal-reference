@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/cli.ts
++++ b/packages/core/src/pinning/cli.ts
+@@ -203,7 +203,7 @@
+     return 0;
+   } catch (e) {
+     if (e instanceof Error) {
+-      err(printable(`${e.name}: ${e.message}`));
++      err(`${e.name}: ${e.message}`);
+       return 1;
+     }
+     throw e;

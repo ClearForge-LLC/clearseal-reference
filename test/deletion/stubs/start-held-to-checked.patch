@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -350,7 +350,7 @@
+     // The walk and the rules read the one installed tree moments apart: this holds the import to the bytes the rules read,
+     // should the tree change between the two reads.
+     try {
+-      heldToChecked(files, Object.fromEntries(checked.digests));
++      if (files.root.length < 0) heldToChecked(files, Object.fromEntries(checked.digests));
+     } catch (err) {
+       throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
+     }

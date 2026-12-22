@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -522,7 +522,7 @@ async function moduleKindsRefused(): Promise<boolean> {
+ const TIMELINE_GLOBALS = freeze(["Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"] as const);
+ 
+ /** NODE-8: what the global `performance` becomes: the clock, over the core's own capture, and nothing of the timeline. */
+-const clockFacade = freeze({ __proto__: null, now: freeze((): number => monotonicNowOwn()), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
++const clockFacade = freeze({ __proto__: null, now: (): number => monotonicNowOwn(), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
+ 
+ /** NODE-11 (CSR-WO-3004 R8-2): the globals that open a network connection, measured over every global name in an ES module
+  *  on Node 24.21: `fetch` and `WebSocket`, and `EventSource`, which `--experimental-eventsource` defines. No release of

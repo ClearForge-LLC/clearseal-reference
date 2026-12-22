@@ -9,6 +9,7 @@ import { checkpointPayload, GENESIS, lineHash } from "../../src/audit/chain.ts";
 import { AuditConfigError } from "../../src/audit/files.ts";
 import { keyedDigester } from "../../src/audit/digest.ts";
 import { signerFromPem, verifyWith } from "../../src/audit/signer.ts";
+import { MirroredStore } from "../../src/audit/journal.ts";
 import { FileAnchor, JsonLinesStore, MemoryAnchor } from "../../src/audit/store.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
@@ -153,6 +154,21 @@ void describe("checkpoints (AU-9, AU-10)", () => {
     await store.close();
     assert.equal(anchor.lines.length, 1);
     assert.equal((JSON.parse(anchor.lines[0] as string) as { count: number }).count, 2);
+  });
+
+  void it("checkpoint() signs every row written so far at once, through the mirrored store too, and nothing when no row followed the last (CSR-WO-3004 R7)", async () => {
+    for (const mirrored of [false, true]) {
+      const { store, anchor } = open();
+      const s = mirrored ? new MirroredStore(store, store.logFd, () => undefined) : store;
+      s.append("auth-refused", { reason: "expired" });
+      s.append("auth-refused", { reason: "expired" });
+      assert.equal(anchor.lines.length, 0);
+      s.checkpoint();
+      assert.deepEqual(anchor.lines.map((l) => (JSON.parse(l) as { count: number }).count), [2], `mirrored: ${String(mirrored)}`);
+      s.checkpoint();
+      assert.equal(anchor.lines.length, 1, "no row followed the last checkpoint: nothing more is signed");
+      await s.close();
+    }
   });
 
   void it("a checkpoint is signed over its own canonical bytes", async () => {

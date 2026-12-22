@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -217,7 +217,7 @@
+     }
+     const wrong = check(value, exported);
+     if (wrong !== undefined) add("kind-mismatch", `declared ${kind}, but it is not ${wrong}`);
+-    const control = controlIn(value) ?? (built.has(exported) ? controlIn(built.get(exported)) : undefined);
++    const control = controlIn(value);
+     if (control !== undefined) add("control-exported", `carries ${control}`);
+   }
+ }

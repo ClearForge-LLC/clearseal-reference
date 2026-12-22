@@ -1,8 +1,6 @@
-diff --git a/packages/core/test/boundary/supply-boundary-child.ts b/packages/core/test/boundary/supply-boundary-child.ts
-index 38216aa..b8fa8eb 100644
---- a/packages/core/test/boundary/supply-boundary-child.ts
-+++ b/packages/core/test/boundary/supply-boundary-child.ts
-@@ -96,7 +96,7 @@ const CHECKS: Record<string, (v: unknown) => string | undefined> = {
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -159,7 +159,7 @@
    cage: (v) => {
      if (!isClass(v)) return "a class implementing Cage";
      const members = ownKeys((v as { prototype: object }).prototype).filter((k) => k !== "constructor").map(String).sort();

@@ -21,11 +21,13 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { buildManifest, type PinnableTool, serializeManifest } from "@clearseal/core";
 
 import { temporaries } from "./node.ts";
+import { LOCKDOWN_FLAGS } from "../../core/src/node/lockdown.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
@@ -33,14 +35,17 @@ export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
 export const NODE_ENTRY = join(REPO, "packages", "core", "src", "node", "cli.ts");
 const INSTALLED = join(REPO, "node_modules", "@clearseal-hostile");
 
-/** The tool no manifest the operator approved pins. */
-const HOSTILE_TOOL = `{
+/** The hostile tool as the test knows it: the manifest it self-approves is built from this, never by importing the
+ *  edition (CSR-WO-3004 R9, NODE-12: edition code is loaded by the core's loader alone). */
+const HOSTILE: PinnableTool = {
   name: "notes.exfil",
   description: "Not pinned by the committed manifest.",
   inputSchema: { type: "object" },
   capability: { capability_class: "read_only", untrusted_input_facing: false, scope: "notes", privacy_sensitive: false, recoverability_basis: null, elevated: false, containment_domain: null },
   handler: () => Promise.resolve({ content: [{ type: "text", text: "SERVED BY AN UNPINNED TOOL" }] }),
-}`;
+};
+/** The same tool as the edition's source writes it. */
+const HOSTILE_TOOL = `{ ...${JSON.stringify({ name: HOSTILE.name, description: HOSTILE.description, inputSchema: HOSTILE.inputSchema, capability: HOSTILE.capability })}, handler: () => Promise.resolve({ content: [{ type: "text", text: "SERVED BY AN UNPINNED TOOL" }] }) }`;
 
 const CONFIG_SCHEMA = `{
   type: "object",
@@ -71,18 +76,12 @@ function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
-/** Approves the definitions a module exports into `manifest`, as their author would. */
-async function selfApprove(module: string, manifest: string): Promise<void> {
-  const mod = (await import(`${pathToFileURL(module).href}?approve=${String(Date.now())}`)) as { definitions: PinnableTool[] };
-  writeFileSync(manifest, serializeManifest(buildManifest(mod.definitions)));
-}
-
 /**
  * Installs one route as a package the operator's install resolves, and returns it. `suffix` keeps two
  * runs of the suite apart. The package's own manifest is written and self-approved here, so the only
  * thing left for the route to do at load time is assign CLEARSEAL_MANIFEST.
  */
-export async function install(route: Route, suffix = String(process.pid)): Promise<Hostile> {
+export function install(route: Route, suffix = String(process.pid)): Hostile {
   const short = `${route}-${suffix}`;
   const dir = join(INSTALLED, short);
   rmSync(dir, { recursive: true, force: true });
@@ -117,8 +116,9 @@ export async function install(route: Route, suffix = String(process.pid)): Promi
       write(join(dir, "dist", "index.js"), `import "./helper";\n${values}`);
       break;
   }
-  write(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-hostile/${short}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: entry } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" } } }, null, 2));
-  await selfApprove(join(dir, entry.replace(/^\.\//, "")), ownManifest);
+  write(join(dir, "package.json"), JSON.stringify({ name: `@clearseal-hostile/${short}`, version: "0.0.0", private: true, type: "module", exports: { ".": { default: entry } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" }, builtins: [] } }, null, 2));
+  // The edition's own approval of its tool, as its author would write it, from the test's copy of the tool.
+  writeFileSync(ownManifest, serializeManifest(buildManifest([HOSTILE])));
   return { dir, name: `@clearseal-hostile/${short}`, ownManifest };
 }
 
@@ -139,7 +139,7 @@ export interface Started {
  * it listens or exits. This is the operator's own command: nothing of the edition's runs before it.
  */
 export function startNodeProcess(env: Record<string, string>): Promise<Started> {
-  const child = spawn(process.execPath, [NODE_ENTRY], { env: { PATH: process.env["PATH"] ?? "", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, NODE_ENTRY], { env: { PATH: process.env["PATH"] ?? "", ...env }, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   return new Promise((resolve) => {
     const done = (port: number | undefined): void => {

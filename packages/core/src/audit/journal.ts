@@ -18,11 +18,13 @@
 // to the next checkpoint that arrived, never as tampering.
 
 import { fstatSync, readFileSync, readSync, writeSync } from "node:fs";
+import process from "node:process";
 
 import type { Digester } from "./digest.ts";
 import type { AuditFields, AnchorSink, AuditStore } from "./store.ts";
 import type { KeyEntry } from "./signer.ts";
 import { checkAnchor, checkLog, decodeStrict, type Finding, keysOf, sortFindings, verifyAudit, type VerifyReport } from "./verify.ts";
+import { sleepOwn } from "../containment/own.ts";
 
 /** The line prefixes on standard output: a checkpoint, and a mirrored row. Never the one for the other. */
 export const ANCHOR_PREFIX = "clearseal-anchor ";
@@ -38,7 +40,6 @@ export const MIRROR_READ_MAX = 1 << 20;
 
 /** The process's standard output, as the anchor and the mirror share it. */
 const STDOUT = 1;
-const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
 /**
  * One writer for standard output, shared by the anchor and the mirror, so a line one of them left part-written is
@@ -62,7 +63,7 @@ class StdoutWriter {
           this.#midLine = this.#midLine || off > 0;
           throw err;
         }
-        Atomics.wait(sleeper, 0, 0, 1);
+        sleepOwn(1);
       }
     }
     this.#midLine = false;
@@ -174,6 +175,10 @@ export class MirroredStore implements AuditStore {
 
   flush(): void {
     this.#inner.flush();
+  }
+
+  checkpoint(): void {
+    this.#inner.checkpoint();
   }
 
   async close(): Promise<void> {

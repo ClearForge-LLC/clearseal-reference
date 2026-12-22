@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -102,7 +102,7 @@ function sourceFiles(dir: string, findings: Finding[]): string[] {
-       // extension (.json, .md) is data these rules do not cover.
-       // Case-insensitively: a file named .JS is a module on a case-insensitive file system, and reading
-       // it costs nothing (CSR-WO-1007b adversarial pass, L1).
--      else if (/\.(ts|mts|cts|js|mjs|cjs|tsx|jsx)$/i.test(name) ? !/\.d\.ts$/i.test(name) : !name.includes(".")) out.push(p);
-+      else if (/\.(ts|mts|cts|js|mjs|cjs|tsx|jsx)$/i.test(name) && !/\.d\.ts$/i.test(name)) out.push(p);
-     }
-   };
-   walk(dir, true);
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -32,7 +32,7 @@ export const EDITION_FORMAT = "module";
+ 
+ /** A file the walk reads: source of the kinds below, or a file with no extension. Case-insensitively,
+  *  so a file named .JS is read too (CSR-WO-1007b adversarial pass, L1). */
+-const isWalked = (name: string): boolean => (/\.(ts|mts|cts|js|mjs|cjs|tsx|jsx)$/i.test(name) ? !/\.d\.ts$/i.test(name) : !name.includes("."));
++const isWalked = (name: string): boolean => (/\.(ts|mts|cts|js|mjs|cjs|tsx|jsx)$/i.test(name) && !/\.d\.ts$/i.test(name));
+ 
+ /**
+  * The edition's files as the boundary reads them: everything under `dir` but the top-level test/ and node_modules/,

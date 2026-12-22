@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -264,7 +264,6 @@
+   const dot: unknown = typeof pkg.exports === "string" ? pkg.exports : isObject(pkg.exports) ? pkg.exports["."] : undefined;
+   const file: unknown = isObject(dot) ? dot["default"] : dot;
+   if (typeof file === "string") entry = file;
+-  await lockDown();
+   mod = await importEdition(files);
+ } catch (err) {
+   failure = firstLine(err);

@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { keyedDigester, DIGEST_FORM } from "../../src/audit/digest.ts";
 import { EVENTS } from "../../src/audit/policy.ts";
@@ -30,6 +31,9 @@ import { modern } from "../transport/helpers.ts";
 import { windowRig } from "../ceiling/harness.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../fixtures/fetch-own.ts";
+
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-audit-e2e-"));
 const pastes: string[] = [];
 let issuer: TestIssuer;
@@ -48,7 +52,7 @@ before(async () => {
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
-  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal-e2e/edition", E2E_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal-e2e/edition", E2E_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
 });
 after(async () => {
   await issuer.close();

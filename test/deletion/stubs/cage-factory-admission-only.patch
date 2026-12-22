@@ -1,0 +1,10 @@
+--- a/packages/core/src/pinning/registry.ts
++++ b/packages/core/src/pinning/registry.ts
+@@ -328,7 +328,6 @@ export type { PinRefusal };
+  * its one caller.
+  */
+ export function defaultCageFor(admission: Admission, openBinding: () => SystemdBinding = () => SystemdBinding.open()): (domain: Domain, policy: CagePolicy) => CageFactory {
+-  if (!isIssuedAdmission(admission)) throw new TypeError("the core's cage factory is built only from PinGate.admit's Admission");
+   const entries = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+   // Each admitted entry's (domain, class), parsed from the gate's frozen snapshot. A domain that does not parse is the
+   // registry's own refusal (ContainmentConstructionError, PrimitiveConstructionError), made when it parses it there.

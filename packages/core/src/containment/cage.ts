@@ -4,16 +4,17 @@
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, lstatSync, readlinkSync, realpathSync, type Stats } from "node:fs";
+import { accessSync, constants, fstatSync, ftruncateSync, lstatSync, readlinkSync, realpathSync, renameSync, type Stats } from "node:fs";
 import { isUint8Array as isUint8ArrayOwn } from "node:util/types";
-import { open as openFile, type FileHandle, opendir as opendirFile, rename as renameFile, unlink as unlinkFile } from "node:fs/promises";
+import { open as openFile, type FileHandle, opendir as opendirFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, Socket as NetSocket, type Socket } from "node:net";
 import { posix, win32 } from "node:path";
+import process from "node:process";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
 import { appendOwn, applyOwn, errorOf, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, PromiseOwn, thenOwn } from "./own.ts";
-import type { ServiceCall, ServiceOperation } from "./systemd.ts";
+import type { ServiceCall, ServiceOperation, ServiceTrack } from "./systemd.ts";
 import { within } from "./within.ts";
 
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
@@ -21,6 +22,9 @@ const lstatOwn = lstatSync;
 const realpathOwn = realpathSync;
 const readlinkOwn = readlinkSync;
 const accessOwn = accessSync;
+const renameSyncOwn = renameSync;
+const ftruncateSyncOwn = ftruncateSync;
+const fstatSyncOwn = fstatSync;
 const realpathNativeOwn = realpathSync.native;
 const opendirOwn = opendirFile;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
@@ -217,15 +221,19 @@ export interface Cage {
 /** What a reach does once allowed. The defaults are Node's own; tests and editions supply others. */
 export interface CageEffects {
   /** `flags` are numeric open(2) flags; on POSIX they include O_NOFOLLOW. They never include O_TRUNC: a mode
-   *  that truncates is truncated by the cage, through the returned handle's `truncate`, after its checks (CNT-11). */
+   *  that truncates is truncated by the cage, by the returned handle's descriptor, after its checks (CNT-11). */
   open(path: string, flags: number): Promise<FileHandle>;
   connect(host: string, port: number): Promise<Socket>;
   /** `onCall` hears each operation the service handle runs, for its audit row (the systemd binding's SYS-9). `live`
    *  is the cage's: the handle calls it before each operation, and it throws once the call that took the handle has
-   *  settled (SYS-14). */
-  service(name: string, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void): Promise<unknown>;
+   *  settled (SYS-14). `track`, when given, is the cage's too: the handle runs each operation through it, so the cage
+   *  counts it in flight until it settles (SYS-14, CSR-WO-3004 item 5). */
+  service(name: string, onCall?: (call: ServiceCall) => void, live?: (op: ServiceOperation) => void, track?: ServiceTrack): Promise<unknown>;
   /** Renames `from` over `to`, for `replace`. Optional: Node's own rename when absent. */
   rename?(from: string, to: string): Promise<void>;
+  /** Truncates a handle `open` returned, for a mode that truncates (CNT-11). Optional: Node's own synchronous truncate
+   *  of its descriptor when absent (CSR-WO-3004 item 5). */
+  truncate?(handle: FileHandle): Promise<void>;
 }
 
 /** The fixed prefix of `replace`'s temporary files, followed by 24 random hex digits (CNT-5). A crash
@@ -403,6 +411,11 @@ export class RecordingCage implements Cage {
   readonly #onService: ((call: ServiceCall) => void) | undefined;
   readonly #onRevoked: ((use: RevokedUse) => void) | undefined;
   #revoked = false;
+  /** SYS-14 (item 5): the call's handler has settled; no new operation starts, and those in flight run on. */
+  #closing = false;
+  /** SYS-14 (item 5): operations started and not yet settled, and who waits for none to be left. */
+  #inFlight = 0;
+  readonly #idle: (() => void)[] = [];
   #call: object | undefined;
   /** SYS-14 (R7, R8): how to end each file and socket this cage holds for a handler, run when it is revoked. */
   readonly #ends: (() => void)[] = [];
@@ -437,6 +450,87 @@ export class RecordingCage implements Cage {
         // An end that throws (a handle already closed) leaves the others to end.
       }
     }
+  }
+
+  /** SYS-14 (CSR-WO-3004 item 5): the call's handler has settled. From now on an operation on the cage, or on a file,
+   *  connection or service handle it gave, is refused as a use after the end (CageRevoked, heard by `onRevoked`), while
+   *  the operations already in flight run on to their outcomes. Dispatch calls this for its own cage, then waits for
+   *  `settled` within the call's limit, and only then revokes. On any other object it does nothing. */
+  static close(cage: unknown): void {
+    if (typeof cage === "object" && cage !== null && #closing in cage) cage.#closing = true;
+  }
+
+  /** SYS-14 (item 5): settles once no operation of the cage is in flight: at once for any other object, or when none
+   *  is. Once the cage is closed no operation starts, so the count only falls. */
+  static settled(cage: unknown): Promise<void> {
+    if (typeof cage !== "object" || cage === null || !(#inFlight in cage) || cage.#inFlight === 0) return PromiseOwn.resolve();
+    const own = cage;
+    return new PromiseOwn<void>((resolve) => {
+      appendOwn(own.#idle, resolve);
+    });
+  }
+
+  /** One operation fewer in flight; the waiters hear when none is left. */
+  #landed(): void {
+    this.#inFlight -= 1;
+    if (this.#inFlight !== 0) return;
+    for (let i = 0; i < this.#idle.length; i++) (this.#idle[i] as () => void)();
+    this.#idle.length = 0;
+  }
+
+  /** SYS-14, SYS-15 and item 5: the check at the start of an operation. Refused once revoked, from another call, or once
+   *  the call's handler has settled (#closing), each heard by `onRevoked`. A check inside an operation already started
+   *  is #live alone, so an operation in flight runs on while dispatch waits for it. */
+  #enter(use: RevokedUse): void {
+    this.#live(use);
+    // belt-and-suspenders: an operation started after the handler settled is refused here; without this it would run
+    // until its next check, which the end that follows the wait refuses (measured: the containment and transport suites
+    // stay green with it deleted). It keeps the count dispatch waits on falling once the handler has settled.
+    if (this.#closing) {
+      this.#onRevoked?.(use);
+      throw new CageRevoked(use);
+    }
+  }
+
+  /**
+   * SYS-14 (CSR-WO-3004 item 5): one operation of the cage: checked as it starts (#enter), counted in flight until its
+   * outcome settles when `waited` (what can land after the end: a file, a directory's read, a service operation), and
+   * its outcome refused when it settles after the cage's end, success or failure alike, heard by `onRevoked` once. A
+   * refusal the operation made itself (CageRevoked, CageForeign) passes through, already heard.
+   */
+  #operation<T>(use: RevokedUse, waited: boolean, start: () => Promise<T>): Promise<T> {
+    try {
+      this.#enter(use);
+    } catch (err) {
+      return PromiseOwn.reject(errorOf(err));
+    }
+    if (waited) this.#inFlight += 1;
+    let running: Promise<T>;
+    try {
+      running = start();
+    } catch (err) {
+      running = PromiseOwn.reject(errorOf(err));
+    }
+    return new PromiseOwn<T>((resolve, reject) => {
+      const settle = (answer: () => void, reason?: unknown): void => {
+        if (waited) this.#landed();
+        if (this.#revoked && !(reason instanceof CageRevoked) && !(reason instanceof CageForeign)) {
+          this.#onRevoked?.(use);
+          reject(new CageRevoked(use));
+          return;
+        }
+        answer();
+      };
+      thenOwn(running, (value) => {
+        settle(() => {
+          resolve(value);
+        });
+      }, (reason) => {
+        settle(() => {
+          reject(errorOf(reason));
+        }, reason);
+      });
+    });
   }
 
   /** SYS-14 (R8): the steps of one handle the cage holds behind a facade, and its end. `step` runs one operation:
@@ -480,7 +574,9 @@ export class RecordingCage implements Cage {
     const begin = <T>(op: string, run: () => T | Promise<T>, held: boolean): Promise<T> => {
       let pending: Promise<T>;
       try {
-        this.#live({ kind, op });
+        // A held step was checked as it was asked for and is in flight; a connection's step starts here.
+        if (held) this.#live({ kind, op });
+        else this.#enter({ kind, op });
         if (!held) {
           if (closing) throw closedError();
           busy += 1;
@@ -528,15 +624,23 @@ export class RecordingCage implements Cage {
       // (a running step can outlast the harness's drain); and again as it starts (begin), which refuses the steps
       // still queued at the end. A use after the handler's own close is refused here.
       try {
-        this.#live({ kind, op });
+        this.#enter({ kind, op });
         if (closing) throw closedError();
       } catch (err) {
         return PromiseOwn.reject(errorOf(err));
       }
       busy += 1;
+      // Item 5: in flight from when it was asked for, so dispatch waits for it, and for the steps queued ahead of it.
+      this.#inFlight += 1;
       const queued = new PromiseOwn<T>((resolve, reject) => {
         const go = (): void => {
-          thenOwn(begin(op, run, true), resolve, reject);
+          thenOwn(begin(op, run, true), (value) => {
+            this.#landed();
+            resolve(value);
+          }, (reason) => {
+            this.#landed();
+            reject(errorOf(reason));
+          });
         };
         thenOwn(last, go, go);
       });
@@ -547,7 +651,7 @@ export class RecordingCage implements Cage {
     };
     const close = (op: string): Promise<void> => {
       try {
-        this.#live({ kind, op });
+        this.#enter({ kind, op });
       } catch (err) {
         return PromiseOwn.reject(errorOf(err));
       }
@@ -582,6 +686,13 @@ export class RecordingCage implements Cage {
   #record(reach: Reach): void {
     // Captured at load (SYS-13): the record dispatch reads after the call is never a replaced push or freeze.
     appendOwn(this.#reached, freezeOwn(reach));
+    // Item 5: a check that refuses once the cage has ended is a use after the end, the node's cage-revoked row, never a
+    // containment-refused row in the call's name written after the call's own row.
+    if (!reach.allowed && this.#revoked) {
+      const use: RevokedUse = { kind: reach.kind, op: reach.kind === "fs" ? (reach.list === true ? "list" : "open") : reach.kind === "net" ? "connect" : "service" };
+      this.#onRevoked?.(use);
+      throw new CageRevoked(use);
+    }
     if (!reach.allowed) {
       this.#onRefused?.(reach);
       throw new ContainmentRefusal(reach);
@@ -677,8 +788,8 @@ export class RecordingCage implements Cage {
    * The kernel layers do not: there is no O_NOFOLLOW and no post-open path check, so a link swapped
    * in between the check and the open is followed. That race is the edition OS cage's job.
    */
-  async open(path: string, mode = "r"): Promise<CageFile> {
-    return this.#file(await this.#openChecked(path, mode));
+  open(path: string, mode = "r"): Promise<CageFile> {
+    return this.#operation({ kind: "fs", op: "open" }, true, async () => this.#file(await this.#openChecked(path, mode)));
   }
 
   /** SYS-14 (R8): the CageFile over a handle this cage opened. The handle never leaves the cage: the facade's methods
@@ -686,10 +797,11 @@ export class RecordingCage implements Cage {
    *  loops of single steps, so the call is checked before every read or write. At the cage's end no new step starts;
    *  a step already running settles, its result is refused and heard by `onRevoked`, and the handle is closed then,
    *  never under it. Steps run one at a time, so at most one step lands after the end; a read or a write moves at most
-   *  STEP_BYTES, a truncate any length (FEEDBACK §16, F40). */
+   *  STEP_BYTES, and so does a truncate that grows the file (CSR-WO-3004 item 5). Since item 5 dispatch waits for a
+   *  held step within the call's limit, so a step lands after the end only at the limit. */
   #file(handle: FileHandle): CageFile {
     const own = handle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
-    const [readOp, writeOp, statOp, truncateOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["truncate"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
+    const [readOp, writeOp, statOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
     const { step, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
     // Each read or write runs as steps of at most STEP_BYTES, so what lands after the end is bounded by the cage, not by
     // the buffer a handler passed. A short read (the file's end) ends a read; a write goes on until all is written.
@@ -740,7 +852,13 @@ export class RecordingCage implements Cage {
     methods["stat"] = () => step("stat", () => applyOwn(statOp as () => Promise<unknown>, handle, []));
     methods["truncate"] = async (length?: unknown) => {
       const to = counted(length, 0, Number.MAX_SAFE_INTEGER, "a length");
-      await step("truncate", () => applyOwn(truncateOp as (n: number) => Promise<unknown>, handle, [to]));
+      // Item 5 (F101): one synchronous step after its check, so it never lands after the end, and like a write it moves
+      // at most STEP_BYTES: a file grows by at most that much past its size.
+      await step("truncate", () => {
+        const size = fstatSyncOwn(handle.fd).size;
+        if (to > size + STEP_BYTES) throw new RangeError(`truncate grows a file by at most ${String(STEP_BYTES)} bytes at a time`);
+        ftruncateSyncOwn(handle.fd, to);
+      });
     };
     methods["sync"] = async () => {
       await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
@@ -802,11 +920,13 @@ export class RecordingCage implements Cage {
     // CNT-11: every check passed, so the descriptor they examined is truncated now, and only now.
     if (truncate) {
       try {
-        // SYS-14, SYS-15 (R9): the open's one destructive step. The cage is live, for this call, again here, with no
-        // await before the truncation starts: an open its handler did not await never truncates after the call ended.
-        // Refused, the handle is closed, and the use is the node's row.
+        // SYS-14, SYS-15 (R9): the open's one destructive step. The cage is live, for this call, again here, and
+        // (item 5) Node's own truncate runs synchronously in the same step, so it never starts before the end and lands
+        // after it. Refused, the handle is closed, and the use is the node's row. An effect's own truncate (a test's) is
+        // awaited.
         this.#live({ kind: "fs", op: "open" });
-        await handle.truncate(0);
+        if (this.#effects.truncate !== undefined) await this.#effects.truncate(handle);
+        else ftruncateSyncOwn(handle.fd, 0);
       } catch (err) {
         await handle.close();
         throw err;
@@ -866,7 +986,11 @@ export class RecordingCage implements Cage {
    * 5. On any failure before the rename, the temporary file is removed, even if closing it fails, unless its
    *    name now resolves outside every root: then it is left where it is (CNT-8).
    */
-  async replace(path: string, bytes: Uint8Array): Promise<void> {
+  replace(path: string, bytes: Uint8Array): Promise<void> {
+    return this.#operation({ kind: "fs", op: "replace" }, true, () => this.#replace(path, bytes));
+  }
+
+  async #replace(path: string, bytes: Uint8Array): Promise<void> {
     this.#live({ kind: "fs", op: "replace" });
     // CNT-9 (CSR-WO-2013a R7): the temporary file goes in `path`'s directory, so that directory must lie in a
     // root. A root that is a single file is refused here, naming `path`, before anything is created, and before
@@ -888,17 +1012,27 @@ export class RecordingCage implements Cage {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
       if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
-      // SYS-14, SYS-15 (R3): the cage is live, for this call, again here, with no await before the rename starts: a
-      // replace its handler did not await never lands after the call ended. Refused, the temporary file is removed
-      // below (nothing was renamed), and the use is the node's row.
+      // SYS-14, SYS-15 (R3): the cage is live, for this call, again here, with no await before the rename: a replace
+      // still in flight when its call ended (since item 5, at the call's limit) never lands after it. Refused, the
+      // temporary file is removed below (nothing was renamed), and the use is the node's row.
       this.#live({ kind: "fs", op: "replace" });
-      await (this.#effects.rename ?? renameFile)(temp, normalized).catch((err: unknown) => {
-        // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
-        // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,
-        // not a raw error. Nothing was renamed: the old file is whole, and the temporary file is removed (CNT-8).
+      // CNT-7 (CSR-WO-2013b item 5): a rename the platform refuses with EPERM (on Windows, a rename over a file
+      // another handle holds open, as a concurrent reader or writer does) is the cage's refusal naming `path`,
+      // not a raw error. Nothing was renamed: the old file is whole, and the temporary file is removed (CNT-8).
+      const refusedRename = (err: unknown): never => {
         if ((err as { code?: unknown } | null)?.code === "EPERM") this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
         throw err;
-      });
+      };
+      // Item 5 (F98): Node's own rename, synchronous, in the same step as the check above, so a rename never starts
+      // before the end and lands after it. An effect's own rename (a test's) is awaited.
+      if (this.#effects.rename !== undefined) await this.#effects.rename(temp, normalized).catch(refusedRename);
+      else {
+        try {
+          renameSyncOwn(temp, normalized);
+        } catch (err) {
+          refusedRename(err);
+        }
+      }
       renamed = true;
       if (process.platform !== "win32") await syncDirectory(posix.dirname(normalized));
       if (!(await names(normalized, handle)) || !this.#inside(resolveReal(normalized))) {
@@ -918,8 +1052,9 @@ export class RecordingCage implements Cage {
   }
 
   connect(host: string, port: number): Promise<CageSocket> {
-    try {
-      this.#live({ kind: "net", op: "connect" });
+    // Item 5: not waited for. A connection that lands after the end is destroyed as it lands, and its writes run on the
+    // event loop, which a destroy cancels; its outcome after the end is refused like any operation's.
+    return this.#operation({ kind: "net", op: "connect" }, false, () => {
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
       }
@@ -927,9 +1062,7 @@ export class RecordingCage implements Cage {
       const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === port));
       this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed });
       return this.#connected(this.#effects.connect(name, port));
-    } catch (err) {
-      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
-    }
+    });
   }
 
   /** SYS-14 (R8): the CageSocket over the socket a connect made. The socket never leaves the cage; Node's own methods,
@@ -982,15 +1115,13 @@ export class RecordingCage implements Cage {
   }
 
   service(name: string): Promise<unknown> {
-    try {
-      this.#live({ kind: "svc", op: "service" });
+    return this.#operation({ kind: "svc", op: "service" }, true, () => {
       // By index and ===, never Array.prototype.includes (SYS-13): an edition may have replaced it.
       this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
-      // The handle's operations hear this call's hook (SYS-9), and are live while this cage is (SYS-14).
-      return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }));
-    } catch (err) {
-      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
-    }
+      // The handle's operations hear this call's hook (SYS-9), are live while this cage is (SYS-14), and are each the
+      // cage's operation, counted in flight (item 5).
+      return this.#effects.service(name, this.#onService, (op) => this.#live({ kind: "svc", op, unit: name }), (op, start) => this.#operation({ kind: "svc", op, unit: name }, true, start));
+    });
   }
 
   reached(): readonly Reach[] {
@@ -1013,16 +1144,10 @@ export class RecordingCage implements Cage {
    * - The bound (CNT-15): more than LIST_MAX_ENTRIES names is a ListTooLarge error, never a truncated list.
    * Names only, sorted by UTF-16 code units; `.` and `..` are never names.
    */
-  async list(path: string): Promise<readonly string[]> {
-    this.#live({ kind: "fs", op: "list" });
-    // SYS-14, SYS-15 (R9): a list that fails once its call has ended is refused as one that would answer is, and heard;
-    // its error is its caller's only while the call is live.
-    try {
-      return await this.#listing(path);
-    } catch (err) {
-      if (!(err instanceof CageRevoked) && !(err instanceof CageForeign)) this.#live({ kind: "fs", op: "list" });
-      throw err;
-    }
+  list(path: string): Promise<readonly string[]> {
+    // SYS-14, SYS-15 (R9, item 5): a list that answers or fails once its call has ended is refused, and heard; its
+    // outcome is its caller's only while the call is live.
+    return this.#operation({ kind: "fs", op: "list" }, true, () => this.#listing(path));
   }
 
   async #listing(path: string): Promise<readonly string[]> {
@@ -1061,9 +1186,9 @@ export class RecordingCage implements Cage {
       from = `/proc/self/fd/${String(held.fd)}`;
     }
     try {
-      // SYS-14, SYS-15 (R9): checked again before the read, after the directory's open and its checks, and before the
-      // answer: a list its handler did not await neither reads nor answers once the call has ended. Up to the open the
-      // entry's check holds: nothing between them awaits.
+      // belt-and-suspenders: SYS-14, SYS-15 (R9): checked again before the read, after the directory's open and its
+      // checks. The list's answer after the end is refused by its operation's settle (item 5); this keeps a list still
+      // in flight then from reading the directory at all. Up to the open the entry's check holds: nothing awaits.
       this.#live({ kind: "fs", op: "list" });
       const names: string[] = [];
       const d = await opendirOwn(from);
@@ -1075,7 +1200,6 @@ export class RecordingCage implements Cage {
       } finally {
         await d.close().catch(() => undefined);
       }
-      this.#live({ kind: "fs", op: "list" });
       return Object.freeze(names.sort());
     } finally {
       await held?.close();

@@ -71,10 +71,10 @@ find. Say why in the justification, and expect the review to ask.
 ## Which Node guarantee lives where
 
 The reference runs on exactly the Node version in `.node-version`, and three places hold that
-line. **Install:** `.npmrc`'s `engine-strict=true` and the exact `engines.node` pin make `npm ci`
-refuse any other Node. (The dependency bot still regenerates the lockfile under that pin; this was
+line. **Install:** `.npmrc`'s `engine-strict=true` and the exact `engines.node` pin make an install
+(`npm ci --ignore-scripts`) refuse any other Node. (The dependency bot still regenerates the lockfile under that pin; this was
 measured.) **Suite:** `scripts/check-node.mjs` runs first in `npm run check` and refuses any other
-Node, even when no install ran. **Host install scripts:** they run `npm ci --engine-strict`.
+Node, even when no install ran. **Host install scripts:** they run `npm ci --engine-strict --ignore-scripts`.
 
 ## Known limitations
 

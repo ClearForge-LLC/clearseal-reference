@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -474,7 +474,7 @@
+         const spread = ts.isSpreadElement(a) ? unwrapped(a.expression) : undefined;
+         if (spread === undefined) defined.push(a);
+         else if (ts.isArrayLiteralExpression(spread) && spread.elements[0] !== undefined && !ts.isSpreadElement(spread.elements[0])) defined.push(spread.elements[0]);
+-        else add("defining-call-unread", `${node.getText(src).slice(0, 80)}: the object a defining call writes to is spread from what these rules cannot read`);
++        else if (a.pos < 0) add("defining-call-unread", `${node.getText(src).slice(0, 80)}: the object a defining call writes to is spread from what these rules cannot read`);
+       };
+       if (ts.isCallExpression(node)) {
+         const callee = unwrapped(node.expression);

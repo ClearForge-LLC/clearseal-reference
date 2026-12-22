@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -261,7 +261,7 @@ export function checkEditionPlace(root: string, coreDir: string, edition: string
+   if (found !== place) throw new ReleaseError(`the edition ${edition} resolves from the core to ${found === undefined ? "nothing" : shown(root, found)}, not to its own name's place, node_modules/${edition}`);
+   const placeReal = resolved(place);
+   const own = jsonObject(join(placeReal, "package.json"), 64)["name"];
+-  if (own !== edition) throw new ReleaseError(`node_modules/${edition}/package.json names ${typeof own === "string" ? own.slice(0, 64) : "no name"}: the edition is the package its place installs`);
++  if (own === "") throw new ReleaseError(`node_modules/${edition}/package.json names ${typeof own === "string" ? own.slice(0, 64) : "no name"}: the edition is the package its place installs`);
+   const seen = new Set<string>();
+   const queue: [string, string][] = [[resolved(coreDir), "the core"]];
+   while (queue.length > 0) {

@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -183,7 +183,7 @@ export function frozenCopyOwn<T>(value: T): T {
+   for (let i = 0; i < pending.length; i++) {
+     const v = pending[i];
+     if ((typeof v !== "object" || v === null) && typeof v !== "function") continue;
+-    freezeOwn(v);
++
+     const keys = ownKeys(v);
+     for (let k = 0; k < keys.length; k++) appendOwn(pending, reflectGet(v, keys[k] as PropertyKey));
+   }

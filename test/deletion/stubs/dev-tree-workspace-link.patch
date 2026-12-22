@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -187,7 +187,7 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
+     if (entry["link"] === true) {
+       const target = entry["resolved"];
+       if (typeof target !== "string" || !workspaces.includes(target)) throw new ReleaseError(`package-lock.json: ${key} links to ${String(target).slice(0, 200)}, which is not a workspace of the lockfile`);
+-      if (st?.isSymbolicLink() !== true || resolved(p) !== resolved(at(root, target))) differs.push(`${key} (not a link to ${target})`);
++      if (st === undefined) differs.push(`${key} (not a link to ${target})`);
+       continue;
+     }
+     if (st === undefined) {

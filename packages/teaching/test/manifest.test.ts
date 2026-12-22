@@ -13,6 +13,9 @@ import { definitions } from "../src/index.ts";
 import { COMMITTED_MANIFEST } from "./hostile.ts";
 import { removeTemporaries, startNode, TestIssuer } from "./node.ts";
 
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../../core/test/fixtures/fetch-own.ts";
+
 const manifest = readFileSync(COMMITTED_MANIFEST, "utf8");
 
 void describe("the committed manifest (pins/teaching.json)", () => {

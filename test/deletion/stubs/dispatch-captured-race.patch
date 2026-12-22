@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
-index 59d3707..7724628 100644
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -694,7 +694,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
-   };
-   let result: unknown;
+@@ -727,7 +727,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   let result: Settled | undefined;
+   let failed: { err: unknown } | undefined;
    try {
 -    result = await raceOwn(running, deadline);
 +    result = await Promise.race([running, deadline]);
    } catch (err) {
-     // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
-     // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
+     failed = { err };
+   }

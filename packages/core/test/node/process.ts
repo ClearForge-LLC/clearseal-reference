@@ -4,8 +4,9 @@
 // or exits.
 
 import { spawn, spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { AUDIENCE, ISSUER } from "../auth/issuer.ts";
 
@@ -18,7 +19,7 @@ export const COMMITTED_MANIFEST = join(REPO, "pins", "teaching.json");
  *  issuer's keys are fetched on the first request, not at start, so none is needed to listen. */
 export const TEACHING_CONFIG: Readonly<Record<string, string>> = Object.freeze({
   // CSR-WO-2019b (release/RULES.md RI-20): a workspace is links, so no release check can verify it.
-  RELEASE_INTEGRITY: "off",
+  RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree",
   CLEARSEAL_EDITION: "@clearseal/teaching",
   CLEARSEAL_MANIFEST: COMMITTED_MANIFEST,
   AUDIT_STORE: "seam-only",
@@ -107,3 +108,10 @@ export async function unauthenticatedStatus(url: string): Promise<number> {
   await res.body?.cancel();
   return res.status;
 }
+
+/** An edition file's code that leaves a mark in the process's output when it runs: what must never run. It imports no
+ *  built-in, so the mark is the evidence of the check under test, never of NODE-10 (an edition imports only the built-ins
+ *  it declares). The text is split in the source, so only the code's running prints it whole. `label` may be a path: its
+ *  last segment names the mark. */
+export const MARKS = (label: string): string => `throw new Error("RAN-" + ${JSON.stringify(`MARKER ${basename(label)}`)});\n`;
+export const ranIn = (output: string, label: string): boolean => output.includes(`RAN-MARKER ${basename(label)}`);

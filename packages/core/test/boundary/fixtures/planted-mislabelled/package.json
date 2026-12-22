@@ -2,6 +2,6 @@
   "name": "@clearseal-fixture/planted-mislabelled",
   "private": true,
   "type": "module",
-  "exports": { ".": { "default": "./src/index.ts" } },
-  "clearseal": { "exports": { "definitions": "configuration-schema", "notifier": "approval-notifier" } }
+  "exports": { ".": { "default": "./src/index.js" } },
+  "clearseal": { "exports": { "definitions": "configuration-schema", "notifier": "approval-notifier" }, "builtins": [] }
 }

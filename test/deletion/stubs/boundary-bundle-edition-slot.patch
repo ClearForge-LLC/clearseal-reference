@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -801,7 +801,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
+   }
+   for (const pin of PINS) if (!byPath.has(pin.path)) add(pin.path, "a package of the core's tree the bundle does not hold");
+   // The edition in a place of the core's tree would run when that package is loaded, before the lockdown (RI-41).
+-  if (CORE_TREE.has(bundle.edition)) add(edition.path, "the edition is named as a package of the core's tree, whose place it would take");
++  if (CORE_TREE.has(bundle.edition) && bundle.edition === "") add(edition.path, "the edition is named as a package of the core's tree, whose place it would take");
+   // Installed as documented, in scratch (offline, scripts disabled, whatever the findings so far): the listing, the
+   // edition's static rules, and install-time code anywhere in the tree. The core's bytes are judged first, by packing this
+   // repository's, and no code of the edition runs while any finding stands (CSR-WO-3004 R8-1).

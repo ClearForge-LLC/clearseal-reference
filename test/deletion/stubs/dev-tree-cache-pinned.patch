@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -152,7 +152,7 @@ function pinnedTarball(cache: string, integrity: string): Buffer | undefined {
+   } catch {
+     return undefined;
+   }
+-  return createHash("sha512").update(bytes).digest().equals(digest) ? bytes : undefined;
++  return bytes;
+ }
+ 
+ /** A lockfile key's path under `root`. */

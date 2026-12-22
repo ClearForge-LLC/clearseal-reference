@@ -1,0 +1,13 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -75,9 +75,7 @@
+ /** Globals that load code or reach out without an import: refused wherever they are referenced. The network globals are
+  *  the lockdown's one list (NODE-11), which deletes them too. */
+ export const FORBIDDEN_GLOBALS: ReadonlySet<string> = new Set(["eval", "Function", ...NETWORK_GLOBALS, "globalThis", "global", "require", "module", "Proxy", "Reflect",
+-  // belt-and-suspenders: CSR-WO-3004 R2-2 (node/RULES.md NODE-8), the process-wide timeline's globals, which the
+-  // lockdown removes; named here too, so an edition that counts on them is refused before any node runs it.
+-  "Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"]);
++]);
+ /**
+  * (c) CSR-WO-3004 R9-2, narrowed in R10-5 (FEEDBACK F76, the gate's ruling): the globals an edition may name. V8
+  * resolves a name no scope of the file binds against the global scope, whose object inherits from Object.prototype; so

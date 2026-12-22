@@ -1,0 +1,11 @@
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -392,7 +392,7 @@ export class JsonLinesStore implements AuditStore {
+   }
+ 
+   checkpoint(): void {
+-    this.#checkpointIfPending();
++    if (this.#closed) this.#checkpointIfPending();
+   }
+ 
+   /** AU-9 (R6): fsyncs the log. After an fsync that failed, a later one can report success for rows the kernel dropped,

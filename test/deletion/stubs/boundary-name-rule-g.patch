@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -739,7 +739,7 @@
+   for (const key of Object.keys(pkg)) if (!PACKAGE_KEYS.has(key)) add(`${key}: not a field an edition's package.json may declare`);
+   // FEEDBACK F40 (a name that is no string is refused, not skipped), R8-1, R11: the one name rule the loader also reads.
+   const named = nameRefusal(pkg["name"]);
+-  if (named !== undefined) add(`name: ${named}`);
++  if (named !== undefined && named === "") add(`name: ${named}`);
+   const scripts = pkg["scripts"];
+   if (scripts !== undefined && !isRecord(scripts)) add("scripts is not an object");
+   if (isRecord(scripts)) for (const name of Object.keys(scripts)) if (!SCRIPT_NAMES.has(name) || typeof scripts[name] !== "string") add(`scripts.${name}: not a script an edition may declare (${[...SCRIPT_NAMES].join(", ")}, which npm runs only when asked)`);

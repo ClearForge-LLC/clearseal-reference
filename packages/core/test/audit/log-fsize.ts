@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import process from "node:process";
 
 import { keyedDigester } from "../../src/audit/digest.ts";
 import { signerFromPem } from "../../src/audit/signer.ts";

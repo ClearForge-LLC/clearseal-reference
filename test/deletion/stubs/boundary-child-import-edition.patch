@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -265,7 +265,7 @@
+   const file: unknown = isObject(dot) ? dot["default"] : dot;
+   if (typeof file === "string") entry = file;
+   await lockDown();
+-  mod = await importEdition(files);
++  mod = (await import(`file://${join(files.root, entry)}`)) as Record<string, unknown>;
+ } catch (err) {
+   failure = firstLine(err);
+ }

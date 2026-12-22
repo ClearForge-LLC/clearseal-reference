@@ -1366,7 +1366,7 @@ one must be re-pinned with its unit's full name.
   D-2.
 - **Old versions.** An implementation may implement more than one version; this one implements
   exactly version 3 (A10-1, A10-3). An operator moves a version-1 or version-2 manifest forward by
-  regenerating it from the current definitions (`npm run pin -- approve`); nothing converts one in
+  regenerating it from the current definitions (`npm run pin -- approve --edition <dir>`); nothing converts one in
   place, because the approval is the operator's.
 
 

@@ -202,5 +202,93 @@
   {
     "control": "SYS-14 (R8): a file's writes take bytes or a string only (containment/cage.ts, bytesOf)",
     "reason": "belt-and-suspenders, labelled at the site: each write is the cage's own steps of Node's FileHandle.write, which refuses anything but a view or a string with the same TypeError; with the check deleted the R8 argument test stays green (verified with the stub applied). It was a control while the cage's writeFile was Node's own, which accepts an iterable or a stream"
+  },
+  {
+    "control": "CSR-WO-3004 item 2, NODE-3: the walk gives every prototype it reaches override accessors before freezing it (node/lockdown.ts, deepFreeze)",
+    "reason": "belt-and-suspenders, labelled at the site: the listed prototypes already get them before the walk, and no Node code the suite runs assigns through a prototype only the walk reaches, so with the pass deleted the lockdown tests stay green (verified with the stub applied); it keeps an assignment Node makes on an instance of any other reached class working"
+  },
+  {
+    "control": "SYS-14, SYS-15 (R9): a list checks its cage again before it reads the directory (containment/cage.ts, #listing)",
+    "reason": "belt-and-suspenders, labelled at the site: since CSR-WO-3004 item 5 a list's answer or failure after the end is refused by its operation's settle (row cage-outcome-after-end), so with the check deleted the list tests stay green (verified with the stub applied); it keeps a list in flight at the end from reading the directory at all. Its second check, before the answer, was removed by the reduction pass as a copy of the settle's"
+  },
+  {
+    "control": "CSR-WO-3004 item 5, SYS-14: an operation started after the handler settled is refused on entry (containment/cage.ts, #enter's closing check)",
+    "reason": "belt-and-suspenders, labelled at the site: such an operation meets the end, which follows the wait, at its next check; with the check deleted the containment and transport suites stay green (verified with the stub applied). It keeps the count dispatch waits on falling once the handler has settled; with R3's end in the read's step deleted too, the late-reach tests go red, so rows dispatch-end-at-read-ok and -throw delete both"
+  },
+  {
+    "control": "CSR-WO-3004 item 10, MR-5: a request state's expiry that is no finite number is refused before it is compared (transport/request-state.ts, openState)",
+    "reason": "belt-and-suspenders, labelled at the site: the strict JSON parser before it already refuses a number out of range, so a state sealed with an infinite expiry is refused as malformed and no sealed state reaches the check with one; with the check deleted the request-state tests stay green (verified with the stub applied), and the test that seals such a state shows the parser's refusal. It keeps the expiry check correct on its own if the parser's rule ever changes"
+  },
+  {
+    "control": "CSR-WO-3004 R1-4, SYS-17: the reply sends the bytes dispatch measured against the result cap (transport/server.ts, sendText of outcome.json)",
+    "reason": "belt-and-suspenders, labelled at the site: the result was already read once into data no handler holds (row dispatch-serialized-once), so serializing the body again gives the same bytes, and with the send of the measured bytes deleted the size-cap test stays green (verified with the stub applied). It keeps the cap and the reply on one serialization whatever the body comes to hold"
+  },
+  {
+    "control": "CSR-WO-3004 R2-3, SYS-18: the handler's signal comes from AbortController as captured at load (containment/own.ts, handedSignalOwn)",
+    "reason": "SYS-13's discipline, not a control any test can tell apart: the call's end never reads the handed signal, and under the lockdown the global AbortController is frozen and fixed (NODE-3), so a stub that reads it at call time changes nothing (verified with the stubs applied together: the node, transport, containment-binding and auth-transport suites stay green). It replaces the retired row dispatch-captured-signal, whose combined signal no longer exists"
+  },
+  {
+    "control": "CSR-WO-3004 R2-3, SYS-18: the kind of a call's end (a timeout or a disconnect) is dispatch's own flag, set by its listener on the server's signal (transport/dispatch.ts)",
+    "reason": "belt-and-suspenders, labelled at the site: since the handed signal leads to no signal of the core's (row dispatch-handed-signal), reading the server's signal gives the same answer (verified with the stubs applied together: the node, transport, containment-binding and auth-transport suites stay green)"
+  },
+  {
+    "control": "CSR-WO-3004 R2-5, SYS-19: once the node is stopping, a new request on a connection already open is refused (transport/server.ts)",
+    "reason": "belt-and-suspenders, labelled at the site: the stop closes the listener first, and the grace answers any request still open, with its row (row server-stop-grace) (verified with the stubs applied together: the node, transport, containment-binding and auth-transport suites stay green)"
+  },
+  {
+    "control": "CSR-WO-3004 R2-5, SYS-19: a request the stop already answered gets no second answer (transport/server.ts, the two headersSent checks)",
+    "reason": "belt-and-suspenders, labelled at the site: without them a second answer throws inside a node that has already answered and recorded the request and is exiting (verified with the stubs applied together: the node, transport, containment-binding and auth-transport suites stay green)"
+  },
+  {
+    "control": "CSR-WO-3004 R2-5, SYS-19: once the node is stopping, no handler starts (transport/dispatch.ts)",
+    "reason": "belt-and-suspenders, labelled at the site: such a request is answered with its row by the stop's grace in any case (row server-stop-grace) (verified with the stubs applied together: the node, transport, containment-binding and auth-transport suites stay green)"
+  },
+  {
+    "control": "CSR-WO-3004 R2-2, NODE-8: the core's clocks (the node's rate limiter, the schema pool, dispatch's settle) read performance.now through its capture at load (containment/own.ts, monotonicNowOwn)",
+    "reason": "the rule that the core reads no global it shares with an edition, not a behaviour a test can tell apart: under the lockdown the global is the frozen clock, which calls the same capture (verified with the stubs applied together: the node, transport, containment-binding and auth-transport suites stay green). The transport's default clock has its row (transport-default-clock-monotonic)"
+  },
+  {
+    "control": "CSR-WO-3004 R3, NODE-9: the lockdown judges a file: URL named outright before any resolver reads it (node/lockdown.ts), so on a verified release the edition check's probe is refused by NODE-9 and not first by the release's own hooks",
+    "reason": "it differs from the judgement after resolution only where Node spells the release root otherwise than the kernel's real path, which on CI is a Windows runner's short temporary directory name; the deletion job runs on Linux, where both spellings are one and the stub stays green (measured: its row run here stayed green, and removing it failed every verified start in CI's Windows suite). The probe itself is belt-and-suspenders after the lockdown check (exempt below)"
+  },
+  {
+    "control": "CSR-WO-3004 R4, RI-40: the README's release recipe and every workflow's install and pack commands carry --ignore-scripts on their own command line",
+    "reason": "The deletion runner stubs package source and named test-code controls only, never the README or a workflow file. The scan that holds them is test/boundary/install-time.test.ts, which reads every documented command; the release rules' copy of the recipe has its row (release-recipe-flag). Removed by hand from the README's install, the flag's absence turned the scan and the README's own install red; removed from a workflow's install, the scan and the workflow-command test red (FEEDBACK §12.3)."
+  },
+  {
+    "control": "CLEARSEAL_BUNDLE required when the setting is read with the release check on (release/start-check.ts, releaseSettingsFrom)",
+    "reason": "a layer: with it deleted, the check reads no bundle manifest and refuses start as bundle (release-bundle-required covers the installed core with the check off); the setting only names the refusal earlier"
+  },
+  {
+    "control": "The packages and the edition compared in treeDiffers (release/bundle.ts)",
+    "reason": "a layer: a package missing or extra, or another edition's tree, is also files the bundle does not list or files not installed, refused by the file clauses, which have rows (release-bundle-file-*); these clauses name the package"
+  },
+  {
+    "control": "The bundle tool's check that its install holds exactly the packages it pins (release/bundle-tool.ts)",
+    "reason": "a layer behind npm: every tarball is refused unless it is its pin's bytes (bundle-tool-pin), and npm's clean install installs exactly the lockfile's packages; no input reaches the check"
+  },
+  {
+    "control": "The bundle check placed after the signature (release/start-check.ts, checkRelease)",
+    "reason": "an order, not a control: either order refuses a tree that is not the signed one or not the bundle's; the order decides only which reason a tampered release is refused by"
+  },
+  {
+    "control": "parseBundle's exact members and the rest of its shape (release/bundle.ts)",
+    "reason": "a strict reader: a member it does not know has no reader at start or in the boundary, and a missing or ill-typed one fails its own field's check; the two path checks have rows (bundle-parse-tarball-path, bundle-parse-package-path)"
+  },
+  {
+    "control": "The bundle-offline CI job (.github/workflows/ci.yml, .github/scripts/bundle-offline.sh)",
+    "reason": "workflow-level, not a package control: it runs the documented install and the start-side suite in a network namespace with no route out, and fails unless the namespace reaches nothing"
+  },
+  {
+    "control": "CSR-WO-3004 R3, NODE-9: the import tries the hook on a file of the edition that no walk reads, and refuses unless it is refused (node/edition-files.ts)",
+    "reason": "belt-and-suspenders, labelled at the site since CSR-WO-3004 R9: importEdition now first refuses a process that is not locked down (row one-door-verify-lockdown), and the lockdown installs the hook, so the case the probe's old test made (no hook) is refused before the probe runs; it is kept for a list the hook does not apply to, which no test can make on the Linux deletion job (the root's spellings are one there)"
+  },
+  {
+    "control": "CSR-WO-3004 R12-1, rule (f): a file the parser did not read as a module is a finding (node/edition-check.ts, module-goal)",
+    "reason": "belt-and-suspenders, labelled at the site: the parse just before it forces the module goal, so no file reaches the check unless that option is removed; with only the parse stubbed (row parse-module-goal) it refuses every file, which that row's tests see"
+  },
+  {
+    "control": "CSR-WO-1007a §1.4(b): a child that ends with no authenticated report, or two, is a check-failed finding (node/edition-loader.ts, runChild)",
+    "reason": "a layer since CSR-WO-3004 R12-2: no edition code can end the child before it reports, as process.exit did (the lockdown deletes process); an import that never settles ends the child with a warning, which the child's exit check refuses first (measured), and a line the edition prints with a guessed nonce is set aside by the nonce (row boundary-report-nonce). The report count still refuses a child that crashes after its import"
   }
 ]

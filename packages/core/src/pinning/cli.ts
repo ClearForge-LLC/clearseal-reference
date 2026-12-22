@@ -1,5 +1,6 @@
-// The operator path (CSR-WO-1001 §1.5): `npm run pin -- <diff|approve|verify> --definitions <module>
-// --manifest <file> [--yes]`.
+// The operator path (CSR-WO-1001 §1.5): `npm run pin -- <diff|approve|verify> --edition <package directory>
+// --manifest <file> [--yes]`. CSR-WO-3004 R9: the edition is loaded the node's way, by the core's child loader, never in
+// this process (node/RULES.md NODE-12); the core must be built, since the child runs from a copy of its dist/.
 //
 //   diff     one line per tool, resource, resource template and prompt: unchanged | drifted
 //            (old → new) | new (unpinned) | removed.
@@ -10,7 +11,7 @@
 //   verify   loads the manifest and admits the definitions. Exits 0 only when every entry is admitted
 //            and nothing is removed.
 //
-// The definitions module exports `definitions`: an array of PinnableTool, or {tools, resources,
+// The edition exports `definitions`: an array of PinnableTool, or {tools, resources,
 // resourceTemplates, prompts} (CSR-WO-2009). The manifest written is version 2. A version-1 manifest
 // is refused everywhere (A10-1), except that diff and approve read it as pinning nothing and say so,
 // since approve is how the operator regenerates it. Hashes are printed as their first 12 hex digits:
@@ -18,13 +19,15 @@
 // other entry is named with its kind, as `prompt greeting`.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import process from "node:process";
 
-import { byIdentity, objectHash } from "./canonical.ts";
+import { byIdentity, MANIFEST_KINDS } from "./canonical.ts";
 import { PinGate } from "./gate.ts";
-import { builtEdition, type ConfiguredEdition, editionSettings, readEditionConfig } from "../node/start.ts";
-import { buildManifest, canonicalInputs, type DefinitionsInput, definitionsOf, type Manifest, ManifestError, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED, VERSION_2_REFUSED } from "./manifest.ts";
+import { type Loaded, loadEdition } from "../node/edition-loader.ts";
+import { CORE_PREFIXES } from "../node/start.ts";
+import { printable } from "../release/digest.ts";
+import { arraysOf, type HashedEntries, type Manifest, ManifestError, manifestOf, parseManifest, pinnedHashes, serializeManifest, VERSION_1_REFUSED, VERSION_2_REFUSED } from "./manifest.ts";
 
 export type DiffStatus = "unchanged" | "drifted" | "new" | "removed" | "duplicate";
 export interface DiffLine {
@@ -36,19 +39,17 @@ export interface DiffLine {
 
 const short = (hash: string | undefined): string => (hash ?? "").slice(0, 12);
 
-/** The diff between a manifest (or none) and the current definitions, sorted by name. */
-export function diffManifest(manifestText: string | undefined, definitions: DefinitionsInput): DiffLine[] {
-  const manifest: Manifest | undefined = manifestText === undefined ? undefined : parseManifest(manifestText);
+/** The diff between a manifest (or none) and the definitions' hashed entries, sorted by name. */
+export function diffHashed(manifest: Manifest | undefined, hashed: HashedEntries): DiffLine[] {
   const lines: DiffLine[] = [];
-  for (const { kind, inputs } of canonicalInputs(definitions)) {
+  for (const kind of MANIFEST_KINDS) {
     const label = (id: string): string => (kind.array === "tools" ? id : `${kind.noun} ${id}`);
     const pinned = manifest === undefined ? new Map<string, string>() : pinnedHashes(manifest, kind);
     const current = new Map<string, string>();
     const duplicated = new Set<string>();
-    for (const input of inputs) {
-      const id = input[kind.identity] as string;
+    for (const [id, hash] of hashed[kind.array]) {
       if (current.has(id)) duplicated.add(id);
-      current.set(id, objectHash(kind.canonical(input)));
+      current.set(id, hash);
     }
     // Two definitions with one identity are refused by the gate and never approved; diff says so.
     for (const id of duplicated) current.delete(id);
@@ -62,6 +63,21 @@ export function diffManifest(manifestText: string | undefined, definitions: Defi
     for (const [id, old] of pinned) if (!current.has(id) && !duplicated.has(id)) lines.push({ name: label(id), status: "removed", old });
   }
   return lines.sort((a, b) => byIdentity(a.name, b.name));
+}
+
+/** The child's hashed entries, held to their shape: the four kinds, each a list of [identity, SHA-256] pairs. */
+function hashedFrom(v: unknown): HashedEntries {
+  const ok =
+    typeof v === "object" &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.keys(v).sort().join(",") === MANIFEST_KINDS.map((k) => k.array).sort().join(",") &&
+    MANIFEST_KINDS.every((k) => {
+      const list = (v as Record<string, unknown>)[k.array];
+      return Array.isArray(list) && list.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string" && typeof e[1] === "string" && /^[0-9a-f]{64}$/.test(e[1]));
+    });
+  if (!ok) throw new Error("the child's entries are not four lists of identities and hashes");
+  return v as HashedEntries;
 }
 
 /** The rule refusing the text when it is a manifest refused only for being an earlier version: A10-1 (version 1)
@@ -90,46 +106,65 @@ export function formatDiff(lines: readonly DiffLine[]): string {
 
 interface Args {
   command: string;
-  definitions: string;
+  edition: string;
   manifest: string;
   yes: boolean;
 }
 
 function parseArgs(argv: readonly string[]): Args {
   const [command = "", ...rest] = argv;
-  let definitions = "";
+  let edition = "";
   let manifest = "";
   let yes = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === "--yes") yes = true;
-    else if (a === "--definitions") definitions = rest[++i] ?? "";
+    else if (a === "--edition") edition = rest[++i] ?? "";
+    else if (a === "--definitions") throw new Error("--definitions is gone: pin loads an edition the node's way, by its package directory, --edition <dir> (node/RULES.md NODE-12)");
     else if (a === "--manifest") manifest = rest[++i] ?? "";
     else throw new Error(`unknown argument ${a ?? ""}`);
   }
-  if (!["diff", "approve", "verify"].includes(command)) throw new Error("usage: pin <diff|approve|verify> --definitions <module> --manifest <file> [--yes]");
-  if (definitions === "" || manifest === "") throw new Error("--definitions and --manifest are required");
-  return { command, definitions, manifest, yes };
+  if (!["diff", "approve", "verify"].includes(command)) throw new Error("usage: pin <diff|approve|verify> --edition <package directory> --manifest <file> [--yes]");
+  if (edition === "" || manifest === "") throw new Error("--edition and --manifest are required");
+  return { command, edition, manifest, yes };
 }
 
-async function loadDefinitions(path: string, env: NodeJS.ProcessEnv): Promise<DefinitionsInput> {
-  const mod = (await import(pathToFileURL(resolve(path)).href)) as { definitions?: unknown; configSchema?: unknown };
-  let d = mod.definitions;
-  // NODE-1 (CSR-WO-3003 §5, F4): definitions built from settings are built here as the node builds them, from the
-  // edition's variables in this environment, validated by its schema: run pin with the node's environment, and the
-  // manifest pins what that node will serve.
-  if (typeof d === "function") {
-    const schema = mod.configSchema;
-    if (typeof schema !== "object" || schema === null) throw new Error(`${path} exports definitions(settings) but no configSchema to validate the settings by`);
-    readEditionConfig(schema as Record<string, unknown>, env);
-    d = builtEdition({ definitions: d as ConfiguredEdition["definitions"], configSchema: schema as Record<string, unknown> }, editionSettings(schema as Record<string, unknown>, env)).definitions;
-  }
-  if (!Array.isArray(d) && (typeof d !== "object" || d === null || !Array.isArray((d as { tools?: unknown }).tools))) throw new Error(`${path} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}`);
-  return d as DefinitionsInput;
+/** What the child said, or the reason it said nothing usable. */
+function childSaid(dir: string, loaded: Loaded): Record<string, unknown> {
+  if (!loaded.ok) throw new Error(`${dir} did not load in the core's locked-down child: ${loaded.detail}`);
+  const error = loaded.result["error"];
+  if (typeof error === "string") throw new Error(error);
+  return loaded.result;
 }
+
+/**
+ * CSR-WO-3004 R9 (NODE-12): the edition is loaded the node's way, never in this process. The core's child loader runs it
+ * locked down, through the walk and the one import, from a copy outside any checkout, with no write grant, a time limit and
+ * none of this process's environment, and judges its definitions there: only the diff, the admission and the manifest come
+ * back, as data. NODE-1 (CSR-WO-3003 §5, F4): definitions built from settings are built there as the node builds them, from
+ * the edition's variables in this environment, validated by its schema: the child first says which prefix its schema
+ * names, and is run again with the variables under that prefix alone, as a node started with this environment would
+ * hand it. Run pin with the node's environment, and the manifest pins what that node will serve.
+ */
+function inChild(dir: string, request: Record<string, unknown>, env: NodeJS.ProcessEnv): Record<string, unknown> {
+  const first = childSaid(dir, loadEdition(dir, "pin", { request }));
+  const prefix = first["prefix"];
+  if (prefix === undefined) return first;
+  if (typeof prefix !== "string" || !/^[A-Z][A-Z0-9]*_$/.test(prefix) || CORE_PREFIXES.includes(prefix)) throw new Error(`${dir}'s configuration schema names no prefix of its own for its variables`);
+  const given: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (k.startsWith(prefix) && v !== undefined) given[k] = v;
+  return childSaid(dir, loadEdition(dir, "pin", { request: { ...request, settings: true }, env: given }));
+}
+
+/** A value the child sent, as text: a string as it is, anything else as its JSON. */
+const childText = (v: unknown): string => (typeof v === "string" ? v : (JSON.stringify(v) ?? typeof v));
 
 /** Runs one command; returns the exit code. Output goes through `out`, errors through `err`. */
-export async function runPin(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error, env: NodeJS.ProcessEnv = process.env): Promise<number> {
+export function runPin(argv: readonly string[], out: (line: string) => void = console.log, err: (line: string) => void = console.error, env: NodeJS.ProcessEnv = process.env): Promise<number> {
+  return Promise.resolve(pin(argv, out, err, env));
+}
+
+function pin(argv: readonly string[], out: (line: string) => void, err: (line: string) => void, env: NodeJS.ProcessEnv): number {
   let args: Args;
   try {
     args = parseArgs(argv);
@@ -138,7 +173,6 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
     return 2;
   }
   try {
-    const definitions = await loadDefinitions(args.definitions, env);
     const exists = existsSync(args.manifest);
     const text = exists ? readFileSync(args.manifest, "utf8") : undefined;
     if (args.command === "verify") {
@@ -146,29 +180,41 @@ export async function runPin(argv: readonly string[], out: (line: string) => voi
         err(`no manifest at ${args.manifest}: a node without a manifest does not start`);
         return 1;
       }
-      const admission = PinGate.load(text).admit(definitions);
-      for (const r of admission.refused) out(`refused    ${r.name}  ${r.reason}${r.rule === undefined ? "" : ` (${r.rule})`}`);
-      out(`verify: ${String(admission.admitted.length)} admitted, ${String(admission.refused.length)} refused`);
-      return admission.refused.length === 0 ? 0 : 1;
+      // The manifest is the operator's: parsed here before the child sees it, so a malformed one is refused as before.
+      PinGate.load(text);
+      const said = inChild(args.edition, { command: "verify", manifest: text }, env);
+      const refused = said["refused"];
+      const admitted = said["admitted"];
+      if (!Array.isArray(refused) || typeof admitted !== "number") throw new Error("the child's admission is not one");
+      for (const r of refused as { name?: unknown; reason?: unknown; rule?: unknown }[]) out(`refused    ${printable(childText(r.name))}  ${printable(childText(r.reason))}${r.rule === undefined ? "" : ` (${printable(childText(r.rule))})`}`);
+      out(`verify: ${String(admitted)} admitted, ${String(refused.length)} refused`);
+      return refused.length === 0 ? 0 : 1;
     }
     const earlier = text === undefined ? undefined : earlierVersion(text);
     if (earlier !== undefined) out(`the manifest at ${args.manifest} is ${earlier}: every entry is listed as new, and approve replaces it`);
-    const lines = diffManifest(earlier !== undefined ? undefined : text, definitions);
+    // Parsed here, so a malformed manifest is refused before any edition code runs.
+    const old = earlier === undefined && text !== undefined ? parseManifest(text) : undefined;
+    // CSR-WO-3004 R10 (F80): the child reads the edition's definitions once and hands back their identities and hashes as
+    // data. The diff shown and the manifest written are both made here, from that one set, so they cannot disagree.
+    const hashed = hashedFrom(inChild(args.edition, { command: args.command }, env)["entries"]);
+    const lines = diffHashed(old, hashed);
     if (!exists) out(`no manifest at ${args.manifest}: every entry is new`);
-    out(formatDiff(lines));
+    out(formatDiff(lines.map((l) => ({ ...l, name: printable(l.name) }))));
     const changed = lines.some((l) => l.status !== "unchanged");
     if (args.command === "diff") return changed ? 1 : 0;
     if (!args.yes) {
       err("approve writes the manifest only with --yes, after the diff above has been read");
       return 2;
     }
-    writeFileSync(args.manifest, serializeManifest(buildManifest(definitions)));
-    const d = definitionsOf(definitions);
-    out(`approved: ${args.manifest} written with ${String(d.tools.length)} tool(s), ${String(d.resources.length)} resource(s), ${String(d.resourceTemplates.length)} resource template(s) and ${String(d.prompts.length)} prompt(s)`);
+    // A repeated identity is refused here, as the diff above showed it; the manifest is the one the diff was made from.
+    const manifest = manifestOf(arraysOf(hashed));
+    // Held to the strict reader before it is written, and written as it reads.
+    writeFileSync(args.manifest, serializeManifest(parseManifest(serializeManifest(manifest))));
+    out(`approved: ${args.manifest} written with ${String(manifest.tools.length)} tool(s), ${String(manifest.resources.length)} resource(s), ${String(manifest.resource_templates.length)} resource template(s) and ${String(manifest.prompts.length)} prompt(s)`);
     return 0;
   } catch (e) {
     if (e instanceof Error) {
-      err(`${e.name}: ${e.message}`);
+      err(printable(`${e.name}: ${e.message}`));
       return 1;
     }
     throw e;

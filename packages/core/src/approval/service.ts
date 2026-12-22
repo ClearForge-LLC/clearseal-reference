@@ -7,9 +7,8 @@ import { MemoryNotifier, type Notification, type Notifier, NotifyError } from ".
 import type { ApprovalSettings } from "./settings.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
-import { type ReadVerdict, readVerdict, type Verifier } from "../transport/verifier.ts";
+import { type ReadVerdict, readVerdict, TIMED_OUT, type Verifier, verifyWithin } from "../transport/verifier.ts";
 import { BURST_WINDOW_SECONDS } from "../transport/bursts.ts";
-import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
 import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
 
 /** What a call's approval came to (APR-1…APR-3, APR-13). */
@@ -20,8 +19,6 @@ export const RETRY_HINT_SECONDS = 5;
 
 /** A request id as the book issues one: what the gate accepts from a caller's `_meta`. */
 const REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/;
-/** The delegated verifier's deadline's own answer (R4): no verifier can return it. */
-const TIMED_OUT: unique symbol = Symbol("verifier-timeout");
 
 export interface ApprovalServiceOptions {
   readonly settings: Readonly<ApprovalSettings>;
@@ -229,28 +226,12 @@ export class ApprovalService {
   async verifyDelegated(headers: IncomingHttpHeaders): Promise<ReadVerdict | "timeout" | undefined> {
     const verifier = this.delegatedVerifier;
     if (verifier === undefined) return undefined;
-    // R3: the answer is adopted first, as the node's own verifier's is (transport/server.ts), so a thenable or a plain
-    // verdict is taken; the clock and the race are captured at load, so a handler that replaced setTimeout or
-    // Promise.race cannot hold an approver's request.
-    let timer: NodeJS.Timeout | undefined;
-    const answer = new PromiseOwn<unknown>((resolve) => {
-      resolve(verifier.verify(headers));
-    });
-    const deadline = new PromiseOwn<typeof TIMED_OUT>((resolve) => {
-      const atLimit = (): void => {
-        resolve(TIMED_OUT);
-      };
-      timer = setTimeoutOwn(atLimit, 5_000);
-      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
-      if (!timerHolds(timer, atLimit, 5_000)) atLimit();
-    });
+    // R3, CSR-WO-3004 item 7: adopted, under a 5 s deadline captured at load, through the node's own helper.
     let answered: unknown;
     try {
-      answered = await raceOwn<unknown>(answer, deadline);
+      answered = await verifyWithin(verifier, headers, 5_000);
     } catch {
       return { kind: "contract", reason: "verifier-threw" };
-    } finally {
-      clearTimeoutOwn(timer);
     }
     return answered === TIMED_OUT ? "timeout" : readVerdict(answered);
   }

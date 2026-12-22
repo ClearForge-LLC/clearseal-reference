@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -294,7 +294,7 @@ export class PreparedNode {
+     const manifestStat = statSync(file.path, { bigint: true });
+     const store = openAuditStore(settings.audit, undefined, [{ setting: "CLEARSEAL_MANIFEST", identity: `${String(manifestStat.dev)}:${String(manifestStat.ino)}` }]);
+     const stderr = (event: string, fields: AuditFields): void => {
+-      writeSeamLine(renderAuditLine(event, fields));
++      (writeSeamLine === undefined ? writeSeamLine : console.error)(renderAuditLine(event, fields));
+     };
+     const prepared = { value: undefined as PreparedNode | undefined };
+     // With a store, every row goes to it, and options.audit (the core's tests) observes. Without one

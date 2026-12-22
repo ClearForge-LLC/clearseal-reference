@@ -1,8 +1,13 @@
 # CSR-WO-3004 — Edition lockdown
 
-> **Status: written; waits for the outside review of `v0.3.0-rc.1` and the gate's go.** The gate ruled (2026-12-18):
-> merge #163, then this work order, before `CSR-WO-3000` (amended); and (2026-12-20) an outside review of the frozen,
-> tagged `main` lands before it starts. `-3003`'s FEEDBACK §18 lists the items it inherits under F40.
+> **Status: built with its R1, then stopped at R1's flag-and-stop; parked for the gate and the external red team.** Started on the gate's go of
+> 2026-12-20, after the outside review of `v0.3.0-rc.1`. It stopped twice, on item 8 and on edition routes its
+> adversarial pass found the lockdown does not close. The gate ruled on 2026-12-21: item 8 is built in `CSR-WO-3000`,
+> because `Delegate=yes` on the release unit is no new privilege; the routes are fixed in R1 (below). R1's own
+> adversarial pass found routes in older code (the supply boundary, a global the lockdown leaves in reach, the
+> handler's context, the process model), one of them Critical; the question is in the PR's FEEDBACK. The gate ruled
+> (2026-12-18): merge #163, then this work order, before `CSR-WO-3000` (amended). `-3003`'s FEEDBACK §18 lists the
+> items it inherits under F40.
 >
 > **Security-critical.** It changes how every edition is loaded and what the node's own process lets edition code
 > touch. The architect reviews it, and an external red team runs before merge.
@@ -80,7 +85,8 @@ exactly what remains.
 ### 4. `defaultCageFor` (F-N5)
 
 `pinning/registry.ts`'s `defaultCageFor` builds a live effect for any domain its caller passes. Restrict it to
-domains the node admitted at the pin gate, or stop exporting it from the package entry. Test.
+domains the node admitted at the pin gate, or stop exporting it from the package entry. Test. Do both, first: a
+domain no admitted tool declares is refused before any effect is built, and the package entry no longer names it.
 
 ### 5. A cage's operations in flight at its call's end (F40)
 
@@ -113,10 +119,113 @@ by something that cannot be reused: a cgroup per call where the platform gives o
 spawn moved into a helper process started before any edition loads. Measure both; build the one that needs no new
 privilege; flag and stop if neither does. Test with a stub that leaves a process in its group and exits.
 
+**Ruled (R1):** built in `CSR-WO-3000`. Here it stays a stated limit (SYS-7).
+
 ### 9. The limit timer's fields (R4-7)
 
 Under item 2 the timer's prototype is frozen and an inherited accessor cannot be added; confirm with the timer
 reproduction, and keep `timerHolds` as a labelled layer.
+
+### 10. A request state's expiry
+
+A request state whose expiry is not a finite number is refused, never left open forever; the rule says so beside
+MR-4 and MR-5.
+
+### 11. The validation queue's bound
+
+A job waits in the validation queue no longer than an absolute bound drawn from the pool's limits, and a pool left
+with no worker refuses every queued and later job at once.
+
+### 12. Test limits, and CI's push trigger
+
+The binding's tests give a child that answers a limit its instrumentation meets, and CI runs a push only on `main`,
+under the same check names.
+
+### 13. The README's status
+
+The README's status line says which phases are built and which is in progress.
+
+### 14. The tags in the CHANGELOG
+
+The CHANGELOG lists each existing tag beside its commit, without moving an entry, and this work order's entry.
+
+### R1. The routes the adversarial pass found
+
+- **R1-1.** Memory a built-in reuses between calls is turned off before the freeze, and the start check verifies it.
+- **R1-2.** An edition reaches and cancels no timer it did not create: the timer globals are a facade that hands out
+  opaque handles and clears only its own.
+- **R1-3.** No core promise resolves with a handler's value, and a result that carries a `then` is refused with its row.
+- **R1-4.** A handler's result, arguments and the client's capabilities are read once, inside the call.
+- **R1-5.** A built-in module's export an edition is handed is frozen with its options, and the audit seam has a writer
+  of its own.
+
+### R2. The routes R1's adversarial pass found
+
+Ruled by the gate after R1's stop: fixed inside this work order.
+- **R2-1.** The node loads only the module kinds the supply boundary models: an allowlist, refused statically by the
+  boundary and at load by a hook the lockdown holds, checked at start.
+- **R2-2.** The process-wide timeline is out of an edition's reach: its globals removed at load and named in the
+  boundary, the global clock holding the clock alone, the core on its own clock; the other process-wide globals swept.
+- **R2-3.** A handler's abort signal is its own, aborted one way by dispatch and linked to no signal of the core's.
+- **R2-4.** Input responses are copied when the request is read, and the handler is handed the frozen copy.
+- **R2-5.** A last resort answers and records every running call, records the node's stop, checkpoints the store and
+  exits; busy work is stated as the in-process limit, with one process for each edition named as the remedy.
+- **R2-6.** A result is read inside its call's context; the shared objects left writable are frozen; a result that is
+  no object is recorded as what it is.
+
+R2's adversarial pass found one install shape where R2-1's allowlist is still incomplete: a flag-and-stop with the
+gate's question (FEEDBACK F21).
+
+### R3. The edition's files, by construction
+
+Ruled by the gate after R2's stop: F21 is fixed inside this work order, structurally, since it and F15 share a cause.
+- **R3-1.** The node loads, of an edition, exactly the files the supply boundary's walk read, by real path and with
+  the bytes hashed at start, on every install shape: the dependency tree, a folder or linked install, the source tree,
+  a signed release. Every other load of an edition is refused. The list is the core's, from one walk the boundary
+  shares, made at start before the lockdown and frozen.
+- **R3-2.** On a verified release, the signed listing and the list must agree, or start is refused.
+- **R3-3.** Tests through the real entry on each shape; the hook fed an empty list, another edition's list and other
+  digests; files changed or added after the walk; deletion rows for each layer.
+- **R3-4.** F22: each `package.json` is read with the strict reader. F24: the last resort holds from before the
+  edition is imported.
+- **R3-5.** An adversarial pass against the construction and a reduction pass, reported in FEEDBACK §11.
+
+R3's adversarial pass found one High at install time, outside the construction and older than R3: a flag-and-stop
+with the gate's question (FEEDBACK F29).
+
+### R4. Install time, and the declared built-ins
+
+Ruled by the gate after R3's stop: F29 is fixed inside this work order on both sides, and F31 is ruled in.
+- **R4-1.** Every documented install runs no install-time code, with scripts disabled by a setting a copy keeps,
+  measured to need no install script anywhere in the trees it installs.
+- **R4-2.** The supply boundary reads every install-time route an edition declares or brings and refuses any by an
+  allowlist; where it cannot see the contents, it refuses the edition.
+- **R4-3.** Each edition and test fixture declares its built-ins, a subset of the boundary's; the boundary refuses a
+  declaration outside it and an undeclared import, and the node's hook refuses an undeclared built-in, from a set read
+  at start and frozen.
+- **R4-4.** The reproduction tested with the documented install and with a plain one; red-proofs and deletion rows
+  for each layer; adversarial and reduction passes, reported in FEEDBACK §12.
+
+R4's passes found three Highs in the install-time class. Two are fixed in R4. The third, an install by name from a
+registry, which follows the registry's copy of an edition's fields, is stated as RI-40's limit: a flag-and-stop with
+the gate's question (FEEDBACK F34).
+
+### R5. Where installs come from
+
+Ruled by the gate after R4's stop: install-path findings recurred, so R5 is a class-level redesign of where installs
+come from, not another rule over package fields.
+- **R5-1.** One checked bundle is the only install source: the core, the edition, every package of the tree pinned by
+  version and integrity, and their tarballs, with a manifest listing each file and its digest. The documented install
+  is offline from the bundle's tarballs, from its lockfile, with scripts disabled and no resolution; CI runs it with
+  the network off (RI-41, RI-42).
+- **R5-2.** Start verifies the installed tree against the bundle, with release integrity on and off, before the
+  lockdown, and refuses a package that is missing, extra or different (RI-43, RI-44).
+- **R5-3.** The supply boundary takes the bundle as its input and refuses an unchecked package, install-time code
+  anywhere in the tree, and a package by a name of the core's tree that is not the core's (rule (j)).
+- **R5-4.** The F34 and F39 reproductions against a loopback registry; a package swapped, added or removed after
+  install; the documented install on every install shape with the network off; the boundary's refusals; deletion rows
+  for each layer. F40's three Lows ride along.
+- **R5-5.** An adversarial pass on every way into the installed tree, then a reduction pass, reported in FEEDBACK §13.
 
 ## Tests
 

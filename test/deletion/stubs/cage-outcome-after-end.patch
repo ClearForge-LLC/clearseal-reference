@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -513,7 +513,7 @@ export class RecordingCage implements Cage {
+     return new PromiseOwn<T>((resolve, reject) => {
+       const settle = (answer: () => void, reason?: unknown): void => {
+         if (waited) this.#landed();
+-        if (this.#revoked && !(reason instanceof CageRevoked) && !(reason instanceof CageForeign)) {
++        if (false as boolean) {
+           this.#onRevoked?.(use);
+           reject(new CageRevoked(use));
+           return;

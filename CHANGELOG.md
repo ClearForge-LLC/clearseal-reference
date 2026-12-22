@@ -16,6 +16,15 @@ produce attestations too: `gh attestation verify <tarball> --repo
 ClearForge-LLC/clearseal-reference --source-ref refs/tags/<tag> --signer-workflow
 ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
 
+
+## Tags
+
+The tags so far, each beside the commit it names. These lines record tags that already exist; no entry below moved.
+
+- `v0.1`: `ClearForge-LLC/clearseal-reference@92ef214661544ed22e8e471f9feac7e8e2f1a8ce`
+- `v0.2`: `ClearForge-LLC/clearseal-reference@9421cce7f076edca488bc30161d7d6b41e1a7cc0`
+- `v0.3.0-rc.1`, a pre-release, frozen for an outside review: `ClearForge-LLC/clearseal-reference@26f9bfece93090bf337b9bf3a2161f509e92ce1d`
+
 ## [Unreleased]
 
 ### Added
@@ -412,8 +421,128 @@ ClearForge-LLC/clearseal-reference/.github/workflows/provenance.yml`.
       for CSR-WO-3004 (F40);
     - a must-run path that names a file with no declared skip fails the run;
     - the test of a marker place the store cannot prove holds for root too.
+- **CSR-WO-3004:** edition lockdown. The node refuses code from strings and freezes the language's intrinsics, the
+  Node prototypes and the global bindings the core relies on, checked by `startNode` before the first edition import;
+  `defaultCageFor` refuses a domain no admitted tool declares, and the package entry stops exporting it; each stated
+  in-process route is closed by an edition-shaped test or restated with its reason; dispatch waits, within the call's
+  limit, for the operations a call's cage still has in flight; the call's token across shared code is chosen and
+  tested; one verifier helper serves the node and the delegated approver. Also: a request state's expiry must be a
+  finite number; a job waits for a validation worker no longer than a fixed bound, and a pool that has lost every
+  worker refuses at once; the binding's tests give honest children a limit their instrumentation meets, and CI runs a
+  push only on `main`. Holding the child's process group by something that cannot be reused is built in
+  `CSR-WO-3000`, by the gate's ruling. R1 closes the edition routes the adversarial pass found: memory a built-in
+  reuses between calls is turned off before the freeze (NODE-4); the six timer globals are a facade
+  that clears only its own handles (NODE-5); a handler's result, arguments and the client's capabilities are read once,
+  inside the call, and a result that carries a `then` is refused as `handler-result` (SYS-17); a built-in module's
+  export an edition is handed is frozen with its options, and the audit seam writes through a console of its own
+  (NODE-6). Turning the memory reuse off makes small allocations slower (FEEDBACK F14). R1's adversarial pass found
+  routes in older code, one of them Critical; they are a flag-and-stop with the gate's question (FEEDBACK F15 to F18). R2, by the gate's ruling, fixes them inside this work order: the node loads only the module kinds the supply
+  boundary models, refused statically and at load (NODE-7); the process-wide timeline is out of an edition's reach, and
+  the global clock holds the clock alone (NODE-8); a handler's abort signal is its own, linked to none of the core's
+  (SYS-18); input responses are copied when the request is read and handed frozen (SYS-17); a last resort answers and
+  records every running call, checkpoints the store and exits, and busy work is stated as the in-process limit
+  (SYS-19). R2's adversarial pass found one install shape where the allowlist is still incomplete, older than R2; it is
+  a flag-and-stop with the gate's question (FEEDBACK F21). R3, by the gate's ruling, closes that class by construction:
+  the node loads, of an edition, exactly the files the supply boundary's walk read, with the bytes hashed at start, on
+  every install shape, and refuses every other load of an edition; on a verified release the signed listing must agree
+  with that list, and a setting that keeps install-link paths is refused at start (NODE-9). The boundary reads each
+  `package.json` with the strict reader (F22); the last resort holds from before the edition is imported, and no call
+  is served before the node has started (SYS-19, F24). R3's adversarial pass found one High at install time, older than
+  R3; it is a flag-and-stop with the gate's question (FEEDBACK F29). R4, by the gate's ruling, fixes it on both sides:
+  every documented install and pack command runs with scripts disabled on its own command line (RI-40), and the supply
+  boundary's install-time rule holds an edition's `package.json` and the entries at its root to allowlists,
+  with a name of none of the core's tree (rule (g)). Each edition declares the built-ins it imports; the boundary and
+  the node's load hook each refuse any other, the node's set read at start and frozen (NODE-10, F31). R4's adversarial
+  passes found three Highs in the install-time class; two are fixed in R4, and the third, the registry route, is
+  stated as RI-40's limit and is a flag-and-stop with the gate's question (FEEDBACK F34). R5, by the gate's ruling, fixes
+  the class by where installs come from: one checked bundle (the core, the edition, the core's tree as the repository's
+  lockfile pins it, and every tarball) is the only install source, installed offline from its lockfile with scripts
+  disabled (RI-41, RI-42); the supply boundary checks the bundle as a whole (rule (j)); start refuses an installed tree
+  that is not its bundle's, with the release check on and off, and the repository's source tree is the one
+  development tree (RI-43, RI-44). R6, by the gate's ruling on R5's stop: a development tree is held at start to the
+  lockfile it carries, each pinned package to its pinned tarball's files (RI-45); and the edition must sit at its own
+  name's place, with no package of the core's tree bearing or declaring its name, checked at start with the release
+  check on and off and apart from rule (j) (RI-46, F43's start side). R6 stops on its adversarial pass: F42 stays open,
+  and RI-45 reads fewer places than Node's resolver searches (F52). R7, by the gate's ruling on R6's stop: development
+  mode (the release check off) is no boundary, so F42 and F52 are its stated limits and RI-44 to RI-46 its drift
+  diagnostics; it needs `CLEARSEAL_DEVELOPMENT=unsigned-tree` beside `RELEASE_INTEGRITY=off`, which start refuses with
+  the check on, with a signed manifest, and where the node is a systemd unit's main process; and every such start writes
+  a `development-mode` row that a checkpoint signs at once, one stderr line, and `/health`'s `mode` (RI-47). R8, on
+  the external red team's findings: the supply check is never where an edition's code runs unchecked (rule (k)): no
+  edition code runs while any finding stands, and the export check runs the edition as a node would, locked down,
+  through the load hook, from a scratch install outside any checkout, with an empty environment, its own working
+  directory, no grant to write and a time limit; rule (c) reads every identifier as a reference but in the positions it
+  lists as names, so a class's heritage clause no longer hides a forbidden global; and the lockdown deletes the network
+  globals (NODE-11). R9, on the second external red team's findings: one function imports edition code (NODE-12).
+  The node calls `importEdition` in its own locked-down process; the export check and pin reach it only through the
+  core's child loader (`node/edition-loader.ts`), which runs locked down from a scratch install, reads only that
+  install, and returns plain data (for an edition no check has read, as pin's is, that hold is open: FEEDBACK F79 and
+  F80). A structural test holds the list of every load site. Rule (c) resolves every
+  identifier with the TypeScript checker: a name the file does not bind must be a permitted global. Writes to a
+  global, a member of one, a prototype or `__proto__` are findings, and so is a `then` export, in any form. The import
+  refuses anything but a module namespace.
 
 ### Changed
+
+- **CSR-WO-3004 R12:** the static rules parse every file of an edition as a module, which is how Node runs it, so a
+  file that neither imports nor exports is read as V8 reads it; a committed differential against V8 covers that
+  class, and a file the parser cannot read as a module is a finding. The lockdown removes `process` from the global
+  object, with the process-wide globals no edition needs (`SharedArrayBuffer`, `Atomics`, `WebAssembly`, `BroadcastChannel`,
+  `navigator`, `WeakRef`, `FinalizationRegistry`), and closes the global object's symbol-keyed bindings, where Node's
+  HTTP client keeps its dispatcher; its check refuses a process that still holds any of them. The core takes `process`
+  from `node:process`. Node's own `fetch` no longer works once a process is locked down. With the static rules taken
+  away, an edition naming `process` reaches nothing, in the node or the loader's child. The entry now checks the
+  edition by the static rules as installed, ahead of the lockdown, refuses it on any finding, and holds what it imports
+  to the digests they read: an edition the rules refuse no longer starts. The edition name rule moves to a module of its
+  own that the bundle tool and the release check's edition walk read too (`node/RULES.md` NODE-3, NODE-11, NODE-12).
+- **CSR-WO-3004 R11:** where an edition's files sit no longer decides what the core resolves. The edition loader
+  installs the core and its tree in one root of its scratch directory and copies the edition into another, beside it,
+  and its child resolves the edition from there; before anything is copied, it refuses an edition named as the core, a
+  package of its tree (any name the tree declares, an optional dependency's included), a built-in module or a
+  `node_modules` directory, or with a segment ending in a dot or holding `~`. The supply boundary's static rules refuse
+  the same names on any tree they judge, bundles and releases included: such a name valid before R11 is now a
+  finding. The release check's refusal of a `node_modules` package slot states its measured reason. The lockdown deletes `RegExp`'s legacy match
+  statics, and refuses a process where one remains. The static rules refuse a relative import carrying a query string or
+  a fragment. The write rule is stated as covering writes it can name directly, the lockdown being every other form's
+  layer, with each form found so far shown refused locked down (`node/RULES.md` NODE-3, NODE-9, NODE-12).
+- **CSR-WO-3004 R10:** the core's edition loader checks, then loads. It runs the supply boundary's static rules on the
+  copy it would hand its child, starts no child while they find anything, and holds its child to the files those rules read,
+  by digest; it refuses a link in an edition's tree as it refuses a special file. The rules move into the core
+  (`node/edition-check.ts`), and with them the TypeScript parser becomes the core's second runtime dependency,
+  `typescript` 6.0.3, pinned exactly: the rules read an edition's source with it, and writing a JavaScript parser of
+  our own is the larger risk. Only that file imports it, and the node's own start never loads it. Pin reads an
+  edition's list once, and the manifest it writes is the one its diff showed. Rule (c) permits only the globals the first-party
+  editions use (22 names; how to add one is in `node/RULES.md` NODE-12), resolves a name in a parameter's default where V8
+  does, outside the body's own names, and follows a write to the built-ins through `call`, `apply`, a comma, spread arguments, a readable alias, a
+  prototype reached through an instance, and a built-in module's object. An edition that names a global off the list
+  (`Math`, `Number`, `Set`, `URL`, `setInterval`, …) is now refused until the list adds it.
+- **CSR-WO-3004 R9:** `npm run pin` takes `--edition <package dir>` in place of `--definitions <module>`, and loads the
+  edition the node's way, in the core's locked-down child; `--definitions` is refused with the replacement named. The
+  supply boundary refuses a name an edition does not bind unless it is a permitted global, a write to a global or a
+  prototype, a `then` export, and an entry of the tree that is no file, directory or link. Output that carries an
+  edition's text (pin, `npm run boundary`) escapes control and format characters.
+- **CSR-WO-3004 R8:** the lockdown deletes the `fetch`, `WebSocket`, `EventSource` and `XMLHttpRequest` globals from
+  the node's process (NODE-11): code that runs there after it, an edition's or an operator's, finds none of them. The supply check reads an edition's one-entry rules (`conditional-exports`, `no-entry`) statically,
+  refuses a package name npm would not install, and loads an edition's entry only as JavaScript, as the node does.
+- **CSR-WO-3004 R7:** `RELEASE_INTEGRITY=off` alone refuses start: add `CLEARSEAL_DEVELOPMENT=unsigned-tree` (RI-47).
+  With the check off, a manifest whose build block is signed refuses start: a release starts verified. The
+  `release-integrity-off` row is now `development-mode { tree, start }`, `tree` being `install`, `workspace` or
+  `other`. An installed core started in-process (`startNodeFromEnv`) is refused (F47). `SYSTEMD_` joins the core's
+  reserved prefixes (NODE-1).
+- **CSR-WO-3004 R5:** a node is installed from a bundle (`npm run release -- bundle`, then the documented install), and
+  `CLEARSEAL_BUNDLE`, the absolute path of the bundle's manifest outside the root, is required for an installed node
+  with `RELEASE_INTEGRITY` on or off. An installed tree that is not its bundle's refuses start, so a tree installed by
+  name, or changed after the install, no longer starts with the check off. A core outside an install and outside the
+  repository's workspace refuses start. The `release-integrity-off` audit row gains a `tree` field (`bundle` or
+  `development`). The supply boundary refuses a bundle whose edition is named as a package of the core's tree, or any
+  of whose packages is named otherwise than the place it installs.
+- **CSR-WO-3004 R6:** a node started from the repository's workspace refuses start (`dev-tree-differs`) unless what is
+  installed is what the lockfile pins, file for file, read against the pinned tarballs in npm's default cache: run
+  `npm ci --ignore-scripts` after any change to the install. Every start refuses an edition that is not at its own name's place, or whose
+  name is borne or declared by a package of the core's tree (`edition-place`).
+- **CSR-WO-3004 R4:** an edition's `package.json` must declare `clearseal.builtins`, the `node:` built-ins it imports
+  (possibly none), and may declare only what rule (g)'s allowlist names; its root may hold only the entries the
+  allowlist names. An edition without the declaration is refused by the boundary and at start (NODE-10).
 
 - **CSR-WO-2020:** the release digest covers the files npm packs of the core and the edition whatever their `files`
   say: a top-level README, LICENSE, LICENCE or COPYING, by npm's own rule (RI-9). Any other top-level entry of either

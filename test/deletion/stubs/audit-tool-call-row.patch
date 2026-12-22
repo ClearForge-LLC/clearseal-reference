@@ -1,10 +1,10 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -579,7 +579,6 @@
-     outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
+@@ -651,7 +651,6 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
+     }
      return result;
    } finally {
--    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: ctx.digestArgs(args) });
+-    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: argsDigest });
    }
  }
  

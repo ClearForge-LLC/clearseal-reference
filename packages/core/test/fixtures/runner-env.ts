@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import process from "node:process";
 
 void it("sees no NODE_* variable of the runner's", () => {
   assert.equal(process.env["NODE_DISABLE_COMPILE_CACHE"], undefined);

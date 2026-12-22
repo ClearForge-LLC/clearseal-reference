@@ -1,0 +1,8 @@
+{
+  "name": "@clearseal-hostile/lockdown-probe",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "default": "./index.js" } },
+  "clearseal": { "exports": { "definitions": "tool-definitions", "configSchema": "configuration-schema" }, "builtins": ["node:path", "node:url"] }
+}

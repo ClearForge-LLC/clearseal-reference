@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -222,7 +222,7 @@ export function checkSource(dir: string): Finding[] {
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -430,7 +430,7 @@
          if (t === "process") add("process-referenced", "process: an edition reads nothing from the process; the core reads the configuration and starts the node");
          if (FORBIDDEN_GLOBALS.has(t)) add("forbidden-global", `${t}: code loading and network access go through the core and the cage`);
          if (CONTROL_NAMES.has(t)) add("control-constructed", `${t}: the core's gate, registry and transport are built by the core alone`);
 -        if (typeOnly.has(t)) add("type-import-as-value", `${t}: imported from the core as a type, used as a value`);
 +        if (typeOnly.has(t) && t.length < 0) add("type-import-as-value", `${t}: imported from the core as a type, used as a value`);
+         // R9-2: a free name, which a getter on Object.prototype could answer for, must be a global an edition may use.
+         if (t !== "process" && !FORBIDDEN_GLOBALS.has(t) && !CONTROL_NAMES.has(t) && !PERMITTED_GLOBALS.has(t) && !boundHere(node, src, checker)) add("free-name", `${t}: no binding in this file, so V8 resolves it in the global scope and its prototype chain; an edition names only its own bindings and the globals it may use`);
        }
- 
-       // No verifier: a member named verify in any form, and no member whose name cannot be read.

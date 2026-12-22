@@ -1,0 +1,909 @@
+// The node's lockdown (CSR-WO-3004 items 1 and 2, and its R1; node/RULES.md NODE-2 to NODE-6). An edition runs in the node's
+// process. The supply boundary keeps `process`, `Function`, `eval`, `globalThis`, `Proxy`, `Reflect`, dynamic `import()`
+// and every built-in module but `node:path` and `node:url` out of its source, which leaves two routes, and every member
+// of the in-process class goes through one of them:
+//
+//   1. code from strings: a function constructor is reachable by an ordinary member name (`.constructor` of any
+//      function), and from it `process` and every built-in module;
+//   2. shared built-ins: the objects the core and Node share with edition code (prototype methods, global functions,
+//      inherited properties Node's own constructors assign through) can be replaced or added to.
+//
+// This module closes both before the first edition import. Route 1 is V8's own refusal: the node runs with
+// `--disallow-code-generation-from-strings`, which can only be given on the command line or in NODE_OPTIONS (a flag set
+// at run time with v8.setFlagsFromString does not reach the running context: measured on Node 24.21.0), so the core
+// tries it here and refuses to start when a string still becomes code. Route 2 is a deep freeze, from the core's own
+// captured Object.freeze, of the JavaScript intrinsics and of the Node prototypes the core relies on, and the global
+// object's own bindings made non-writable and non-configurable.
+//
+// The override mistake. Freezing an object makes an assignment to an inherited name throw in strict code (and fail
+// silently in sloppy code), so `this._events = …` inside Node's EventEmitter, or `o.toString = …` anywhere, would
+// break. Before freezing a prototype, each of its own configurable data properties becomes an accessor whose getter
+// answers the same value and whose setter, for any receiver but the prototype itself, defines the name on the receiver
+// (Node's own `--frozen-intrinsics` does the same for the intrinsics, internal/freeze_intrinsics.js). The accessor is
+// frozen with the prototype, so nothing can replace it. Node's `--frozen-intrinsics` is not used: it is experimental,
+// covers the JavaScript intrinsics only (EventEmitter, Timeout and the global bindings stay writable under it, as
+// measured), and is a command-line flag the core cannot verify more cheaply than its own walk.
+//
+// Three more routes go through shared state that is not a prototype (CSR-WO-3004 R1): memory a built-in reuses between
+// calls (NODE-4), timers an edition did not create (NODE-5), and a built-in module's export with its process-wide
+// options (NODE-6). Each is closed here, before the freeze, and checked by verifyLockdown.
+//
+// R2 adds two: a kind of module whose run-time rules the supply boundary does not model, which the node refuses to load
+// after the lockdown (NODE-7), and the process-wide performance timeline, of which edition code keeps only the clock
+// (NODE-8).
+//
+// R8 adds one: the globals that open a network connection, which the lockdown deletes, so an edition that names one
+// where the supply boundary misreads the name holds nothing (NODE-11).
+//
+// What this is not: code the operator loads with the node (a dependency's own module scope, an agent loaded with a
+// preload flag, which the entry refuses) runs before this, and anything it changed first is frozen as it left it.
+// The captures of CSR-WO-3003 R2 and R3 (containment/own.ts) stay, as a second, labelled layer.
+
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
+import { Buffer } from "node:buffer";
+import { ChildProcess } from "node:child_process";
+import diagnostics from "node:diagnostics_channel";
+import { EventEmitter } from "node:events";
+import { opendir, open } from "node:fs/promises";
+import { IncomingMessage, OutgoingMessage, Server as HttpServer, ServerResponse } from "node:http";
+import { Server as NetServer, Socket } from "node:net";
+import pathModule, { dirname } from "node:path";
+import { Duplex, PassThrough, Readable, Stream, Transform, Writable } from "node:stream";
+import urlModule, { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
+import { registerHooks } from "node:module";
+import { Worker } from "node:worker_threads";
+
+// Imported for its load: the core's own captures (the limit timers among them) are read before lockDown replaces a
+// timer global, whatever imports this module first (NODE-5).
+import { monotonicNowOwn, OwnWeakMap } from "../containment/own.ts";
+import { editionParent, judgeEditionLoad, judgeEditionResolve, LockdownError } from "./edition-files.ts";
+
+export { LockdownError } from "./edition-files.ts";
+
+// Captured at load: the walk never calls a method a caller could have replaced before it ran.
+const freeze = Object.freeze;
+const isFrozen = Object.isFrozen;
+const getPrototypeOf = Object.getPrototypeOf;
+const getOwnPropertyDescriptors = Object.getOwnPropertyDescriptors;
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const defineProperty = Object.defineProperty;
+const hasOwn = Object.hasOwn;
+const preventExtensions = Object.preventExtensions;
+const isExtensible = Object.isExtensible;
+const ownKeys = Reflect.ownKeys;
+const applyOwn: (target: (...a: unknown[]) => unknown, thisArg: unknown, args: readonly unknown[]) => unknown = Reflect.apply;
+const consoleOwn: object = console;
+const ERROR_PROTOTYPES: ReadonlySet<object> = new Set<object>([Error, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, AggregateError].map((c) => c.prototype));
+const FunctionCtor = Function;
+const PromiseOwn = Promise;
+const setTimeoutOwn = setTimeout;
+const clearTimeoutOwn = clearTimeout;
+const setImmediateOwn = setImmediate;
+const clearImmediateOwn = clearImmediate;
+const setIntervalOwn = setInterval;
+const bufferAllocOwn = getOwnPropertyDescriptor(Buffer, "alloc")?.value as (size: number) => Buffer;
+/** NODE-3 (R11): the RegExp constructor and its species key, as this module found them. */
+const RegExpOwn: object = RegExp;
+const speciesKey: symbol = Symbol.species;
+
+/** NODE-2: the flags every start of the node carries (the installed command's `#!` line, the release's unit, the
+ *  documented start line, and every test that starts one): V8 refuses to make code from a string. */
+export const LOCKDOWN_FLAGS: readonly string[] = Object.freeze(["--disallow-code-generation-from-strings"]);
+
+/** NODE-2: true when a string can no longer become code in this process. Tried, never inferred from a flag's name. */
+export function codeFromStringsRefused(): boolean {
+  try {
+    FunctionCtor("return 1");
+    return false;
+  } catch (err) {
+    return err instanceof EvalError;
+  }
+}
+
+/** Every object `freeze` reached, so a second lockdown walks nothing twice. */
+const frozen = new WeakSet<object>();
+/** Each override accessor's getter, and the value it answers: the walk freezes the value too. */
+const overridden = new WeakMap<object, unknown>();
+
+/** Whether `obj` is its constructor's prototype: the walk gives such an object override accessors before freezing it,
+ *  whichever root reached it (Node's own internal classes among them, measured on its web streams). */
+function isPrototypeObject(obj: object): boolean {
+  const d = getOwnPropertyDescriptor(obj, "constructor");
+  if (d === undefined || !hasOwn(d, "value") || typeof d.value !== "function") return false;
+  return getOwnPropertyDescriptor(d.value, "prototype")?.value === obj;
+}
+
+/** NODE-3: what each group's sample is, for the check before an edition import. */
+interface Groups {
+  intrinsics: readonly object[];
+  node: readonly object[];
+  globals: readonly string[];
+}
+
+let groups: Groups | undefined;
+
+function isObjectLike(value: unknown): value is object {
+  return (typeof value === "object" && value !== null) || typeof value === "function";
+}
+
+/** The derived-override accessor: same value on read; a write through any receiver but `owner` defines the name on that
+ *  receiver, as an assignment to an unfrozen prototype would have. */
+function enableOverride(owner: object, key: PropertyKey, descriptor: PropertyDescriptor): void {
+  // An error prototype's `constructor` stays a data property: Node's error serializer (which carries a failed test's
+  // assertion to the runner) names an error's class by that descriptor, so an accessor there turns every error into a
+  // plain one (measured). Elsewhere it is an override like any member: Node's own web streams assign it on an instance.
+  if (!hasOwn(descriptor, "value") || descriptor.configurable !== true || (key === "constructor" && ERROR_PROTOTYPES.has(owner))) return;
+  const value: unknown = descriptor.value;
+  // Method shorthand: functions with no `prototype` of their own, so the walk finds no new prototype in an accessor.
+  const pair = getOwnPropertyDescriptors({
+    get(): unknown {
+      return value;
+    },
+    set(this: unknown, next: unknown): void {
+      if (this === owner || !isObjectLike(this)) throw new TypeError(`Cannot assign to read only property '${String(key)}' of a frozen built-in`);
+      if (hasOwn(this, key)) {
+        (this as Record<PropertyKey, unknown>)[key] = next;
+        return;
+      }
+      defineProperty(this, key, { __proto__: null, value: next, writable: true, enumerable: true, configurable: true } as PropertyDescriptor);
+    },
+  });
+  const get = pair.get?.value as () => unknown;
+  const set = pair.set?.value as (next: unknown) => void;
+  overridden.set(get, value);
+  defineProperty(owner, key, { __proto__: null, get, set, enumerable: descriptor.enumerable === true, configurable: true } as PropertyDescriptor);
+}
+
+function enableOverrides(prototype: object): void {
+  if (!isExtensible(prototype)) return;
+  const descriptors = getOwnPropertyDescriptors(prototype);
+  const keys = ownKeys(descriptors);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i] as PropertyKey;
+    enableOverride(prototype, key, descriptors[key as string] as PropertyDescriptor);
+  }
+}
+
+/** The one member Node assigns through that no accessor can stand in for: EventEmitter.prototype's capture-rejections
+ *  default, a writable, non-configurable data property, which EventEmitter.init assigns on every new emitter (measured on
+ *  Node 24.21.0: freezing it fails every emitter, stdout's included). Its object is sealed with every other member made
+ *  read-only, and this one left writable (NODE-3's limit). Found by its description, so another Node's shape is frozen
+ *  whole. */
+const KEPT_WRITABLE: readonly (readonly [object, symbol])[] = (() => {
+  const symbols = Object.getOwnPropertySymbols(EventEmitter.prototype);
+  for (let i = 0; i < symbols.length; i++) {
+    const sym = symbols[i] as symbol;
+    const d = getOwnPropertyDescriptor(EventEmitter.prototype, sym);
+    if (sym.description === "kCapture" && d !== undefined && hasOwn(d, "value") && d.writable === true && d.configurable === false) return freeze([freeze([EventEmitter.prototype, sym] as [object, symbol])]);
+  }
+  return freeze([]);
+})();
+
+/** Object.freeze, except for KEPT_WRITABLE's member: there, every other own property is made read-only and
+ *  non-configurable and the object non-extensible. */
+function freezeOne(obj: object): void {
+  for (let i = 0; i < KEPT_WRITABLE.length; i++) {
+    const [owner, kept] = KEPT_WRITABLE[i] as readonly [object, symbol];
+    if (owner !== obj) continue;
+    const keys = ownKeys(obj);
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k] as PropertyKey;
+      if (key === kept) continue;
+      const d = getOwnPropertyDescriptor(obj, key) as PropertyDescriptor;
+      defineProperty(obj, key, hasOwn(d, "value") ? ({ __proto__: null, writable: false, configurable: false } as PropertyDescriptor) : ({ __proto__: null, configurable: false } as PropertyDescriptor));
+    }
+    preventExtensions(obj);
+    return;
+  }
+  freeze(obj);
+}
+
+/** Whether `obj` is frozen, or sealed as freezeOne leaves KEPT_WRITABLE's member's object. */
+function isLocked(obj: object): boolean {
+  if (isFrozen(obj)) return true;
+  for (let i = 0; i < KEPT_WRITABLE.length; i++) {
+    const [owner, kept] = KEPT_WRITABLE[i] as readonly [object, symbol];
+    if (owner !== obj || isExtensible(obj)) continue;
+    const keys = ownKeys(obj);
+    for (let k = 0; k < keys.length; k++) {
+      const d = getOwnPropertyDescriptor(obj, keys[k] as PropertyKey) as PropertyDescriptor;
+      if (d.configurable !== false || (keys[k] !== kept && hasOwn(d, "value") && d.writable !== false)) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Freezes `root` and everything reachable from it through own properties (values and accessors) and prototypes. */
+function deepFreeze(root: unknown): void {
+  const pending: object[] = [];
+  const enqueue = (value: unknown): void => {
+    if (!isObjectLike(value) || frozen.has(value)) return;
+    frozen.add(value);
+    pending[pending.length] = value;
+  };
+  enqueue(root);
+  for (let i = 0; i < pending.length; i++) {
+    const obj = pending[i] as object;
+    // belt-and-suspenders: the listed prototypes got their override accessors before the walk; the walk reaches many more
+    // (437 counted, measured), any of which Node's own code may assign through on an instance, so each gets them too.
+    if (isPrototypeObject(obj)) enableOverrides(obj);
+    freezeOne(obj);
+    enqueue(getPrototypeOf(obj));
+    const descriptors = getOwnPropertyDescriptors(obj);
+    const keys = ownKeys(descriptors);
+    for (let k = 0; k < keys.length; k++) {
+      const d = descriptors[keys[k] as string] as PropertyDescriptor;
+      const { value, get, set } = d as { value?: unknown; get?: unknown; set?: unknown };
+      if (hasOwn(d, "value")) enqueue(value);
+      else {
+        enqueue(get);
+        enqueue(set);
+        if (isObjectLike(get) && overridden.has(get)) enqueue(overridden.get(get));
+      }
+    }
+  }
+}
+
+/** The hidden intrinsics, reached from values only the language makes. */
+function hiddenIntrinsics(): object[] {
+  const proto = getPrototypeOf;
+  const generator = function* (): Generator<number> {
+    yield 1;
+  };
+  const asyncGenerator = async function* (): AsyncGenerator<number> {
+    yield await PromiseOwn.resolve(1);
+  };
+  const asyncFunction = async (): Promise<void> => {
+    // A value of its kind only.
+  };
+  const out: object[] = [
+    proto(generator) as object, // %GeneratorFunction.prototype%
+    proto(asyncGenerator) as object, // %AsyncGeneratorFunction.prototype%
+    proto(asyncFunction) as object, // %AsyncFunction.prototype%
+    proto(generator()) as object, // %GeneratorPrototype% (via the instance's prototype chain)
+    proto(proto(asyncGenerator())) as object, // %AsyncGeneratorPrototype%
+    proto(proto(proto(asyncGenerator()))) as object, // %AsyncIteratorPrototype%
+    proto([][Symbol.iterator]()) as object, // %ArrayIteratorPrototype%
+    proto(proto([][Symbol.iterator]())) as object, // %IteratorPrototype%
+    proto(""[Symbol.iterator]()) as object, // %StringIteratorPrototype%
+    proto(new Map()[Symbol.iterator]()) as object, // %MapIteratorPrototype%
+    proto(new Set()[Symbol.iterator]()) as object, // %SetIteratorPrototype%
+    proto("a".matchAll(/a/g)) as object, // %RegExpStringIteratorPrototype%
+    proto(Uint8Array) as object, // %TypedArray%
+    (getOwnPropertyDescriptor(FunctionCtor.prototype, "caller") as { get?: object } | undefined)?.get ?? {}, // %ThrowTypeError%
+  ];
+  // %IteratorHelperPrototype% and %WrapForValidIteratorPrototype%, where the engine has them.
+  const iteratorCtor = (globalThis as Record<string, unknown>)["Iterator"] as { from?: (it: unknown) => object } | undefined;
+  if (typeof iteratorCtor?.from === "function") out[out.length] = proto(iteratorCtor.from({ next: () => ({ done: true, value: undefined }) })) as object;
+  const arrayIterator = [][Symbol.iterator]() as unknown as { map?: (f: (x: unknown) => unknown) => object };
+  if (typeof arrayIterator.map === "function") out[out.length] = proto(arrayIterator.map((x) => x)) as object;
+  return out;
+}
+
+/**
+ * NODE-4 (CSR-WO-3004 R1-1): no memory a built-in reuses between calls, which can hold an earlier call's credentials
+ * (measured). The pool is turned off, and both unsafe allocators answer cleared memory, for Node's own callers too
+ * (measured: the pool off alone is not enough). Done before the freeze, which then holds them.
+ */
+function zeroedAlloc(size: number): Buffer {
+  return applyOwn(bufferAllocOwn as (...a: unknown[]) => unknown, Buffer, [size]) as Buffer;
+}
+const zeroedAllocators = freeze({ allocUnsafe: zeroedAlloc, allocUnsafeSlow: zeroedAlloc });
+
+/** Each step that fails (code loaded before the node fixed the member first) is left to verifyLockdown to refuse. */
+function closeBufferReuse(): void {
+  try {
+    Buffer.poolSize = 0;
+  } catch {
+    // Refused by verifyLockdown.
+  }
+  const names = ["allocUnsafe", "allocUnsafeSlow"] as const;
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i] as (typeof names)[number];
+    const d = getOwnPropertyDescriptor(Buffer, name);
+    try {
+      defineProperty(Buffer, name, { __proto__: null, value: zeroedAllocators[name], writable: true, enumerable: d?.enumerable === true, configurable: true } as PropertyDescriptor);
+    } catch {
+      // Refused by verifyLockdown.
+    }
+  }
+}
+
+/** Whether NODE-4 holds: the pool off and both unsafe allocators cleared, on a frozen `Buffer`. */
+function bufferReuseClosed(): boolean {
+  return Buffer.poolSize === 0 && Buffer.allocUnsafe === zeroedAllocators.allocUnsafe && Buffer.allocUnsafeSlow === zeroedAllocators.allocUnsafeSlow && isLocked(Buffer);
+}
+
+/**
+ * NODE-5 (CSR-WO-3004 R1-2): an edition reaches and cancels no timer it did not create. The six timer globals are a
+ * facade: each set hands out an opaque handle (frozen, prototype-less; only the facade holds Node's timer behind it)
+ * and calls its callback with the handle as `this`; a clear does nothing but on a handle the facade issued.
+ * A handle's own methods (`ref`, `unref`, `hasRef`, `refresh`, `close`; an immediate's first three) act on the timer
+ * behind it and answer the handle, so Node's own code and the core's, which call them on what `setTimeout` returns,
+ * run unchanged. The core's call limits keep the timers they captured at load (containment/own.ts), never handed out.
+ * `queueMicrotask` hands out nothing and is unchanged.
+ */
+const timeoutPrototype = (() => {
+  const t = setTimeoutOwn(() => undefined, 0);
+  clearTimeoutOwn(t);
+  return getPrototypeOf(t) as Record<string, (...a: unknown[]) => unknown>;
+})();
+const immediatePrototype = (() => {
+  const i = setImmediateOwn(() => undefined);
+  clearImmediateOwn(i);
+  return getPrototypeOf(i) as Record<string, (...a: unknown[]) => unknown>;
+})();
+const timerMethodOwn = (prototype: Record<string, (...a: unknown[]) => unknown>, name: string): ((...a: unknown[]) => unknown) => getOwnPropertyDescriptor(prototype, name)?.value as (...a: unknown[]) => unknown;
+const refTimeoutOwn = timerMethodOwn(timeoutPrototype, "ref");
+const unrefTimeoutOwn = timerMethodOwn(timeoutPrototype, "unref");
+const hasRefTimeoutOwn = timerMethodOwn(timeoutPrototype, "hasRef");
+const refreshTimeoutOwn = timerMethodOwn(timeoutPrototype, "refresh");
+const refImmediateOwn = timerMethodOwn(immediatePrototype, "ref");
+const unrefImmediateOwn = timerMethodOwn(immediatePrototype, "unref");
+const hasRefImmediateOwn = timerMethodOwn(immediatePrototype, "hasRef");
+
+/** Node's timer behind each handle the facade issued. Only the facade reads it. */
+const timeouts = new OwnWeakMap<object, NodeJS.Timeout>();
+const immediates = new OwnWeakMap<object, NodeJS.Immediate>();
+
+const timeoutHandleMethods = freeze({
+  ref(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) applyOwn(refTimeoutOwn, t, []);
+    return this;
+  },
+  unref(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) applyOwn(unrefTimeoutOwn, t, []);
+    return this;
+  },
+  hasRef(this: object): boolean {
+    const t = timeouts.get(this);
+    return t !== undefined && applyOwn(hasRefTimeoutOwn, t, []) === true;
+  },
+  refresh(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) applyOwn(refreshTimeoutOwn, t, []);
+    return this;
+  },
+  close(this: object): object {
+    const t = timeouts.get(this);
+    if (t !== undefined) clearTimeoutOwn(t);
+    return this;
+  },
+});
+const immediateHandleMethods = freeze({
+  ref(this: object): object {
+    const i = immediates.get(this);
+    if (i !== undefined) applyOwn(refImmediateOwn, i, []);
+    return this;
+  },
+  unref(this: object): object {
+    const i = immediates.get(this);
+    if (i !== undefined) applyOwn(unrefImmediateOwn, i, []);
+    return this;
+  },
+  hasRef(this: object): boolean {
+    const i = immediates.get(this);
+    return i !== undefined && applyOwn(hasRefImmediateOwn, i, []) === true;
+  },
+});
+
+/** A frozen handle with no prototype whose members are `methods`. */
+function handleOf(methods: Readonly<Record<string, unknown>>): object {
+  const handle = { __proto__: null } as unknown as Record<string, unknown>;
+  const keys = ownKeys(methods);
+  for (let i = 0; i < keys.length; i++) handle[keys[i] as string] = methods[keys[i] as string];
+  return freeze(handle);
+}
+
+function callbackOf(callback: unknown, kind: string): (...a: unknown[]) => unknown {
+  if (typeof callback !== "function") throw new TypeError(`The ${kind} callback must be a function`);
+  return callback as (...a: unknown[]) => unknown;
+}
+
+/** A timeout or an interval, by the captured function that sets it. */
+function timeoutOf(setOwn: (fn: () => void, ms: number) => NodeJS.Timeout, callback: unknown, delay: unknown, args: unknown[]): object {
+  const fn = callbackOf(callback, "timer");
+  const handle = handleOf(timeoutHandleMethods);
+  timeouts.set(handle, setOwn(() => applyOwn(fn, handle, args), delay as number));
+  return handle;
+}
+
+/** Node clears a timeout or an interval by either clear, so one function serves both names. */
+function clearTimer(handle: unknown): void {
+  const t = isObjectLike(handle) ? timeouts.get(handle) : undefined;
+  if (t !== undefined) clearTimeoutOwn(t);
+}
+
+const timerFacade = freeze({
+  setTimeout(callback: unknown, delay?: unknown, ...args: unknown[]): object {
+    return timeoutOf(setTimeoutOwn, callback, delay, args);
+  },
+  setInterval(callback: unknown, delay?: unknown, ...args: unknown[]): object {
+    return timeoutOf(setIntervalOwn, callback, delay, args);
+  },
+  setImmediate(callback: unknown, ...args: unknown[]): object {
+    const fn = callbackOf(callback, "immediate");
+    const handle = handleOf(immediateHandleMethods);
+    immediates.set(handle, setImmediateOwn(() => applyOwn(fn, handle, args)));
+    return handle;
+  },
+  clearTimeout: clearTimer,
+  clearInterval: clearTimer,
+  clearImmediate(handle: unknown): void {
+    const i = isObjectLike(handle) ? immediates.get(handle) : undefined;
+    if (i !== undefined) clearImmediateOwn(i);
+  },
+});
+const TIMER_GLOBALS = freeze(["setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "clearImmediate"] as const);
+
+/** Puts the facade's functions in place of the timer globals, before fixGlobals fixes them. */
+function installTimerFacade(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < TIMER_GLOBALS.length; i++) {
+    const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
+    const d = getOwnPropertyDescriptor(g, name);
+    try {
+      defineProperty(g, name, { __proto__: null, value: timerFacade[name], writable: true, enumerable: d?.enumerable === true, configurable: true } as PropertyDescriptor);
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/**
+ * NODE-7 (CSR-WO-3004 R2-1): the module formats the supply boundary models, the one list (the boundary imports it). After
+ * the lockdown this thread loads these and Node's built-ins, nothing else: every other format Node can give a file runs
+ * under run-time rules the boundary does not read.
+ */
+export const MODULE_FORMATS: readonly string[] = freeze(["module", "module-typescript"]);
+
+/** Whether the load hook was tried in this thread and refused a module of another kind. */
+let kindsHeld = false;
+
+/** NODE-7's own probe: a module of another kind (JSON), from a `data:` URL, so no file is read. */
+const KIND_PROBE = "data:application/json,0";
+
+/** NODE-7: a module of `format` is served only if it is one the boundary models, or a built-in. */
+function judgeKind(url: string, format: unknown): void {
+  if (format === "builtin") return;
+  for (let i = 0; i < MODULE_FORMATS.length; i++) if (format === MODULE_FORMATS[i]) return;
+  throw new LockdownError(`${url} loads as ${String(format)}: after the lockdown the node loads only ES modules and Node's built-ins, the kinds the supply boundary models (node/RULES.md NODE-7)`);
+}
+
+/**
+ * NODE-7: a load hook that refuses any module whose format, as Node itself chose it for the file it resolved, is not one
+ * the boundary models. Judged on Node's own answer, so no extension, package field, file header or syntax decides it
+ * apart from Node. Registered before the first edition import, by the core, in the core's own thread; an edition reaches
+ * no module API to remove it. A module of another format refused here is never evaluated.
+ * NODE-9 (CSR-WO-3004 R3): the same hook holds an admitted edition's files to its list (node/edition-files.ts), after
+ * NODE-7's judgement of the kind, so a module of another kind is refused by NODE-7's name wherever it lies. A verified
+ * release's hooks run inside `nextResolve` and `nextLoad`, so their refusals keep their own reasons.
+ */
+function holdModuleKinds(): void {
+  registerHooks({
+    // The start check's probe is resolved and judged here, before any hook registered earlier sees it: a verified
+    // release's own hooks (RI-32, RI-33) refuse every module they did not list, a `data:` URL among them, by their own
+    // error. The probe is always refused below, whoever imports it.
+    resolve: (specifier, context, nextResolve) => {
+      if (specifier === KIND_PROBE) return { url: KIND_PROBE, format: "json", shortCircuit: true };
+      // NODE-9: a `file:` URL named outright (the edition check's probe) is judged before any resolver reads it. A verified
+      // release's hooks run inside nextResolve and refuse a path outside its root as Node spells it; where the kernel's
+      // real path is spelled otherwise (a short name on Windows), their refusal would come first and hide this rule's.
+      if (specifier.startsWith("file:")) judgeEditionResolve(specifier, context.parentURL);
+      // NODE-9 (R11): the one import's resolution of an edition's name, from the file its walk resolved it from.
+      const parentURL = editionParent(specifier, context.parentURL);
+      const resolved = nextResolve(specifier, parentURL === context.parentURL ? context : { ...context, parentURL });
+      judgeEditionResolve(resolved.url, context.parentURL);
+      return resolved;
+    },
+    load: (url, context, nextLoad) => {
+      if (url === KIND_PROBE) judgeKind(url, "json");
+      const loaded = nextLoad(url, context);
+      judgeKind(url, loaded.format);
+      judgeEditionLoad(url, loaded.format, loaded.source);
+      return loaded;
+    },
+  });
+}
+
+/** NODE-7: tried, never inferred from the registration: the probe, a module of another kind, is refused by this thread's
+ *  hook, by name, or the hold is not counted. */
+async function moduleKindsRefused(): Promise<boolean> {
+  try {
+    const json: string = KIND_PROBE;
+    await import(json, { with: { type: "json" } });
+    return false;
+  } catch (err) {
+    return err instanceof LockdownError;
+  }
+}
+
+/** NODE-8 (CSR-WO-3004 R2-2): the timeline globals the lockdown removes. Each reads or builds entries on the process-wide
+ *  performance timeline, which Node fills from every call. */
+const TIMELINE_GLOBALS = freeze(["Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"] as const);
+
+/** NODE-8: what the global `performance` becomes: the clock, over the core's own capture, and nothing of the timeline. */
+const clockFacade = freeze({ __proto__: null, now: freeze((): number => monotonicNowOwn()), timeOrigin: performance.timeOrigin } as unknown as { now: () => number; timeOrigin: number });
+
+/** NODE-11 (CSR-WO-3004 R8-2): the globals that open a network connection, measured over every global name in an ES module
+ *  on Node 24.21: `fetch` and `WebSocket`, and `EventSource`, which `--experimental-eventsource` defines. No release of
+ *  Node defines `XMLHttpRequest`; it is named so that one that does is held too. The fetch data classes (`Request`,
+ *  `Response`, `Headers`, `FormData`) open nothing. The core reaches the network through Node's modules (`node:https`,
+ *  `node:http`, `node:net`), never these. */
+export const NETWORK_GLOBALS: readonly string[] = freeze(["fetch", "WebSocket", "EventSource", "XMLHttpRequest"]);
+
+/** NODE-11: deletes the network globals, before fixGlobals fixes the global bindings. */
+function removeNetwork(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < NETWORK_GLOBALS.length; i++) {
+    try {
+      delete g[NETWORK_GLOBALS[i] as string];
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/**
+ * NODE-3 (CSR-WO-3004 R11, FEEDBACK F86): the legacy match statics, process-wide state every regular expression's match
+ * writes and any code reads back (the last match and its parts, through `/x/.constructor` with no name at all). Each is
+ * an accessor on the constructor; measured on Node 24.21 there are 19 (`input` and `$_`, `lastMatch` and `$&`,
+ * `lastParen` and `$+`, `leftContext` and `` $` ``, `rightContext` and `$'`, `$1` to `$9`), each configurable, and no
+ * file of the core or of its tree reads one. Every own accessor of the constructor but the species getter is deleted,
+ * before the freeze; one a later Node adds is deleted too.
+ */
+function removeLegacyStatics(): void {
+  const keys = ownKeys(RegExpOwn);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i] as PropertyKey;
+    const d = getOwnPropertyDescriptor(RegExpOwn, key);
+    if (key === speciesKey || d === undefined || hasOwn(d, "value")) continue;
+    try {
+      delete (RegExpOwn as Record<PropertyKey, unknown>)[key];
+    } catch {
+      // One made non-configurable before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/** NODE-3: the constructor's own accessors but the species getter, by name: none once the lockdown has run. */
+function legacyStatics(): string[] {
+  const left: string[] = [];
+  const keys = ownKeys(RegExpOwn);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i] as PropertyKey;
+    const d = getOwnPropertyDescriptor(RegExpOwn, key);
+    if (key !== speciesKey && d !== undefined && !hasOwn(d, "value")) left[left.length] = String(key);
+  }
+  return left;
+}
+
+/**
+ * NODE-3 (CSR-WO-3004 R12-2, FEEDBACK F96): the globals the lockdown deletes so that it holds without the supply
+ * boundary's rules. `process` hands out every built-in module (`getBuiltinModule`) with no import for the load hook to
+ * judge; every core module imports node:process instead, and Node's own modules hold their own reference. The others are
+ * process-wide state no edition needs and the permitted list does not name: memory shared between threads and a blocking
+ * wait (`SharedArrayBuffer`, `Atomics`), code compiled from bytes (`WebAssembly`), a channel to every thread by name
+ * (`BroadcastChannel`), the process-wide lock manager (`navigator`), and garbage-collection timing (`WeakRef`,
+ * `FinalizationRegistry`). Measured on Node 24.21: each is a configurable own binding of the global object.
+ */
+export const PROCESS_GLOBALS: readonly string[] = freeze(["process", "SharedArrayBuffer", "Atomics", "WebAssembly", "BroadcastChannel", "navigator", "WeakRef", "FinalizationRegistry"]);
+/** The same names, for the walk, which skips one a process fixed before the lockdown could delete it: the check then
+ *  refuses that process by the name, where freezing `process` would fail on what it holds. */
+const PROCESS_GLOBAL_SET: ReadonlySet<string> = new Set(PROCESS_GLOBALS);
+
+/** NODE-3 (R12-2): what a symbol-keyed binding of the global object holds once the lockdown has run. */
+const INERT: object = freeze({ __proto__: null });
+const toStringTagKey: symbol = Symbol.toStringTag;
+
+/** NODE-3 (R12-2): deletes PROCESS_GLOBALS, before the walk, which then never reaches them. */
+function removeProcessGlobals(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < PROCESS_GLOBALS.length; i++) {
+    try {
+      delete g[PROCESS_GLOBALS[i] as string];
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/**
+ * NODE-11 (R12-2, FEEDBACK F67): the global object's symbol-keyed bindings, which the name walk never reads. Measured on
+ * Node 24.21 there are two besides the tag, each the dispatcher `fetch` used (an agent that opens connections), each
+ * non-configurable and writable. Each is deleted where it can be, and otherwise made to hold an inert object, fixed.
+ */
+function closeSymbolBindings(): void {
+  const keys = ownKeys(globalThis);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof key !== "symbol" || key === toStringTagKey) continue;
+    const d = getOwnPropertyDescriptor(globalThis, key);
+    try {
+      if (d?.configurable === true) delete (globalThis as Record<symbol, unknown>)[key];
+      else if (d !== undefined && hasOwn(d, "value") && d.writable === true) defineProperty(globalThis, key, { __proto__: null, value: INERT, writable: false } as PropertyDescriptor);
+    } catch {
+      // Refused by verifyLockdown.
+    }
+  }
+}
+
+/** NODE-11 (R12-2): the global object's symbol-keyed bindings but the tag that hold anything but the inert object, fixed. */
+function openSymbolBindings(): string[] {
+  const left: string[] = [];
+  const keys = ownKeys(globalThis);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof key !== "symbol" || key === toStringTagKey) continue;
+    const d = getOwnPropertyDescriptor(globalThis, key);
+    if (d === undefined || !hasOwn(d, "value") || d.value !== INERT || d.writable !== false || d.configurable !== false) left[left.length] = String(key);
+  }
+  return left;
+}
+
+/** Removes the timeline globals and puts the clock in place of `performance`, before fixGlobals fixes the binding. */
+function reduceTimeline(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < TIMELINE_GLOBALS.length; i++) {
+    try {
+      delete g[TIMELINE_GLOBALS[i] as string];
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+  try {
+    defineProperty(g, "performance", { __proto__: null, value: clockFacade, writable: true, enumerable: getOwnPropertyDescriptor(g, "performance")?.enumerable === true, configurable: true } as PropertyDescriptor);
+  } catch {
+    // Refused by verifyLockdown.
+  }
+}
+
+/** F20 (R2-6): the functions the formatter hands every custom inspection as `options.stylize`, one per colour mode,
+ *  shared by every caller: reached by asking once in each mode, so the walk freezes them. */
+function inspectStylizers(): object[] {
+  const out: object[] = [];
+  const asking = { [inspect.custom]: (_depth: unknown, options: { stylize?: unknown }): string => {
+    if (typeof options.stylize === "function") out[out.length] = options.stylize;
+    return "";
+  } };
+  inspect(asking);
+  inspect(asking, { colors: true });
+  return out;
+}
+
+/**
+ * NODE-6 (CSR-WO-3004 R1-5): the formatter (`node:util`'s `inspect`) reaches edition code without an import. It is
+ * frozen with what it holds, and so are its default options, behind an accessor the walk does not follow, so no edition
+ * changes how the process formats values.
+ */
+function inspectOptions(): object {
+  return (getOwnPropertyDescriptor(inspect, "defaultOptions")?.get as () => object)();
+}
+
+/** The global bindings that are not frozen: the global object itself (no edition can name it, and Node defines on it),
+ *  and `console`, which is replaced by a facade. `process` is deleted (R12-2). */
+const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "console"]);
+
+/** Every own string-named binding of the global object, the language's and Node's alike. */
+function globalNames(): string[] {
+  const out: string[] = [];
+  const keys = ownKeys(globalThis);
+  for (let i = 0; i < keys.length; i++) if (typeof keys[i] === "string") out[out.length] = keys[i] as string;
+  return out;
+}
+
+/**
+ * NODE-3: the global `console`, as a frozen object with no prototype holding the console's methods, each calling the
+ * console's own. Node's console keeps its streams behind setters (`_stdout`, `_stderr`) that its methods read at each
+ * call, and its getters hand out `process`'s own streams; the core writes its audit seam through it. So an edition holds
+ * the methods and nothing else: no stream, no setter, and no `Console` to build another console from.
+ */
+function consoleFacade(real: object): object {
+  const facade = { __proto__: null } as unknown as Record<string, unknown>;
+  const keys = ownKeys(real);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof key !== "string" || key === "Console" || key[0] === "_") continue;
+    const method = getOwnPropertyDescriptor(real, key)?.value as unknown;
+    if (typeof method !== "function") continue;
+    facade[key] = (...args: unknown[]): unknown => applyOwn(method as (...a: unknown[]) => unknown, real, args);
+  }
+  deepFreeze(facade);
+  return facade;
+}
+
+/** Makes each named own binding of the global object non-configurable and, when it holds a value, non-writable. A
+ *  name the global does not hold is skipped. A lazy binding (an accessor Node defines, such as `fetch`) keeps its
+ *  getter, now fixed. */
+function fixGlobals(names: readonly string[]): string[] {
+  const fixed: string[] = [];
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i] as string;
+    const d = getOwnPropertyDescriptor(g, name);
+    if (d === undefined) continue;
+    if (hasOwn(d, "value")) {
+      // A lazy accessor already resolved is a value now; a value is read once, so the fixed binding holds it.
+      defineProperty(g, name, { __proto__: null, value: d.value as unknown, writable: false, enumerable: d.enumerable === true, configurable: false } as PropertyDescriptor);
+    } else if (d.configurable === true) {
+      // Resolved first, so the binding is a value no later definition can change.
+      const value = g[name];
+      defineProperty(g, name, { __proto__: null, value, writable: false, enumerable: d.enumerable === true, configurable: false } as PropertyDescriptor);
+    }
+    fixed[fixed.length] = name;
+  }
+  return fixed;
+}
+
+/** The Node prototypes and constructors the core relies on, and the instances whose prototypes Node keeps private. */
+async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
+  const timeout = setTimeoutOwn(() => undefined, 0);
+  clearTimeoutOwn(timeout);
+  const immediate = setImmediateOwn(() => undefined);
+  clearImmediateOwn(immediate);
+  const child = new ChildProcess() as unknown as { _handle: object | null };
+  const handle = child._handle;
+  const here = fileURLToPath(import.meta.url);
+  const file = await open(here, "r");
+  const fileHandlePrototype = getPrototypeOf(file) as object;
+  await file.close();
+  const dir = await opendir(dirname(here));
+  const dirPrototype = getPrototypeOf(dir) as object;
+  await dir.close();
+  const channelPrototype = getPrototypeOf(diagnostics.channel("clearseal:lockdown")) as object;
+  // The two built-in modules an edition may import (the supply boundary's ALLOWED_BUILTINS): their module objects are
+  // shared with the core, and Node's own join and relative call members of the path object (measured).
+  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions(), ...inspectStylizers()];
+  const constructors: object[] = [
+    EventEmitter, ChildProcess, AsyncLocalStorage, AsyncResource, Stream, Readable, Writable, Duplex, Transform, PassThrough,
+    Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
+    OutgoingMessage, ServerResponse, Worker,
+  ];
+  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype];
+  if (handle !== null && handle !== undefined) prototypes[prototypes.length] = getPrototypeOf(handle) as object;
+  for (let i = 0; i < constructors.length; i++) {
+    const c = constructors[i] as { prototype?: unknown };
+    if (isObjectLike(c.prototype)) prototypes[prototypes.length] = c.prototype;
+  }
+  return { prototypes, roots: [...modules, ...constructors, ...prototypes] };
+}
+
+function intrinsicRoots(): { prototypes: object[]; roots: object[] } {
+  const g = globalThis as Record<string, unknown>;
+  const roots: object[] = [];
+  const prototypes: object[] = [];
+  const names = globalNames();
+  for (let i = 0; i < names.length; i++) {
+    if (UNFROZEN_GLOBALS.has(names[i] as string) || PROCESS_GLOBAL_SET.has(names[i] as string)) continue;
+    const value = g[names[i] as string];
+    if (!isObjectLike(value) || value === globalThis) continue;
+    roots[roots.length] = value;
+    const p = (value as { prototype?: unknown }).prototype;
+    if (isObjectLike(p)) prototypes[prototypes.length] = p;
+  }
+  const hidden = hiddenIntrinsics();
+  for (let i = 0; i < hidden.length; i++) {
+    roots[roots.length] = hidden[i] as object;
+    prototypes[prototypes.length] = hidden[i] as object;
+  }
+  const intl = g["Intl"] as Record<string, { prototype?: unknown }> | undefined;
+  if (intl !== undefined) for (const k of ownKeys(intl)) if (typeof k === "string" && isObjectLike(intl[k]?.prototype)) prototypes[prototypes.length] = intl[k].prototype;
+  return { prototypes, roots };
+}
+
+/**
+ * NODE-3: what a getter hands out when it is read from a global's value, frozen too: an object such a getter answers
+ * again on a second read is shared by every caller (`crypto.subtle`, whose methods a token library calls at each
+ * verification; `navigator.locks`), measured. Each such object is read from in turn. A getter that refuses its
+ * receiver, or answers a new object each time, hands out nothing shared.
+ */
+function freezeHandedOut(receivers: readonly unknown[]): void {
+  const pending: object[] = [];
+  const seen = new WeakSet<object>();
+  for (let i = 0; i < receivers.length; i++) if (isObjectLike(receivers[i])) pending[pending.length] = receivers[i] as object;
+  for (let i = 0; i < pending.length; i++) {
+    const receiver = pending[i] as object;
+    if (seen.has(receiver)) continue;
+    seen.add(receiver);
+    for (let o: object | null = receiver; o !== null; o = getPrototypeOf(o) as object | null) {
+      const descriptors = getOwnPropertyDescriptors(o);
+      const keys = ownKeys(descriptors);
+      for (let k = 0; k < keys.length; k++) {
+        const { get } = descriptors[keys[k] as string] as { get?: unknown };
+        if (typeof get !== "function") continue;
+        let first: unknown;
+        let second: unknown;
+        try {
+          first = applyOwn(get as () => unknown, receiver, []);
+          second = applyOwn(get as () => unknown, receiver, []);
+        } catch {
+          continue;
+        }
+        if (!isObjectLike(first) || first !== second) continue;
+        deepFreeze(first);
+        pending[pending.length] = first;
+      }
+    }
+  }
+}
+
+/**
+ * NODE-2 and NODE-3: locks the node's process down before an edition is imported: freezes the JavaScript intrinsics and
+ * the Node prototypes the core relies on, fixes the global bindings, then checks (verifyLockdown), refusing with
+ * LockdownError when a string can still become code or a group is not frozen. Idempotent: a second call walks nothing
+ * already frozen and checks again.
+ */
+export async function lockDown(): Promise<void> {
+  if (groups === undefined) {
+    closeBufferReuse();
+    removeLegacyStatics();
+    removeProcessGlobals();
+    const intrinsics = intrinsicRoots();
+    const node = await nodeRoots();
+    for (let i = 0; i < intrinsics.prototypes.length; i++) enableOverrides(intrinsics.prototypes[i] as object);
+    for (let i = 0; i < node.prototypes.length; i++) enableOverrides(node.prototypes[i] as object);
+    for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
+    for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
+    freezeHandedOut(intrinsics.roots);
+    deepFreeze(timerFacade);
+    // F20 (R2-6): the methods all timer handles share, frozen with what they hold.
+    deepFreeze(timeoutHandleMethods);
+    deepFreeze(immediateHandleMethods);
+    installTimerFacade();
+    reduceTimeline();
+    removeNetwork();
+    closeSymbolBindings();
+    defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
+    const globals = fixGlobals(globalNames());
+    holdModuleKinds();
+    kindsHeld = await moduleKindsRefused();
+    groups = freeze({ intrinsics: freeze(intrinsics.roots), node: freeze(node.roots), globals: freeze(globals) });
+  }
+  verifyLockdown();
+}
+
+/** NODE-3: throws LockdownError unless a string cannot become code, and a sample of each group (the intrinsics, the
+ *  Node prototypes, the global bindings) is frozen or fixed. The check before an edition import. */
+export function verifyLockdown(): void {
+  if (!codeFromStringsRefused()) throw new LockdownError("a string can still become code in this process: start clearseal-node with --disallow-code-generation-from-strings (node/RULES.md NODE-2)");
+  const g = groups;
+  if (g === undefined) throw new LockdownError("the node's process is not locked down: the built-ins are not frozen (node/RULES.md NODE-3)");
+  const sample = (name: string, obj: unknown): [string, object] => [name, obj as object];
+  const samples: [string, object][] = [
+    sample("Object.prototype", Object.prototype), sample("Function.prototype", FunctionCtor.prototype), sample("Array.prototype", Array.prototype),
+    sample("Promise", Promise), sample("Promise.prototype", Promise.prototype), sample("%IteratorPrototype%", getPrototypeOf(getPrototypeOf([][Symbol.iterator]()))),
+    sample("EventEmitter.prototype", EventEmitter.prototype), sample("ChildProcess.prototype", ChildProcess.prototype),
+    sample("AsyncLocalStorage.prototype", AsyncLocalStorage.prototype), sample("Readable.prototype", Readable.prototype), sample("Buffer.prototype", Buffer.prototype),
+    sample("AbortSignal", AbortSignal), sample("performance", performance),
+  ];
+  for (let i = 0; i < samples.length; i++) {
+    const [name, obj] = samples[i] as [string, object];
+    if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
+  }
+  const statics = legacyStatics();
+  if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
+  if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
+  for (let i = 0; i < TIMER_GLOBALS.length; i++) {
+    const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
+    if ((globalThis as Record<string, unknown>)[name] !== timerFacade[name]) throw new LockdownError(`the global ${name} is not the timer facade: an edition could reach a timer it did not create (node/RULES.md NODE-5)`);
+  }
+  if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
+  if (!kindsHeld) throw new LockdownError("the module kinds are not held: a module the supply boundary does not model could load after the lockdown (node/RULES.md NODE-7)");
+  for (let i = 0; i < TIMELINE_GLOBALS.length; i++) if (hasOwn(globalThis, TIMELINE_GLOBALS[i] as string)) throw new LockdownError(`the global ${TIMELINE_GLOBALS[i] as string} is still defined: an edition could read the process-wide timeline (node/RULES.md NODE-8)`);
+  // NODE-3 (R12-2): by `in`, so a name an earlier module put on a prototype of the global object is found too.
+  for (let i = 0; i < PROCESS_GLOBALS.length; i++) if ((PROCESS_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${PROCESS_GLOBALS[i] as string} is still defined: edition code could reach the process or process-wide state without importing anything (node/RULES.md NODE-3)`);
+  const symbols = openSymbolBindings();
+  if (symbols.length > 0) throw new LockdownError(`the global object still holds ${symbols.slice(0, 4).join(", ")}: an edition that reaches it could open a connection outside its cage (node/RULES.md NODE-11)`);
+  // NODE-11: by `in`, so a name an earlier module put on a prototype of the global object is found too.
+  for (let i = 0; i < NETWORK_GLOBALS.length; i++) if ((NETWORK_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${NETWORK_GLOBALS[i] as string} is still defined: edition code could open a network connection outside its cage (node/RULES.md NODE-11)`);
+  if ((globalThis as Record<string, unknown>)["performance"] !== clockFacade) throw new LockdownError("the global performance is not the clock: an edition could read the process-wide timeline (node/RULES.md NODE-8)");
+  for (const name of ["setImmediate", "setTimeout", "clearTimeout", "queueMicrotask", "Promise", "AbortSignal", "performance"]) {
+    const d = getOwnPropertyDescriptor(globalThis, name);
+    // An accessor the walk could not fix (one made non-configurable before it) holds only without a setter.
+    if (d === undefined || d.configurable !== false || (hasOwn(d, "value") ? d.writable !== false : d.set !== undefined)) throw new LockdownError(`the global ${name} can still be replaced (node/RULES.md NODE-3)`);
+  }
+}

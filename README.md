@@ -5,7 +5,8 @@ standard for LLM-access nodes: one core that implements every control the standa
 by a test that shows each control refusing, and three editions built on it — a **teaching** edition
 to read, and quickly deployable **Linux host** and **Windows host** editions to run.
 
-**Status:** P0 and P1 are built; P2 (the rest of the core, and the teaching edition) is in progress.
+**Status:** P0, P1 and P2 (the rest of the core, and the teaching edition) are built; `v0.3.0-rc.1` is P2's
+pre-release. P3, the Linux host edition, is in progress.
 A control counts as built only when its row in [`docs/architecture.md`](docs/architecture.md) §8 reads
 *built*. Release integrity is enforced at start, with a stated limit (§6, §8, and [`SECURITY.md`](SECURITY.md)).
 
@@ -21,15 +22,24 @@ A control counts as built only when its row in [`docs/architecture.md`](docs/arc
 
 ## Release and verify
 
-This is for the operator of a node. The rules are `RI-1`…`RI-39` in
+This is for the operator of a node. The rules are `RI-1`…`RI-47` in
 [`packages/core/src/release/RULES.md`](packages/core/src/release/RULES.md); this section is the recipe.
 
 ### The release recipe
 
-1. Pack the core and the edition (`npm pack`).
-2. Install the tarballs into an empty directory with `npm ci --omit=dev --no-bin-links`.
-3. Remove `node_modules/.package-lock.json`.
-4. Sign the tree (below).
+A node is installed from one checked bundle, and from nothing else (RI-41 to RI-43). The bundle holds the core, the
+edition, every package of the core's tree as this repository's lockfile pins it, and the tarball of each. Run the first
+two steps from this repository at the release's commit, after `npm ci --ignore-scripts` and `npm run build`.
+
+1. Build the bundle into a new directory: `npm run release -- bundle --package <edition directory> --out <bundle>`.
+2. Check it: `npm run boundary -- <bundle>`. Install nothing it does not pass.
+3. Copy the bundle's `package.json`, `package-lock.json` and `tarballs/` into an empty directory, and install there with `npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier`.
+4. Remove `node_modules/.package-lock.json`.
+5. Sign the tree (below).
+
+Step 3 resolves nothing and asks no registry: every package is a tarball of the bundle, with its integrity, and npm
+refuses one of other bytes. Never install a node's packages by name from a registry: npm would follow the registry's
+copy of each package's fields and resolve the core's tree afresh, and start refuses that tree (RI-43).
 
 Start the node only as `node <root>/node_modules/@clearseal/core/dist/node/cli.js`, by its absolute path,
 from a command outside the root. Never `npm start` or `npx`: they read the root's `package.json` and
@@ -38,7 +48,9 @@ from a command outside the root. Never `npm start` or `npx`: they read the root'
 | Setting | Meaning |
 |---|---|
 | `CLEARSEAL_RELEASE_KEYS` | The absolute path of the operator's key set, outside the root (RI-23). Required unless integrity is off. |
-| `RELEASE_INTEGRITY=off` | Starts an unsigned development tree, with a warning and a `release-integrity-off` audit row at every start. Never for a release. With a key set also named, start is refused (RI-20). |
+| `CLEARSEAL_BUNDLE` | The absolute path of the bundle's `clearseal-bundle.json`, outside the root. Required for an installed node, with integrity on or off: start refuses a tree that is not that bundle's, file for file (RI-43). |
+| `RELEASE_INTEGRITY=off` | Development mode, never a release's: starts an unsigned tree, an install still checked against its bundle or this repository's own source tree (RI-44), and only with `CLEARSEAL_DEVELOPMENT=unsigned-tree` as well. With a key set also named, start is refused (RI-20). |
+| `CLEARSEAL_DEVELOPMENT=unsigned-tree` | Required with `RELEASE_INTEGRITY=off`, refused without it, with the check on, with a signed manifest, and where the node is a systemd unit's main process (systemd 248 and later). At every start in development mode the node writes a `development-mode` audit row that a checkpoint signs at once, prints one `DEVELOPMENT MODE` line on stderr, and `/health` reports `"mode": "development"` (a verified node reports `"release"`): alert on any other mode than `release`. It is no boundary: the launcher and the tree's writer are its trust anchor (RI-47). |
 
 **Re-sign every release made before CSR-WO-2020.** The digest now covers the files npm packs of the core and the
 edition whatever their `files` say, such as the edition's README (RI-9). So the same tree digests differently, and a
@@ -80,7 +92,9 @@ hardened:
   `EnvironmentFile=`, or `env -i` with an explicit list. Under `env -i` nothing is inherited. Under systemd the
   manager's own environment still is (`DefaultEnvironment=`, `systemctl set-environment`), so keep it clean, or name
   what to drop with `UnsetEnvironment=`.
-- **Fixed flags:** `node --disable-sigusr1 <root>/node_modules/@clearseal/core/dist/node/cli.js`, by absolute paths.
+- **Fixed flags:** `node --disable-sigusr1 --disallow-code-generation-from-strings <root>/node_modules/@clearseal/core/dist/node/cli.js`,
+  by absolute paths. The second flag is the lockdown's (NODE-2): a node that can still make code from a string does
+  not start.
 - **The release root read-only**, mounted only at its own path, and a working directory outside it.
 - **The launcher file outside the root**, writable only by the operator.
 
@@ -94,6 +108,7 @@ WorkingDirectory=/var/lib/clearseal
 Environment=CLEARSEAL_EDITION=@clearseal/teaching
 Environment=CLEARSEAL_MANIFEST=/etc/clearseal/manifest.json
 Environment=CLEARSEAL_RELEASE_KEYS=/etc/clearseal/release-keys.json
+Environment=CLEARSEAL_BUNDLE=/etc/clearseal/clearseal-bundle.json
 Environment=AUDIT_LOG=/var/lib/clearseal/audit.jsonl
 Environment=AUDIT_ANCHOR=/var/lib/clearseal/anchor.jsonl
 Environment=AUDIT_DIGEST_KEY_FILE=/etc/clearseal/audit-digest.key
@@ -101,7 +116,8 @@ Environment=AUDIT_DIGEST_KEY_ID=digest-1
 Environment=AUDIT_SIGNING_KEY_FILE=/etc/clearseal/audit-signing.pem
 Environment=AUDIT_SIGNING_KEY_ID=checkpoint-1
 # ... the edition's and the auth settings, each on its own line.
-ExecStart=/usr/bin/node --disable-sigusr1 /opt/clearseal/release/node_modules/@clearseal/core/dist/node/cli.js
+# Never RELEASE_INTEGRITY or CLEARSEAL_DEVELOPMENT: a release starts verified (RI-47).
+ExecStart=/usr/bin/node --disable-sigusr1 --disallow-code-generation-from-strings /opt/clearseal/release/node_modules/@clearseal/core/dist/node/cli.js
 ReadOnlyPaths=/opt/clearseal/release
 NoNewPrivileges=yes
 ```

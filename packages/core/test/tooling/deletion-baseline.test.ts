@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import process from "node:process";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const RUNNER = pathToFileURL(join(ROOT, "scripts", "control-deletion.mjs")).href;

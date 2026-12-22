@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -855,7 +855,7 @@
+     deepFreeze(immediateHandleMethods);
+     installTimerFacade();
+     reduceTimeline();
+-    removeNetwork();
++
+     closeSymbolBindings();
+     defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
+     const globals = fixGlobals(globalNames());

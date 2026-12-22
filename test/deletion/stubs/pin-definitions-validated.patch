@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/pinning/cli.ts b/packages/core/src/pinning/cli.ts
-index 01ea77e..b189e07 100644
---- a/packages/core/src/pinning/cli.ts
-+++ b/packages/core/src/pinning/cli.ts
-@@ -121,7 +121,6 @@ async function loadDefinitions(path: string, env: NodeJS.ProcessEnv): Promise<De
-   if (typeof d === "function") {
-     const schema = mod.configSchema;
-     if (typeof schema !== "object" || schema === null) throw new Error(`${path} exports definitions(settings) but no configSchema to validate the settings by`);
--    readEditionConfig(schema as Record<string, unknown>, env);
-     d = builtEdition({ definitions: d as ConfiguredEdition["definitions"], configSchema: schema as Record<string, unknown> }, editionSettings(schema as Record<string, unknown>, env)).definitions;
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -239,7 +239,6 @@
+     const prefix = schema["x-clearseal-env-prefix"];
+     if (typeof prefix !== "string" || !/^[A-Z][A-Z0-9]*_$/.test(prefix) || CORE_PREFIXES.includes(prefix)) return { error: `${name}'s configuration schema names no prefix of its own for its variables` };
+     if (request["settings"] !== true) return { prefix };
+-    readEditionConfig(schema, ownEnv);
+     d = builtEdition({ definitions: d as ConfiguredEdition["definitions"], configSchema: schema }, editionSettings(schema, ownEnv)).definitions;
    }
-   if (!Array.isArray(d) && (typeof d !== "object" || d === null || !Array.isArray((d as { tools?: unknown }).tools))) throw new Error(`${path} does not export definitions: an array of tools, or {tools, resources, resourceTemplates, prompts}`);
+   // CSR-WO-3004 R10 (F80): a single plain copy of the list, read once; everything pin sees comes from it.

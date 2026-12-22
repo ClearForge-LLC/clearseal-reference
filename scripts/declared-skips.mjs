@@ -104,6 +104,12 @@ export const DECLARED_SKIPS = Object.freeze({
       "CNT-11 on Windows (D9, as measured on the CI runner): a w open of a hidden file is EPERM through Node's own open(w), from its CREATE_ALWAYS, and opens and is emptied through the cage",
     ),
   ),
+  "packages/core/test/boundary/supply-boundary.test.ts": groups(
+    group(
+      onWindows,
+      "red-proof F68: a named pipe anywhere in an edition's tree is refused by name, before anything is read, by the static rules and by the export check alone",
+    ),
+  ),
   "packages/core/test/containment/windows-links.test.ts": groups(
     group(
       onWindows,

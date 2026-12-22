@@ -11,6 +11,7 @@ import { get as httpsGet } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { recordingCageFactory } from "../../src/containment/cage.ts";
 import { AuthConfigError, JwtVerifier, type JwtVerifierConfig, jwtVerifierFromEnv, readCaFile } from "../../src/auth/verifier.ts";
@@ -238,9 +239,13 @@ void describe("§1.4 the default audit sink escapes line-breaking and bidirectio
     const sub = "user-‮nimda x";
     const token = issuer.mint(claims({ sub }));
     const logged: string[] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]): void => {
-      logged.push(args.map(String).join(" "));
+    // NODE-6 (CSR-WO-3004 R1-5): the seam writes through a console of its own on stderr, so its lines are heard there.
+    const stderr = process.stderr as unknown as Record<string, unknown>;
+    const hadOwn = Object.hasOwn(stderr, "write");
+    const original = stderr["write"];
+    stderr["write"] = (chunk: unknown): boolean => {
+      logged.push(String(chunk).replace(/\n$/, ""));
+      return true;
     };
     const t = await startTransport({
       registry: pinForTest([whoami], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p) }),
@@ -251,7 +256,8 @@ void describe("§1.4 the default audit sink escapes line-breaking and bidirectio
     try {
       await raw(t, { headers: { ...modernHeaders("tools/call", "nope"), authorization: `Bearer ${token}` }, body: JSON.stringify(modernBody("tools/call", { name: "nope", arguments: {} })) });
     } finally {
-      console.error = original;
+      if (hadOwn) stderr["write"] = original;
+      else delete stderr["write"];
       await t.close();
     }
     const line = logged.find((l) => l.includes("rpc-refused"));

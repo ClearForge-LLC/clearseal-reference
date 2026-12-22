@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/RULES.md
++++ b/packages/core/src/release/RULES.md
+@@ -25,7 +25,7 @@ A release root is the documented install of one checked bundle, never a workspac
+    at the release's commit.
+ 2. Check it (`npm run boundary -- <bundle>`).
+ 3. Copy the bundle's `package.json`, `package-lock.json` and `tarballs/` into an empty directory, and install there
+-   with `npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier`.
++   with `npm ci --offline --omit=dev --no-bin-links --no-update-notifier`.
+ 4. Remove `node_modules/.package-lock.json`.
+ 5. Sign it (`npm run release -- sign`).
+ 

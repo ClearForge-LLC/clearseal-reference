@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -373,7 +373,7 @@
+       }
+       // CSR-WO-3004 R11 (F88): a query or a fragment makes the same file another module, evaluated again; the load hook
+       // refuses one at load (NODE-9), and these rules refuse it before anything runs.
+-      if (spec.includes("?") || spec.includes("#")) {
++      if (spec.includes("?") && spec.includes("#")) {
+         add("import-outside-exports", `"${spec}": a specifier carrying a query string or a fragment names a file as another module`);
+         return;
+       }

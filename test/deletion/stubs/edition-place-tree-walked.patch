@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -278,7 +278,7 @@
+     if (deps.includes(edition)) throw new ReleaseError(`${what} depends on ${edition}, the edition's name: the core's tree would load the edition before the lockdown`);
+     for (const dep of deps) {
+       const p = lookup(dep, dir);
+-      if (p !== undefined) queue.push([resolved(p), shown(root, p)]);
++      if (p === "") queue.push([resolved(p), shown(root, p)]);
+     }
+   }
+   // CSR-WO-3004 R12-3 (FEEDBACK F92): then the one name rule, read from the core being started, as rule (g), the loader

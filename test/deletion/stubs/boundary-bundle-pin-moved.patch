@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -797,7 +797,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
+     if (p === core || p === edition) continue;
+     const pin = pins.get(p.path);
+     if (pin === undefined) add(p.path, "a package the repository's lockfile does not pin: a bundle holds the core, the edition and the core's tree as the repository's lockfile pins it");
+-    else if (pin.version !== p.version || pin.integrity !== p.integrity) add(p.path, `not the repository lockfile's pin (${pin.version})`);
++    else if ((pin.version !== p.version || pin.integrity !== p.integrity) && pin.path === "") add(p.path, `not the repository lockfile's pin (${pin.version})`);
+   }
+   for (const pin of PINS) if (!byPath.has(pin.path)) add(pin.path, "a package of the core's tree the bundle does not hold");
+   // The edition in a place of the core's tree would run when that package is loaded, before the lockdown (RI-41).

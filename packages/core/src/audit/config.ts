@@ -3,6 +3,7 @@
 // development: today's stderr line, and a loud audit-unanchored row first.
 
 import { closeSync, readFileSync } from "node:fs";
+import process from "node:process";
 
 import { type Digester, ephemeralDigester, KID, keyedDigester } from "./digest.ts";
 import { AuditConfigError, fileIdentity, openOperatorFile } from "./files.ts";

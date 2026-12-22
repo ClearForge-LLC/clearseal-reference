@@ -1,0 +1,12 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -98,7 +98,8 @@ export function editionFilesFor(name: string, from: string = fileURLToPath(impor
+   const dir = packageDirFor(name, from);
+   if (dir === undefined) throw new LockdownError(`no package named ${name} is installed where the node resolves it`);
+   const root = realOf(dir);
+-  const files = editionWalk(root).files.map((p) => {
++  const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(join(d, e.name)) : [join(d, e.name)]));
++  const files = all(root).map((p) => {
+     const path = realOf(p);
+     return Object.freeze({ path, sha256: sha256(readFileSync(path)) });
+   });

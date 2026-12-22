@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -207,7 +207,7 @@
+  */
+ export function editionParent(specifier: string, parentURL: string | undefined): string | undefined {
+   const r = resolving;
+-  return r !== undefined && specifier === r.name && parentURL === import.meta.url ? r.parentURL : parentURL;
++  return r !== undefined && specifier === r.name && parentURL === import.meta.url ? parentURL : parentURL;
+ }
+ 
+ /** A `file:` URL's path, by the kernel's real path where it has one, else as written (for a file that does not exist). */

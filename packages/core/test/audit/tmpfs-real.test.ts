@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from "no
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { verifyAudit } from "../../src/audit/verify.ts";
 import { auditKit } from "./keys.ts";

@@ -14,7 +14,18 @@
 // - an object handed to Node or to a check has a null prototype, so nothing is inherited;
 // - a string is read by index and `.length` (a primitive's own), compared with `===`, and joined with `+`.
 
+import { types } from "node:util";
+
 const reflectApply = Reflect.apply;
+
+/** CSR-WO-3004 R12-2: a blocking sleep of `ms` milliseconds, over a buffer and `Atomics.wait` captured here, since the
+ *  lockdown deletes both globals (node/RULES.md NODE-3) and the lockdown's own module loads this one first. The audit
+ *  journal waits between retries of a full stream with it. */
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+const atomicsWait = Atomics.wait;
+export const sleepOwn = (ms: number): void => {
+  atomicsWait(sleeper, 0, 0, ms);
+};
 
 /** Calls `fn` with `self` as `this` and `args`, without looking anything up on `fn` or `self`. */
 export const applyOwn: <R>(fn: (...args: never[]) => R, self: unknown, args: readonly unknown[]) => R = reflectApply as never;
@@ -130,7 +141,10 @@ const TIMEOUT_MAX = 2 ** 31 - 1;
 
 /** R3: whether Node's timer holds `fn` and `ms` as it was asked. Node's Timeout constructor assigns `_idleTimeout` and
  *  `_onTimeout` to the new timer, so an inherited setter for either (on Object.prototype) takes the assignment and
- *  steers or drops the limit. Each must be an own data field holding what setTimeout was given. */
+ *  steers or drops the limit. Each must be an own data field holding what setTimeout was given.
+ *  belt-and-suspenders: since CSR-WO-3004 (items 2 and 9) a node's process has Object.prototype and the timer's
+ *  prototype frozen before the first edition import, so no such setter can be added (node/RULES.md NODE-3; the
+ *  teaching edition's lockdown test adds none). This check stays for a process the lockdown has not run in. */
 export function timerHolds(timer: object, fn: unknown, ms: number): boolean {
   const onTimeout = descriptorOf(timer, "_onTimeout");
   const idle = descriptorOf(timer, "_idleTimeout");
@@ -142,6 +156,12 @@ export const dateNowOwn = Date.now;
 export const NumberOwn = Number;
 export const StringOwn = String;
 export const PromiseOwn = Promise;
+export const queueMicrotaskOwn = queueMicrotask;
+/** Whether a value is one of the engine's own promises: a brand check that reads nothing on the value. */
+export const isPromiseOwn: (value: unknown) => value is Promise<unknown> = types.isPromise;
+export const jsonStringifyOwn: (value: unknown, replacer?: (this: unknown, key: string, value: unknown) => unknown) => string | undefined = JSON.stringify;
+export const jsonParseOwn: (text: string) => unknown = JSON.parse;
+export const structuredCloneOwn: <T>(value: T) => T = structuredClone;
 const promiseThen = methodOf<(this: Promise<unknown>, ok: (value: never) => void, err: (reason: unknown) => void) => Promise<unknown>>(Promise.prototype, "then");
 /** `promise.then(onFulfilled, onRejected)` through the captured method: the handlers are attached to the promise
  *  itself, whatever its `then` or `constructor` has been made to be. */
@@ -157,11 +177,38 @@ export function raceOwn<T>(a: Promise<T>, b: Promise<T>): Promise<T> {
     thenOwn(b, resolve, reject);
   });
 }
-const abortSignalAny = methodOf<(this: typeof AbortSignal, signals: AbortSignal[]) => AbortSignal>(AbortSignal, "any");
-const AbortSignalOwn = AbortSignal;
-/** AbortSignal.any of two signals, captured (R2). */
-export function anySignalOwn(a: AbortSignal, b: AbortSignal): AbortSignal {
-  return applyOwn(abortSignalAny, AbortSignalOwn, [[a, b]]);
+const AbortControllerOwn = AbortController;
+const controllerAbort = methodOf<(this: AbortController, reason: unknown) => void>(AbortController.prototype, "abort");
+const controllerSignal = (descriptorOf(AbortController.prototype, "signal") as { get: (this: AbortController) => AbortSignal }).get;
+/** SYS-18 (CSR-WO-3004 R2-3): a signal of the handler's own, and the core's function that aborts it. The signal comes
+ *  from a controller no handler holds, and the core never listens to it or reads it, so whatever a handler does to it
+ *  reaches only the handler. */
+export function handedSignalOwn(): { readonly signal: AbortSignal; readonly abort: (reason: Error) => void } {
+  const controller = new AbortControllerOwn();
+  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [reason]) });
+}
+
+const performanceOwn = performance;
+const performanceNow = methodOf<(this: typeof performance) => number>(performance, "now");
+/** The monotonic clock, captured at load (NODE-8): the core's clocks read this, never the global, which the lockdown
+ *  reduces to a clock over this same capture. */
+export function monotonicNowOwn(): number {
+  return applyOwn(performanceNow, performanceOwn, []);
+}
+
+/** A deep copy of `value` with every object in it frozen: what a handler is handed of the caller's own values, so what
+ *  the core reads of them after the handler is what the caller sent (SYS-17). */
+export function frozenCopyOwn<T>(value: T): T {
+  const copy = structuredCloneOwn(value);
+  const pending: unknown[] = [copy];
+  for (let i = 0; i < pending.length; i++) {
+    const v = pending[i];
+    if ((typeof v !== "object" || v === null) && typeof v !== "function") continue;
+    freezeOwn(v);
+    const keys = ownKeys(v);
+    for (let k = 0; k < keys.length; k++) appendOwn(pending, reflectGet(v, keys[k] as PropertyKey));
+  }
+  return copy;
 }
 
 const ErrorOwn = Error;

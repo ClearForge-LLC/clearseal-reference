@@ -1,7 +1,9 @@
 name: ci
 
+# CSR-WO-3004 item 12: a push runs here only on main; a branch's commits run once, as its pull request.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -37,7 +39,14 @@ jobs:
         env:
           PYTHON_PATH: ${{ steps.python.outputs.python-path }}
         run: echo "CLEARSEAL_PYTHON=$PYTHON_PATH" >> "$GITHUB_ENV"
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      # CSR-WO-3004 R5: the bundle tests read the core's tree's tarballs offline from npm's default cache, which is what
+      # npm uses in the environment scripts/check.mjs passes. This image points the step's npm at another cache, so on
+      # Windows the install runs again into the default one.
+      - if: runner.os == 'Windows'
+        run: |
+          $env:npm_config_cache = Join-Path $env:LOCALAPPDATA "npm-cache"
+          npm ci --ignore-scripts
       # CSR-WO-3003 §1, §2: the real-manager tests (packages/core/test/containment/systemd-real.test.ts) manage only
       # transient units they create, named clearseal-test-*.service. This rule lets the runner's user manage those
       # and nothing else, measured on this runner (a restart of any other unit stays refused); the tests run with
@@ -141,6 +150,34 @@ jobs:
           fi
           echo "release-recipe: equal on both legs"
 
+  # CSR-WO-3004 R5 (release/RULES.md RI-41, RI-42): a node is installed from its checked bundle, offline. The bundle is
+  # built and checked with the network on (the tree's tarballs come from npm's cache, each held to its pin). Then, in a
+  # network namespace with no route out (loopback only), as the runner's own user: the namespace is shown to reach
+  # nothing, the documented install runs as the README writes it, and the start-side suite runs whole, every install
+  # shape and the by-name reproductions against its loopback registry included.
+  bundle-offline:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/check.mjs build
+      - run: node packages/core/src/release/cli.ts bundle --package packages/teaching --out "$RUNNER_TEMP/bundle"
+      - run: node packages/core/test/boundary/bundle-cli.ts "$RUNNER_TEMP/bundle"
+      - run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/root"
+          cp -R "$RUNNER_TEMP/bundle/package.json" "$RUNNER_TEMP/bundle/package-lock.json" "$RUNNER_TEMP/bundle/tarballs" "$RUNNER_TEMP/root/"
+          # sudo applies its own secure_path, so the runner's PATH (setup-node's node) and the rest are handed on by value.
+          sudo -n unshare --net -- sh -euc 'ip link set lo up; exec sudo -n -u "$1" -- env "PATH=$2" "HOME=$3" "RUNNER_TEMP=$4" "GITHUB_WORKSPACE=$5" sh -eu "$6"' unshare "$(id -un)" "$PATH" "$HOME" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" .github/scripts/bundle-offline.sh
+
   # CSR-WO-2008 (N5): every built control stubbed out in turn, and the suite required to fail for
   # each, by assertion. The runner's own red-proofs run first, in their own job. Not a required check:
   # making it required is a branch-protection decision, and it is one setting, because the aggregate
@@ -182,7 +219,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --self-test
       # The shards partition the manifest: total, disjoint and deterministic (CSR-WO-2008a §1.2).
@@ -207,7 +244,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: node scripts/check.mjs build
       - run: node scripts/control-deletion.mjs --shard "${{ matrix.shard }}/${{ needs.control-deletion-plan.outputs.n }}"
 
@@ -249,8 +286,8 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
-      - run: npm ci --prefix dev/as-harness
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix dev/as-harness
       # With node, as every gate: the build, then the harness's types and its walkthrough (scripts/check.mjs).
       - run: node scripts/check.mjs walkthrough
 
@@ -285,7 +322,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # A CycloneDX bill of materials of the installed tree, verified before it is uploaded: an
       # empty or malformed file, or one missing a direct dependency, fails the job.
       - run: npm sbom --sbom-format cyclonedx > sbom.cdx.json

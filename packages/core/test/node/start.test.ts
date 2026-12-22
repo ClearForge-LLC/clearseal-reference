@@ -6,13 +6,14 @@
 // name another.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { CORE_PREFIXES, NodeStartError, startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, ManifestError, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
@@ -47,7 +48,7 @@ before(async () => {
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
   // The audit store's own start tests are in test/audit/; these run with the development seam.
-  Object.assign(process.env, { RELEASE_INTEGRITY: "off", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: MANIFEST, SNT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca });
+  Object.assign(process.env, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: MANIFEST, SNT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca });
 });
 after(async () => {
   await issuer.close();
@@ -267,18 +268,25 @@ void describe("CSR-WO-3003 §5: definitions(settings) (NODE-1)", () => {
     assert.ok(notList instanceof NodeStartError && /returned no list of tools/.test(notList.message), String(notList));
   });
 
-  void it("pin approve builds the same list from the same environment, so the manifest it writes is the one the node admits", async () => {
-    const { runPin } = await import("../../src/pinning/cli.ts");
-    const mod = join(DIR, "configured-edition.mjs");
-    writeFileSync(mod, `export const configSchema = ${JSON.stringify(noteSchema)};\nexport function definitions(s) { return [{ name: "noted", description: \`the \${s.SNT_NOTE} echo\`, inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("noted"))}, handler: () => Promise.resolve({ content: [] }) }]; }\n`);
+  void it("pin approve builds the same list from the same environment, so the manifest it writes is the one the node admits", () => {
+    // CSR-WO-3004 R9: an edition package, which pin loads in the core's locked-down child with its own variables alone.
+    // R10: pin runs as the operator runs it, a process of its own (`npm run pin`): this test's process has started nodes,
+    // so it is locked down, and pin's static rules load the parser, a CommonJS module, which it would refuse.
+    const runPin = (args: string[], env: NodeJS.ProcessEnv): { code: number | null; out: string } => {
+      const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../src/pinning/cli.ts", import.meta.url)), ...args], { env, encoding: "utf8" });
+      return { code: r.status, out: `${r.stdout}${r.stderr}` };
+    };
+    const mod = join(DIR, "configured-edition");
+    mkdirSync(mod, { recursive: true });
+    writeFileSync(join(mod, "package.json"), JSON.stringify({ name: "@clearseal-test/configured-edition", version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" }, builtins: [] } }));
+    writeFileSync(join(mod, "index.js"), `export const configSchema = ${JSON.stringify(noteSchema)};\nexport function definitions(s) { return [{ name: "noted", description: \`the \${s.SNT_NOTE} echo\`, inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("noted"))}, handler: () => Promise.resolve({ content: [] }) }]; }\n`);
     const manifest = join(DIR, "pin-approved.json");
-    const out: string[] = [];
-    const code = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], (l) => out.push(l), (l) => out.push(l), { ...process.env, SNT_NOTE: "green" });
-    assert.equal(code, 0, out.join("\n"));
+    const { code, out } = runPin(["approve", "--edition", mod, "--manifest", manifest, "--yes"], { ...process.env, SNT_NOTE: "green" });
+    assert.equal(code, 0, out);
     // generated_at is the one field that is the moment, not the list: the two are compared without it.
     const undated = (text: string): unknown => ({ ...(JSON.parse(text) as Record<string, unknown>), generated_at: null });
     assert.deepEqual(undated(readFileSync(manifest, "utf8")), undated(serializeManifest(buildManifest([built("green")]))));
-    const missing = await runPin(["approve", "--definitions", mod, "--manifest", manifest, "--yes"], () => undefined, (l) => out.push(l), { SNT_NOTE: "green" });
+    const missing = runPin(["approve", "--edition", mod, "--manifest", manifest, "--yes"], { PATH: process.env["PATH"], SNT_NOTE: "green" }).code;
     assert.notEqual(missing, 0, "the schema's required resource URL is missing: pin refuses as the node would");
   });
 });

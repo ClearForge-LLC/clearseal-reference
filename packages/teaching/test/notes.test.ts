@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { linkSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { cleanup, definitionsFor, mcp, type Node, notesRoot, pin, startNode, TestIssuer } from "./node.ts";
 

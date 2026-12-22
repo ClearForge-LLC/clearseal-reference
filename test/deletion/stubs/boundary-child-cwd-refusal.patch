@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -113,7 +113,7 @@
+   } catch {
+     // A directory that does not exist is not its own.
+   }
+-  if (!same) return "its child ran in another working directory than its own empty one";
++  if (!same && report.write) return "its child ran in another working directory than its own empty one";
+   if (report.write) return "its child could write files";
+   if (report.read) return "its child could read outside its own install";
+   return undefined;

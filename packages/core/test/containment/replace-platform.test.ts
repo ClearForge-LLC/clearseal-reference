@@ -10,6 +10,7 @@ import { open, rename, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 const BASE = mkdtempSync(join(tmpdir(), "clearseal-replace-probe-"));
 after(() => {

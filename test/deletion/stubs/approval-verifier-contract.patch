@@ -1,14 +1,12 @@
-diff --git a/packages/core/src/approval/service.ts b/packages/core/src/approval/service.ts
-index 5eed8d0..c78e0a0 100644
 --- a/packages/core/src/approval/service.ts
 +++ b/packages/core/src/approval/service.ts
-@@ -247,7 +247,8 @@ export class ApprovalService {
+@@ -230,7 +230,8 @@ export class ApprovalService {
      let answered: unknown;
      try {
-       answered = await raceOwn<unknown>(answer, deadline);
+       answered = await verifyWithin(verifier, headers, 5_000);
 -    } catch {
 +    } catch (err) {
-+      if (answer !== undefined) throw err;
++      if (headers !== undefined) throw err;
        return { kind: "contract", reason: "verifier-threw" };
-     } finally {
-       clearTimeoutOwn(timer);
+     }
+     return answered === TIMED_OUT ? "timeout" : readVerdict(answered);

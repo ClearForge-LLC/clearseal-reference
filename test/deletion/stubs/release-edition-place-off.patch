@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -301,7 +301,6 @@ export function checkInstalled(opts: { readonly entryUrl: string; readonly editi
+     const listing = distributionListing(root, opts.edition);
+     contains = (path: string): boolean => whereInRoot(root, path, listing.identities) !== undefined;
+     const tree = bundledTree(root, listing, opts.bundlePath, opts.entryUrl, contains);
+-    editionPlaced(root, join(root, "node_modules", "@clearseal", "core"), opts.edition);
+     return tree;
+   } catch (err) {
+     throw refusedAt(err, step, contains);

@@ -1,8 +1,6 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index efcc42a..4dadb60 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -429,13 +429,6 @@ export class RecordingCage implements Cage {
+@@ -442,13 +442,6 @@ export class RecordingCage implements Cage {
    static revoke(cage: unknown): void {
      if (typeof cage !== "object" || cage === null || !(#revoked in cage) || cage.#revoked) return;
      cage.#revoked = true;
@@ -15,4 +13,4 @@ index efcc42a..4dadb60 100644
 -    }
    }
  
-   /** SYS-14 (R8): the steps of one handle the cage holds behind a facade, and its end. `step` runs one operation:
+   /** SYS-14 (CSR-WO-3004 item 5): the call's handler has settled. From now on an operation on the cage, or on a file,

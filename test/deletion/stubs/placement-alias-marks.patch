@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-name.ts
++++ b/packages/core/src/node/edition-name.ts
+@@ -79,7 +79,7 @@
+ export function nameRefusal(name: unknown, coreDir: string = CORE_DIR): string | undefined {
+   if (typeof name !== "string") return "not a string; an edition is installed and imported by its name";
+   if (!PACKAGE_NAME.test(name)) return `${JSON.stringify(name.slice(0, 64))} is not a package name npm installs`;
+-  if (name.split("/").some((s) => s.endsWith(".") || s.includes("~"))) return `${name} has a segment ending in a dot or holding ~, which a file system may read as another name`;
++  if (name.split("/").some((s) => s.endsWith(".") || s.includes("~")) && name === "") return `${name} has a segment ending in a dot or holding ~, which a file system may read as another name`;
+   if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
+   for (const p of treeNames(coreDir)) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
+   if (isBuiltin(name) || isBuiltin(`node:${name}`)) return `${name} is a built-in module's name`;

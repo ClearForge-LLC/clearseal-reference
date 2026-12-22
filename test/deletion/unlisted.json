@@ -20,10 +20,6 @@
     "reason": "a measurement of links, junctions, drive letters and case on the platform it runs on; it asserts no control"
   },
   {
-    "path": "packages/core/test/index.test.ts",
-    "reason": "checks the package's exported name constant; there is no control in it"
-  },
-  {
     "path": "packages/core/test/pinning/properties.test.ts",
     "reason": "the property tests against the Python oracle; architecture §8 exempts them as tests, not a control (test/deletion/exempt.json)"
   },

@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
 import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError, whereInRoot } from "../../src/release/digest.ts";
@@ -114,7 +115,7 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-3");
   });
 
-  void it("a package slot named node_modules is refused, since Node's ES module resolver would skip its own node_modules", () => {
+  void it("a package slot named node_modules is refused, since Node's two resolvers read such a directory differently", () => {
     const root = smallTree();
     writeSpec(root, { "node_modules/node_modules/package.json": '{"name":"node_modules","version":"1.0.0"}\n', "node_modules/node_modules/index.js": "module.exports = 1;\n" });
     refusedWith(() => distributionListing(root, "edition"), "RI-3");

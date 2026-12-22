@@ -1,8 +1,11 @@
 // The transport's fixture tools, as pinnable definitions (CSR-WO-1001 §1.7). Tests only: the
-// transport tests serve them through the pin gate, against fixtures/manifest.json, which the CLI
-// generated from this module:
+// transport tests serve them through the pin gate, against fixtures/manifest.json, generated from this module by:
 //
-//   npm run pin -- approve --yes --definitions packages/core/test/fixtures/tools.ts --manifest packages/core/test/fixtures/manifest.json
+//   node --input-type=module -e 'import { definitions } from "./packages/core/test/fixtures/tools.ts"; import { buildManifest, serializeManifest } from "./packages/core/src/pinning/manifest.ts"; import { writeFileSync } from "node:fs"; writeFileSync("packages/core/test/fixtures/manifest.json", serializeManifest(buildManifest(definitions)));'
+//
+// (These are a module of test definitions, not an edition, so `npm run pin`, which loads an edition by its package
+// directory in the core's locked-down child since CSR-WO-3004 R9, does not take them; the line above, run from the
+// repository's root, imports this first-party module statically and writes the same manifest, measured.)
 //
 // Editing any definition here drifts it, and the transport tests then refuse to start until the
 // manifest is approved again. That is the control working.

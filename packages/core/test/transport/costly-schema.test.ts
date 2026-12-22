@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { prepareTool } from "../../src/transport/registry.ts";

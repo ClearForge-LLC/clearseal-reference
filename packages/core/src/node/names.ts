@@ -1,6 +1,9 @@
 // What the node's entry reads before the release check (release/RULES.md RI-18): the start refusals, and the two
-// settings the check needs, the edition's name and the manifest's path. Kept free of every other import, so the check
-// runs before the rest of the core is evaluated; node/settings.ts re-exports them and reads them into the snapshot.
+// settings the check needs, the edition's name and the manifest's path. Kept free of every other import but a built-in's, so
+// the check runs before the rest of the core is evaluated; node/settings.ts re-exports them and reads them into the
+// snapshot.
+
+import process from "node:process";
 
 /** A node that refuses to start for its configuration or its edition's shape (N4). */
 export class NodeStartError extends Error {

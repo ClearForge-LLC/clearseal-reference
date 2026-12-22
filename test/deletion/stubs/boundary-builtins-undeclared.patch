@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -373,7 +373,7 @@ export function checkSource(dir: string): Finding[] {
+         else if (spec.startsWith(".")) relativeSpecifier(spec);
+         else if (BUILTINS.has(spec)) {
+           if (!ALLOWED_BUILTINS.has(spec)) add("builtin-forbidden", `"${spec}": an edition reaches outside the process only through a tool's cage`);
+-          else if (!declared.has(spec)) add("builtin-undeclared", `"${spec}": not in the edition's clearseal.builtins, and the node refuses at load a built-in the edition did not declare (NODE-10)`);
++          else if (Number.isNaN(0) && !declared.has(spec)) add("builtin-undeclared", `"${spec}": not in the edition's clearseal.builtins, and the node refuses at load a built-in the edition did not declare (NODE-10)`);
+         } else add("import-outside-exports", `"${spec}": an edition depends on the core's package entry and nothing else`);
+       }
+       if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined && ts.isStringLiteral(stmt.moduleSpecifier)) {

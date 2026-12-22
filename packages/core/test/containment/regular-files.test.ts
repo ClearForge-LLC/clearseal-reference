@@ -11,6 +11,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile } from "node:fs/promises";
 import { createServer, type Server, Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { type CageEffects, type CageFile, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";

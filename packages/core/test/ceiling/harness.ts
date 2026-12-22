@@ -23,6 +23,9 @@ import { tag } from "../fixtures/tools.ts";
 import { modernBody, modernHeaders, raw, type Reply } from "../transport/helpers.ts";
 import { ApproverVerifier } from "../approval/harness.ts";
 
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../fixtures/fetch-own.ts";
+
 /** Everything any rig saw, for the canary over the whole window suite (WIN-18). */
 export const seen = { secrets: [] as string[], texts: [] as string[] };
 

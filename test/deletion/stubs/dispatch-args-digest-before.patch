@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -651,7 +651,7 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
+     }
+     return result;
+   } finally {
+-    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: argsDigest });
++    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: argsDigest === "" ? "" : ctx.digestArgs(args) });
+   }
+ }
+ 

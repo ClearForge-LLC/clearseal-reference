@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 import { Admission, PinGate } from "../../src/pinning/gate.ts";
 import { ManifestError, type PinnableTool } from "../../src/pinning/manifest.ts";
@@ -45,7 +46,7 @@ void describe("WO §3.7 the registry cannot be built from anything but the gate'
     // the message is asserted, since a look-alike missing a member could also fail by a TypeError.
     const forged = { admitted: definitions, resources: [], templates: [], prompts: [], refused: [] };
     // @ts-expect-error -- the Admission type is nominal (a private brand), so a look-alike must not type-check.
-    assert.throws(() => new PinnedRegistry(forged, options(true)), /built only from PinGate\.admit's Admission/);
+    assert.throws(() => new PinnedRegistry(forged, options(true)), /a pinned registry is built only from PinGate\.admit's Admission/);
     assert.throws(() => new Admission(Symbol("PinGate.admit"), { tools: [], resources: [], templates: [], prompts: [] }, []), TypeError);
   });
 

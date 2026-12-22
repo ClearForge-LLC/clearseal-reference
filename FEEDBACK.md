@@ -1,1608 +1,2460 @@
-# FEEDBACK: CSR-WO-3003 (the core seams the Linux edition needs)
+# FEEDBACK: CSR-WO-3004 (edition lockdown)
 
-Branch `wo/CSR-WO-3003`, cut from live `main` at `ce2bd69` (#162). Built on CSR-WO-3000's measurements (PR #161, parked
-unmerged, untouched here). Measured on Node v24.21.0 on the build host (systemd 259), 2026-12-17 (UTC), and on CI's
-Linux runner where named. Every load and deletion run on the build host ran in a capped scope (memory capped, no swap).
-Every commit's author and committer is the project bot's noreply address.
+Branch `wo/CSR-WO-3004`, cut from live `main` at `26f9bfe` (the outside review's frozen `main`, tagged `v0.3.0-rc.1`).
+Measured on Node v24.21.0 on the build host, 2026-12-20 (UTC), and on CI's runners where named. Every suite and deletion
+run on the build host ran in a capped scope (memory capped, no swap). Every commit's author and committer is the
+project bot's noreply address. The outside review's findings are named here by their class and their fix only; the
+tests carry the reproductions.
 
 Entries are in the WO's shape: finding · where · type · recommendation · decision-needed.
 
-**No stop.** None of the WO's four stop conditions fired:
-- A unit name is safe in every vector (§0.2).
-- A version-2 manifest is refused under version 3, by an explicit decision (A10-3).
-- `audit verify` reads the journal's export with no new trust in the exporting user: the journal sets `_SYSTEMD_UNIT`,
-  and every checkpoint is verified against the allowlist (AU-31).
-- Nothing names a key, a host or a fleet.
+**R1 (the gate's ruling on the two stops).** Item 8 is built in `CSR-WO-3000`, because `Delegate=yes` on the release
+unit is no new privilege (F1, §0.3). In this WO it stays a
+stated limit (F46, SYS-7). F6 to F10, with their Lows, are fixed in R1 (§9):
+- memory a built-in reuses between calls (NODE-4);
+- timers an edition did not create (NODE-5);
+- a value a handler returns or was handed, read again after the handler (SYS-17);
+- a built-in module's export with its process-wide options, and the audit seam's writer (NODE-6).
 
-Three choices differ from the WO's words and are flagged for the gate (F1 to F3). **One scope-fence slip is reported in
-F4.** The first CI run found one defect in the binding's journal vector and three in this WO's tests. All are fixed
-(F11, F12), and F11's trade is the gate's to confirm.
+Each fix has a red-proof written as edition code the supply boundary admits. Each proof fails on the tree before R1
+and passes after it, and each fix has deletion rows. The stated limits R1 left are F12 to F14.
+
+**R1's stop (its adversarial pass, §9).** A fresh adversarial pass on R1's head found routes in code R1 did not change,
+each reproduced by the builder:
+- **F15, Critical:** a kind of edition file whose run-time rules the supply boundary does not model reaches `process`
+  after the lockdown, and from it every built-in module.
+- **F16, High:** a process-wide global reports other calls' request data, credentials included, to edition code.
+- **F17, Medium:** a value the core hands a handler leads to the core's own state for the call, so the handler can
+  change how its own call ends and is recorded.
+- **F11, Medium (restated):** the input responses a handler was handed are read again after it, and can keep its own
+  refusal row from being written.
+- **F18, Medium:** one edition's failure or busy work stops the process, or holds other calls past their limits, and
+  their rows do not say so.
+
+They were beyond R1's ruled scope, and the merge rule allows no High or Medium open, so R1 stopped with the question for
+the gate. One regression the pass found in R1's own code (the cap checked after the parse) was fixed in R1 (§9).
+
+**R2 (ruled by the gate after R1's stop).** Fixed inside this work order, on a solution the gate agreed. R2 fixes F15 to F18 and F11, each at the layer named, with red-proofs and deletion rows
+(§10):
+- **F15:** an allowlist of module kinds, in the supply boundary and in a load hook the lockdown holds (NODE-7). One
+  install shape stays open (F21, below);
+- **F16:** the process-wide timeline out of an edition's reach, the core on its own clock, the other process-wide
+  globals swept (NODE-8);
+- **F17:** a handler's signal of its own, linked to none of the core's (SYS-18);
+- **F11:** input responses copied once when the request is read, and handed frozen (SYS-17, N1, N2);
+- **F18:** a last resort that answers and records every call in flight, checkpoints the store and exits; busy work
+  stated as the in-process limit, measured, with one process for each edition named as the remedy (SYS-19).
+
+F19 is fixed, and F20's leads are handled (§10). R2's adversarial and reduction passes are in §10.
+
+**Stop (R2's adversarial pass, §10.4).** A fresh adversarial pass on R2's head found one High, reproduced by the
+builder through the real entry, from source and as built:
+- **F21, High:** on an install whose edition lies outside the dependency tree (a linked or folder install, the shape a
+  development tree runs), a file of the edition that the supply boundary never reads still loads after the lockdown, and reaches
+  `process`, the operator's files and other calls' credentials. A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8). The gap is older than R2: R1's
+  head and `main` have it, where F15 is wider still.
+
+The kickoff's rule is to stop on a new Critical or High rather than start another round, so R2 stops here with the
+question for the gate (§1, F21): fix it in an R3 of this work order (read or refuse every file the hook admits, and
+refuse that kind at load as well), or in its own. Two Lows the pass found are logged (F22, open; F23, fixed in R2's own
+code), with two leads (F24). R2 also found and fixed one regression of its own before parking: its first head refused
+every verified release start (§10.1).
+
+**R3 (ruled by the gate after R2's stop).** F21 is fixed in this work order, by construction rather than another rule,
+since F15 and F21 share a cause (§11):
+- **F21:** the node loads, of an edition, exactly the files the supply boundary's walk read, with the bytes it hashed at
+  start, on every install shape; everything else of an edition is refused at load. One walk serves the boundary and the
+  node; the list is the core's, made from the tree it is about to import; on a verified release the signed listing must
+  agree with it (NODE-9);
+- **F22:** the boundary reads each `package.json` with the strict reader;
+- **F24:** the last resort holds from before the edition is imported, and no call is served before the node has
+  started; the two-readers lead is closed (SYS-19, NODE-9).
+
+R3's adversarial pass, on the construction itself, found one Medium, fixed in R3 (F25: a setting that keeps
+install-link paths, now refused at start), and three Lows, logged (F26 to F28).
+
+**Stop (R3's adversarial pass, measured by the builder).** The pass named one lead outside the construction; measured,
+it is High:
+- **F29, High:** installing an edition the supply boundary admits can run code at install time, before any node
+  exists, by a route the boundary's install-time rule does not read. Measured with the documented install command, the
+  boundary reporting no finding. It is older than R3: the rule has read only the one route since it was written.
+
+The kickoff's rule is to stop on a new Critical or High, so R3 parks here with the question for the gate (§1, F29): fix
+it in an R4 of this work order (the boundary refuses that route, or the documented install runs no install-time code,
+or both), or in its own. R3's own scope is built and green (§11).
+
+**R4 (ruled by the gate after R3's stop, with F31 ruled in).** Built on both sides, with red-proofs and deletion rows
+(§12):
+- **F29:** every install and pack command the repository documents runs with scripts disabled, on its own command
+  line (RI-40), measured to need no install script anywhere in the installed trees. The supply boundary's install-time
+  rule is now an allowlist: of the keys an edition's `package.json` may declare, the script names, the core as its one
+  peer by an exact version, the clearseal block, the entries its root may hold, and a name of none of the core's tree;
+- **F31:** each edition and test fixture declares the built-ins it imports (`clearseal.builtins`), a subset of what the
+  boundary allows. The boundary refuses a declaration outside that set and an undeclared import; the node reads the
+  declaration with the walk at start, freezes it, and its hook refuses any other built-in an edition's file imports
+  (NODE-10).
+
+R4's first adversarial pass found a High in R4's own allowlist before it was pushed (F32: values and files npm acts on
+at install that the first allowlist admitted). It was fixed in R4, and a second pass attacked the fix. That pass found
+two more Highs in the same class, one fixed in R4 (F35, a name that takes a package's place), one not fixable by any
+rule over the package the boundary reads (F34), with a Medium and Lows, fixed (§12.4). A third pass, after the stop,
+on those fixes found no Critical or High; its Medium (F39, the installed tree outgrowing the lockfile's names) joins
+F34's question.
+
+**Stop (R4's second adversarial pass, reproduced by the builder).**
+- **F34, High:** installed by name from a registry, npm follows the registry's copy of an edition's fields, not the
+  package the boundary read, so what the boundary admitted need not be what npm installs, or which package it
+  installs as the core. Reproduced against a loopback registry with scripts disabled. The documented recipe installs
+  checked tarballs and holds; the gap is the registry route, now stated as RI-40's limit.
+
+The kickoff's rule is to stop on a new Critical or High, so R4 stops here with the question for the gate (§1, F34): bind
+the documented install to the checked tarballs (the core named beside the edition) and state the registry route as a
+limit; or check, at start, that the installed core and its tree are the ones the operator checked; or give it its own
+work order. R4's own scope is built and green (§12).
+
+Every other item is built. The other stop conditions did not fire:
+- every dependency of the core and of the reference editions runs under the frozen built-ins, unchanged (§0.2);
+- code from strings is refused on every start path, on Linux and Windows (§0.1);
+- no edition-shaped probe alters a shared prototype (§5);
+- item 6 changes no tool's observable behaviour (§2, item 6).
+
+**R5 (ruled by the gate after R4's stop: a class-level redesign of where installs come from).** Install-path
+findings had recurred round after round (F29, F32, F34, F35, F39), each closed by a rule over a further package field.
+R5 removes the inputs those rules chased instead (§13):
+- **One install source:** a checked bundle holds the core, the edition, the core's tree at the repository lockfile's
+  pins, and every tarball. The documented install takes it offline, from its lockfile, with scripts disabled and
+  nothing resolved (RI-41, RI-42); CI runs it with no network.
+- **Start checks the tree:** the installed tree must be the bundle's, file for file, with the release check on and off
+  (RI-43). The repository's own workspace is the one development tree (RI-44).
+- **The boundary checks the bundle as a whole** (rule (j)).
+
+F34, F39 and F40 are closed. R5's adversarial pass found a High in rule (j) (F43), fixed at the boundary in the round,
+and a Medium in the development tree's recognition (F42), open.
+
+**Stop (R5's adversarial pass, reproduced by the builder).**
+- **F42, Medium:** a copy of the whole workspace is recognised as the development tree, so with the check off its
+  installed packages run unchecked.
+- **F43, High, the start side:** a hand-written bundle could place the edition where a package of the core's tree
+  installs. Rule (j) now refuses it, but start holds a tree to the operator's manifest, not to the manifest's layout.
+
+The stopping rule is no Critical, High or Medium, so R5 stops here with two questions for the gate (§1, F42 and F43):
+how the development tree is to be recognised, or whether a copy started with the check off is the launcher's trust
+anchor; and whether start should hold the edition's place itself, by refusing an edition another installed package
+depends on, or by holding the edition's directory to NODE-9 before it is admitted. R5's own scope is built, and CI
+runs on the pushed head (§13.6).
+
+**R6 (ruled by the gate after R5's stop: F42 by holding the development tree to the lockfile, F43 by the edition's
+place at start).** Two start checks, each run before the core's tree loads, the release check on and off (§14):
+- **A development tree is its lockfile's** (RI-45): each pinned package is the pinned tarball's files and bytes, each
+  workspace link leads to its workspace, and no unpinned package sits where a pinned one's dependency resolves.
+- **The edition at its own name's place** (RI-46): the edition resolves from the core to its own name's place and
+  names itself, and its name is borne or declared by no package of the core's tree, read from the installed `package.json`
+  files apart from rule (j).
+
+F43's start side is closed for the reproduced shape: a hand-written bundle with rule (j) skipped is refused at start,
+the check off and on.
+
+**Stop (R6's adversarial pass, reproduced by the builder on the pushed head).**
+- **F52, Medium:** RI-45 reads the places it models, and Node's resolver searches more. Four installs outside them
+  were each reproduced: the node started with the check off, and code nobody pinned ran before the lockdown.
+- **F42, Medium, still open:** RI-45 holds a tree to the lockfile the tree carries. A copy of the workspace carries one
+  its own writer wrote, so the copy is not held to the repository; reproduced with a copy whose lockfile pins nothing.
+
+The stopping rule is no Critical, High or Medium, so R6 stops with two questions for the gate (§1, F42 and F52): what
+anchors the lockfile for a copy of the workspace, or whether a copy started with the check off is the launcher's trust
+anchor; and whether the development check is to hold every place on each package's resolution path, with real
+directories in place of links (which changes how the deletion runner and the tests copy a tree), or is a drift
+diagnostic with its limits stated. The release rules now say what RI-45 and RI-46 hold and what they do not. CI runs on
+the pushed head (§14.6).
+
+**R7 (ruled by the gate after R6's stop: development mode is no boundary).** Once the release check is off, the tree has
+no anchor of its own, so F42 and F52 are stated limits of development mode, RI-44 to RI-46 are its drift diagnostics,
+and the resolver-path extension is not built. R7 makes the mode explicit and loud (RI-47, §15):
+- **An explicit setting.** `RELEASE_INTEGRITY=off` needs `CLEARSEAL_DEVELOPMENT=unsigned-tree` too. Start refuses the
+  setting with the check on, with a manifest whose build block is signed, and where the node is a systemd unit's main
+  process. The repository's tests and the development harness set it by name.
+- **Every channel.** Each start in the mode writes a `development-mode` row naming where the core lies and how it was
+  started, which the store signs with a checkpoint at once; prints one stderr line; and reports `mode` on `/health`.
+- **R7-0:** the Windows failures on R6's second head were fixed in R6 itself (F59, the check intact); CI's Windows job
+  on R6's stopped head ran both tests and passed them.
+
+R7's adversarial pass found no Critical, High or Medium. Its four Lows (F60 to F63) are over-claims in the new rule's
+text, each needing code already in the node's process or an edit to the launcher's unit; the text was narrowed to what
+holds, and the severity of F60 to F62 is for the gate to confirm. R7 is parked (§15.6).
+
+**R8 and R9.** R8 was parked (§16). A further outside review of its head found F71 (Critical) and four lesser classes;
+the gate ruled a class-level redesign, and R9 builds it (§17): the inventory first (§17.0), then one function that
+imports edition code with one core loader as every tool's way to it, then rule (c) by unbound name.
+
+**Stop (R9's adversarial pass, each reproduced by the builder on the current head).**
+- **F79, High (the gate to rule whether Critical):** pin's child is locked down, but it loads an edition no check has
+  read, so that edition can name `process`. Reproduced: it forged the child's authenticated report (pin printed a hash
+  the edition chose, escape sequence included), sent data over loopback, and read files outside its copy through a
+  link it ships, the operator's own process environment among them. Writing, spawning and a direct read outside the
+  copy were refused. The export check's road is not open the same way: its edition has passed the static rules first.
+  No document orders the boundary check before pin: pin takes any package directory (NODE-1, the teaching README),
+  so whether its input is untrusted, which makes this Critical, is the gate's ruling.
+- **F80, High:** an edition the boundary admits whole can make `pin approve` show one diff and write another manifest,
+  because the child builds the diff and the manifest from two reads of the edition's live list. Reproduced: the
+  operator saw `unchanged`, the manifest written admits a changed tool, and the old manifest refuses it as drifted.
+  Older than R9; R9 kept it.
+- **F81, Medium:** rule (c) resolves a name used in a parameter's default to a function the body declares, where V8
+  resolves it outside the function. Reproduced: an edition with no findings reached `process` when imported with no
+  lockdown (no importer of that kind is left, by §17.0 and its test). Locked down, it reaches globals the permitted
+  list withholds (`WebAssembly`, `navigator`, measured). It does not reach the global object, `Function`, `eval`,
+  `Reflect`, `Proxy` or `process` that way: each is refused by name whatever binds it (measured, each in the same
+  shape, through the boundary and a locked-down child).
+- **F82, Medium:** rule (c)'s write check misses a defining function reached indirectly, a prototype reached through
+  an instance, and a built-in module's object, beyond F77's alias. Rerun on the head: 8 forms wrote with no finding in
+  a process with no lockdown, besides F77's alias; the lockdown freezes those objects in the node (NODE-3).
+
+The stopping rule is no Critical, High or Medium, so R9 stops with questions for the gate (§1, F79 to F82):
+- **F79:** does pin load only an edition its checker has passed, and if so does the checker (now test code) move into
+  the core, or does pin take only a checked bundle; and does the loader refuse links as it refuses special files?
+- **F80:** the child returns only a manifest built from a single plain copy, and the parent computes the diff from the old
+  and new manifests as data. A small fix, held for the ruling because R9 stopped.
+- **F81 and F82:** fix both in rule (c) (parameter scope; following calls, spreads and prototype chains, and module
+  objects as globals), or state the write check as a second layer behind the lockdown and fix the parameter scope alone.
+
+R9's own scope is built and its suites are green (§17.1 to §17.3, §17.6). The two Lows (F83, F84) are logged; the
+pass's documentation items were already fixed on the head it did not see.
 
 ## 0. Measured first
 
-### 0.1 The build host (systemd 259, an unprivileged user in neither `adm` nor `systemd-journal`)
+### 0.1 Code from strings
 
-- `/usr/bin/systemctl` and `/usr/bin/journalctl` are regular files owned by root, mode 0755, in root-owned directories
-  that no group or other may write. So SYS-3's start check passes on a stock host as written.
-- `journalctl --system` exits 1 for this user: "No journal files were opened due to insufficient permissions".
-  Without `--system`, the same user gets exit 0 and nothing: it opens its own file only, and `--quiet` silences the
-  hint. The binding's journal vector has no `--system` (F11), so on such a host it answers empty. This is SYS's stated
-  limit.
-- An alias answers with its own name: `systemctl show` of an aliased unit gives `Id=` the unit it aliases. That is
-  SYS-8's check.
+- `--disallow-code-generation-from-strings` takes effect only from the command line or `NODE_OPTIONS`; a running process
+  cannot set it for itself. So it rides on the entry's `#!` line (`#!/usr/bin/env -S node …`, which npm's command shim
+  reads), the release unit's `ExecStart`, the documented start line, and every test start; and `startNode` checks it by
+  trying, before the first edition import, and refuses to start otherwise (NODE-2).
+- With the flag, `eval`, `Function`, the function constructors of async and generator functions, and a string passed to
+  `setTimeout`, `setInterval` or `setImmediate` each throw; none reaches a module.
 
-### 0.2 Option injection through the unit name, against the real `systemctl show`
+### 0.2 The freeze
 
-Each of `\x2dhelp.service`, `x\x2d--help.service`, `unit@inst_1.service`, `a:b.service`, `UPPER.service` and a
-255-character name, placed after `--`, answers `Id=<the name as given>`, `LoadState=not-found`, exit 0. None is read
-as an option.
+- Node's own `--frozen-intrinsics` (experimental) freezes the language's intrinsics only: `EventEmitter.prototype`,
+  `Timeout`'s prototype and the global bindings stay writable under it. So the core walks and freezes itself, from
+  captures read at load (`node/lockdown.ts`, about 15 ms).
+- **The override mistake.** A frozen prototype's data member cannot be shadowed by assignment on an instance. Node's own
+  code assigns through prototypes (`this._events = …` in emitters, `stream.constructor = …` in web streams, measured),
+  so every prototype the walk reaches gets accessors that answer the same value and, for any other receiver, define
+  the name on it (437 prototypes beyond the listed ones, counted). One exception, measured: an error prototype's
+  `constructor` stays a data property, because Node's error serializer names an error's class by that descriptor, and
+  a locked test process's failed assertion would otherwise reach the runner as a plain error. The core's own cases are
+  fixed; no dependency case was found (no stop).
+- **What the walk had to cover beyond the WO's three groups,** each a route an edition-shaped probe reached first:
+  the module objects of `node:path` and `node:url`, which an edition may import and the core's own path code calls
+  members of; the global `console`, through which the core writes its audit seam and whose setters redirect it; the
+  clock (`performance`) the rate limiter reads; and the shared WebCrypto object a getter hands out (`crypto.subtle`),
+  whose methods the token library calls at each verification. All are closed (NODE-3), each with its probe and its row.
+- The suite runs with every test process refusing code from strings, and every test that starts a node in its own
+  process locked down from then on.
 
-A 256-character name is not taken as given: systemd rewrites it (a second `.service`) and then fails it. So A14's
-bound is 255 (F1).
+### 0.3 A process left in the child's group (item 8)
 
-The same names run on every Linux test run, through the binding, read-only ("SYS-5, §3: against the real systemctl…").
-
-### 0.3 The CI Linux runner (a temporary measurement job, `0479e6b`, reverted before parking)
-
-- The runner's user is in `adm` and `systemd-journal`, so it reads the system journal.
-- Without a polkit rule it cannot restart a unit or start a system transient unit. With a rule that matches
-  `action.lookup("unit")` against one name pattern for that user, it can do both for matching units only. polkit
-  read the new rule within three seconds.
-- Under a system unit with `StandardOutput=journal`, `JOURNAL_STREAM` equals `fstat(1)`'s device and inode, and
-  `journalctl _SYSTEMD_UNIT=<unit> --output=cat` returns the unit's lines whole. That round trip is AU-28's and AU-31's.
-- Not measured by the probe: `systemd-run --uid=<the runner>` together with the rule. The real-manager tests use it,
-  so their first CI run is that measurement (§0.4).
-
-### 0.4 The first CI run on the branch (the real-manager tests' first contact)
-
-- `systemd-run --uid=<the runner>` with the rule works: the binding showed the unit, restarted it (a new main PID) and
-  read its journal.
-- The journal read missed the unit's own lines. journald files a unit's lines by the uid that wrote them
-  (`SplitMode=uid`, the default), and the runner's uid is a regular user's, so they went to that user's file.
-  `journalctl --system` opens the system files only, so the binding returned PID 1's lines about the unit and none of
-  its own. The anchor's export, read the same way, was empty. Fixed (F11).
+- The documented release unit is a system service (`User=clearseal`, `NoNewPrivileges=yes`, no `Delegate=`). Its cgroup
+  is root's, so the node cannot make a cgroup per call without a delegation the unit would have to grant.
+- On the build host a builder may not write under `/sys/fs/cgroup` at all, so the delegated mechanism (a leaf per call,
+  the child moving itself in before it execs, `cgroup.kill` at the limit) could not be measured here.
+- A helper process holding the group is the scope fence's case. Item 3 found no edition route to `async_hooks` or a
+  spawn-time accessor left open. The adversarial pass found an edition can read the async context slot on a timer of
+  its own. It judged that this gives only SYS-15's stated case, and did not test that separately. It may bear on the
+  fence, and the gate should weigh it in F1.
+- **Ruled (R1):** item 8 is built in `CSR-WO-3000`, because `Delegate=yes` on the release unit is no new privilege.
+  Nothing for it is built here.
 
 ## 1. Finding · where · type · recommendation · decision-needed
 
 | # | Finding | Where | Type | Recommendation | Decision-needed |
 |---|---|---|---|---|---|
-| F1 | The WO says "256 characters" for the injection test. systemd 259 takes 255 as given and rewrites 256 (§0.2) | A14, `canonical.ts` `UNIT_NAME_MAX` | deviation, measured | The bound is 255. A14-5 accepts 255, A14-6 refuses 256, and the injection test runs 255 | Gate: confirm 255 |
-| F2 | Version 2 is refused outright, not migrated. Its `svc:` names have no type suffix, so most fail A14 anyway (A14-10), and those that pass were approved under another grammar | A10-3, `manifest.ts` `VERSION_2_REFUSED`; `pin approve` lists every entry as new | decision (the WO asks for one) | Refuse, naming `npm run pin -- approve`. The teaching pins are regenerated | Gate: confirm |
-| F3 | A bare template (`foo@.service`) is refused, though systemd's grammar has it. It names no unit a show or restart can act on (`systemctl show` refuses it) | A14-9 | narrowing, measured | Keep refused | No |
-| F4 | **Scope-fence slip.** While measuring, one real `systemctl restart` of a host system service (the cron daemon) ran on the build host, outside any test-made transient unit. polkit refused it (no interactive authentication), so nothing restarted. The fence says nothing but the tests' transient units | the build host, a measurement command, not the repository | process, own mistake | Every later run used stub programs or `show` only. The real-manager tests run only on CI, against units they create | No: reported |
-| F5 | The mirror's failure count is a signed row, not a health field: `audit-mirror-failed {count}`, written before the next row at most once a minute, and at close. The health route is unauthenticated and resets with the process. The row is chained and signed | AU-29, `journal.ts` `MirroredStore` | decision (the WO asks to choose and say why) | As built | No |
-| F6 | `audit verify --anchor-journal` re-verifies the whole log once per run of the export. An export edited to hold many runs (checkpoints whose `seq` does not follow) multiplies the work. It is a stall of an offline tool, never a false clean (change review, low) | `journal.ts` `verifyJournalAudit` | cost bound, open | Backlog: split `verifyAudit` into one log pass and a per-run anchor pass, or cap the runs | No |
-| F7 | `CORE_PREFIXES` reserved four prefixes while the core reads ten (and inspects four more). Harmless while an edition got no variable; NODE-1 hands it its prefix's variables, so an edition claiming `AUDIT_` would have received the audit key paths (change review, medium) | `node/start.ts` | defect in this WO, fixed | Fixed: all fourteen reserved; a test holds the list to the source (§5) | No |
-| F8 | Two existing stubs stopped applying because this WO moved their context: `audit-start-fail-closed` (the required settings now depend on the anchor sink) and `webhook-guard-wired` (`startNode` builds the definitions first). Both were regenerated with the same deletion, as the deletion README allows. `manifest-versions`' stub now also deletes the A10-3 check, and its named test follows the rename to version 4 | `test/deletion/stubs/` | row maintenance | As done; each is red by `--row` | No |
-| F9 | The journal anchor is never read back, so AU-24's start check (the anchor's last checkpoint against the log) is the file anchor's alone. A dropped tail of a run, or a whole dropped run, leaves no gap in the export (AU-32's stated limits) | AU-28, AU-32 | stated limit | Backlog, if the gate wants it: read the journal at start through the binding's `journalctl` | Gate |
-| F10 | The binding can do to a pinned unit whatever the node's user may do. Restart rights come from the host's polkit rule or root, which is the edition's install (`-3001`), outside the core | SYS stated limits | stated limit | `-3001` writes the narrowest rule, one per pinned unit | No |
-| F11 | **Defect in this WO, found by CI.** The journal vector passed `--system`, which never opens the file a unit run as a regular user writes to (§0.4). The answer was PID 1's lines without the unit's own, and nothing said so | `systemd.ts` `vectorFor`, SYS-5/SYS-7 | defect, fixed | `--system` dropped from `journal` only. `--unit=` matches only fields journald sets (`_SYSTEMD_UNIT`, or `UNIT` from PID 1), so no file opened adds a forgery. The cost is a stated limit: a node user that can open only its own file gets exit 0 and what that file holds | Gate: confirm the trade (a regular-uid unit's lines read, against a partial view going undetected for a node user without the journal's group) |
-| F12 | **Defect in this WO's tests, found by CI.** The NODE-1 pin-approve test compared the manifests by a regex that never matched the pretty-printed `generated_at`, so it passed only when both were built in the same millisecond: always on the build host, not on a loaded deletion shard. Two tests were also not Windows-true: `B.txt` beside `b.txt` on a case-insensitive file system, and an `svc:` domain that SYS-2 refuses off Linux | `node/start.test.ts`, `list.test.ts`, `construction.test.ts` | test defects, fixed | The manifests are compared parsed, without `generated_at`. The list fixture is `C.txt`. Off Linux the construction test asserts SYS-2's refusal | No |
+| F1 | **Item 8.** A cgroup per call needs the release unit to delegate one (`Delegate=yes`); a helper process is outside the scope fence. Nothing built; F46 stays a stated limit (SYS-7) | `containment/systemd.ts`, the release unit | flag and stop | Built in `CSR-WO-3000` | **Ruled (R1):** `Delegate=yes` is no new privilege; item 8 is built in `CSR-WO-3000` |
+| F2 | Item 10's check is a second layer. The strict JSON parser already refuses any number that is not finite (`number out of range`), so no sealed state can carry an infinite expiry, and the check cannot be shown red | `transport/request-state.ts` | WO mechanism vs its acceptance | Built, labelled `belt-and-suspenders:`, exempt with its reason; its test shows the parser's refusal | Confirmed (R1) |
+| F3 | The lockdown's scope grew past the WO's three groups: every global binding's value, the two importable module objects, what global getters hand out, and the console (§0.2) | `node/lockdown.ts` | scope, flagged | Keep: each was an edition route the probe reached | Confirmed (R1) |
+| F4 | `EventEmitter.prototype`'s capture-rejections default stays writable: Node assigns it on every new emitter, so it can be neither an accessor nor frozen; it is sealed, every other member read-only | `node/lockdown.ts`, NODE-3 | limit, stated | Keep stated; an edition reaches no emitter's prototype without `process` | No; stated (R1) |
+| F5 | The reach harness stays stricter than dispatch after item 5: it ends a run at its handler's settle, so an operation the handler did not await is a red result there, though the node now waits for it | `containment/harness.ts`, SYS-14 | decision, stated | Keep: a tool should await what it starts | Confirmed (R1) |
+| F6 | Memory a built-in reuses between calls is readable by a later call's edition code, and an earlier call's credentials sit there. Open on the base too | `node/lockdown.ts` | High; fixed (R1-1) | Turn the reuse off before the freeze, and check it at start (NODE-4). Cost measured (§9) | Ruled: fix in R1. **Fixed** |
+| F7 | An edition can reach and cancel timers it did not create, the call's limit among them. RULES had said the class was closed | `node/lockdown.ts`, `containment/own.ts` | Medium; fixed (R1-2) | A facade for the timer globals that hands out opaque frozen handles and clears only its own; the core keeps its own captures (NODE-5) | Ruled: fix in R1. **Fixed** |
+| F8 | A core promise settles on the handler's own value, so a value of the handler's shaping can keep the call from being answered or audited | `transport/dispatch.ts` | Medium; fixed (R1-3) | Box the settled value; refuse a result that carries a `then` as `handler-result`, with its row (SYS-17) | Ruled: fix in R1. **Fixed** |
+| F9 | A value a handler returns or was handed is read again after the handler: the result (cap and reply), the arguments (their digest) and the client's capabilities | `transport/dispatch.ts`, `transport/server.ts` | Medium; fixed (R1-4) | Read once, inside the call: serialize the result once and send what was measured; digest the arguments before the handler; hand it a frozen copy of the capabilities (SYS-17) | Ruled: fix in R1. **Fixed** |
+| F10 | A built-in module's export reaches an edition, and its process-wide options are writable; the audit seam shares the console's state with edition code | `node/lockdown.ts`, `transport/server.ts`, `node/start.ts` | Low (the third stop condition); fixed (R1-5) | Freeze the export and its option objects; give the seam a writer of its own (NODE-6) | Ruled: fix in R1. **Fixed** |
+| F11 | **Restated (R1's adversarial pass).** A request's input responses are handed to the handler as sent, not as a frozen copy: a copy reads them all at once, and the core reads them lazily (N1, N2; measured: two tests failed with the copy). A handler that reshapes them can keep its own call's refusal row from being written, or change what it names; the call is still refused | `transport/dispatch.ts` | Medium; fixed (R2) | Copy them when the request is read, hand the frozen copy, build the matcher from it (SYS-17, N1, N2) | Ruled: fix in R2. **Fixed** |
+| F12 | On a seam-only node, edition code writes to the same stderr through the global console, so it can write a line that looks like a seam line. With an audit store, the store is the record | `node/start.ts` | limit, stated (NODE-6) | Keep stated: an operator who needs the record runs a store | No |
+| F13 | The reach harness (`containment/harness.ts`) awaits a handler's value itself, outside dispatch, so SYS-17's read-once does not cover it | `containment/harness.ts` | limit, stated | Keep: the harness runs only in a process no node has locked down (NODE-3's limits), as a test tool | No |
+| F14 | NODE-4's cost: a small buffer from a string allocates about 20 times slower; a call through the transport took about 3 to 20% longer (§9) | `node/lockdown.ts` | cost, measured | Keep: the alternative leaves credentials readable | Confirm |
+| F15 | A kind of edition file whose run-time rules the supply boundary does not model reaches `process` after the lockdown, and from it every built-in module | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | Critical; fixed (R2), its install-shape remainder fixed by construction (R3, F21) | An allowlist of module kinds: refused statically (rule (h)) and at load (a hook the lockdown holds, checked at start) (NODE-7) | Ruled: fix in R2. **Fixed** (R3 closes the class, NODE-9) |
+| F16 | A process-wide global reports other calls' request data, credentials included, to edition code | `node/lockdown.ts`, the supply boundary | High; fixed (R2) | The timeline's globals removed at load and named in the boundary; the global clock holds the clock alone; the core reads its own capture; the other process-wide globals swept (NODE-8) | Ruled: fix in R2. **Fixed** |
+| F17 | A value the core hands a handler leads to the core's own state for the call: the handler can end its own call early, recorded as a timeout, or have a real timeout recorded as a disconnect. Only its own call | `transport/dispatch.ts`, `containment/own.ts` | Medium; fixed (R2) | A signal of the handler's own, aborted one way by dispatch, linked to no signal of the core's; the kind of the end is dispatch's own flag (SYS-18) | Ruled: fix in R2. **Fixed** |
+| F18 | One edition's failure or busy work stops the process, or holds other calls past their limits; the calls in flight get no answer and no row, or a row that says `ok` | `node/start.ts`, `transport/server.ts`, `transport/dispatch.ts` | Medium; fixed (R2), the busy-work part stated | A last resort on the entry's process: every call in flight answered and recorded, the node's row, the store checkpointed, exit 1. A result past its limit is recorded as the limit's. Busy work stated as the in-process limit with its measured bound; a process per edition is the remedy (SYS-19) | Ruled: fix in R2. **Fixed**; busy work stated |
+| F19 | A result's own code runs outside its call's context when the result is read, so a cage use from there is refused but recorded against the wrong actor | `transport/dispatch.ts` | Low; fixed (R2) | Read the result inside the call's context (SYS-17) | Ruled: fix if small. **Fixed** |
+| F20 | Leads, not reproduced as harm: a few shared objects stay writable while nothing reads them, and some process-wide state is shared between editions (a channel between editions, no reach into the core); a result that is no object is recorded `ok` and answered 500 | `node/lockdown.ts`, `transport/dispatch.ts` | Low; handled (R2) | See §10: the shared objects frozen; the process-wide state stated in NODE-8's sweep; the no-object result recorded as what it is | Ruled: fix if trivial. **Handled** |
+| F21 | **Stop (R2's adversarial pass).** On an install whose edition lies outside the dependency tree, a file of the edition that the supply boundary never reads still loads after the lockdown, and reaches `process`, the operator's files and other calls' credentials, through the real entry. Older than R2 (R1's head and `main` have it). A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8) | `test/boundary/supply-boundary.ts`, `node/lockdown.ts` | High (Critical in effect, on that install shape); fixed (R3) | By construction (NODE-9): the node loads, of an edition, exactly the files the boundary's walk read, with the bytes hashed at start, on every install shape; everything else of an edition is refused at load | Ruled (after R2's stop): fix in R3, structurally, since F15 and F21 share a cause. **Fixed** |
+| F22 | The static rule (h) reads one malformed shape of `package.json` otherwise than Node does, so it misjudges a file's kind; the load hook still refuses it | `test/boundary/supply-boundary.ts` | Low; fixed (R3) | Each `package.json` read with the strict reader: a key given twice is a finding (package-json at the root, an unreadable scope below it) | Ruled: ride along in R3. **Fixed** |
+| F23 | The clock's function behind the global clock (NODE-8) was not frozen: a writable object every call reaches, a channel for edition data only (no core reader) | `node/lockdown.ts` | Low; fixed (R2) | Frozen with its object; a row | No; fixed |
+| F24 | Leads, not reproduced: a difference between two readers of the same edition file (on F21's install shape only); and a window at start, before the entry installs the last resort, in which an edition's failure would end the process without it | the supply boundary; `node/cli.ts` | Low; fixed (R3) | The last resort installed by the entry before anything of the edition is imported, bound to the prepared node and then the running one; the transport answers 503 (`node-starting`) until it has started (SYS-19). The two-readers lead is closed: an edition's files load as JavaScript only (NODE-9) | Ruled: ride along in R3. **Fixed** |
+| F25 | **R3's adversarial pass.** With the operator's setting that keeps install-link paths (a flag, in `NODE_OPTIONS` or on the command line, or its environment variable), a later import of a folder or linked edition follows its install link afresh, so a link retargeted after the walk by someone with write access to its directory leads to files the walk never read, which then run | `node/cli.ts`, NODE-9 | Medium; fixed (R3) | Refuse the setting at start, by every spelling (NODE-9), with a row | **Confirm:** a start refusal an operator who sets it will meet |
+| F26 | Under the same setting, a listed module can be evaluated twice by a second spelling of its path; the bytes are the hashed ones | NODE-9 | Low; closed by F25's refusal | None beyond F25 | No; logged |
+| F27 | NODE-9's text said a package `imports` map always lands on a file; it can land on a built-in, which the hook admits like any `node:` import (the boundary refuses the specifier statically) | `node/RULES.md` | Low; the text corrected (R3) | Stated as measured | No; logged |
+| F28 | The static boundary admits a few import spellings that the node then refuses at load (a search or hash on a file, a value import of the core, a path through the process's own root), so such an edition passes the boundary and never starts. It fails closed | `test/boundary/supply-boundary.ts` | Low; open | Refuse the same spellings statically, so the two layers agree | No; logged |
+| F29 | **Stop (R3's adversarial pass, measured by the builder).** Installing an edition the supply boundary admits can run code at install time, before any node exists, by a route the boundary's install-time rule does not read. Measured with the documented install command; the boundary reports no finding. Older than R3 | `test/boundary/supply-boundary.ts`, the documented install | High; fixed (R4) | Both, as ruled: the documented install runs no install-time code (RI-40), and the boundary refuses the route by an allowlist (rule (g)) | Ruled (R4) |
+| F30 | Lead: on CI's Windows runner, Node spells a module path otherwise than the kernel's real path (a short name) with no setting at all, the condition behind F25. NODE-9 keys by the real path and held in CI's suite there; no route was reproduced | NODE-9 | Low; lead | Measure on Windows in the next adversarial pass | No; logged |
+| F31 | NODE-9 admits every built-in at run time: what an edition's listed files may import of Node is the boundary's static rule, so the guarantee for a file holds where the boundary passed it | NODE-9 | ruled, built (R4) | Each edition and fixture declares its built-ins; the boundary and the node's hook each refuse an undeclared one, the node's set frozen at start (NODE-10). The release tests' fixtures that wrote files moved their writers into core modules | Ruled (R4) |
+| F32 | **R4's first adversarial pass, on R4's unpushed head.** The first allowlist admitted values and files npm acts on at install: the core's peer by any spec, which let the edition name what npm installs as the core, and a file at the root that npm reads to decide what it installs. Measured with a plain install | rule (g) | High; fixed (R4) | The peer by an exact version only; every file at the root held to an allowlist | **Confirm:** found and fixed in the round, before any push, as part of R4-2's ruled scope |
+| F33 | NODE-10's run-time layer holds imports; a function of `process` that hands out a built-in without an import is held by the boundary alone (rule (c)), as before R4. NODE-10's text said a gap in either layer is not a gap in both, which held only for imports | `node/RULES.md` | Low; the text narrowed (R4) | Stated as measured | No; logged |
+| F34 | **Stop (R4's second adversarial pass, reproduced by the builder).** Installed by name from a registry, npm follows the registry's copy of an edition's fields, which the boundary never reads; an edition admitted from its own package can then be installed with other fields, a substitute for the core among them. Reproduced against a loopback registry with scripts disabled. The recipe's checked tarballs hold | rule (g), RI-40, the documented installs | High; closed (R5) | Ruled: R5, a class-level redesign of where installs come from. One checked bundle is the only install source, installed offline from its lockfile; start checks the installed tree against it, the check on and off (RI-41 to RI-43, §13) | Ruled (R5) |
+| F35 | **R4's second pass.** An edition named as the core or as a package of the core's tree is installed in that package's place: measured with the release rules' install command (the core's dependency resolved to the edition) and with the teaching README's (the core replaced). The core imports its tree before the lockdown, so that code would run unlocked (read) | rule (g) | High; fixed (R4) | Refuse a name of the core's tree, read from the core's manifest and the lockfile | **Confirm:** fixed in the round |
+| F36 | **R4's second pass.** An edition's root could hold an entry that npm turns into an install-time build when the package is published (a build file by a licence's name, or a directory by a build file's extension). Measured on a loopback registry: npm's build tooling ran and the install failed; no code of the edition's ran | rule (g) | Medium; fixed (R4) | Every root entry held to an allowlist: a directory by a plain name, anything else a walked file or a named kind | No; logged |
+| F37 | **R4's second pass.** The exact-version pattern admitted a value npm reads as a tag (too large) or with a leading zero. Fails closed unless the core's own publisher adds such a tag | rule (g) | Low; fixed (R4) | Refuse a leading zero and an unsafe size | No; logged |
+| F39 | **R4's third pass, on the fixes for F35 to F37.** The core's tree by name is read from the repository's lockfile, but the release rules' install command resolves the core's tree afresh, so a package an in-range upstream release adds to the tree is outside the list: an edition by that name is installed in its place. Reproduced by the builder against an honest loopback registry. Needs such an upstream release | rule (g), RI-40 | Medium; closed (R5) | Closed with F34: the tree is installed from the bundle's lockfile, never resolved, and start checks it (§13) | Ruled (R5) |
+| F40 | **R4's third pass.** Three Lows on the name check: a `name` that is not a string skips it (the install then fails, and Node refuses such a package at start, so it fails closed, measured); the walk over the lockfile visits a name once and looks it up only beside its parent or at the top (latent: today's lockfile is flat); on the operator's own install, the operator's dependency key decides the slot, which no rule over the edition's package sees (a limit) | rule (g) | Low; closed (R5) | A name must be a string; the core's tree is read from every lockfile path; the operator's own dependency key is gone with the operator's own install (§13.1) | No; logged |
+| F38 | **R4's passes.** The documented-install scan read a workflow's one-line commands only, Markdown only, and missed two spellings of the clean install; two spike programs' comments gave an install without the flag | `test/boundary/install-time.test.ts` | Low; fixed (R4) | The scan reads run blocks, the harness's and the spikes' programs, and both spellings; the comments carry the flag | No; logged |
+| F41 | **R5, found by the builder before any push.** The first development-tree check recognised a development tree by what it was not (no install root), so a core copied or linked outside an install started with the check off and nothing checked | `release/start-check.ts` | Medium; fixed (R5) | The development tree named positively, as the repository's own workspace; every other core outside an install refused (RI-44), with tests of the hostile shapes | **Confirm:** found and fixed in the round, in R5's own code |
+| F42 | **Stop (R5's adversarial pass, reproduced by the builder).** The development tree is recognised by its root's `package.json` (its name and workspaces), which a copy of the whole workspace carries too. Started from such a copy with the check off and no bundle, the node runs with its installed packages unchecked. Needs the launcher to choose the entry and set the check off | RI-44 | Medium; ruled (R7): stated as a limit of development mode | Recognise the workspace by more than a name it carries: its installed packages held to the repository's lockfile, or the edition resolved to a package of the same workspace; or rule that a launcher which starts a copy with the check off is inside the launcher's trust anchor (the gate's ruling of 2026-12-09) and state it as a limit. **R6:** the tree is now held to the lockfile it carries (RI-45), which a copy's writer also writes, so the copy is still not held to the repository (reproduced on R6's head). Open: what anchors the lockfile, or the ruling above. **R7 (the gate's ruling):** with the check off the tree has no anchor of its own, so this is a limit of development mode, which is no boundary; RI-44 to RI-46 are its drift diagnostics, and the mode is explicit and loud (RI-47) | Ruled (R7) |
+| F43 | **R5's adversarial pass, reproduced by the builder.** A bundle written by hand could place the edition where a package of the core's tree installs, under that package's name, from a tarball that names itself otherwise. Rule (j) read names only from the tarballs, so it passed the bundle with no finding; installed as documented, the node started with the check off and on, and the edition's code ran when the core loaded that package, before the lockdown. Needs a bundle the bundle tool did not write | rule (j), RI-41 | High; fixed at the boundary (R5); the start side open | Fixed: rule (j) refuses an edition named as a package of the core's tree, and any installed package whose `package.json` names another package than its path installs. Open, for the gate: start holds the tree to the manifest, not the manifest's layout (F50). A start-side layer would refuse an edition whose name another installed package depends on, or hold the edition's directory to NODE-9 before it is admitted; both change start or the lockdown's order. **R6:** closed for the reproduced shape: start refuses an edition away from its own name's place, misnamed, or borne or declared by a package of the core's tree, the check off and on (RI-46). RI-46 holds the place and the name, not the bytes of the core's tree (F50) | Ruled (R6); closed |
+| F44 | **R5, found by the builder.** npm's check for a newer npm asks the registry even with `--offline` (measured, npm 11.19.0) | the documented install | Low; fixed (R5) | `--no-update-notifier` on the documented install's command line; the network-off test logs every connect and lookup | No; logged |
+| F45 | **R5, found by the builder.** A bundle's package path admitted a dot segment | `release/bundle.ts` | Low; fixed (R5) | The path pattern refuses one; both path checks tested, each with a row | No; logged |
+| F47 | **R5's adversarial pass.** The exported in-process start (`startNodeFromEnv`) has no bundle check, and its `release-integrity-off` row says `development` for any tree, an installed one included. The launcher imported the edition before the call, so no check of the core's could come first; the harm is a row that misnames the tree | `node/start.ts` | Low; fixed (R7) | Fixed: the row names where the core lies and how the node started, and an installed core started in this process is refused, since only the entry holds an install to its bundle (RI-47) | **Confirm:** an edition's author who starts an installed core in process meets the refusal |
+| F48 | **R5's adversarial pass.** RI-42 said every flag on the command line wins over any `.npmrc`; a setting the command line does not give can still change what npm installs (one that omits a kind of package, measured). Start refuses such a tree as `bundle-differs`, so it fails closed | RI-42 | Low; the text corrected (R5) | Stated as measured | No; logged |
+| F49 | **R5's adversarial pass.** A lockfile entry's `bin` value is not read by rule (j); inert under `--no-bin-links` | rule (j) | Low; open | Drop `bin` from the bundle's lockfile fields, since a release links no bins | No; logged |
+| F50 | **R5's adversarial pass, by reading.** Start compares the tree with the operator's manifest, which carries no mark that rule (j) passed it, so a bundle the boundary never checked starts if the tree is its own | RI-43 | Low; stated (R5) | Stated as a limit in release/RULES.md: running the boundary before installing is the recipe's step 2 | No; logged |
+| F51 | A test of the audit row for a refused prompt asserts that no row holds any four characters of a fixed value; the rows also hold random digests, which can hold four of them by chance (seen once in R5's runs) | `test/transport/resources-prompts.test.ts` | Low; open, older than R5 | Use a value with a character no digest's alphabet has | No; logged |
+| F52 | **Stop (R6's adversarial pass, reproduced by the builder).** RI-45 reads the pinned packages' directories, the workspaces' and the pinned packages' own dependency directories, and the top by declared names. Node's resolver searches further: four installs outside those places, each by a writer of the install alone (not the lockfile, not the core's source), started with the check off, and the planted code ran before the lockdown. RI-46's walk reads the same model, so it reads a package the resolver does not load | RI-45, RI-46 | Medium; ruled (R7): stated as a limit of development mode | For the gate: hold every directory on each package's resolution path as Node's resolver walks it, and require real directories where the lockfile has no link (which changes the deletion runner's and the tests' copies); or state RI-45 as a drift diagnostic with these limits. **R7 (the gate's ruling):** stated as a limit of development mode; RI-45 and RI-46 stay as its drift diagnostics, and the resolver-path extension is not built (RI-47) | Ruled (R7) |
+| F53 | **R6's adversarial pass.** RI-46's text first said a bundle no boundary checked is held too. RI-46 holds the edition's place and name; the bytes of an installed tree are held to the operator's manifest only (F50) | RULES RI-46 | Low; fixed (R6) | The text says what RI-46 holds | No; logged |
+| F54 | **R6's adversarial pass, by reading.** In a development tree, a schema worker replaced after start loads the tree again with no check; RI-45 runs at start only | RI-45, the schema pool | Low; stated (R7) | Stated with RI-45's limits, as a limit of development mode (RI-45, RI-47) | No; logged |
+| F55 | **R6's adversarial pass, by reading.** Honest trees RI-45 would refuse: a configured npm cache (only npm's default is read); a tarball in a format whose header fields the reader takes differently from npm's extractor, or with an entry type npm extracts and the reader drops; a lockfile with a bundled dependency, an integrity other than SHA-512, a git dependency, or an install that omits development packages. None occurs in this repository | RI-45 | Low; open | Widen the reader to npm's extractor, or state the shapes it refuses | No; logged |
+| F56 | **R6, found by the builder.** The F42 test copied a package where the tree it copied from held a link, so the copy was a link too, and the test's write reached the repository's own install (in the deletion runner's copy, and the worktree). RI-45 refused the tree that followed | `test/node/bundle.test.ts` | Low; fixed (R6) | The copy follows the link; the install was reinstalled | No; logged |
+| F57 | **R6, found by the builder in CI.** RI-45 first listed the top of the install, where concurrent tests add and remove fixture packages, and refused a tree whose fixture vanished mid-read. It now reads the top by the names the lockfile declares, never by listing | RI-45 | Low; fixed (R6) | Fixed | No; logged |
+| F58 | **R6, found by the builder.** RI-18 counted the verifier's modules as 22; the closure test lists 26 | RULES RI-18 | Low; fixed (R6) | The count is the test's | No; logged |
+| F59 | **R6, CI's Windows leg.** The edition check names a package of the core's tree by its path below the root, which it reads by real path; where the root was given by a short name (a Windows temporary directory), the name fell back to the absolute path, and two tests that assert it failed | RI-46's message | Low; fixed (R6) | The root is tried as given and as its real path | No; logged |
+| F60 | **R7's adversarial pass, reproduced by the builder.** `prepare`'s entry label is a public argument. A caller in the node's own process that passes it starts an installed core there with no bundle check, and its `development-mode` row reads as the entry's. The class is older: R6's argument was public too | RI-47, `node/start.ts` | Low; stated (R7) | Stated: on the in-process path the label and the installed-core refusal are what the caller declares, diagnostics of code already inside the node (RI-20). The entry and `start.ts` are separate modules, so no label the entry can pass is out of another importer's reach | **Confirm** |
+| F61 | **R7's adversarial pass.** A caller that builds its own settings with the check off reaches development mode without the setting; the stderr line names the two settings as fixed text | RI-47, RI-20 | Low; stated (R7) | Stated: the one reader holds for the entry and for `captureSettings`; a caller that builds settings is code inside the node | **Confirm** |
+| F62 | **R7's adversarial pass, reproduced by the builder.** `startNode` reads a prepared node by its properties, so an object `prepare` did not make serves with no row and no line, and `/health` reports whatever release it holds. Older than R7 | `node/start.ts`, RI-47 | Low; stated (R7) | Stated with F61. A brand check on `startNode` would close one door of a path that has others (the transport takes its release report from its caller) | **Confirm** |
+| F63 | **R7's adversarial pass, reproduced by the builder.** The unit marker is overridden or unset by the unit's own environment settings, with node still the main process, and systemd before 248 sets no marker | RI-47 | Low; stated (R7) | RI-47 names both among what cannot be told apart; the README gives the version | No; logged |
+| F64 | **The external red team, confirmed by the architect.** The supply check ran the edition it judged: the export check imported an edition whatever its static findings but one rule's, in a child with no lockdown, the caller's whole environment, the repository as its working directory and no time limit, so an edition's code ran as the operator before any rule had cleared it | rule (k), `test/boundary/supply-boundary.ts`, the child | Critical; fixed (R8) | No edition code runs while any finding stands; the export check runs the edition as a node would, locked down and through the load hook, from a copy in scratch outside any checkout, with an empty environment, its own working directory, no grant to write and a time limit; a bundle's core is judged by its bytes first | No; fixed |
+| F65 | **The external red team, confirmed by the architect.** Rule (c) read an identifier in a class's heritage clause as a type, so a network global named only there passed the boundary, and the class handed it back at run time | rule (c), NODE-11 | High; fixed (R8) | The boundary reads every identifier as a reference but in the name positions it lists, tested over every value position against every forbidden name; the lockdown deletes the network globals, so either layer alone holds | No; fixed |
+| F66 | **The external red team.** The export check had no time limit, so an edition that kept its import running held the check forever | rule (k) | Low; fixed (R8) | A time limit and a kill signal; the edition is refused at the limit | No; fixed |
+| F67 | **R8's adversarial pass, reproduced by the builder.** After the lockdown the global object still holds, under a symbol key, the dispatcher the global `fetch` used, which opens a connection without it; it is created when the core's lockdown module loads, and the lockdown's check reads names only. An edition reaches it only through the global object, which also holds `process`, so it adds nothing to what that object already gives. The boundary refuses every name for the global object, and a reachability sweep from what an edition holds (about 16,000 objects, after the lockdown) found no route to it | NODE-11 | Low; stated (R8); **closed in R12** | R12: the premise "which also holds `process`" no longer stands, so the binding is closed, not stated. The lockdown deletes each configurable symbol-keyed binding of the global object but the tag, and gives each other one (Node's HTTP client keeps two, not configurable but writable) a frozen empty object, made read-only; its check refuses anything else (rows `lockdown-symbol-bindings`, `lockdown-verify-symbol-bindings`) | Fixed |
+| F68 | **R8's adversarial pass.** A named pipe in an edition's source directory stops the static check before its export check's time limit applies: one named as a nested `package.json` is read and blocks; one under another name is skipped by the walk, and the copy into scratch then throws, which refuses the edition by exception rather than a finding. npm extracts no named pipe, so a bundle cannot carry one | rules (h), (k) | Low; fixed (R9) | The core's walk returns every entry that is neither a file, a directory nor a link; the boundary refuses each by name and reads nothing more, and the loader refuses the tree before it reads its `package.json` | No; fixed |
+| F69 | **R8's adversarial pass.** The export check alone (`runExportCheck`), exported for the tests, does not check the edition's name itself: a name with dot segments copies outside its scratch directory. `checkEdition` runs it only after the static rules refuse such a name | rule (k), the tests' entry point | Low; fixed (R9) | The core's loader refuses a name npm would not install, whoever calls it; tested through the export check alone | No; fixed |
+| F70 | **R8, found by the builder in the full check.** Suites that start a node in their own process called the global `fetch` after its lockdown, which R8 deletes | the tests | Low; fixed (R8) | Each such module keeps its own reference, taken when it loads; NODE-11 says so | No; fixed |
+| F71 | **A further outside review of R8's head, confirmed by the architect.** An edition the boundary admitted defined an accessor on `Object.prototype` and read it through a name it never bound, which V8 resolves through the global object's prototype chain, so the accessor ran with the global object, and through it `process`, in reach. The node's lockdown freezes `Object.prototype` first, but `pin approve` imported the edition in the operator's process with no lockdown: R8's Critical class, a second road to edition code | NODE-12, rule (c), `pinning/cli.ts` | Critical; fixed (R9) | One function imports edition code; pin and the export check reach it only through the core's locked-down child loader, and a structural test holds every load site to FEEDBACK §17.0's list. Rule (c) refuses every name a file does not bind unless it is a permitted global, and writes to the built-ins | No; fixed |
+| F72 | **The same review (RT8-2).** An entry that exports `then` makes its module namespace a thenable, so the import resolves to whatever that `then` chooses, not the edition's namespace | NODE-9, rule (c) | Medium; fixed (R9) | The one import requires a module namespace back; the boundary refuses a `then` export in any form. Stated limit: a `then` that resolves with another module's namespace passes the runtime check; the static rule refuses it, and without the boundary the export check sees the namespace the node takes | No; fixed |
+| F73 | **The same review (RT8-3).** The export check's child could read any file, `/proc/<parent>/environ` included | NODE-12 | Low; fixed (R9), but see F79 | The child's read grant is its scratch install; a report that says it can read outside is refused. Node 24's permission model does not limit the network, stated in NODE-12's limits. A link the edition ships is followed by the permission model, so the read reaches outside through it (F79, open) | No; F79 |
+| F74 | **The same review (RT8-4).** The list a definitions builder built was checked for its shape but not walked for controls, and a configuration schema's JSON-ness was judged by stringifying it, which runs its own `toJSON` | rule (k) | Low; fixed (R9) | The built list is walked as an exported one is; the schema is plain JSON by its structure | No; fixed |
+| F75 | **The same review (RT8-5).** The boundary's command and pin printed an edition's own text as it came, so an escape sequence reached the operator's terminal | rule (k), pin | Low; fixed (R9) | Both escape control and format characters with release's `printable`; pin's own copy is gone | No; fixed |
+| F76 | **R9, a decision.** The permitted globals are every own property of the global object after the lockdown except those that load code, reach the process or the global object, hide what they do, or reach another thread or process-wide state (about 110 names). The first-party editions use 23 of them | rule (c) | Low; decision-needed in R9; **narrowed (R10-5)** | The gate narrowed it: the list is the 22 names the first-party editions use (measured with the list emptied; R9 recorded 23, and R10's measurement of the same editions finds 22), and NODE-12 says how a name is added; every other is a finding, each removed name named by a test | No; ruled (R10) |
+| F77 | **R9, a stated limit.** Rule (c)'s write check follows a write's target to a global by name, not through an alias (`const p = Object.getPrototypeOf({}); p.x = 1`) | rule (c) | Low; stated (R9); **narrowed in R10** | R10 follows a destructured or copied defining function, a comma, `call`, `apply`, spread arguments and a prototype through an instance (F82). A built-in held in a binding, an array or a parameter is still not followed; under the gate's clause it is Low, because a committed test imports each of eight such forms locked down and shows the write refused (`free-names.test.ts`, NODE-3) | No; logged |
+| F78 | **R9, found by the builder.** The hostile teaching tests built each hostile edition's manifest by importing it into the test runner's own process, which ran the edition's load-time code there | `packages/teaching/test/hostile.ts` | Low; fixed (R9) | The manifest is built from the test's own copy of the tool | No; fixed |
+| F79 | **R9's adversarial pass.** Pin's locked-down child loads an edition no check has read, so the edition can name `process`: it forged the child's report, reached the network, and read outside its copy through a shipped link, the operator's process environment included. No document orders the boundary check before pin | NODE-12, `node/edition-loader.ts`, `pinning/cli.ts` | High (Critical if pinning an unchecked edition is a supported flow); **fixed (R10-1)**: the loader runs the static rules on its copy and loads nothing while one finds anything, holds the child to the digests they read, and refuses links | Pin loads only an edition its checker has passed (the checker into the core, or a checked bundle only); the loader refuses links as it refuses special files; NODE-12 states the child as a second layer, not the edition's whole hold | **Yes** |
+| F80 | **R9's adversarial pass.** `pin approve` shows a diff and writes a manifest built from two separate reads of the edition's live list, so an edition with no findings shows one and writes another | `node/edition-child.ts`, `pinning/cli.ts` | High; **fixed (R10-2)**: one plain copy, its hashed entries returned as data; the diff and the manifest are built from those | The child returns one manifest built from one plain copy; the parent computes the diff from the old and new manifests as data | **Yes** |
+| F81 | **R9's adversarial pass.** Rule (c) binds a name in a parameter's default to a function declared in the body; V8 resolves it outside the function, so the global object's prototype chain answers it. Locked down it reaches the withheld globals, not the forbidden ones (each refused by name, measured) | rule (c) | Medium; **fixed (R10-3)**: a parameter's default resolves outside the body's names; nine function forms tested against V8 | Resolve a parameter's default in the parameter scope, which the body's declarations do not reach; matrix cases for each function form | **Yes** |
+| F82 | **R9's adversarial pass.** Rule (c)'s write check misses a defining function reached indirectly, a prototype reached through an instance, and a built-in module's object (8 forms, rerun by the builder; **corrected in R10: 9 forms beside F77's alias**, counted from the pass's own probe) | rule (c) | Medium; **fixed (R10-4)**: 16 forms tested against V8, each refused; a binding's value is F77's limit | Follow those forms to their target and treat a built-in module's object as a global; or state the check as the lockdown's second layer (NODE-3 freezes each) | **Yes** |
+| F83 | **R9's adversarial pass, reported, not rerun by the builder.** The structural test finds load sites by their spelling; the pass planted seven other spellings of a load and each passed it. Its sweep found none in the tree today | `test/node/one-door.test.ts` | Low; logged | Read the sites from the binder, as rule (c) does | No; logged |
+| F84 | **R9's adversarial pass, confirming F72's stated limit.** A `then` that hands on a namespace of the edition's own passes the runtime check; the static rule refuses it | NODE-9 | Low; stated (R9) | As F72 | No; logged |
+| F85 | **R10's adversarial pass, rerun by the builder.** Edition placement: the name of an edition the loader admits can put the edition's own files where the core's scratch copy resolves its dependencies, so edition code runs in the loader's child before the lockdown and outside the one import, unseen by the static rules. Shown: a forged report, and a pin of entries the edition does not define. No road to `process` was found; the permission model held. The release path refuses such names already (read, not run) | NODE-12, `node/edition-loader.ts` | High (Critical on F79's scale); **fixed in R11** | R11: the loader's two roots, and the name refused before anything is copied (§19.1); the class held by `test/boundary/placement.test.ts` | Fixed |
+| F86 | **R10's adversarial pass, rerun by the builder.** The legacy `RegExp` statics (the last match and its parts, 19 accessors) are process-wide state the lockdown leaves settable and readable, and an edition reaches them without the name. Shown: a locked-down edition read the last match of the core's own route pattern, run after it loaded by the probe's code standing in for the core; a leak from the node's own serving path was not shown end to end, and a token was not shown to leak | NODE-3, rule (c) | Medium; **fixed in R11** | R11: the lockdown deletes every accessor of the constructor but the species getter, and its check refuses a process that keeps one (NODE-3) | Fixed |
+| F87 | **R10's adversarial pass, rerun by the builder.** 29 more write forms pass rule (c): a computed member name, a destructuring assignment or computed key of a defining function, `__defineGetter__` by `call` or `apply` (its target is the first argument), a comma, `??`, `|| **Low (R11)**: the committed limit test shows the lockdown refusing each of the 29 exact forms | R11: the forms in `test/boundary/free-names.test.ts`'s limit test; rule (c)'s write check stated as writes it can name directly (NODE-12) | No; logged | Add the 27 exact forms to the committed limit test, or state the rule as writes named directly, the lockdown being the layer for every other form | **Yes** |
+| F88 | **R10's adversarial pass.** An import with a query or a fragment passes the static rules and is refused by the load hook (fails closed); an edition's name is checked only after its files are copied into the scratch install | `node/edition-check.ts`, `node/edition-loader.ts` | Low; **fixed in R11** | R11: a relative import carrying a query string or a fragment is a finding (rule (b)); the name is judged before the copy (with F85) | Fixed |
+| F89 | **R11's adversarial pass.** The core's tree had three definitions; the loader's name rule and rule (g) read required dependencies only, so an optional package of the tree was admitted as an edition's name (refused by RI-46 in the node's start; the loader's separate roots held) | `node/edition-check.ts`, `node/edition-loader.ts` | Low; **fixed in R11** | One name rule over every dependency map (§19.4) | Fixed |
+| F90 | **R11's adversarial pass.** Rule (g) admitted a built-in's name and a `node_modules` segment the loader refused; both admitted a segment ending in a dot | `node/edition-check.ts` | Low; **fixed in R11** | The same one rule, refusing a segment ending in a dot or holding `~` too | Fixed |
+| F91 | **R11's adversarial pass.** The release check's slot refusal stated a reason Node 24.21 does not bear out (the ES lookup searches such a directory; CommonJS skips it) | `release/digest.ts`, RI-3 | Low (text); **fixed in R11** | The measured reason, in the comment, message, test and rule | Fixed |
+| F92 | **R11's adversarial pass.** In the node's own start RI-3 is the one layer against a `node_modules` slot, and neither the start nor the bundle tool reads the new name rule; a trailing dot on Windows is not measured | `release/tree-check.ts`, `release/bundle-tool.ts`, `node/names.ts` | Low (read, not run); **the readers fixed in R12** | The bundle tool and RI-46 read the one rule, which moves to `node/edition-name.ts` (§20.1). Separate roots for the entry wait on a later design ruling | Fixed (the readers) |
+| F93 | **R11's adversarial pass.** The structural test naming the loader's start of its child matches the function's name, not its importers | `test/node/one-door.test.ts` | Low | Backlog | Open |
+| F94 | **The third outside review of R11's head.** The static rules parsed a file that neither imports nor exports as a script, though Node runs it as a module, so the two read one file as different code and an edition hid a use of `process` from every rule; the lockdown left `process`, so it ran | `node/edition-check.ts` | **Critical** (architect confirmed); **fixed in R12** | Each file parsed in the module goal; a committed differential against V8 over the parse-goal class; the lockdown holds alone (F96) | Fixed |
+| F95 | **The same review.** The node's own start ran no static rule: only an operator step nothing verifies put an edition under them | `node/cli.ts` | Medium; **fixed in R12** | The entry runs the rules over the edition as installed, ahead of the lockdown, refuses on any finding, and holds the import to their digests | Fixed |
+| F96 | **The same review.** The lockdown left `process` and the process-wide globals on the global object, so any miss of rule (c), or a start that skipped the rules, was the whole process | `node/lockdown.ts` | Low; **fixed in R12** | The lockdown deletes them and closes the global object's symbol-keyed bindings; its check refuses a process that holds any | Fixed |
+| F97 | **R12's adversarial pass.** The lockdown deletes `navigator` but keeps the `Navigator` interface, whose getters might hand out the process-wide lock manager | `node/lockdown.ts` | — | Measured: every getter brand-checks and throws on another receiver; the constructor is illegal, a subclass too (§20.4) | Refuted |
+| F98 | **The same pass.** The deleted intrinsics are no longer reached by the deep freeze | `node/lockdown.ts` | Low (no road found) | A walk of everything reachable from the global object after the lockdown reaches none of them (§20.4) | Stated |
+| F99 | **The same pass.** The bundle tool read the name rule against the core it runs from, not the core it bundles | `release/bundle-tool.ts` | Low; **fixed in R12** | It passes the bundled repository's core; no test tells the two apart (§20.4) | Fixed, not proven apart |
+| F100 | **The same pass.** The format the rules judge reads a nested `package.json` the digests do not cover | `node/edition-check.ts` | Low (hardening) | The load hook refuses any format but a module, against the bytes the walk held (§20.4) | Stated |
+| F101 | **The same pass.** The global object's symbol-keyed bindings are closed once, at the lockdown, and the global object is not frozen | `node/lockdown.ts` | Low (hardening) | Node's two bindings are made read-only and not configurable; freezing the global object stays NODE-11's open question (§20.4) | Stated |
 
 ## 2. What was built
 
-- **Item 1, the systemd binding (G1).** `containment/systemd.ts` holds `SystemdBinding`, `systemdService` and
-  `vectorFor`, behind `cage.service`. `pinning/registry.ts`'s `defaultCageFor` opens the binding once when a served
-  entry names an `svc:` unit; where it cannot open, construction is refused (SYS-2). `transport/dispatch.ts` writes
-  the `service-call` row (SYS-9). The harness's `ChildProcess.prototype.spawn` shim admits the binding's marked
-  spawn (SYS-11). Rules SYS-1 to SYS-12 are in `containment/RULES.md`. RI-37's tripwire names `containment/systemd.js`
-  as the one module on the start path that names `child_process`.
-- **Item 2, the journal anchor (G2).**
-  - `AUDIT_ANCHOR_SINK=stdout-journal` and `AUDIT_JOURNAL_MIRROR=on|off` (`audit/config.ts`).
-  - `JournalAnchor`, `MirroredStore` and `verifyJournalAudit` (`audit/journal.ts`).
-  - `audit verify --anchor-journal <export>` (`audit/cli.ts`). The export form is
-    `journalctl _SYSTEMD_UNIT=<unit>.service --output=cat --no-pager > anchor-export.txt`.
-  - Rules AU-28 to AU-32 are in `audit/RULES.md`.
-- **Item 3, canonical form version 3 (G3).** A14 (the `svc:` entry is one unit, by systemd's grammar) and A10-3
-  (version 2 refused). Both runtimes implement it: `pinning/canonical.ts` and the Python oracle. There are 129
-  version-3 vectors. Versions 1 and 2's vectors stay frozen, and CI regenerates and diffs all three files. Every
-  non-manifest vector of version 2 is byte for byte in version 3, so no tool hash moved. `docs/canonical-form.md` is
-  version 3.
-- **Item 4, `Cage.list(dir)`** (`containment/cage.ts`): CNT-13 to CNT-15.
-- **Item 5, `definitions(settings)`** (`node/start.ts`, `pinning/cli.ts`): NODE-1, in a new `node/RULES.md`.
-- **Item 6, the cage kind (F7)**: `CAGE_METHODS` in `containment/cage.ts`, with a compile-time check that it covers
-  `Cage`. The supply boundary's `cage` kind reads it.
-- **CI**: the Linux test step writes a polkit rule for `clearseal-test-*.service`, for the runner's user only, and
-  sets `CLEARSEAL_SYSTEMD_TESTS=1`. The vectors step diffs versions 3, 2 and 1.
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| 4 (first) | a core factory that builds a live effect for any domain | `defaultCageFor` takes the pin gate's own admission alone, refuses a domain or class no admitted entry pinned, builds from the admitted entry's own parsed domain and the core's policy, and leaves the package entry | SYS-16 |
+| 1 | code from strings | refused on every start path (the entry's `#!`, the unit, the documented line, every test start); `startNode` checks it by trying, before the first edition import | NODE-2 |
+| 2 | shared built-ins an edition can alter | the core's own freeze walk from load-time captures: the language's intrinsics, the Node prototypes, every global binding's value, the two importable module objects, what global getters hand out, a console facade; override accessors on every prototype it reaches; `verifyLockdown` samples it, and `startNode` refuses an unlocked process | NODE-3 |
+| 3 | the in-process class's stated limits | each route re-read: closed by NODE-2/NODE-3 with its test, or still open with its reason (the emitter's capture-rejections default, operator-loaded code, the reach harness's settle); AU-32 re-read, still open by design; G6's limit closed | `containment/RULES.md`, AU-32, G6 |
+| 5 | a cage's operations in flight at its call's end | the cage counts every operation and every queued file step from start to settle; dispatch closes the cage to new work when the handler settles, waits for the count to reach zero within the call's limit, then reads the reaches and ends the cage in one step. An outcome that settles after the end is refused as a use after the end; the rename and the truncation run synchronously right after their checks; a truncate grows a file by at most one step | SYS-14 |
+| 6 | the call's token across shared code | chosen: the cage is the per-call object, every operation goes through the call's own cage, and the token is a second check; shared code gets no cage. An honest shared queue serves each call; a naive one fails closed; a hostile one acts only as the first call, in its domain, failing it. No tool's observable behaviour changed | SYS-15 |
+| 7 | two copies of one verifier race | one helper (`verifyWithin`) and one deadline answer for the node's verifier and the delegated approver's | G6 |
+| 8 | a process the child leaves in its group | ruled to `CSR-WO-3000` (F1); nothing built here | SYS-7 (stated) |
+| 9 | inherited accessors on the limit timer | confirmed closed by the freeze (the teaching edition's test, at import and in a call); `timerHolds` kept as a labelled layer with its rows | NODE-3 |
+| 10 | a request state that never expires | a non-finite expiry is refused before it is compared; a labelled layer (F2) | MR-5 |
+| 11 | an unbounded wait in the validation queue | each job has a deadline from entry, drawn from the pool's own limits (122 s under the defaults); with no worker left every queued and later job is refused at once | BI-18 |
+| 12 | a test limit its own instrumentation misses; duplicate CI runs | the SYS-13 test's shows get 2 s; honest children in SYS-7 and R2 run under the default; short limits stay only where reaching them is the point. a push runs `ci.yml` only on `main`; the check names are unchanged and `provenance.yml` keeps its own triggers | — |
+| R1-1 | memory a built-in reuses between calls | the pool turned off and both unsafe allocators made to answer cleared memory, before the freeze; checked at start | NODE-4 |
+| R1-2 | timers an edition did not create | a facade for the six timer globals: frozen handles with no prototype, a callback's `this` the handle, a clear acting only on the facade's own handles; the core's limits keep their captures at load; checked at start | NODE-5 |
+| R1-3 | a core promise resolving with a handler's value | the settled value boxed, so no core promise resolves with it; a result that carries a `then` refused as `handler-result` with its row | SYS-17 |
+| R1-4 | a value a handler returns or was handed, read again after the handler | the result serialized once and the reply sends the measured bytes; the arguments digested before the handler; a frozen copy of the capabilities handed to it | SYS-17 |
+| R1-5 | a built-in module's export with its process-wide options; the seam's writer | the formatter and its default options frozen and checked at start; the seam writes through a console of its own, in the transport and the node | NODE-6 |
+| R1-6 | an item-11 test bound to the wall clock; a row green but for another failure | the pool takes an injected queue clock, and the item-11 tests move it by hand; the row's test asserts the registry's own refusal, so a later check that refuses first no longer leaves it green (CI on `0ea5235`: every shard green) | BI-18, verify-before-register |
+| 13, 14 | stale status; tags not recorded | the README's status line; the CHANGELOG's tag lines after its conventions paragraph, no entry moved, and this WO's entry; the public work order | — |
 
-## 3. Tests
+## 3. Tests and red-proofs
 
-- `containment/systemd.test.ts` (16), hermetic. Stub programs in a fresh 0755 directory under the home directory log
-  their argument vector and environment; the binding's `owner` seam is the test's user. On Linux these cover:
-  - SYS-1 to SYS-11;
-  - the injection names, through the stubs and through the real `systemctl show`;
-  - the harness: declared, smuggled around the cage, a plain spawn, and a spawn through a reference taken before the
-    run.
-  Off Linux, the start check asserts the binding refuses, and the rest assert the platform and return, because there
-  is no systemd there.
-- `containment/systemd-real.test.ts` (2), on the Linux CI test job only. It creates its own transient
-  `clearseal-test-<random>.service`, runs show, restart and journal through the binding, then stops the unit. It also
-  runs two journal-anchored node runs as transient units and verifies their export: clean exit 0, a dropped
-  checkpoint exit 4, a truncation exit 1. It never touches another unit. It is in `unlisted.json`: it cannot run on
-  a deletion runner, and every control it exercises has a row on the hermetic files. **Skipped on Windows** (and on
-  any host without the flag): there is no systemd, and the test makes units only where a rule names them. It asserts
-  why and returns.
-- `audit/journal.test.ts` (14), `containment/list.test.ts` (5) and four NODE-1 tests in `node/start.test.ts`.
-- The F7 and definitions-function tests are in `boundary/supply-boundary.test.ts`. The A14 and A10-3 cases are in the
-  vectors, `construction.test.ts` and `manifest.test.ts`.
-- **Deletion rows: 46 new**, plus `manifest-versions` widened and two stubs regenerated (F8). Every new control has a
-  row, except four entries in `exempt.json`, each a layer or a compile-time check with its proof named:
-  - SYS-3's link and owner refusals;
-  - SYS-7's signal refusal;
-  - CNT-13's regular-file refusal;
-  - `CAGE_METHODS_COVER_THE_INTERFACE`.
+Every new control is red by its own assertion with its deletion stub applied (§4). These tests were also run on the
+base, `26f9bfe`, and are red there by their own assertions:
+- item 4's tests;
+- the lockdown tests of items 1 and 2;
+- item 11's queue bound and its two drains.
 
-  Every stub on a source file this WO changed (250) was applied and type-checked in a scratch worktree. Each of the
-  49 rows this WO added or changed is red by assertion (`--row`).
+Item 5's wait tests were proven red by their rows and by the paced probe with the synchronous steps made
+asynchronous, not run on the base. Item 6's three tests state behaviour that has held since R2 and pass on the base,
+as item 6 requires (no observable change). Item 10's test passes there because the parser already refuses (F2), and
+item 9 confirms that the freeze closes the route.
 
-## 4. Gates (on the build host)
+Every reproduction named in items 1 and 2 is a committed test written as edition code that the supply boundary
+admits: the teaching edition's lockdown test, which tries each route at import and in a call.
 
-At `54b7016` (the final code; FEEDBACK aside):
-- `npm run check`: exit 0. That covers the Node check, typecheck, lint and build; the coverage detector, 21 of 21; the
-  packages, 1,748 tests in 119 files; the spikes, 69 and 8; and `test:subset`, 5. On the build host the real-manager
-  file asserts why it did not run.
-- `node scripts/leak-gate.mjs --self-test`, `--tree` (1,254 files) and `--history` (161 commits): clean.
-- The deletion runner over this WO's 49 rows (`--row`): baseline green, 313 tests in 10 files, and 49 of 49 red by
-  assertion. The full run is the CI job (§8).
-- `main` had not moved since `ce2bd69`, so there was nothing to merge before parking.
+Two timing fixes:
+- Item 5's paced probe now awaits its own pool jobs in each trial. Before, a trial's pool work could overlap the next
+  trial, which landed 1 of 3 replaces instead of 3 of 3.
+- (Replaced in R1-6, below.) Item 11's queue-bound test used a worker that answers each validation in 300 ms, so no job times out and no worker
+  is replaced. A replaced worker's readiness window was missed on the build host under six parallel runs, and again on
+  CI's first run on the pull request; each time the queue was refused for that reason at the moment of the bound. The
+  test's assertions are unchanged. It passed eight of eight parallel runs on two CPUs and is still red on the base.
+  Under that much oversubscription, an older pool test ("at a 40 ms deadline…") also fails, on the base as on the
+  branch. It is not this WO's, and it passes on CI.
+- CI's first run on the pull request found one row green: the registry's forged-admission row (`verify-before-register`). Item 4's new check in
+  the cage factory refuses with words that the registry test's pattern also matched (a new layer masking an old row).
+  The test now asserts the registry's own message, and the row is red again.
 
-After the CI fixes (F11, F12), on the build host:
-- The deletion runner over this WO's rows and every row on the four changed test files (64 rows): baseline green,
-  372 tests in 14 files, and 64 of 64 red by assertion. That includes `systemd-unit-after-dashes`, whose stub was
-  regenerated with the same deletion because the journal vector is its context.
-- `npm run check`: exit 0, with the same counts as above.
-- The leak gate, `--tree` and `--history`: clean.
+**R1's red-proofs** (`test/node/edition-routes.test.ts`, with the probe at `test/fixtures/route-probe/`): twelve tests
+on the routes, each edition code that `checkSource` admits, run after `lockDown()`. On the tree before R1 (`0ea5235`) each is red by
+its own assertion. A later call's scan found an earlier call's signing input and signature in a reused block. A
+holder cancelled four of the core's timers, and the call went unanswered. A thenable result went unanswered. A result
+was serialized twice, and its reply was 200,171 bytes against a 4,096-byte cap. A rewritten argument's digest matched
+the rewrite. A forged capability was answered 200. Writes to the formatter took, and the seam line came out indented.
+On the fixed tree all twelve pass. A thirteenth, added after R1's adversarial pass, proves the cap is checked before the parse (§9.2). The start check's refusals are proven in a fresh process for each rule
+(`test/node/lockdown.test.ts`, "NODE-4 to NODE-6 (R1)…").
 
-## 5. Adversarial pass: an independent change review
+R1-6: the item-11 tests no longer read the machine's clock for their verdicts. The pool takes an injected queue clock
+(`queueClock`), which the tests move by hand. The queue-bound test holds one job in a worker that never answers,
+queues three behind it, and moves the clock to one millisecond short of the bound (nothing refused), then onto it
+(all three refused as past the bound). It passed six of six parallel runs on two CPUs. The no-worker test asserts the
+refusals' words and order, and no elapsed time.
 
-A fresh read-only reviewer (the `security-reviewer` agent: read, grep and glob only; no shell, no network) read the
-diff at `88ca47e` against an attacker model: A1, a caller with a valid token; A2, a hostile edition; A3, a local user
-who edits a file `verify` reads. Its invariants were I1 to I10, and it decided each of the WO's six attack classes
-with file and line:
-1. **Option injection:** covered. A14's grammar, `--` and `--unit=`, `shell: false`, bounded integers.
-2. **An alias or a link in the unit path:** covered. The `Id` check, show before restart, and no `/` in any name.
-3. **Environment leakage:** covered. `LANG=C` alone, `cwd /`.
-4. **A long or slow child:** covered. Timeout, cap and a group kill. Concurrency belongs to the transport.
-5. **A program swapped after start:** covered. Root-owned, the directories checked, and the identity checked before
-   every spawn. Only root could race the gap between that check and the exec.
-6. **A spawn smuggled through the harness:** covered. The module-private mark and its exact match; any other
-   prototype spawn throws; the unit must be declared.
+## 4. Deletion rows
 
-**Findings: 2 (none blocking), hardening 1, threat-model updates 4.**
-- **Medium, fixed (F7):** an edition prefix the core does not reserve. All fourteen prefixes the core's source quotes
-  are reserved now. "CSR-WO-3003: the reserved prefixes cover every upper-case variable name the core's source quotes"
-  fails on a new one. Row `startnode-core-prefixes-complete`.
-  While fixing it, an undeclared variable under the edition's prefix turned out to refuse start already (the schema
-  validates every prefixed variable). So `editionSettings` was left reading the prefix.
-- **Low, backlog (F6):** verify's cost per run.
-- **Hardening, taken:** `SystemdBinding.unit()` itself refuses a name outside the grammar, for every caller.
-  `systemdService` turns that throw into the promise's rejection, so the check is one check, not two. Its row's stub
-  follows it.
-- **Threat-model updates:**
-  - The core now spawns two fixed programs.
-  - The node's standard output is an audit anchor, and the journal export is an A3-writable input to `verify`.
-  - I10 needs the prefix rule, which is done.
-  - Version 3 refuses version 2.
+`controls.json` went from 969 to 994 rows: 35 added and 10 retired, with 4 exemptions added (each a labelled
+`belt-and-suspenders:` layer, verified green with its stub applied).
 
-The pass was source-read. Each named class is also exercised by the hermetic tests of §3, and the real-manager tests
-on CI.
+- **Retired:** the eight per-caller verifier rows, replaced by four rows on the shared helper (item 7; each names both
+  callers' tests, and G6 moved with them), and two list rows. One of those checked a copy of the operation's settle,
+  which is now removed; the other is now a labelled layer.
+- **Regenerated:** every row whose stub this WO's code moved.
+- **Run, one changed file at a time:** every row touching a changed source file, or naming a changed test file. Each
+  was red by its own assertion with its stub applied: 182 rows for item 5, 77 for item 7, and 124 for items 9 to 12.
+- **Two R3 rows** (the end in the read's step) now delete that end together with item 5's closing check on entry.
+  Either one alone keeps the late-reach tests green, as measured.
+- The coverage detector passes: 21 of 21.
+- **R1:** 19 rows added (NODE-4: 3, NODE-5: 3, NODE-6: 5, SYS-17: 8), so `controls.json` holds 1,013, and one exemption: the reply sending the measured
+  bytes, a labelled layer behind the read-once copy, green with its stub applied as measured. A row whose control the
+  start check samples deletes the check's clause with it, so the route's own test goes red; each check has a row of
+  its own. 25 stubs on R1's changed files were regenerated. One older row went green under the timer facade, which
+  now keeps an edition from the timer's prototype (a new layer masking an old row): its stub deletes the facade
+  with the prototype's freeze, and the row is red again. Every row on a file R1 changed, or naming a test R1
+  changed, is red by its own assertion with its stub applied, ids compared, in six streams. The first run of 196 had
+  186 red. Of the other ten, two were the row above and a stub that did not build. Eight were spoiled by a rename made
+  while the run read the tree. All ten were rerun with 62 more rows, 72 in all, and every one was red. After the adversarial pass's fix (the cap before the parse) every row on
+  `dispatch.ts`, or naming the route or limit tests, was run again: 76 rows. One went green, `output-cap`: the new
+  check refused its test's result first. Its stub now deletes both checks, and the new check has its own row. After
+  the reduction pass, every row on `lockdown.ts` was run again.
 
-The builder's own adversarial reads during the build changed the code before the review:
-- The SYS-7 timeout first waited for a grandchild that held the pipes. Now the child leads its own process group, and
-  the group is killed.
-- A mirror count row on every append would have doubled the log while the mirror stayed broken. Now it is written at
-  most once a minute.
-- `verify` orders by the signed count, so a duplicated or reordered line is tampering.
-- SYS-11 claimed every child process passes the shim. The synchronous family through a captured reference does not,
-  and the rule now says so. A test now covers the asynchronous captured path.
-- SYS-7's exit, signal and cap refusals were proven only through `show`, whose parser refuses them too. They are now
-  proven through `journal`, so each row's red is its own control's.
+## 5. Adversarial pass
 
-## 6. Reduction pass (diff; a fresh subagent proposed, the builder applied)
+A fresh subagent attacked as a hostile edition whose code passes the supply boundary, after `lockDown()`, under the
+code-from-strings flag. It covered:
+- every route in the stated limits;
+- accessors on frozen objects;
+- well-known symbols;
+- engine hooks;
+- finalization callbacks;
+- module namespaces and the override case;
+- the console's shared state and a built-in module's exports.
 
-Reduction pass (diff): −2 lines net · 2 duplicates removed · 0 dead paths removed · 0 protected kept · 3 findings below.
+The builder reproduced each finding on the branch head and ran the supply boundary over the probe handlers. The
+boundary found nothing.
 
-A fresh subagent read every source file the WO changed with the four questions, and proposed six items. Each
-proposal was checked against the deletion rows' stubs before it was applied.
+**Found, and fixed in R1 (F6 to F10):**
 
-Applied (`54b7016`):
-- **One fact, nine copies.** The cage-factory type was written out at nine sites in four files. It is now one
-  exported `CageFactory` in `containment/cage.ts`.
-- **One fact, twice.** `AuditMode.anchorSink` restated `anchor === undefined`. The field is gone; the sink is read
-  from the anchor.
-- **Two calls, one.** The harness built the binding's service twice, once inside `withService` and once to overwrite
-  it. `withService` now takes a base.
-- A single-use `const` was inlined.
+| Finding | Severity | Fixed by |
+|---|---|---|
+| Memory that built-ins reuse between calls, holding another principal's credentials | high | NODE-4 |
+| Timers the core created, reachable and cancellable by an edition | medium | NODE-5 |
+| A core promise resolving with a handler's value, which escapes the limit | medium | SYS-17 |
+| The result-size cap, measured on one serialization and sent from another | medium | SYS-17 |
+| Arguments digested after the handler could rewrite them | medium | SYS-17 |
+| A forged client capability | low | SYS-17 |
+| A built-in module's export and its process-wide options | low | NODE-6 |
+| The console's state shared with the audit seam | low | NODE-6 |
+| A core immediate cancelled | low | NODE-5 |
 
-Every stub still applies. The 121 stubs on the touched files were type-checked in a scratch worktree. This WO's 49
-rows are red (§4).
+R1's own adversarial pass re-checked this list and the closed list below (§9).
 
-Reported, not applied:
-- `defaultCageFor`'s `domain.services.length === 0` clause is unreachable in effect: a domain with no service already
-  refuses every `service` call before the effect. But the line is `systemd-unavailable-refuses-start`'s stub context,
-  and it saves no line.
-- `readEditionConfig` and `editionSettings` each collect the prefixed variables. Sharing one loop would put
-  validation under `node-definitions-own-settings`' stub, so that row would no longer isolate NODE-1.
-- Outside the diff: `Cage.list`'s path normalization copies `#admit`'s expression. Both are security paths with their
-  own rows. It is a candidate for the subsystem pass at the gate.
+**Closed, with evidence:**
+- **Shared prototypes and code generation:** writing to shared prototypes, or calling an override setter with a
+  shared receiver, is refused; the `path` and `url` module objects are frozen; `Error.prepareStackTrace` and
+  `Error.stackTraceLimit` cannot be set; every spelling of code from strings is refused; `import()`, `import.meta`,
+  `data:` and `blob:` are refused statically.
+- **Built-in modules and late code** (restated by R1's pass, §9, for the code the boundary models; since R2 for every
+  kind the boundary reads and on a release tree, NODE-7, with F21 open; abort forgery closed by SYS-18):
+  no route to `process` or a built-in module from the global graph; abort
+  forgery fails; finalization callbacks meet a revoked cage.
+- **WebAssembly:** a module compiles from bytes, and NODE-2 now says why that gives an edition nothing.
 
-## 7. Deliberately not built
+## 6. Reduction pass (diff)
 
-The WO's scope fence holds:
-- no edition package, install script or unit;
-- no D-Bus client and no new native dependency;
-- no exec tool, and no caller text in any vector (the vectors are fixed; `journal`'s numbers are bounded integers the
-  binding formats).
+`Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths removed · 6 protected kept · 3
+findings below`
 
-Also not built: a health field for the mirror (F5), and a start-time read-back of the journal anchor (F9).
+A fresh read-only subagent read the diff's source, scripts and CI. It did not read the lockdown walk's body. The
+builder checked each claim:
+- **R1.** `#hold`'s file step and `#operation` both count in-flight work. Routing the step through `#operation` would
+  leave one counting mechanism, at about 12 lines net. Not applied: it is a refactor of the cage under a stop, and its
+  equivalence is unproven (`begin` keeps its own bookkeeping). Backlog.
+- **R2.** The limit timers in `systemd.ts` and `dispatch.ts` repeat the arm, check and clear steps of `verifyWithin`.
+  They answer their limits differently, so a shared helper saves about 5 lines a site on security paths. Not
+  recommended.
+- **R3.** The lockdown flag is written out in two scripts beside its constant. Importing the constant would save about
+  3 lines, unverified. Backlog.
+- **Refuted:** a reported stale comment at `dispatch.ts`'s limit. The finally it names still ends the cage.
+- **Verified live:**
+  - the `truncate` effect seam, used by the fault test;
+  - `ServiceTrack`;
+  - the pool's `maxInFlight` and its default;
+  - every lockdown capture the subagent grepped.
+
+## 7. Gates
+
+**R1, on the parked head:** `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,000
+tests in 129 files, 7 skipped as declared. The coverage detector passed 21 of 21. The leak gate is clean on the tree
+and the history. No commit message or changed file names a host, a person or a credential. The overlap check against
+the private notes leaves only the ruling's own class names and fix words. Every row on a file R1 changed is red by its
+own assertion (§4).
+
+**Before R1:**
+
+- `node scripts/check.mjs` on the build host, in a capped scope: 22 steps, each exited 0. Steps: node, typecheck,
+  lint, build, test, subset. The suite passed 1,986 tests in 128 files, with 7 skipped as declared, and the coverage
+  detector passed 21 of 21.
+- Deletion rows: every row on a changed file, run one row at a time or in at most four streams. Each was red by its
+  own assertion (§4). On CI, every row runs in 22 shards (§8). Three rows on the validation pool printed no verdict under four streams. Run alone, each was red;
+  the timing fix in §3 is why.
+- Leak gate `--tree` and `--history`: clean.
+- No full digest in the source, and no identifier of a host, a person or a credential, in the changed files or the
+  commit messages.
+- `ci.yml`: a push runs only on `main`. The branch's checks run as its pull request, under the same names: `test
+  (ubuntu-latest)`, `test (windows-latest)`, `leak-gate` and `audit`.
 
 ## 8. CI on the branch
 
-- **The first head (`f77ad6a`): red.**
-  - The Linux leg's real-manager tests failed on the journal (F11).
-  - The Windows leg failed two tests that were not Windows-true (F12).
-  - Four control-deletion shards stopped at their baseline on the flaky pin-approve comparison (F12).
-- **The code head (`6f039d8`): green.**
-  - The `ci` run on the pull request: 32 of 32 jobs succeeded.
-  - The `ci` run on the push and the `provenance` run: green.
-- **The Linux leg's real-manager tests ran, and did not return early.**
-  - The binding showed the test's transient unit (`loaded`, `active`) and restarted it: a new main PID.
-  - It read the unit's own two `clearseal-test-started` lines from the journal.
-  - Two journal-anchored node runs verified: clean exit 0, a dropped checkpoint exit 4, a truncation exit 1.
-- **The Windows leg** printed `SYSTEMD-REAL binding: not run (win32)` and `SYSTEMD-REAL anchor: not run (win32)`.
-- **The parked head is this FEEDBACK commit on top**; its run is the one the PR shows.
+The pull request's own run, on the parked head, is in its checks; CI runs every one of the 1,013 rows in 22 shards.
+The PR is not merged: R2's head is parked for the gate, and the external red team runs first.
 
-## 9. R1: the red team's fix round
+## 9. R1: measurements and passes
 
-Two independent reviewers tested `a3be738` and reported fourteen items (RT-1 to RT-14). Every must-fix item is fixed
-on this branch. Each fix has a committed test that fails on `a3be738` by its own assertion and passes here, and a
-deletion row (§9.3). The reviewers' reproductions were rebuilt as tests in the repository's layout. No real service
-was touched: every binding test runs stub programs.
+### 9.1 R1-1's cost
 
-### 9.1 Item · fix · test · row
+Measured on the build host (Node v24.21.0), three runs each way, with Node's defaults and with NODE-4's setting (the pool
+off, both unsafe allocators clearing). Operations per second, the middle run:
 
-| RT | Fix | Test (red on `a3be738`, green here) | Deletion row |
+| Operation on the transport's hot path | Node's defaults | NODE-4 | Slower by |
 |---|---|---|---|
-| RT-1 | A call's cage and its facade end when the call settles. The core's `RecordingCage` has a private flag; each operation and each service handle it gave checks it. Dispatch's facade has a flag of its own, so a cage from a factory's own `cageFor` ends too. A late use throws `CageRevoked` and is the node's `cage-revoked` row, naming the operation and no tool or caller. A restart checks again after its show, just before its spawn, so one the handler did not await never spawns; its outcome row says `revoked`. The reach harness ends each run's cage before its shim comes off (SYS-14) | "SYS-14 (R1): a handle or facade kept past its call…" (a handle's show, restart and journal; the facade's service, open, replace, list and connect), "…a restart its handler did not await…", "…the facade a handler held ends with its call…", "…the reach harness ends each run's cage…", "…a handler cannot replace the cage's revoke…", and the two late-reach tests in `transport.test.ts` | `cage-revoke-handles`, `dispatch-revokes-cage`, `dispatch-facade-revoked`, `harness-revokes-cage`, `cage-revoked-audited`, `systemd-restart-live-at-spawn`, `systemd-revoked-reason`, `cage-class-frozen` |
-| RT-2 | `containment/own.ts` captures every built-in the binding's path uses, at load. Lists are walked by index and compared with `===`. The vector is built from literals and checked again, element by element, just before the spawn (SYS-13; the check is labelled `belt-and-suspenders:`). The cage's record of reaches, its `reached()` copy and dispatch's check after the call use the same discipline | "SYS-13 (R1): replaced includes, iterator, join, startsWith and RegExp test…" (with `RegExp.prototype.exec` too), "SYS-13 (R1): from a pinned name to a settled show, journal and restart, the binding's own code calls no replaceable built-in method" (a sweep through a refusal and a timeout), "A8 (R1): a hider that replaced Array's push, filter and iterator…" | `systemd-service-pinned`, `systemd-pinned-check-captured`, `canonical-unit-name-captured`, `cage-record-captured`, `cage-reached-copy-captured`, `dispatch-check-captured`; the vector check is exempt as a labelled layer |
-| RT-3 | An `svc:` entry is a `.service` unit only, in both runtimes (TypeScript and the Python oracle). Canonical form version 3 is amended in place (`docs/canonical-form.md`), with A14-19 changed and A14-26 to A14-35 added. The pattern is module-private | "A14 (R1): an svc: entry names exactly one .service unit: each of the ten other unit types is refused…", vectors A14-19 and A14-26 to A14-35 | `canonical-svc-service-only`, `canonical-unit-name-private` |
-| RT-4 | `audit verify --anchor-journal` reads and checks the log once (`checkLog`), then checks each run's checkpoints against that one reading (`checkAnchor`). A junk line costs a line and is reported | "AU-31 (R1): an export of hundreds of junk runs, at its end or between genuine checkpoints, reads and checks the log once…" (counts decodes and line splits of the log, for 30 and 300 junk lines) | `audit-verify-journal-linear` |
-| RT-5 | A later run's `audit-resumed` row with no checkpoint covering exactly the rows before it is `checkpoint-dropped` at that run's start, exit 4. AU-32 now states exactly that rule and its limits | "AU-32 (R1): a run's closing checkpoints, or a whole middle run's, missing from the export…" | `audit-verify-journal-run-closed` |
-| RT-6 | `list` takes trailing slashes off before it judges the leaf (CNT-14) | "CNT-14 (R1): a final link spelled with trailing slashes is refused…" | `cage-list-trailing-slash` |
-| RT-7 | At its limit a call kills the group, lets go of its pipes and settles, even when a process in a session of its own holds them open (SYS-7) | "SYS-7 (R1): a call that reaches its limit settles at the limit…" | `systemd-settle-at-limit` |
-| RT-8 | Measured and bounded (§9.2) | "AU-28 (R1): a journal that stops reading fails an anchor write at its budget…", "AU-28 (R1): at start, a socket or FIFO on standard output still blocking, or whose flags cannot be read, refuses…" | `audit-stdout-nonblocking`; the start wiring and the off-Linux refusal are exempt (§9.3) |
-| RT-9 | The request-state key is held as a private copy, and each read is a fresh copy; nothing freezes a typed array | "a CLEARSEAL_REQUEST_STATE_KEY is captured without throwing, and each read of it is a fresh copy…" (on `a3be738` it throws `Cannot freeze array buffer views with elements`) | `settings-state-key-copied` |
-| RT-10 | The spawn's options are a null-prototype object with `envPairs: ["LANG=C"]` | "SYS-5 (R1): a property added to Object.prototype never reaches the child…" (`LD_PRELOAD`, `NODE_OPTIONS`, `SYSTEMD_LOG_LEVEL`, `PATH`, and `uid`, which Node's native spawn reads) | `systemd-options-null-prototype` |
-| RT-11 | `EMPTY_DOMAIN` and every parsed domain are frozen to their leaves | "R1: the empty domain and every parsed domain are frozen to their leaves…" | `domain-frozen-to-leaves` |
-| RT-12 | The mark is a captured `WeakMap` keyed by the binding's own options object, so a copy is unmarked; it is deleted once its spawn is made. SYS-11 states the limit of a captured-prototype spawn | "SYS-11 (R1): the mark is the binding's own options object for its one spawn…" | `systemd-mark-one-spawn` |
-| RT-13 | The outcome row is written outside the work, so a hook that throws on a success is the call's own error, never a recorded refusal. A restart writes a `started` row before it spawns and its outcome after | "SYS-9 (R1): a restart writes its started row before it spawns and its outcome after…", and the store test for the new row shapes | `systemd-restart-started-row`, `systemd-outcome-hook-outside` |
-| RT-14 | Stated in SYS's limits: `journal` can return more lines than asked, and where `fs.protected_hardlinks` is 0 every call fails closed (`program-changed`) | (note only) | (none) |
+| a token's signing input to bytes (about 300 B) | 19.5 M/s | 0.97 M/s | about 20× |
+| a signature from base64url (64 B) | 6.5 M/s | 1.0 M/s | about 6× |
+| a request body to bytes (about 300 B) | 26 M/s | 0.94 M/s | about 28× |
+| an unsafe allocation, 64 B | 83 M/s | 51 M/s | about 1.6× |
+| an unsafe allocation, 16 KiB | 2.6 M/s | 0.44 M/s | about 6× |
+| two 1 KiB chunks concatenated | 4.7 M/s | 0.79 M/s | about 6× |
 
-### 9.2 Measured
+End to end, a `tools/call` through the core's transport, one at a time over loopback (3,000 calls after 300 to warm up):
+17,000 to 17,400 calls a second with Node's defaults, 14,300 to 16,800 with NODE-4's setting, so each call took about 2
+to 12 µs more (58 µs to 60–70 µs; 3 to 20%). A small buffer now costs about 1 µs, not about 50 ns. The end-to-end figure
+is the core's transport with the tests' bearer check (no signature) and its audit kept in memory, so a node's own share is smaller; it was not
+measured separately. Kept (F14): the alternative leaves an earlier call's
+credentials readable.
 
-- **RT-4, the cost of verify** (a 20,000-row log, a checkpoint every 50 rows, junk anchor lines added to a genuine
-  export; build host):
-  - On `a3be738`: 0.26 s clean, 2.8 s with 20 junk lines, 24.6 s with 200. That is about 120 ms per junk line.
-  - Here: 0.18 s clean, 0.17 s with 200 junk lines, 0.18 s with 2,000.
-- **RT-8, a blocking standard output.**
-  - A socket pair on fd 1 that nobody reads, left blocking, held `JournalAnchor` writes past 25 s.
-  - Once the node touches `process.stdout`, Node makes a socket on fd 1 non-blocking. The write then fails with
-    `EAGAIN` at its 5 s budget, and the store's append throws, as AU-28 requires.
-  - Bounded as follows. At start, under `stdout-journal`, a socket or FIFO on standard output that is still blocking,
-    or whose flags cannot be read back, refuses the start (`blockingStdoutRefusal`). The setting is refused off Linux.
-  - The new test drives a child whose journal stops reading, and asserts the write fails within its budget.
-- **RT-10:** on Node 24, a property added to `Object.prototype` reached the child's environment through a plain options
-  object. With a null-prototype one, the environment is exactly `LANG=C`.
-- **RT-3, a frozen pattern:** `Object.freeze` does not protect a `RegExp`. On Node 24, `compile` on a frozen pattern
-  replaced its source before it threw, and the pattern then matched anything. The pattern is module-private for that
-  reason.
+### 9.2 Adversarial pass on R1
 
-### 9.3 Deletion rows
+A fresh subagent, with no part in writing R1, played a hostile edition against what R1 built. Every probe was edition
+code the supply boundary admits, imported after `lockDown()`, under the code-from-strings flag. It also re-checked
+§5's closed list. The builder reproduced every finding below on R1's head. Reproductions stay private until the fixes
+merge.
 
-- **27 new rows**, one for each new control (§9.1). Each stub was generated from the committed tree, and each turns
-  its named tests red by assertion.
-- **The run.** `control-deletion.mjs --row` over all 73 changed and new rows turned 70 red by assertion. The other
-  three went red, but not by an assertion of the test's own:
-  - Under the null-prototype stub, the polluted `uid` made the spawn fail (EPERM), and the test met the refusal before
-    its assertion. The test now asserts that the show ran.
-  - The sweep test recorded caller frames as file URLs inside its own message, and the job read one as the error's
-    origin. The test now records file and line alone.
-  - After those fixes, the change review's fix and the reduction pass, a second run of 10 rows was 10 of 10 red by
-    assertion. Those were the rows the fixes touched, and the new `cage-class-frozen`.
-- **Every other row over a file this round changed** (its `touches` or its `tests`) was run as well, so that a renamed
-  test or a new layer masking an older control would show. All 207 went red by assertion. The job's self-test and its
-  own tests pass.
-- **47 existing stubs regenerated with the same deletion**, because the code they edit moved.
-  - Four subagents regenerated 46 of them in parallel, one per file group, each in its own scratch worktree. Each stub
-    was checked to apply, to build, and to turn its named tests red.
-  - The builder generated the 47th, `systemd-group-kill` (below).
-  - The 73-row run confirms all 47.
-  - Two of them (`cage-frozen`, `settings-env-is-a-copy`) moved again with the review's fix and the reduction pass,
-    and so did two of the new R1 stubs (`systemd-service-pinned`, `systemd-pinned-check-captured`). All four were
-    regenerated the same way and are in the 10-row run.
-- **`systemd-group-kill` was masked.** Once a call settles at its limit (RT-7), killing the child alone no longer kept
-  any test red: nothing asserted that the group died. A new test leaves a grandchild in the child's process group and
-  asserts that it is gone after the timeout. With the stub (kill the child alone), the test is red; it is green here.
-  It is green on `a3be738` too, which killed the group: it guards the masking, not a red-team item.
-- **Three exemptions**, each with its reason in `exempt.json`:
-  - SYS-13's vector check before the spawn is a labelled layer: `argvFor` builds each vector from literals.
-  - The start wiring of AU-28's blocking-stdout refusal is a layer. `journalStreamRefusal` admits only a socket, and
-    Node makes a socket on fd 1 non-blocking (above), so no start reaches it. The check itself has its row.
-  - The off-Linux refusal runs only off Linux. The deletion job runs on Linux, and CI's Windows leg asserts it.
+**R1's own fixes held:**
+- memory a built-in reuses between calls: 34 allocation paths, synchronous and asynchronous, with all the memory behind
+  each one read after a call carried a token;
+- the timer facade: a walk of everything reachable from a handle, the handles' shape, and the platform's own timers;
+- the formatter and its options frozen;
+- read-once for results (a `then`, species, functions, array subclasses), arguments and capabilities.
 
-### 9.4 The built-ins the binding's path still touches (RT-2's question)
+**Found in R1's own code:**
+- **The cap checked after the parse** (Low, fixed in R1). A result that expands when serialized was parsed before the
+  cap refused it: about 370 MB more heap for one call against a 256 KiB cap. The length is now checked first. The same
+  call now peaks at about 55 MB, the cost of the one serialization. It has a red-proof and a row
+  (`dispatch-cap-before-parse`). The first version of the fix answered a legacy-era result that asks for input by
+  the cap, not by its era, against WO §5.2's test; its row's baseline caught it. The serialization now notes the
+  top-level `resultType` in the same pass, the era answers first again, and that has its own row
+  (`dispatch-cap-era-first`). A `tools/call` costs no measurable time more (about 50 µs a call, three runs).
+- **A result's own code run outside its call's context** (Low, F19, backlog).
 
-The binding's own code calls no replaceable built-in from a pinned name to a settled call. The sweep test replaces
-every function-valued property of `Array.prototype`, `String.prototype`, `RegExp.prototype`, `Object`,
-`Function.prototype`, the `WeakMap` and `Promise` prototypes, `Reflect` and the typed-array prototype, counts the calls
-made from the binding's frames, and finds none. What is still looked up at a call:
-- **`spawn` on the child** (`ChildProcess.prototype`), on purpose: the reach harness's shim must see the spawn (SYS-11).
-  A replaced `spawn` gets only the binding's null-prototype options, which carry a fixed vector and environment.
-- **`destroy` on the child's two output streams, at a limit.** A replaced `destroy` can only leave a pipe open. The
-  call settles at its limit anyway.
-- **`process.kill`'s own `process._kill`, inside Node.** A replaced `_kill` can only leave a process running; the call
-  has settled.
-- **`Function.prototype.call` and `.apply`, inside Node's events and streams; `Array.prototype.pop`, inside
-  `async_hooks`.** The binding cannot capture what Node calls.
-  - Code that replaces them sees the binding's child and its data, and could falsify what a call reports.
-  - In `ChildProcess`'s constructor, the replaced `call` receives the child as `this`, and from it reaches
-    `ChildProcess.prototype.spawn`: an arbitrary spawn.
-  - Code in the node's process can reach `child_process` directly anyway. The reach harness's shim is what sees
-    such a spawn.
-  - This is architecture §7's open item (code that patches built-ins, the P2 hardening work order). It is stated as a
-    SYS limit, and flagged below as F20.
+**Found in older code (the stop, §0 and §1):** F15 (Critical), F16 (High), F17, F11 restated and F18 (Medium), and
+the leads in F20. F12 (forged seam lines on a seam-only node) was found again; it was already stated.
 
-### 9.5 Findings · where · type · recommendation · decision-needed
+**§5's closed list, re-checked:**
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F20 | Node's internals call `Function.prototype.call` and `.apply` at each use. A replacement can see the binding's child and its data, and reach `ChildProcess.prototype.spawn` | `containment/RULES.md`, stated limits (SYS-13) | limit, measured by the sweep | The P2 hardening work order (§7): freeze the built-ins before any edition loads, or run editions out of process | Gate: confirm it stays a stated limit until then |
-| F21 | The fs and net cage's own checks (`some` over the roots and the hosts, `includes`, `split`, `join`) still call replaceable built-ins. A handler that replaced `Array.prototype.some` would turn a refused reach into an allowed one. This predates R1, whose RT-2 named the binding's path | `containment/cage.ts` (`#within`, `connect`, the path parse) | pre-existing, the same class as RT-2 | Extend SYS-13's discipline to the fs and net checks in a follow-up, with a sweep like the binding's | Gate: in scope for a follow-up, or §7's limit |
-| F22 | A late use's row (`cage-revoked`) names the operation, and the unit for a service, but no tool, principal or sink. Whoever made the late use is not the call's caller, so naming that caller would misattribute it | `transport/dispatch.ts` `onRevoked`, `audit/policy.ts` | decision | Keep it as the node's row | Gate: confirm |
-| F23 | A cage from a factory's own `cageFor` ends at the facade. What that cage handed out (a handle of its own) is the factory's to end | `transport/dispatch.ts` `cageFacade`, SYS-14's limits | limit | State it, as done | No |
-| F24 | `EMPTY_DOMAIN` is still exported. It is now frozen to its leaves | `containment/domain.ts` | note | Keep: tests and the registry use it | No |
-| F25 | One unclean stop of the node (no closing checkpoint) leaves every later `verify` at exit 4 for that run boundary. That is the intended reading of AU-32: the rows before the boundary were anchored only by a later run's checkpoints | AU-32 | consequence, stated | Keep | Gate: confirm |
+| Item | Result |
+|---|---|
+| A shared prototype written, or an accessor's setter called on a shared object | holds |
+| The importable `path` and `url` modules | frozen |
+| The stack-trace hooks | hold |
+| Code from strings | holds |
+| `import()`, `import.meta`, `data:` and a package's own `#` imports refused statically | holds |
+| No route to `process` from the global graph | holds for the code the boundary models; open through F15 (closed in R2) |
+| Abort forgery | open (F17, closed in R2) |
+| Finalization callbacks meeting a revoked cage | holds |
+| WebAssembly gives nothing | holds |
 
-### 9.5a Gates (on the build host, in a capped scope)
+**Not tested by the pass:** F15 through the installed command with release integrity on; F16 against the approval
+listener's requests (inferred, not reproduced); the parse bound near the heap's limit.
 
-- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 119 files and 1,780 tests, and the
-  rest. The first full run caught F28.
-- The deletion rows: 73 changed and new rows, then the 10 the later fixes touched (§9.3). The coverage detector is
-  green over the real repository.
-- The canonical vectors regenerate with no diff.
-- The red proof: the new tests were run against `a3be738`'s source. One stand-in export was added for the run, and
-  each R1 test failed by its own assertion (RT-9's by the `TypeError` that is the defect). The one exception is the
-  group-kill test (§9.3).
-- The leak gate passes its self-test, the tree and the history.
-  - One commit of this round was rewritten before its first push: a test named an instance unit the way the gate
-    reads as an email address.
+### 9.3 Reduction pass (diff)
 
-- **CI on the first R1 head (`c3bb645`): red on the Windows leg alone, one test.** "A14 (R1): an svc: entry names
-  exactly one .service unit…" built a registry with a `.service` entry. Off Linux the binding refuses that (SYS-2),
-  so the test was not Windows-true. The test now asserts what holds on every platform: the grammar and the domain
-  parser accept the name everywhere; Linux serves it, and elsewhere the binding refuses it. Of the other 31 jobs, 30
-  were green, the Linux leg's real-manager tests and every deletion shard among them. `release-recipe` was skipped:
-  it waits on the test jobs.
+`Reduction pass (diff): −3 net · 3 duplicates removed · 0 dead paths removed · 5 protected kept · 4 findings below`
 
-### 9.6 Adversarial pass: an independent change review of the fixes
+A fresh read-only subagent read R1's source and test diff. The builder checked each claim before acting on it.
+- **Applied, in `node/lockdown.ts`:**
+  - the two zero-filling allocators shared a body, so they are now one function;
+  - `setTimeout` and `setInterval` differed only in the captured function that sets the timer, so one builder serves
+    both;
+  - Node clears a timeout or an interval by either clear (measured), so one clear serves both names, and the interval
+    clear's capture is gone.
 
-A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `a3be738`. It used the earlier review's
-attacker model (A1 to A3) and its invariants, and it was given the claimed fix for each item.
-- **One finding, medium, fixed.** `RecordingCage` is a public export, and its class was not frozen. Dispatch and the
-  reach harness call its static `revoke` when a call settles, so a handler could replace `revoke` and keep its service
-  handles live after the call. The class is now frozen. A test has a handler try the replacement: the write throws, and
-  its kept handle still refuses (row `cage-class-frozen`).
-- **What it checked and found to hold:**
-  - The restart's re-check and its spawn happen in one synchronous step.
-  - Revocation runs on a result, a throw and a timeout, and for resources, templates and prompts as well as tools.
-  - A throwing success hook records no refusal.
-  - AU-32's run-start rule is right.
-  - The spawn options, the mark and the vector check are as claimed.
-- **Two hardening items, for the backlog (F26, F27):**
-  - A handle's end rests on one path: the cage's private flag, now behind a frozen class. The facade could also wrap
-    the handles it passes on with a flag of its own.
-  - `cage-revoked` rows are the node's, so no caller's burst count covers them. A handler that loops late uses grows
-    the log. `containment-refused` rows after a handler returned were uncapped before R1 too.
-
-### 9.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
-
-Reduction pass (diff): −2 lines net · 1 duplicate removed · 1 dead field removed · 4 protected kept · 1 labelled.
-- **Removed:**
-  - `CageRevoked.use`, which nothing read.
-  - The second copy of the request-state key: `requestStateKeyFromEnv` returns a fresh encoding, held by nothing else.
-    The `settings-env-is-a-copy` stub's context moved with it.
-- **Labelled `belt-and-suspenders:`:** the binding's own pinned-name check in `systemdService`. The cage refused the
-  name already. The check stays for a caller that is not the core's cage, and has its own row.
-- **Kept as separate layers, each checked against the code:**
-  - The cage's flag and the facade's. The harness hands the cage straight to a handler, and the facade covers a
-    factory's own cage.
-  - The restart's re-check after its show.
-  - The grammar check in both `canonical.ts` and the binding.
-  - `vectorIsFixed`, which is labelled.
-- **A doc comment that R1 left above the wrong declaration** is back above `ContainmentRefusal`.
-
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F26 | A handle's end rests on the cage's one flag | `transport/dispatch.ts` `cageFacade` | hardening | Let the facade wrap the handles it passes on | Backlog |
-| F28 | The release entry's pre-check closure (RI-18) gains `containment/own.js`: `canonical.js`, in the verifier, now matches unit names with a captured `exec`. `own.js` imports nothing and only reads built-ins, so it loads nothing the release check covers, and it captures them earlier still | `test/node/entry-closure.test.ts` `VERIFIER` | change to a control's list, found by the full check | Keep: the list names it, with that reason | Gate: confirm |
-| F27 | `cage-revoked` rows are not rate-counted | `transport/server.ts` `auditNode` | hardening | Count them per node, as bursts count a caller's rows | Backlog |
+  The net is small because each new helper carries its own comment. These are three mechanisms where there were six.
+  The lockdown suites pass, a locked-down process's intervals run and clear (measured: no test covered them), and
+  every row on `lockdown.ts` was rerun.
+- **Not applied:**
+  - **Backlog:** the timer handles' shared methods across both kinds, and one helper for the "replace a member, leave
+    a failure to the check" steps. About 18 lines on the lockdown path; a refactor under a stop.
+  - **Backlog:** the result outcome's `body` field, which only the labelled layer's stub reads. Dropping it saves
+    about 1 line and changes an exported type.
+  - **Backlog:** the stderr capture, duplicated between two tests (about 8 lines).
+  - **Dropped:** a clause in `frozenCopyOwn` that a structured clone cannot meet. Removing it saves no line.
+- **Kept, as found:** the pool's injected queue clock, which is R1-6's fix itself.
+- **Protected:** each `belt-and-suspenders:` site R1 touched, the reply's measured bytes among them.
 
 
-## 10. R2: the re-test fix round
+## 10. R2: the fix round on R1's stop
 
-Both reviewers re-tested `0257b03`. All thirteen R1 items held, and none regressed. They reported seven R2 items.
-R2-1 to R2-6 are fixed on this branch, and R2-7 is stated in the limits. Each fix has a committed test that fails on
-`0257b03` by its own assertion and passes here, and a deletion row for each control it adds (§10.3). No real service
-was touched: every binding test runs stub programs. The wider in-process edition class is left to the separate
-lockdown work order the gate will decide.
+### 10.1 What was built
 
-### 10.1 Item · fix · test · row
-
-| R2 | Fix | Test (red on `0257b03`, green here) | Deletion row |
+| Item | Class | Built | Rule |
 |---|---|---|---|
-| R2-1 | The binding never spawns while anything is subscribed to Node's child_process channels. `child_process` publishes the child from its constructor; the `child_process.spawn` tracing channel publishes the child and its options. The check reads the six channels' shape (prototype, own `hasSubscribers` or `publish`), never their answer, in the same synchronous step as the spawn. The call is refused as `spawn-observed`, audited, and nothing runs. Behind it, as a labelled layer against a subscriber that appears after the check: the options are fixed fields on a sealed null-prototype object, `stdio` takes Node's one normalised write, each entry is fixed and sealed, and `spawnfile` and `spawnargs` are read back by `===` (a difference kills the group and refuses, `vector-differs`) | "R2: while any subscriber is on Node's child_process channels, the binding never spawns…" (each channel; a swapped child handle; a forged stdout), "R2: a channel given an own hasSubscribers or publish… counts as observed", "R2: a spawn-channel subscriber that appears after the binding's check… cannot change its spawn…", "R2: such a late subscriber that rewrites what the child records it spawned…" | `systemd-spawn-observed`, `systemd-spawn-channels`, `systemd-spawn-observed-shape`, `systemd-options-fixed`, `systemd-options-sealed`, `systemd-stdio-entries-fixed`, `own-write-once`, `systemd-spawn-readback` |
-| R2-2 | A call's end no longer rests on the globals. Dispatch's limit timer, its race and the handler's combined signal, and the server's verifier timer and race, use `setTimeout`, `clearTimeout`, `AbortSignal.any` and a race built from a captured `Promise` and `then`, all read at load (`own.ts`). SYS-14 states which captures it claims | "R2: a call ends at its limit, and its kept handle with it, though an earlier call replaced setTimeout, clearTimeout, Promise.race and AbortSignal.any", "R2: a verifier that never answers is still timed out at its limit, though setTimeout and clearTimeout were replaced" | `dispatch-captured-clock`, `dispatch-captured-race`, `dispatch-captured-signal`, `server-captured-clock`, `server-captured-race` |
-| R2-3 | A cage and every handle it gives, and dispatch's facade, are bound to their call (SYS-15). Dispatch runs each handler inside its call's token (an `AsyncLocalStorage` whose methods are read at load). A use from another call, or from outside every call, throws `CageForeign` and is the node's `cage-foreign` row, naming the operation and no tool. SYS-15 states the limit: the token follows Node's async resources, not the call | "SYS-15 (R2): while a call runs, its handle and its cage serve it alone…", "SYS-15 (R2): the facade refuses another call's use while its own call runs…" | `cage-foreign-check`, `facade-foreign-check`, `dispatch-runs-in-call`, `dispatch-binds-cage`, `dispatch-foreign-row` |
-| R2-4 | A run that opens the store and closes before its first row signs nothing (AU-33) | "AU-33 (R2): a run that opens the store and closes before its first row signs nothing…" (runs of 6, 0, 0 and 4 rows) | `store-empty-run-signs-nothing` |
-| R2-5 | The 25 tests that assumed Linux means systemd now ask the binding. Where it cannot serve, each asserts SYS-2's refusal instead, and says so in its output | The 25 themselves, run in a Linux container with no service manager (§10.2) | (none: no control) |
-| R2-6 | `journalStreamRefusal` requires standard output to be a socket (`S_IFSOCK`), as the journal's stream is. A FIFO or a regular file whose device and inode `JOURNAL_STREAM` names is refused | "AU-28 (R2): standard output must be a socket…" (a seam on every platform; a real FIFO, file and socket on Linux) | `journal-stream-socket` |
-| R2-7 | Stated in `containment/RULES.md`, "Code in the node's process", by name: the cage's fs and net checks (F21); `push` in `Cage.list`; `EventEmitter.prototype.on`, `EventEmitter.init`, `call` and `apply`, and `Object.prototype.then`; the stdio handles and the spawn channels past their shape; the Function constructor reaching `getBuiltinModule`; the timers and races outside a call's end, by file; in dispatch, the handler's start, the `AbortController` and `addEventListener`; `await` reading `Promise.prototype.then`; and what carries a call's token. SYS-13's text now names more than `call` and `apply` | (note only) | (none) |
+| R2-1 (F15) | a kind of edition file the supply boundary does not model | **An allowlist.** Statically, rule (h): every file the boundary reads, every relative import target, the `main` entry and every exports target is judged by the kind Node would load it as (its extension, the nearest `package.json`'s `type` inside the edition, a file's first bytes) and refused (`module-kind`) unless it is an ES module; a kind Node decides by syntax is refused too. At load: before the freeze, the lockdown registers a load hook that refuses every module whose format is neither an ES module nor a built-in, and the start check tries one it must refuse. **Where the hook sits, measured:** after the release listing check and before the edition's import, on what Node resolves for each import, links followed; it sees a `require` too. **On a verified release, measured:** the release's own hooks are registered first, so the core's runs before them on each module and hands on to them; a listed, signed module of another kind passes the release check and is refused at load before it runs. **A regression R2 found in its own code:** the first R2 head (`1d858f8`) refused every verified start, because the start check's probe met the release's refusal of unlisted modules before the core's hook. The deletion baseline found it (the build tree's compiled output was stale, so the local suite had run R1's); the probe is now resolved and judged by the core's hook alone (`51199b1`), with a test on a signed tree and a row. A module Node already holds is not loaded again, so the hook never sees what was loaded before the lockdown (stated). One install shape stays open (F21) | NODE-7 |
+| R2-2 (F16) | a global that exposes the whole process's request timeline | The timeline's globals deleted before the freeze; the global clock replaced by a frozen object holding the clock alone; the core's clocks read their own capture; the boundary names the same globals (a labelled layer); the start check refuses a start where any is left. **The sweep:** every global name left after the lockdown, listed and measured, each kept with its reason in NODE-8 (process-wide registries the core never writes, platform constants, frozen objects, values that hold only what an edition gave them) | NODE-8 |
+| R2-3 (F17) | a value handed to a handler that leads to the core's state for its call | A fresh signal per call from a controller only dispatch holds, aborted one way at the limit, at a disconnect and at the node's stop; dispatch never listens to it or reads it. The kind of the end is dispatch's own flag. **Measured:** a frozen signal can never abort, so the handler's own signal is fresh and unlinked, not frozen | SYS-18 |
+| R2-4 (F11) | input responses read again after the handler | Copied when the request is read, ahead of the gate and the handler; the handler is handed the frozen copy; a primitive's matcher is built from it once. N1 and N2 restated, their limits kept: one pass each over what the body cap bounds, now for every request that carries them | SYS-17, N1, N2 |
+| R2-5 (F18) | one edition's failure or busy work and the calls in flight | **The last resort,** installed by the entry on its own process for an uncaught exception or an unhandled rejection, run once: no new request is taken; every running call is ended through its own path, with its `handler-crashed` and `tool-call` rows and a 503; a request still open after a one-second grace is answered 503 with its `http-refused` row; the node's `node-last-resort` row names the class; the store is closed under a checkpoint; exit 1. A five-second deadline exits whatever is pending. **Busy work,** stated as the in-process limit: a result that settles past its limit is recorded and answered as the limit's, on the core's clock | SYS-19 |
+| R2-6 | F19; F20's leads | F19: the result is read inside its call's context. F20: the timer handles' shared methods and the formatter's stylize functions frozen; the process-wide state between editions stated in NODE-8's sweep; a result that is no object recorded as `handler-result` with its row, not `ok` (the answer is the 500 it was). F23, from R2's own pass: the clock's function frozen | SYS-17, NODE-5, NODE-6, NODE-8 |
 
-### 10.2 Measured
+**Measured, busy work (Node v24.21.0, the build host, three runs).** A call in flight with a one-second limit, held by
+1.5 s of another call's busy work, was answered at 1,508 ms each time, about 8 ms after the busy work ended, as
+`handler-timeout`, and the busy call too. A loop that never ends holds the node until something outside the process
+ends it; a process per edition is the remedy, for the roadmap.
 
-- **R2-1, what a subscriber holds** (Node 24.21, stub programs):
-  - Node publishes the options after it sets `spawnfile` and `spawnargs` and normalises `stdio`, and before it reads
-    `file`, `args`, `cwd`, `envPairs`, `stdio`, `uid` and `gid`. On `0257b03` a subscriber turned stdin into a
-    descriptor of the node's own, and the child read it.
-  - With the options fixed (`f6defef`), the adversarial pass still broke the spawn through the message's child:
-    replacing the child's own handle's `spawn` ran `/bin/sh` with another environment while the binding reported a
-    show, and replacing its `stdout` gave the binding a forged answer. That is why the check refuses any subscriber,
-    and why the fixed options are now the layer behind it.
-  - Node itself aborts (a native assertion, not an exception) on a `stdio` entry of type `fd` with no number, on a raw
-    string entry, and on `ipc` set on a plain pipe. The tests write only shapes Node accepts, so that they fail by
-    assertion.
-  - A channel with no subscriber has `Channel.prototype`; Node swaps the prototype on the first subscribe and back on
-    the last unsubscribe. That is what the check reads.
-- **R2-5, the 25 tests:** run in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system`
-  and no `systemctl`, against the node's own build. On `0257b03` exactly 25 tests failed for want of a service
-  manager; here all 25 pass, each asserting SYS-2's refusal. Of the suite there, the only failures were 10 tests of
-  git and `ssh-keygen`, which the image lacks; none involves systemd. Rerun on this push's head: the same 10, and 29
-  tests print the binding's SYS-2 refusal in place of their service-manager assertions.
-- **R2-2, the bursts timer:** with `setTimeout` replaced by a function that returns a number, the server answered a
-  timed-out verifier with 500, not 503: `transport/bursts.ts` calls `setTimeout(…).unref()`, which threw. That timer is
-  outside a call's end and is named in R2-7's list (F31).
+### 10.2 Tests and red-proofs
+
+Each red-proof is edition code the supply boundary admits, or a run of the real entry. The route tests and the
+input-response tests were run on R1's head (`abfa6b1`) and are red there by their own assertions. The module-kind,
+start-check and last-resort tests call what R2 added, so on R1's head they cannot load; each is proven by its
+deletion rows (§10.3). The NODE-7 reproduction was also run against R1's lockdown directly: it loaded and reached
+`process`. Against R2's it is refused before it runs.
+- **NODE-7** (`test/node/module-kinds.test.ts`): eight edition layouts, one per kind the boundary does not model, the
+  reproduction among them. The static layer refuses each by the rule that reads its kind; after the lockdown, the
+  load layer refuses to import each before any of it runs. The boundary's reading of each file's kind is held to
+  the format Node itself reports for it. The start check's refusal (a hook that holds nothing) is proven in a fresh
+  process (`test/node/lockdown.test.ts`).
+- **NODE-8** (`test/node/edition-routes.test.ts`): on R1's head the global clock exposed the whole timeline; now it
+  holds `now` and `timeOrigin` alone, and an edition's reader of the timeline, run across another principal's call,
+  reads nothing. The start check's two refusals are proven in fresh processes.
+- **SYS-18:** an abort forged on everything reachable from the handler's signal ended the call at once on R1's head
+  (2 ms against a 300 ms limit); now nothing of the core's is reachable and the call ends at its limit. Marking every
+  reachable signal as aborted had a timeout recorded as a disconnect; now it is recorded as the timeout it was. An
+  honest handler still sees its own call end at the limit.
+- **SYS-17, N1, N2** (`test/transport/resources-prompts.test.ts`): a prompt and a tool each try to reshape the input
+  responses they hold (a cycle, a deletion, a getter); on R1's head each took, now each throws, and the refusal row
+  and what it names are unchanged. The matcher reads them once, at build.
+- **SYS-19** (`test/node/last-resort.test.ts`): the real entry, an installed edition and a store. An edition's failure
+  in a timer, and its unhandled rejection, each outside any call, with another principal's call running: that call is
+  answered 503, its rows say `handler-crashed`, the node's row names the class, the store verifies with every row
+  under a checkpoint, and the process exits 1. The transport's stop answers a request still reading its body after
+  the grace, with its row. The busy-work case (`edition-routes.test.ts`) was recorded `ok` on R1's head; now both
+  calls are the limit's.
+- **F19:** a result whose serialization uses the cage was recorded as the node's foreign use and answered `ok` on
+  R1's head; now it is the call's own refused reach. **F20, F23:** the freezes are proven in a fresh process, and a
+  result that is no object has its `handler-result` rows.
+- **NODE-7 on a verified release** (`test/node/release-start.test.ts`): a signed tree whose edition imports a listed
+  module of another kind starts its release check, passes it, and is refused at load by NODE-7, and the module never
+  runs. Every verified start in that file is also the regression's proof.
+
+The tests R2 changed keep their assertions: the old N1/N2 test (lazy reading) is replaced by the two above, and the
+audit emitters' source-text key follows the matcher's new name.
 
 ### 10.3 Deletion rows
 
-- **20 new rows**, one for each new control (§10.1). Each stub was generated from the committed tree, applies, builds,
-  and turns its named tests red by assertion.
-- **15 existing stubs regenerated with the same deletion**, because the code they edit moved.
-- **Every other row over a file this round changed** (its `touches`, its `tests` or its stub) was run as well, so a
-  renamed test or a new layer masking an older control would show. All 199 went red by assertion.
-- **Four rows missed on their first run, and were fixed before this push:**
-  - `systemd-unit-after-dashes`: the stub dropped `--` where the vector is built but not where it is checked, so the
-    read-back refused the spawn before any test could notice. The stub now drops it in both places, as one vector.
-  - `systemd-stdio-entries-fixed` and `own-write-once`: the swap test turned a pipe entry that already held its handle
-    into an fd, and Node then failed that socket outside the test. The test now leaves the pipes their handles.
-  - `dispatch-captured-race`: the poisoned race never settled and attached nothing to its inputs, so the call's own
-    deadline rejected unhandled and the test's close waited for ever. The poisoned race now takes each input's outcome
-    and settles late.
-- **Two exemptions**, each with its reason in `exempt.json`: dispatch's `end()` at the limit timer and at a disconnect.
-  Both are labelled layers: the handler's settle ends the call anyway. The reason for AU-28's start wiring is
-  corrected: until R2, "admits only a socket" was an overstatement; R2-6 makes it true.
-- **Layers kept as rows.** The fixed options and the read-back are now behind the `spawn-observed` check, which would
-  mask them. They keep their rows because their tests subscribe from a replaced `ChildProcess.prototype.spawn`, after
-  the check, which is the one route left to them.
+`controls.json` went from 1,013 to 1,032 rows: 20 added, 1 retired and 1 rewritten, with 6 exemptions added.
+- **Added:**
+  - module kinds, statically and at load, the start check and its probe on a verified release (NODE-7: 4);
+  - the timeline, its check, the boundary's copy of its names, and the clock's function (NODE-8: 4);
+  - the handed signal (SYS-18: 1);
+  - the input copy (SYS-17, N1: 1);
+  - the settle-time limit, the stop of each running call, the stop's grace, and the last resort's three steps (SYS-19: 6);
+  - F19, F20's two freezes and the no-object row (4).
+- **Rewritten:** the old lazy-walk row is now the matcher's read-once row (N2), with its own stub.
+- **Retired:** the combined-signal row, whose mechanism R2 removed. Its capture of the controller is now an exemption
+  with its reason.
+- **Exempt:** the five layers R2 labelled `belt-and-suspenders:` (the disconnect flag, the stopping refusals in the
+  server and dispatch, the two answered-request checks), and the core's clocks on their own capture. Each was verified
+  green with its stub applied, the six together, over the node, transport, binding and auth-transport suites.
+- **Regenerated:** 31 stubs on R2's changed files.
+- **Run, ids compared:**
+  - Every row on a file R2 changed, or naming a test R2 changed: 280 rows in six streams. 264 were red by their own
+    assertion. The other 16, all on the release start, printed no verdict, because their baseline failed on the
+    unpatched tree: R2's first head refused every verified start (§10.1).
+  - After that fix, every row on the two files it changed, or naming a test changed since, the 16 release rows, the
+    new rows, and the last-resort rows in one stream (their test installs an edition at one fixed path): 137 rows,
+    each red by its own assertion.
+- The coverage detector passes, 21 of 21.
 
-### 10.4 Findings · where · type · recommendation · decision-needed
+### 10.4 Adversarial pass on R2
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F29 | R2-1's check refuses every service call while anything subscribes to Node's child_process channels, a tracing or APM agent included. This goes beyond fixing the options, which the round's item asked for: the adversarial pass showed fixed options leave the child itself to the subscriber | `containment/systemd.ts` `spawnObserved`, SYS-5 | decision | Keep: a watched spawn is a spawn someone else can change | Gate: confirm, or rule that a known tracer is admitted |
-| F30 | A subscriber that appears after the check (from a replaced `ChildProcess.prototype.spawn`), or a replaced `Channel.prototype`, still reaches the child. The fixed options and the read-back cover the options, not the child's handle or streams | SYS-5, the stated limits | limit, the in-process class | The lockdown work order | Gate (with that WO) |
-| F31 | With `setTimeout` replaced, a timed-out verifier is answered 500, not 503: `transport/bursts.ts` calls `setTimeout(…).unref()` at call time | `transport/bursts.ts` | limit, listed in R2-7 | The lockdown work order | No |
-| F32 | With `AbortController` replaced, a call still ends at its limit, but the handler's own signal is not aborted. One whose constructor throws: the call is answered, with no `handler-timeout` row | `transport/dispatch.ts` `runHandlerOnce` | limit, listed in R2-7 | The lockdown work order | No |
-| F33 | A call's token follows Node's async resources, not the call. Code shared between calls (a flusher, a queue) runs another call's closure as the first call's, and refuses the second call's own use there | SYS-15, `containment/call.ts` | limit, stated (widened after the change review) | The lockdown work order | Gate: confirm it stays a stated limit |
-| F34 | With AU-33, an empty run under the file anchor signs nothing, so a crashed run's adopted rows stay unanchored on an idle node until the next row is written | `audit/store.ts` `#checkpointIfPending` | consequence | Keep: signing an empty run is what made a replay read clean | Gate: confirm |
-| F35 | Dropping the first checkpoint of a later run reads clean when the run before it ended on seq 0: the sequence numbers run on, and the next checkpoint covers the dropped one's rows. Only the widened-window notice (exit 4) is lost | AU-32 | pre-existing, minor | Backlog | No |
-| F36 | A forged non-`Buffer` chunk on the child's `stdout` throws inside the data listener, outside any promise, and so crashes the node. It is reachable now only by the route in F30 | `containment/systemd.ts` the stdout listener | hardening | Catch it as `malformed-output` | Backlog |
-| F37 | The handles a factory's own cage (`cageFor`) gives are not bound to the call; the facade binds only the cage it fronts | SYS-15's limits | limit, stated | As F23 | No |
+A fresh subagent, with no part in writing R2, played a hostile edition against R2's head, in a worktree of its own.
+Every probe was edition code the supply boundary admits, run after `lockDown()` under the code-from-strings flag, and
+its strongest through the real entry. It re-checked §5's and §9.2's closed lists. It tried every way to run code the
+boundary never reads: other kinds of module, loader hooks, `require` from data files, package fields, nested packages,
+symlinks, the module cache and the release listing. The builder reproduced each finding below on R2's head. Reproductions stay
+private until the fixes merge.
 
-### 10.5 Gates (on the build host, in a capped scope)
+**Found:**
+- **F21 (High), the stop:** a file of the edition that the boundary never reads still loads, on an install whose edition lies
+  outside the dependency tree. The builder reproduced the boundary's silence, the load after the
+  lockdown, and the run through the entry from source and as built. That run read the operator's audit key file and
+  another principal's credentials. A signed release tree does not load it: measured through the entry with the release check on, and the tree holds no link (RI-8). Older than R2.
+- **F22 (Low):** the static rule misreads one malformed shape of `package.json`; the hook refuses it at load.
+- **F23 (Low), in R2's own code:** the clock's function not frozen. Fixed, with a row.
+- **F24 (leads):** two readers of one edition file that differ, on F21's install shape; a window at start before the
+  last resort is installed.
 
-- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 119 files and 1,791 tests, and the
-  rest.
-- The deletion rows: the 20 new rows, the 15 regenerated stubs, and the 199 other rows over the files this round
-  changed (§10.3), all red by assertion. The coverage detector is green over the real repository.
-- The canonical vectors regenerate with no diff.
-- The red proof: each R2 test was run against `0257b03`'s source with this branch's tests, and failed by its own
-  assertion. The one regression guard, "R2: a call that made a refused reach and then held past its limit…", is green
-  on both: it guards the limit's new end against the late-reach rows R1 fixed, not an R2 item.
-- The binding's tests in a Linux container with no service manager (§10.2).
-- The leak gate passes its self-test, the tree and the history.
+**R2's fixes held,** for the files the boundary reads:
+- **Module kinds:** every other kind (and every route to it) was refused statically or at load:
+  - CommonJS, JSON (by either form of import), WebAssembly, the TypeScript CommonJS kinds and unknown extensions;
+  - a nested package's type;
+  - every package field and condition;
+  - entries without a relative path, and directory entries;
+  - every symlink in the tree.
 
-### 10.6 Adversarial pass: an independent change review, and probes
+  The hook cannot be reached or removed without `process`.
+- **The globals:** 128 globals were listed after the lockdown, and the timeline's classes are gone. A crawl of
+  all that each global leads to, getters' results included, found no route to `process` or to a module
+  loader. The process-wide registries carry only an edition's own data.
+- **The handler's signal and context:** nothing of the core's is reachable from them.
+- **The input copy and its matcher:** linear in the body cap.
+- **The last resort:**
+  - it stays installed and absorbs a second failure;
+  - its deadline is captured;
+  - no row can land after the store's checkpoint;
+  - only a call that did not fail can be recorded `ok`.
+- **F19 and F20:** hold.
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `0257b03`.
-  - **One finding, low, fixed in the text.** SYS-15's limit named only `AsyncResource.bind` and
-    `AsyncLocalStorage.snapshot`. In fact any async resource made during a call (a timer, a queue, a pooled socket, an
-    emitter) carries that call's token. SYS-15, the stated limits and `call.ts` now say so (F33).
-  - **Checked and held:** AU-33's guard (a run with pending adoption signs nothing); the socket check (it fails
-    closed); the captured timers and race (a non-native thenable from the verifier rejects, and so fails closed); and
-    revocation at the limit's timer.
-  - **Noted, not reported:** a factory's own cage's handles are not bound (F37). `approve` receives the bound cage
-    outside the call's token, so a use there is refused, which fails closed.
-- **The probes.** A general-purpose subagent attacked each fix with stub programs and loopback only, from `f6defef`.
-  - **R2-1: broke.** Through the channel message's child, not its options (§10.2). This is fixed by the
-    `spawn-observed` check, and both reproductions are now cases of its test.
-  - **R2-2: held.** Each of `setTimeout`, `clearTimeout`, `Promise.race`, `AbortSignal.any` and `Date.now` was replaced
-    by a plausible, a throwing or a never-settling version, alone and all together. In every case the call was 500 at
-    its limit, its handle was revoked, its signal was aborted, and the next call was 200. `AbortController` is the
-    exception (F32).
-  - **R2-3: held.** Another call's use, a listener fired by another call, a thenable awaited by another call, a
-    module-level timer, and a use after the call were each refused. The call's own uses through timers, immediates,
-    file and stream callbacks, emitters and pooled sockets were allowed. A shared flusher carries the first call's
-    token (F33).
-  - **R2-4: held.** About 750 seeded sequences of runs (0 to 7 rows, checkpoints every 1 to 4, closed or crashed,
-    with empty runs). No honest sequence read as tampering, and every drop, duplicate, swap and end-replay of a line
-    was caught, with one minor exception (F35).
-  - **R2-6: held.** A regular file, `/dev/null`, a shell pipe and a FIFO were refused, as were an unset or
-    zero-padded `JOURNAL_STREAM` and another socket's numbers. Only a socket whose device and inode it names passes.
+**§5's and §9.2's closed lists, re-checked** (for the files the boundary reads; F21's install shape hands an edition
+`process`):
 
-### 10.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+| Item | Result |
+|---|---|
+| A shared prototype written, or an override setter called on a shared object | holds |
+| No route to `process` from the global graph | holds |
+| Code from strings | holds |
+| The timer facade; the formatter | hold |
+| The global clock | held but for its function, which was not frozen (F23, fixed) |
+| `import()`, `import.meta`, `data:` and `#` imports refused statically | holds (read in the code) |
+| The `path` and `url` modules, the stack-trace hooks, abort forgery, finalization callbacks, memory reuse | hold by their red-proofs at this head, not re-probed |
+| WebAssembly gives nothing | holds |
 
-Reduction pass (diff): −4 lines net · 1 duplicate mechanism removed · 0 dead paths removed · 5 protected kept · 9 findings above.
-- **Removed:** `sealOwn`'s wrapper. It is now the captured `Object.preventExtensions` itself, as `freezeOwn` is the
-  captured `Object.freeze`.
-- **Removed while building:** five helpers added for R2-2 and R2-3 and then found unneeded (`resolvedOwn`,
-  `rejectedOwn`, `AbortControllerOwn`, `abortOwn`, `onceOwn`). The facade's captured reject went with them.
-- **Kept, each checked against its callers:** `writeOnceOwn`'s `settle`, which is passed two different functions;
-  the write-once `socket`, which Node writes after the spawn; `fixAllOwn`; `anySignalOwn`, whose point is its capture;
-  and the labelled layers (the fixed options, the read-back, `vectorIsFixed`, and dispatch's `end()` at the limit and
-  at a disconnect).
+**Not tested by the pass:** a module-kind probe with release integrity on. The builder then measured two: the case
+in §10.2, and F21's on a signed tree, where the release check passed and the file never ran (the probe was not kept).
+Also not tested: case-insensitive file systems, and Windows.
 
-## 11. R3: the second re-test fix round
+### 10.5 Reduction pass (diff)
 
-Two reviewers re-tested `a878f5e`. They answered no to the priority question, and every R2 fix held. The R3 items lie
-beside those fixes. R3-1 to R3-10 are fixed on this branch, and R3-11 is stated in the rules files. Each fix has a
-committed test that fails on `a878f5e` by its own assertion and passes here, and a deletion row for each control it
-adds (§11.3). F29's, F33's and F34's decisions stand as the R2 code has them. No real service was touched: every
-binding test runs stub programs.
+`Reduction pass (diff): nothing removed under the stop · 0 duplicates removed · 0 dead paths removed · 6 protected kept · 4 findings below`
 
-### 11.1 Item · fix · test · row
+A fresh read-only subagent read R2's source and test diff and grepped every new export. The builder checked each claim.
+Under the stop, nothing on the security path was edited for size: each edit there would need its rows rerun on a head
+that is going back to the gate anyway. All four go to the next round.
+- **Dead line (confirmed):** in `dispatch.ts`, the stop's removal on the path where a steered timer ends the call. The
+  stop is registered only after that path returns, so the removal never has anything to remove. 1 line.
+- **Unused API:** `installLastResort` returns a remover and takes an exit function that nothing in the repository uses
+  (the test runs the real entry). About 7 lines, and a smaller export.
+- **Unlabelled duplicate:** the supply boundary judges a file's kind when it reads the file, and again at an import
+  site and at an entry that point to a read file. The later two only add where the file was reached from to the
+  message. About 5 lines; it may be wanted for the message, so it is for the owner to keep, label or drop.
+- **Unused exports:** the stop's grace and the last resort's deadline constants are exported, and only their own
+  files read them. No lines saved.
+- **Verified live:** every new lockdown helper; the single list of module kinds (the boundary imports the lockdown's);
+  the timeline list and the clock; the handed signal (nothing of the retired combined signal is left); every new
+  export of the route probe and the timeline probe.
+- **Protected:** the stopping refusals in the server and in dispatch, the answered-request checks, the disconnect
+  flag, and the boundary's copy of the timeline names.
 
-| R3 | Fix | Test (red on `a878f5e`, green here) | Deletion row |
+### 10.6 Gates
+
+**On the parked head:**
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,016 tests in 131 files, with 7
+  skipped as declared, on a freshly built tree. The coverage detector passed 21 of 21.
+- Every row on a file R2 changed is red by its own assertion, ids compared (§10.3).
+- The leak gate is clean on the tree and the history. No commit message or changed file names a host, a person or a
+  credential. The overlap check against the private notes and the pass's report finds no shared run in R2's new text.
+
+**Lesson:** a suite run over a stale build tree tests the old build. The release tests run the compiled output, and
+R2's first head passed the local suite while it refused every verified start. The deletion baseline builds its own
+copy, which is why it caught the regression. A local gate now means `check.mjs`, which builds first.
+
+
+## 11. R3: the construction, on R2's stop
+
+### 11.1 What was built
+
+| Item | Class | Built | Rule |
 |---|---|---|---|
-| R3-1 | A resumed run's pending adoption is cleared only after its `audit-resumed` row is written. A first write that throws leaves it pending, so the run signs nothing at close, and its next row tries the adoption again. After the adversarial pass (F41), a row also counts as written only when all of it is: the store writes on after a short count until the row is whole or a write throws, and a write that fails after part of a row stops its appends, so the torn row stays the final line (AU-33, AU-3) | "AU-33 (R3): a run whose first write fails (ENOSPC) signs nothing at close…" (journal anchor and file anchor), "AU-33, AU-3 (R3): a run whose first row the disk takes only part of…" | `store-adoption-after-write`, `store-row-written-whole`, `store-torn-row-stops` |
-| R3-2 | The verifier's answer is adopted first, as a native promise's resolve adopts it, then raced on the captured race. A throw, a rejection or a throwing `then` is the node's `verifier-contract` line, reason `verifier-threw` (500). The delegated approver's verifier is adopted the same way, and moved to the captured clock and race (auth G6) | "R3: the verifier's answer is adopted…" (200 for a thenable and a plain verdict, 503 for a thenable that never settles, 500 with its line for a throwing `then` and a throwing verifier); in `delegated-verifier.test.ts`, a thenable and a plain verdict, and the 5 s bound with `setTimeout` and `Promise.race` replaced | `server-verifier-adopted`, `server-verifier-contract`, `approval-verifier-adopted`, `approval-captured-clock`, `approval-captured-race` |
-| R3-3 | `replace` checks its cage again, live and for its own call, just before its rename, with no `await` between. Refused, the temporary file is removed and the use is the node's `cage-revoked` row | "R3: a replace its handler did not await is refused before its rename once the call has ended…" | `cage-replace-recheck` |
-| R3-4 | The facade's `reached` runs `live` and the foreign check like every other method (kind `cage`, operation `reached`). Dispatch keeps its own read | "R3: a cage's record of reaches is read only by its own call while it runs…" | `facade-reached-live` |
-| R3-5 | The cage ends in the same synchronous step as dispatch reads its reaches, on the ok path and on the throw or limit path. A reach lands before the read, and fails the call, or after the end, and is `cage-revoked` | "R3: a refused reach a handler makes k microtasks after it returned, for k from 0 to 12…", and the same after it threw | `dispatch-end-at-read-ok`, `dispatch-end-at-read-throw` |
-| R3-6 | Between Node's `new ChildProcess()` and the spawn: `_handle` must be an own data field holding an object of the Process prototype read at load, with no own `spawn`, and that prototype's `spawn` must be the one read at load. The `spawn` is then fixed on the handle. A constructor an inherited setter broke, or any failed clause, is `spawn-observed`, and nothing runs (SYS-5) | "R3: an inherited _handle setter or an async_hooks init hook that takes the child's handle gets the call refused (spawn-observed)…" (seven cases), "R3: the handle's spawn, once checked, is fixed…" | `systemd-handle-construct`, `systemd-handle-own-data`, `systemd-handle-prototype`, `systemd-handle-no-own-spawn`, `systemd-handle-proto-spawn`, `systemd-handle-checked`, `systemd-handle-spawn-fixed` |
-| R3-7 | `timerHolds` (`own.ts`): after `setTimeoutOwn`, the timer's own data `_onTimeout` must be the callback and `_idleTimeout` the delay as Node keeps it; otherwise the limit is reached at once. At dispatch (a `handler-timeout` before the handler runs), the server's verifier deadline (503), the delegated approver, and the binding (`timeout`) | "R3: a limit whose timer an inherited _onTimeout setter took…", "R3: a limit whose delay an inherited _idleTimeout setter stretched…", "R3: a verifier deadline whose timer…", "one whose 5 s timer…", "R3: a binding limit whose timer…" | `dispatch-timer-holds`, `server-timer-holds`, `approval-timer-holds`, `systemd-timer-holds`, `timer-holds-delay` |
-| R3-8 | The call token's own `getStore` and `enterWith` are fixed at load, since Node's `run` looks both up on its receiver. Dispatch reads the reaches through the method read at the call's start and the captured apply, not `Function.prototype.bind` | "R3: a replaced AsyncLocalStorage.prototype.enterWith…", "…getStore…", "R3: a replaced Function.prototype.bind does not hide a refused reach…" | `call-fixed-enter-with`, `call-fixed-get-store`, `dispatch-reached-captured` |
-| R3-9 | The output cap kills the group, destroys the pipes and settles, as the timeout does (one `halt`) (SYS-7) | "SYS-7 (R3): a call that reaches its output cap settles at once, though a grandchild in a session of its own keeps the output open" | `systemd-settle-at-limit` (its stub now removes the shared settle; this test added to its names) |
-| R3-10 | Two R2 tests that were binding-gated have platform-true copies on a `cage.open` handle. The two real-manager tests skip through the runner (`t.skip` with the reason), and `scripts/test.mjs` counts a skip only in a file `DECLARED_SKIPS` names, while its condition holds; the summary line names each | "R3: a call ends at its limit, and the cage it kept with it…" and "R3: while a call runs, its cage serves it alone…" (every platform; green on both trees, as copies of tests that held); "the real-manager tests, declared, skip where CLEARSEAL_SYSTEMD_TESTS is not 1…" (`tooling/runner.test.ts`) | The first copy is named on the three `dispatch-captured-*` rows, the second on `dispatch-runs-in-call` (§11.3); the runner is tooling, listed in `unlisted.json` |
-| R3-11 | Stated in `containment/RULES.md` (SYS-5, SYS-7, SYS-13, SYS-14, SYS-15 and the stated limits), `audit/RULES.md` (AU-32, AU-33) and `auth/CHECKS.md` (G6) | (note only) | (none) |
+| F21 (with F15) | a file of an edition that the boundary never checked, loaded after the lockdown | **The list.** One walk of the edition (`node/edition-files.ts`), which the supply boundary imports and reads. At start, before the lockdown, the entry finds the edition where Node's resolver finds it, takes its root by the kernel's real path, walks it and hashes each file; the list is the core's, frozen, never taken from the edition. **The hook.** The lockdown's load hook holds the admitted list: a module under the root is on the list, with no search or hash, loads as a JavaScript ES module, with the hashed bytes; an import from one of the edition's files lands on its own list or on a built-in. **The import.** The core admits the list, proves the hook holds it (a file of the edition no walk reads must be refused), resolves the edition as Node does, refuses unless its entry is on the list, and imports it. **The agreement.** On a verified release every file of the list must be in the signed listing with the same bytes, or start is refused (`edition-unlisted`). | NODE-9; NODE-2's note; RI-32 |
+| F22 | the boundary reading a package's fields otherwise than Node | Each `package.json` read with the strict reader (a key given twice is a finding); every entry condition but `types` judged | NODE-7's limits |
+| F24 | the start window; two readers of one file | The last resort installed by the entry before the edition is imported and bound as the node grows: while it starts, it writes the node's row, closes the store and exits 1; the transport answers 503 (`node-starting`) to a request that reaches it before it has started. An edition's files load as JavaScript only, so its code has one reader | SYS-19; NODE-9 |
+| F25 (R3's pass) | a setting under which a later import follows an install link afresh | Refused at start by every spelling | NODE-9 |
 
-### 11.2 Measured
+**Built-ins and the core's own tree keep their own rules**, stated in NODE-9: the hook does not refuse a built-in
+(the boundary's static rules hold for every file the node runs of an edition, since the list is what loads); the core's
+modules and dependencies keep NODE-7's kinds, and on a verified release RI-32 and RI-33.
 
-All on Node 24.21, with stub programs; nothing ran against a real service.
+**Measured cost.** Walking and hashing the teaching edition's 16 files took 0.3 to 1.1 ms (seven runs, the build host).
 
-- **What Node's constructors assign:**
-  - `Timeout`: `_idleTimeout`, then `_idlePrev`, `_idleNext` and `_idleStart`, then `_onTimeout`, each an own data
-    field. A delay outside 1 to 2^31−1 becomes 1.
-  - `ChildProcess`: `_handle = new Process()`, then the handle's owner symbol. A setter that swallows the handle makes
-    the constructor throw a `TypeError`.
-  - A probe child made at load, never spawned, keeps no event loop alive.
-- **R3-6 on `a878f5e`:** in each of the six ways the test took the handle when it was run there, the swapped `/bin/sh`
-  ran, and the call ended in `malformed-output`, or a `TypeError` for the swallowed handle. A seventh case, another
-  object in the handle's place, was added afterwards so that the prototype clause has a case of its own; its row
-  holds it. Here each case is `spawn-observed`, and nothing runs. On `a878f5e`, a `spawn` swapped after the check
-  ran its program too; here the fixed `spawn` refuses the swap.
-- **R3-8:** a sweep of the built-ins the call token's `run` and `inCall` touch. On `a878f5e` a replaced
-  `AsyncLocalStorage.prototype.getStore` and `.enterWith` are each called during a run; here neither is.
-- **R3-5:** a refused reach k microtasks after the handler returns, k from 0 to 12:
-  - here, k 0 to 3 are `containment-refused`, and k 4 and above `ok` with the node's `cage-revoked` row;
-  - after a throw on `a878f5e`, k = 4 left an `error` outcome beside the call's own `containment-refused` row.
-- **R3-7 and R3-9 on `a878f5e`:** the binding's stolen limit ran its child after 5,008 ms. Its output cap settled
-  only after 4,009 ms, when the grandchild let the pipes go. Here both settle at once.
-- **R3-10:** `node:test` reports a skipped test as `test:pass` with `skip` set to its reason, and counts it as
-  skipped, not passed. The runner reads that event.
+**Routes closed or stated (NODE-9).** Measured: module-loading flags and `NODE_OPTIONS` (refused at start, as before);
+a data file and `require` (no `require` in an ES module, every other kind refused); a package `imports` map (a file,
+judged, or a built-in, F27); a setting that keeps link paths (refused, F25). By reading, not measured: a worker or a
+loader of the edition's own (needs a built-in the boundary refuses, in a file on the list); the core's schema worker (it
+loads core files only and is handed edition schemas as data).
+
+**The cost of the agreement.** A tree written between the release check and the walk refuses start (`edition-unlisted`,
+tested through the entry with a signed core module that writes an edition file in that window). A release refuses every
+file it does not list (RI-9), so a tree at rest always agrees; the disagreement is the window, and it fails closed.
+
+**Changed expectation.** Two of the P1 gate's four hostile variants, whose code lies where the walk does not read, are now
+refused at start under either pin setting, before the pin gate is reached; the test says so, and the other two variants
+still reach the pin gate's refusal.
+
+### 11.2 Tests and red-proofs
+
+New: `test/node/edition-files.test.ts` (12 tests); two in `test/node/last-resort.test.ts` (F24); three in
+`test/boundary/supply-boundary.test.ts` (F22, the entry conditions); two in `test/node/release-start.test.ts` (NODE-9 on a
+signed release, and the agreement through the entry); the P1 gate's hostile variants restated (§11.1).
+- **Started by clearseal-node, for every install shape** (the dependency tree, a folder, a linked install, the source tree):
+  an entry, an import and a file outside the edition that the walk did not read; code from no file; a file named with a
+  search; a file of another reader's kind. Each is refused at start, before it runs, and a clean edition starts. On a
+  signed release with the check on, a listed and signed file the walk does not read is refused at load, after the check.
+- **The hook fed** an empty list, another edition's list, and the right paths with other digests: each refused; its own
+  list loads the edition. Without the lockdown's hook, the import is refused. A signed listing that disagrees refuses.
+- **After the walk:** a file changed (same path, new bytes) and a file added (a new path the entry imports): each refused
+  at load, and neither ran.
+- **F24:** an edition's failure while the node starts is the last resort's (its row, the store checkpointed, exit 1); a
+  call that reaches the transport before it has started is answered 503 and tallied, and no handler runs.
+- **F25:** the setting that keeps link paths is refused at start by flag, by `NODE_OPTIONS` and by the environment.
+
+**Run on R2's parked head:** the boundary's three tests, the four install-shape tests, the two F24 tests and the
+signed-release test each failed by their own assertion (the edition loaded, the node started, or the row was missing).
+The three tests that drive the hook from a child process failed because the module they import does not exist on R2's
+head, which proves nothing about behaviour; their deletion rows prove each check (§11.3). The cases added after that run
+(code from no file, a search, another reader's kind, the no-hook test, F25's) are proved by their rows too; F25's route
+was reproduced on R3's first commit by the pass's probe.
 
 ### 11.3 Deletion rows
 
-- **27 new rows**, one for each new control (§11.1). Each stub was generated from the committed tree, applies,
-  builds, and turns its named tests red by assertion.
-- **20 existing stubs regenerated with the same deletion**, because the code they edit moved. Two of them
-  (`audit-chain-link`, `audit-principal`) were regenerated a second time after F41's fix.
-- **Rerun as well:** every other row over a file this round changed (its `touches`, its `tests` or its stub). That
-  was 253 rows over the tree at the first run. After later changes, every row over the files they touched was rerun:
-  the 40 over the store, its test and the clock tests, and the 14 over `call-bounds.test.ts`. All went red by
-  assertion.
-- **One row was red for the wrong reason, and is fixed.** `dispatch-captured-clock` went red because R3's
-  `timerHolds` caught the poisoner's bare replacement timer, so the handler never ran and nothing was kept. The
-  poisoner in both clock tests now forges a timer that holds what it was given, and the row is red because the call
-  is not ended at its limit.
-- **Six rows missed on their first run, and were fixed before this push:**
-  - `server-captured-clock` and `approval-captured-clock`: R3's `timerHolds` saw through the tests' replaced
-    `setTimeout`, which returned a bare timer, so the limit still came, at once. The replacement now forges a timer
-    holding what it was given, which only the clock captured at load gets past. The captured clock is still a
-    control: `timerHolds` alone does not stop a forged timer.
-  - `cage-foreign-check`, `facade-foreign-check` and `dispatch-runs-in-call` were named on the platform-true copy of
-    the foreign-use test. It goes through the facade, so the facade's check and the cage's each cover the other, and
-    it left the first two rows. Its name also said the call's own use runs, but its keeper never used its cage; it
-    now does, and the copy holds `dispatch-runs-in-call`.
-  - `approval-verifier-adopted`: the test was red under the stub by a `TypeError`, not by an assertion. It now
-    compares the outcome.
-- **Coverage:** G6 is named by `server-verifier-adopted`. `tooling/runner.test.ts` is in `unlisted.json`, since it
-  tests the runner and no control. The detector is green over the real repository.
+`controls.json` went from 1,032 to 1,050 rows: 20 added, 2 of them retired before the commit, with 1 exemption added.
+- **Added (18 kept):**
+  - NODE-9: the list is the walk's; at resolution, a file off the list, an import that leaves its own list, an import
+    of no file, a search or hash; at load, the kind and the bytes; the hook's two seams in the lockdown; the probe; the
+    entry on the list; the signed agreement, in the import and in the entry's wiring; the refusal of preserved links
+    (14);
+  - SYS-19: the prepared node's last resort, and the refusal before the transport has started (2);
+  - the strict reader of `package.json`, and the entry conditions (2).
+- **Retired before the commit:** two rows whose stubs stayed green, each a layer that looked like it only restated the
+  refusal of the layer beside it (§11.5). One layer is removed. The other is restored, exempt (below): CI's Windows
+  suite showed it is needed where a path is spelled two ways.
+- **Rewritten:** the last resort's install row follows the install to the entry; the boundary's two walk rows touch
+  the shared walk.
+- **Exempt:** the judgement of a file URL named outright ahead of a verified release's own hooks: it differs from the
+  judgement after resolution only where Node spells the release root otherwise than the kernel's real path (a Windows
+  runner's short temporary name), and the deletion job runs on Linux, where its stub stays green. Removing it failed
+  every verified start in CI's Windows suite. (The entry's wiring of the release listing into the agreement was first
+  exempt as undrivable; it is driven through the entry after all, and has its row.) A disagreement needs the tree written
+  between the release check and the walk, in one start, which no test drives deterministically; the check itself has
+  its row through the import with a listing that disagrees.
+- **Regenerated:** 9 stubs on R3's changed files; two new stubs rewritten so their copy builds.
+- **Run, ids compared** (the rows that use the last resort's or the edition tests' fixed install paths in one stream):
+  - every row on a file R3 changed, or naming a test it changed: 215 rows in six streams. 211 were red by their own
+    assertion. Of the other four, one test carried the edition's own failure text in its assertion message, so the
+    runner could not tell its failure from the edition's (the test now prints it instead); one stub did not build; and
+    two were the retired rows above;
+  - after the fix for F25 and those changes, every row on the changed files or naming the changed tests: 73 rows, each
+    red by its own assertion;
+  - after the reduction pass, every row on the four files it changed: 89 rows, each red by its own assertion;
+  - after the layer was restored, every row on the lockdown: 31 rows, each red by its own assertion;
+  - after the agreement's test through the entry, every row naming the release test, and its own: 31 rows, each red by
+    its own assertion.
+- The coverage detector passes, 21 of 21.
 
-### 11.4 Findings · where · type · recommendation · decision-needed
+### 11.4 Adversarial pass on R3
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F38 | An inherited accessor for `spawnfile` or `spawnargs` runs inside Node's own `spawn`, after the binding's handle check and before Node calls the handle. It replaces the child's `_handle`, and another program runs on Node's handle while the row says `ok`; the read-back passes. Measured here and on `a878f5e` | `containment/systemd.ts`, SYS-5 | limit, in-process class (stated after this pass) | The lockdown work order. A narrower step is to define the child's own `spawnfile` and `spawnargs` before the spawn, so no inherited accessor runs there; F39 would remain | Gate: the lockdown WO, or the narrow step now |
-| F39 | An `async_hooks` init hook on a stdio pipe, which Node makes inside its `spawn`, reaches the child through the handle it was given at construction, and does what F38 does. Measured here and on `a878f5e` | SYS-5, the stated limits | limit, in-process class | The lockdown work order (the spawn out of process) | Gate (with that WO) |
-| F40 | A cage operation in flight when its call ends carries on. A `replace` whose rename the thread pool had not yet run lands after the call was answered `ok`. A refusal its later check records (CNT-7) is a `containment-refused` row in the call's name, written after the call's `ok` row. R3 narrows it: in the probe's 30 paced trials, a landing after the end fell from 18 on `a878f5e` to 2 here (the builder's rerun here: 3 of 33) | `transport/dispatch.ts`, `containment/cage.ts`, SYS-14 | limit (stated after this pass), also on `a878f5e` | Dispatch waits for its cage's operations in flight, within the call's limit, before it reads the reaches | Gate: build it, or keep it stated |
-| F41 | The store ignored `writeSync`'s count. A full disk that took part of the `audit-resumed` row and failed the next write left the adoption cleared, and the run signed the crashed run's rows at close. Measured with `ulimit -f`, here before the fix and on `a878f5e`. The late change review of the fix then found that the store kept appending after a torn row, so the next row fused onto it in the middle of the log | `audit/store.ts`, AU-33, AU-3 | defect, fixed in this round (beyond R3-1's letter, within its aim) | A row counts only when it is whole (`store-row-written-whole`). The store writes nothing after a torn row (`store-torn-row-stops`): verify names it as a torn final line (exit 3), and the next start refuses the log (AU-20) | Gate: confirm the addition |
-| F42 | A verdict is a plain object. An inherited `then` on `Object.prototype` that answers only for a refused verdict turned a wrong bearer into an authenticated request, under a principal of its choosing, recorded in the tool-call row. Measured here and on `a878f5e`. The verifier's own promise reads it, before any code of the core's | auth G6, the stated limits | limit, in-process class | The lockdown work order | Gate (with that WO) |
-| F43 | `scripts/test.mjs` now counts a skip in `systemd-real.test.ts`, by name and reason, where `CLEARSEAL_SYSTEMD_TESTS` is not 1. Every other skip still fails the run. This is how R3-10's "skipped through the runner" is built | `scripts/test.mjs` `DECLARED_SKIPS` | decision | Keep: the count now says what did not run | Gate: confirm the runner may count a declared skip |
-| F44 | The node's and the delegated approver's verifier calls carry the same adopt, deadline, race and clear, twice | `transport/server.ts`, `approval/service.ts` | reduction, not applied | One helper, when the lockdown work order reworks this path. Merging now would retire eight rows `rows.lock` holds | No |
+A fresh subagent (Opus, for judgement), in a worktree of its own at R3's first commit, attacked the construction
+through the real entry: path spellings, case and Unicode, links swapped and hard links, the process's own file
+descriptors and root, the walk-to-load window, data files reaching a loader, a second edition, the core and its
+dependencies as a stepping stone, the probe, the start window. Its probes bound loopback only. The builder reproduced
+its one finding above Low before acting on it.
+- **F25, Medium, fixed:** under the operator's setting that keeps install-link paths, a later import of a folder or
+  linked edition follows its link afresh; a link retargeted after the walk (which takes write access to the link's
+  directory) leads to a file the walk never read, which ran. Reproduced by the builder: by flag, by environment, and on
+  the linked shape; without the setting it was refused every time. A static-import race showed the same, a few starts
+  in sixty, and none without the setting. Now refused at start by every spelling, with a test and a row.
+- **F26, Low:** under the same setting, a listed module can be evaluated twice; its bytes are the hashed ones. Closed by
+  F25's refusal.
+- **F27, Low:** NODE-9's sentence on a package `imports` map was wrong (it can land on a built-in); corrected.
+- **F28, Low, open:** a few import spellings pass the static boundary and are refused by the node at load; the edition
+  then never starts. Logged.
+- **F29, High, the stop:** the pass named a lead outside the construction, at install time. The builder measured it: an
+  edition the boundary admits can run code when it is installed with the documented command, by a route the
+  boundary's install-time rule does not read. Older than R3. Open, with the gate's question (§1).
+- **F30, lead:** on CI's Windows runner Node spells a module path otherwise than the kernel's real path with no setting
+  (F25's condition); NODE-9 held there in CI's suite. Logged.
+- **Held, measured:** every path spelling, case and normalization variant, and descriptor or root path the pass tried
+  was refused or loaded the one listed module; a link to outside was refused, a hard link inside is a listed and
+  hashed file; on every shape, a file changed, added or swapped for a link after the walk was refused at a later import;
+  every other kind, data file, `imports` target off the list, self-reference and import of the core was refused; the
+  link race without the setting started none of sixty. **Held, by reading:** the core's schema worker loads core files
+  only and is handed schemas as data; no edition file is imported before its list is admitted; the probe can only be
+  satisfied by the core's own refusal; every refusal of the hook reaches the import as a failure.
 
-Not in R3, as ruled:
-- `async_hooks` forging output through the spawn's pipes: the lockdown work order. F39 widens it: a hook can also
-  swap the handle.
-- `defaultCageFor` is exported and builds a live effect for any domain its caller passes: the lockdown work order,
-  to restrict it to admitted domains or stop exporting it.
-- F35: backlog, and now a stated exception in AU-32.
+One new High (F29), outside the construction: R3 stops with the gate's question.
 
-F29, F33 and F34 stand as the R2 code has them.
+### 11.5 Reduction pass (diff)
 
-### 11.5 Gates (on the build host, in a capped scope)
+`Reduction pass (diff): −4 net · 2 duplicates removed · 3 dead paths removed · 0 protected kept · 5 findings below`
 
-- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 122 files and 1,817 tests, with the
-  two real-manager tests skipped as declared, and the rest.
-- The deletion rows: the 26 new rows, the 20 regenerated stubs, and every row over the files this round changed
-  (§11.3), all red by assertion. The coverage detector is green.
-- The canonical vectors regenerate with no diff.
-- The red proof: each R3 test was run against `a878f5e`'s source with this branch's tests, and failed by its own
-  assertion. Four tests are green on both trees, as expected:
-  - "a thenable, a plain verdict and a native promise are each taken as the verdict": `a878f5e` raced on the
-    global `Promise.race`, which adopts. The test guards the adoption the captured race now needs, and its row
-    holds it;
-  - the two platform-true copies (R3-10), of tests that held;
-  - the runner's "a skip in a file no declaration names fails the run", which held before R3 as well.
-- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
-  no `systemctl`, on this branch's source at `3406e51`. The head differs from it in this file; in the Windows fix below, which changes only `call-bounds.test.ts`'s temporary paths and how the runner prints a declared skip; and in the store's stop after a torn row and the clock tests' forged timer (§11.3, F41). None of those touches the binding. Of
-  1,729 tests, 1,717 passed and the two real-manager tests skipped as declared. The 10 failures are the same 10 as
-  in R2: tests of git and `ssh-keygen`, which the image lacks, and none involves the binding. 36 binding tests print
-  SYS-2's refusal in place of their service-manager assertions, and the platform-true copies (R3-10) ran and passed.
-- The leak gate passes its self-test, the tree and the history.
-- **CI, first push (`37ae46c`):** Linux, the deletion shards and provenance were green; Windows failed three new
-  tests.
-  - `call-bounds.test.ts` stripped the drive from a temporary directory on a drive other than the working one, so the
-    cage and `fs` looked on the wrong drive. It now makes its directory under `/tmp`, which Windows reads on the
-    current drive, as the containment tests do.
-  - The runner printed a declared skip's file with the platform's separator. It now prints the path as
-    `DECLARED_SKIPS` spells it.
-  - The 14 rows over `call-bounds.test.ts` were rerun, all red by assertion.
+Two layers were found by the deletion rows: their stubs stayed green, because the layer beside each refused the same
+loads with the same message (a named rethrow of a resolution refusal; a judgement of a file URL before its
+resolution). Both were removed, and the tests now assert the refusal's message rather than its class. **The second
+removal was wrong:** CI's Windows suite then refused every verified start. There a runner's temporary directory is
+spelled with a short name, so a verified release's own hooks, which run inside the resolver, refused the edition
+check's probe before NODE-9 could. The layer is restored, with that reason at the site and in NODE-9, and exempt
+(§11.3). **Lesson:** a reduction proven by rows that run on one platform proves it for that platform; a layer whose
+reason is ordering against another hook needs its reason written at the site before anyone weighs removing it. Then a fresh
+read-only subagent read R3's diff; the builder checked each claim and applied:
+- one copy of the last resort's classes (the entry imports the type);
+- the walk's skipped directories stated once (the boundary derives its list from the walk's);
+- an unused re-export in the boundary;
+- a clause of the load check implied by the digest comparison.
 
-### 11.6 Adversarial pass: an independent change review, and probes
+The suites and every row on the four changed files were rerun (§11.3). **Findings, not applied:**
+- the entry builds the same "does not load" message twice; a helper would save no lines;
+- the entry check's list clause may be implied by the resolution hook (not verified; kept, since it is the stated
+  check);
+- five exports of the new module have no outside reader (no lines saved);
+- the entry captures three built-ins of its own that `containment/own.ts` also holds. This looks deliberate, since the
+  entry imports no covered module before the release check, but it is not labelled; the owner may label it;
+- R2's remaining reduction findings lie outside R3's diff: the dead line in dispatch's stop and the boundary's repeated
+  kind check stay for the owner. R2's unused remover went with the install's move, and its deadline constant is no
+  longer exported.
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `a878f5e`. It
-  found nothing.
-  - Checked and held: the store's adoption guard (close and the timer both sign only with no adoption pending); the
-    verifier's adoption, each failure failing closed with no stray rejection; `timerHolds`, read from own data
-    descriptors only; the end at the read of the reaches; the replace's re-check, its temporary file removed; the
-    handle check; the cap's settle; and the runner's one declared file.
-  - Noted: an `AsyncLocalStorage` built on Node's older store may look up other members at a run. The probes below
-    replaced `Map.prototype.get` and `has` against Node 24's context frame, and changed nothing: Node reads the
-    frame through its own captured copies.
-- **The probes.** A general-purpose subagent (on Opus, for judgement) attacked each fix with stub programs and
-  loopback only, here and on `a878f5e`. The builder reran A1 to A4 on this branch, and each reproduced.
-  - **R3-6: beaten twice, after the check** (F38, F39). R3-6 asked for the handle at construction, and that holds. The
-    rules now state what Node's own `spawn` leaves open.
-  - **R3-3 and R3-5: beaten by an operation in flight** (F40), stated.
-  - **R3-1: beaten by a short write** (F41), fixed.
-  - **Outside the brief:** a verdict's inherited `then` (F42), stated.
-  - **Held:** R3-8 (`Map.prototype.get` and `has` against the context frame); R3-10 (an undeclared file that imports
-    the declared one and skips fails the run); R3-3 against a handler that returns at once or after 0 to 24 event
-    loop turns (50 of 50 refused); R3-1 against a first write that fails outright.
+### 11.6 Gates
 
-- **A late change review.** The whole-row write (F41) came after the reviews above. A second fresh `security-reviewer`
-  read that change, and the runner's one-line fix, from `046d64d`. It found one issue, low: after a torn row, the
-  store kept appending. That is fixed (F41), with a row. It confirmed that the loop never writes a row twice, never
-  loops forever, and never signs a row it did not write whole.
+**On the parked head:**
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,032 tests in 132 files, with 7
+  skipped as declared, on a freshly built tree. The coverage detector passed 21 of 21.
+- CI on R3's first pushed head was red on Windows only: every verified start refused, the layer §11.5 tells of. The
+  head after the fix was green on both legs, before the last changes here.
+- Every row on a file R3 changed is red by its own assertion, ids compared (§11.3).
+- The leak gate is clean on the tree and the history. No commit message or changed file names a host, a person or a
+  credential. The overlap check against the private notes and the passes' reports finds no shared run in R3's new text.
+- CI runs the suite on Linux and on Windows, so NODE-9's tests run on both there; the rule's measurements are Linux's
+  (NODE-9's limits).
 
-### 11.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+## 12. R4: install time and the declared built-ins, on R3's stop
 
-Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths removed · 2 protected kept · 1 finding above (F44).
-- **Not applied:**
-  - The verifier helper (F44): it would merge controls, and so retire rows.
-  - Removing `handleIsNodes`'s prototype-`spawn` clause: the fixed `spawn` would shadow a replaced one, but the call
-    would then run, not be refused and audited, and SYS-5 states the refusal.
-  - An own-data-descriptor helper shared by `timerHolds` and `handleIsNodes`: about 0 lines net.
-- **Kept, each checked:**
-  - the labelled `end()` layers in dispatch;
-  - `halt`, which already merged the timeout and the cap;
-  - the `steered` branch, which runs before the handler, as the timeout's catch cannot;
-  - both fixed `AsyncLocalStorage` methods, since Node's `run` looks up both.
+### 12.1 What was built
 
-## 12. R4: the third re-test fix round
-
-Two reviewers re-tested `595a015`. Both answered no to the priority question, and R3-1 to R3-9 held. R4-1 to R4-6 are
-fixed on this branch, and R4-7 is stated in the rules files. Each fix has a committed test that fails on `595a015` by
-its own assertion and passes here, and a deletion row for each control it adds (§12.3). The gate's rulings on F29,
-F33, F34, F40, F41 and F43 stand. No real service was touched: every binding test runs stub programs.
-
-### 12.1 Item · fix · test · row
-
-| R4 | Fix | Test (red on `595a015`, green here) | Deletion row |
+| Item | Class | Built | Rule |
 |---|---|---|---|
-| R4-1 | The file anchor writes each checkpoint line with the log's own whole-line write (`writeWhole`, `audit/store.ts`): on through a short count until the line is whole or a write throws. After a write fails mid-line it takes nothing more, so its append fails, `audit verify` names the torn final line (exit 3), and the next start refuses the anchor (AU-3, AU-20). The journal anchor already looped (`journal.ts`) | "AU-3, AU-20 (R4): a file anchor whose checkpoint line the disk takes only part of…" (a write seam: a short count, then EFBIG); on Linux, "AU-3 (R4): under a real file-size limit (ulimit -f)…" (a child under `ulimit -f 1`) | `anchor-written-whole`, `anchor-torn-stops`; `store-row-written-whole` now names both tests too, since its stub breaks the shared write |
-| R4-2 | `scripts/test.mjs` fails a skipped suite declared nowhere, naming it (Node's summary counts neither the suite nor its tests). It refuses to run when its arguments, `process.execArgv` or `NODE_OPTIONS` carry `--test-name-pattern`, `--test-skip-pattern` or `--test-only` in either spelling, or a Node config file (F45) | "a skipped suite in a file no declaration names fails the run…"; "a test filter in … is refused, and nothing runs" (eight routes) (`tooling/runner.test.ts`) | `runner-suite-skip-counted`, `runner-filter-refused` (`scripts/test.mjs` is now a named test-code control) |
-| R4-3 | The binding kills the group by number only until Node reaps the child: a listener put first on `exit` marks the reap, and a limit or the cap after it kills nothing (SYS-7). The read-back kill after the spawn runs before any reap, in the same step, and is unchanged | "SYS-7 (R4): once Node has reaped the child, its limit kills nothing by the child's number…" (a stub that exits at once, leaving a process in its group holding the pipes) | `systemd-no-kill-after-reap` |
-| R4-4 | `READ_ONLY_MODES`, an exported mutable set, is gone. `isReadOnlyMode()` (a literal compare) is the one check, for the cage and the reach harness. The package's entry point never exported the set | "R4: what counts as a read_only tool's write is no export anyone can widen…" (adds `"w"` to every set and array `cage.ts` and `harness.ts` export) | `read-only-mode-not-exported`; `read-only-mode` regenerated |
-| R4-5 | One function reads a verifier's answer once (`readVerdict`, `transport/verifier.ts`). An answer that is no object is `not-a-verdict`, one whose fields throw is `verdict-unreadable`, and `ok` without a non-empty principal id is `ok-without-principal`: each a `verifier-contract` breach (500), never a `transport-error`. The principal is read once. Each deadline answers a private symbol, so a verifier's `"timeout"` is `not-a-verdict`, not the deadline. On the approval and window routes a breach (`verifier-threw` included) is 500, counted by its reason in the burst row and charged to the address, as the transport does (G6) | "R4: an answer that is no verdict, or cannot be read…" (seven cases, `refusal-audit.test.ts`); "R4: a delegated approver's verifier that breaks its contract…" (seven cases on the approval routes, one on a window route, `delegated-verifier.test.ts`) | `verdict-not-an-object`, `verdict-unreadable`, `verdict-principal-read-once`, `verdict-ok-without-principal`, `server-verdict-contract`, `server-timed-out-sentinel`, `approval-verifier-contract`, `approval-timed-out-sentinel`, `listener-contract-counted`, `routes-contract-counted` |
-| R4-6 | The binding arms its limit's timer and checks it (`timerHolds`) before the spawn; a timer that does not hold refuses `timeout` with nothing spawned. Every refusal from there to the spawn clears it | "R4: a limit whose timer does not hold is refused before the spawn…" (show and restart; spawns counted on `ChildProcess.prototype.spawn`) | `systemd-timer-before-spawn`; `systemd-timer-holds` regenerated at the new check and names this test too |
-| R4-7 | Stated in `containment/RULES.md` (SYS-5, SYS-7, SYS-13, the inherited-accessor limit, the reach harness's settle) and `auth/CHECKS.md` (G6). Each either/or is stated, not built (§12.2) | (statement only) | (none) |
+| F29, the install | code that runs at install, before any node exists | Every install and pack command the repository documents carries `--ignore-scripts` on its own command line: the README's recipe, the release rules, CI's two workflows, the contributor's guide, the development harness, the editions' READMEs, the spikes. A command-line setting wins over the directory's `.npmrc` and the environment (measured) | RI-40 |
+| F29, the boundary | the same, refused before installing | Rule (g) is an allowlist: the keys an edition's `package.json` may declare, the script names npm runs only when asked, the core as the one peer by an exact version, the clearseal block's keys, the entries at the root (a directory by a plain name, anything else a walked file or a named kind), and a name of none of the core's tree. It brings no package: the boundary cannot see a registry's contents, so it refuses the edition rather than requiring the scripts-disabled path alone | rule (g) |
+| F31 | a built-in an edition imports at run time | `clearseal.builtins`, required (possibly empty), distinct names from the boundary's allowed set, read by one function for the boundary and the node. The boundary refuses a declaration outside the set and an undeclared import (rule (i)). The node reads the declaration from the bytes the walk hashed, at start, and freezes it; the hook refuses any other built-in an edition's file resolves, by either spelling; the `package.json` joins the signed agreement | NODE-10, NODE-9 |
+| F32, F35 to F37 (R4's passes) | values and entries npm acts on at install | As F29's boundary row | rule (g) |
 
-### 12.2 R4-7: what was stated, and how each was checked
+**Fixtures.** Every fixture the node loads declares its built-ins; the reference edition declares none. Edition payloads
+in the node's tests now leave their mark by a thrown message that imports no built-in, so NODE-10 cannot mask the check
+under test. The release tests' writers, which need a built-in no edition may declare, are core modules evaluated after
+the check, so the tests drive the same windows; the RI-32 test changes a core module, and the edition's case is NODE-9's
+tests'.
 
-Each was reproduced on this branch before it was written; the numbers are from those runs.
+**Measured (npm 11.19.0, offline).** Under a plain install, each install-time route an edition can bring ran code
+(scripts of the packages it brings, by every kind of dependency field; a build file; pack-time scripts). Under the
+flag, none did. In the installed trees, none of 243 packages and none of the harness's 61 declares an install script
+or ships a build file, and the lockfile marks none; the suite and the recipe's start run on trees installed with
+scripts disabled.
 
-- **SYS-7, a restart's two steps.** A restart runs its `show` step under the restart's own limit and cap, then the
-  restart under the same limit again: up to twice the limit (120 s at the defaults). Stated, not split (read from
-  `#run`, whose limit is the operation's, not the vector's).
-- **SYS-13, refusal-path reads.** The `argument` refusal formats its bound with the global `String`, and
-  `unit-differs` quotes systemd's name with the global `JSON.stringify`. Both run after the decision to refuse, so a
-  replaced one changes the message or throws in its place; the call is refused either way. Stated, not captured.
-- **SYS-5, a look-alike handle.** An inherited `_handle` setter that put a Proxy over Node's handle passed the shape
-  check; Node's `spawn` then threw `Illegal invocation`, the call was refused `spawn-failed`, and the stub never ran.
-  Stated: the clause checks shape, not identity, and nothing runs either way.
-- **The limit timer's other fields.** With an inherited `_idleStart` accessor, a binding call with a 333 ms limit
-  ran its 5 s program to the end and answered `ok` at 5 s; `timerHolds` passed. Stated exactly (it reads `_onTimeout`
-  and `_idleTimeout` only), for CSR-WO-3004; the other fields are not required to be own data.
-- **The steered verifier deadline.** With the deadline's `_onTimeout` steered at the transport, a plain verdict
-  answered 200 and a native promise 503. Stated in G6.
-- **The reach harness's settle.** A handler that left a 80 ms timer writing outside every root passed the harness,
-  and the write happened after it. Stated in the containment limits.
+**Not changed.** The records under `docs/` (the architecture, the roadmap, the published work orders) keep the commands
+they recorded.
+
+### 12.2 Tests and red-proofs
+
+- `test/boundary/install-time.test.ts` (new, 5 tests): the scan of every documented install and pack command (27 found:
+  Markdown outside the records, the workflows' commands and run blocks, the harness's and the spikes' programs); the
+  release rules state the README's recipe; the reproduction of F29's class, an edition bringing a package by each kind
+  of field: the boundary refuses it naming each field; installed by the README's own command, nothing runs; red-proof,
+  the same command with scripts left on runs every route.
+- `test/boundary/supply-boundary.test.ts`: each key outside the allowlist, each script name outside it, a second peer,
+  the core's peer as an alias, a git or file spec, a range, a tag, a leading zero or an unsafe size; a lockfile, a
+  build file, a build file by a licence's name, a file of a kind not named, and a directory by a build file's name at
+  the root; an edition named as the core, its dependency or a package that dependency brings; a field of the clearseal
+  block outside its keys. Rule (i): a declared built-in passes, an undeclared one is refused, and a declaration outside
+  the set, bare, twice or missing is refused. Each asserts its message.
+- `test/node/edition-files.test.ts` (NODE-10): started through the entry, a declared built-in loads, and an undeclared one
+  is refused at load by either spelling (the boundary finds the same edition too: for an import, no run-time route
+  exists that the static rule misses, so the red-proof shows the hook's refusal directly); a declaration outside the
+  set, missing or repeated refuses start; the declared set read at start is frozen (a declaration rewritten after the
+  walk changes nothing).
+- **By hand, on R4's first commit:** with the flag removed from the README's install, the scan and the README's own
+  install went red, and every route ran; removed from a workflow's install, the scan and the workflow-command test went
+  red (§12.3's exemption).
 
 ### 12.3 Deletion rows
 
-- **17 new rows**: 16 for the new controls (§12.1), and `verdict-ok-without-principal` for a check that had no row
-  before and moved into `readVerdict` this round (F48). Each stub was generated from the committed tree, applies, builds,
-  and turns its named tests red by assertion.
-- **27 existing stubs regenerated**, because the code they edit moved or changed: 15 with the same deletion, 12
-  rewritten against the new text with the same effect (`approval-captured-race`, `approval-verifier-adopted`,
-  `outage-503`, `read-only-mode`, `server-captured-race`, `server-verifier-adopted`, `store-row-written-whole`,
-  `systemd-group-kill`, `systemd-handle-construct`, `systemd-timer-holds`, `verifier-timeout`,
-  `window-requests-verified-only`).
-- **Rerun as well:** every row over a file this round changed (its `touches` or its `tests`): 250 rows, the new ones
-  among them. On the first pass 249 went red by assertion, each on its own control's tests, and one stayed green:
-  `cage-symlink-leaf`, whose regenerated stub had lost its second hunk. A hunk count against `595a015` found one more,
-  `approval-unauthenticated-aggregated`, red on its first hunk alone. Both were regenerated whole and rerun red, so
-  all 250 are red as named. Every other regenerated stub keeps its hunk count.
-- **A local run, not a defect:** three of the six local streams first stopped at their baseline. Two streams ran
-  `containment/reach.test.ts`, which uses a fixed temporary root, at once. Its rows were rerun in one stream, all red.
-  CI runs each shard on its own runner.
-- **Coverage:** `tooling/runner.test.ts` left `unlisted.json`: its rows now hold it. G6 stays on one row
-  (`server-verifier-adopted`). The detector is green over the real repository.
+`controls.json` went from 1,050 to 1,066 rows (16 added), with one exemption added.
+- **Added:** the allowlist's keys, the core as the one peer, its exact version, the clearseal block's keys, the core's
+  tree by name, the root's directories; rule (i)'s undeclared import and declaration; NODE-10's allowed set, required
+  declaration, distinct names, refusal at start, the hook's refusal, the frozen set; the manifest in the signed
+  agreement; the release rules' copy of the recipe's flag.
+- **Rewritten:** the install-script row is the script-name allowlist's; the build-file row is the root entries'.
+- **Exempt:** the flag in the README's recipe and in the workflows. The runner stubs package source and named test code,
+  never the README or a workflow; the scan holds them, and its by-hand red-proofs are in §12.2.
+- **Regenerated:** every stub on the boundary and the walk whose context moved.
+- **Run, ids compared** (the rows that share fixed install paths in one stream):
+  - on R4's first commit and its rows: every row on a file R4 changed or naming a test it changed, 111 rows. 109 were
+    red by their own assertion; two stubs no longer applied, their context moved by R4, and were regenerated;
+  - after the first pass's fix and the reduction: every row on the changed files, 112 rows, each red by its own
+    assertion;
+  - after the second pass's fixes: every row on the files they changed, 39 rows, each red by its own assertion.
 
-### 12.4 Findings · where · type · recommendation · decision-needed
+### 12.4 Adversarial passes on R4
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F45 | A Node config file carries test filters the arguments never name: `--experimental-config-file=<file>`, or `--experimental-default-config-file` with a `node.config.json` in the working directory, whose `nodeOptions` held `test-skip-pattern` and dropped a failing test (measured, Node 24). Found by the builder's own probe; the change review noted the same gap. An env file's `NODE_OPTIONS` was already caught | `scripts/test.mjs` | defect in R4-2's fix, fixed in this round | The runner refuses both flags, with a test each | Gate: confirm the addition |
-| F46 | After R4-3 a process the child left in its group, still running once the child exited and was reaped, is not killed at the limit or the cap. Before R4 the group kill reached it; and once the group had no member left, the same kill could reach whatever group had reused the number, which is what R4-3 closes. The call still settles | SYS-7 | limit, as ruled (stated) | Killing such a process safely needs the group held by something that cannot be reused (a cgroup per call, or the spawn out of process): with CSR-WO-3004 | No |
-| F47 | The R4-4 report said the set also widened the cage's own check. At `595a015` the cage compared `mode === "r"` and never read the set, so that half did not reproduce; the harness half did, and is fixed. The cage now calls the same function | `containment/cage.ts` | note | None | No |
-| F48 | The verifier's `ok`-without-principal check had no deletion row before R4 | `transport/server.ts`, now `readVerdict` | coverage gap, fixed | `verdict-ok-without-principal` | No |
-| F49 | `TIMED_OUT` is declared in both `server.ts` and `service.ts`, beside the race F44 leaves duplicated | `transport/server.ts`, `approval/service.ts` | reduction, not applied | Fold into F44's helper when that is reopened | No |
+**First pass.** A fresh subagent (Opus, for judgement), in a worktree of its own at R4's first commit, attacked install
+time, the allowlist's parse, NODE-10, and R3's construction again. Its probes bound loopback only. The builder
+reproduced the High before acting.
+- **F32, High, fixed in R4:** values and files the first allowlist admitted that npm acts on at install (§1). It lay in
+  R4's own unpushed code, inside R4-2's ruled scope, so it was fixed in the round, and a second pass attacked the fix.
+- **F33, Low:** NODE-10's text overstated the run-time layer's reach (§1); narrowed.
+- **F38, Low:** gaps in the documented-install scan; closed.
+- **Held, measured:** every setting tried to undo the command-line flag (environment, the project's `.npmrc`, a script
+  shell, foreground scripts, a git dependency's own `.npmrc`); a shipped `node_modules` with no bundle field; every
+  parse variant of the keys (case, escapes, a key given twice, a byte-order mark, a prototype key, deep nesting, huge
+  numbers); every route to an undeclared built-in by import (spellings, subpaths, queries, re-exports, a dynamic
+  import after tampering with shared prototypes, `import.meta.resolve`, data and other module kinds). A bad or missing
+  declaration refused start, and the freeze held. R3's construction showed no new route.
 
-Not in R4, as ruled: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41 and F43 stand.
+**Second pass,** on the fixed head, scoped to the value of every allowed key and every file npm reads from a package,
+with a loopback registry.
+- **F34, High, open (the stop):** the registry route (§1). Reproduced by the builder: with scripts disabled, a
+  registry's copy of an edition's fields made npm install another package as the core; the edition's own package, as
+  installed, still passes the boundary. Whether a real registry accepts such a publish was not measured.
+- **F35, High, fixed in R4:** a name that takes a package's place (§1). Reproduced by the builder with both documented
+  install commands.
+- **F36, Medium, and F37, Low, fixed in R4** (§1).
+- **Held, measured:** a lockfile, a build file, a module configuration or a hidden file anywhere below the root (npm
+  read none at install); a readme that is a directory; a shipped `node_modules`; a root `.npmrc` (refused); a git
+  install of an edition with an allowed script (it did not run). By reading: the other allowed keys carry no
+  install-time action.
 
-### 12.5 Gates (on the build host, in a capped scope)
+**Third pass,** after the stop, on the fixes for F35 to F37 only (a fresh subagent, Opus, loopback only), with the
+release rules' install command against a loopback registry serving the core's real tree. No Critical or High.
+- **F39, Medium, open with F34:** the core's tree as installed can grow past the lockfile's names by an in-range
+  upstream release (§1). Reproduced by the builder. No rule over the edition's package can see a tree resolved after
+  it is checked, so it joins F34's question rather than another fix in a stopped round.
+- **F40, Lows, logged** (§1).
+- **Held, measured:** every case variant of the tree's names (npm moved the real package aside, and the core's tree
+  never resolved to the edition); every spelling npm refuses as a name (spaces, control and lookalike characters,
+  paths); every root entry npm acts on at install or publish, by its own source and by pack (each refused, in every
+  letter case, or inert); a directory by a readme's or a licence's name holding a build file (not packed, no build);
+  20,003 values the exact-version pattern admits, each read by npm as one exact version. **Not tried:** a
+  case-insensitive filesystem, a real publish, a start over a displaced tree.
 
-- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 122 files and 1,846 tests, with the
-  two real-manager tests skipped as declared, and the rest. The runner's own tests (11) are among them.
-- The deletion rows: the 17 new rows, the 27 regenerated stubs, and every row over the files this round changed
-  (§12.3), all red by assertion. The coverage detector is green.
-- The canonical vectors regenerate with no diff.
-- The red proof: each R4 test was run against `595a015`'s source with this branch's tests, and failed by its own
-  assertion, with one exception. The transport's Proxy case ("a Proxy that throws on every read") is green on both
-  trees. Adoption reads `then` first, so `595a015` already refused it as `verifier-threw`. It guards that reason,
-  which `readVerdict` must not change.
-- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
-  no `systemctl`, on this branch's source at `407de57` (the head differs only in this file). Of 1,758 tests, 1,746
-  passed and the two real-manager tests skipped as declared. The 10 failures are the same 10 as in R2 and R3: tests
-  of git and `ssh-keygen`, which the image lacks, and none involves the binding. 38 binding tests, the two R4 tests
-  among them, print SYS-2's refusal in place of their service-manager assertions.
-- The leak gate passes its self-test, the tree and the history.
-- CI runs on this push on every platform, Windows included; the PR carries its result.
+### 12.5 Reduction pass (diff)
 
-### 12.6 Adversarial pass: an independent change review, and probes
+`Reduction pass (diff): −10 net · 3 duplicates removed · 0 dead paths removed · 3 protected kept · 2 findings below`
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `595a015` to
-  `4e8a5b4`. It found nothing. The config-file refusal (F45) came after it and had no independent review; its tests
-  and row are above.
-  - Checked and held: `writeWhole` advances on every pass and never writes a byte twice, and the anchor refuses
-    everything after a torn line; the timer is armed and checked in the same step as the spawn, and every early
-    refusal clears it; `reaped` is set from Node's synchronous `exit`, so it is never set before a kill is needed;
-    `readVerdict` reads each field once, and a null `unavailable` is caught as unreadable; the deadline's symbol;
-    the runner's checks run before anything else.
-  - Its two threat-model notes, that SYS-7 now names the process left in the group and that G6 names the counted
-    approver breach, are in this round's rules text. Its gap, a filter in a Node config file, is F45.
-- **The builder's probes.** Each R4-7 statement was reproduced (§12.2). On the runner: an env file's `NODE_OPTIONS`
-  is seen; a config file is not, and is now refused (F45); `--test-shard` drops nothing through `run()`; a todo
-  suite is already counted as todo.
+Measured per change: the single read −8, the shared helper −3, the derived list +1 (one copy fewer, one line more).
 
-### 12.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+A fresh read-only subagent read R4's first diff; the builder checked each claim and applied:
+- the boundary reads an edition's `package.json` once, for the entry check and the allowlist;
+- one helper for the marks edition payloads leave, shared by the two test files that had a copy each;
+- the reproduction derives its packages' names from the one list of routes.
 
-Reduction pass (diff): nothing to remove · 0 duplicates removed · 0 dead paths removed · 1 protected kept · 1 finding above (F49).
-- The round's own changes reduce: the log's write loop and the anchor's are one function, the cage and the harness
-  share one read-only check, and the transport and the approver share one reading of a verdict.
-- **Declined:** deleting the comment above the cage's mode check. It says no patchable `Set.prototype.has` stands in
-  the path, which test A6 holds; the function's own comment says only why it is no export.
-- **Kept:** `readVerdict`'s `id` beside `principal`, which carries the string already checked so the approver never
-  reads `principal.id` again.
+**Protected:** the two built-in layers (boundary and hook, as ruled); the Windows layers R3 restored; the test that
+restates the three allowlists, kept as a pin so a growing allowlist shows at review. **Findings, not applied:** the
+two npm helpers in the tests differ on purpose (one runs scripts, as the red-proof needs); the strict reader's depth is
+a literal on each side of the boundary, each its own layer.
 
-## 13. R5: the last re-test fix round
+### 12.6 Gates
 
-Two reviewers re-tested `e616445`. Both answered no to the priority question, and R4-1, R4-3, R4-4 and R4-6 held.
-R5-1 to R5-7 are fixed on this branch, and R5-8 is stated in the rules files. Each fix has a committed test that
-fails on `e616445` by its own assertion and passes here, and a deletion row for each control it adds (§13.3). No real
-service was touched: every binding test runs stub programs.
+**On the parked head:**
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,075 tests in 133 files, with 7
+  skipped as declared, on a freshly built tree. The coverage detector passed 21 of 21.
+- Every row on a file R4 changed is red by its own assertion, ids compared (§12.3); after the last rewording of
+  NODE-10's refusal, the 22 rows on the walk were run again, each red.
+- The leak gate is clean on the tree and the history. No commit message or changed file names a host, a person or a
+  credential. The overlap check against the private notes finds no shared run in R4's new text; one generic phrase in
+  R4's first commit message matches one, and the commit is left as it is rather than rewriting history.
+- `main` had not moved; the branch holds it. CI runs on the pushed head, both legs; its result is in the PR.
 
-**The disclosure rule (the gate's ruling for R5) governs this section.** Each entry here gives the kind of defect and the
-remedy; how to reproduce one, route by route, lives only in the tests' code. In this push the rules files' stated limits were
-cut to class level as well (§13.2). §9 to §12 stand as written.
+## 13. R5: where installs come from, on R4's stop
 
-### 13.1 Item · class · fix · test · row
+**This is a class-level fix.** R3 and R4 each closed an install-path finding with a rule over what an edition's package
+declares. Each round's pass then found another field, file or resolver step that the rule did not read (F29, F32, F34,
+F35, F39). Each of those findings has the same shape: npm chose what to install by something the check did not
+read. That might be a registry's copy of a package's fields, a resolution made after the check, or a setting of the
+machine that installs. R5 does not add a rule over a further field. It removes the inputs the rules were chasing:
+- **One source.** A node is installed only from one bundle: the core, the edition, and the core's tree as the
+  repository's lockfile pins it, each as a tarball, with a lockfile that resolves each package to its tarball by
+  integrity. The documented install is offline, from that lockfile, with scripts disabled. It resolves nothing, so no
+  registry, packument, range or cache entry decides what is installed (RI-41, RI-42).
+- **One check of the whole.** The supply boundary takes the bundle as its input (rule (j)). It holds every package to
+  the repository's pin and refuses any other. It then installs the bundle as documented to check what that install
+  holds: the listing, the edition's own rules, install-time code in every package, and every package's name against
+  the place it installs.
+- **One check at start, whatever the install did.** The node refuses to start unless the tree, as Node loads it, is the
+  bundle's manifest file for file, with the release check on and off (RI-43). This check reads the installed bytes,
+  not the route that put them there.
 
-| R5 | Class | Fix | Test (red on `e616445`, green here) | Deletion row |
-|---|---|---|---|---|
-| R5-1 | Runner verdict: a run could pass with a test that did not, through settings the runner did not make, failures outside its counts, or passes that were not plain | `scripts/test.mjs` rebuilt on three rules, not one more flag. **Only what it sets:** it refuses a non-empty `NODE_OPTIONS`, any option given to Node itself, anything but one glob, and a Node config file in its working directory; the test processes get its environment without any `NODE_*` variable. **Any failure fails the run:** every failure event Node reports (a test, a suite, a hook, at any depth) fails it, and the counts must also be clean. **Only a plain pass passes:** todo, expected failure and any undeclared skip fail it. A declared file runs on its own, so a declared skip is matched by the path the runner passed and the exact declared name, never by the file an event names | `tooling/runner.test.ts` "CSR-WO-3003 R5: the runner runs only with what it sets…": rule 1 (five tests), rule 2 (one, over six fixtures), rule 3 (four) | `runner-node-options-refused`, `runner-node-own-options-refused`, `runner-one-glob-only`, `runner-config-file-refused`, `runner-env-without-node-vars`, `runner-any-failure-fails`, `runner-todo-fails`, `runner-expect-failure-fails`, `runner-skip-by-own-file`, `runner-skip-exact-name`; `runner-filter-refused` and `runner-suite-skip-counted` regenerated |
-| R5-2 | Principal identity: what was served and audited could differ from what was checked | `readVerdict` returns a frozen copy with no prototype holding the id as checked. The transport serves and audits the copy alone, and the delegated approver uses the same id (G6) | `refusal-audit.test.ts` "R5: the principal served and audited is the copy checked…" (two tests) | `verdict-principal-copied` |
-| R5-3 | Checkpoint count: a whole anchor line whose sync failed was signed again later | A checkpoint line written whole counts as written though its fsync failed (`AnchorUnsynced`): the store counts it and writes nothing more. The next start reads the anchor by AU-24's rule, stated (AU-3, AU-24) | `journal.test.ts` "AU-3, AU-24 (R5): the store stops after the failed fsync…" (an fsync seam on the anchor) | `anchor-unsynced-counts`, `anchor-unsynced-stops` |
-| R5-4 | Torn-tail classification: a crash-shaped final row could be reported as tampering | Only complete lines are decoded, strictly; bytes after the last newline are a torn tail, valid UTF-8 or not, and one that is not UTF-8 is never read as a row (AU-20). One function serves the store's start, `audit verify` and the journal reading | `journal.test.ts` "AU-20 (R5): a log row the disk cut inside a multi-byte character…" (a write seam) and, on Linux, "AU-20 (R5): under a real file-size limit (ulimit -f)…", and on CI's Linux runner `tmpfs-real.test.ts` "on a small tmpfs the log fills, a row the disk cuts inside a character…" (F50) | `utf8-complete-lines` |
-| R5-5 | Verdict reading: a refusal's fields were taken without their types checked | Each field is read once and type-checked; none is converted later. `error` absent or an RFC 6750 code, else `verifier-contract` (`error-not-a-code`), on the approval routes as at the transport. `reason` kept only when it is one of the core verifier's reasons (`REFUSAL_REASONS`, the one list, which that verifier's type follows), else dropped. `retryAfterS` kept only when it is a number | `refusal-audit.test.ts` "R5: a refused verdict's fields are type-checked when read…" (five); `delegated-verifier.test.ts` "R5: a delegated approver's refusal is read as the transport reads one" | `verdict-error-a-code`, `verdict-reason-known`, `verdict-retry-after-number` |
-| R5-6 | Harness lifetime: a cage supplied to the harness outlived its run | The harness gives each run's handler its cage behind a flag of its own, as dispatch's facade does, and ends it at the handler's settle whatever cage is behind it. A later use is refused, reaches nothing, and is a red result; verdicts are decided after the last run | `corrections.test.ts` "R5: the harness ends whatever cage a run's handler held when the handler settles…" | `harness-handed-cage-ends`, `harness-late-use-red` |
-| R5-7 | Refusal reasons: two different causes shared one reason | A limit whose timer does not hold is refused `timer-not-held`; a limit reached stays `timeout` (SYS-7) | `systemd.test.ts` "R5: a call whose limit's timer does not hold is refused timer-not-held…" | `systemd-timer-not-held-reason` |
-| R5-8 | Rules text | Stated (§13.2) | (statement only) | (none) |
+**Why no other field, file or resolver brings the class back.** A new npm field, a new file npm reads at
+install, a new configuration channel or a new resolver behaviour can change only what npm writes into the tree. The
+start check does not ask how the tree was made. It compares every file Node can load against a manifest the operator
+holds outside the root, which npm never writes. So whatever npm does differently, the result is either the bundle's
+bytes or a refusal. F48 is an instance, measured: a setting outside the command line changed what npm installed, and
+start refused the tree. On the boundary's side, the bundle leaves npm nothing to resolve: every lockfile entry is a
+tarball in the bundle, with its integrity, and npm refuses a tarball of other bytes (measured).
 
-### 13.2 R5-8: what was stated
+**What the class-level fix does not cover, and the round's stop.** The start check makes the tree the manifest's; it
+does not judge the manifest's layout. That is the boundary's job, and R5's pass found a layout rule (j) did not
+judge: an edition placed where a package of the core's tree installs (F43, High). That is not npm deciding something
+the check did not read. The bundle described that layout, and the boundary passed it. Rule (j) now refuses it. Whether
+start should also hold the edition's place, so that a bundle the boundary never checked (F50) cannot do the same, is
+the gate's question with F42. Also stated, not open:
+- **A substituted core** runs its own entry, so no check inside the core can catch it. It is answered by the offline
+  install from the checked bundle, and by the deploy loop's off-box digest (release/RULES.md, the limits).
+- **Whoever writes the operator's bundle manifest** decides what start accepts. That file sits with the key set and the
+  committed manifest, in the operator's trust anchor, outside the root (RI-23).
 
-- **G6 after R5-2 and R5-5** (`auth/CHECKS.md`): the copy served, the fields type-checked as read, the one list of
-  reasons, and what a refusal's `error` may be.
-- **SYS-13's call-time reads at class level** (`containment/RULES.md`): the two lookups made on purpose, then the class
-  (Node's own child-process, events and streams code, and the refusal paths after the decision to refuse), with the
-  members found named as examples of it, not as a list.
-- **SYS-14 after R4 and R5**: the binding's limit is checked before the spawn (R4) and refused `timer-not-held` (R5);
-  the reach harness ends the cage its handler held, whatever cage is behind it.
-- **SYS-7**: `timer-not-held` beside `timeout`. **AU-3, AU-20, AU-24**: the unsynced checkpoint, complete-line decoding,
-  and the next start after a failed fsync, stated.
-- **The stale comment** near the binding's group kill now says what a limit kills since R4.
-- **The disclosure rule on the stated limits:** each per-route recipe in the containment limits (spellings,
-  measured timings, members by name) was cut to its class and its consequence; one sentence in SYS-5's text
-  likewise. The rules files were searched for the rest. The tests keep the detail.
+**Departures from the round's brief, for the gate.**
+- **The bundle's manifest is not signed whole** (decision-needed). On a release, its file listing is signed by
+  agreement: start refuses a tree whose signed listing is not the bundle's. Its tarball pins are checked by the
+  boundary against the repository's lockfile, not by the signature. Signing it whole would add a slot to the signed
+  build record and change the payload and attach commands, which is security-path work this round did not take on.
+  Stated in release/RULES.md's limits.
+- **The development tree is exempt from the bundle check** (Confirm). The source tree has no install, so no bundle; it
+  starts with the check off only, and its row says `development` (RI-44). F42 is the open half of this.
+
+### 13.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R5-1, the bundle | what an install is made from | `npm run release -- bundle`: the core and the edition packed with scripts disabled; each package of the core's tree taken only as the repository lockfile's pin (its SHA-512 checked); a v3 lockfile, every entry `resolved` to its tarball; installed as documented in scratch; a manifest naming each package and listing the install file by file | RI-41 |
+| R5-1, the documented install | resolution, registries, install-time code | `npm ci --offline --omit=dev --no-bin-links --ignore-scripts --no-update-notifier` from the bundle's three files. The README, the release rules, the edition's README and CI give it; every other install a document gives is the repository's own toolchain install (scanned) | RI-42 |
+| R5-1, CI | the network | A Linux job builds and checks the bundle, then in a network namespace with loopback only (shown to reach nothing) runs the documented install and the start-side suite whole | RI-42 |
+| R5-2, start | a tree other than the one checked | `CLEARSEAL_BUNDLE`, required for an installed core with the check on or off; the listing must be the manifest's (`bundle-differs` otherwise); with the check off, the load hook holds every later load to it, as on a release | RI-43 |
+| R5-2, the development tree | a core outside an install | Named positively: the repository's own workspace only. A core anywhere else outside `<root>/node_modules/@clearseal/core` is refused, with the check off too; a bundle named for the source tree refuses start | RI-44 |
+| R5-3, the boundary | an unchecked package, install-time code, a name of the core's tree | Rule (j), `checkBundle` and `npm run boundary -- <bundle>`: pins, tarball integrity, a lockfile-field allowlist, the bundle's own files, the core packed here; installed as documented, the listing, rules (a) to (i) on the edition, install scripts and build files in every package | rule (j) |
+| F40 | the name check | A name must be a string; the core's tree is read from every lockfile path; the operator's own dependency key is gone with the operator's own install | rule (g), (j) |
+| F43 | an edition in a place of the core's tree | Rule (j) refuses an edition named as a package of the core's tree, and any installed package whose `package.json` names another package than the one its path installs | rule (j), RI-41 |
+| F48, F50 | the text | RI-42's claim over npm settings narrowed to what was measured; the limit that start holds a tree to the manifest, not to the boundary's verdict, stated | RI-42, the limits |
+| CI's Windows leg | the tests' tarballs | The tests read the core's tree's tarballs from the cache the repository's install filled, as npm's own environment names it (CI's Windows runner sets it there) | none |
+
+F46 is not used here: this file's head names another work order's F46.
+
+### 13.2 Tests and red-proofs
+
+Every test starts the real entry, or runs the boundary's own check. Network-off tests load a guard into npm's process
+that refuses and logs every connect and lookup, with a loopback registry (127.0.0.1 only) that records any request.
+- **`test/node/bundle.test.ts`** (start): F34 and F39 against a loopback registry. The documented install never asks
+  it, and a tree installed by name is refused at start, the check off and on. A hostile registry named for an install
+  in a root that holds the bundle's files is not asked, and the tree starts as the bundle's. A package swapped, added
+  or removed after install, and a file added, changed or removed, are refused. Each R3 edition shape (a folder of its
+  own, behind a link) is bundled, installed offline and started; linked into an install, it is refused. Hostile core
+  shapes (linked from a folder, copied out of the workspace, the repository installed as a package) are refused with
+  the check off. The source tree starts as `development`. An installed core with no bundle named, and a manifest
+  inside the root or not a bundle's, refuse start.
+- **`test/boundary/bundle.test.ts`** (rule (j)): the teaching bundle passes. Refused, each by its message: an unpinned
+  package (nested too), an install script, a pin moved or missing, a tarball of other bytes, an extra entry, a path
+  outside `tarballs/` or with a dot segment, a lockfile field outside the allowlist, a listing mismatch, a third
+  dependency, a stale hash, a core not the repository's, an edition that breaks its own rules, an edition in a place
+  of the core's tree (F43), the tool's pin and name checks, and the red-proof that scripts left on run a marked
+  script.
+- **`test/node/release-start.test.ts`**: with the check off, a module changed after the bundle's check and then
+  imported is refused, and its code never runs.
+- **`test/boundary/install-time.test.ts`**: every install the repository documents is the toolchain's install or the
+  bundle's documented install, in Markdown, workflows and CI scripts.
+- **CI, `bundle-offline`:** builds and checks the bundle, then, in a network namespace with loopback only (no default
+  route, no name resolves), runs the documented install and the start-side suite.
 
 ### 13.3 Deletion rows
 
-- **20 new rows**, one for each control R5 adds (§13.1). Each stub was generated from the committed tree, one hunk,
-  and applies and builds; each turns every test it names red by assertion.
-- **14 existing stubs regenerated**, because the code they edit moved: 12 with the same deletion, and two rewritten
-  against the rebuilt runner with the same effect (`runner-filter-refused`, which now deletes rule 1's four
-  refusals, and `runner-suite-skip-counted`). `runner-filter-refused`'s control line names rule 1. The renamed
-  R3 and R4 binding tests are renamed in their rows too.
-- **Rerun as well:** every row over a file this round changed (its `touches` or its `tests`): 198 rows, the new ones
-  among them, all red by assertion on every test each names. After the reduction pass (§13.7) two stubs over its
-  line were regenerated with the same deletions, and the eight rows over `transport/verifier.ts` were run again,
-  all red. After the text was put in the builder's own words, `audit-utf8-strict` was regenerated over its new comment
-  with the same deletion, and the 27 rows over `audit/verify.ts`, `containment/harness.ts` and the runner's
-  refusals were run again, then the runner's 12 rows after its comment changed: all red. The two rows over `containment/reach.test.ts`, whose temporary root is fixed,
-  ran in one stream.
-- **Coverage:** the detector is green over the real repository.
+- **29 new rows**, each red by its own assertion with its stub applied (ids compared, not counts). Twenty-seven cover
+  the bundle, the start check against it, the development tree and rule (j). Two cover F43's refusals.
+- **19 stubs regenerated** where R5 moved their context, and rerun. Every row over a file R5 changed was run again
+  after the last change to that file: 46 rows, then 48 over rule (j) after F43's fix, then the 3 entry rows after
+  their tests' renaming, then 19 over the runner's test after the reduction.
+- **Six exemptions**, each with its reason: the setting that makes the bundle required, as a layer; the package and
+  edition clauses of the tree comparison, as a layer; the bundle tool's post-install check, behind npm; the bundle
+  check's place after the signature, an order; the manifest parser's shape beyond its path checks; and the offline
+  CI job.
+- **Three older rows named tests that R5 renamed.** The coverage detector checks that each listed test file has a
+  test some row names, not that every name a row gives is a test, so CI's deletion shards caught it at their
+  baseline, not the local gate. The rows now name the tests as they are; each is red. Every test title R5 removed was
+  then matched against every row: none other is named.
 
-### 13.4 Findings · where · type · recommendation · decision-needed
+### 13.4 Adversarial pass
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F50 | The ruling asked for R5-4's real-disk test on a small tmpfs on Linux. This build host refuses a mount to an unprivileged user, so the first push tested the real disk with a file-size limit (`ulimit -f`) instead. Now CI's Linux test job mounts a 64 KiB tmpfs for the runner's user (`sudo -n`, as for the polkit rule), and `tmpfs-real.test.ts` fills it to one page: the kernel takes the row's first page and refuses the rest (`ENOSPC`), the cut inside a character. Measured on a 64 KiB tmpfs in a rootless container: red on `e616445` by its own assertion (`malformed-row`, exit 1), green here. Elsewhere it skips, declared by name in the runner. The file-size test stays | `audit/tmpfs-real.test.ts`, `.github/workflows/ci.yml`, `scripts/test.mjs` | deviation from the ruling's test, fixed | None | No |
-| F51 | Of the runner routes R5-1 named, one already failed the run on Node 24.21 through the counts; every other route passed it on `e616445`. Rule 2 covers that one by its event as well, and its fixture is kept | `tooling/runner.test.ts` | measurement | None | No |
-| F52 | The reach harness's new cage wrapper and dispatch's cage facade are one shape (six methods, each behind a live check) with different checks. Merging them would change dispatch's facade, which is outside this round | `containment/harness.ts`, `transport/dispatch.ts` | reduction, not applied | One wrapper taking the check, at the next change to the facade | No |
-| F53 | G6's row restates what `readVerdict`'s own comment says, and earlier rounds' FEEDBACK rows restate it again | `auth/CHECKS.md`, `transport/verifier.ts` | prose duplication | Trim at the next docs pass, keeping one home | No |
-| F54 | `readVerdict` still returns the checked id beside the principal (kept in §12.7 so the approver never read `principal.id` again). Since R5 the principal is a frozen copy holding that id, so the field restates it | `transport/verifier.ts`; read in `approval/listener.ts`, `ceiling/routes.ts` | reduction, not applied | Read `principal.id` and drop the field when those files next change | No |
-| F55 | The first CI run found one stub that no longer built: `outage-503` edits the transport, which reads the verdict type R5-5 narrowed, so its comparison with a reason no verifier gives was a type error. The local build check had covered the stubs over the files R5 changed, not those over files that read their types | `test/deletion/stubs/outage-503.patch` | stub defect, fixed | The stub compares the reason as a string, with the same effect (the 503 branch is never taken); red by assertion. A build check after a type change covers every stub over a file that reads that type | No |
-| F56 | The first CI run found the rule-1 test's npm route failing on Windows before the runner ran: there `npm exec -- node` looked for a package named `node`, and `--offline` refused it. The route now runs `npm exec -c`, a command line, which resolves no package; on `e616445`'s runner that route still passes a run whose test fails | `tooling/runner.test.ts` | test defect, fixed | None | No |
+A fresh agent, briefed on every route into the tree and told to re-check R3 and R4, attacked R5's unpushed head with
+probes on loopback only. Its findings were each reproduced by the builder on the pushed head:
+- **High (F43):** an edition in a place of the core's tree, through a hand-written bundle. Fixed at the boundary in the
+  round; the start side is the gate's question.
+- **Medium (F42):** the development tree recognised by a name its copy carries. Open: the stop.
+- **Lows:** F47, F48 (text corrected), F49 and F50 (stated).
 
-Not in R5, as ruled: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43 and F49 stand.
+Routes tried and refused, with evidence:
+- npm settings in the operator's install, by the environment and by a user `.npmrc`: a linked install strategy is
+  refused at start (links); omitting a kind of package is refused (`bundle-differs`); the rest install the bundle's
+  tree.
+- A poisoned npm cache: every blob overwritten, then the documented install run again offline. The tree was
+  identical.
+- Tarball contents: links, hard links and climbing paths are dropped by npm. A nested package or a hidden directory a
+  tarball brings is refused by the listing or as a package not the bundle's.
+- Lockfile and `package.json` fields outside the allowlists, and shape changes, are each refused by rule (j). Unpinned
+  dependencies and `file:` specs fail the boundary's own offline install.
+- R3's and R4's guarantees with the new code: links are refused with the check off. The load hooks are registered with
+  the check off for a bundle's tree. NODE-9 and NODE-10 hold for an edition at its own path.
 
-### 13.5 Gates (on the build host, in a capped scope)
+### 13.5 Reduction pass (diff)
 
-- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 123 files and 1,869 tests, with the
-  two real-manager tests and the tmpfs test (F50) skipped as declared, and the rest. The runner's own tests (21) are
-  among them.
-- The deletion rows (§13.3): the 20 new rows and every row over the files this round changed, all red by assertion.
-- The red proof: each R5 test, and the two R3 and R4 binding tests whose expected reason R5 changed, was run against
-  `e616445`'s source with this branch's tests: 25 tests, each red by its own assertion.
-- The canonical vectors regenerate with no diff.
-- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and
-  no `systemctl`, on this branch's source before the tmpfs test was added. Of 1,871 tests, 1,859 passed and the two real-manager tests skipped as
-  declared. The 10 failures are the same 10 as in R2 to R4: tests of git and `ssh-keygen`, which the image lacks, and
-  none involves the binding. 39 binding tests, R5's among them, print SYS-2's refusal in place of their
-  service-manager assertions. A first run with the tree mounted read-only failed more: tests that plant files in the
-  tree. Run with the tree writable, as on the host, only the 10 remain.
-- The leak gate passes its self-test, the tree and the history.
-- The tmpfs test (F50), on a 64 KiB tmpfs in a rootless container: red on `e616445`, green here. It is in
-  `unlisted.json`, since the deletion runners mount no tmpfs; its control's row is `utf8-complete-lines`.
-- CI: the first run on this round's push found F55 and F56, both fixed. CI runs again on the fix on every platform,
-  Windows included; the PR carries its result.
+A fresh agent read R5's diff with the four questions and made five proposals, about 26 lines in all. One was applied:
+the runner's test had its own copy of the function that finds npm, and now uses the release tool's (−7 lines; its 19
+rows rerun, each red). The other four are logged for the next round, because each touches a file whose rows would
+need rerunning in a round that stops:
+- one helper to copy a bundle into a root and install it, in place of six copies;
+- one pack-and-read helper in the tests;
+- the start check's two rewordings of the manifest reader's message, folded into one;
+- the bundle tool's own check that its install holds the pins, which is already an exempt layer and is checked again
+  by rule (j).
 
-### 13.6 Adversarial pass: an independent change review, and probes
+The Windows layers and the three `belt-and-suspenders:` comments were left alone.
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `e616445` to
-  the rules commit, with the threat model this round assumes (a remote client and a third-party verifier, a failing
-  disk and an offline editor, a contributor's test file and CI environment, a tool handler). It found nothing: no
-  finding, no hardening item. Its four threat-model notes match this round's rules text (G6, the runner's rules,
-  AU-3 and AU-20, SYS-14).
-- **Its one open inference**, that a runner started inside a test context runs no file and so fails closed, was
-  checked: it exits 1, "passed no tests".
-- **The builder's probes.** Every runner route R5-1 named was run against `e616445`'s runner (F51) and against this
-  one, which fails each. The R5-3 and R5-4 shapes were run through the seams and, for R5-4, a real file-size limit.
+`Reduction pass (diff): −7 lines net · 1 duplicate removed · 0 dead paths removed · 3 protected kept · 4 findings below`
+(the four above).
 
-### 13.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+### 13.6 Gates
 
-Reduction pass (diff): ±0 lines (one copy of a list gone) · 1 duplicate removed · 0 dead paths removed · 4 protected kept · 3 findings above (F52, F53, F54).
-- **Applied:** the RFC 6750 codes were stated twice in `transport/verifier.ts` (the verdict type and the list the
-  read checks); the list is now the one statement and the type is taken from it.
-- **Not applied:** merging the harness's cage wrapper with dispatch's facade (F52), and dropping `readVerdict`'s `id` (F54); each changes files outside this round.
-- **Kept:** the verdicts' copies of each run's reaches, which hold them against a late use after the harness
-  decided; the counts check beside the per-event rules, which catches a missing summary; the R5 binding test beside
-  the renamed R3 and R4 tests, the only one asserting that a limit reached stays `timeout`; one runner fixture per
-  failure kind.
+**On the stopped head:**
+- `node scripts/check.mjs` in a capped scope: 22 steps, each exited 0. The suite passed 2,104 tests in 135 files, with 7
+  skipped as declared. The coverage detector passed 21 of 21. One run before it failed one older test by chance: it
+  asserts that no audit row holds any four characters of a fixed value, and a row's random digest held four of them.
+  It passed alone three times and in the full run after (F51).
+- Every row over a file R5 changed is red by its own assertion, ids compared (§13.3).
+- The leak gate is clean on the tree and the history. It had refused two literals in R5's first local commits: an
+  address in the CI script and an address-shaped pattern in a test. Nothing of R5 had been pushed, so those commits
+  were rewritten before the first push, without the literals.
+- No commit message or changed file names a host, a person or a credential. The overlap check against the private
+  notes finds no run R5's new text shares; two phrases it found in the first draft of this section were reworded.
+- `main` had not moved; the branch holds it.
+- **CI on the first pushed head:** every job but four passed, the offline job among them. The Windows leg failed in
+  the tests' setup: the image points the workflow's npm at a cache of its own, while the tests, in the environment
+  `scripts/check.mjs` passes, read npm's default cache, which nothing had filled. A first fix, reading the cache from
+  the tests' own environment, did not hold on the next run; on Windows the install now also fills the default cache.
+  Three deletion shards failed because three older rows named the renamed tests, now fixed. CI's run on the stopped
+  head is reported with the stop.
 
-## 14. R6: the fix round after the second re-test
+## 14. R6: the source tree's install and where the edition sits, on R5's stop
 
-Both reviewers re-tested `4417f31` and again answered no to the priority question. The principal copy, anchor fsync,
-torn UTF-8, RFC 6750 codes and `timer-not-held` closed, and two of the runner's rules held. R6-1 to R6-6 are fixed on
-this branch, and R6-7 is stated in the rules files, the runner's header and CONTRIBUTING. Each fix has a committed test
-that is red on `4417f31`, failing an assertion of its own, and passes here, and a deletion row for each control it adds (§14.3). No
-real service was touched: every binding test runs stub programs.
+The gate approved R6 as proposed: F42 by holding the development tree to the repository's lockfile, not by a
+trust-anchor ruling, and F43 by a start-side check of the edition's place. Both checks run before the core's tree
+loads and before the edition is admitted, the release check on and off.
 
-**The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
-one lives only in the tests' code.
+### 14.1 What was built
 
-### 14.1 Item · class · fix · test · row
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R6-1, the development tree | an install that is not the lockfile's | `checkDevelopmentTree`: the lockfile read strictly; each pinned package at its path and version, compared file by file with its pinned tarball, read from npm's default cache by its integrity and used only once its SHA-512 is the pin; each workspace link leading to its workspace; no unpinned package in a workspace's or a pinned package's dependency directory, or at the top under a declared name. Refused as `dev-tree-differs`, naming up to five differences and the fix | RI-45 |
+| R6-2, the edition's place | an edition in a place of the core's tree | `checkEditionPlace`: the edition resolves from the core to its own name's place and its `package.json` names it; a walk over the core's tree by the installed `package.json` files' dependency maps refuses a package that bears or declares the edition's name. Called for an install (the check off and on) and for a development tree. Refused as `edition-place` | RI-46 |
+| The text | what each holds | RI-44 says a copy of the workspace is held only to the lockfile it carries (F42 open); RI-45 states the lockfile's source, the cost, the start-only scope and its open limit (F52); RI-46 says it holds the place and the name, not the bytes (F53); RI-18's count corrected (F58) | RI-18, RI-44 to RI-46 |
 
-| R6 | Class | Fix | Test (red on `4417f31`, green here) | Deletion row |
-|---|---|---|---|---|
-| R6-1 | Harness lifetime: a handle the run's cage gave outlived the run, and a late use of it was refused but never red | `runCage` puts every file, socket and service handle the cage hands out under the run's end (a proxy over an empty target, so a frozen handle binds none of its answers); a member read or a method called after the settle is refused and is a red result, named by its operation. The run's own `RecordingCage` is revoked at the settle, before the drain | `corrections.test.ts` "R6: the harness ends every handle its cage gave…" (three: the run's own cage, a handed cage, and the cage revoked before the drain through a factory's own reference) | `harness-handle-wrapped`; `harness-revokes-cage` re-proven (F60) |
-| R6-2 | Audit durability: after a failed fsync of the log the store wrote on, and its next checkpoint signed rows that might not be on disk | The first failed fsync of the log is kept (`LogUnsynced`). Every later append and flush throws it, and no checkpoint is tried, by the timer or at close. The next start adopts the unanchored rows (AU-9, AU-25) | `journal.test.ts` "AU-9 (R6): after the log's fsync fails…" (an fsync seam on the log) | `log-unsynced-append`, `log-unsynced-flush`, `log-unsynced-latch`, `log-unsynced-no-sign` |
-| R6-3 | Runner trust: the runner honoured variables of its own environment that steer Node or npm, and the oracle cross-check took any interpreter it was named | One rule at the runner's start: any `NODE_*` variable but `NODE_DISABLE_COMPILE_CACHE`, npm's `NODE_EXE` on Windows (F67) (and `NODE_OPTIONS`, which its own R5 refusal judges), and npm's script-shell or node-options setting, refuses the run. CI sets `NODE_DISABLE_COMPILE_CACHE=1` for every job, and runs `scripts/check-npm-config.mjs` with Node directly before any npm command (F57). `CLEARSEAL_PYTHON` must name a regular file by its full path, and any candidate must answer, isolated (`-I`), that it is CPython 3 (F61) | `runner.test.ts` "CSR-WO-3003 R6: the runner refuses its own risky environment…" (five rule-1 cases and the npm check); `vectors.test.ts` "R6: the oracle cross-check runs only an interpreter it can identify as CPython 3" (four; the bare name and the look-alike program are red on `4417f31`, the other two hold there too) | `runner-env-refused`, `npm-config-checked`, `oracle-python-full-path`, `oracle-python-cpython` |
-| R6-4 | Silent passes: a test of one platform's behaviour returned early elsewhere, so a body that never ran counted as a pass | Each such test now skips off its platform with its reason (`test/fixtures/platform.ts`), and is declared by file, exact name and condition in `scripts/declared-skips.mjs`, which the test runner and the control-deletion baseline both read (F59). 24 tests converted, and R6-3's POSIX-only test declared the same way (F58) | `runner.test.ts` "R6-4: a test of another platform's behaviour is counted as skipped by name…" | `runner-skip-while-holds`; `runner-skip-exact-name` and `runner-skip-by-own-file` regenerated over the shared list |
-| R6-5 | Verdict reading: a refusal's `unavailable` was not type-checked | `unavailable` must be absent, or a plain object whose `retryAfterS` is a number in (0, 3600]; anything else is a `verifier-contract` breach, `unavailable-malformed` (F62) | `refusal-audit.test.ts` "R6: an unavailable verdict is a plain object with a retry-after in range…" (twelve: eleven refused, one accepted) and R5's throwing retry-after, now a breach | `verdict-unavailable-plain`, `verdict-unavailable-range`; `verdict-retry-after-number` re-proven |
-| R6-6 | Verify scope: one byte that was not UTF-8 anywhere in a journal export failed the verify, though such lines are to be ignored | The export is split into lines on its bytes; only the anchor lines are decoded, strictly. An anchor line that is not UTF-8 is a malformed checkpoint, and a cut last one is torn | `journal.test.ts` "AU-31 (R6): a line that is not UTF-8 and not an anchor line is ignored…" | None: the removed whole-export decode is an absence, and the strict decode of an anchor line a layer behind the checkpoint's own checks, exempt with the proof (F65) |
-| R6-7 | Rules text | Stated (§14.2) | (statement only) | (none) |
+Decisions stated in the rules:
+- **No load hook for a development tree.** Its source is not listed, and the check runs at start only (F54 logs what
+  that leaves).
+- **No cache of the result.** Measured on this repository (219 pinned packages, 13 MB of tarballs), the check costs a
+  quarter to a third of a second per start, warm. A cache key the tree's writer could not forge would cost the same
+  reads.
+- **The lockfile is the tree's own.** It is not anchored. R6's pass showed what that leaves open (F42).
 
-### 14.2 R6-7: what was stated
+The ride-alongs were not trivial in files R6 touched, so F47, F49 and F51 stay on the Lows list.
 
-- **The runner's trust model**, in the runner's header comment and in CONTRIBUTING: what it refuses (its
-  environment, its arguments, a config file, Node's own test controls) and what it trusts (what each test process
-  reports). Test code that imitates the reporter, ends its own process, or runs its body in a worker or child
-  process with its output captured is for review. The header also states rule 1's environment refusal and R6-4's
-  declared platform skips.
-- **AU-24**: when the unsynced checkpoint line is lost, its seq is signed again over another count; the anchor on disk
-  holds it once, and a copy taken before the loss disagrees with it.
-- **AU-9** after R6-2, **AU-31** after R6-6, **G6** (`auth/CHECKS.md`) after R6-5.
-- **SYS-13**: its built-ins named by class, not listed. **SYS-5**: its limit paragraph at class level.
-  **SYS-14**: its broken sentence mended, and the harness after R6-1.
-- **The harness's limit**, restated for R6-1, with what the change review raised: an object the handler built from a
-  handle before its settle acts on that handle's resource unchecked, the in-process class.
+### 14.2 Tests and red-proofs
+
+- **`test/release/tree-check.test.ts`**: twelve tests on trees built by hand, with tarballs packed by npm and a cache
+  laid out as npm's. The honest tree passes, and so does a package at the top by a name nothing declares. Each of
+  these is refused by its message:
+  - a file of other bytes, extra or missing;
+  - another version, or a package not installed (an optional one may be absent);
+  - a workspace link that leads elsewhere;
+  - an unpinned package, nested or at the top under a declared name;
+  - a cache that lacks the tarball, or holds a valid tarball of a changed package where the pinned one belongs.
+
+  For the edition's place: the honest edition passes, and these are refused, each by its message: an edition that
+  resolves elsewhere; one that is misnamed; one whose name a package of the tree declares or bears; and one that is
+  the core.
+- **`test/node/bundle.test.ts`**, through the real entry:
+  - **F42:** a workspace copy holding a swapped package is refused at start with the check off, and the swapped
+    code never runs; the honest copy starts as a development tree.
+  - **F43:** a bundle written by hand with rule (j) skipped, whose edition takes the place of a package of the core's
+    tree, is refused at start with the check off and on, by its name and by the package that declares it; the
+    edition's code never runs.
+  - In the source tree, an edition named as a package of the core's tree, or as the core, is refused at start.
+- **The verifier's closure** (RI-18) lists the new module, which imports only node built-ins and the verifier's own
+  modules.
 
 ### 14.3 Deletion rows
 
-- **12 new rows**, one for each control R6 adds that a test can see (§14.1): `harness-handle-wrapped`, the four
-  `log-unsynced-*`, `runner-env-refused`, `npm-config-checked`, `runner-skip-while-holds`, `oracle-python-full-path`,
-  `oracle-python-cpython`, `verdict-unavailable-plain`, `verdict-unavailable-range`. Each stub was generated from the
-  committed tree in a scratch worktree, one hunk, and turns every test it names red by assertion. A thirteenth was
-  withdrawn before any push (F65). Two test-code files the stubs edit are named as such in the deletion runner
-  (`scripts/check-npm-config.mjs`, `test/pinning/harness.ts`), and `scripts/declared-skips.mjs` with them.
-- **23 existing stubs regenerated**, because the code they edit moved: the same deletions, except
-  `verdict-retry-after-number` (the type check of R6's contract), `store-empty-run-signs-nothing` (over the line R6
-  extended), and the three runner rows over the declared skips, which now edit the shared list. Rows repointed:
-  `harness-revokes-cage` and `cage-revoke-handles` (F60), and `verdict-retry-after-number` to R6's tests.
-- **Rerun:** every row over a file this round changed: 257 rows, all red by assertion but the two named in F60 and F65,
-  which were then fixed. After those fixes and the reduction, the 28 rows over the runner, the skip list, the npm
-  check, `audit/journal.ts` and `cage-revoke-handles` ran again: all red. The rows over `containment/reach.test.ts`,
-  whose temporary root is fixed, ran in one stream.
-- **One exemption** (`test/deletion/exempt.json`): verify's decoding of the anchor lines alone, an absence (the whole-
-  export decode is gone) and a layer (F65), with the AU-31 (R6) test as its proof.
-- **Coverage:** the detector is green over the real repository.
+- **18 new rows**, each red by its own assertion with its stub applied (ids compared, not counts):
+  - four over the start check's calls: one holding the source tree's install, and three holding where the edition
+    sits (in a development tree, in an install with the check off, and in one with it on);
+  - eight over the development tree's clauses;
+  - six over the edition's place.
 
-### 14.4 Findings · where · type · recommendation · decision-needed
+  A first set of 19 had one row that was only the sum of two others; it was dropped.
+- **One older stub regenerated** where R6 moved its context. Every stub applies and builds in a scratch worktree.
+- **Every row over a file R6 changed was run again after the last change to that file:**
+  - 41 rows over the start check, the new module and their tests;
+  - the 14 rows over the new module, after its last change, and again after the reduction;
+  - the two rows whose test was renamed;
+  - the older row CI's shard had missed (below), which is red.
+- **The first CI run refused honest trees at baseline**, in deletion shards that ran test files which add and remove
+  fixture packages at the top of the install. RI-45 listed the top then, and a fixture removed mid-read refused the
+  tree (F57). It now reads the top by the names the lockfile declares only.
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F57 | One of the three runner routes cannot be closed inside the runner: a script-shell setting that names a program other than a shell makes npm skip the script and exit 0, so the runner never starts. The runner's own rule covers the setting when it does start; for the rest, CI runs `scripts/check-npm-config.mjs` with Node directly, before any npm command, and it fails when npm's own reading of its configuration (every `.npmrc`, and its environment variables) sets script-shell or node-options. The ruling named a refusal at the runner's start; this second piece is a shape it did not name | `scripts/check-npm-config.mjs`, `.github/workflows/ci.yml` | ruling shape extended | Keep the CI step; a local `npm run check` under such a setting is outside both, as is any command npm never starts | Yes |
-| F58 | The ruling counted about nine early returns. The inventory found 24 tests whose body asserts nothing but the platform before returning, and converted all of them; tests that assert a real platform behaviour before returning (a Windows refusal, a measured Windows result) are kept, since their body runs | test files listed in `scripts/declared-skips.mjs` | inventory | None | No |
-| F59 | The control-deletion baseline refused every skip, so the converted tests stopped it on Linux. `DECLARED_SKIPS` moved to `scripts/declared-skips.mjs`, which both runners read: the baseline admits exactly the declared skips whose condition holds. Proven by a test in `scripts/control-deletion.test.mjs` (a declared skip, the same skip where its condition does not hold, in another file, and under another name); no deletion row, since a row's tests must lie under `packages/` | `scripts/declared-skips.mjs`, `scripts/control-deletion.mjs` | found while building R6-4, fixed | None | No |
-| F60 | The handle wrapper masks two R1 rows, `harness-revokes-cage` and `cage-revoke-handles` (the run over the changed files found the second): with the revoke deleted, R1's kept service handle is still refused, by the wrapper. The revoke is now proven through the one reference the facade does not cover, a cage factory's own; that test is also red on `4417f31`, where the revoke came after the drain | `containment/harness.ts`, `corrections.test.ts` | row masked by a new layer, re-proven | None | No |
-| F61 | `CLEARSEAL_PYTHON`: the ruling's first option is built (a regular file by its full path, identified as CPython 3), not the removal. The identification is a probe of the program's answer, so a program that answers as CPython does and serves the oracle with something else still passes, as a `python3` first on `PATH` would | `test/pinning/harness.ts` | stated residue | None; the variable's removal remains the other option the ruling allowed | No |
-| F62 | R6-5's range is (0, 3600] s: the transport's own Retry-After bound, and the core's own verifier never answers below 1 s. A third-party verifier that answered `unavailable: true` or `{}` got a `503` before R6 and gets a `500` contract breach now | `transport/verifier.ts` | behaviour change | Name it in the release notes | No |
-| F63 | The change review noted that a checkpoint the interval timer starts throws out of its callback when the log's fsync fails, as before R6; since R6 that happens once, since the store stops after it | `audit/store.ts` | observation, pre-existing | None in R6 | No |
-| F64 | Minting: every push of this round minted its token through the other connector, the one the open question to the gate is about (its name is kept out of this public repository and given to the operator directly), narrowed to this repository and revoked after each push, as directed while the gate considers the question | push path | process | The gate's answer | No |
-| F65 | The strict decode of an anchor line, built for R6-6, had a row that stayed green under its stub: a line decoded loosely still fails the checkpoint's form or signature check. It is a layer, not a control a test can see, so it is labelled `belt-and-suspenders:` and exempt with that reason; the row, new this round, was withdrawn before any push | `audit/journal.ts`, `test/deletion/exempt.json` | row withdrawn, layer exempt | None | No |
-| F66 | The reduction pass found the transport's Retry-After bound (3600 s) written twice: `RETRY_AFTER_MAX_S`, new in `transport/verifier.ts`, and the literal in `transport/server.ts`'s 503 path, a file R6 does not change | `transport/server.ts` | reduction, not applied | Use the constant when that file next changes (its stub `outage-503` edits that line) | No |
-| F67 | The first CI run's Windows job refused every run: npm's Windows launcher sets `NODE_EXE` to the Node it starts, and the runner's environment rule refused it. Node itself reads no such variable, so it joins the short list by name, and the rule-1 test shows it reaches no test process. The Linux jobs and every deletion shard passed on that run | `scripts/test.mjs` | found by CI, fixed | None | No |
-| F68 | The second CI run's Windows job failed one R6-4 test: its expected skip reason named Node's platform id, where the POSIX-only condition names Windows in words. The runner's output was right; the test now expects the reason the file's own condition gives, on every platform | `test/tooling/runner.test.ts` | found by CI, test corrected | None | No |
+### 14.4 Adversarial pass
 
-Not in R6, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49 and F52 to F54 stand.
+A fresh agent attacked R6's checks and re-checked R5's construction. It worked on its own copies of the tree, with
+no link back into the worktree, and on loopback only. The builder reran every probe on the pushed head and reproduced
+each one:
+- **Medium (F52):** four installs in places RI-45 does not read, each starting with the check off and running planted
+  code before the lockdown. They are one class: the check's model of where Node resolves is narrower than Node's.
+- **Medium (F42, still open):** a workspace copy whose lockfile pins nothing starts, and changed code in
+  the core's tree runs before the lockdown.
+- **Lows:** F53 (the text, corrected), F54 (a replaced worker), and F55 (honest shapes refused; none occurs here).
 
-### 14.5 Gates (on the build host, in a capped scope)
+What held, with evidence:
+- A pinned package's own files are compared exactly; a link or other non-regular file inside one is refused.
+- A poisoned cache achieves nothing, because a tarball is used only once its SHA-512 is the pin.
+- Workspace links are compared by real path on both sides.
+- Unpinned packages in a pinned package's or a workspace's dependency directory are refused, scoped names included.
+- An unpinned package at the top under a declared name is refused.
+- Tar entries that climb, absolute paths, duplicates and links match npm, or only refuse an honest tree. Since the
+  tarball is pinned, a parsing difference cannot admit code.
+- RI-46 in an install: an edition in an odd place, behind a link, or under another name is refused by the listing or by
+  rule (j). In a development tree, an edition below the workspace is refused as not at its own name's place.
+- R5's construction: an installed core cannot fall into the development branch. The load hooks with the check off are
+  the same as with it on. The tree comparison is exact. Nothing new was found.
 
-- `npm run check`: green. Typecheck, lint, build, and every suite: the core's 123 files and 1,896 tests, with five
-  skipped as declared (the two real-manager tests, the tmpfs test, and two Windows-only tests), and the rest. The
-  deletion runner's self-test and its own tests (19, the baseline's new one among them), and `.github/scripts`' 215.
-- The deletion rows (§14.3).
-- The red proof: each R6 test, run against `4417f31`'s source with this branch's tests: 26 tests red, each failing an
-  assertion of its own. Four more hold there too, as guards: the accepted 5 s verdict, the per-test skip condition, and the
-  oracle's refusal of a directory and of Node's executable, which `4417f31`'s probe also failed.
-- The canonical vectors regenerate with no diff.
-- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and no
-  `systemctl`: 1,885 passed, 5 skipped as declared. The 10 failures of every round are there (git and `ssh-keygen`,
-  which the image lacks); none involves the binding, and 39 binding tests print SYS-2's refusal. One more failed: the
-  rule-1 test's npm route runs `node` by name (since F56), and the image has none on its `PATH`. Run again with Node
-  on the `PATH`, the runner's 29 tests pass there.
-- The leak gate passes its self-test, the tree and the history.
-- CI: the first two runs on this round's pushes each found one Windows fault (F67, then F68); every other job passed
-  both times. CI runs again on the fixes on every platform, Windows included; the PR carries its result.
+### 14.5 Reduction pass (diff)
 
-### 14.6 Adversarial pass: an independent change review
+A fresh agent read R6's diff with the four questions and made seven proposals, about 39 lines in all. Two were
+applied, both in the new module's test, which now takes its temporary directories, its integrity and its cache path
+from the shared helpers (−11 lines; its 14 rows rerun, each red). The other five are logged for the next round,
+because each needs rows rerun or changes a message in a round that stops:
+- the new module's own copies of a file-presence helper and a record test, in place of the release modules' ones;
+- one string helper for the tar reader's two NUL trims;
+- the start check's two ways of wrapping the new checks' refusals, folded into its existing step mechanism;
+- one pack helper shared by the two test files.
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `4417f31` with
-  the rules files as the threat model (a remote party whose bytes reach a verifier answer, the journal export or the
-  log; a third-party verifier or edition; a test author). It found nothing: no finding, no hardening item. Its five
-  threat-model notes match this round's text (G6, AU-9, AU-31, SYS-14, the runner).
-- **Its observations, acted on:** an object a handler builds from a handle before its settle escapes the wrapper, the
-  in-process class, now in the harness's stated limit (§14.2); the interval timer's first failed checkpoint (F63).
+The Windows cache path and the junction links were left alone.
 
-### 14.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+`Reduction pass (diff): −11 lines net · 2 duplicates removed · 0 dead paths removed · 3 protected kept · 5 findings below`
+(the five above).
 
-Reduction pass (diff): −2 net lines in the change and one copy of the npm settings check · 2 duplicates removed · 1 dead path removed · 1 protected kept · 1 finding above (F66).
-- **Applied:** the runner's environment filter lost a guard no value can meet (environment values are strings) and one
-  stage; `check-npm-config.mjs` lost its own environment check, which npm's reading of its configuration already
-  makes; the declared skips are one list for both runners (F59).
-- **Not applied:** the Retry-After bound in `transport/server.ts`, outside this round (F66); merging the two
-  `unavailable-malformed` checks, which are proven by two rows.
-- **Kept:** the strict decode of an anchor line, labelled `belt-and-suspenders:` (F65); the platform conditions in
-  both `test/fixtures/platform.ts` and the skip list, each the other's cross-check, which `runner-skip-while-holds`
-  proves.
+### 14.6 Gates
 
+- `node scripts/check.mjs` in a capped scope, on the stopped head: 22 steps, each exited 0. The suite passed 2,119
+  tests in 136 files, with 7 skipped as declared. The coverage detector passed 21 of 21.
+- Every row over a file R6 changed is red by its own assertion, ids compared (§14.3). Every R6 stub applies and builds.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases R6's first text shared; each was reworded, and
+  a second check finds none.
+- `main` had not moved; the branch holds it.
+- **CI on the first pushed head:** the typecheck of the core's own configuration failed on one test's type, on Linux
+  and Windows, before any test ran; it was fixed. Five deletion shards failed at baseline (F57, fixed), and one older
+  row missed for the same cause.
+- **CI on the second pushed head:** every job passed but Windows, where two of the edition check's tests failed on the
+  name of a package in the refusal's message (F59, fixed; the 14 rows over the module rerun, each red). CI's run on the
+  stopped head is reported with the stop.
 
-## 15. R7: the fix round after the third re-test
+## 15. R7: development mode made explicit, with every channel saying so, on R6's stop
 
-Both reviewers re-tested `5d5e863` and again answered no to the priority question. The three Mediums left each lay in
-machinery this PR had built for its own use, so this round takes machinery out rather than adding to it: the
-harness's per-handle wrapper, CI's path through npm, and the npm configuration pre-check are gone. R7-1 to R7-5 are
-fixed on this branch, and R7-6 is stated in the rules files, the runner's header, CONTRIBUTING and the changelog. Each
-fix has a committed test that, on `5d5e863`, fails an assertion of its own and passes here, and a deletion row for each
-control it adds (§15.3). No real service was touched: every binding test runs stub programs.
+The gate ruled after R6's stop that development mode is no security boundary. Once the release check is off, nothing
+the tree holds can vouch for it, and the trust anchor is whoever launches the node and writes its tree. So F42 and F52
+are recorded as stated limits of the mode, RI-44 to RI-46 stay as its drift diagnostics, and the resolver-path
+extension is not built. R7 builds the second layer: the mode is never reached by default, and every start in it says
+so.
 
-**The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
-one lives only in the tests' code.
+### 15.1 What was built
 
-**Four items need a decision before merge**: F83 first (CI's write-back measurement contradicts the R7-2 claim), then F70, F71 and F82; F69 reverses a ratified limit.
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R7-0, CI's Windows leg | a test of RI-46 red on one platform | Fixed in R6 (F59): the edition check names a package by the root as given or as its real path; the check is unchanged. CI's Windows job on R6's stopped head ran both tests and passed them; neither is a declared skip | RI-46 |
+| R7-1, an explicit setting | development mode by default | `CLEARSEAL_DEVELOPMENT=unsigned-tree`, required beside `RELEASE_INTEGRITY=off` by the one reader, for the entry and for `captureSettings`. Refused: any other value; the setting with the check on; with the check off, a manifest whose build block carries a signature; and on Linux, a node that is a systemd unit's main process. The repository's tests and the development harness set it by name | RI-20, RI-47 |
+| R7-2, every channel | a development-mode start nobody sees | Before the first call: the row `development-mode { tree, start }`, which the store signs with a checkpoint at once (`AuditStore.checkpoint`); one stderr line through the seam's own writer; `/health`'s `mode`, `development` or `release`. The row replaces `release-integrity-off` | RI-21, RI-47, AU-23 |
+| R7-3, the rules | what the mode is | RI-47 states the mode, the setting and why its name and value, the markers and what cannot be told apart, the channels, and that the mode is no boundary, with F42, F52 and F54 as stated limits. RI-44 to RI-46, the README's settings table and sample unit, the audit event table and the CHANGELOG follow | RI-44 to RI-47 |
+| Ride-along F47 | a row that misnames the tree | An in-process start names where its core lies (`install`, `workspace` or `other`) and is refused for an installed core | RI-47 |
+| Ride-along F54 | a replaced worker | Stated with RI-45's limits | RI-45 |
 
-### 15.1 Item · class · fix · test · row
+Decisions, with what was measured:
+- **The setting's name and value.** One name under the core's own prefix, which no other tool sets, and one value
+  that says what it admits. `NODE_ENV=development`, or a truthy word in a template, never turns it on.
+- **The markers.** `INVOCATION_ID` and `JOURNAL_STREAM` were measured in an ordinary shell under a user session on
+  the build host, and both were present, so they would refuse this repository's own runs. `SYSTEMD_EXEC_PID` equals
+  the process's own id only when systemd ran node directly (measured with a transient unit, and with one that wraps
+  node in a shell, where it differs). A signed build block is a release's: the repository's own manifest carries an
+  empty one.
+- **The checkpoint.** A row after the last checkpoint can be cut unnoticed (AU-12), so the store signs one at once.
+  Under `AUDIT_STORE=seam-only` the row is a stderr line, and `/health` is the durable channel.
+- **`SYSTEMD_`** joins the core's reserved prefixes, since the core now reads a variable under it (NODE-1).
 
-| R7 | Class | Fix | Test (red on `5d5e863`, green here) | Deletion row |
-|---|---|---|---|---|
-| R7-1 | Harness lifetime: the harness's own wrapper handed the real handle back through a method's return value, a listener's `this` and an object member | The wrapper is deleted. The harness runs each run as dispatch runs a call: its own call token, the core cage bound to it, the facade dispatch uses (moved to `containment/facade.ts`, F52's one mechanism), and the facade and core cage revoked at the settle. The core cage guards each file handle and socket it gives on the object itself (each reaching method an own accessor that checks the cage) and closes or destroys it at its end. The same leak in dispatch, where such handles outlived the call (a stated SYS-14 limit), is fixed in the core by the same change (F76) | `corrections.test.ts`: a file and a socket reached as a receiver, as a listener's `this` and through a member, used after the return, each refused and red; what no guard sees is closed at the end. `call-bounds.test.ts`: a handle kept as a receiver past its call is the node's `cage-revoked` row | `cage-handle-guarded`, `cage-handle-ended`; `harness-late-use-red`, `harness-revokes-cage`, `harness-handed-cage-ends` re-proven; `harness-handle-wrapped` withdrawn with the wrapper |
-| R7-2 | Audit durability: after a failed fsync of the log, the next start took the rows the page cache still held, fsync-ed them with success and signed them | The failure writes a marker beside the anchor (beside the log under the journal anchor), created exclusively, fsync-ed with its directory, naming the run's known signed count, its starting rows, the rows written and the error. A start that finds it refuses. `npm run audit -- recover` verifies the signed prefix, cuts the log there, appends an `audit-recovered` row, fsyncs, and removes the marker last; a rerun reaches the same end (F72) | `journal.test.ts`: the four "AU-9 (R7)" tests, and the R6 AU-9 test's new tail (the start refuses); the review's two (F70, §15.6). `writeback-real.test.ts` measures it on CI's Linux job (F73) | `log-unsynced-marker`, `start-refuses-unsynced`, `recover-verifies-first`, `recover-cuts`, `recover-marker-removed`, `recover-journal-unknown-count`, `recover-nothing-signed` |
-| R7-3 | Gate trust: how npm was configured could let `npm run check` report success without running a gate | `scripts/check.mjs` runs every gate (the Node version, typecheck, lint, build, the runner, the subset) by spawning this Node on each tool's entry file with a fixed argument list, no shell and named variables only, and fails on any step that does not exit 0. CI's test, deletion and provenance jobs call it with `node`; `npm run check` calls it too, locally. The npm pre-check and its row are removed | `check.test.ts`: no workflow runs a gate through npm; under each route (a script shell set to `undefined` or holding a line break, the workspaces and if-present settings together, a shell planted on PATH and in ComSpec) a failing step leaves the gate red and a passing one is seen to run; a missing step fails it; steering options or variables are refused | `check-step-exit`, `check-options-refused`, `check-gate-name`; `npm-config-checked` withdrawn |
-| R7-4 | Silent passes: six tests still returned early on a platform | Each converted: split into a declared skip, made a declared skip whole, or rewritten to assert the platform's refusal (F77). A check fails any test file or helper that returns before asserting under a platform condition. The runner names, per job, every declared test that ran and every one that skipped, and `CLEARSEAL_MUST_RUN` makes CI's Linux job fail unless the real-manager, tmpfs and write-back tests ran | `early-return.test.ts` (red on `5d5e863`, naming the six); `runner.test.ts` "R7-4: …" | `runner-must-run`, `runner-must-run-exists`; `early-return.test.ts` listed as no control's proof (it checks the tests) |
-| R7-5 | Oracle trust: a two-line program passed the interpreter probe, and a module on `PYTHONPATH` was loaded by the oracle | The probe asks the candidate for the SHA-256 of a fresh nonce with its implementation and major version, so a printed line fails. The probe and the oracle itself run with `-I` and named variables only (PATH, and SYSTEMROOT on Windows). CI sets up a fixed interpreter and names it in `CLEARSEAL_PYTHON`; the vectors' regeneration uses it too (F80) | `vectors.test.ts`: a program printing what the R6 probe expected is refused; a sitecustomize on PYTHONPATH runs in neither | `oracle-python-computed`, `oracle-run-isolated`, `oracle-probe-isolated`; `oracle-python-cpython` repointed |
-| R7-6 | Rules text | Stated (§15.2) | (statement only) | (none) |
+### 15.2 Tests and red-proofs
 
-### 15.2 R7-6: what was stated
-
-- **SYS-14 and the harness's limit**, after R7-1: the harness ends a run through dispatch's own path; the core cage
-  guards its handles on the object and ends them; the routes only the close stops are named, unheard (F74); a cage
-  factory's handles are red only when the factory passes the run's `onRevoked` (F75).
-- **AU-9, and when a start refuses**, following R7-2: the marker, its contents and place, the start's refusal, the recovery's four
-  steps, why it cuts rather than re-reads, the journal-anchor case it refuses (F70), and the device class outside reach:
-  one that loses written data and then accepts no write at all, the marker's included (F71).
-- **The runner's trust model**, in its header and CONTRIBUTING: CI starts the gates with Node itself, and how npm is
-  configured is beyond what the gate checks.
-- **"Never returned from early"**, in CONTRIBUTING, now true and kept true by the early-return check.
+- **`test/node/release-start.test.ts`**, through the entry on a tree installed by the recipe:
+  - the check off without the setting, or with `1` or `true`, is refused by its message, with no development-mode
+    channel; `captureSettings` refuses the same;
+  - the setting is refused with the sample unit's settings (the check on) and with a signed manifest, through the
+    entry; the reader refuses it where `SYSTEMD_EXEC_PID` is the process's own id, and admits another id;
+  - a development-mode start with the store on: the row names `install` and `entry`, a checkpoint in the anchor
+    covers it before any call, there is exactly one warning line, `/health` says `development`, there is no
+    `release-verified` row, and `audit verify` finds nothing;
+  - the honest signed tree's `/health` says `release`, with neither development-mode channel;
+  - F47: a start in this process from the workspace names `workspace` and `in-process`, and an installed core
+    imported in process is refused;
+  - the README's sample unit sets neither `RELEASE_INTEGRITY` nor `CLEARSEAL_DEVELOPMENT`.
+- **`test/audit/store.test.ts`**: `checkpoint()` signs every row so far at once, through the mirrored store too, and
+  nothing when no row followed the last.
+- **Every test that starts a node with the check off** sets the setting by name (17 test files and helpers, and the
+  development harness). One test that showed changed code running under the check off now names an unsigned copy of
+  the manifest.
 
 ### 15.3 Deletion rows
 
-- **21 new rows**, one for each control this round adds that a test can see: the 14 of §15.1 and the 7 the change
-  review's fixes add (`cage-socket-closed-natively`, `cage-socket-handle-taken`, `cage-ends-late-handle`,
-  `harness-makecage-hears`, `recover-journal-unknown-count`, `recover-nothing-signed`, `runner-must-run-exists`). Each
-  stub was generated from the committed tree in a scratch worktree, one hunk, built there, and turns every test it
-  names red by assertion.
-  `scripts/check.mjs` is named as a test-code control in the deletion runner.
-- **Two rows withdrawn**, each with the mechanism it proved: `harness-handle-wrapped` (the wrapper) and
-  `npm-config-checked` (the npm pre-check). `rows.lock` drops both in the same change.
-- **Stubs regenerated** where the code they edit moved: 23, the same deletions. The three facade rows now touch
-  `containment/facade.ts`; `log-unsynced-latch` edits a line R7 made separate; `oracle-python-cpython` now takes any
-  program that exits 0, its R6 meaning under R7's probe.
-- **Rerun:** every row over a file this round changed: 291 rows, each red by assertion at the end, in at most six capped
-  streams, with the rows over `containment/reach.test.ts` (whose temporary root is fixed) in one. The rows over the
-  files the review's fixes and the reduction then changed ran again, and after the last fix every row over `cage.ts`
-  (42): all red. The first full run found four misses, each fixed: two R7 tests that reached the next start before
-  asserting the step's effects (reordered); a CNT-2 test whose fake member could not be guarded (now configurable, F81);
-  and `release-messages-printable`, which never proved the forged-link test the R7-4 split separated out (F78).
-- **Coverage:** the detector is green; `writeback-real.test.ts` and `early-return.test.ts` are listed as no control's
-  proof, with their reasons.
+- **14 new rows**, all over the development setting, its refusals, its channels and the store's immediate
+  checkpoint. The row for the old check-off row is replaced by the development-mode row, in `controls.json` and
+  `rows.lock`.
+- **Ten older stubs regenerated** where R7 moved their context, each one hunk. Two of the new stubs first failed to
+  build (a comparison the compiler narrowed away) and were rewritten.
+- **Every stub over a file R7 changed applies and builds** in a scratch worktree (217 stubs).
+- **One older row named the test R7 replaced** (`release-health`). The coverage gate does not see a removed title;
+  the row now names the development-mode test.
+- **All 217 rows over a changed source file are red by their own assertions**, ids compared: six capped streams, on
+  the head the rows were committed at. The coverage gate passed 21 of 21. CI's deletion shards ran every row on the
+  pushed head and passed.
 
-### 15.4 Findings · where · type · recommendation · decision-needed
+### 15.4 Adversarial pass
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F69 | R7-1 removes a limit SYS-14 stated and the gate ratified: a file handle or socket a call opened stayed usable after the call. The core cage now guards and ends them, under dispatch as in the harness. An edition that kept such a handle across calls on purpose now gets `CageRevoked` | `containment/cage.ts`, `containment/RULES.md` SYS-14 | ratified limit reversed | Ratify the new behaviour | Yes |
-| F70 | Under the journal anchor, a store knows only the checkpoints it signed itself. A run on a log that already had rows, whose fsync failed before its own first checkpoint, leaves a marker whose count is not the log's signed count. Recover refuses it with any export and changes nothing, so the start stays refused until the operator decides by hand (`audit verify`) and removes the marker. This was the change review's Medium: without the refusal, an export lacking the earlier checkpoints let recover cut signed rows. A fresh log whose first fsync fails now recovers (nothing was ever signed) | `audit/recover.ts`, `audit/store.ts` | ruling's recovery incomplete in one case, safe | Either the journal-anchored store learns the earlier count at start, or recover takes its cut point from an export the operator vouches for | Yes |
-| F71 | The ruling named a start that refuses on a missing close when the marker cannot be written. No such rule exists, and adding one would reverse AU-25: every crash resume would refuse. A device that refuses the marker too leaves the next start adopting the unanchored rows as before; it is stated as outside the store's reach | `audit/store.ts`, AU-9 | ruling's shape not built | Keep AU-25's resume; or rule that a missing close refuses | Yes |
-| F72 | Recover cuts the rows after the last checkpoint rather than re-reading them past the page cache: Node has no direct read. Those rows are lost to the cut and counted in the `audit-recovered` row | `audit/recover.ts` | stated choice | None | No |
-| F73 | The write-back measurement runs only on CI's Linux job: a device-mapper device over a loop device, set up with `sudo -n` on the hosted runner, which the test switches to the error table under a run and back (its first form, a loop device over a tmpfs the test filled, is F83). It is not in a private namespace (the runner is a throwaway VM); on the build host, which has no root, AU-9 is proven by fault injection alone. CI's Linux job must run it (`CLEARSEAL_MUST_RUN`). What it measured is F83 | `.github/workflows/ci.yml`, `writeback-real.test.ts` | measurement placement | None | No |
-| F74 | Routes the core cage's accessors do not see (the descriptor's number, a method taken from the prototype, a stream built over the handle) are stopped by the end's close or destroy alone: no row, and no red in the harness. The in-process class | `containment/cage.ts` | stated limit | CSR-WO-3004 | No |
-| F75 | The R6 test of a handle a factory's cage gave was removed with the wrapper. `makeCage` now receives the run's `onRevoked` as a third argument, and a factory that passes it to its `RecordingCage` has that cage's late handle uses fail the tool; the restored test fails on `5d5e863`, by an assertion of its own. No edition passes `makeCage` today | `containment/harness.ts` | coverage restored | None | No |
-| F76 | The ruling's "a core leak through those routes is a core finding": dispatch handed the same handles, which outlived the call. Fixed in the core, with a dispatch test | `containment/cage.ts`, `call-bounds.test.ts` | core finding, fixed | None | No |
-| F77 | The early-return check is wider than asked: it also fails a bare return that skips later assertions on a platform. It found six: one split into an `ONLY_LINUX` part, two split with a declared skip on the other side, one made a declared skip whole, one rewritten as if/else, one that now records a diagnostic on Windows and asserts elsewhere. One split renamed a test that a row named, and the row follows it | test files, `scripts/declared-skips.mjs` | inventory | None | No |
-| F78 | The forged-link test (split out by R7-4) has no row: a release error is made printable twice, in `ReleaseError` and again by the release CLI's output, so deleting either leaves it green. Before the split, its row's stub turned the combined test red through its other half only | `release/digest.ts`, `release/cli.ts` | layered control, no row | Label one layer `belt-and-suspenders:` or drop one | No |
-| F79 | Not every CI step goes through `check.mjs`: the dev walkthrough job (a development harness, not a gate) and the bill of materials still run npm. The runner no longer passes over npm's `NODE_EXE` (F67's exception, now unneeded); `check.mjs` allows it by name so a local Windows `npm run check` runs. Tests that look for npm or a Windows shell fall back to npm beside Node and to `cmd.exe` when `npm_execpath` and `ComSpec` are not passed | `.github/workflows/ci.yml`, `scripts/check.mjs` | scope note | None | No |
-| F80 | The interpreter's identity is what it computes, not a line it prints; a program built to compute what the probe asks would still pass. On CI it rests on the fixed path the workflow sets up; locally, on `python3` from PATH unless `CLEARSEAL_PYTHON` names one | `test/pinning/harness.ts` | stated residue | None | No |
-| F81 | A handle whose own member is non-configurable cannot be guarded: the cage's open then throws a `TypeError` and the handle is still closed at the end (fail closed). Only a test's fake did this; it now sets its member as Node's own are set | `containment/cage.ts`, `post-open.test.ts` | observation | None | No |
-| F82 | Minting: every push of this round minted its token through the other connector, as F64 records, narrowed to this repository and revoked after each push. The operator asked that this file keep naming that connector; F64 keeps its name out of this public repository under the identifier rule. The two instructions conflict, and the name is given to the operator directly until they rule | push path | process, instructions in conflict | The operator's ruling | Yes |
-| F83 | On CI's loop device over a full tmpfs, the second run's flush did not fail: no marker, and the next start ran. Read past the cache, 15 of the 71 rows the cache held were on the device. After the next run the device held 29 rows and `verify` exited 1 (`truncated-behind-checkpoint`). So the device lost rows while every fsync, the log's own included, reported success, and a later run signed over the gap. R7-2's marker reacts to a failed fsync only; a loss no fsync reports is outside its reach, like F71's device. CI's kernel log, read on the next run, shows no I/O error from the loop device or ext4: the block layer never reported the loss. The likeliest reading, not proven, is that the loop driver takes a short write into the full tmpfs as success. So the rig, not AU-9's mechanism, was at fault, and the test now fails a device-mapper device outright (F73); on CI's fourth run it measured the whole of AU-9's path (§15.5). The class it exposed, a device that loses data and reports no failure, is stated in AU-9 as outside the store's reach | `writeback-real.test.ts`, `.github/workflows/ci.yml`, AU-9 | measurement rig replaced; class stated | Ratify the stated class | Yes |
-| F84 | SYS-7's test of a slow child stops `systemctl show` after 300 ms; under a loaded runner a normal call can take longer, and one deletion shard's baseline stopped there once (§15.5). Not caused by R7 | `containment/systemd.test.ts` | timing flake | Widen the bound or measure it on the runner, in a later work order | No |
+A fresh agent attacked R7 on its own dereferenced copies, loopback only, with four questions:
+- reaching the mode without the setting;
+- setting it under the documented release setup;
+- a start in the mode without one of its channels;
+- R5's and R6's release-on paths.
 
-Not in R7, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49, F53 and F54 stand;
-F52 is settled by R7-1 (one facade).
+It found nothing at Critical, High or Medium. Its four Lows each claim less of RI-47's text than the text claimed, and
+each needs code already in the node's process or an edit to the launcher's unit, the two trust anchors the ruling
+names. The builder reran F60, F62 and F63 and reproduced each; F61 is F60's class. All four are stated, not fixed in
+code, and the text now says what holds:
+- F60: the in-process label and the installed-core refusal are diagnostics;
+- F61: a caller's own settings skip the reader;
+- F62: an object `prepare` did not make skips every channel;
+- F63: the unit marker can be overridden in the unit's own environment, and is absent before systemd 248.
 
-### 15.5 Gates (on the build host, in a capped scope)
+What held, with evidence:
+- the setting's spellings (case on Linux, empty, padded, Windows name folding);
+- the entry always runs the reader and labels only `install` or `workspace`;
+- the signed-manifest check parses what the gate parses;
+- every channel through the entry, with a file anchor and with the journal anchor and mirror, across two starts on
+  one log that verifies clean;
+- a failing anchor refuses start;
+- old logs still verify.
 
-- `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's 126 files and 1,926 tests, with seven
-  skipped as declared (the two real-manager tests, the tmpfs and write-back tests, and three Windows-only tests); the
-  spikes' 69 and 8; the subset's 5; the coverage detector's 21. The deletion runner's self-test and its own 19 tests, and
-  `.github/scripts`' 215.
-- The deletion rows (§15.3).
-- The red proof: every R7 test, run against `5d5e863`'s source with this branch's tests: 22 tests red, each failing an
-  assertion of its own (the early-return check's nine self-tests on synthetic sources hold there, as they should).
-- The canonical vectors regenerate with no diff, run as CI now runs them (`-I`).
-- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network) with no `/run/systemd/system` and no
-  `systemctl`: 1,915 passed, 7 skipped as declared. The 10 failures of every round are there (git and `ssh-keygen`,
-  which the image lacks), and rule 1's npm route, which runs `node` by name with none on the image's `PATH`; none
-  involves the binding, and 39 binding tests print SYS-2's refusal.
-- The leak gate passes its self-test, the tree and the history.
-- **CI's first run of this round failed, on five counts, each fixed in the next push:**
-  - On Windows, `audit recover` could not cut. Node opens an `O_APPEND` file there for appends alone, and the
-    truncation was refused (EPERM). The cut now takes a descriptor of its own opened without `O_APPEND` (the operator
-    file check unchanged), and the row is then appended as before. The step had never worked on Windows; the journal
-    tests found it.
-  - The runner's own tests spawn runners that inherited the job's `CLEARSEAL_MUST_RUN`, so their fixture runs failed
-    it. Those tests now drop it, as they already drop `CLEARSEAL_SYSTEMD_TESTS`.
-  - The write-back measurement never reached its assertions. The runner image's `dd` (Ubuntu 26.04 ships the Rust
-    rewrite) refused `iflag=direct`. The test now reads past the cache with `O_DIRECT` through the job's own Python
-    (`-I`, `PATH` alone) into a page-aligned buffer, and reports a read it cannot make rather than stopping there.
-  - The R7 oracle test's Windows skip was not declared: added to the skip list.
-  - On Windows, `ssh-keygen` exited 255 under the gate's named variables. Each step now also gets Windows' own
-    system variables (`SystemDrive`, `ProgramData`, `USERNAME`, `HOMEDRIVE`, `HOMEPATH`, `PATHEXT` and the like); none
-    steers Node.
-- **CI's second run** (`eb6dd0a`): Windows green; the Linux test job red on two counts.
-  - The runner's tests still inherited the job's real-device settings (`CLEARSEAL_TMPFS`), so a planted declared skip
-    no longer held. They now drop every `CLEARSEAL_*` variable; reproduced with the job's settings and fixed.
-  - The write-back test reached its measurement and failed it (F83). A step now prints, whatever the gate's result,
-    the kernel, the loop device's settings and the kernel log, and the marker's expected `seq` is corrected to 71 (the
-    second run's `audit-resumed` row).
-- The real-manager and tmpfs tests are named as run on the Linux job ("declared, and ran here").
-- **CI's third run** (`b1d601d`): every job green but Linux's write-back test, which measured the same loss. The kernel
-  step showed kernel 7.0, the loop device with direct I/O off, the `error` target available, and no I/O error in the
-  kernel log. The device is now device-mapper over a loop device on the runner's disk, switched to the error table
-  under the second run and back before the measurement (F73, F83).
-- **CI's fourth run** (`84d18b9`): every job of the pull-request run green, on ubuntu and Windows, every deletion shard
-  included. The write-back test ran there and passed, and the runner named it as run. Under the error table the flush
-  failed with EIO and left the marker `{"count":10,"error":"EIO","seq":71,"start":10}`. With the device whole again, a
-  fresh descriptor's fsync reported success, the cache held 71 rows against 10 on the disk, and the next start refused.
-  `audit recover` cut to the 10 signed rows, and after the next run the disk's copy verified clean (exit 0). In the
-  push run of the same commit, one deletion shard (21 of 22) stopped at its baseline: SYS-7's 300 ms bound on a slow
-  `systemctl show` fired on the unpatched tree under the runner's load. No stub ran. R7 changes neither that test nor
-  the binding, and the same shard passed in the pull-request run. A timing flake, reported as F84.
+On the release-on path, every R7 hunk adds a refusal or runs only with the check off. Nothing weakens a verified
+start.
 
-### 15.6 Adversarial pass: an independent change review
+### 15.5 Reduction pass (diff)
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `5d5e863`, with
-  the rules files and the northstar as the threat model (an edition's handler inside the node, a hostile environment
-  around CI). Two findings: a Low (the cage's socket end read the handler-writable `destroy`, so a handler could turn
-  it off) and a Medium (F70: under the journal anchor a recovery could cut signed rows, given an export without them).
-  Three hardening items: a handle that lands after the end was never ended; `check.mjs` judged only `NODE_OPTIONS`; and
-  recover's error said nothing changed after its cut.
-- **All five acted on**, each with a test red before its fix and a row: the end calls Node's own destroy and native
-  close, read at load; a late handle is ended as it lands; `check.mjs` takes the runner's `NODE_*` rule; recover's error
-  says to run it again; under the journal anchor a count the run never knew is refused (F70). Its note that removing the
-  must-run files would quietly lift the rule is fixed too (`runner-must-run-exists`).
-- **A second read**, after the last code change, of everything since the first (the five fixes, the `makeCage`
-  argument, the must-run file check, the reduction): it found no way for recover to cut signed rows, under either
-  anchor or with a forged marker short of write access beside the log, and confirmed each fix. One Low: a socket whose
-  `_handle` the handler took and cleared before the end kept its native handle open, since the end found the handle
-  through that member. Fixed: the end also closes the native handle it read when it gave the socket, with that
-  handle's own close read then (a second close of a native handle does nothing). A test red before the fix (the peer's
-  connection stayed open) and a row, `cage-socket-handle-taken`; the native-close row's stub regenerated, and every
-  row over `cage.ts` (42) red again. This last fix had no third read.
+A fresh agent read R7's diff with the four questions. It found nothing unused and no leftover, and made two
+proposals that each save copies, not lines:
+- one constant for the setting's name and value as the messages spell them (five copies);
+- one helper for the core's directory, from the entry's URL (two copies).
 
-### 15.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+Both touch lines the stubs anchor on, so both are logged for the next round; neither was applied.
 
-Reduction pass (diff): about −30 lines net · 3 duplicates removed · 3 dead paths removed · 0 protected kept · 2 findings below.
-- **Applied:** recover writes its row with the store's own `writeWhole` (its weaker copy removed); `check.mjs`'s
-  typecheck list built from its workspace list; recover's already-done branch removed (a rerun's cut takes its own
-  earlier row off); `check.mjs`'s separate checks for a missing entry, a spawn error, a signal and a step count folded
-  into the one exit check that already caught each; the store's latch made one line.
-- **Not applied (outside the diff):** the workspaces' own `build` and `typecheck` scripts, which nothing but the tour's
-  core build calls now; the `dist` removal written in them and in `check.mjs`.
-- **Kept, unlabelled, reported:** the `NODE_*` refusal in both `check.mjs` and the runner, and three environment
-  allowlists (the gate's, the runner's, the oracle's): each is its own gate and its own row's line.
+`Reduction pass (diff): nothing to remove · 0 protected kept · 2 findings below` (the two above).
 
-## 16. R8: the fix round after the fourth re-test
+### 15.6 Gates
 
-Both reviewers re-tested `7127434` and found one High: a file handle from the core cage outlived its call by routes
-the handle object itself offered, one of them across tool domains. R8 is a design change, not a further guard: a
-handler never holds a Node handle, only a frozen object of methods over a handle the cage keeps to itself, and the
-cage ends that handle itself. R8-1 to R8-5 are fixed on this branch and R8-6 is stated. Each fix has a committed
-test that, on `7127434`, fails an assertion of its own and passes here, and a deletion row for each control it adds
-(§16.3). No real service was touched: every binding test runs stub programs.
+- `node scripts/check.mjs` in a capped scope, on the head that carries this section's text: 22 steps, each exited 0.
+  The suite passed 2,123 tests in 136 files, with 7 skipped as declared.
+- Rows and stubs as in §15.3. Lint and both typecheck configurations are inside that run.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases in the first drafts of this section and of
+  RI-47; each was reworded, and a second check finds none.
+- `main` had not moved; the branch holds it.
+- **CI on the first pushed head** (the code, the rows and the stubs): every job passed, the Windows leg and every
+  deletion shard included. CI's run on the parked head is reported with the park.
 
-**The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
-one lives only in the tests' code.
+## 16. R8: the supply check runs no edition code it has not cleared, and a network global hides in no position
 
-**The architect's ruling on R8-1's flag-and-stop is built:** the cage never closes a descriptor under an operation
-(F85). Operations run as single bounded steps. At the end new ones are refused, the one running settles, its result is
-refused and audited as `cage-revoked`, and only then does the cage close its handle. The residual, at most one step
-of at most 64 KiB per file landing after the end, audited, is a stated limit (SYS-14, F85), not a decision.
+The external red team found two classes in the supply check, which the architect confirmed (F64, Critical;
+F65, High), and a Low (F66). The gate approved R8 to fix each at class level. The reproductions are private; the
+committed tests rebuild each class from its description.
 
-**Five items need a decision before merge**: F83 first (still open from §15), then F88 (new: where the marker sits), F70, F71 and F69. F82 is settled (§16.4).
+### 16.1 What was built
 
-### 16.1 Item · class · fix · test · row
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R8-1 | the check ran the edition it judged | No edition code runs while any finding stands, of any rule: `checkEdition` returns the static findings alone, and `checkBundle` judges the core's bytes and every static rule before the export check. The export check runs the edition as a node would: a child that locks itself down and imports it through the core's walk and one import, from a copy installed beside a copy of the core in a fresh scratch directory outside any checkout, with an empty environment, an empty working directory of its own, Node's permission model with reading only, and a time limit. The child reports the process it ran in, and the parent refuses a report that names another. The one-entry rules are now static, and a package name npm would not install is refused, so the copy lands at its own place | rule (k), RI-41 |
+| R8-2, the boundary | a forbidden global in a position read as a name | `isReference` lists the positions that are names (a declaration's own name, a member's, an import's or export's, a label, a type position), each by its parent's kind and slot; any other identifier reads as a reference. A class's `extends` is a value | rule (c) |
+| R8-2, the lockdown | a network global in edition code's reach | `lockDown` deletes `fetch`, `WebSocket`, `EventSource` and `XMLHttpRequest` (measured on Node 24.21), and `verifyLockdown` refuses a process where one is still reachable by `in`. The boundary's forbidden globals take the same list | NODE-11 |
+| R8-3 | no time limit | A limit (60 s by default) and a kill signal; the edition is refused at the limit | rule (k) |
 
-| R8 | Class | Fix | Test (red on `7127434`, green here) | Deletion row |
-|---|---|---|---|---|
-| R8-1 | Handle lifetime: what the cage gave outlived its call through a transfer, a held stream or a symbol member, and could carry a write into another tool's domain | `open` and `connect` give a `CageFile` or `CageSocket`: a frozen object with no prototype and no symbol member, whose members are its methods alone, so it can be neither cloned nor transferred. The methods close over the handle the cage keeps and call that handle's own methods read at the open (a socket's are read at load). Each checks its arguments (safe integer counts and positions in range; bytes or a string) and then the call: live, and that call. A file's steps run one at a time and read or write at most 64 KiB each (the change review's Low, F89); a handler's own close waits for every step asked for before it, and a use after it is refused. At the end a socket is destroyed at once, and a file is closed only once its running step settles, whose result is refused and audited (F85). The same applies to sockets: a socket could be transferred (F86). R7's per-handle accessors and its native close are removed | `corrections.test.ts`: the shape; transfer, a stream and the prototype's write under a long read; a connection's copy; another tool's run; a write queued at the end lands in its own file only; the arguments and positions; the steps one at a time and bounded; a late use refused at the use; the handler's own close. `call-bounds.test.ts`: the same routes through dispatch, each the node's `cage-revoked` row | `cage-gives-no-handle`, `cage-socket-no-handle`, `cage-file-sealed`, `cage-socket-sealed`, `cage-step-checks-call`, `cage-file-checked-at-use`, `cage-inflight-refused`, `cage-file-steps-serial`, `cage-file-step-bounded`, `cage-file-counts-checked`, `cage-step-after-close`, `cage-file-close-waits-queue`, `cage-file-closed-at-end`, `cage-socket-destroyed-at-end`; three R7 rows withdrawn; the bytes check exempt as a layer |
-| R8-2 | Audit durability: a marker that could not be made failed silently, and a start looked for it by the anchor's name alone | (a) At start the store makes, fsyncs and removes a probe file where the marker would go, and does not start if it cannot. (b) The marker sits beside the log; a start refuses one found there or where R7 put it, beside the anchor file, and `audit recover` reads either and refuses two. (c) When the marker cannot be written, that failure is named in the error the append and every later caller get, which says to stop the node and recover by hand. F71's device, one that accepts no write at all, stays outside | `journal.test.ts`: the four "AU-9 (R8)" tests; `writeback-real.test.ts` now also asserts, on CI's failing device, that the marker's own failure is named | `marker-beside-log`, `start-refuses-r7-marker`, `recover-two-markers`, `marker-failure-reported`, `marker-place-proven`; three R7 marker rows regenerated |
-| R8-3 | Gate trust: the optional development walkthrough job still ran gates through npm | `scripts/check.mjs` has a `walkthrough` gate, run by name only: the build, the harness's typecheck and the walkthrough itself, each with this Node. The job calls it. A test fails any workflow step that runs npm, npx, pnpm or yarn other than a named install, the bill of materials, the audit report or the pack. The directive check fails when it finds no file | `check.test.ts`: the three "R8-3" tests | `directives-empty-fails`; the workflow is exempt as configuration (§16.3) |
-| R8-4 | Silent passes: the early-return lint was stated as a guarantee; must-run paths were compared as given | CONTRIBUTING states the lint is best effort, and the must-run list as the guarantee. The lint learns six more forms. Must-run paths are normalised to the repository-relative POSIX form, and one outside the repository fails the run | `runner.test.ts`: the two "R8-4" tests; the lint's six new self-tests, red against the earlier scanner | `runner-must-run-normalised`, `runner-must-run-inside` |
-| R8-5 | Process integrity: moving a native handle out before the run's end aborted the process at the end | Nothing a handler holds carries a native handle (R8-1). The process abort is reproduced on `7127434` in a child process (F87) | `corrections.test.ts` "R8-5: …" | covered by `cage-gives-no-handle` |
-| R8-6 | Rules text | Stated (§16.2) | (statement only) | (none) |
+Decisions, with what was measured:
+- **Where the child runs.** NODE-9 resolves an edition by name from the core's own location, so the child imports
+  from a copy of the core (its package file, `dist`, `schemas`) and its pinned tree, about 11 ms to copy; the edition
+  is copied beside it. An edition's `.ts` source is refused at load (NODE-9 loads JavaScript only), so the boundary's
+  planted editions that the child must load are JavaScript now.
+- **The environment.** Empty. On Windows the platform's process launcher adds the variables a process needs; those
+  names, and only those, are allowed there.
+- **The write grant.** Node's permission model with `--allow-fs-read=*` runs the lockdown and the hook unchanged
+  (measured); a write is refused with the permission model's error.
+- **The network globals.** Measured over every global name of an ES module: `fetch` and `WebSocket` are present,
+  `EventSource` only under its flag, `XMLHttpRequest` in no release. The fetch data classes open nothing and stay.
 
-### 16.2 R8-6: what was stated
+### 16.2 Tests and red-proofs
 
-- **SYS-14 and the harness's limit**: what the facade is, why the cage never closes under a step (F85), and the
-  residual of one step of at most 64 KiB per file, audited. What is left is the in-process class: code that replaces
-  Node's built-ins or prototypes inside the process before the open (F90). The harness's drain bounds what its verdict
-  sees (F92).
-- **AU-9**: "a later start cannot miss a marker that was written", now true at either place. What a start can still
-  miss is a marker that could not be written; that failure is named to every caller, and F71's device stays outside.
-  The stale count of R7's tests is corrected.
-- **"Never through npm"**, in CONTRIBUTING: every gate, the walkthrough's included, runs with Node; npm runs only the
-  installs, the bill of materials, the audit report and the pack, as a test names them.
-- **Stale counts**: the numbers of methods and tests the re-test named are corrected in SYS-14 and AU-9.
+- **`test/boundary/supply-boundary.test.ts`**, describe "R8-1, R8-3":
+  - an edition that writes a file at import is refused by its static findings, and writes nothing;
+  - the export check alone runs it without a write grant, and it is refused at its import;
+  - an edition with only an export-level finding loads with frozen built-ins and is refused for its export;
+  - the child holds none of the caller's variables, runs in its own directory and cannot write, and each refusal of
+    a report that says otherwise;
+  - a temporary directory inside a checkout runs nothing;
+  - four names npm would not install are refused statically, with no export check;
+  - an edition that keeps a timer running is refused at a 3 s limit, within a wall-clock bound.
+- The planted editions the export check must load are JavaScript; a new table runs the export check alone over the
+  report forgeries. 126 tests pass.
+- **`test/boundary/references.test.ts`** (new): 71 value positions and 30 name positions, each first run under V8
+  with a probe that counts reads and writes; then every forbidden name, `process` included (20), in every value
+  position is named by the boundary, and none in a name position.
+- **`test/node/network-globals.test.ts`** (new, loopback only): an edition whose network globals appear only in a
+  class's heritage clause is named by the boundary, and its bundle is refused with no export check; installed from
+  its bundle, signed and started by the core's entry with the release check on, it does not load, and the listener
+  hears nothing.
+- **`test/node/lockdown.test.ts`**: after the lockdown no network global is reachable; a process where one was fixed
+  first, or sits on a prototype of the global object, is refused.
 
 ### 16.3 Deletion rows
 
-- **22 new rows**, one for each control this round adds that a test can see: 16 for §16.1, and 6 more for what the
-  change review's fix and its follow-ups add (`cage-file-checked-at-use`, `cage-file-steps-serial`,
-  `cage-file-step-bounded`, `cage-file-counts-checked`, `cage-step-after-close`, `cage-file-close-waits-queue`). Each
-  stub was generated from the committed tree in a scratch worktree, one hunk, and turns every test it names red by
-  assertion. `scripts/check-directives.mjs` is named a test-code control in the deletion runner.
-- **Three rows withdrawn**, each with the mechanism it proved: `cage-handle-guarded` (the per-handle accessors),
-  `cage-socket-closed-natively` (the native close at the end) and `cage-socket-handle-taken` (the native handle read at
-  connect). `rows.lock` drops them in the same change.
-- **Rows repointed**, because R8 renamed or replaced the tests they named:
-  - `cage-handle-ended`, `harness-revokes-cage` and `harness-late-use-red` now name the R8 tests of the same routes.
-    The last no longer names the connection test, whose tool fails on its shim reaches whatever the row deletes.
-  - `cage-step-checks-call` names the tests only the start's check turns red: a connection's late write, and steps
-    queued behind a running one.
-  - Two R7 marker rows follow a retitled test.
-- **Stubs regenerated** where the code they edit moved: 13, the same deletions.
-- **Exempt, with reasons, and labelled `belt-and-suspenders:` at the site where they are code:**
-  - the workflow step the R8-3 tests read (configuration, not a package's source);
-  - the cage's wait before a file's close: Node's own close waits for that handle's operations too, and with the
-    wait deleted the queued-write tests stayed green;
-  - the write's bytes check: the cage's writes are its own steps of Node's write, which refuses anything else with the
-    same TypeError, and with the check deleted the argument test stayed green. It was a control while the cage's
-    `writeFile` was Node's own, which takes an iterable or a stream.
+- **21 new rows**: the lockdown's removal and its check; rule (c)'s heritage, declaration and member slots; no
+  edition code under a finding, for an edition and for a bundle; the bundle's export check on its install; the
+  child's lockdown, its import through the core's one import, its environment, working directory, write grant and
+  time limit, and the parent's refusal of each; the scratch outside any checkout; the package name; the static
+  one-entry rule; the report's process fields.
+- **The bundle's export check had no test that failed without it** (found at review, before any push): R8 split the
+  bundle's edition check into its static rules and a later export check, and the older row deletes only the first. A
+  bundle whose edition's only fault is an undeclared export is now refused by its own test and row.
+- **Seven older stubs rewritten** on the lines R8 changed; 50 more regenerated where R8 moved their context, each
+  changed line as before and each removed line unique in its file. Every stub on `lockdown.ts` (33) applies and
+  builds in a scratch worktree.
+- **Three older rows renamed their tests**: their planted editions are now refused by a static rule before the
+  child runs, so they name the export check's own tests. A fourth new row first missed: the probe let the
+  lockdown's own refusal escape as an uncaught error, so the runner traced it outside the test; the probe now reports
+  it as its result. The import row first named tests whose editions are clean: the hook judges only an admitted
+  edition's files, so a child that bypassed the core's import loaded a clean edition the same way. It names the test
+  where the hook refuses an undeclared built-in.
+- **All 106 rows over a file R8 changed are red by their own assertions** (six capped streams, ids compared), and
+  the four that missed, with every row on the changed lockdown test, were rerun red (19). The coverage gate passes
+  21 of 21. The three rows added or changed last, and the time-limit row after its bound moved into `withinBound`,
+  are red.
 
-  Each was verified with its stub applied. Two other checks I had first taken for layers proved to be controls when
-  measured: the count check (without it, Node writes at the current position when given a bad one) and the refusal
-  after the handler's close (without it, a step queued behind a running one runs after the close). Each now has a
-  test and a row.
-- **Rerun:** every row over a file this round changed, 162 rows, each red by assertion at the end. They ran in at most
-  six capped streams, with the rows over `containment/reach.test.ts` (whose temporary root is fixed) in one. Earlier
-  runs found six misses, each fixed:
-  - two rows still named R7 titles R8 had removed, so their streams stopped at the baseline;
-  - a recover test that failed in its cleanup before its assertion;
-  - R8-5's test, whose assertion message carried the child's stack frames, so the failure read as the cage's (F87);
-  - the bytes check, a layer once the writes became steps;
-  - a connection test that could not prove the late-use row.
-- **Coverage:** the detector is green.
+### 16.4 Adversarial pass
 
-### 16.4 Findings · where · type · recommendation · decision-needed
+A fresh agent attacked R8 on an isolated copy of the code, loopback only, with three passes. It found nothing at
+Critical, High or Medium, and three Lows:
+- F67, reproduced by the builder: the dispatcher behind `fetch` stays on the global object under a symbol key. It is
+  reachable only through the global object, which holds `process` too; NODE-11's text is narrowed to what holds;
+- F68: a named pipe in a source directory blocks or crashes the static check, before any time limit;
+- F69: the export check's test entry point does not check the name itself.
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F85 | Measured before the design: a descriptor closed under a queued operation is reused by the next open in the process, and the queued write then lands in that other file. The same holds for a raw descriptor and for a `FileHandle` closed natively. Node's own `FileHandle.close` waits for that handle's operations in flight. So the cage never closes under a step. Per file at most one step of at most 64 KiB, queued before the end, lands after it, in its own file; its result is refused and is the node's `cage-revoked` row (in the harness, a red result while the drain lasts, F92). The steps queued behind it never start. This is a stated limit, by the architect's ruling | `containment/cage.ts`, SYS-14 | stated limit | None | No |
-| F86 | The connection route was measured too: a socket could be moved to another thread, and its copy wrote after R7's end; the peer received it. So `connect` gives the same facade. A socket is destroyed at once at the end: its writes run on this thread, and a destroy cancels them | `containment/cage.ts` | measurement, fixed | None | No |
-| F87 | R8-5's abort was reproduced on `7127434`, in a child process: a native handle reached through the handle object and moved to another thread made the run's end abort the process. Here the child exits 0. At first the red-proof script and the deletion runner read this test's failure as the cage's, not the test's, because its assertion message carried the child's stack frames. The child's stderr now goes to the log, and the failure is the test's own assertion | `corrections.test.ts` | red proof, explained | None | No |
-| F88 | The change review's Medium. The marker now sits beside the log, on the log's device, where R7's sat beside the anchor file, which can be on another device. A device that fails after the start's probe, the log's fsync and then the marker's own, leaves no marker. The failure is then named to every caller (stop the node, recover by hand), but a start after a restart finds nothing. The ruling placed the marker beside the log. Also writing it beside the anchor file would add a second write path, and `audit recover` refuses two markers today, so it would need two identical markers to count as one | `audit/store.ts`, AU-9 | ruled placement, residual stated | Ratify the place; or rule a second copy beside the anchor file, with recover taking two identical markers | Yes |
-| F89 | The change review's Low, fixed: a file's steps were not serialised, so every write a handler issued and never awaited, each as large as its buffer, could land after the end, against the stated bound. A file's steps now run one at a time, each checked at the use and again as it starts, and each reads or writes at most 64 KiB. A step counts as busy from when it is queued, so a handler's close waits for the steps asked for before it, as Node's does. My first form refused those, and its own test caught that. Tests, red on `7127434`, measure one 64 KiB step landed of three writes, and the close | `containment/cage.ts` | fixed | None | No |
-| F90 | The change review's hardening item: a file's methods are read off each handle at its open, not from `FileHandle`'s prototype at load as a socket's are (Node does not export the class). Code that replaces that prototype before an open is the in-process class | `containment/cage.ts` | stated limit, the in-process class | CSR-WO-3004 | No |
-| F91 | Must-run paths are normalised lexically: a link inside the repository is not resolved. This only matters in a CI environment hostile enough to plant one, where the job is already lost. The lint's new forms follow `path.sep` and `path.delimiter` only where compared to a literal | `scripts/test.mjs`, `early-return.test.ts` | observation | None | No |
-| F92 | The harness's drain is about 25 ms. A late use is refused at the use, so its red result is in. Only the running step's own refusal can settle after the harness returns; there it reaches no verdict, but under dispatch it is still the node's `cage-revoked` row. The test of a write queued at the end asserts its refusal and the file's contents in the harness, and its row through dispatch | `containment/harness.ts` | stated limit | None | No |
-| F79 | Superseded by R8-3: the walkthrough job runs through `check.mjs`; the only npm steps left are the named installs, the bill of materials, the audit report and the pack | `.github/workflows/ci.yml` | superseded | None | No |
-| F82 | Settled: the architect ruled that the identifier rule wins. The connector's name stays out of this public repository and was given to the operator directly. Every push of this round minted its token the same way, narrowed to this repository and revoked after each push | push path | settled | None | No |
+What held, with evidence:
+- **The parse differential**: 86 variants, each run by the boundary and under V8 with a trap on every forbidden name,
+  with no miss, rerun by the builder on the head; a positive control, the same harness with a checker that admits
+  everything, flags the heritage case: identifier escapes, line terminators in comments, hashbang, HTML-like comments, static blocks,
+  `using`, decorators, accessor fields, JSX in JavaScript, deferred imports, import attributes, labels, tagged
+  templates, every heritage spelling, destructuring and loop targets, and regular expressions after every keyword
+  that changes how a slash is read.
+- **The checker**: it reads no configuration from the edition; the bundle's install wrote nothing outside its root
+  under link, workspace, traversal and tarball-entry attacks; a forged report line is ignored, and the report cannot
+  be poisoned through the built-ins.
+- **The lockdown's reachability**, without the network globals: sweeps from every global an edition may name, their
+  instances, and what the console's formatter hands a callback (about 16,000 objects) found no route to the global
+  object, `process` or a dispatcher; rerun by the builder on the head's build, with the same count and no hit, and a path planted to the global object is found.
 
-Not in R8, as before: the in-process class goes to CSR-WO-3004. F29, F33, F34, F40, F41, F43, F49, F53, F54, F78, F80
-and F84 stand.
+### 16.5 Reduction pass (diff)
 
-### 16.5 Gates (on the build host, in a capped scope)
+A fresh agent read R8's diff with the four questions. Applied: the set of core values an edition may import, which
+nothing read (rule (a) refuses every value import of the core), and the header sentence that described it. Not
+applied, for the owner:
+- the child's checks for a core value, a pin gate and a registry, which no edition can now hold (rule (a) and the
+  load hook refuse every way in); unlabelled, so a second layer to label or let go;
+- the empty environment constant, which could be a literal;
+- the child's re-reading of the entry's file name, for a finding's label only;
+- the kind names, listed in the boundary and again in the child (older than R8).
 
-- `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's and the teaching package's 126 files
-  and 1,952 tests, with seven skipped as declared (the two real-manager tests, the tmpfs and write-back tests, and three
-  Windows-only tests); the spikes' 69 and 8; the subset's 5. The deletion runner's self-test passes.
-  - Its first run failed three teaching tests: a fixture there wrapped the cage's file in a Proxy, which a frozen
-    object does not allow. The fixture now wraps it in a plain object, as a handler still can. The rows naming those
-    tests are red again.
-- The deletion rows: the rows over the changed files (§16.3), then the whole manifest: all 965 rows, each red by assertion, in six capped streams.
-- The red proof: every R8 test, run against `7127434`'s source with this branch's tests: 29 tests red, each failing an
-  assertion of its own:
-  - R8-1: ten in `corrections.test.ts` and four in `call-bounds.test.ts`;
-  - R8-2: the four "AU-9 (R8)" tests;
-  - R8-3: three;
-  - R8-4: the two runner tests, and the lint's six self-tests, against the earlier scanner.
+`Reduction pass (diff): −3 lines · 0 duplicates removed · 1 dead path removed · 0 protected kept · 4 findings below`
+(the four above).
 
-  The test of a late use refused at the use passes there, as it should: there, a late use was refused at once by the
-  earlier guard. It holds a row, not a fix.
-- The walkthrough gate, end to end, in a scratch worktree with the harness installed offline: 11 of 11 steps, exit 0.
-- The core's tests in a Linux container (`~/bin/capped-run`, 8 GiB, no network), with no `/run/systemd/system` and no
-  `systemctl`: 1,940 passed, 7 skipped as declared. The 11 failures of every round are there: git
-  and `ssh-keygen`, which the image lacks, and rule 1's npm route, which runs `node` by name with none on the image's
-  `PATH`. So is a 12th, R8-3's directive test, which makes a git repository, and the image has no git. None involves
-  the binding, and 39 binding tests print SYS-2's refusal.
-- The leak gate: passes its self-test, the tree and the history.
-- **CI's first run of this round** (`7bb4ed5`): every job green on ubuntu, every deletion shard, the walkthrough job
-  (now through `check.mjs`), the leak gate, the audit and provenance; red on Windows on one test. R8-3's walkthrough
-  test found no job, because Windows checks the workflow out with CRLF (only `packages/` is pinned to LF) and its
-  pattern was anchored on LF. The test now reads the workflow's line endings as LF, the same assertion, and passes
-  against a CRLF copy. The next run's result is in the pull request's checks.
-- **CI's second run** (`ea74152`): the pull-request run green on every job, ubuntu and Windows. The push run's
-  deletion shard 12 stopped at its baseline: the harness test of the routes to a kept file asserted that the long read's
-  refusal was in the verdict, and on that runner the read settled after the harness's drain, which F92 states it may.
-  No stub ran. The assertion is removed; the read's refusal is still asserted in that test, and its row through
-  dispatch, where no drain applies.
+### 16.6 Gates
 
-### 16.6 Adversarial pass: an independent change review, and a second read
+- `node scripts/check.mjs` in a capped scope on the head before this section's last edit: 22 steps, each exited 0.
+  The suite passed 2,146 tests in 138 files, with 7 skipped as declared. Its first full run found F70.
+- Rows and stubs as in §16.3. Lint and both typecheck configurations are inside that run.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases in the first drafts of the rules and the
+  tests; each was reworded, and a second check finds none.
+- `main` had not moved; the branch holds it.
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `7127434`. Its
-  threat model was the rules files and the northstar: an edition's handler inside the node, a failing storage device
-  under the audit store, and a hostile environment around CI. It found:
-  - a Medium, the marker on the log's device (F88). This is stated and left to the architect, since the ruling chose
-    the place;
-  - a Low, the steps not serialised (F89), now fixed;
-  - a hardening item, the file methods read at open (F90), which is the in-process class;
-  - three threat-model updates.
-- **The fix took three tries; each time a test showed what was wrong.**
-  - First, removing the check at the use, as a duplicate of the start's, made a late use wait behind a running step.
-    Its refusal could then miss the harness's verdict. The check stays, its reason is written at the site, and it has a
-    test and a row.
-  - Second, serialising made a handler's close refuse a write asked for just before it. A step now counts from when
-    it is queued.
-  - Third, measuring the two checks I had first taken for layers showed both were controls (§16.3).
-- **A second read** of everything after the review (the queue, the 64 KiB steps, the close, the reduction) found
-  nothing. It answered four questions with paths:
-  - no close under a running step, and no step after the close;
-  - no more than one step, nor one over 64 KiB, after the end;
-  - no new way for the queue to stall: a step that never settles held the close before too, and a file is a regular
-    file opened non-blocking;
-  - a queued step keeps its caller's call, so another tool's step is refused at the use.
-- Neither reader saw text addressed to a reviewer in the data.
+## 17. R9: one way edition code is loaded, and free names by allowlist
 
-### 16.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+A further outside review of R8's parked head found that an edition the boundary admits reaches `process`, by way of
+the global object, wherever it is imported in a process that has not run the lockdown, and that `pin approve` imports
+it so (F71, Critical, confirmed by the architect). It is R8's Critical class a second time: a tool of the host's that
+loads an edition by a road other than the node's. The gate approved a class-level redesign: this inventory first, then one loader, then a
+stricter rule (c). The reproductions are private; the committed tests rebuild each class from its description.
 
-Reduction pass (diff): −3 lines net · 2 duplicates removed · 1 dead comment removed · 2 protected kept · 2 findings below.
-- **Applied:** the cage takes `isSafeInteger` from `own.ts` instead of capturing it again; an import alias in place of
-  a second name; a comment left from R7's native close removed and one corrected; `check.mjs` writes the walkthrough's
-  name once and derives the whole run's order from it.
-- **Kept, unlabelled, reported:** the facade's unreachable `catch` around the close (its close is a captured async
-  call); the error-code extraction written three times in the store.
-- **Protected:** the two `belt-and-suspenders:` layers in code (§16.3).
-- **Also applied:** `writeFile` now uses the same stepped write as `write`, so its own loop is gone.
+### 17.0 Every place that runs or imports edition code (written before any R9 code changed)
 
-## 17. R9: the fix round after the fifth re-test
+"Edition code" here is any module an edition ships, or one that stands in for an edition: an edition package, a planted or hostile
+fixture edition, and the teaching edition's own source. Measured by reading every `import(`, `require(`,
+`createRequire`, `import.meta.resolve`, `Worker` and preload site in the tracked tree (the deletion stubs aside),
+every static import of an edition's source, every script in `package.json`, both workflows, `scripts/` and the
+documented commands. "Locked down" means `lockDown()` ran in that process before the import.
 
-Both reviewers re-tested `7bb4ed5` and found R8's High closed: the facade holds. R9 is a small
-round. R9-1 to R9-3 are fixed on this branch, and R9-4 is stated in SYS-14,
-`CageRevoked`'s comment and the harness's limit. Each fix has a committed test that fails an assertion of its own on
-`7bb4ed5` and passes here, and a deletion row for each control it adds (§17.3). Before any R9 work, the head was made
-green on CI: `ec7d22f`, the F96 fix pushed alone, passed every job (§17.5). No real service was touched.
+**Operator and node paths (shipped, or run on an operator's edition):**
 
-**The disclosure rule holds for this section.** Each entry names the kind of defect and its remedy; how to reproduce
-one lives only in the tests' code.
-
-**Decisions before merge are unchanged from §16**: F83, F88, F70, F71 and F69.
-
-### 17.1 Item · class · fix · test · row
-
-| R9 | Class | Fix | Test (red on `7bb4ed5`, green here) | Deletion row |
+| # | Where | What loads, by which path | Locked down | R9 |
 |---|---|---|---|---|
-| R9-1 | Call lifetime: an operation begun before the end could still act after it | An `open` that truncates checks its cage again, live and for its own call, immediately before the truncation, with no `await` between, as `replace` checks before its rename: refused, its handle closed and the file whole. A `list` checks again before it reads the directory and before it answers, and a `list` that fails after the end is refused, not its error (F97). Up to its first `await`, each runs on its entry's check. `replace`'s temporary-file write is stated under F40 (F93) | `call-bounds.test.ts`: "R9: an open in w its handler did not await truncates nothing…", "R9: a list its handler did not await answers nothing…", "R9: a list its handler did not await that fails once the call has ended is refused…" (red on `7bb4ed5` and on the head before it), each through dispatch and each the node's `cage-revoked` row | `cage-open-truncate-checks-call`, `cage-list-checks-call`, `cage-list-failure-refused` |
-| R9-2 | Silent passes: a must-run entry that could never match passed | An entry that names a file `DECLARED_SKIPS` does not name fails the run: nothing could hold it to run | `runner.test.ts` "R9: a must-run path that names an existing file with no declared skip is refused…" | `runner-must-run-declared`; `runner-must-run-exists` re-proven (§17.3) |
-| R9-3 | Test validity: the marker-place test passed only for a user that a mode stops | The probe's name holds a non-empty directory, which no user, root included, can unlink or open as a file. The title and its row are unchanged | As root in a capped container: `7bb4ed5`'s form fails (the start went ahead), this one passes (F94) | `marker-place-proven` re-proven |
-| R9-4 | Rules text | Stated (§17.2) | (statement only) | (none) |
+| 1 | `node/cli.ts` (the entry, `clearseal-node`) | the configured edition, by name: `editionFilesFor`, then `lockDown()`, then `importEdition` | yes | stays: the node's process is locked down and calls the one import; the namespace check is added there |
+| 2 | `node/edition-files.ts` `importEdition` | the edition's entry (`import(entry)`), after a probe import of its `package.json` that the hook must refuse | the caller's | **the one door**: the only `import(` of an edition anywhere; it refuses to run in a process that is not locked down |
+| 3 | `pinning/cli.ts` `loadDefinitions` (`npm run pin -- diff/approve/verify`) | any module path given, by `import()` in the operator's process, with the operator's environment and working directory | **no** (F71) | **moves**: pin loads the edition through the core's child loader; only a plain-data description crosses back |
+| 4 | `test/boundary/supply-boundary.ts` export check and `supply-boundary-child.ts` (`npm run boundary`, `checkEdition`, `checkBundle`) | the edition by name from a scratch copy, in a child that locks down and calls `importEdition` | yes (child) | **moves**: the child becomes the core's one child loader; the boundary judges the description it returns |
+| 5 | `node/start.ts` `startNode`, `startNodeFromEnv` | nothing: it takes definitions its caller already holds | the caller's | stated: no import of its own; its callers are rows 9 to 12 |
+| 6 | `release/cli.ts` `bundle` (`release/bundle-tool.ts`) | nothing of the edition runs: npm packs it with `--ignore-scripts` | n/a | stated: no import, held by the structural test |
+| 7 | `release/start-check.ts` schema worker, `node/lockdown.ts` probe | core modules and a JSON probe | n/a | stated: no edition code |
+| 8 | The documented install (`npm ci … --ignore-scripts`), the build (`tsc`) | install-time scripts are refused by rule (g) and not run; the build compiles, it runs nothing | n/a | stated |
 
-### 17.2 R9-4: what was stated
+**Tests, harnesses and tools that import edition code in their own process:**
 
-- **SYS-14**:
-  - an end starts no step and spawns nothing, and refuses the answer of a step still running;
-  - that step, at most 64 KiB per file, may land, and what a read took can already be in the buffer the handler passed;
-  - R9's checks in `open` and `list`;
-  - what is left of F40, CSR-WO-3004's gate: an `open` submitted before the end can still create an empty file where
-    its mode allows; a `replace`'s temporary file is written by Node's own `writeFile`, into that file alone, and is
-    removed unrenamed; a rename the pool had not yet run.
-- **`CageRevoked`'s and `revoke`'s comments** no longer say nothing was reached; they say no step starts and a running
-  step's answer is refused.
-- **The harness's limit** drops R7's guard on the handle object: since R8 a handler holds only the cage's objects, so
-  every late use goes through a refusal that is heard.
+| # | Where | What loads | Locked down | R9 |
+|---|---|---|---|---|
+| 9 | `packages/teaching/test/hostile.ts` line 77, `selfApprove` | each hostile edition's entry, by `import()`, to build its own manifest; the editions assign the process's environment at load | **no** | **moves**: the manifest is built from the test's own copy of the tool's data; the edition is no longer imported |
+| 10 | `packages/teaching/test/node.ts`, `manifest.test.ts`, `exec-fixture.ts`, `one-writer.test.ts`, `writing.test.ts` | the teaching edition's own source (`../src/*.ts`), statically, for in-process nodes and the manifest drift test | no | stated: first-party source of this repository, reviewed with it; listed by the structural test |
+| 11 | `packages/teaching/test/tour/tour.ts` (`npm run tour`), `spikes/2010-interop/probe.ts` | the teaching edition's source, through row 10's harness | no | stated as row 10 |
+| 12 | `packages/core/test/pinning/cli.test.ts`, `node/start.test.ts` (pin) | test-written definitions modules, through row 3 | no | **moves** with row 3: the tests write edition packages and pin loads them through the child |
+| 13 | `packages/core/test/node/edition-routes.test.ts` | the route and timeline probe fixtures, by `import()` | yes, in the test process | stated: first-party fixtures, imported after the lockdown on purpose to probe it; listed |
+| 14 | `packages/core/test/node/module-kinds.test.ts` | test-written module-kind cases, by `import()`, to record the format Node gives each, then after the lockdown | partly | stated: their bodies are fixed constants the test writes; the test measures Node itself; listed |
+| 15 | `packages/core/test/release/loads.test.ts` | the installed teaching edition's built entry, to record which files a start loads | no | stated: the first-party edition this repository builds; listed |
+| 16 | `packages/core/test/fixtures/tools.ts`, `containment-tools.ts`, imported statically by the transport and containment tests | definitions modules, not editions (no package); their headers regenerate their manifests with `npm run pin` | no | **changes**: pin no longer loads a bare module, so the headers name a test-side regeneration that imports the fixture statically |
+| 17 | Every test that starts the node's entry as a process with `CLEARSEAL_EDITION` (release, bundle, installed, lockdown, network-globals, teaching lockdown and p1-exit tests), `dev/as-harness/walkthrough.ts`, the bundle-offline job | the edition through row 1 | yes | stays: the node's path |
+| 18 | `packages/core/test/node/edition-files.test.ts` | test-written editions, in children it starts with script text: each locks down, then `editionFilesFor` and `importEdition`; one calls `importEdition` without the lockdown and is refused by the hook probe | yes, but the one refused | stays: it tests the one door itself; the refusal without the lockdown becomes `importEdition`'s own |
+| 19 | `packages/teaching/test/fixtures/lockdown-probe` | a fixture edition, through the node's entry (row 17) | yes | stays |
+
+**Script text handed to a child node**, which a parser of this repository's files reads as a string, not a call:
+`edition-files.test.ts` (row 18, the only one that loads an edition), `node/lockdown.test.ts`, `node/preload.test.ts`,
+`containment/corrections.test.ts`, `boundary/install-time.test.ts`, `pinning/vectors.test.ts`,
+`tooling/deletion-baseline.test.ts` and the release check's worker source (`release/start-check.ts`). The structural
+test lists these files by name, so a new one is named before it passes, and states that it cannot read inside them.
+
+**Workers:** the schema pool's worker (`transport/schema-pool.ts`, the release check's variant in
+`release/start-check.ts`) and its tests run the core's schema worker, never edition code.
+
+**Not edition code, read and set aside:** `dev/as-harness/server.ts` and `walkthrough.ts` (the identity provider and
+the client library), `spikes/0100-protocol/probe.ts` and `spikes/2010-interop/probe.ts` (the protocol library), the
+workflow scripts' tests (their own source as `data:` modules), `test/containment/*` (the harness and the cage),
+`test/node/lockdown.test.ts`, `preload.test.ts` and `release-start.test.ts` (the core, test-written preloads),
+`test/pinning/vectors.test.ts`, `scripts/*.mjs` (they spawn tests; none imports a module by a computed path), the
+leak gate and the lint configuration, the packages' `build` scripts (they remove `dist` and run the compiler), and
+provenance's `npm pack` (scripts disabled; it packs, it runs nothing).
+
+**The documented commands that load an edition:** `npm run pin -- approve` (`node/RULES.md` NODE-1 and NODE-9's limits,
+the teaching README's store section, `docs/canonical-form.md`'s regeneration note, the CHANGELOG's operator path),
+`npm run boundary -- <bundle>` (README step 2, release RULES), the node's entry (README), and `npm run tour`. R9 moves
+the first two onto the one loader and rewrites NODE-1 and the teaching README to say pin loads the edition the node's
+way; the work orders under `docs/work-orders/` are history and stay as written.
+
+**How "one loader" is read here (decision-needed, Confirm).** A node serves its handlers in its own process, so it
+cannot take the edition back as plain data from a child. The one door is therefore `importEdition`: the only import of
+an edition's entry in the repository, refusing to run in a process the lockdown has not locked down. The node's entry
+calls it in its own locked-down process (row 1). Every other purpose (the export check, pin, any later tool) reaches it
+only through the core's child loader: a child process that locks itself down as the export check's did, and whose one
+authenticated report line is all that comes back, as data. So the node, the export check and pin load an edition by one function, under one lockdown,
+and only the node keeps the values.
+
+**What the structural test holds**, built from this list: every `import(` and `require(` in the repository (core,
+command-line tools, scripts, teaching, spikes, harness) is read with the TypeScript parser. One whose specifier is a
+string literal naming a built-in or a module of this repository that is no edition passes. Every other is listed by
+file and count with its row above, and `importEdition`'s is the only one that may take an edition's path. A static
+import of an edition's source is listed the same way (row 10). A new site fails the test until it is named.
+
+### 17.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R9-1, the loader | a road to edition code other than the node's (F71) | `loadEdition` (`node/edition-loader.ts`) runs `node/edition-child.ts` from a scratch copy of the core and the edition: locked down first, then `editionFilesFor` and `importEdition`, its purpose's work there, and one nonce-bound report line of plain data back. The export check's child moved into the core as its `exports` purpose; the boundary's own child is gone | NODE-12, rule (k) |
+| R9-1, the one door | the same | `importEdition` runs `verifyLockdown()` first, so no process that is not locked down imports an edition; its hook probe, now after that check, is labelled belt-and-suspenders | NODE-12, NODE-9 |
+| R9-1, pin | pin imported the edition unlocked, as the operator | `npm run pin` takes `--edition <package dir>` and loads through the loader in two phases: the schema's prefix first, then the definitions with the variables under that prefix alone. The parent parses the manifest before the child runs and writes only what it re-parses from the child's | NODE-1, NODE-12 |
+| R9-1, the structural test | a new road added unseen | `test/node/one-door.test.ts`, from §17.0: every load site by file, count and row; the edition's entry in `importEdition` alone; static imports of the teaching edition's source; `createRequire`, `import.meta.resolve` and `Worker`; every file whose text a child runs | NODE-12 |
+| R9-2 | a name the file does not bind, answered by an accessor on a prototype of the global object (F71) | Rule (c) binds every identifier with the TypeScript checker (one program per file, no library, the file a module). A name with no value binding in the file (a type, an interface, an ambient or JSDoc declaration, a body-less signature, a type-only import, `arguments` at the top) must be in `PERMITTED_GLOBALS`. A write to a global, a member of one or a prototype (assignment, compound, update, `delete`, destructuring and loop targets, the defining calls of `Object`, and `__defineGetter__`/`__defineSetter__`), and any `__proto__` write, is a finding | rule (c) |
+| R9-3 | the thenable namespace (F72) | `importEdition` requires `util.types.isModuleNamespaceObject`; the boundary refuses a `then` export in every form, in every file | NODE-9, rule (c) |
+| R9-4 | RT8-3 to RT8-5, F68, F69 | F73 to F75, F68, F69 as their rows say | NODE-12, rule (k) |
+| hostile.ts:77 | the test runner imported hostile editions (F78) | the manifest from the test's own data | §17.0 row 9 |
+
+Decisions, with what was measured:
+- **One loader, two ways out** (§17.0's reading, Confirm). The node keeps the values in its own locked-down process;
+  every tool gets data back from the child.
+- **The read grant.** `--allow-fs-read=<install>` alone runs the lockdown, the walk, the hook and the import on Node
+  24.21 (Linux, measured); `/proc/<parent>/environ` is refused, and the child reports whether it can read the install's
+  parent. CI's Windows leg runs the same suites.
+- **The permitted globals** (F76, Confirm). Every own property of the global object after the lockdown, less those that
+  load code, reach the process or the global object, hide what they do, or reach another thread. Measured: the
+  first-party editions and probes use 23 free names, all in the list. A test locks a child down and finds each name an
+  own property of the global object.
+- **The binder.** `getSymbolAtLocation` on a per-file program. A declaration counts only if V8 makes a binding of it in
+  that file; the matrix below is the check.
+
+### 17.2 Tests and red-proofs
+
+- **`test/boundary/free-names.test.ts`** (new). 35 unbound uses and 17 bound ones are each run first under V8, in a
+  child with no lockdown and an accessor on `Object.prototype` under the case's name. The boundary must name every case
+  where the accessor fired and none where it did not. The cases include:
+  - reads, writes, compound writes, updates, destructuring and loop targets;
+  - escapes, class fields, computed keys and default parameters;
+  - ambient, interface, type alias, type-only import, JSDoc typedef, global augmentation and body-less signature;
+  - a block's function outside its block, and files with no import or export.
+
+  A control shows no other rule names any case. The permitted list is held in a locked-down child. Every write form is
+  refused; the alias limit and a fresh object pass.
+- **`test/node/then-export.test.ts`** (new, loopback only):
+  - 12 export forms are refused, and so is a `then` carried on by `export *`, where it is given;
+  - the export check alone refuses a thenable by the namespace check;
+  - signed and started by the core's entry with the release check on, the node refuses it;
+  - the sibling-namespace limit is refused statically, and the export check judges the sibling's exports.
+- **`test/node/one-door.test.ts`** (new). It holds §17.0's list. A planted computed import in core source fails it
+  (measured).
+- **`test/pinning/cli.test.ts`**:
+  - the prototype-accessor edition reaches nothing under `pin approve`, and its control, the same edition imported
+    with no lockdown, does reach `process`;
+  - pin's child holds the edition's variables alone, runs outside any checkout, and cannot write;
+  - an edition's escape sequence is printed escaped, and forges no line;
+  - `--definitions` is refused, naming `--edition`.
+- **`test/boundary/supply-boundary.test.ts`**:
+  - RT8-4: a builder's accessor is a control, and a schema with `toJSON`, a `Map` or a class instance is no plain JSON;
+  - F68: a named pipe at four places is refused by name, by the static rules and by the export check, each in a child
+    with a time limit; the test skips on Windows, declared;
+  - F69: the export check alone refuses four names;
+  - the report and refusal tests carry the read grant.
+- **`test/boundary/bundle.test.ts`**: the boundary's command prints an escape sequence, a forged summary line and a
+  right-to-left mark escaped, with one summary line.
+- **`test/node/edition-files.test.ts`**: without the lockdown the one import refuses to run, by `verifyLockdown`'s
+  message.
+- **`packages/teaching/test/lockdown.test.ts`**: the probe edition's only static findings are its writes to the
+  built-ins (rule (c)'s second layer); the export check admits it, and the node serves it.
 
 ### 17.3 Deletion rows
 
-- **Four new rows**, one for each control R9 adds that a test can see: `cage-open-truncate-checks-call`,
-  `cage-list-checks-call`, `cage-list-failure-refused`, `runner-must-run-declared`. Each stub was generated from the committed tree in a scratch
-  worktree and turns its test red by assertion.
-  - `cage-list-checks-call` deletes both of the list's new checks, in two hunks. Each check alone refuses what the
-    other would: on Linux the check before the read refuses first, and the check before the answer covers a read
-    that began before the end, and Windows, where nothing awaits before the read. Measured: with either removed alone
-    both list tests pass; with both removed they fail.
-- **`runner-must-run-exists` re-proven.** Since R9 an entry with no declared skip fails on that rule, so the R7 test's
-  missing file, which was not declared, would have failed either way: red for the wrong reason. The test now names a
-  declared file the tree lacks, alone, which only the existence check judges. Its stub was regenerated, along with
-  two other runner stubs whose context moved, and `cage-list-trailing-slash`, now in the list's private method.
-- **Rerun:** every row over a file changed since the last full run, 140 rows, each red by assertion, in at most six
-  capped streams, with the rows over `containment/reach.test.ts` in one; after F97's fix, every row over `cage.ts` and
-  `call-bounds.test.ts` again, 69 rows, each red by assertion. The whole manifest ran at R8's end (§16.5).
-- **Coverage:** the detector is green.
+- **New, 16:** the one import's lockdown check, its namespace check and the structural test; rule (c)'s unbound-name,
+  global-write, `__proto__` and `then` rules; a special file in the boundary (and before any other rule) and in the
+  loader; the loader's package-name check, read grant and read refusal; the built list's controls and the schema's
+  plain-JSON check; pin's escaped output.
+- **Moved, 18:** seven rows now name the core's child and eleven the loader, each stub rewritten. 30 stale stubs were
+  regenerated in all, one hunk each, from the committed file.
+- **Exempt, 1:** the hook probe after the lockdown check is labelled a second layer (`belt-and-suspenders:`), and its
+  row is an exemption with that reason.
+- **Results:** all 46 rows red by their own assertions. Two first missed because their stubs broke TypeScript's
+  narrowing, so the copy did not build; both were rewritten to keep the types and are red. The 93 other rows over a
+  file R9 changed are red on the new tree, ids compared (93 of 93). After the reduction (§17.5), four stubs whose context moved
+  were regenerated, and the 122 rows over its files were run again (§17.6).
 
-### 17.4 Findings · where · type · recommendation · decision-needed
+### 17.4 Adversarial pass
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F93 | `replace`'s temporary file is written, chmod-ed and synced by Node's own methods, not checked steps, so a `replace` begun before the end can go on writing after it. Only that temporary file is touched. After the end the rename is refused, and the file is removed, unless its directory has come to resolve outside every root, when CNT-8 leaves it where it is. Stated under F40, as the ruling allows, rather than stepped: a test could only watch a file that is deleted moments later | `containment/cage.ts`, SYS-14 | stated under F40 | CSR-WO-3004 | No |
-| F94 | The marker-place test is proven for root in a capped container (rootless, uid 0 inside): with `7bb4ed5`'s mode-based form the start went ahead; with the directory it refuses (EISDIR). Not run as the host's root, which this host's agents never are | `journal.test.ts` | measurement | None | No |
-| F95 | An `open` submitted before the end can still create an empty file where its mode allows. The open's syscall is issued on the entry check, with no `await` before it, and once the pool runs it the call may have ended. It truncates nothing after the end (R9-1) | `containment/cage.ts` | stated under F40 | CSR-WO-3004 | No |
-| F96 | CI's push run of `ea74152` failed one deletion shard at its baseline. A harness test asserted that a long read's refusal reached the verdict; on that runner the read settled after the drain, which F92 states it may. The assertion was removed in its own push before R9 (§16.5), and its refusal is still asserted there and through dispatch. Flagged because it removes an assertion: the property it held is one the design says it does not guarantee | `corrections.test.ts` | flaky assertion removed | Accepted at park (2026-12-20): the removal stands; the harness does not wait for steps in flight | No (ruled) |
-| F97 | A `list` that failed once its call had ended, its directory's open or read failing or passing the bound, gave its caller that error, unheard: the error skipped the check before the answer. The ruling refuses a late result whatever it is, so it is fixed, not stated: `list` passes any error that is not already a cage refusal through the live check, and it is `CageRevoked`, audited once. A `list` already reading at the end still reads on, read only, to the end of the directory, and is stated under F40 | `containment/cage.ts`, SYS-14 | fixed (R9-1); remainder stated under F40 | None; the read-on is CSR-WO-3004's | No |
+A fresh agent attacked R9's code head on an isolated copy, loopback only, in three passes: rule (c) against V8, the
+loader and pin, and roads around the structural test. The builder reran each Medium-or-above reproduction on the
+current head, and each reproduced (F82's eight write forms and F81's reach under the lockdown measured by the builder):
+F79 to F82, the stop. Lows: F83 (the pass's report), and F84, which confirms F72's stated limit. Its
+documentation items (NODE-12's text, NODE-9's old limit, the teaching README) were fixed in the commit after the head it
+attacked.
 
-### 17.5 Gates (on the build host, in a capped scope)
+What held, with evidence:
+- **Rule (c):** of 25 resolution cases (catch, loop and switch scopes, labels, a block's function outside its block,
+  static blocks, getters named like globals, `arguments`, default exports), 16 were named and 2 bound with no lookup;
+  the 7 misses are F81's one shape across seven function forms. Every permitted global is an own property of the
+  global object without the lockdown too. Write forms: 9 of 20 named; F82 is the rest.
+- **The loader:** a child that would not end was killed at its limit; writing, spawning and a direct read outside the
+  copy were refused. An edition that names `process` cannot pass the boundary, so the export check is not open by
+  F79's road.
+- **The structural test:** it lists every site in the tree as it says; planted computed imports and a bare
+  `createRequire` fail it. No load of an edition outside the one import was found in the tree.
 
-- `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's and the teaching package's 126 files
-  and 1,956 tests, with seven skipped as declared; the spikes' 69 and 8; the subset's 5. The deletion runner's
-  self-test passes.
-- The deletion rows (§17.3).
-- The red proof against `7bb4ed5`'s source with this branch's tests: the three R9-1 tests and the R9-2 test, each red by
-  an assertion of its own; R9-3 as root in a container (F94).
-- The three R9-1 tests rely on a busy thread pool, so they ran 30 times, six at once in a capped scope: every run
-  passed all three.
-- The leak gate: `--tree` and `--history`, clean.
-- CI: `ec7d22f` (F96's fix alone, before R9): the push run, the pull-request run and provenance green on every job,
-  ubuntu and Windows, all 22 deletion shards. This round's head: in the pull request's checks.
+Positive controls: the oracle names each case's control variant; a direct write and a direct `defineProperty` are
+named; with a plain list, pin's diff and manifest agree and the old manifest refuses the changed tool.
 
-### 17.6 Adversarial pass: an independent change review
+### 17.5 Reduction pass (diff)
 
-- **The change review.** A fresh read-only reviewer (the `security-reviewer` agent) read the diff from `ec7d22f`, with
-  the rules files and the northstar as the threat model. No findings and no hardening items. Its answers:
-  - The entry check covers `open` and `list` up to their first `await`.
-  - No path reaches the truncation without the new check: `w` and `w+` set `O_TRUNC`, the open strips it, and only
-    the checked truncation follows. `replace` opens its temporary file in `wx`.
-  - Neither `list` check leaks a descriptor.
-  - CI's own must-run entries are all declared.
-- **One fix, one sentence made exact.** It named two things the text said too broadly:
-  - a `list` already reading at the end reads on and answers nothing, but an error from that read reached its caller
-    as itself. The ruling refuses every late result, so this was fixed (F97), with a test and a row;
-  - a `replace`'s temporary file is also chmod-ed and synced, and CNT-8 leaves it where its directory has come to
-    resolve outside every root, now stated under F40 (F93).
-- The reviewer saw no text addressed to a reviewer in the data.
+A fresh agent read R9's diff with the four questions. Applied:
+- the loader's copy of the `node_modules` walk, now the one in `edition-files.ts`;
+- the core's package name and the tag fields, from their one home;
+- the report marker, defined once;
+- the boundary's copy of the unshipped list, and its time-limit alias;
+- a one-line helper in the teaching test.
 
-### 17.7 Reduction pass (diff; a fresh subagent proposed, the builder applied)
+With them, the full check's two gaps and three stale texts:
+- the core's environment inventory named the child's two reads;
+- the structural walk skips a checkout nested inside the repository;
+- the deletion runner's entry for the removed child, the export check's comment, and the two fixture headers, which
+  now give a command that writes the committed manifests (measured, hash equal).
 
-Reduction pass (diff): nothing to remove in code · 0 duplicates · 0 dead paths · 0 protected · 2 findings below.
-- **Not applied:** two comment trims in `cage.ts` (−3 lines, wording only). One of the comments is part of a stub's
-  context.
-- **Kept, checked:**
-  - both `list` checks: on Linux each refuses a case the other does not, and the row deletes both;
-  - the runner's existence check and its declared check: they never fire together, and each judges an entry the other
-    cannot.
+Not applied, for the owner:
+- the prefix rule checked in the child as well as in pin;
+- the kind names in the boundary and the child (older than R9);
+- `--definitions` kept as a refusal that names `--edition`;
+- the child's branch for an unknown purpose;
+- the two harnesses that sign and start a node in `then-export` and `network-globals`.
 
-## 18. R10: text only, after the sixth re-test
+`Reduction pass (diff): −5 lines net · 6 duplicates removed · 1 dead path removed · 2 protected kept · 5 findings
+below` (the five above; the net count includes the inventory entry, the walk's skip and the headers).
 
-One reviewer re-tested `f5e3a0a` and closed R8's facade (its regression tests held), R9's rule for must-run entries
-and R9's marker test as root. What was left is the F40 class: work the cage had queued on the thread pool ahead of a
-call's end that finishes once the end has passed. The gate ruled F40 a stated limit (2026-12-18), to be built in full
-by CSR-WO-3004. The one defect R10 fixes is in the text: what SYS-14, and the docstring of `CageRevoked`, said went
-beyond the code. **R10 changes text only.** It changes no code, no test and no deletion row, and every stub still applies to the
-tree unchanged.
 
-**The disclosure rule holds for this section.** Each entry names the kind of behaviour and its remedy; how to
-reproduce one lives only in the tests' code.
+### 17.6 Gates
 
-**Decisions before merge are unchanged from §16**: F83, F88, F70, F71 and F69.
+- `node scripts/check.mjs` in a capped scope on the stopped head before this section: 22 steps, each exited 0. The
+  suite passed 2,167 tests in 141 files, with 7 skipped as declared. Its first full run found the two gaps fixed in
+  §17.5 (the environment inventory and a nested checkout in the structural walk).
+- Every row over a file R9 changed is red by its own assertion, ids compared (§17.3): the 46 R9 rows, the 93 others,
+  and the 122 over the reduction's files. Every stub applies. The coverage detector passed 21 of 21.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases in the first drafts of the tests and the
+  commit messages; each was reworded, and a second check finds none.
+- `main` had not moved; the branch holds it. CI's run on the stopped head is reported with the stop.
 
-### 18.1 What was stated
+## 18. R10: the loader checks what it loads, and pin reads the edition once
 
-- **SYS-14** (`containment/RULES.md`):
-  - What the end refuses: a use after it, and a step that reaches its check after it, audited; nothing starts and
-    nothing spawns.
-  - That work already queued ahead of the end may finish after it, within the call's own domain, and that Limits says
-    which of its outcomes are refused and which reach the handler.
-  - An `open` whose truncation began before the end completes it after the end; one that reaches its check after the
-    end is refused and leaves the file whole.
-  - A `list` refused at either of its checks reads no further or answers nothing; one whose last check passed ahead of
-    the end can still return its names after it. A `list` that fails after the end is still refused (R9).
-  - Per file at most one step lands after the end. A read or a write moves at most 64 KiB; a facade's `truncate` is
-    one step to any length, so the 64 KiB bound is no longer claimed for it.
-  - F40's remainder adds what the reviewer found: the open's truncation, the outcome of an `open` that fails or of a
-    `replace` that settles after the end, and the `list` that answers after its last check. It also adds what the
-    independent read found (§18.4): a `connect` that fails after the end, an open's late refusal row, a service
-    operation already running at the end, and a handler's close that was waiting when the end came.
-  - The evidence column's two R9 titles about an open and a list are marked as covering an open or a list that
-    reaches its check after the end. The titles stay as they are, because deletion rows name them.
-- **`CageRevoked`'s docstring** (`containment/cage.ts`) now says what it is thrown for, and that not every outcome of
-  work queued ahead of the end is refused with it.
-- **The `#file` docstring** repeated the 64 KiB bound for every step; it now gives the bound for reads and writes and
-  names truncate as unbounded. It is a comment in the same file, read with SYS-14, and no stub uses it as context.
-- **The R9 changelog line** said neither operation acts after the end; it now says neither starts that step after it.
+R9 stopped on its own adversarial pass (§17.4): pin's child loaded an edition no check had read (F79), and pin showed
+one diff and wrote another manifest (F80); rule (c) bound a parameter's default to the body (F81) and its write check
+missed forms (F82). The gate approved R10: the one loader becomes check-then-load, with the boundary's static rules
+moved into the core; pin reads the edition once; F81 and F82 fixed in rule (c); and the permitted globals narrowed
+(F76). It added one clause to the stopping rule: where the static rules miss a form, and a committed test proves
+the lockdown refuses that same form, the miss is logged Low and does not stop the round; any other miss keeps its
+severity.
 
-### 18.2 The reviewer's items, stated under F40 for CSR-WO-3004
+### 18.0 What R10 changes in §17.0's list (written before any R10 code changed)
 
-| # | Item | Where | Type | Fix suggested for CSR-WO-3004 | Decision-needed |
-|---|---|---|---|---|---|
-| F98 | An `open` that truncates checks the cage right before the truncation, but that truncation is itself queued work: one started ahead of the end completes after it, so a file can be emptied once the call is over, within the call's domain | `containment/cage.ts` (`#openChecked`), SYS-14 | stated under F40 | Do the truncation (and `replace`'s rename) synchronously, with a function captured at load, right after the live check, so nothing destructive is left queued across the end | No |
-| F99 | A `list` that got past its last check ahead of the end still waits for its directory handle to close before it answers, so its names can reach the handler after the end | `containment/cage.ts` (`#listing`), SYS-14 | stated under F40 | Run the live check once more after that close, just before the answer | No |
-| F100 | An `open` that fails after the end, and a `replace` whose success or failure arrives after the end, reach the handler as they are: no `CageRevoked`, no row. (An `open` whose file arrives after the end is already refused, and so is a `list` that fails then.) | `containment/cage.ts` (`open`, `replace`), SYS-14 | stated under F40 | Give `open` and `replace` the same settle wrapper `list` has since R9: an outcome that is not already a cage refusal passes through the live check first | No |
-| F101 | A facade's `truncate` is a single step of any length, so the "at most 64 KiB lands after the end" bound held for reads and writes only, not for it | `containment/cage.ts` (`#file`), SYS-14 | stated under F40 | None was suggested; the bound is now claimed for reads and writes only | No |
+§17.0 stays the inventory; these rows change, and one is added. Measured on R9's stopped head.
 
-**Left as is, for CSR-WO-3004.** Two comments in `cage.ts` say the same as the old text: the one at the open's
-truncation check, and the one at the list's read check. Each lies in a deletion stub's context, so changing either
-would mean regenerating that row, which R10 rules out. Once F98 and F99 are built, both become true.
+| # | Where | R10 |
+|---|---|---|
+| 3, 12 | pin (`pinning/cli.ts`) through `loadEdition` | **changes**: `loadEdition` refuses a link or special file in the edition's tree, copies the tree, runs the static rules on that copy, hashes it, and spawns no child while any finding stands; the child loads only files with those hashes. The child returns one plain description of the definitions, and pin diffs and writes from that data alone |
+| 4 | the export check (`checkEdition`, `npm run boundary`) through `loadEdition` | **changes** as row 3: the static rules run inside the loader, on the copy the child loads, not beside it |
+| 1 | the node's entry, `importEdition` in its own process | **unchanged, stated (decision-needed, Confirm)**: no static check at start. On a release the edition's files are the bundle's, which the boundary checked before release and the signed listing and NODE-9's hashes hold at start; in development mode nothing checked them, as RI-47 states for the whole tree. A check at start would bring the parser into the node's process, before the release check's closure is judged |
+| 18 | `test/node/edition-files.test.ts`, children given script text | **grows**: the tests proving the lockdown refuses a form the static rules also refuse (the gate's new clause), and the red-proofs that once reached an edition with findings through the export check or pin, run the edition in such a child: locked down, then `editionFilesFor` and `importEdition`. Test code only, listed by the structural test with row 18 |
+| 9, 10, 13 to 17, 19 | | unchanged |
 
-**F95 superseded in part.** §17.4's F95 says an open truncates nothing after the end; F98 replaces that sentence.
+**The checker moves into the core.** The static rules (`checkSource` and what it reads) move from
+`test/boundary/supply-boundary.ts` to the core's source, beside the loader. They read an edition's files and never
+import them. Their parser (TypeScript, pinned exactly) becomes a runtime dependency of the core, imported only by the
+checker, which neither the node's entry nor anything it reaches before the release check imports. The bundle rules and
+`checkEdition` stay in the boundary's module, as callers of the loader.
 
-### 18.3 Gates (on the build host, in a capped scope)
+**Added while R10 was built** (measured on its head; the structural test names each):
 
-- `node scripts/check.mjs` (every gate, as CI runs it): green, 22 steps. The core's and the teaching package's 126 files
-  and 1,956 tests, with seven skipped as declared; the spikes' 69 and 8; the subset's 5.
-- No row changed: every stub applies to the changed tree, and the coverage detector is green. Nothing R10 changed
-  is a line a stub deletes.
-- The leak gate: `--tree` and `--history`, clean.
-- CI: in the pull request's checks.
+| # | Where | What loads | Locked down |
+|---|---|---|---|
+| 18a | `packages/core/test/node/locked-import.ts` | row 18's child as a helper for other suites: a test-written edition copied into the repository's `node_modules` for one run, then a child that locks down and calls `editionFilesFor` and `importEdition`. It proves the lockdown alone refuses a form the static rules refuse too, or miss (F77's limit) | yes |
+| 18b | `packages/core/test/boundary/child-alone.ts` | the core's own child (`dist/node/edition-child.js`), started as the loader starts it, with the static rules' findings taken away: it proves the child's own layers (the report's nonce, one report required, the one import, the Proxy refusal, the permission model, the hold to the digests) on editions the rules refuse | yes (the child) |
 
-### 18.4 Adversarial pass: an independent read of the text against the code
+Neither is reachable from any source file. `test/release/tree.ts`, the helper that builds the test release tree, now
+copies the closure of the core's declared dependencies, not a list of its own: the parser is now one of them, so the
+listing counts nine packages. Row 3's tests in `node/start.test.ts` now run pin as its own process (`npm
+run pin`'s command), since that test's process has started nodes and is locked down.
 
-- **The read.** A fresh read-only reviewer (the `security-reviewer` agent) read SYS-14 and both docstrings after the
-  change, sentence by sentence, against `cage.ts`, `facade.ts` and `systemd.ts`. Every changed sentence was true. It
-  found four places where SYS-14 still claimed more than the code did, at Low, none a vulnerability. Each is now
-  stated in SYS-14:
+### 18.1 What was built
 
-| # | Finding | Where | Type | Recommendation | Decision-needed |
-|---|---|---|---|---|---|
-| F102 | A service operation already running at the end (`show`, `journal`, or a restart past its check before the spawn) finishes, is answered to its handler and writes its `ended` row: its check is at its start only | `containment/systemd.ts`, SYS-14 | stated under F40 | CSR-WO-3004: the same settle wrapper as F100, for service answers | No |
-| F103 | A `connect` that fails after the end rejects as itself; only one that succeeds is refused. A later check of an open in flight that finds a refusal writes a `containment-refused` row after the call's answer, as a `replace`'s does | `containment/cage.ts` (`#connected`, `#openChecked`), SYS-14 | stated under F40 | CSR-WO-3004: with F100 | No |
-| F104 | A handler's own close, waiting when the end comes, resolves after it, unrefused. SYS-14 read as if its answer were refused; that sentence now names the late step's answer | `containment/cage.ts` (`#hold`), SYS-14 | stated under F40 | None: it only closes the handler's own file | No |
-| F105 | The evidence column quoted the two R9 titles without their scope | SYS-14 | text | Fixed: scope added beside the titles | No |
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R10-1, the checker in the core | an unchecked edition reached the child (F79) | The static rules (a) to (i) moved from `test/boundary/supply-boundary.ts` to `node/edition-check.ts`; `checkTree` returns the findings and the digest of every file it read. The parser, `typescript` 6.0.3, is the core's second runtime dependency, pinned exactly, imported by that file alone | NODE-12, rule (k) |
+| R10-1, check then load | the same | `loadEdition` walks the tree and refuses a link as it refuses a special file, copies it, runs `checkTree` on the copy, returns the findings and starts nothing while any stands, and hands the child the digests; the child's walk must equal them (`heldToChecked`) before the lockdown and the import. The output of every child is read by one function, `childOutcome` | NODE-12 |
+| R10-1, NODE-12 | the child was the edition's whole hold | NODE-12 states the static rules as the first layer and the child (lockdown, hook, permission model, nonce, time limit) as the second, and the node's own start as unchanged | NODE-12 |
+| R10-2 | pin showed one list and wrote another (F80) | The child returns the hashed entries of the list, copied plainly and once; pin validates them, diffs the old manifest against them as data, and writes the manifest built from the same entries | NODE-1 |
+| R10-3 | a parameter's default bound to the body (F81) | `seenFrom`: a declaration in a function's body does not bind a name used in that function's parameters | rule (c) |
+| R10-4 | write forms the rule missed (F82) | The write rule reads through a comma, `call`, `apply` (a literal list), spread arguments (a literal array), a copied or destructured defining function (refused as `defining-alias`), a prototype through `constructor`, `__proto__` or `getPrototypeOf`, and an import of a built-in module as a global; a list or spread it cannot read is refused (`defining-call-unread`) | rule (c) |
+| R10-5 | the permitted globals (F76) | 22 names, those the first-party editions use; how to add one is in the list's comment and NODE-12 | rule (c), NODE-12 |
+| R10-6 | the structural test by spelling (F83) | Not built: reading load sites from the binder is a rewrite of the structural test, not a cheap change; F83 stays Low and logged | — |
 
-- It confirmed the two comments left in §18.2 are false today, as stated there, and pointed at F95 (above).
-- It saw no text addressed to a reviewer in the data.
+Decisions, with what was measured:
+- **The node's own start** runs no static rule (§18.0, Confirm). Measured: no file the node's entry reaches imports
+  `edition-check.ts` or the parser; only the loader, the child-alone harness and the boundary's tests do.
+- **What the child is handed.** The digests of the copy the rules read, by path; the child's walk must hold exactly
+  those paths with those bytes, `package.json` included.
+- **Tests that ran refused editions through the export check** now run them where the layer lives: the one import
+  alone (`locked-import.ts`) or the child alone (`child-alone.ts`). The loader itself has no way to skip the rules.
+- **The bundle check** no longer runs the edition's rules itself on the installed edition: the loader runs them on its
+  copy first. It still starts no loader while the bundle has a finding of its own (rule (k)).
+
+### 18.2 Tests and red-proofs
+
+- **`test/boundary/free-names.test.ts`:**
+  - nine F81 cases (declaration, expression, arrow, method, setter, constructor, async, generator, destructured
+    parameter), each looked up on the prototype by V8 and named by the rule; three bound counterparts (an earlier
+    parameter, a module binding, an enclosing function's) neither;
+  - 16 write forms, each run under V8 with no lockdown to show it writes its target, and each refused;
+  - F77's limit: eight forms through a binding, each writing under V8, none named, and each refused with a
+    `TypeError` when imported locked down through the one import;
+  - the list is exactly the 22 names; each of the 88 names R10 removed is named in one planted file, and the 22 pass.
+- **`test/pinning/cli.test.ts`:**
+  - the prototype-getter edition is refused by pin's static rules, writes nothing and no manifest; the lockdown alone
+    holds the same edition;
+  - an edition that names `process` is refused before any child, and a shipped link before anything is copied;
+  - F80: a list whose own `map` answers differently on its first read, and a list that differs on every load
+    (`crypto.randomUUID()`), each show the manifest pin writes; the first fails on R9's pin (measured on R9's head);
+  - pin's child holds the edition's own variables alone: a tool built from them is pinned as the node would build it.
+- **`test/boundary/supply-boundary.test.ts`:**
+  - each edition the rules refuse is refused by the export check alone with the rules' own findings, and none runs;
+  - the child alone, with no rule before it: F2, a guessed nonce, an undeclared built-in, a Proxy, a core value
+    re-exported, and a write with no write grant, each refused by its own layer;
+  - the child alone, handed digests that are not its copy's, loads nothing;
+  - a report line an admitted edition prints with a guessed nonce is not read as the child's;
+  - a link in the tree is refused by the loader before the copy.
+- **`test/node/edition-files.test.ts`:** a walk is held to the recorded digests: another digest, a missing, an extra
+  or a renamed path, and none at all are refused; the same set passes.
+- **`test/node/then-export.test.ts`:** the thenable is refused by the static rule and runs none of it; the one import
+  alone refuses it locked down; the sibling-namespace limit is refused statically, and the one import alone takes the
+  sibling's namespace.
+- **`test/boundary/bundle.test.ts`:** a bundle with a finding of its own runs no export check: an edition whose only
+  fault is export-level shows none. **`test/release/sign.test.ts`:** the listing counts nine packages.
+- **`packages/teaching/test/lockdown.test.ts`:** the loader refuses the probe edition by its static findings alone; the
+  node still starts and serves it, locked down.
+
+### 18.3 Deletion rows
+
+- **New, 18:**
+  - the loader's link refusal;
+  - the hold to the checked digests, in the walk and in the child's call of it;
+  - pin's single load and its plain copy;
+  - the parameter scope;
+  - each write form the rule now follows: a comma, `call`, `apply`, spread arguments, a built-in module's object,
+    and a prototype through a member or through `getPrototypeOf`;
+  - the two refusals of what it cannot read, and the two of a defining function taken as a value;
+  - the narrowed list, whose stub adds one name back.
+- **Moved, 26:** stubs that move with the static rules to `node/edition-check.ts`, unchanged but for the path.
+- **Regenerated, 26:** one hunk each, from the committed file. Two first broke TypeScript's narrowing, so the copy did
+  not build; both were rewritten to keep the types.
+- **Retargeted:** the check-first row moved from the boundary to the loader. The child's own layers moved to tests that
+  run the child alone (§18.2), which their rows now name: the nonce, the required report, the one import, the Proxy
+  refusal, the permission model. Rows naming renamed tests were renamed with them, the titles diffed against R9's.
+- **Removed, 1:** the bundle's own run of the edition's rules, which the loader now runs first. Its row and lock line
+  went with it, and its test is named by the loader's check-first row. The bundle's gate on its own findings stays,
+  with a new red-proof: a bundle with a finding of its own runs no export check on an edition whose only fault is
+  export-level.
+- **Results:** 155 rows over every file R10 changed. 151 were red at once; the four misses were the two stubs above
+  and the two bundle rows, and each was fixed. Then 168 rows over the bundle's helper and every importer of the release
+  tree were all red, ids compared, every stub applying. The coverage detector passed 21 of 21.
+
+### 18.4 Adversarial pass
+
+A fresh agent attacked R10's head on its own scratch copy, by probes that import the repository read-only, loopback
+only. The builder reran every probe on the current head and rebuilt output, and each gave the pass's result: F85
+(High), F86 and F87 (Medium). Low: F88. **The round stops on them** (§18.6).
+
+What held, rerun by the builder:
+- **Rule (c)'s names:** of 81 resolution cases (static blocks, class fields and computed keys, catch-parameter
+  defaults, loop heads, `switch`, labels, `using`, 15 parameter-default shapes, and parser differentials: type
+  arguments in a `.js` file, line terminators in comments, odd whitespace, hashbang, HTML-like comments, escapes), V8
+  looked the name up in 72 and the rule named every one; none bound wrongly.
+- **The lockdown's reach:** 617 objects reachable from the 22 permitted names and the two built-in modules an edition
+  may import, every one frozen; of 532 setters among them, the only ones over shared state are F86's.
+- **The node's start:** the static closure of the entry is 71 files and the modules a start loads are 495, none of
+  them the checker or the parser.
+- **The loader:** 17 shapes (a static finding, a link deep in the tree, a link under the edition's `node_modules`, a
+  nested CommonJS scope, an uppercase extension, a declaration-file import, a `main` or `exports` target the rules did
+  not read, a percent-escaped entry, a backslash specifier, a name of a built-in) were each refused at the stage
+  expected, or loaded only checked bytes.
+- **Pin on the honest path:** the diff and the manifest come from the same entries; a duplicate is shown and nothing
+  is written; labels cannot collide. Even under F85 the shown diff equals the written manifest: what F85 breaks is
+  that the entries are the edition's.
 
 ### 18.5 Reduction pass (diff)
 
-Reduction pass (diff): nothing to remove. The diff is text only, and each sentence it changes states one fact once.
-SYS-14 is the rule; the two docstrings and the changelog point at it.
+A fresh agent read R10's diff with the four questions. **None was applied on the stopped head.** The largest cut merges
+the test harness's child launch with the loader's, which F85's fix changes, and each cut needs the rows over its files
+and the full check run again, so the list goes to R11 with the fix:
+1. `test/boundary/child-alone.ts` repeats `loadEdition`'s setup and child launch line for line; one launch function
+   shared by both (one more export of the loader, the owner's call) is about −20 lines and one mechanism.
+2. `test/node/locked-import.ts` and `edition-files.test.ts`'s `inChild` write and start the same locked-down child; one
+   helper with the working directory as a parameter is about −12 lines.
+3. `runExportCheck` is an alias of `checkEdition`, kept for its callers' names: −3 lines.
+4. `checkSource` is a one-line wrapper over `checkTree` that no source file calls; it can live with its test callers.
+5. The boundary's re-export of the rules' names is used; dropping it touches ten files for −2 lines (only with 4).
+6. `checkBundle`'s options parameter is passed by no caller.
+7. The loader's re-export of the edition-name pattern has no importer (checked: the core's `index.ts` exports a
+   different constant of the same name).
+
+Unlabelled near-duplicates, for the owner: the edition-name pattern in the rules and the one in the release's name
+check differ (length and one character), and nothing says whether on purpose.
+
+`Reduction pass (diff): 0 lines removed on the stopped head · 7 findings below (to R11) · 0 protected touched`
+
+### 18.6 Gates and the stop
+
+- `node scripts/check.mjs` in a capped scope on the head before this section: 22 steps, each exited 0. The suite
+  passed 2,184 tests in 141 files, with 7 skipped as declared.
+- Every row over a file R10 changed is red by its own assertion, ids compared (§18.3). Every stub applies. The coverage
+  detector passed 21 of 21.
+- The leak gate is clean on the tree and the history. No changed file or commit message names a host, a person or a
+  credential. The overlap check against the private notes found phrases in drafts of the source, the tests and two
+  commit messages; each was reworded (one message by amending the unpushed commit), and a second check finds none.
+- `main` had not moved (`26f9bfe`); the branch holds it.
+
+**The stop.** R10's adversarial pass found a new High (F85) and two new Mediums (F86, F87), each rerun by the builder.
+Under the kickoff's rule the round stops here and is not parked. Every other R10 item is built, tested and held by a
+row. The questions for the gate:
+1. **F85 (High).** Refuse, in the loader, the edition names that place its files on the core copy's resolution path,
+   checked before anything is copied? Or install the core copy where no edition's files can be on that path? The
+   builder recommends both: the refusal is one line, and the placement removes the class.
+2. **F86 (Medium).** Should the lockdown delete the legacy `RegExp` statics (19 accessors), with a test that each is
+   gone after the lockdown? Recommended. It is a lockdown change, NODE-3's to state.
+3. **F87 (Medium by the clause).** Add the 27 measured forms to the committed limit test, which makes them Low under
+   the gate's clause? Or restate rule (c)'s write check as covering writes named directly, with the lockdown the layer
+   for every other form? Recommended: the tests, since the measurement exists, and the statement as well, because the
+   pass shows the form space is open-ended.
+4. **Confirm** §18.0's reading that the node's own start runs no static rule (unchanged from R9). The pass measured
+   that the entry's closure reaches neither the checker nor the parser.
+
+## 19. R11: the core and the edition resolve from separate roots
+
+R10 stopped on its adversarial pass (§18.6). R11 closes F85 at its class (edition placement, last seen in R6's RI-46):
+where an edition's files sit must never decide what the core resolves. It also removes the legacy `RegExp` statics
+(F86), commits F87's forms to the lockdown's limit test, and refuses an import with a query or fragment statically (F88).
+
+### 19.0 What R11 changes in §17.0's list (written before any R11 code changed)
+
+§17.0 stays the inventory; these rows change. Measured on R10's stopped head (`1cb7f8f`).
+
+| # | Where | R11 |
+|---|---|---|
+| 3, 4, 12 | pin and the export check, through `loadEdition` | **changes**: the edition's name is judged before anything is copied, against every name the core's tree holds, the core's own, a built-in's, and any name with a `node_modules` segment. The core and its tree are installed in a root of their own; the edition is copied into a second root, beside it, that no lookup from the core passes through. The child is given read access to the two roots only, and resolves the edition's name from inside the edition's root, through the one import |
+| 1 | the node's entry, `importEdition` in its own process | **unchanged**: the edition is resolved from the core's own file, as npm installs it beside the core. Measured on R10's head: the bundle tool refuses both a scoped and an unscoped `node_modules` slot (RI-3), and an edition named as a package of the core's tree, before any bundle exists. Read: a node whose release check is off still lists its installed tree through the same refusal at start (RI-43). The release's refusals stay as the second layer of this path, and its first |
+| 18a | `test/node/locked-import.ts` | **changes**: the test-written edition is copied into a scratch root of its own, no longer into the repository's `node_modules`, and resolved from there as the loader's child resolves it |
+| 18b | `test/boundary/child-alone.ts` | **changes**: it calls the loader's own placement and launch, with the findings gate left out, instead of a copy of them (§18.5's first reduction) |
+| 9, 10, 13 to 17, 19 | | unchanged |
+
+**What the lockdown changes.** It removes the constructor's legacy match statics before it freezes, and its own check
+refuses a process where `RegExp` holds any accessor but the species getter. Measured on R10's head: neither the core's
+source, the teaching edition's, nor any package of the core's tree reads one.
+
+**Confirm (decision-needed).** The class includes names in the core's scope, and the first-party editions are in that
+scope. R11 refuses the core's own name and every name with a `node_modules` segment in any scope, and relies on the
+separate roots for the rest of the scope: an edition named in the core's scope sits in the edition's root, where no
+lookup from the core passes.
+
+### 19.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R11-1, the name before any copy | edition placement (F85; R6's RI-46) | One name rule, `nameRefusal` in the checker, read by the static rule (g) on any tree and by the loader before it makes its scratch directory: a name npm would not install; one with a segment ending in a dot or holding `~`, which a file system may read as another name; one with a `node_modules` segment; the core's own or any name its tree declares in a dependency map, optional and peer ones included (or one nested under such a name); a built-in's, with or without `node:`. The tree is checked before the built-ins, so a package that is both (the tree holds one) is named for the tree. Until the adversarial pass, the loader and rule (g) each held a copy, the tree was read through required dependencies only, and rule (g) admitted a built-in's or a `node_modules` name (§19.4) | NODE-12, rule (g) |
+| R11-1, separate roots | the same | The scratch directory holds `core/` (the core and its tree) and `edition/` (the edition under `node_modules/<name>`), beside the child's empty working directory. No lookup Node makes from the core's files passes through `edition/`. The child is granted read access to the two roots only, and resolves the edition from `edition/`: `editionFilesFor(name, from)` walks from there, and the one import resolves the name from the same file. The lockdown's resolve hook gives that one resolution its parent (`editionParent`), keyed to `importEdition`'s own call; every other resolution keeps its own. In the node's own process `from` is the core's file, so nothing changes there | NODE-9, NODE-12 |
+| R11-1, one placement and one start | §18.5's first two reductions | `placeEdition` and `runChild` are the loader's, exported; the child-alone harness calls them with the findings gate left out, and a structural test holds that nothing else names `runChild`. `locked-import.ts` places its edition in a scratch root of its own, no longer in the repository's `node_modules`, and is the one helper that starts a locked child for the edition-files tests | NODE-12 |
+| R11-2 | process-wide match state (F86) | The lockdown deletes every own accessor of the `RegExp` constructor it captured at load but the species getter, ahead of the freeze, and its own check fails a process that still has one. Measured first: neither the core's source, the teaching edition's, nor any package of the core's tree reads one | NODE-3 |
+| R11-3 | write forms the rule does not follow (F87) | The 29 forms, exactly as the pass ran them, in the committed limit test: each writes its target where no lockdown ran (measured per form, in a process of its own) and throws `TypeError` locked down. NODE-12 states the write check as writes it can name directly, every other form the lockdown's | NODE-3, NODE-12 |
+| R11-4 | a read file loaded as a second module (F88) | A relative specifier carrying a query string or a fragment is a finding of rule (b); the load hook's refusal at load (NODE-9) stays | rule (b) |
+
+Decisions, with what was measured:
+- **The node's own start and the release path** keep their placement: npm installs the edition beside the core, and
+  the one import resolves it from the core's file. Measured on R10's head, by running the bundle tool: an edition named
+  with a `node_modules` segment, scoped or not, is refused by the release digest's slot rule (RI-3) before any bundle
+  exists, and one named as a package of the core's tree by the tool's own name check. Read: a node with its release
+  check off lists its installed tree through the same refusal at start (RI-43).
+- **The class on R10's head, measured** with the table the new test ran then (56 names: the core's tree as its
+  required dependencies give it, the core's own, every built-in's, `test`, two `node_modules` names, four case and
+  look-alike spellings), each edition shipping a
+  stand-in for every package of the core's tree. One was live: `@clearseal/node_modules`, whose stand-ins the core
+  loaded. The core's tree's names were copied over the core's own dependencies and refused only because the merged
+  copy failed the rules. The built-ins' names resolved to the built-in and were refused at load. The four spellings
+  were refused by the name rule npm's names follow. On R11's head all 56 are refused at setup, before anything is
+  copied, and so are the names the test's class has gained since: the tree's optional package, and four names a file
+  system may read as another's.
+- **The scope (§19.0, Confirm)** stands as written: the core's own name and every `node_modules` name in any scope are
+  refused, and the rest of the core's scope is placed in the edition's root, where no lookup from the core passes.
+- **An edition's import of the core** now finds nothing in the loader's child: the edition's root holds no core. The
+  load hook's refusal of such an import is still proved in the node's own process (row 18's tests), where the core is
+  beside the edition.
+
+### 19.2 Tests and red-proofs
+
+- **`test/boundary/placement.test.ts`** (new):
+  - the name rule over the class, the core's tree read from the lockfile as the bundle tool reads it (a source apart
+    from the rule): each name is refused at setup, with its reason, while the temporary
+    directory the loader would use cannot be created, so a refusal after any copy would name that instead; and nothing
+    is created;
+  - each refusal names its reason, and a name outside the class (the teaching edition's) is admitted;
+  - the separate roots, the name rule taken away: placed unjudged under each name of the core's tree, `fs`, `test`
+    and two `node_modules` names, an edition shipping a stand-in for every package of the core's tree shadows none;
+    the child's own report comes back (or, for a built-in's name, the one import's refusal of the built-in);
+  - the separate roots, measured: a child that imports the loader's child's own modules from the placed core, with a
+    resolve hook recording each resolution: every file lies in the core's root, none in the edition's, and a package
+    of the core's tree is among them; and no directory Node's lookup reads from any directory of the core's root lies
+    in or above the edition's root;
+  - the edition's own paths: a link is refused at setup; a `main` or `exports` target that leads into the placed
+    core's root is refused by its own finding (it leads out of the edition); an import of the edition's own name, or a
+    subpath of it, is refused by its own finding, and with the rules taken away it shadows nothing. Each case names its
+    finding: the stand-ins an edition here ships are findings of their own, so the stage alone would hold with the
+    rule taken away (measured). Until the advisor's check before parking, this test asserted only the stage, and its
+    escaping target stopped one directory short of the core's root.
+- **`test/node/regexp-statics.test.ts`** (new): before the lockdown each of the 19 statics is an accessor; after it,
+  none is, and the constructor holds only the species getter; the core's own patterns still match (groups, named
+  groups, replacement by group, global matching, the approval route's shape); the check refuses a process where one
+  static was fixed before the lockdown could delete it; and a locked-down edition that reads the last match through a
+  literal's constructor, after the core matched a path holding a key, reads nothing and cannot write one.
+- **`test/boundary/free-names.test.ts`:** the 29 forms the write rule does not follow, each measured writing where no
+  lockdown ran, and each refused locked down (F87).
+- **`test/boundary/supply-boundary.test.ts`:** rule (g) refuses an optional package of the core's tree, a built-in's
+  name (one known only with its prefix too), a `node_modules` name and a short-name spelling, on any tree it judges.
+  Two planted editions, an import carrying a query string and one
+  carrying a fragment, each a finding (F88). The child-alone test of an edition that re-exports a core value now
+  shows the edition's root holding no core.
+- **`test/node/one-door.test.ts`:** `runChild` is named in the loader and the child-alone harness and nowhere else;
+  the new test file is named with what its children run.
+- **`test/boundary/child-alone.ts`:** the harness is now the loader's placement and start; `placedUnjudged` places an
+  edition under its own name with the name rule taken away, by moving an admitted copy within the edition's root.
+
+### 19.3 Deletion rows
+
+- **New, 14:** the escape into the core's root and the self-reference (above); one for each name class the one rule refuses (the core's tree through every dependency map, a
+  built-in's, a built-in known only with its prefix, a `node_modules` segment, a segment a file system may read as
+  another name); the static rule's reading of the rule; the loader's refusal coming before its scratch directory; the
+  separate roots (the stub puts the edition in the core's root, as R10 had it); the one import's resolution parent;
+  the lockdown's removal of the statics, and its check; and the query and fragment refusal.
+- **Retargeted, 4:** the rows that took away rule (g)'s name checks and the loader's now take away the one rule's lines
+  and the loader's reading of it, and name the tests of both layers. The child-import row no longer names the
+  re-export case: in the loader's child the separate roots now refuse that import first; the separate-roots row
+  names it.
+- **Regenerated, 19:** stubs whose lines or context R11 changed, one hunk each, from the committed files, each with its
+  earlier change.
+- **First run** (before the adversarial fixes): 150 rows, 147 red at once. Three missed for how their tests failed,
+  not whether: a stub made the loader, the harness or a measuring child throw, or a message quoted a child's stack.
+  The tests now fail by an assertion naming what was thrown; those rows and every row over the two test files were
+  rerun, red.
+- **Second run** (after the one name rule): 141 rows, every row touching a file the fixes changed or naming a test
+  they changed, all red, ids compared, every stub applying. A third, after the self-reference and escape cases: the 13
+  rows naming the placement test, all red. The coverage detector passed 21 of 21 after each run.
+
+### 19.4 Adversarial
+
+A fresh pass on `df61d0e` attacked placement on every path (the loader, the bundle tool, the bundle check, the release
+digest, the node's own start with its check on and off), the resolution-parent swap, the `RegExp` statics and other
+shared state, the write forms, and query, fragment and other specifier spellings. It ran each probe; I reran the one
+that bears on R11's claim. After the fixes below it reran every placement probe on the new head.
+
+**Placement: did the class come back?** No probe put an edition's code where the core resolves, on any path. The loader's
+child was traced under the name rule taken away, with stand-ins for the whole core tree and a positive control: no
+stand-in ran. The pass did find the class's *rule* incomplete (F89, F90). Neither had a load path: the separate roots
+held in the loader, and the release check refused each in the node's own start. So I fixed both as gaps in the rule,
+not a third recurrence of the class, and flag the ruling for the architect: if the gate reads an incomplete rule with
+no load path as the class, this round should have stopped at F89.
+
+| ID | Finding | Severity | Fix | Status |
+|---|---|---|---|---|
+| F89 | The core's tree had three definitions. The loader and rule (g) read required dependencies only; the bundle tool adds optional ones, the release check (RI-46) adds optional and peer ones. A pinned, installed optional package's name was admitted by the loader and by rule (g). The release check refused it in the node's own start; the separate roots held in the loader. The class test drew its names from the same set, so it could not see the gap. | Low (no load path) | One name rule (`nameRefusal`) read by rule (g) and the loader, over every name the tree declares in any dependency map, installed or not. The class test now takes the tree from the lockfile as the bundle tool reads it, with an optional package as its control. The tree's other definitions stay (the loader's install of the core, the bundle tool's pins, RI-46's walk): only the name rule reads the widest. | Fixed |
+| F90 | Rule (g) admitted a built-in's name and a `node_modules` segment, which the loader refused. The loader turned its refusal into a finding, and the release check refused the slot. Both rules admitted a segment ending in a dot, which npm installs, and a file system may read as another name. | Low | The same one rule, which also refuses a segment ending in a dot or holding `~`, without predicting what a file system does with either. | Fixed |
+| F91 | The release check's slot refusal stated that Node's ES resolver skips a directory named `node_modules`. Measured on Node 24.21: the ES lookup searches it as a `node_modules` of its own; CommonJS skips it. The refusal was right, its reason wrong. | Low (text) | The comment, the message, the test title and RI-3's red-proof now state the measured reason. | Fixed |
+| F92 | In the node's own start, the release check's slot rule (RI-3) is the one layer against a `node_modules` slot; RI-46 walks into such a slot and admits it. Neither the node's start nor the bundle tool reads the new name rule: the start's name pattern admits a trailing dot (not `~`), and the bundle tool would build a bundle named `test` or with a trailing dot, which the bundle check then refuses through the loader. On Linux every case probed was refused; whether a trailing dot reaches another package's place on Windows is not measured. | Low (read, not run) | Not built: R11's brief keeps the release path's refusal as the second layer, and it holds. Backlog: have the bundle tool and RI-46 read the same rule. | Open; **Confirm (decision-needed)** below |
+| F93 | The structural test that only the loader and the harness start the child matches the function's name; a computed member access would pass it. No shipped code reaches the function. | Low | Backlog, by the scope test. | Open |
+
+**Confirm (decision-needed).** R11's aim is two resolution roots, one for the core and one for the edition. The
+loader's child has them. The node's own start does not: npm installs the edition beside the core, and there the
+release check's refusals (RI-3, RI-46, the digest) are what keep an edition's name out of the core's places (§19.0,
+row 1, unchanged in R11 as written before any code). F92 is that path's gap.
+
+What held, measured: the resolution parent applies only to the one import's own resolution; after the lockdown the
+`RegExp` constructor keeps only the species getter, no reachable getter's value changed across matches, JSON, path,
+URL, crypto and timer activity, and no shared mutable object is reachable; each write form probed was refused; a query
+or fragment in an `exports` target, a re-export, an `imports` map entry, a self-reference and a conditional target are
+each refused by the static rules, and by the child with the rules taken away. Two names (`con`, `nul`) are admitted
+on every path; whether Windows reads them as devices in a package directory is not tested.
+
+### 19.5 Reduction
+
+A fresh agent ran the four questions over R11's diff; I checked each proposal against the tree.
+
+- **Made:** the name rule held in two places (the loader and rule (g), with one message copied) is one function, and
+  the loader's branch that could not fire after it is gone; the loader's re-export of the package-name pattern, which
+  nothing imported, is gone; the test that names the statics carries its comment over the list. The loader's and the
+  harness's own copies of placement and launch were made one in R11's first commit (§19.1).
+- **Kept:** the static rule's and the loader's *readings* of the one rule are two layers, not two copies: rule (g)
+  judges bundle and release trees the loader never places. The statics test lists the 19 by name, apart from the
+  lockdown, which enumerates them; that is the test's own measurement.
+- **Below, not made:** §18.5's three remaining items predate R11 and sit in test helpers that most rows read
+  (an alias of the export check, a parameter of the bundle check nobody passes, a one-line wrapper of the walk used
+  only by tests); and one output helper defined in two new tests. Each is a few lines.
+
+**After the pass** (it ran on the round's first three commits, not on the later fixes), read by me, not made:
+`declaredIn` in the checker and `declared` in the release tree check are two readers of the same dependency maps;
+`treeNames` is a second walk beside `corePackages`; and the static rule's and the loader's readings of the one rule are
+deliberate layers that carry no `belt-and-suspenders:` label. The owner labels them or lets them go.
+
+Reduction pass (diff): net lines not separable (the merge and F89's walk are one commit: loader −16, checker +39, the walk and the new refusal included) · 2 duplicates removed · 1 dead path removed · 2 protected kept · 4 findings below
+
+### 19.6 Gates
+
+- `node scripts/check.mjs` on the source before the self-reference test: 22 steps, each exited 0; the main suite 2,202 tests in 143 files
+  passed, 7 skipped as declared.
+- Deletion rows: §19.3. The coverage detector: 21 of 21.
+- The leak gate over the tree and the history; tsc and eslint over every changed file.
+- CI on the pushed head: in the park report.
+
+## 20. R12: the rules read as V8 reads, the lockdown holds on its own, and the entry checks the edition by the rules
+
+A third outside review of R11's head (`a88e3af`) found three things. The architect confirmed the first:
+- **F94, Critical:** the static rules parsed a file that neither imports nor exports as a script, though Node runs it as
+  a module. So the rules and V8 could read one file as different code, and an edition hid a use of `process` from every
+  rule.
+- **F95, Medium:** the node's own start ran no static rule. Only an operator step that nothing verifies put an edition
+  under them.
+- **F96, Low:** the lockdown left `process` and the process-wide globals on the global object. Any miss of rule (c), or
+  a start that skipped the rules, was the whole process.
+
+The lockdown did not stop F94, because `process` survives it. The gate approved R12:
+- the checker parses as Node loads, with a committed differential against V8;
+- the lockdown holds without the checker;
+- the entry checks the edition by the static rules;
+- the bundle tool and the release check read the one name rule.
+
+### 20.0 What R12 changes in §17.0's list (written before any lockdown or start code changed)
+
+§17.0 stays the inventory. Measured on R11's head (`a88e3af`). R12's first commit, the parse, changes no load site.
+
+| # | Where | R12 |
+|---|---|---|
+| 1 | the node's entry, `importEdition` in its own process | **changes**: once the release check has passed and ahead of the lockdown, the entry checks the edition's root, as its walk resolved it, by the static rules (`editionFilesFor`). Any finding refuses the start, and the walk is held to the digests the rules recorded (`heldToChecked`), as in the loader's child. The rules and their parser are imported only after the release check's verdict, so the closure the check judges first does not grow. No setting skips them: a switch that did would be the start without the rules, as configuration |
+| 2 | `importEdition` | unchanged; after the lockdown there is no global `process`, and no process-wide global an edition does not need, to reach from the code it loads |
+| 6 | the bundle tool | **changes**: no new load. It reads the one name rule, as rule (g) and the loader do, and so does the release check's edition walk (RI-46). The rule moves to a module with no parser, so neither the start nor the bundle tool imports the checker for it |
+| 17, 19 | tests that start the entry on an edition the rules refuse (the teaching lockdown probe, the hostile editions, and test-written editions that name `process` or write a global) | **changes**: such a start is now refused by the rules. A test that used the entry to prove the lockdown on such an edition proves it with row 18a's helper instead (the lockdown and the one import, the rules taken away), and the entry's test asserts the refusal. The exact list is in "Added while R12 was built" below |
+| 18a | `test/node/locked-import.ts` | **grows**: it now proves the lockdown holds alone. The outside review's edition, with the rules taken away, reaches no `process`: not by the bare name, not through the global object, and not by importing the built-in, declared or not |
+| 18b | `test/boundary/child-alone.ts` | **grows**: the same edition in the loader's child, the findings taken away; a loopback listener receives nothing |
+| 3, 4, 9, 10, 12 to 16 | | unchanged |
+
+**What the lockdown changes.**
+- It deletes the global `process`. Every core module imports `node:process` for the one it uses, and a
+  lint rule holds that no core module names the global.
+- It deletes the process-wide globals no edition needs: `SharedArrayBuffer`, `Atomics`, `WebAssembly`,
+  `BroadcastChannel`, `navigator`, `WeakRef` and `FinalizationRegistry`. The permitted list (22 names) needs none of
+  them. Whatever the core needs of one at run time it captures when its module loads.
+- `verifyLockdown` fails if the global object still answers `in` for any of these names.
+- Each name it keeps that the outside review listed is stated with why, after measurement.
+- F67's premise ends here: "the global object also holds `process`". The global object still holds, under a symbol
+  key, the dispatcher `fetch` used. Its descriptor and every own key of the global object after the new lockdown are
+  measured, and each is closed or stated before the round parks.
+
+**Where the node is proved without the rules.** The entry has no way to run without them. A red-proof "in the node"
+therefore runs the node's own sequence in a child: the lockdown, then the one import, with the edition's files walked
+and admitted as the entry walks them. That is row 18a's helper. The loader's child is proved by row 18b's harness.
+
+**The child's network.** Node 24's permission model gives no control over the network. On the build host an unprivileged network
+namespace is refused (`unshare` cannot write its user map: the kernel restricts unprivileged user namespaces). R12
+states this as the limit on such hosts. Where the platform allows the namespace without privilege, it uses it and says
+so; it never falls back silently. *As built, this last sentence did not stand:* no namespace is used anywhere (§20.1,
+Confirm).
+
+**Added while R12 was built** (each listed by the structural test, so a new site is named before it passes):
+
+| # | Where | What loads | Locked down |
+|---|---|---|---|
+| 20 | `test/boundary/parse-goal.test.ts` | test-written files, each imported once in a child with an empty environment, to record how V8 runs it | **no**: the child is the oracle; its bodies are fixed constants the test writes, and a recording getter, not the network, is the canary |
+| 21 | `test/node/lockdown-alone.test.ts` | the outside review's shape and the other roads, through row 18a and row 18b; the control imports the same entry where no lockdown ran | yes, but the control |
+| 17, moved to 18a | the teaching lockdown probe, the H-1 editions, `network-globals`, `then-export`, `last-resort`, `release-start`'s NODE-7 and NODE-9, `supply-boundary`'s F2 and R8-1, the edition-files install shapes and NODE-10 | the entry's start of each now asserts the static rules' refusal, and the layer it proved is proved in the node's sequence with the rules taken away | yes |
+| 22 | `test/node/cli.test.ts` | the rules' module (TypeScript is CommonJS) is imported before the test locks its own process down, as the entry imports it before the lockdown; and one child that starts a node on a test-written edition through the entry's module, with one read of the edition's entry changed, which the start refuses before any import | yes, and the child's start refuses before its lockdown |
+
+### 20.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R12-1 | the parse goal (F94) | `checkTree` parses each file with `setExternalModuleIndicator` forcing the module goal, which is how Node runs every file of an edition (`"type": "module"`, an extensionless file read as JavaScript). A file the parser still did not read as a module would be a finding (`module-goal`), labelled as the second layer it is | rule (f) |
+| R12-2, the deleted globals | process-wide reach (F96) | Before the freeze the lockdown deletes `process`, `SharedArrayBuffer`, `Atomics`, `WebAssembly`, `BroadcastChannel`, `navigator`, `WeakRef` and `FinalizationRegistry` (`PROCESS_GLOBALS`), and its check fails if any is still found from the global object, by `in`. Every core module takes `process` by importing `node:process`; a lint rule over the core's source and over the tests names the list, and a test holds that the lint list is the lockdown's. The core's one sleep captures `Atomics` with the core's other captures (`containment/own.ts`) | NODE-3 |
+| R12-2, the symbol bindings | the dispatcher (F67) | The lockdown deletes each configurable symbol-keyed binding of the global object but the tag, and gives each other one (Node's HTTP client keeps two, non-configurable) a frozen empty object, not writable. Its check fails if either holds anything else | NODE-11 |
+| R12-2, what the deletion cost | | Node's own `fetch` reads the global `FinalizationRegistry` when it opens a connection to a new origin, so no fetch works in a locked-down process (measured). The core uses Node's modules; tests that call a node over HTTP from a process they locked down use a fetch over `node:http` (`test/fixtures/fetch-own.ts`). TypeScript's default host reads the process's directory; the rules' own program now answers the file's directory, so the rules run in a locked-down process too | NODE-3, NODE-11 |
+| R12-3, the start | a start the rules never saw (F95) | After the release check, ahead of the lockdown, `node/cli.ts` runs `checkTree` over the edition as installed (`editionFilesFor`'s root); any finding refuses the start, naming the first, and no setting skips it. The walk is then held to the digests the rules recorded (`heldToChecked`), so a file that changes between the two reads refuses the start. The rules' module loads with the rest of the core after the check, so the parser is among the modules the check covers, and the closure evaluated before it does not grow by it (RI-18) | NODE-12 |
+| R12-3, one name rule | F92's readers | `nameRefusal` moves to `node/edition-name.ts`, which holds no parser and imports only the strict JSON reader and the release digest's package name; the static rule (g), the loader, the bundle tool and the release check's edition walk (RI-46) read it. The bundle tool and RI-46 read it after their own checks, so each keeps its own refusal and its rows; each has a red-proof with names only the rule refuses (`fs`, `test`, a `~`) | RI-41, RI-46, NODE-12 |
+
+Decisions, with what was measured:
+- **Kept on the global object**, each read: `structuredClone`, `MessageChannel` and `MessagePort` (they reach no other
+  thread), `Intl`, and `globalThis` and `global`. The permitted list (22 names) needs none of the deleted ones.
+- **The core's runtime tree** reads none of the deleted names at run time (each shipped file scanned): `z-schema` and
+  `punycode` name `process` in prose only, `safe-regex2` in its command-line tool and example, which the core never
+  loads, and TypeScript only under the static rules, which run before the lockdown.
+- **No setting skips the start's rules.** A test that proved a deeper layer through the entry on an edition the rules
+  refuse now asserts the rules' refusal there, and proves the layer in the node's own sequence with no rule before it
+  (row 18a's helper, or the same sequence from the repository for the install-shape test).
+- **Confirm (decision-needed): the loader's child and the network.** The brief asks that the child get no network where
+  no privilege is needed for it. Not built. On the build host an unprivileged network namespace is refused
+  (user namespaces are restricted), and CI's one namespace job makes its namespace with `sudo`, so no runner in the
+  matrix would exercise an unprivileged path: it would ship untested in a security path. The limit is stated in NODE-12.
+  What holds the child's network today is the lockdown, now proven alone. Ruling needed: build it untested on the
+  first platform that allows it, or keep the limit.
+- **What the start's rules cost**, measured on the build host over the teaching edition as installed (17 files, three
+  runs, built core): about 195 ms and 76 MiB to load the rules' module and its parser, and about 80 ms and 19 MiB to
+  check, so about 280 ms more before the node listens and about 95 MiB more resident. The module stays loaded for the
+  node's life; it is not evaluated before the release check's verdict.
+- **Separate resolution roots for the entry**: left for a later design ruling, as the brief says.
+
+### 20.2 Tests and red-proofs
+
+- **`test/boundary/parse-goal.test.ts`** (new): 37 files that neither import nor export, over the class of the parse goal
+  (top-level `await`, `await` before a regular expression, HTML-like comments, a hashbang, escapes, the reserved words
+  of module code, and the same strict-mode errors nested in a function that never runs). A child imports each as V8 runs it, a getter on `Object.prototype` noting any lookup of the canary: every case that
+  reaches the canary is refused by the rules; the review's shape names the canary itself; no file is left in the script
+  goal, and a binding the module goal reads as such is no finding. Strict-mode words the parser does not report as
+  syntax V8 refuses outright, so the class fails closed there.
+- **`test/node/lockdown-alone.test.ts`** (new), a loopback listener recording every connection: the review's shape, the
+  rules taken away, reaches the network from a child with no lockdown, and nothing in the node's sequence (a
+  `ReferenceError` for `process`) or in the loader's child; every other road the global object offers (`globalThis` and
+  `global`, the accessor's own getter, the dispatcher under its symbol) is live in the control and reaches nothing
+  locked down, and no deleted name is left; an import of `node:process`, static, dynamic or declared, is refused by the
+  load hook or the declaration check.
+- **`test/node/lockdown.test.ts`:** the deleted names are gone after the lockdown, and its check refuses one fixed first
+  or put on `Object.prototype`; the lint list equals the lockdown's; before the lockdown a dispatcher sits under a
+  symbol, after it nothing does, and one fixed first is refused.
+- **`test/node/cli.test.ts`:** a child whose second read of the entry (the rules') sees other bytes is refused at start.
+- **`test/node/edition-files.test.ts`:** an edition the rules admit, which refuses to load unless the shared prototypes
+  are already frozen, starts through the entry (the entry's own lockdown before the import); and a declaration
+  outside the permitted built-ins, or none, is refused by the walk alone as well as at start.
+- **`test/release/tree-check.test.ts`, `test/boundary/bundle.test.ts`:** names only the one rule refuses are refused by
+  RI-46 and by the bundle tool.
+- **Restated:** the install-shape test (each case refused at start by the rules' first finding on the installed tree, or
+  by NODE-9 where they find nothing, and by NODE-9 in the node's sequence alone on every shape); NODE-10's entry test;
+  network-globals, then-export and release-start's NODE-7 and NODE-9 starts (refused by the rules after a verified
+  release check; their load layers' proofs are the module-kinds and install-shape tests); the last-resort start (its
+  failure now raised through permitted globals); the teaching lockdown probe (refused at start; every route measured in
+  the node's sequence, at import and in a call); the H-1 end-to-end test (each variant refused by the rules under both
+  pin settings after the operator's manifest is read, and in the node's sequence alone by NODE-9 or by the missing
+  `process`; with the pin check not strict, the pin layer is no longer reached through these editions, since the rules
+  stop them first: it stays proven by the pinning tests and N4's start tests); the export check's child-alone F2 and R8-1 cases (each now stops at its first name, `process`).
+
+### 20.3 Deletion rows
+
+- **New, 9:** the module goal (rule (f)); the lockdown's deletion of `process` and the process-wide globals, and its
+  check; its closing of the symbol-keyed bindings, and its check; the entry's static rules and its hold to their
+  digests; the release check's edition walk and the bundle tool reading the one name rule. Each red by assertion.
+- **Regenerated, 28:** stubs whose lines or context R12 changed (the lockdown's, the checker's, the start's import
+  block, the tree check's and the bundle tool's), one hunk each from the committed files, each with its earlier change.
+  The eight name-rule stubs now act on `node/edition-name.ts`, and their touches say so.
+- **Retitled:** the rows whose tests R12 restated name the new titles (the install shapes, NODE-10's entry test, the
+  network-globals lockdown test). The thenable's entry start was a second test of the same row's layer; it is the
+  entry rows' now (`start-static-rules`), and the row keeps the lockdown's own test.
+- **Exempt, 1:** the export check's report count (a child that ends with no authenticated report) was proven by an
+  edition that exits before reporting. With `process` gone, no edition code can end the child early; an import that
+  never settles ends it with a warning, which the child's exit check refuses first (measured). The count stays as a
+  layer, with its reason in `exempt.json`. The nonce row keeps its other test.
+- **First run:** every row whose stub, touched file or named test changed since R11's head: 861 rows in six streams.
+  One stream (144 rows) stopped at its baseline: the start's digest red-proof writes a child script that imports the
+  entry module, and the structural test wants such a file named; it is now. Of the 717 judged, 713 went red. Four did
+  not:
+  - two (`lockdown-globals`, `lockdown-network`) went red for the wrong reason, by the runner's reading: the
+    lockdown's own check threw in the helper's child, and the assertion quoted the child's stack, whose frames the
+    runner takes for the assertion's origin. The helper now returns a child's output without stack lines, for every
+    caller;
+  - `edition-builtins-start-refused` stayed green: the entry's rules refuse the same declaration first, with the same
+    message. The test now also proves the walk's refusal in the node's sequence with no rule before it;
+  - `systemd-settle-at-limit` stayed green under six streams' load; it is rerun alone.
+- **Second run:** the first run's unjudged stream, the four, and every row over a file changed since: 169 rows, all
+  judged, 168 red (`systemd-settle-at-limit` among them, so its first miss was load). One missed: `lockdown-entry`, the
+  entry's own lockdown before the import. Its tests started the teaching probe through the entry, which the entry's
+  rules now refuse before the lockdown, and proved the layer alone through a helper that locks down itself: nothing
+  any longer showed the entry's own call. An edition the rules admit, which refuses to load unless the shared
+  prototypes are already frozen, now has to start through the entry; the row names that test.
+- **Third run:** every row over the edition walk's module or its test (28), after that test and the reduction below:
+  in the park report. The coverage detector: 21 of 21.
+
+### 20.4 Adversarial
+
+A fresh read-only reviewer took R12's source diff against R11's head with the attacker an installed, signed and pinned
+edition, and the brief to name call-time roads too (what the core hands a handler, errors and stacks, promises,
+module namespaces, `structuredClone` and the channels). It ran no code; I measured each claim on Node 24.21.
+
+| ID | Finding | Severity | Fix | Status |
+|---|---|---|---|---|
+| F97 | The lockdown deletes `navigator` but keeps the `Navigator` interface, whose `locks` getter might hand out the process-wide lock manager, no longer frozen. **Measured: refuted.** Every getter on `Navigator.prototype` reads a private field and throws `TypeError` on any other receiver; the constructor throws "Illegal constructor", directly, through `Reflect.construct`, and from a subclass. `LockManager` and `Lock` are not globals | — | None | Refuted |
+| F98 | The deleted intrinsics are no longer reached by the deep freeze, so their prototypes stay writable if any other road reaches them. **Measured:** a walk of everything reachable from the global object after the lockdown (3,241 objects: values, prototypes, and each getter called on its own object) reaches none of the eight values or their prototypes | Low (no road found) | None: the deletion is the control, and the walk is its measurement | Stated |
+| F99 | The bundle tool reads the name rule against the tree of the core it runs from, not that of the repository it bundles. Both are the same in every documented use; a name only the bundled core declares would be refused at that core's start (RI-46), not at bundle time | Low | The bundle tool passes the bundled repository's core. Not proven apart: every bundle test bundles the repository the tool runs from, so the two trees are one; the existing red-proof and row hold the call | Fixed |
+| F100 | The format the rules judge reads a nested `package.json` the digests do not cover, so it is not held to the bytes the rules read | Low (hardening) | None: the load hook refuses any format but a module at load, against the bytes the walk held (NODE-7); the rules' verdict on format is a first layer | Stated |
+| F101 | The symbol-keyed bindings are closed once, at the lockdown, and the global object is not frozen: a binding Node defined later would be neither closed nor refused | Low (hardening) | None: the two bindings Node defines are made read-only and not configurable, so they cannot be replaced; no other appeared in the measured start, call and fetch paths. Freezing the global object is NODE-11's open design question | Stated |
+
+What held, as the reviewer read it and I spot-checked: the parser honours the module goal and reparses a top-level
+`await`; every format but an ES module is refused by the rules and at load, so the forced goal opens no CommonJS
+difference; no core module names the global `process`; `node:process` is refused by the declared list and by the
+resolve hook without the rules; `heldToChecked` needs the walk's and the rules' digests equal, file for file, and the
+load hook holds the bytes to the walk; a finding or a hold failure at start throws inside the entry's refusal path, so
+the start fails closed; `nameRefusal` moved unchanged but for its core-directory argument and cache.
+
+### 20.5 Reduction
+
+A fresh agent ran the four questions over R12's diff; I checked each proposal against the tree.
+
+- **Made:** the edition walk's module re-exported the walk's package lookup after it moved to the name module; nothing
+  imported it there (every file grepped). Removed. The stack-line filter that one new test defined is now the child
+  helper's, for every caller (§20.3).
+- **Kept:** the list of deleted globals is in the lockdown, in the lint rule, and in the test that pins it, and the test
+  compares the lint rule's list with the lockdown's: the lint configuration cannot import the lockdown's module, which
+  acts when it loads, and the test's own list is its measurement, as R11 kept for the statics. The start's rules, the
+  walk's declaration check, the load hook and the lockdown each refuse some of the same editions: they are layers, each
+  now proven alone (§20.2, §20.3), not copies.
+- **Below, not made:** five test files spawn a locked-down child the same way; a shared helper would save about ten
+  lines, but the calls predate R12. §19.5's items stand.
+
+Reduction pass (diff): −2 net · 1 duplicate removed · 1 dead path removed · 2 protected kept · 1 finding below
+
+### 20.6 Gates
+
+- `node scripts/check.mjs` on the parked source: in the park report.
+- Deletion rows: §20.3. The coverage detector: 21 of 21.
+- The leak gate over the tree and the history; tsc and eslint over every changed file.
+- CI: the interim head (`0381437`) ran every job; Ubuntu's suite passed, and Windows' failed one control: both of the
+  dispatcher's connections reached the listener there, but said nothing before they closed. The control now waits a
+  second and counts a connection that said nothing as live, since it reached the listener. On the parked head's run
+  Windows still heard two silent connections after the longer wait, so the child's exit cutting the request is not the
+  cause; why the dispatcher writes no request there is not measured. Each still opened a connection from a process
+  with no lockdown, which is what the control must show. CI on the parked head (`c2f763d`, run 51123339652): every
+  job passed.

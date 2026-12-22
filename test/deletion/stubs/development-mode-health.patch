@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -467,7 +467,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+         return;
+       }
+       // The pinned counts only: the refused tools' names are in the start-up log, never here.
+-      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length }, ...(releaseHealth === undefined ? {} : { mode: releaseHealth.integrity === "verified" ? "release" : "development", release: releaseHealthBody(releaseHealth, now()) }) });
++      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length }, ...(releaseHealth === undefined ? {} : { mode: "release", release: releaseHealthBody(releaseHealth, now()) }) });
+       else send(res, 200, { resource: resourceUrl, authorization_servers: [...issuers], bearer_methods_supported: ["header"], scopes_supported: [] });
+       return;
+     }

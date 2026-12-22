@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { cagePolicy, ContainmentRefusal, LIST_MAX_ENTRIES, ListTooLarge, type RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";

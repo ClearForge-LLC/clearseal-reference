@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, fsyncSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 import { runAudit } from "../../src/audit/cli.ts";
 import { auditFromEnv, openAuditStore } from "../../src/audit/config.ts";

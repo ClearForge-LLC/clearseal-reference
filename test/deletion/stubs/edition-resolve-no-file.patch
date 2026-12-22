@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -200,7 +200,6 @@ export function judgeEditionResolve(url: string, parentURL: string | undefined):
+     return;
+   }
+   if (!url.startsWith("file:")) {
+-    if (from !== undefined) refuse(`${from.name} imports ${url.slice(0, 64)}, which is no file of its own`);
+     return;
+   }
+   const parsed = new URL(url);

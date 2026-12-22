@@ -23,8 +23,10 @@
 // Authentication comes before the body is read, so an unauthenticated client never reaches the
 // parser. Nothing is dispatched without a principal.
 
+import { Console } from "node:console";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import process from "node:process";
 
 import { type Limits, resolveConfig, SUPPORTED_VERSIONS, type TransportConfig } from "./config.ts";
 import { dispatch, type DispatchContext } from "./dispatch.ts";
@@ -32,7 +34,7 @@ import { isJsonContentType } from "./headers.ts";
 import { JsonParseError, parseJsonStrict } from "./json.ts";
 import { AUDITED_REFUSALS, audited, classify, INTERNAL_ERROR, INVALID_REQUEST, PARSE_ERROR, Refusal, type RequestId } from "./jsonrpc.ts";
 import { PinnedRegistry, PinRefusedError } from "../pinning/registry.ts";
-import { type Principal, readVerdict, type Verifier } from "./verifier.ts";
+import { type Principal, readVerdict, TIMED_OUT, type Verifier, verifyWithin } from "./verifier.ts";
 import { JwtVerifier, jwtVerifierFromEnv } from "../auth/verifier.ts";
 import { ephemeralDigester } from "../audit/digest.ts";
 import { checkRateLimit, DEFAULT_RATE_LIMIT, RateLimiter, type RateLimitSettings } from "../rate-limit/limiter.ts";
@@ -40,7 +42,7 @@ import { checkTripwire, DEFAULT_TRIPWIRE, Tripwire, type TripwireSettings } from
 import { type RunningApprovalListener, startApprovalListener } from "../approval/listener.ts";
 import { ApprovalService } from "../approval/service.ts";
 import { RefusalBursts } from "./bursts.ts";
-import { clearTimeoutOwn, PromiseOwn, raceOwn, setTimeoutOwn, timerHolds } from "../containment/own.ts";
+import { applyOwn, clearTimeoutOwn, methodOf, monotonicNowOwn, setTimeoutOwn } from "../containment/own.ts";
 import { type ReleaseHealth, releaseHealthBody } from "../release/start-check.ts";
 
 export interface TransportOptions {
@@ -79,8 +81,9 @@ export interface TransportOptions {
    *  the transport refuses to start (approval/RULES.md APR-14). A listener backend gets its own
    *  listener, started here on its own address and port (APR-7). */
   approval?: ApprovalService;
-  /** What the node's release check verified, for /health (CSR-WO-2019 §2.4; release/RULES.md RI-22). A node always
-   *  passes it; a transport started without a node reports none. */
+  /** What the node's release check verified, for /health (CSR-WO-2019 §2.4; release/RULES.md RI-22), with the node's
+   *  `mode`, `release` or `development` (RI-47). A node always passes it; a transport started without a node reports
+   *  neither, so a monitor that alerts on any mode but `release` alerts on that too. */
   release?: ReleaseHealth;
 }
 
@@ -92,8 +95,16 @@ export interface RunningTransport {
   inFlight(): number;
   /** The approval listener's URL, when this transport started one (CSR-WO-2001). */
   readonly approvalUrl?: string;
+  /**
+   * SYS-19 (CSR-WO-3004 R2-5): the node's last resort. Takes no new request, stops every handler in flight through its
+   * own call's path (its row, its answer), and answers every request still open after `graceMs` with a 503 and its row.
+   */
+  stop(graceMs?: number): Promise<void>;
   close(): Promise<void>;
 }
+
+/** SYS-19: how long the last resort waits for the calls it stopped to be answered through their own paths. */
+export const STOP_GRACE_MS = 1_000;
 
 const JSON_TYPE = "application/json";
 const PRM_PATH = "/.well-known/oauth-protected-resource";
@@ -110,19 +121,23 @@ function tokenElsewhere(target: string, contentTypes: readonly string[] | undefi
 const VERIFIED = new WeakSet<ServerResponse>();
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  sendText(res, status, body === undefined ? undefined : JSON.stringify(body), headers);
+}
+
+/** Sends `text`, already serialized JSON (or no body when undefined). */
+function sendText(res: ServerResponse, status: number, text: string | undefined, headers: Record<string, string> = {}): void {
   if (res.headersSent || res.destroyed) return;
   // RL-13 (CSR-WO-2018 §1.4, the architect's ruling): a response no verified principal stands behind closes its
   // connection, so a client without a valid token cannot keep one open. A verified principal's keeps Node's default.
   if (!VERIFIED.has(res)) headers = { ...headers, Connection: "close" };
-  const text = body === undefined ? "" : JSON.stringify(body);
   res.writeHead(status, {
-    ...(body === undefined ? {} : { "Content-Type": JSON_TYPE }),
-    "Content-Length": String(Buffer.byteLength(text)),
+    ...(text === undefined ? {} : { "Content-Type": JSON_TYPE }),
+    "Content-Length": String(text === undefined ? 0 : Buffer.byteLength(text)),
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     ...headers,
   });
-  res.end(text);
+  res.end(text ?? "");
 }
 
 function refuse(res: ServerResponse, refusal: Refusal, id?: RequestId): void {
@@ -138,10 +153,6 @@ function refuse(res: ServerResponse, refusal: Refusal, id?: RequestId): void {
 // their status is the era's, and their audit events are dispatch's own.
 const REASONS = new WeakMap<Refusal, string>();
 
-/** The verifier deadline's own answer (R4): no verifier can return it, so an answer of "timeout" is not mistaken for
- *  the deadline. */
-const TIMED_OUT: unique symbol = Symbol("verifier-timeout");
-
 /** Characters JSON leaves raw that break a line, drive a terminal or reorder what a reader sees:
  *  DEL and the C1 controls (NEL, CSI, OSC among them), the line and paragraph separators, and every
  *  format character (\p{Cf}: the bidirectional embeddings, overrides, isolates and marks, the
@@ -156,6 +167,19 @@ export function renderAuditLine(event: string, fields: Record<string, string | n
   // Each UTF-16 unit of a match, so an astral format character is escaped as its surrogate pair.
   const escape = (text: string): string => text.replace(UNSAFE_IN_LOG, (c) => c.split("").map((u) => `\\u${u.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
   return `[audit-seam] ${escape(JSON.stringify(event).slice(1, -1))} ${escape(JSON.stringify(fields))}`;
+}
+
+/**
+ * NODE-6 (CSR-WO-3004 R1-5): the audit seam's own writer. The global console's state is shared with edition code. The
+ * seam writes through a console of its own on the same stream, made when the core loads, which no edition holds: its
+ * state is the seam's, and a write that fails is ignored as the global console's is.
+ */
+const seamConsole = new Console({ stdout: process.stderr, stderr: process.stderr });
+const seamErrorOwn = methodOf<(this: Console, line: string) => void>(seamConsole, "error");
+
+/** Writes one audit seam line to stderr through the seam's own console. */
+export function writeSeamLine(line: string): void {
+  applyOwn(seamErrorOwn, seamConsole, [line]);
 }
 
 /** A request's method as the audit line may carry it: a method-shaped name of at most 128
@@ -250,7 +274,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
   }
   const { limits } = config;
   const now = options.now ?? Date.now;
-  const audit = options.audit ?? ((event, fields) => console.error(renderAuditLine(event, fields)));
+  const audit = options.audit ?? ((event, fields) => writeSeamLine(renderAuditLine(event, fields)));
   // Captured once, at start, like the audit seam: arguments reach the audit only as this digest.
   const digestArgs = options.argumentDigest ?? ephemeralDigester().args;
 
@@ -303,7 +327,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
     throw err;
   }
   // Monotonic, never the wall clock (RL-6, TW-7).
-  const monotonic = options.monotonic ?? (() => performance.now());
+  const monotonic = options.monotonic ?? monotonicNowOwn;
   const limiter = new RateLimiter(rateSettings, monotonic);
   // CSR-WO-2018 §1.1 (RL-1, RL-11, RL-12, G4): the request path's rows go through `bursts.audit`. A row with no
   // principal is counted into the window's unauthenticated-burst row by its reason; a row for a principal first
@@ -342,6 +366,13 @@ export async function startTransport(options: TransportOptions): Promise<Running
   // A legitimate configuration (an audience identifier rather than a URL), but said at start.
   if (verifier instanceof JwtVerifier && verifier.audience !== config.resourceUrl) audit("auth-audience-differs", { audience: verifier.audience, resource: config.resourceUrl });
   let inFlight = 0;
+  // SYS-19 (CSR-WO-3004 R2-5): the node's last resort has run; each handler in flight's stop; each request still open.
+  let stopping = false;
+  // SYS-19 (CSR-WO-3004 R3, F24): no call runs before the transport is started; the node's last resort is bound to the
+  // running node only then, so a failure in between has no call in flight to answer.
+  let started = false;
+  const stops = new Set<() => void>();
+  const open = new Map<ServerResponse, { principal: () => string | undefined; closed: Promise<void> }>();
   // RL-10: each principal's own requests in flight; an entry lives only while its count is above zero.
   const heldBy = new Map<string, number>();
   // Filled once the port is known (port 0 binds an ephemeral one).
@@ -355,31 +386,15 @@ export async function startTransport(options: TransportOptions): Promise<Running
   /** Runs the verifier under its deadline. Dispatch needs ok === true and a non-empty principal
    *  id; anything else never dispatches (F4). */
   const authenticate = async (req: IncomingMessage): Promise<Principal> => {
-    let timer: NodeJS.Timeout | undefined;
-    // R2: the clock and the race are captured at load, as dispatch's are: a handler that replaced setTimeout or
-    // Promise.race would otherwise hold every later request here, before it reaches dispatch's own limit.
-    const deadline = new PromiseOwn<typeof TIMED_OUT>((resolve) => {
-      const atLimit = (): void => {
-        resolve(TIMED_OUT);
-      };
-      timer = setTimeoutOwn(atLimit, limits.verifierTimeoutMs);
-      // R3: a timer an inherited setter steered (timerHolds) holds no limit: the limit is reached now.
-      if (!timerHolds(timer, atLimit, limits.verifierTimeoutMs)) atLimit();
-    });
-    // R3: the verifier's answer is adopted first, as a native promise's resolve adopts it: a verdict, a native promise
-    // or any thenable (through its own then). A throw, a rejection or a throwing then is the verifier breaking its
-    // contract: refused, as its own row.
-    const answer = new PromiseOwn<unknown>((resolve) => {
-      resolve(verifier.verify(req.headers));
-    });
+    // R2, R3, CSR-WO-3004 item 7: adopted, under the verifier's deadline captured at load, through the helper the
+    // delegated approver's verifier shares (verifyWithin). A throw, a rejection or a throwing then is the verifier
+    // breaking its contract: refused, as its own row.
     let answered: unknown;
     try {
-      answered = await raceOwn<unknown>(answer, deadline);
+      answered = await verifyWithin(verifier, req.headers, limits.verifierTimeoutMs);
     } catch {
       bursts.audit("verifier-contract", { reason: "verifier-threw" });
       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
-    } finally {
-      clearTimeoutOwn(timer);
     }
     if (answered === TIMED_OUT) {
       bursts.audit("verifier-timeout", { limitMs: limits.verifierTimeoutMs });
@@ -453,7 +468,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
         return;
       }
       // The pinned counts only: the refused tools' names are in the start-up log, never here.
-      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length }, ...(releaseHealth === undefined ? {} : { release: releaseHealthBody(releaseHealth, now()) }) });
+      if (isHealth) send(res, 200, { status: "ok", version: serverInfo.version, protocolVersions: [...SUPPORTED_VERSIONS], pinned: { admitted: pinning.admitted, refused: pinning.refused.length }, ...(releaseHealth === undefined ? {} : { mode: releaseHealth.integrity === "verified" ? "release" : "development", release: releaseHealthBody(releaseHealth, now()) }) });
       else send(res, 200, { resource: resourceUrl, authorization_servers: [...issuers], bearer_methods_supported: ["header"], scopes_supported: [] });
       return;
     }
@@ -464,6 +479,16 @@ export async function startTransport(options: TransportOptions): Promise<Running
       return;
     }
 
+    // SYS-19: after the node's last resort, nothing new is taken. belt-and-suspenders: the stop closes the listener first,
+    // so only a request on a connection already open reaches here; the grace below would answer it too.
+    if (stopping) {
+      refuseEarly(res, 503, "node-stopping", { "Retry-After": "1" });
+      return;
+    }
+    if (!started) {
+      refuseEarly(res, 503, "node-starting", { "Retry-After": "1" });
+      return;
+    }
     const aborter = new AbortController();
     // The in-flight slot is taken after authentication (F1) and held until the response has closed
     // AND any handler it started has settled, so a timed-out or abandoned handler still counts (F3).
@@ -482,7 +507,9 @@ export async function startTransport(options: TransportOptions): Promise<Running
         else heldBy.delete(id);
       }
     };
+    open.set(res, { principal: () => principalId, closed: new Promise<void>((resolve) => res.once("close", () => resolve())) });
     res.once("close", () => {
+      open.delete(res);
       responseClosed = true;
       if (!res.writableFinished) aborter.abort(new Error("client disconnected"));
       release();
@@ -593,6 +620,13 @@ export async function startTransport(options: TransportOptions): Promise<Running
           }
         },
         ...(options.approval === undefined ? {} : { approval: options.approval }),
+        onStop: (stop) => {
+          stops.add(stop);
+          return () => {
+            stops.delete(stop);
+          };
+        },
+        stopping: () => stopping,
         trackHandler: (running) => {
           handlerSettled = false;
           const settled = (): void => {
@@ -603,14 +637,22 @@ export async function startTransport(options: TransportOptions): Promise<Running
         },
       };
       const outcome = await dispatch(classified, ctx);
+      // SYS-19: a request the last resort already answered has its row; nothing more is written or sent for it.
+      // belt-and-suspenders: with these two checks gone a second answer throws inside the stopped node, which has
+      // already answered and recorded the request.
+      if (res.headersSent) return;
       if (outcome.kind === "accepted") send(res, 202, undefined);
       else if (outcome.kind === "refused") {
         // One line per JSON-RPC error, unless dispatch already wrote a specific one (§1.7).
         if (!AUDITED_REFUSALS.has(outcome.refusal)) bursts.audit("rpc-refused", { code: outcome.refusal.code, method: loggableMethod(classified.message.method), principal: principal.id });
         refuse(res, outcome.refusal, outcome.id);
       }
-      else send(res, 200, outcome.body);
+      // belt-and-suspenders: SYS-17, the bytes dispatch measured against the cap. The result was read once into data no
+      // handler holds (dispatch.ts readOnce), so serializing the body again would give the same bytes; this keeps the cap
+      // and the reply on one serialization whatever the body comes to hold.
+      else sendText(res, 200, outcome.json);
     } catch (err) {
+      if (res.headersSent) return;
       if (err instanceof Refusal) {
         if (!AUDITED_REFUSALS.has(err)) bursts.audit("http-refused", { status: err.status, reason: REASONS.get(err) ?? "refused", ...(principalId === undefined ? {} : { principal: principalId }) });
         refuse(res, err);
@@ -663,6 +705,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
   allowedOrigins = (config.allowedOrigins.length > 0 ? config.allowedOrigins : [`http://${authority}`, `http://localhost:${String(port)}`]).map((o) => o.toLowerCase());
   resourceUrl = config.resourceUrl !== "" ? config.resourceUrl : `http://${authority}${config.endpointPath}`;
 
+  started = true;
   // Frozen, so `config` here stays the frozen config the node runs on (CSR-WO-1006a).
   return Object.freeze({
     port,
@@ -670,6 +713,24 @@ export async function startTransport(options: TransportOptions): Promise<Running
     config,
     inFlight: () => inFlight,
     ...(approvalListener === undefined ? {} : { approvalUrl: approvalListener.url }),
+    stop: async (graceMs = STOP_GRACE_MS) => {
+      stopping = true;
+      server.close();
+      for (const stop of [...stops]) stop();
+      const pending = [...open.values()].map((o) => o.closed);
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([Promise.all(pending), new Promise<void>((resolve) => (timer = setTimeoutOwn(resolve, graceMs)))]);
+      clearTimeoutOwn(timer);
+      // A request still open after the grace (its handler not yet started, or one that did not stop) is answered here,
+      // with its row.
+      for (const [res, o] of [...open]) {
+        if (res.headersSent) continue;
+        const principal = o.principal();
+        bursts.audit("http-refused", { status: 503, reason: "node-stopping", ...(principal === undefined ? {} : { principal }) });
+        send(res, 503, undefined, { "Retry-After": "1" });
+      }
+      bursts.flush();
+    },
     close: async () => {
       await approvalListener?.close();
       await new Promise<void>((resolve) => {

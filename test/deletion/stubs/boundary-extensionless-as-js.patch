@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -156,7 +156,7 @@
-       findings.push({ file: rel, rule, detail });
-     };
-     // A file with no extension is JavaScript to Node, so it is parsed as JavaScript here.
--    const src = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, basename(file).includes(".") ? undefined : ts.ScriptKind.JS);
-+    const src = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, basename(file).includes(".") ? undefined : undefined);
-     // (f) A file these rules cannot read as written is a finding, whatever else they find in it.
-     for (const d of syntaxErrors(src)) {
-       const { line } = d.start === undefined ? { line: -1 } : src.getLineAndCharacterOfPosition(d.start);
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -344,7 +344,7 @@
+     // module, since Node runs each file of an edition as one (rule (h)): parsed as a script, a file that neither imports
+     // nor exports reads top-level `await` as a name, so where V8 reads `await /…/` as a regular expression the parse
+     // read a division, and the two saw different code.
+-    const src = ts.createSourceFile(file, read(file), { languageVersion: ts.ScriptTarget.Latest, setExternalModuleIndicator: moduleGoal }, true, basename(file).includes(".") ? undefined : ts.ScriptKind.JS);
++    const src = ts.createSourceFile(file, read(file), { languageVersion: ts.ScriptTarget.Latest, setExternalModuleIndicator: moduleGoal }, true, basename(file).includes(".") ? undefined : undefined);
+     // belt-and-suspenders: the parse above forces the module goal; a file it did not (a parser that stops honouring the
+     // option) is refused, never read in the other goal.
+     if (!ts.isExternalModule(src)) add("module-goal", "this file was not parsed as a module, which is how Node runs it: what these rules read would not be what V8 runs");

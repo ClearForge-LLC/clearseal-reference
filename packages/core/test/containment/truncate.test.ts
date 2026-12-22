@@ -9,6 +9,7 @@ import { constants, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, 
 import { type FileHandle, open as openFile, stat as statFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { type CageEffects, ContainmentRefusal, type Reach, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
@@ -32,8 +33,9 @@ type Opens = number[];
 
 /** A cage over ROOT whose effects open for real with the flags the cage passes (or those flags changed by `flags`),
  *  then run `racer` on the handle before the cage's own checks see it. */
-function racedCage(racer: (path: string, handle: FileHandle) => void | Promise<void>, opens: Opens = [], flags: (f: number) => number = (f) => f): RecordingCage {
+function racedCage(racer: (path: string, handle: FileHandle) => void | Promise<void>, opens: Opens = [], flags: (f: number) => number = (f) => f, truncate?: CageEffects["truncate"]): RecordingCage {
   const effects: CageEffects = {
+    ...(truncate === undefined ? {} : { truncate }),
     open: async (path, f) => {
       opens.push(f);
       const handle = await openFile(path, flags(f));
@@ -128,10 +130,11 @@ void describe("CNT-11: no truncation before the post-open checks pass (CSR-WO-20
     const path = `${ROOT}/truncate-fails.txt`;
     writeFileSync(path, CONTENT);
     let held: FileHandle | undefined;
+    // The truncate fails through the cage's truncate seam (since CSR-WO-3004 item 5 the cage truncates the descriptor
+    // itself, synchronously, when no seam is given).
     const cage = racedCage((_p, handle) => {
       held = handle;
-      Object.defineProperty(handle, "truncate", { value: () => Promise.reject(Object.assign(new Error("simulated EIO"), { code: "EIO" })) });
-    });
+    }, [], (f) => f, () => Promise.reject(Object.assign(new Error("simulated EIO"), { code: "EIO" })));
     await assert.rejects(cage.open(path, "w"), { code: "EIO" });
     assert.equal(held?.fd, -1, "the handle was closed");
     assert.equal(readFileSync(path, "utf8"), CONTENT);

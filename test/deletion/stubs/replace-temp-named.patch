@@ -1,12 +1,11 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 1f3a954..aeabf10 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -602,7 +602,6 @@ export class RecordingCage implements Cage {
+@@ -1010,7 +1010,7 @@ export class RecordingCage implements Cage {
        if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
          this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
        }
 -      if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
-       // SYS-14, SYS-15 (R3): the cage is live, for this call, again here, with no await before the rename starts: a
-       // replace its handler did not await never lands after the call ended. Refused, the temporary file is removed
-       // below (nothing was renamed), and the use is the node's row.
++
+       // SYS-14, SYS-15 (R3): the cage is live, for this call, again here, with no await before the rename: a replace
+       // still in flight when its call ended (since item 5, at the call's limit) never lands after it. Refused, the
+       // temporary file is removed below (nothing was renamed), and the use is the node's row.

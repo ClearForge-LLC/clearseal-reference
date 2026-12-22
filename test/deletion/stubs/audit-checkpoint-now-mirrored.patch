@@ -1,0 +1,11 @@
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -177,7 +177,7 @@ export class MirroredStore implements AuditStore {
+   }
+ 
+   checkpoint(): void {
+-    this.#inner.checkpoint();
++    if (this.#failed < 0) this.#inner.checkpoint();
+   }
+ 
+   async close(): Promise<void> {

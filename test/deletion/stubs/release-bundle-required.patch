@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -278,7 +278,7 @@ export function checkInstalled(opts: { readonly entryUrl: string; readonly editi
+       return undefined;
+     }
+     step = "bundle";
+-    if (opts.bundlePath === undefined) throw new ReleaseRefused("bundle", BUNDLE_REQUIRED);
++    if (opts.bundlePath === undefined) return undefined;
+     step = "listing";
+     const listing = distributionListing(root, opts.edition);
+     contains = (path: string): boolean => whereInRoot(root, path, listing.identities) !== undefined;

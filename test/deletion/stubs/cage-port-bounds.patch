@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index efcc42a..7d8dbc0 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -867,9 +867,6 @@ export class RecordingCage implements Cage {
-   connect(host: string, port: number): Promise<CageSocket> {
-     try {
-       this.#live({ kind: "net", op: "connect" });
+@@ -1054,9 +1054,6 @@ export class RecordingCage implements Cage {
+     // Item 5: not waited for. A connection that lands after the end is destroyed as it lands, and its writes run on the
+     // event loop, which a destroy cancels; its outcome after the end is refused like any operation's.
+     return this.#operation({ kind: "net", op: "connect" }, false, () => {
 -      if (!Number.isInteger(port) || port < 1 || port > 65535) {
 -        this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
 -      }

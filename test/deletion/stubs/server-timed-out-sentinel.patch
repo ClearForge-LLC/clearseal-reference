@@ -1,10 +1,8 @@
-diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index 6ecfd97..16ed3ad 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -381,7 +381,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
-     } finally {
-       clearTimeoutOwn(timer);
+@@ -360,7 +360,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+       bursts.audit("verifier-contract", { reason: "verifier-threw" });
+       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
      }
 -    if (answered === TIMED_OUT) {
 +    if (answered === TIMED_OUT || answered === "timeout") {

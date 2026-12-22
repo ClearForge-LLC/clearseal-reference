@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile, rename as renameFile } from "node:fs/promises";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { type CageEffects, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, REPLACE_PREFIX } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";

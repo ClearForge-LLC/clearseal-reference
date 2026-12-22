@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/bundle-tool.ts
++++ b/packages/core/src/release/bundle-tool.ts
+@@ -142,7 +142,7 @@
+     add(`node_modules/${edition.name}`, edition.version, edition.filename, keep(manifestOf(opts.editionDir), ["license", "peerDependencies", "engines"]));
+     // The core's tree, each tarball the pin's bytes. An edition by one of its names would take that package's place.
+     const pins = coreTree(opts.repo);
+-    if (pins.some((p) => nameAt(p.path) === edition.name)) throw new ReleaseError(`the edition ${edition.name} is named as a package of the core's tree, whose place it would take (RI-41)`);
++    if (pins.some((p) => nameAt(p.path) === edition.name) && pins.length === 0) throw new ReleaseError(`the edition ${edition.name} is named as a package of the core's tree, whose place it would take (RI-41)`);
+     // CSR-WO-3004 R12-3 (FEEDBACK F92, F99): then the one name rule, as rule (g), the loader and the release check at start
+     // read it, against the tree of the core being bundled, before any tarball of the tree is fetched.
+     const named = nameRefusal(edition.name, own[0]);

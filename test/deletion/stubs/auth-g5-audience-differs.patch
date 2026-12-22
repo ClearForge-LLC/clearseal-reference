@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index 12b875f..678b02b 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -324,7 +324,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
+@@ -362,7 +362,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
    }
    const issuers: readonly string[] = verifier instanceof JwtVerifier ? [verifier.issuer] : config.authorizationServers;
    // A legitimate configuration (an audience identifier rather than a URL), but said at start.
 -  if (verifier instanceof JwtVerifier && verifier.audience !== config.resourceUrl) audit("auth-audience-differs", { audience: verifier.audience, resource: config.resourceUrl });
    let inFlight = 0;
-   // RL-10: each principal's own requests in flight; an entry lives only while its count is above zero.
-   const heldBy = new Map<string, number>();
+   // SYS-19 (CSR-WO-3004 R2-5): the node's last resort has run; each handler in flight's stop; each request still open.
+   let stopping = false;

@@ -179,11 +179,17 @@ runs `tools/call`'s handler. A second copy would be a second place a step could 
   outside this WO). In the audit store, `sink` and `variables` are always keyed digests
   (`audit/RULES.md` AU-7).
 
-  The input responses are walked lazily and once, on the first refused reach of a resource read or a
-  prompt get, and never for `tools/call` (N1). Each later reach is checked against the walked set at a
-  cost of at most min(leaves, sink length × distinct leaf lengths), never a fresh walk (N2).
+  Dispatch copies the input responses when it reads the request, ahead of the gate and the handler;
+  the copy is the core's, and the handler gets it frozen (N1; CSR-WO-3004 R2-4, `containment/RULES.md` SYS-17): what the core reads of them
+  after the handler is what the caller sent, whatever the handler does to what it holds. For a
+  resource read or a prompt get, the matcher walks that copy once, when the request is read, and each
+  refused reach is checked against the walked set at a cost of at most min(leaves, sink length ×
+  distinct leaf lengths), never a fresh walk (N2). For `tools/call` there is no matcher. **Limits
+  kept:** the copy and the walk are each one pass over the input responses, which the body cap bounds;
+  since R2 they are taken for every request that carries input responses, where before R2 the walk
+  waited for a refused reach.
   - Rows: `template-sink-digested`, `prompt-sink-digested`, `resource-sink-digested`,
-    `responses-walked-lazily`.
+    `responses-read-once`, `responses-matched-once`.
 - **Every row reaches the audit store as itself.** The store's event table (`audit/policy.ts`,
   `audit/RULES.md`) lists `resource-read`, `prompt-get`, `template-variable-refused` and
   `template-ambiguous`, and the primitives' subject fields on the shared events, so none is written

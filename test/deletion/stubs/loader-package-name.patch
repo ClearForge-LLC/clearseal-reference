@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -206,7 +206,7 @@
+   } catch (err) {
+     return { ok: false, stage: "setup", detail: `its package.json does not read: ${err instanceof Error ? err.message : "error"}` };
+   }
+-  const refused = nameRefusal(name);
++  const refused: string | undefined = undefined;
+   if (refused !== undefined) return { ok: false, stage: "setup", detail: refused };
+   const named = name as string;
+   let scratch: string | undefined;

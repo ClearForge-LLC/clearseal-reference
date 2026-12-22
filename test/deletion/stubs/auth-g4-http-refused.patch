@@ -1,8 +1,6 @@
-diff --git a/packages/core/src/transport/server.ts b/packages/core/src/transport/server.ts
-index 9a91991..4fd2480 100644
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -379,7 +379,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+@@ -421,7 +421,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
  
    /** A refusal sent before the pipeline's try block: audited here, then sent with no body. */
    const refuseEarly = (res: ServerResponse, status: number, reason: string, headers: Record<string, string> = {}): void => {
@@ -11,9 +9,9 @@ index 9a91991..4fd2480 100644
      send(res, status, undefined, headers);
    };
  
-@@ -571,7 +571,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
-       else send(res, 200, outcome.body);
+@@ -645,7 +645,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
      } catch (err) {
+       if (res.headersSent) return;
        if (err instanceof Refusal) {
 -        if (!AUDITED_REFUSALS.has(err)) bursts.audit("http-refused", { status: err.status, reason: REASONS.get(err) ?? "refused", ...(principalId === undefined ? {} : { principal: principalId }) });
 +        if (!AUDITED_REFUSALS.has(err) && err.status === 0) bursts.audit("http-refused", { status: err.status, reason: REASONS.get(err) ?? "refused", ...(principalId === undefined ? {} : { principal: principalId }) });

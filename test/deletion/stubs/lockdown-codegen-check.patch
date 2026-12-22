@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -434,7 +434,7 @@ export async function lockDown(): Promise<void> {
+ /** NODE-3: throws LockdownError unless a string cannot become code, and a sample of each group (the intrinsics, the
+  *  Node prototypes, the global bindings) is frozen or fixed. The check before an edition import. */
+ export function verifyLockdown(): void {
+-  if (!codeFromStringsRefused()) throw new LockdownError("a string can still become code in this process: start clearseal-node with --disallow-code-generation-from-strings (node/RULES.md NODE-2)");
++  if (false as boolean) throw new LockdownError("a string can still become code in this process: start clearseal-node with --disallow-code-generation-from-strings (node/RULES.md NODE-2)");
+   const g = groups;
+   if (g === undefined) throw new LockdownError("the node's process is not locked down: the built-ins are not frozen (node/RULES.md NODE-3)");
+   const sample = (name: string, obj: unknown): [string, object] => [name, obj as object];

@@ -3,6 +3,7 @@
 // until one fails; the line on standard error says how, and when.
 
 import { fstatSync } from "node:fs";
+import process from "node:process";
 
 import { auditFromEnv } from "../../src/audit/config.ts";
 import { JournalAnchor } from "../../src/audit/journal.ts";

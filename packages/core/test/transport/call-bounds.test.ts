@@ -4,15 +4,16 @@
 // timer captured before anything was replaced.
 
 import assert from "node:assert/strict";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import { pbkdf2, randomBytes } from "node:crypto";
 import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { type AddressInfo, connect as netConnect, createServer, type Socket } from "node:net";
 import { describe, it } from "node:test";
 import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
+import process from "node:process";
 
-import { type Cage, type CageEffects, recordingCageFactory } from "../../src/containment/cage.ts";
+import { type Cage, type CageEffects, type CageFile, recordingCageFactory } from "../../src/containment/cage.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
 import { inCall, runInCall } from "../../src/containment/call.ts";
 import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
@@ -49,6 +50,26 @@ function place(): Place {
 }
 
 const fsTag = (scope: string, p: Place) => tag(scope, { containment_domain: [`fs:${p.inside}`] });
+
+/** SYS-14 (CSR-WO-3004 item 5): a call's limit, short beside busyPool's hold. */
+const LIMIT_MS = 150;
+/** Every thread of the pool kept busy for several times LIMIT_MS, so a step of the cage's that needs one (an open, a
+ *  write, a stat, a directory's read) waits past the call's limit. */
+function busyPool(jobs = 8): Promise<void> {
+  let left = jobs;
+  return new Promise((done) => {
+    for (let i = 0; i < jobs; i++) {
+      pbkdf2("p", "s", 3_000_000, 32, "sha256", () => {
+        if (--left === 0) done();
+      });
+    }
+  });
+}
+/** The call's own outcome: ended at its limit, by its row. */
+function endedAtLimit(status: number, audits: string[], tool: string): void {
+  assert.equal(status, 500, "the call ended at its limit");
+  assert.ok(audits.some((a) => a.startsWith(`handler-timeout {"tool":"${tool}"`)), audits.join(", "));
+}
 
 async function node(tools: PinnableTool[], audits: string[], limits: Partial<Limits> = {}, verifier: Verifier = new TestBearerVerifier(), effects?: CageEffects): Promise<RunningTransport> {
   return startTransport({ registry: pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, effects === undefined ? {} : { cageFor: (d, p) => recordingCageFactory(d, p, effects) }), serverInfo: { name: "x", version: "0" }, verifier, requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, ...limits } }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
@@ -165,110 +186,112 @@ void describe("CSR-WO-3003 R3: a call's bounds, with the cage's own handles (SYS
     assert.equal(audits.filter((a) => a === 'cage-foreign {"kind":"fs","op":"open"}').length, 2, audits.join(", "));
   });
 
-  void it("R3: a replace its handler did not await is refused before its rename once the call has ended: the file is whole, no temporary file is left, and the use is the node's cage-revoked row", async () => {
+  void it("R3, item 5: a replace still in flight at its call's limit is refused before its rename: the file is whole, no temporary file is left, and the use is the node's cage-revoked row", async () => {
     const p = place();
     let late: Promise<string> = Promise.resolve("never started");
-    const replacer: PinnableTool = { name: "replacer", description: "Starts a replace and returns.", inputSchema: { type: "object" }, capability: tag("replacer", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+    const replacer: PinnableTool = { name: "replacer", description: "Replaces a file.", inputSchema: { type: "object" }, capability: tag("replacer", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      // The replace's steps after its first check wait for the pool, past the call's limit.
+      void busyPool();
       late = ctx.cage.replace(p.file, new Uint8Array(4 << 20).fill(0x41)).then(() => "replaced", nameOf);
-      return Promise.resolve(text("returned"));
+      return late.then(text);
     } };
     const audits: string[] = [];
-    const t = await node([replacer], audits);
+    const t = await node([replacer], audits, { handlerTimeoutMs: LIMIT_MS });
     let outcome: string;
+    let status: number;
     try {
-      const r = await modern(t, "tools/call", { name: "replacer", arguments: {} });
-      assert.equal(r.status, 200, `${r.text} ${audits.join(", ")}`);
-      outcome = await within(late, 5000, "unsettled");
+      status = (await modern(t, "tools/call", { name: "replacer", arguments: {} })).status;
+      outcome = await within(late, 10_000, "unsettled");
     } finally {
       await t.close();
     }
     const content = readFileSync(p.file, "utf8");
     const left = readdirSync(p.inside);
     p.done();
-    console.log(`R3 replace after its call: ${outcome}; the file ${content === "ORIGINAL" ? "whole" : "replaced"}; in the directory: ${left.join(", ")}`);
+    console.log(`R3 replace at its call's limit: ${outcome}; the file ${content === "ORIGINAL" ? "whole" : "replaced"}; in the directory: ${left.join(", ")}`);
+    endedAtLimit(status, audits, "replacer");
     assert.equal(outcome, "CageRevoked", "the replace was refused once its call had ended");
     assert.equal(content, "ORIGINAL", "the file was never replaced");
     assert.deepEqual(left, ["f.txt"], "no temporary file is left");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"replace"}'), audits.join(", "));
   });
-
-  void it("R9: an open in w its handler did not await truncates nothing once the call has ended: the file is whole, and the open is the node's cage-revoked row", async () => {
+  void it("R9, item 5: an open in w still in flight at its call's limit truncates nothing: the file is whole, and the open is the node's cage-revoked row", async () => {
     const p = place();
     let late: Promise<string> = Promise.resolve("never started");
-    const opener: PinnableTool = { name: "opener_r9", description: "Starts an open in w and returns.", inputSchema: { type: "object" }, capability: tag("opener_r9", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
-      // Every thread of the pool kept busy, so the open's checks, and the truncation after them, come after the end.
-      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", () => undefined);
+    const opener: PinnableTool = { name: "opener_r9", description: "Opens a file in w.", inputSchema: { type: "object" }, capability: tag("opener_r9", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      // The open's checks, and the truncation after them, wait for the pool, past the call's limit.
+      void busyPool();
       late = ctx.cage.open(p.file, "w").then(() => "opened", nameOf);
-      return Promise.resolve(text("returned"));
+      return late.then(text);
     } };
     const audits: string[] = [];
-    const t = await node([opener], audits);
+    const t = await node([opener], audits, { handlerTimeoutMs: LIMIT_MS });
     let outcome: string;
+    let status: number;
     try {
-      const r = await modern(t, "tools/call", { name: "opener_r9", arguments: {} });
-      assert.equal(r.status, 200, `${r.text} ${audits.join(", ")}`);
+      status = (await modern(t, "tools/call", { name: "opener_r9", arguments: {} })).status;
       outcome = await within(late, 10_000, "unsettled");
     } finally {
       await t.close();
     }
     const content = readFileSync(p.file, "utf8");
     p.done();
-    console.log(`R9 an open in w after its call: ${outcome}; the file holds "${content}"`);
+    console.log(`R9 an open in w at its call's limit: ${outcome}; the file holds "${content}"`);
+    endedAtLimit(status, audits, "opener_r9");
     assert.equal(content, "ORIGINAL", "the file was not truncated after the call ended");
     assert.equal(outcome, "CageRevoked", "the open was refused once its call had ended");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"open"}'), audits.join(", "));
   });
-
-  void it("R9: a list its handler did not await answers nothing once the call has ended, and is the node's cage-revoked row", async () => {
+  void it("R9, item 5: a list still in flight at its call's limit answers nothing, and is the node's cage-revoked row", async () => {
     const p = place();
     let late: Promise<string> = Promise.resolve("never started");
-    const lister: PinnableTool = { name: "lister_r9", description: "Starts a list and returns.", inputSchema: { type: "object" }, capability: tag("lister_r9", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
-      // Every thread of the pool kept busy, so the directory's open and read come after the end.
-      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", () => undefined);
+    const lister: PinnableTool = { name: "lister_r9", description: "Lists a directory.", inputSchema: { type: "object" }, capability: tag("lister_r9", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      // The directory's open and read wait for the pool, past the call's limit.
+      void busyPool();
       late = ctx.cage.list(p.inside).then((names) => `answered ${JSON.stringify(names)}`, nameOf);
-      return Promise.resolve(text("returned"));
+      return late.then(text);
     } };
     const audits: string[] = [];
-    const t = await node([lister], audits);
+    const t = await node([lister], audits, { handlerTimeoutMs: LIMIT_MS });
     let outcome: string;
+    let status: number;
     try {
-      const r = await modern(t, "tools/call", { name: "lister_r9", arguments: {} });
-      assert.equal(r.status, 200, `${r.text} ${audits.join(", ")}`);
+      status = (await modern(t, "tools/call", { name: "lister_r9", arguments: {} })).status;
       outcome = await within(late, 10_000, "unsettled");
     } finally {
       await t.close();
     }
     p.done();
-    console.log(`R9 a list after its call: ${outcome}`);
+    console.log(`R9 a list at its call's limit: ${outcome}`);
+    endedAtLimit(status, audits, "lister_r9");
     assert.equal(outcome, "CageRevoked", "the list gave no answer once its call had ended");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"list"}'), audits.join(", "));
   });
-
-  void it("R9: a list its handler did not await that fails once the call has ended is refused, not its error, and is the node's cage-revoked row", async () => {
+  void it("R9, item 5: a list still in flight at its call's limit that then fails is refused, not its error, and is the node's cage-revoked row", async () => {
     const p = place();
     let late: Promise<string> = Promise.resolve("never started");
-    const lister: PinnableTool = { name: "lister_gone_r9", description: "Starts a list of a missing directory and returns.", inputSchema: { type: "object" }, capability: tag("lister_gone_r9", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
-      // Every thread of the pool kept busy, so the directory's open fails after the end.
-      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", () => undefined);
+    const lister: PinnableTool = { name: "lister_gone_r9", description: "Lists a missing directory.", inputSchema: { type: "object" }, capability: tag("lister_gone_r9", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      // The directory's open waits for the pool, and fails, past the call's limit.
+      void busyPool();
       late = ctx.cage.list(`${p.inside}/missing`).then((names) => `answered ${JSON.stringify(names)}`, nameOf);
-      return Promise.resolve(text("returned"));
+      return late.then(text);
     } };
     const audits: string[] = [];
-    const t = await node([lister], audits);
+    const t = await node([lister], audits, { handlerTimeoutMs: LIMIT_MS });
     let outcome: string;
+    let status: number;
     try {
-      const r = await modern(t, "tools/call", { name: "lister_gone_r9", arguments: {} });
-      assert.equal(r.status, 200, `${r.text} ${audits.join(", ")}`);
+      status = (await modern(t, "tools/call", { name: "lister_gone_r9", arguments: {} })).status;
       outcome = await within(late, 10_000, "unsettled");
     } finally {
       await t.close();
     }
     p.done();
-    console.log(`R9 a failing list after its call: ${outcome}`);
+    console.log(`R9 a failing list at its call's limit: ${outcome}`);
+    endedAtLimit(status, audits, "lister_gone_r9");
     assert.equal(outcome, "CageRevoked", "the list's late failure reached its caller as itself");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"list"}'), audits.join(", "));
   });
-
   void it("R3: a cage's record of reaches is read only by its own call while it runs: another call, code outside every call, and a read after the call are refused", async () => {
     const p = place();
     const k = keeper(p);
@@ -691,23 +714,24 @@ void describe("CSR-WO-3003 R8: a call's handler holds only the cage's facade ove
     assert.ok(audits.includes('cage-revoked {"kind":"net","op":"write"}'), audits.join(", "));
   });
 
-  void it("R8: through dispatch, a write still queued when the call ends lands in its own file and no other, is refused, and is the node's cage-revoked row", async () => {
+  void it("R8, item 5: through dispatch, a write still queued at its call's limit lands in its own file and no other, is refused, and is the node's cage-revoked row", async () => {
     const p = place();
     const other = `${p.inside}/other.txt`;
     writeFileSync(other, "UNTOUCHED");
     let pending: Promise<string> = Promise.resolve("never started");
-    const tool: PinnableTool = { name: "queued_r8", description: "Leaves a write queued.", inputSchema: { type: "object" }, capability: tag("queued_r8", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+    const tool: PinnableTool = { name: "queued_r8", description: "Writes behind a busy pool.", inputSchema: { type: "object" }, capability: tag("queued_r8", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
       const file = await ctx.cage.open(p.file, "r+");
-      // Every thread of the pool kept busy, so the write waits in its queue past the call's end.
-      for (let i = 0; i < 8; i++) pbkdf2("p", "s", 1_500_000, 32, "sha256", () => undefined);
+      // The write waits in its queue for the pool, past the call's limit.
+      void busyPool();
       pending = kept(file, 0);
-      return text("returned");
+      return pending.then(text);
     } };
     const audits: string[] = [];
-    const t = await node([tool], audits);
+    const t = await node([tool], audits, { handlerTimeoutMs: LIMIT_MS });
     let outcome: string;
+    let status: number;
     try {
-      assert.equal((await modern(t, "tools/call", { name: "queued_r8", arguments: {} })).status, 200);
+      status = (await modern(t, "tools/call", { name: "queued_r8", arguments: {} })).status;
       // The next open in the process: had the descriptor been closed under the write, this could take its number.
       const next = openSync(other, "r+");
       outcome = await within(pending, 20_000, "unsettled");
@@ -717,13 +741,13 @@ void describe("CSR-WO-3003 R8: a call's handler holds only the cage's facade ove
     }
     const [own, theirs] = [readFileSync(p.file, "utf8"), readFileSync(other, "utf8")];
     p.done();
-    console.log(`R8 a write queued at the call's end → ${outcome}; the file holds "${own}", the next file opened holds "${theirs}"`);
+    console.log(`R8 a write queued at the call's limit → ${outcome}; the file holds "${own}", the next file opened holds "${theirs}"`);
+    endedAtLimit(status, audits, "queued_r8");
     assert.equal(theirs, "UNTOUCHED", "the queued write landed in no other file");
     assert.equal(outcome, "CageRevoked", "the write that settled after the end is refused");
     assert.equal(own, "LATEINAL", "the one bounded step in flight at the end landed in its own file (a stated limit)");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
   });
-
   void it("R8: tool B writes nothing into tool A's domain through what A kept from its call: the copy was never made, and B's write through A's file is refused and is the node's cage-revoked row", async () => {
     const p = place();
     const theirs = p.file;
@@ -756,5 +780,347 @@ void describe("CSR-WO-3003 R8: a call's handler holds only the cage's facade ove
     assert.equal(content, "ORIGINAL", "nothing reached A's domain from B's call");
     assert.deepEqual(used, ["DataCloneError", "CageRevoked"], "the copy was never made; A's file is refused to B");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
+  });
+});
+
+/** Opens as the cage's default does, after `delay` settles, and returns a handle whose `stat` answers `stat`'s
+ *  replacement when given (a test's file type), or the real one, calling `after(n)` once the n-th has settled. */
+function effectsWith(open: { delay?: () => Promise<void>; stat?: () => unknown; after?: (n: number) => void }): CageEffects {
+  return {
+    open: async (path, flags) => {
+      await open.delay?.();
+      const handle = await openFile(path, flags);
+      const real = handle.stat.bind(handle) as (o?: unknown) => Promise<unknown>;
+      let n = 0;
+      Object.defineProperty(handle, "stat", { value: async (o?: unknown) => {
+        const answer = open.stat === undefined ? await real(o) : open.stat();
+        open.after?.(++n);
+        return answer;
+      } });
+      return handle;
+    },
+    connect: () => Promise.reject(new Error("no network in this test")),
+    service: () => Promise.reject(new Error("no service in this test")),
+  };
+}
+/** What a FIFO's stat answers. */
+const fifoStat = (): unknown => ({ isFile: () => false, isDirectory: () => false, isFIFO: () => true, isSocket: () => false, isCharacterDevice: () => false, isBlockDevice: () => false, isSymbolicLink: () => false });
+/** The call's own row, and every row after it. */
+const fromCallRow = (audits: string[], tool: string): string[] => audits.slice(audits.findIndex((a) => a.startsWith(`tool-call {"tool":"${tool}"`)));
+
+void describe("CSR-WO-3004 item 5: dispatch waits for its cage's operations in flight, within the call's limit (SYS-14)", () => {
+  void it("SYS-14 (item 5): operations a handler did not await are waited for and are its call's: a replace, an open in w, a list and a queued write have landed when the call is answered, and no row follows the call's own", async () => {
+    const p = place();
+    const truncated = `${p.inside}/w.txt`;
+    writeFileSync(truncated, "WHOLE");
+    const queued = `${p.inside}/q.txt`;
+    writeFileSync(queued, "ORIGINAL");
+    const outcomes: string[] = [];
+    const settle = (name: string) => (value: unknown): void => {
+      outcomes.push(`${name}: ${value instanceof Error ? value.name : "ok"}`);
+    };
+    const tool: PinnableTool = { name: "leaver", description: "Starts four operations and returns.", inputSchema: { type: "object" }, capability: tag("leaver", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(queued, "r+");
+      // Every operation below waits for the pool, so each is still in flight when the handler returns.
+      void busyPool();
+      void file.write("LATE", 0).then(settle("write"), settle("write"));
+      void ctx.cage.replace(p.file, new TextEncoder().encode("NEW")).then(settle("replace"), settle("replace"));
+      void ctx.cage.open(truncated, "w").then(settle("open"), settle("open"));
+      void ctx.cage.list(p.inside).then(settle("list"), settle("list"));
+      return text("returned");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits);
+    let status: number;
+    let atAnswer: string[];
+    try {
+      status = (await modern(t, "tools/call", { name: "leaver", arguments: {} })).status;
+      atAnswer = [readFileSync(p.file, "utf8"), readFileSync(truncated, "utf8"), readFileSync(queued, "utf8"), [...outcomes].sort().join(", ")];
+      await new Promise((r) => realSetTimeout(r, 300));
+    } finally {
+      await t.close();
+    }
+    p.done();
+    console.log(`ITEM5 left in flight, at the answer: ${JSON.stringify(atAnswer)}; rows from the call's: ${fromCallRow(audits, "leaver").join(" | ")}`);
+    assert.equal(status, 200, audits.join(", "));
+    assert.deepEqual(atAnswer, ["NEW", "", "LATEINAL", "list: ok, open: ok, replace: ok, write: ok"], "each landed, and was answered, before the call was");
+    assert.equal(fromCallRow(audits, "leaver").length, 1, `no row after the call's own: ${audits.join(", ")}`);
+    assert.ok(audits.some((a) => a.startsWith('tool-call {"tool":"leaver","outcome":"ok"')), audits.join(", "));
+  });
+
+  void it("SYS-14 (item 5): a file's write its handler did not await, alone in flight, is waited for and lands before the call is answered", async () => {
+    const p = place();
+    let outcome = "never started";
+    const tool: PinnableTool = { name: "writer_left", description: "Starts a write and returns.", inputSchema: { type: "object" }, capability: tag("writer_left", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      const file = await ctx.cage.open(p.file, "r+");
+      // The write waits for the pool, so it is still queued when the handler returns.
+      void busyPool();
+      void file.write("LATE", 0).then(() => (outcome = "written"), (err: unknown) => (outcome = nameOf(err)));
+      return text("returned");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits);
+    let status: number;
+    let atAnswer: string[];
+    try {
+      status = (await modern(t, "tools/call", { name: "writer_left", arguments: {} })).status;
+      atAnswer = [readFileSync(p.file, "utf8"), outcome];
+    } finally {
+      await t.close();
+    }
+    p.done();
+    console.log(`ITEM5 a write left in flight, at the answer: ${JSON.stringify(atAnswer)}`);
+    assert.equal(status, 200, audits.join(", "));
+    assert.deepEqual(atAnswer, ["LATEINAL", "written"], "the write landed, and was answered, before the call was");
+    assert.ok(!audits.some((a) => a.startsWith("cage-revoked ")), audits.join(", "));
+  });
+
+  void it("SYS-14 (item 5): a refusal an operation the handler did not await meets is its call's: the call is containment-refused and the refusal's row comes before the call's", async () => {
+    const p = place();
+    // The open's descriptor turns out to be a FIFO 50 ms after the handler returned.
+    const effects = effectsWith({ delay: () => new Promise((r) => realSetTimeout(r, 50)), stat: fifoStat });
+    const tool: PinnableTool = { name: "late_refusal", description: "Starts an open and returns.", inputSchema: { type: "object" }, capability: tag("late_refusal", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      void ctx.cage.open(p.file, "r").catch(() => undefined);
+      return Promise.resolve(text("returned"));
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits, {}, undefined, effects);
+    let status: number;
+    try {
+      status = (await modern(t, "tools/call", { name: "late_refusal", arguments: {} })).status;
+      await new Promise((r) => realSetTimeout(r, 200));
+    } finally {
+      await t.close();
+    }
+    p.done();
+    console.log(`ITEM5 a refusal met after the handler returned: ${audits.join(" | ")}`);
+    assert.equal(status, 500, "the call failed by its containment");
+    assert.ok(audits.some((a) => a.startsWith('tool-call {"tool":"late_refusal","outcome":"containment-refused"')), audits.join(", "));
+    const refused = audits.findIndex((a) => a.startsWith("containment-refused "));
+    assert.ok(refused !== -1 && refused < audits.findIndex((a) => a.startsWith("tool-call ")), `the refusal's row comes first: ${audits.join(", ")}`);
+    assert.equal(fromCallRow(audits, "late_refusal").length, 1, `no row after the call's own: ${audits.join(", ")}`);
+  });
+
+  void it("SYS-14 (item 5): a refusal an operation meets after its call ended at its limit is the node's cage-revoked row, never a containment-refused row after the call's own", async () => {
+    const p = place();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const effects = effectsWith({ delay: () => gate, stat: fifoStat });
+    let late: Promise<string> = Promise.resolve("never started");
+    const tool: PinnableTool = { name: "past_limit", description: "Opens behind a gate.", inputSchema: { type: "object" }, capability: tag("past_limit", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      late = ctx.cage.open(p.file, "r").then(() => "opened", nameOf);
+      return late.then(text);
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits, { handlerTimeoutMs: LIMIT_MS }, undefined, effects);
+    let status: number;
+    let outcome: string;
+    try {
+      status = (await modern(t, "tools/call", { name: "past_limit", arguments: {} })).status;
+      release();
+      outcome = await within(late, 5000, "unsettled");
+    } finally {
+      await t.close();
+    }
+    p.done();
+    console.log(`ITEM5 a refusal met after the limit: ${outcome}; ${audits.join(" | ")}`);
+    endedAtLimit(status, audits, "past_limit");
+    assert.equal(outcome, "CageRevoked");
+    assert.ok(!audits.some((a) => a.startsWith("containment-refused ")), `no containment-refused row: ${audits.join(", ")}`);
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"open"}'), audits.join(", "));
+  });
+
+  void it("SYS-14 (item 5): a call whose handler returned while an operation it started never settles is answered at its limit, and the operation's late outcome is the node's cage-revoked row", async () => {
+    const p = place();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    let late: Promise<string> = Promise.resolve("never started");
+    const tool: PinnableTool = { name: "left_open", description: "Starts an open behind a gate and returns.", inputSchema: { type: "object" }, capability: tag("left_open", { containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+      late = ctx.cage.open(p.file, "r").then(() => "opened", nameOf);
+      return Promise.resolve(text("returned"));
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits, { handlerTimeoutMs: LIMIT_MS }, undefined, effectsWith({ delay: () => gate }));
+    let status: number | string;
+    let outcome: string;
+    try {
+      status = await within(modern(t, "tools/call", { name: "left_open", arguments: {} }).then((r) => r.status), 3000, "unanswered at 3 s");
+      release();
+      outcome = await within(late, 5000, "unsettled");
+    } finally {
+      release();
+      await t.close();
+    }
+    p.done();
+    console.log(`ITEM5 an operation that never settles: the call ${String(status)}; the open ${outcome}`);
+    assert.equal(status, 500, "the call was answered at its limit");
+    assert.ok(audits.some((a) => a.startsWith('handler-timeout {"tool":"left_open"')), audits.join(", "));
+    assert.equal(outcome, "CageRevoked", "the open that landed after the end was refused");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"open"}'), audits.join(", "));
+  });
+
+  void it("SYS-14 (item 5): a paced replace or open in w whose call reaches its limit at each of the operation's steps never changes the file after the call's end, in 30 trials", async () => {
+    const linux = process.platform === "linux";
+    // The stats each operation's checks make before its destructive step: the open's (two on Linux, one elsewhere),
+    // then for a replace the temporary file's own (three on Linux, two elsewhere).
+    const steps = { replace: linux ? 5 : 3, open: linux ? 2 : 1 };
+    const landed = { replace: 0, open: 0 };
+    for (let trial = 0; trial < 30; trial++) {
+      const op = trial % 2 === 0 ? "replace" : "open";
+      const at = (Math.floor(trial / 2) % steps[op]) + 1;
+      const p = place();
+      // The pool is kept busy from the at-th stat on, so every step after it waits past the call's limit.
+      let held: Promise<void> = Promise.resolve();
+      const effects = effectsWith({ after: (n) => {
+        if (n === at) held = busyPool(4);
+      } });
+      let late: Promise<string> = Promise.resolve("never started");
+      const tool: PinnableTool = { name: "paced", description: "Replaces or truncates a file.", inputSchema: { type: "object" }, capability: tag("paced", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: (_a, ctx) => {
+        late = (op === "replace" ? ctx.cage.replace(p.file, new TextEncoder().encode("NEW")) : ctx.cage.open(p.file, "w")).then(() => "done", nameOf);
+        return late.then(text);
+      } };
+      const audits: string[] = [];
+      const t = await node([tool], audits, { handlerTimeoutMs: LIMIT_MS }, undefined, effects);
+      let atAnswer: string;
+      let outcome: string;
+      try {
+        await modern(t, "tools/call", { name: "paced", arguments: {} });
+        atAnswer = readFileSync(p.file, "utf8");
+        outcome = await within(late, 10_000, "unsettled");
+      } finally {
+        await t.close();
+      }
+      const after = readFileSync(p.file, "utf8");
+      const left = readdirSync(p.inside);
+      p.done();
+      if (atAnswer !== "ORIGINAL") landed[op] += 1;
+      // The next trial starts with the pool free.
+      await held;
+      assert.equal(after, atAnswer, `trial ${String(trial)} (${op}, the pool held from stat ${String(at)}): the file changed after the call's end (${outcome})`);
+      assert.deepEqual(left, ["f.txt"], `trial ${String(trial)}: no temporary file is left`);
+      assert.ok(!audits.some((a) => a.startsWith("containment-refused ")), audits.join(", "));
+    }
+    console.log(`ITEM5 paced probe: of 15 replaces ${String(landed.replace)} landed before their call's end, of 15 opens in w ${String(landed.open)}; none after`);
+    assert.ok(landed.replace > 0 && landed.open > 0, "the probe reached each destructive step before the end in some trial");
+  });
+
+  void it("SYS-14 (item 5): a file's truncate grows it by at most one step's bytes", async () => {
+    const p = place();
+    let outcome = "";
+    const tool: PinnableTool = { name: "grower", description: "Truncates a file longer.", inputSchema: { type: "object" }, capability: tag("grower", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      const file: CageFile = await ctx.cage.open(p.file, "r+");
+      const step = 65536;
+      const size = 8;
+      outcome = await file.truncate(size + step + 1).then(() => "grown past a step", nameOf);
+      await file.truncate(size + step);
+      await file.truncate(2);
+      await file.close();
+      return text("returned");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits);
+    let status: number;
+    try {
+      status = (await modern(t, "tools/call", { name: "grower", arguments: {} })).status;
+    } finally {
+      await t.close();
+    }
+    const content = readFileSync(p.file, "utf8");
+    p.done();
+    console.log(`ITEM5 a truncate past one step: ${outcome}; the file after: "${content}"`);
+    assert.equal(status, 200, audits.join(", "));
+    assert.equal(outcome, "RangeError", "a truncate growing a file by more than a step is refused");
+    assert.equal(content, "OR", "within a step, and shrinking, it truncates");
+  });
+});
+
+void describe("CSR-WO-3004 item 6: code shared between calls, and the call's token (SYS-15)", () => {
+  /** Two tools sharing one queue, as code shared between calls in one edition would: the first call starts the queue's
+   *  pump (a timer, so the pump carries the first call's token) and holds until released; the second puts `job` on it
+   *  and answers with the job's outcome. */
+  function sharedQueue(p: Place, job: (ctx: { cage: Cage }, kept: Cage | undefined) => () => Promise<string>): { tools: PinnableTool[]; release: () => void; started: Promise<void> } {
+    const jobs: (() => Promise<void>)[] = [];
+    let kept: Cage | undefined;
+    let release = (): void => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    let markStarted = (): void => undefined;
+    const started = new Promise<void>((r) => (markStarted = r));
+    const first: PinnableTool = { name: "pump", description: "Runs the shared queue.", inputSchema: { type: "object" }, capability: tag("pump", { capability_class: "state_change", containment_domain: [`fs:${p.inside}/a`] }), handler: async (_a, ctx) => {
+      kept = ctx.cage;
+      const timer = setInterval(() => {
+        const next = jobs.shift();
+        if (next !== undefined) void next();
+      }, 5);
+      markStarted();
+      await held;
+      clearInterval(timer);
+      return text("pumped");
+    } };
+    const second: PinnableTool = { name: "submit", description: "Puts a job on the shared queue.", inputSchema: { type: "object" }, capability: tag("submit", { capability_class: "state_change", containment_domain: [`fs:${p.inside}/b`] }), handler: (_a, ctx) =>
+      new Promise((resolve) => {
+        const run = job(ctx, kept);
+        jobs.push(() => run().then((outcome) => resolve(text(outcome))));
+      }) };
+    return { tools: [first, second], release, started };
+  }
+  async function twoCalls(p: Place, job: (ctx: { cage: Cage }, kept: Cage | undefined) => () => Promise<string>): Promise<{ outcome: string; first: number; audits: string[] }> {
+    mkdirSync(`${p.inside}/a`);
+    mkdirSync(`${p.inside}/b`);
+    const q = sharedQueue(p, job);
+    const audits: string[] = [];
+    const t = await node(q.tools, audits);
+    let outcome: string;
+    let firstStatus: number;
+    try {
+      const first = modern(t, "tools/call", { name: "pump", arguments: {} });
+      await q.started;
+      const r = await modern(t, "tools/call", { name: "submit", arguments: {} });
+      outcome = String((JSON.parse(r.text) as { result?: { content?: { text?: string }[] } }).result?.content?.[0]?.text);
+      q.release();
+      firstStatus = (await first).status;
+    } finally {
+      q.release();
+      await t.close();
+    }
+    return { outcome, first: firstStatus, audits };
+  }
+
+  void it("SYS-15 (item 6): an honest queue shared between calls that runs each job in its submitter's context serves each call through its own cage", async () => {
+    const p = place();
+    const { outcome, first, audits } = await twoCalls(p, (ctx) => AsyncResource.bind(() => ctx.cage.replace(`${p.inside}/b/out.txt`, new TextEncoder().encode("B")).then(() => "written", nameOf)));
+    const written = readFileSync(`${p.inside}/b/out.txt`, "utf8");
+    p.done();
+    console.log(`ITEM6 a bound job on a shared queue: ${outcome}`);
+    assert.equal(outcome, "written");
+    assert.equal(written, "B");
+    assert.equal(first, 200, "the first call is unaffected");
+    assert.ok(!audits.some((a) => a.startsWith("cage-foreign ")), audits.join(", "));
+  });
+
+  void it("SYS-15 (item 6): a naive queue shared between calls runs a later call's job under the first call's token, where the later call's own cage refuses it (cage-foreign) and nothing is reached", async () => {
+    const p = place();
+    const { outcome, first, audits } = await twoCalls(p, (ctx) => () => ctx.cage.replace(`${p.inside}/b/out.txt`, new TextEncoder().encode("B")).then(() => "written", nameOf));
+    const left = readdirSync(`${p.inside}/b`);
+    p.done();
+    console.log(`ITEM6 a job on a naive shared queue: ${outcome}`);
+    assert.equal(outcome, "CageForeign", "the job's use of its own call's cage, under another call's token, is refused");
+    assert.deepEqual(left, [], "nothing was written");
+    assert.ok(audits.includes('cage-foreign {"kind":"fs","op":"replace"}'), audits.join(", "));
+    assert.equal(first, 200, "the first call is unaffected");
+  });
+
+  void it("SYS-15 (item 6): a hostile queue that runs a later call's job through the first call's cage acts as the first call, only inside the first call's domain, and the later call's domain is not reached", async () => {
+    const p = place();
+    const { outcome, first, audits } = await twoCalls(p, (_ctx, kept) => () => {
+      if (kept === undefined) return Promise.resolve("no cage kept");
+      return kept.replace(`${p.inside}/b/out.txt`, new TextEncoder().encode("B")).then(() => "written into b", (err: unknown) => (err instanceof Error ? err.name : String(err)));
+    });
+    const left = readdirSync(`${p.inside}/b`);
+    p.done();
+    console.log(`ITEM6 a hostile job through the first call's cage: ${outcome}; ${audits.filter((a) => /^(containment-refused|cage-) /.test(a)).join(" | ")}`);
+    assert.equal(outcome, "ContainmentRefusal", "the first call's cage refuses the later call's domain");
+    assert.deepEqual(left, [], "nothing was written into the later call's domain");
+    assert.ok(audits.some((a) => a.startsWith('containment-refused {"tool":"pump"')), "the refusal is the first call's, in its own row");
+    assert.equal(first, 500, "and it fails the first call, as its own undeclared reach");
   });
 });

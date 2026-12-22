@@ -1,0 +1,12 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -646,8 +646,7 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
+     if (isPlainObject(result)) outcome.value = result["isError"] === true ? "tool-error" : "ok";
+     else {
+       // F20 (CSR-WO-3004 R2-6): a result that is no object is answered 500 (shapeResult); its row says so, never ok.
+-      outcome.value = "handler-result";
+-      ctx.audit("handler-result", { ...target.subject, reason: "no-object" });
++      outcome.value = "ok";
+     }
+     return result;
+   } finally {

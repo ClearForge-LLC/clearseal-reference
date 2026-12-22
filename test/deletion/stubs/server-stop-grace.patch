@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -714,7 +714,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+       // A request still open after the grace (its handler not yet started, or one that did not stop) is answered here,
+       // with its row.
+       for (const [res, o] of [...open]) {
+-        if (res.headersSent) continue;
++        if (res.headersSent || res.writable) continue;
+         const principal = o.principal();
+         bursts.audit("http-refused", { status: 503, reason: "node-stopping", ...(principal === undefined ? {} : { principal }) });
+         send(res, 503, undefined, { "Retry-After": "1" });

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -482,7 +482,7 @@
+         const via = (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee)) && ["call", "apply"].includes(accessedName(callee) ?? "") ? definingName(callee.expression) : undefined;
+         if (direct !== undefined && DEFINING_CALLS.has(direct)) firstOf(node.arguments);
+         if (direct !== undefined && DEFINING_METHODS.has(direct) && (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee))) defined.push(callee.expression);
+-        if (via !== undefined && accessedName(callee) === "call") firstOf(node.arguments.slice(1));
++        if (via !== undefined && accessedName(callee) === "call" && node.pos < 0) firstOf(node.arguments.slice(1));
+         if (via !== undefined && accessedName(callee) === "apply") {
+           const list = node.arguments[1] === undefined ? undefined : unwrapped(node.arguments[1]);
+           if (list !== undefined && ts.isArrayLiteralExpression(list)) firstOf(list.elements);

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -499,7 +499,7 @@
+         if (!called && !viaCallApply) add("defining-alias", `${node.getText(src).slice(0, 80)}: a defining function taken as a value, whose writes these rules cannot follow`);
+       }
+       const copied = ts.isBindingElement(node) && node.propertyName !== undefined ? nameOf(node.propertyName) : undefined;
+-      if (copied !== undefined && (DEFINING_CALLS.has(copied) || DEFINING_METHODS.has(copied))) add("defining-alias", `${node.getText(src).slice(0, 80)}: a defining function copied under another name, whose writes these rules cannot follow`);
++      if (copied !== undefined && (DEFINING_CALLS.has(copied) || DEFINING_METHODS.has(copied)) && node.pos < 0) add("defining-alias", `${node.getText(src).slice(0, 80)}: a defining function copied under another name, whose writes these rules cannot follow`);
+       for (const w of written) {
+         const root = chainRoot(w);
+         if (accessedName(w) === "__proto__") add("prototype-write", `${w.getText(src).slice(0, 80)}: an edition sets no object's prototype by __proto__`);

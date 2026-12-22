@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { JwksConfigError } from "../../src/auth/jwks.ts";
 import { JwtVerifier } from "../../src/auth/verifier.ts";

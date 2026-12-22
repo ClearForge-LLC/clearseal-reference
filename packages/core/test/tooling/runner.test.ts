@@ -4,11 +4,14 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import process from "node:process";
+
+import { npmCli } from "../../src/release/bundle-tool.ts";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 type Run = { nodeOptions?: string; execArgv?: string[]; args?: string[]; cwd?: string; env?: Record<string, string>; relative?: boolean };
@@ -94,15 +97,6 @@ const forgedRerunState = (): string => {
   const at = (line: number, name: string): [string, unknown] => [`${FIX}/runner-rerun.ts:${String(line)}:6`, { name, children: [], passed_on_attempt: 0, duration_ms: 1 }];
   writeFileSync(file, JSON.stringify([Object.fromEntries([at(6, "passes"), at(7, "fails")])]));
   return file;
-};
-
-/** npm's own script, to start a command through npm as `npm exec` does: the one npm this Node ships, or the npm that
- *  started this run. */
-const npmCli = (): string => {
-  const candidates = [process.env["npm_execpath"], join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js"), join(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js")];
-  const found = candidates.find((c): c is string => c !== undefined && c.endsWith(".js") && existsSync(c));
-  assert.ok(found !== undefined, `npm's script is at none of ${candidates.join(", ")}`);
-  return found;
 };
 
 void describe("CSR-WO-3003 R5: the runner runs only with what it sets, any failure fails the run, and only a plain pass passes", () => {

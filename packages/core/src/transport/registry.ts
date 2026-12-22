@@ -57,7 +57,7 @@ export interface CallContext {
   protocolVersion: string;
   /** Declared client capabilities (modern era; empty on the legacy era). */
   clientCapabilities: Record<string, unknown>;
-  /** MRTR retry: the client's responses, passed through untouched (MR-9). */
+  /** MRTR retry: the client's responses as sent, read once into a frozen copy of the core's (MR-9; SYS-17, N1). */
   inputResponses?: Record<string, unknown>;
   /** MRTR retry: the state this server sealed, verified and opened. Never the raw token. */
   state?: JsonValue;
