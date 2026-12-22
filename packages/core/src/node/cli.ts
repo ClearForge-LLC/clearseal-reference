@@ -347,8 +347,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
       const more = checked.findings.length > 1 ? ` (and ${String(checked.findings.length - 1)} more)` : "";
       throw new SettingsError(`the edition ${settings.editionName} breaks the static rules: ${first.file}: ${first.rule}: ${first.detail}${more}; a node starts only an edition the rules pass (node/RULES.md NODE-12)`);
     }
-    // belt-and-suspenders: the walk and the rules read the one installed tree moments apart; this holds the import to the
-    // bytes the rules read, should the tree change between the two reads.
+    // The walk and the rules read the one installed tree moments apart: this holds the import to the bytes the rules read,
+    // should the tree change between the two reads.
     try {
       heldToChecked(files, Object.fromEntries(checked.digests));
     } catch (err) {
