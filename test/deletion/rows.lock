@@ -1135,7 +1135,9 @@ boundary-declared-slot
 boundary-member-slot
 boundary-no-code-under-findings
 boundary-bundle-no-code-under-findings
+boundary-bundle-export-check
 boundary-child-lockdown
+boundary-child-import-edition
 boundary-child-env
 boundary-child-env-refusal
 boundary-child-cwd

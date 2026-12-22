@@ -17845,6 +17845,21 @@
       ]
     },
     {
+      "id": "boundary-bundle-export-check",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1, RI-41: a bundle's export check runs on the edition as the bundle installs it, after every static rule",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary.ts"
+      ],
+      "stub": "stubs/boundary-bundle-export-check.patch",
+      "tests": [
+        "packages/core/test/boundary/bundle.test.ts"
+      ],
+      "mustFail": [
+        "the bundle's export check runs on the edition as the bundle installs it: one whose only fault is an undeclared export, which no static rule reads, is refused (CSR-WO-3004 R8-1)"
+      ]
+    },
+    {
       "id": "boundary-child-lockdown",
       "section8": "Verify-before-register; drift and unpinned refused",
       "control": "Rule (k), R8-1: the export check's child locks itself down before it imports the edition",
@@ -17857,6 +17872,21 @@
       ],
       "mustFail": [
         "R8-1: an edition with only an export-level finding runs in the child locked down: it is refused for its export, and its import saw frozen built-ins"
+      ]
+    },
+    {
+      "id": "boundary-child-import-edition",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "Rule (k), R8-1: the export check's child imports the edition through the core's one import, so the load hook holds its files (NODE-9)",
+      "touches": [
+        "packages/core/test/boundary/supply-boundary-child.ts"
+      ],
+      "stub": "stubs/boundary-child-import-edition.patch",
+      "tests": [
+        "packages/core/test/boundary/supply-boundary.test.ts"
+      ],
+      "mustFail": [
+        "red-proof the export check alone: F2 variant: an entry that would read stdin for the nonce imports a built-in the load hook refuses, so it never reads it"
       ]
     },
     {

@@ -477,8 +477,8 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
-- **CSR-WO-3004 R8:** after the lockdown an edition finds no `fetch`, `WebSocket`, `EventSource` or `XMLHttpRequest`
-  global (NODE-11). The supply check reads an edition's one-entry rules (`conditional-exports`, `no-entry`) statically,
+- **CSR-WO-3004 R8:** the lockdown deletes the `fetch`, `WebSocket`, `EventSource` and `XMLHttpRequest` globals from
+  the node's process (NODE-11): code that runs there after it, an edition's or an operator's, finds none of them. The supply check reads an edition's one-entry rules (`conditional-exports`, `no-entry`) statically,
   refuses a package name npm would not install, and loads an edition's entry only as JavaScript, as the node does.
 - **CSR-WO-3004 R7:** `RELEASE_INTEGRITY=off` alone refuses start: add `CLEARSEAL_DEVELOPMENT=unsigned-tree` (RI-47).
   With the check off, a manifest whose build block is signed refuses start: a release starts verified. The

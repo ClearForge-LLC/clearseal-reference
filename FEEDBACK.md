@@ -1513,20 +1513,27 @@ Decisions, with what was measured:
 
 ### 16.3 Deletion rows
 
-- **19 new rows**: the lockdown's removal and its check; rule (c)'s heritage, declaration and member slots; no
-  edition code under a finding, for an edition and for a bundle; the child's lockdown, environment, working
-  directory, write grant and time limit, and the parent's refusal of each; the scratch outside any checkout; the
-  package name; the static one-entry rule; the report's process fields.
-- **Seven older stubs rewritten** on the lines R8 changed; 70 more regenerated where R8 moved their context, each
+- **21 new rows**: the lockdown's removal and its check; rule (c)'s heritage, declaration and member slots; no
+  edition code under a finding, for an edition and for a bundle; the bundle's export check on its install; the
+  child's lockdown, its import through the core's one import, its environment, working directory, write grant and
+  time limit, and the parent's refusal of each; the scratch outside any checkout; the package name; the static
+  one-entry rule; the report's process fields.
+- **The bundle's export check had no test that failed without it** (found at review, before any push): R8 split the
+  bundle's edition check into its static rules and a later export check, and the older row deletes only the first. A
+  bundle whose edition's only fault is an undeclared export is now refused by its own test and row.
+- **Seven older stubs rewritten** on the lines R8 changed; 50 more regenerated where R8 moved their context, each
   changed line as before and each removed line unique in its file. Every stub on `lockdown.ts` (33) applies and
   builds in a scratch worktree.
 - **Three older rows renamed their tests**: their planted editions are now refused by a static rule before the
   child runs, so they name the export check's own tests. A fourth new row first missed: the probe let the
   lockdown's own refusal escape as an uncaught error, so the runner traced it outside the test; the probe now reports
-  it as its result.
+  it as its result. The import row first named tests whose editions are clean: the hook judges only an admitted
+  edition's files, so a child that bypassed the core's import loaded a clean edition the same way. It names the test
+  where the hook refuses an undeclared built-in.
 - **All 106 rows over a file R8 changed are red by their own assertions** (six capped streams, ids compared), and
   the four that missed, with every row on the changed lockdown test, were rerun red (19). The coverage gate passes
-  21 of 21.
+  21 of 21. The three rows added or changed last, and the time-limit row after its bound moved into `withinBound`,
+  are red.
 
 ### 16.4 Adversarial pass
 
@@ -1538,8 +1545,9 @@ Critical, High or Medium, and three Lows:
 - F69: the export check's test entry point does not check the name itself.
 
 What held, with evidence:
-- **The parse differential**: 88 variants, each run by the boundary and under V8 with a trap on every forbidden name,
-  with no miss: identifier escapes, line terminators in comments, hashbang, HTML-like comments, static blocks,
+- **The parse differential**: 86 variants, each run by the boundary and under V8 with a trap on every forbidden name,
+  with no miss, rerun by the builder on the head; a positive control, the same harness with a checker that admits
+  everything, flags the heritage case: identifier escapes, line terminators in comments, hashbang, HTML-like comments, static blocks,
   `using`, decorators, accessor fields, JSX in JavaScript, deferred imports, import attributes, labels, tagged
   templates, every heritage spelling, destructuring and loop targets, and regular expressions after every keyword
   that changes how a slash is read.
@@ -1548,7 +1556,7 @@ What held, with evidence:
   be poisoned through the built-ins.
 - **The lockdown's reachability**, without the network globals: sweeps from every global an edition may name, their
   instances, and what the console's formatter hands a callback (about 16,000 objects) found no route to the global
-  object, `process` or a dispatcher.
+  object, `process` or a dispatcher; rerun by the builder on the head's build, with the same count and no hit, and a path planted to the global object is found.
 
 ### 16.5 Reduction pass (diff)
 
