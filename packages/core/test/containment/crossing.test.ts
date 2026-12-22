@@ -8,8 +8,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, Stats, writeFileSync } from "node:fs";
 import { open as openFile, type FileHandle } from "node:fs/promises";
 import { type AddressInfo, connect as netConnect, createServer, type Server, type Socket } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join } from "node:path/posix";
 import process from "node:process";
 import { after, before, describe, it } from "node:test";
 import { isUint8Array } from "node:util/types";
@@ -23,7 +22,8 @@ import { ROUTES } from "../fixtures/crossing-tools.ts";
 import { unlinked } from "../fixtures/child-output.ts";
 import { cleanEnv } from "../node/process.ts";
 
-const DIR = mkdtempSync(join(tmpdir(), "clearseal-crossing-"));
+// A domain root is a POSIX path, on Windows too (the current drive), as the other containment suites make it.
+const DIR = mkdtempSync("/tmp/clearseal-crossing-");
 const ROOT = join(DIR, "root");
 mkdirSync(join(ROOT, "sub"), { recursive: true });
 const HOST = "peer.example.invalid";
