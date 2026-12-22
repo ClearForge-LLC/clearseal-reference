@@ -394,6 +394,20 @@ void describe("CSR-WO-1007c §1.3, §1.4: what the checker cannot parse, and wha
     });
   }
 
+  // CSR-WO-3004 R11: the static rule reads the loader's one name rule, so a bundle or release tree is judged by it too.
+  for (const [name, why] of [
+    ["commander", /is the core's or a package of the core's tree/],
+    ["fs", /is a built-in module's name/],
+    ["test", /is a built-in module's name/],
+    ["@other/node_modules", /names a node_modules directory/],
+    ["z-sche~1", /has a segment ending in a dot or holding ~/],
+  ] as const) {
+    void it(`red-proof install-time code: an edition named ${name}, which could take a place the core resolves, is refused`, () => {
+      const findings = checkSource(withFields(plant(`name-r11-${name.replace(/[^a-z]+/g, "-")}`, DEFS, { "src/index.ts": `export const definitions = [${TOOL}];\n` }), { name }));
+      assert.match(show(findings), new RegExp(`package\\.json: install-time: name: ${name.replace(/[.~]/g, "\\$&")} ${why.source}`));
+    });
+  }
+
   // FEEDBACK F40: a name that is no string is refused, not skipped past the core's tree.
   for (const [i, name] of [42, ["ret"], null].entries()) {
     void it(`red-proof install-time code: an edition whose name is ${JSON.stringify(name)}, no string, is refused`, () => {
