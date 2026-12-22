@@ -2441,7 +2441,7 @@
       "mustFail": [
         "red-proof: a declaration with a built-in outside the set is refused",
         "red-proof: a declaration with a bare spelling is refused",
-        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs"
+        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs, and by the walk alone"
       ]
     },
     {
@@ -2458,7 +2458,7 @@
       ],
       "mustFail": [
         "red-proof: a declaration with no declaration is refused",
-        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs"
+        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs, and by the walk alone"
       ]
     },
     {
@@ -2488,7 +2488,7 @@
         "packages/core/test/node/edition-files.test.ts"
       ],
       "mustFail": [
-        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs"
+        "a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs, and by the walk alone"
       ]
     },
     {
