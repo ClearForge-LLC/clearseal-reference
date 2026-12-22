@@ -48,7 +48,7 @@ const PROBES = `{
   "crypto.subtle.importKey": async (v) => crypto.subtle.exportKey("raw", await crypto.subtle.importKey("raw", v, { name: "HMAC", hash: "SHA-256" }, true, ["sign"])),
   "crypto.subtle.deriveBits (salt)": (v) => crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: v, iterations: 2 }, keys.pbkdf2, 256),
   "crypto.subtle.deriveKey (salt)": async (v) => crypto.subtle.exportKey("raw", await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: v, iterations: 2 }, keys.pbkdf2, { name: "HMAC", hash: "SHA-256", length: 256 }, true, ["sign"])),
-  "crypto.subtle.deriveBits (HKDF info)": (v) => crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(16), info: v }, keys.hkdf, 256),
+  "crypto.subtle.deriveBits (HKDF info)": (v) => crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(16), info: v.subarray(0, 1024) }, keys.hkdf, 256),
   "crypto.subtle.encrypt (additionalData)": (v) => crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(12), additionalData: v }, keys.gcm, new Uint8Array(16)),
   "crypto.subtle.decapsulateBits": (v) => crypto.subtle.decapsulateBits({ name: "ML-KEM-768" }, keys.kem.privateKey, v),
   "crypto.subtle.decapsulateKey": async (v) => crypto.subtle.exportKey("raw", await crypto.subtle.decapsulateKey({ name: "ML-KEM-768" }, keys.kem.privateKey, v, { name: "HMAC", hash: "SHA-256" }, true, ["sign"])),
@@ -60,7 +60,7 @@ const PROBES = `{
   TextDecoderStream: (v) => { const s = new TextDecoderStream(); const w = s.writable.getWriter(); void w.write(v); void w.close(); return readAll(s.readable); },
   WritableStream: (v) => new Promise((resolve) => { const w = new WritableStream({ write: (chunk) => new Promise((r) => setTimeout(r, 20)).then(() => { try { resolve(new Uint8Array(chunk)); } catch (e) { resolve("refused " + e.name); } }) }).getWriter(); void w.write(v); }),
   TransformStream: (v) => { const t = new TransformStream(); const w = t.writable.getWriter(); void w.write(v); void w.close(); return readAll(t.readable); },
-  "ReadableStream (BYOB)": (v) => { const s = new ReadableStream({ type: "bytes", start(c) { c.enqueue(v); c.close(); } }); const r = s.getReader({ mode: "byob" }); return r.read(new Uint8Array(v.byteLength)).then(({ value }) => value); },
+  "ReadableStream (BYOB)": (v) => { const n = v.byteLength; const s = new ReadableStream({ type: "bytes", start(c) { c.enqueue(v); c.close(); } }); const r = s.getReader({ mode: "byob" }); return r.read(new Uint8Array(n)).then(({ value }) => value); },
   "ReadableStream (bytes)": (v) => readAll(new ReadableStream({ type: "bytes", start(c) { c.enqueue(v); c.close(); } })),
   ...(typeof CompressionStream === "function" ? {
     CompressionStream: (v) => { const s = new CompressionStream("gzip"); const w = s.writable.getWriter(); void w.write(v); void w.close(); return readAll(s.readable); },
@@ -73,7 +73,7 @@ const PROBES = `{
 const unlinked = (text: string): string => text.replace(/file:\/\/\S+/g, "<file>");
 
 /** The measurement, in a child of its own: locked down first, or not (the control). Prints one JSON line. */
-function measure(locked: boolean): { names: string[]; hazards: string[]; per: Record<string, string>; subtle: string[] } {
+function measure(locked: boolean): { names: string[]; hazards: string[]; per: Record<string, string>; subtle: string[]; blind: string[] } {
   const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
   const script = `
 const { createHash } = await import("node:crypto");
@@ -124,9 +124,11 @@ nodeProcess.on("uncaughtException", (e) => {
     nodeProcess.exit(2);
   }
 });
-const per = {}; const hazards = [];
+const per = {}; const hazards = []; const blind = [];
 for (const name of Object.keys(probes)) {
   const asCalled = await once(name, 0);
+  // A probe whose plain call answers nothing measures nothing: every run of it would look the same.
+  if (asCalled.startsWith("refused")) blind.push(name + " " + asCalled);
   const seen = [];
   for (const k of [0, 1, 5, 20, 60]) {
     const filled = await once(name, k, (v) => v.fill(0x42));
@@ -139,7 +141,7 @@ for (const name of Object.keys(probes)) {
 }
 const names = Reflect.ownKeys(globalThis).filter((k) => typeof k === "string").sort();
 const subtle = Object.getOwnPropertyNames(SubtleCrypto.prototype).sort();
-console.log(JSON.stringify({ names, hazards, per, subtle }));`;
+console.log(JSON.stringify({ names, hazards, per, subtle, blind }));`;
   // From a file: a script given with -e sees every built-in module as a global, which no node's process does.
   const dir = mkdtempSync(join(tmpdir(), "native-bytes-"));
   const file = join(dir, "measure.mjs");
@@ -147,12 +149,13 @@ console.log(JSON.stringify({ names, hazards, per, subtle }));`;
   const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", file], { encoding: "utf8", timeout: 240_000 });
   rmSync(dir, { recursive: true, force: true });
   assert.equal(r.status, 0, unlinked(r.stderr));
-  return JSON.parse(r.stdout.trim().split("\n").pop() ?? "") as { names: string[]; hazards: string[]; per: Record<string, string>; subtle: string[] };
+  return JSON.parse(r.stdout.trim().split("\n").pop() ?? "") as { names: string[]; hazards: string[]; per: Record<string, string>; subtle: string[]; blind: string[] };
 }
 
 void describe("CSR-WO-3004a (F106, NODE-13): no global the lockdown leaves hands a byte view to asynchronous native work", () => {
   void it("the inventory: every global name after the lockdown is classed, the compression streams are gone, and every global that takes bytes copies them or reads only the live view", () => {
-    const { names, hazards, per, subtle } = measure(true);
+    const { names, hazards, per, subtle, blind } = measure(true);
+    assert.deepEqual(blind, [], "every probe's plain call answers, so each run measures something");
     console.log(`NATIVE-BYTES locked down:\n${Object.entries(per).map(([k, v]) => `  ${k}: ${v}`).join("\n")}\n  hazards: ${JSON.stringify(hazards)}`);
     // The lockdown refuses a name it does not class (verifyLockdown); the table names no global the lockdown leaves no more.
     const classed = Object.keys(GLOBAL_CLASSES).sort();
@@ -170,12 +173,12 @@ void describe("CSR-WO-3004a (F106, NODE-13): no global the lockdown leaves hands
     const probesOf = (cls: string): string[] => Object.keys(per).filter((k) => Object.entries(MEASURED_BY).some(([n, probe]) => GLOBAL_CLASSES[n]?.[0] === cls && (k === probe || (probe.endsWith(".") && k.startsWith(probe)))));
     for (const k of probesOf("copies")) assert.ok((per[k] ?? "").split(/ (?=\d+:)/).every((e) => /^\d+:as called\/held$/.test(e)), `${k} reads its bytes as called: ${per[k] ?? ""}`);
     for (const k of probesOf("view-only")) assert.ok(!/read later\/held/.test(per[k] ?? ""), `${k} reads only the live view: ${per[k] ?? ""}`);
-    // WebCrypto: each method that takes bytes is measured above, on its data. Algorithm parameters that are bytes pass one
-    // conversion; it is measured on three that take any length (a salt, HKDF's info, AES-GCM's additional data). Those of
-    // a fixed size (an IV, a counter, RSA-OAEP's label, a signature to verify) are not measured: a stated limit.
+    // WebCrypto: each method that takes bytes is measured above on its data, for one algorithm, and three byte parameters
+    // (a salt, HKDF's info, AES-GCM's additional data). Other algorithms, an IV, a counter, RSA-OAEP's label and a
+    // signature given to verify are not measured: a stated limit (node/RULES.md NODE-13).
     const measured = Object.keys(per).filter((k) => k.startsWith("crypto.subtle.")).map((k) => (k.split(".")[2] ?? "").split(" ")[0]);
-    // No byte data of their own to measure: wrapKey's only bytes are its algorithm's (an IV, a counter), of a fixed size
-    // a 256 KiB view cannot be, and so are not measured here (a stated limit, node/RULES.md NODE-13).
+    // No byte data of their own to measure: wrapKey's only bytes are its algorithm's (an IV, a counter), not measured
+    // here (a stated limit, node/RULES.md NODE-13).
     const noBytes = ["constructor", "encapsulateBits", "encapsulateKey", "exportKey", "generateKey", "getPublicKey", "wrapKey"];
     assert.deepEqual(subtle.filter((m) => !noBytes.includes(m) && !measured.includes(m)), [], "a WebCrypto method that takes bytes and is not measured");
   });

@@ -703,12 +703,25 @@ export function unclassedGlobals(): string[] {
       out[out.length] = `${name} (not classed)`;
       continue;
     }
-    if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) continue;
+    if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) {
+      const d = getOwnPropertyDescriptor(globalThis, name);
+      if (d === undefined || !hasOwnOwn(d, "value") || d.value !== globalThis) out[out.length] = `${name} (not the global object)`;
+      continue;
+    }
     const members = globalMembers(name);
     const entry = GLOBAL_CLASSES[name] as readonly [GlobalClass, ...string[]];
     let known = false;
     for (let j = 1; j < entry.length; j++) if (entry[j] === members) known = true;
     if (!known) out[out.length] = `${name} (members ${members}, classed with ${entry[1] as string})`;
+  }
+  // A bare name resolves through the global object's prototypes too: each one before Object.prototype (a frozen
+  // intrinsic, the language's) holds nothing but its constructor.
+  for (let p: unknown = getPrototypeOf(globalThis); p !== null && p !== Object.prototype; p = getPrototypeOf(p)) {
+    const inherited = ownKeys(p as object);
+    for (let i = 0; i < inherited.length; i++) {
+      const name = inherited[i] as string | symbol;
+      if (name !== "constructor") out[out.length] = `${typeof name === "symbol" ? `@@${name.description ?? ""}` : name} (on a prototype of the global object)`;
+    }
   }
   return out;
 }

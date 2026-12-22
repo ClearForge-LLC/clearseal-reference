@@ -355,11 +355,15 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(inherited, /^LockdownError: the global CompressionStream is still defined/);
   });
 
-  void it("NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes", () => {
+  void it("NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, a classed one whose members are not those classed, a name on the global object's prototypes, or a self name that is not the global object, and a process as Node makes it passes", () => {
     const added = lockdownAfter("globalThis.NewPlatformGlobal = class NewPlatformGlobal {};");
     const member = lockdownAfter("Blob.prototype.newMethod = function newMethod() {};");
+    const inherited = lockdownAfter("Object.defineProperty(Object.getPrototypeOf(globalThis), 'InheritedPlatformGlobal', { value: class {}, configurable: true });");
+    const self = lockdownAfter("globalThis.global = {};");
     const plain = lockdownAfter("");
-    console.log(`LOCKDOWN a global no class names → ${added}; a classed global with a member more → ${member}; no change → ${plain}`);
+    console.log(`LOCKDOWN a global no class names → ${added}; a classed global with a member more → ${member}; a name on the global object's prototype → ${inherited}; global not the global object → ${self}; no change → ${plain}`);
+    assert.match(inherited, /^LockdownError: a global the lockdown does not class: InheritedPlatformGlobal \(on a prototype of the global object\)/);
+    assert.match(self, /^LockdownError: a global the lockdown does not class: global \(not the global object\)/);
     assert.match(added, /^LockdownError: a global the lockdown does not class: NewPlatformGlobal \(not classed\): measure what it does with a byte view and class it/);
     assert.match(member, /^LockdownError: a global the lockdown does not class: Blob \(members [0-9a-f]{16}, classed with [0-9a-f]{16}\)/);
     assert.match(plain, /^passed$/);
