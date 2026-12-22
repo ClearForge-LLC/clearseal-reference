@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { checkSource, FORBIDDEN_GLOBALS, PERMITTED_GLOBALS } from "./supply-boundary.ts";
 import { LOCKDOWN_FLAGS, NETWORK_GLOBALS } from "../../src/node/lockdown.ts";

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { lockDown } from "../../src/node/lockdown.ts";
 import { startNodeFromEnv } from "../../src/node/start.ts";

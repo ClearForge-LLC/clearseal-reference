@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
 import { pinForTest } from "../fixtures/pin.ts";

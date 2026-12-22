@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { AddressInfo } from "node:net";
+import process from "node:process";
 
 import { signerFromPem } from "../../src/audit/signer.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";

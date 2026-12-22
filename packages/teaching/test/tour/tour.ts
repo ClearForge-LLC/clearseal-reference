@@ -23,14 +23,15 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { spawnSync } from "node:child_process";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { type PinnableTool, provenance } from "@clearseal/core";
 
 import { notesExec } from "../exec-fixture.ts";
 import { APPROVAL_AUDIENCE, approvalOf, decideAsDelegate, decideByLink, definitionsFor, isError, mcp, type Node, notesRoot, notification, openWindow, pin, publishRootOf, redeeming, type Reply, startNode, temporaries, TestIssuer, textOf, windowPolicy } from "../node.ts";
 
-/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
-const fetch = globalThis.fetch;
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../../../core/test/fixtures/fetch-own.ts";
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 const AUDIT_CLI = `${REPO}packages/core/src/audit/cli.ts`;

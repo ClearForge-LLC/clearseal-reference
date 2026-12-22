@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { checkSource, type Finding } from "./supply-boundary.ts";
 import { cleanEnv, REPO } from "../node/process.ts";

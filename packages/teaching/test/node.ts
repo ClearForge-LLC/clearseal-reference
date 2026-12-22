@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import process from "node:process";
 
 import { buildManifest, type PinnableTool, type RunningTransport, serializeManifest, startNodeFromEnv as coreStartNode } from "@clearseal/core";
 
@@ -24,8 +25,8 @@ import { AUDIENCE, ISSUER, TestIssuer } from "../../core/test/auth/issuer.ts";
 import { configSchema } from "../src/index.ts";
 import { toolsFor } from "../src/tools.ts";
 
-/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
-const fetch = globalThis.fetch;
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../../core/test/fixtures/fetch-own.ts";
 
 export { AUDIENCE, ISSUER, TestIssuer };
 

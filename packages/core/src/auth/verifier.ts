@@ -6,6 +6,7 @@
 import { X509Certificate } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
+import process from "node:process";
 
 import { type Alg, b64url, importKey, KNOWN_ALGS, keyFits, verifySignature } from "./jws.ts";
 import { JwksClient } from "./jwks.ts";

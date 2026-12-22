@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { childAlone } from "./child-alone.ts";
 import { checkEdition, checkSource, CLEARSEAL_KEYS, editions, exportFindings, type Finding, KINDS, PACKAGE_KEYS, runExportCheck, SCRIPT_NAMES } from "./supply-boundary.ts";

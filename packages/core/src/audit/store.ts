@@ -12,6 +12,7 @@
 
 import { closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
+import process from "node:process";
 
 import { type AuditRow, type Checkpoint, checkpointLine, checkpointPayload, GENESIS, lineHash, rowLine } from "./chain.ts";
 import { canonicalJson, parseCanonicalJson } from "../pinning/canonical.ts";

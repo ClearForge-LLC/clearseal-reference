@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
+import process from "node:process";
 
 import { CANONICAL_FORM_VERSION } from "../../src/pinning/canonical.ts";
 import { agreement, oracleAnswers, typescriptAnswer, type Request } from "./harness.ts";

@@ -3,6 +3,7 @@
 // node has started: a node locks its process down before any edition code (node/RULES.md NODE-3), and the tour's step 1
 // starts nodes in the tour's own process. Usage: node undeclared-sink.ts <notes root> <outside dir>; prints one JSON line.
 import fs from "node:fs";
+import process from "node:process";
 
 import { formatVerdicts, runReachHarness } from "@clearseal/core";
 

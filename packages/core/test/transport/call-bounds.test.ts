@@ -11,6 +11,7 @@ import { open as openFile } from "node:fs/promises";
 import { type AddressInfo, connect as netConnect, createServer, type Socket } from "node:net";
 import { describe, it } from "node:test";
 import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
+import process from "node:process";
 
 import { type Cage, type CageEffects, type CageFile, recordingCageFactory } from "../../src/containment/cage.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";

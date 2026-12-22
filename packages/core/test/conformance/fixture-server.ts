@@ -11,6 +11,7 @@
 // subscriptions/listen, tasks.
 
 import { randomBytes } from "node:crypto";
+import process from "node:process";
 
 import type { CapabilityTag, PinnablePrompt, PinnableResource, PinnableResourceTemplate } from "../../src/pinning/manifest.ts";
 import { DEFAULT_LIMITS } from "../../src/transport/config.ts";

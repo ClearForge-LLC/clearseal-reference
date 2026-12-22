@@ -6,6 +6,7 @@ import fs, { copyFileSync, linkSync, mkdirSync, readdirSync, readFileSync, symli
 import { syncBuiltinESMExports } from "node:module";
 import { join, sep } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
 import { type Manifest, parseManifest, serializeManifest } from "../../src/pinning/manifest.ts";

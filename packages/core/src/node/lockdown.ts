@@ -582,6 +582,69 @@ function legacyStatics(): string[] {
   return left;
 }
 
+/**
+ * NODE-3 (CSR-WO-3004 R12-2, FEEDBACK F96): the globals the lockdown deletes so that it holds without the supply
+ * boundary's rules. `process` hands out every built-in module (`getBuiltinModule`) with no import for the load hook to
+ * judge; every core module imports node:process instead, and Node's own modules hold their own reference. The others are
+ * process-wide state no edition needs and the permitted list does not name: memory shared between threads and a blocking
+ * wait (`SharedArrayBuffer`, `Atomics`), code compiled from bytes (`WebAssembly`), a channel to every thread by name
+ * (`BroadcastChannel`), the process-wide lock manager (`navigator`), and garbage-collection timing (`WeakRef`,
+ * `FinalizationRegistry`). Measured on Node 24.21: each is a configurable own binding of the global object.
+ */
+export const PROCESS_GLOBALS: readonly string[] = freeze(["process", "SharedArrayBuffer", "Atomics", "WebAssembly", "BroadcastChannel", "navigator", "WeakRef", "FinalizationRegistry"]);
+/** The same names, for the walk, which skips one a process fixed before the lockdown could delete it: the check then
+ *  refuses that process by the name, where freezing `process` would fail on what it holds. */
+const PROCESS_GLOBAL_SET: ReadonlySet<string> = new Set(PROCESS_GLOBALS);
+
+/** NODE-3 (R12-2): what a symbol-keyed binding of the global object holds once the lockdown has run. */
+const INERT: object = freeze({ __proto__: null });
+const toStringTagKey: symbol = Symbol.toStringTag;
+
+/** NODE-3 (R12-2): deletes PROCESS_GLOBALS, before the walk, which then never reaches them. */
+function removeProcessGlobals(): void {
+  const g = globalThis as Record<string, unknown>;
+  for (let i = 0; i < PROCESS_GLOBALS.length; i++) {
+    try {
+      delete g[PROCESS_GLOBALS[i] as string];
+    } catch {
+      // A binding fixed before the node ran: refused by verifyLockdown.
+    }
+  }
+}
+
+/**
+ * NODE-11 (R12-2, FEEDBACK F67): the global object's symbol-keyed bindings, which the name walk never reads. Measured on
+ * Node 24.21 there are two besides the tag, each the dispatcher `fetch` used (an agent that opens connections), each
+ * non-configurable and writable. Each is deleted where it can be, and otherwise made to hold an inert object, fixed.
+ */
+function closeSymbolBindings(): void {
+  const keys = ownKeys(globalThis);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof key !== "symbol" || key === toStringTagKey) continue;
+    const d = getOwnPropertyDescriptor(globalThis, key);
+    try {
+      if (d?.configurable === true) delete (globalThis as Record<symbol, unknown>)[key];
+      else if (d !== undefined && hasOwn(d, "value") && d.writable === true) defineProperty(globalThis, key, { __proto__: null, value: INERT, writable: false } as PropertyDescriptor);
+    } catch {
+      // Refused by verifyLockdown.
+    }
+  }
+}
+
+/** NODE-11 (R12-2): the global object's symbol-keyed bindings but the tag that hold anything but the inert object, fixed. */
+function openSymbolBindings(): string[] {
+  const left: string[] = [];
+  const keys = ownKeys(globalThis);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof key !== "symbol" || key === toStringTagKey) continue;
+    const d = getOwnPropertyDescriptor(globalThis, key);
+    if (d === undefined || !hasOwn(d, "value") || d.value !== INERT || d.writable !== false || d.configurable !== false) left[left.length] = String(key);
+  }
+  return left;
+}
+
 /** Removes the timeline globals and puts the clock in place of `performance`, before fixGlobals fixes the binding. */
 function reduceTimeline(): void {
   const g = globalThis as Record<string, unknown>;
@@ -622,8 +685,8 @@ function inspectOptions(): object {
 }
 
 /** The global bindings that are not frozen: the global object itself (no edition can name it, and Node defines on it),
- *  `process` (no edition can name it, and Node writes its state on it), and `console`, which is replaced by a facade. */
-const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "process", "console"]);
+ *  and `console`, which is replaced by a facade. `process` is deleted (R12-2). */
+const UNFROZEN_GLOBALS: ReadonlySet<string> = new Set(["globalThis", "global", "console"]);
 
 /** Every own string-named binding of the global object, the language's and Node's alike. */
 function globalNames(): string[] {
@@ -715,7 +778,7 @@ function intrinsicRoots(): { prototypes: object[]; roots: object[] } {
   const prototypes: object[] = [];
   const names = globalNames();
   for (let i = 0; i < names.length; i++) {
-    if (UNFROZEN_GLOBALS.has(names[i] as string)) continue;
+    if (UNFROZEN_GLOBALS.has(names[i] as string) || PROCESS_GLOBAL_SET.has(names[i] as string)) continue;
     const value = g[names[i] as string];
     if (!isObjectLike(value) || value === globalThis) continue;
     roots[roots.length] = value;
@@ -778,6 +841,7 @@ export async function lockDown(): Promise<void> {
   if (groups === undefined) {
     closeBufferReuse();
     removeLegacyStatics();
+    removeProcessGlobals();
     const intrinsics = intrinsicRoots();
     const node = await nodeRoots();
     for (let i = 0; i < intrinsics.prototypes.length; i++) enableOverrides(intrinsics.prototypes[i] as object);
@@ -792,6 +856,7 @@ export async function lockDown(): Promise<void> {
     installTimerFacade();
     reduceTimeline();
     removeNetwork();
+    closeSymbolBindings();
     defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
     const globals = fixGlobals(globalNames());
     holdModuleKinds();
@@ -829,6 +894,10 @@ export function verifyLockdown(): void {
   if (!isLocked(inspect) || !isLocked(inspectOptions())) throw new LockdownError("node:util's inspect or its default options are not frozen (node/RULES.md NODE-6)");
   if (!kindsHeld) throw new LockdownError("the module kinds are not held: a module the supply boundary does not model could load after the lockdown (node/RULES.md NODE-7)");
   for (let i = 0; i < TIMELINE_GLOBALS.length; i++) if (hasOwn(globalThis, TIMELINE_GLOBALS[i] as string)) throw new LockdownError(`the global ${TIMELINE_GLOBALS[i] as string} is still defined: an edition could read the process-wide timeline (node/RULES.md NODE-8)`);
+  // NODE-3 (R12-2): by `in`, so a name an earlier module put on a prototype of the global object is found too.
+  for (let i = 0; i < PROCESS_GLOBALS.length; i++) if ((PROCESS_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${PROCESS_GLOBALS[i] as string} is still defined: edition code could reach the process or process-wide state without importing anything (node/RULES.md NODE-3)`);
+  const symbols = openSymbolBindings();
+  if (symbols.length > 0) throw new LockdownError(`the global object still holds ${symbols.slice(0, 4).join(", ")}: an edition that reaches it could open a connection outside its cage (node/RULES.md NODE-11)`);
   // NODE-11: by `in`, so a name an earlier module put on a prototype of the global object is found too.
   for (let i = 0; i < NETWORK_GLOBALS.length; i++) if ((NETWORK_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${NETWORK_GLOBALS[i] as string} is still defined: edition code could open a network connection outside its cage (node/RULES.md NODE-11)`);
   if ((globalThis as Record<string, unknown>)["performance"] !== clockFacade) throw new LockdownError("the global performance is not the clock: an edition could read the process-wide timeline (node/RULES.md NODE-8)");

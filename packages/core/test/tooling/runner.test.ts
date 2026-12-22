@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 import { npmCli } from "../../src/release/bundle-tool.ts";
 

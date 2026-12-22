@@ -23,6 +23,7 @@
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import process from "node:process";
 
 import { parseAllowlist } from "./signer.ts";
 import { verifyJournalAudit } from "./journal.ts";

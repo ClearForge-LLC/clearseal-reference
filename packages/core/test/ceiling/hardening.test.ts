@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { ApprovalBook, type Call } from "../../src/approval/book.ts";
 import { MemoryNotifier, type Notification, type Notifier, NotifyError } from "../../src/approval/notifier.ts";

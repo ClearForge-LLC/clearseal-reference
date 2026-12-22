@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
+import process from "node:process";
 
 import { nameRefusal } from "../../src/node/edition-check.ts";
 import { loadEdition } from "../../src/node/edition-loader.ts";

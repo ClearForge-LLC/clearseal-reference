@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
 import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError, whereInRoot } from "../../src/release/digest.ts";

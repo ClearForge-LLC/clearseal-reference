@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 import { Admission, PinGate } from "../../src/pinning/gate.ts";
 import { ManifestError, type PinnableTool } from "../../src/pinning/manifest.ts";

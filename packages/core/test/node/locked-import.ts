@@ -9,6 +9,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import process from "node:process";
 
 import { EDITION_ROOT } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";

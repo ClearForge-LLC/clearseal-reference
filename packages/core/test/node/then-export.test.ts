@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { signerFromPem } from "../../src/audit/signer.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";

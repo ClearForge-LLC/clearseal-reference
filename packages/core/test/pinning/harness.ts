@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import {
   CanonicalRefusal,

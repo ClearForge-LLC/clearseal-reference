@@ -9,6 +9,7 @@ import { constants, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, 
 import { type FileHandle, open as openFile, stat as statFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { type CageEffects, ContainmentRefusal, type Reach, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";

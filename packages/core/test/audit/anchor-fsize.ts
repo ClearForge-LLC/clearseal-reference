@@ -2,6 +2,7 @@
 // two checkpoint-sized lines to the file anchor named by its argument and prints what each append did: "ok", the
 // write's error code, or the anchor's own refusal.
 
+import process from "node:process";
 import { FileAnchor } from "../../src/audit/store.ts";
 
 const anchor = new FileAnchor(process.argv[2] ?? "");

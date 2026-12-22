@@ -6,6 +6,7 @@
 import dns from "node:dns";
 import { appendFileSync } from "node:fs";
 import net from "node:net";
+import process from "node:process";
 
 const log = process.env["CLEARSEAL_NET_LOG"] ?? "";
 

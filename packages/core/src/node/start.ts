@@ -25,6 +25,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Worker } from "node:worker_threads";
+import process from "node:process";
 
 import { resolveReal } from "../containment/cage.ts";
 import { within } from "../containment/within.ts";

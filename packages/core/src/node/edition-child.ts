@@ -25,6 +25,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { types } from "node:util";
+import process from "node:process";
 
 import * as core from "../index.ts";
 import { lockDown } from "./lockdown.ts";

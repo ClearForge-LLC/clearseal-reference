@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { runPin } from "../../src/pinning/cli.ts";
 import { buildManifest } from "../../src/pinning/manifest.ts";

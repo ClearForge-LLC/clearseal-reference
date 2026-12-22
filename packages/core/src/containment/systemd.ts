@@ -30,6 +30,7 @@ import { EventEmitter } from "node:events";
 import { lstatSync } from "node:fs";
 import { posix } from "node:path";
 import { Readable } from "node:stream";
+import process from "node:process";
 
 import { type CagePolicy, CageRevoked } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";

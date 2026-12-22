@@ -21,6 +21,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { randomBytes } from "node:crypto";
+import process from "node:process";
 
 import { type Checked, checkTree, CORE_DIR, corePackages, type Finding, nameRefusal } from "./edition-check.ts";
 import { CORE_ROOT, EDITION_ROOT, editionWalk, REPORT_MARKER, SKIP_TOP } from "./edition-files.ts";

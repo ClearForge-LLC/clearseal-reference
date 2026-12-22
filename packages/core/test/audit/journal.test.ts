@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 import { runAudit } from "../../src/audit/cli.ts";
 import { auditFromEnv, AuditConfigError, openAuditStore } from "../../src/audit/config.ts";

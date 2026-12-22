@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { checkSource } from "./supply-boundary.ts";
 

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 const ROOT = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const WORKFLOWS = join(ROOT, ".github/workflows");

@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { type EditionFile, type EditionFiles, heldToChecked } from "../../src/node/edition-files.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";

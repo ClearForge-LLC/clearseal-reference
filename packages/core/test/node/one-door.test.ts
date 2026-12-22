@@ -194,6 +194,7 @@ const SCRIPTS: Record<string, string> = {
   "packages/core/test/boundary/placement.test.ts": "planted edition source, through the loader and its child; and a child that imports the core's own modules from the loader's placement, to measure what they resolve (R11)",
   "packages/core/test/node/one-door.test.ts": "this test's own patterns for the text it looks for; no script",
   "packages/core/test/node/edition-files.test.ts": "row 18: children that lock down and call editionFilesFor and importEdition, the one door itself",
+  "packages/core/test/node/lockdown-alone.test.ts": "planted edition source, through row 18a's helper and the child-alone harness; and the control: the entry imported where no lockdown ran, to show each road is live (R12)",
   "packages/core/test/node/locked-import.ts": "row 18's child as a helper: it locks down and calls editionFilesFor and importEdition, for tests that prove the lockdown alone (R10)",
   "packages/core/test/node/then-export.test.ts": "planted edition source, through the boundary, the export check, and the entry a node runs",
   "packages/core/test/node/module-kinds.test.ts": "row 14: module-kind cases",

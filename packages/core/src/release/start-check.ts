@@ -14,6 +14,7 @@ import { registerHooks } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import process from "node:process";
 
 import type { KeyEntry } from "../audit/signer.ts";
 import { parseJsonStrict } from "../transport/json.ts";

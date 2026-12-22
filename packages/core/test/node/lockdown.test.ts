@@ -14,8 +14,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Duplex, PassThrough, Readable, Transform, Writable } from "node:stream";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
-import { NETWORK_GLOBALS } from "../../src/node/lockdown.ts";
+import { NETWORK_GLOBALS, PROCESS_GLOBALS } from "../../src/node/lockdown.ts";
 import { startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
@@ -54,7 +55,7 @@ async function started(edition: Parameters<typeof startNodeFromEnv>[0]): Promise
     error = err;
     return undefined;
   });
-  assert.ok(node !== undefined, `the node started: ${String(error)}`);
+  assert.ok(node !== undefined, `the node started: ${error instanceof Error ? (error.stack ?? String(error)) : String(error)}`);
   return node;
 }
 
@@ -90,7 +91,7 @@ function groups(): { intrinsics: [string, object][]; node: [string, object][]; g
       ["WeakMap.prototype", WeakMap.prototype], ["Set.prototype", Set.prototype], ["%IteratorPrototype%", proto(proto([][Symbol.iterator]()))],
       ["%ArrayIteratorPrototype%", proto([][Symbol.iterator]())], ["%AsyncIteratorPrototype%", proto(proto(proto(asyncGen())))], ["%TypedArray%", proto(Uint8Array)],
       ["%TypedArray%.prototype", proto(Uint8Array.prototype)], ["Error.prototype", Error.prototype], ["TypeError", TypeError], ["JSON", JSON], ["Math", Math],
-      ["Atomics", Atomics], ["Intl", Intl], ["Intl.DateTimeFormat.prototype", Intl.DateTimeFormat.prototype], ["%AsyncFunction.prototype%", proto(asyncFn)],
+      ["Intl", Intl], ["Intl.DateTimeFormat.prototype", Intl.DateTimeFormat.prototype], ["%AsyncFunction.prototype%", proto(asyncFn)],
     ]),
     node: objects([
       ["EventEmitter.prototype", EventEmitter.prototype], ["EventEmitter", EventEmitter], ["the diagnostics Channel's prototype", proto(diagnostics.channel("lockdown-test"))],
@@ -115,6 +116,8 @@ function open(): string[] {
   }
   // NODE-11: the network globals are gone, not fixed.
   for (const name of NETWORK_GLOBALS) if (name in globalThis) out.push(`the network global ${name}`);
+  // NODE-3 (R12-2): process and the process-wide globals are gone too.
+  for (const name of PROCESS_GLOBALS) if (name in globalThis) out.push(`the global ${name}`);
   return out;
 }
 
@@ -256,6 +259,41 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     assert.match(hook, /^LockdownError: the module kinds are not held/);
     assert.match(observer, /^LockdownError: the global PerformanceObserver is still defined/);
     assert.match(clock, /^LockdownError: the global performance is not the clock/);
+  });
+
+  void it("NODE-3 (R12-2): after the lockdown no global it deletes is defined, process among them; the check refuses a process where one was fixed first, or sits on a prototype of the global object", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const after = lockdownAfter(`const names = ${JSON.stringify([...PROCESS_GLOBALS])};\nawait (async () => { const { lockDown } = await import(${lockdown}); try { await lockDown(); } catch (e) { console.log(e.name + ": " + e.message); } console.log("left " + JSON.stringify(names.filter((n) => n in globalThis)) + " typeof process " + typeof globalThis.process); })();`);
+    const fixed = lockdownAfter("Object.defineProperty(globalThis, 'WeakRef', { value: WeakRef, writable: false, configurable: false });");
+    const proc = lockdownAfter("Object.defineProperty(globalThis, 'process', { value: process, writable: false, configurable: false });");
+    const inherited = lockdownAfter("Object.defineProperty(Object.prototype, 'Atomics', { value: Atomics, configurable: true });");
+    console.log(`LOCKDOWN the deleted globals after the lockdown → ${after}; WeakRef fixed first → ${fixed}; process fixed first → ${proc}; Atomics on a prototype → ${inherited}`);
+    assert.deepEqual([...PROCESS_GLOBALS], ["process", "SharedArrayBuffer", "Atomics", "WebAssembly", "BroadcastChannel", "navigator", "WeakRef", "FinalizationRegistry"], "the list is these names: a change to it changes this test, the lint rule's list and NODE-3");
+    assert.match(after, /^left \[\] typeof process undefined/, "the lockdown leaves none of them");
+    assert.match(fixed, /^LockdownError: the global WeakRef is still defined: edition code could reach the process or process-wide state/);
+    assert.match(proc, /^LockdownError: the global process is still defined/);
+    assert.match(inherited, /^LockdownError: the global Atomics is still defined/);
+  });
+
+  void it("NODE-3 (R12-2): the lint rule over the core's source names exactly the globals the lockdown deletes, so no core module reads one after it", () => {
+    // Read in a child: this process is locked down, and the lint configuration's own imports are CommonJS.
+    const config = JSON.stringify(new URL("../../../../eslint.config.js", import.meta.url).href);
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", `const c = (await import(${config})).default; const b = c.find((x) => x.files?.[0] === "packages/core/src/**" && x.rules?.["no-restricted-globals"] !== undefined); console.log(JSON.stringify(b.rules["no-restricted-globals"].slice(1).map((x) => x.name)));`], { encoding: "utf8", cwd: REPO });
+    assert.deepEqual(JSON.parse(r.stdout) as unknown, [...PROCESS_GLOBALS], r.stderr);
+  });
+
+  void it("NODE-11 (R12-2): after the lockdown every symbol-keyed binding of the global object but the tag holds nothing that opens a connection; the check refuses one fixed first", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const probe = `await (async () => { const { lockDown } = await import(${lockdown}); try { await lockDown(); } catch (e) { console.log(e.name + ": " + e.message); return; } const keys = Object.getOwnPropertySymbols(globalThis).filter((k) => k !== Symbol.toStringTag); console.log("symbols " + keys.length + " " + JSON.stringify(keys.map((k) => { const d = Object.getOwnPropertyDescriptor(globalThis, k); return [String(k), typeof d.value?.dispatch, d.writable, d.configurable, Object.getPrototypeOf(d.value)]; }))); })();`;
+    const before = spawnSync(process.execPath, ["--input-type=module", "-e", 'await fetch("data:,x"); console.log(JSON.stringify(Object.getOwnPropertySymbols(globalThis).filter((k) => k !== Symbol.toStringTag).map((k) => [String(k), typeof globalThis[k].dispatch])))'], { encoding: "utf8" }).stdout.trim();
+    const after = lockdownAfter(probe);
+    const fixed = lockdownAfter("await fetch('data:,x'); const k = Object.getOwnPropertySymbols(globalThis).find((s) => String(s).includes('globalDispatcher')); Object.defineProperty(globalThis, k, { writable: false });");
+    console.log(`LOCKDOWN the global object's symbol-keyed bindings before → ${before}; after → ${after}; a dispatcher fixed first → ${fixed}`);
+    assert.match(before, /"function"/, "before the lockdown a dispatcher that opens connections sits there (else this proves nothing)");
+    assert.match(after, /^symbols [1-9][\s\S]*\npassed$/);
+    assert.ok(!after.includes('"function"'), "none dispatches after it");
+    assert.match(after, /,"undefined",false,false,null\]/);
+    assert.match(fixed, /^LockdownError: the global object still holds Symbol\(undici\.globalDispatcher/);
   });
 
   void it("NODE-11 (R8-2): after the lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was fixed first, or sits on a prototype of the global object", () => {

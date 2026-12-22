@@ -27,6 +27,7 @@ import { jwtVerifierFromEnv } from "../../core/src/auth/verifier.ts";
 import { checkEdition } from "../../core/test/boundary/supply-boundary.ts";
 import { caFileFor, COMMITTED_MANIFEST, install, ROUTES, startNodeProcess, uninstall } from "./hostile.ts";
 import { readFileSync } from "node:fs";
+import process from "node:process";
 
 import { verifyAudit } from "@clearseal/core";
 

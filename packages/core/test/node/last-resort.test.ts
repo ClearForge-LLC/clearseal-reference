@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { verifyAudit } from "../../src/audit/verify.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
 import { spawn } from "node:child_process";
+import process from "node:process";
 
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { verifyAudit } from "../../src/audit/verify.ts";

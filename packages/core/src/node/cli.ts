@@ -41,6 +41,7 @@ import { realpathSync, statSync } from "node:fs";
 import { url as inspectorUrl } from "node:inspector";
 import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { auditFromEnv, openAuditStore } from "../audit/config.ts";
 import { checkInstalled, checkRelease, type CheckedTree, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";

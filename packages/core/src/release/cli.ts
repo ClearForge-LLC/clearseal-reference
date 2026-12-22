@@ -27,6 +27,7 @@ import { randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import process from "node:process";
 
 import { parseManifest, serializeManifest } from "../pinning/manifest.ts";
 import { signerFromPem, type Signer, validTime } from "../audit/signer.ts";

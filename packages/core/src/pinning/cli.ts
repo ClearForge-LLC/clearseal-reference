@@ -20,6 +20,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import process from "node:process";
 
 import { byIdentity, MANIFEST_KINDS } from "./canonical.ts";
 import { PinGate } from "./gate.ts";

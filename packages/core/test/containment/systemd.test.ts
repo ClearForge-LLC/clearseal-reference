@@ -16,6 +16,7 @@ import { Readable } from "node:stream";
 import { join } from "node:path";
 import { createHook } from "node:async_hooks";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { type Cage, type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFactory, withService } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";

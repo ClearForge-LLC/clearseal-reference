@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import process from "node:process";
 
 import { signerFromPem } from "../../src/audit/signer.ts";
 import { LOCKDOWN_FLAGS } from "../../src/node/lockdown.ts";

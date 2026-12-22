@@ -8,6 +8,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import type { KeyEntry } from "../../src/audit/signer.ts";
 import { type Bundle, BUNDLE_MANIFEST, bundleText, nameAt } from "../../src/release/bundle.ts";

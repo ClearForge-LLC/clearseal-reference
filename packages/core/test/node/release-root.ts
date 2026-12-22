@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 
 import { BUNDLE_MANIFEST } from "../../src/release/bundle.ts";
 import { BUNDLE_INSTALL, buildBundle, coreTree, isolatedNpm, npmCli } from "../../src/release/bundle-tool.ts";

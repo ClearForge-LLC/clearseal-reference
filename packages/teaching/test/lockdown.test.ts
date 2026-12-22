@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { buildManifest, type PinnableTool, serializeManifest } from "@clearseal/core";
 

@@ -16,6 +16,7 @@ import { lstatSync, readdirSync, readFileSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
+import process from "node:process";
 
 import { parseJsonStrict } from "../transport/json.ts";
 import { ReleaseError, resolved } from "./digest.ts";

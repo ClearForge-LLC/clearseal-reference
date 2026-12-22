@@ -12,6 +12,7 @@
 // valued). With no key configured, sealing throws and every incoming state is refused.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import process from "node:process";
 
 import { type JsonValue, parseJsonStrict } from "./json.ts";
 import { INVALID_PARAMS, isPlainObject, Refusal } from "./jsonrpc.ts";

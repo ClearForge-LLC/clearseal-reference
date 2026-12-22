@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
 import { LOCKDOWN_FLAGS } from "../../core/src/node/lockdown.ts";
 

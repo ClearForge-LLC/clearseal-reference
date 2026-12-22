@@ -11,6 +11,7 @@ import { get as httpsGet } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { recordingCageFactory } from "../../src/containment/cage.ts";
 import { AuthConfigError, JwtVerifier, type JwtVerifierConfig, jwtVerifierFromEnv, readCaFile } from "../../src/auth/verifier.ts";

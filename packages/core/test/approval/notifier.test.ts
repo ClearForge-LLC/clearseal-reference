@@ -7,6 +7,7 @@ import { createServer as createHttpServer, type IncomingMessage, type Server as 
 import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { describe, it, mock } from "node:test";
+import process from "node:process";
 
 import { MemoryNotifier, type Notification, NotifyError, StderrNotifier, WebhookNotifier } from "../../src/approval/notifier.ts";
 import { selfSigned } from "../auth/cert.ts";

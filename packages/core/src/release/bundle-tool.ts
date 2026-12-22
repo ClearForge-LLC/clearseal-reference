@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import process from "node:process";
 
 import { parseJsonStrict } from "../transport/json.ts";
 import { BUNDLE_MANIFEST, type Bundle, type BundlePackage, bundleText, nameAt, sha256Hex } from "./bundle.ts";

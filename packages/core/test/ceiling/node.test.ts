@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { captureSettings, SettingsError } from "../../src/node/settings.ts";
 import { PreparedNode, startNode } from "../../src/node/start.ts";
@@ -17,8 +18,8 @@ import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern } from "../transport/helpers.ts";
 
-/** The global fetch as it was when this module loaded: a process that locks itself down loses it (node/RULES.md NODE-11). */
-const fetch = globalThis.fetch;
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../fixtures/fetch-own.ts";
 
 const POSIX = process.platform !== "win32";
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-window-"));

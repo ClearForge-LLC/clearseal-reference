@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
+import process from "node:process";
 
 import { DEFAULT_LIMITS, resolveConfig, ConfigError } from "../../src/transport/config.ts";
 import { modern, modernBody, modernHeaders, raw, start } from "./helpers.ts";

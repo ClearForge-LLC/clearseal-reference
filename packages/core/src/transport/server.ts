@@ -26,6 +26,7 @@
 import { Console } from "node:console";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import process from "node:process";
 
 import { type Limits, resolveConfig, SUPPORTED_VERSIONS, type TransportConfig } from "./config.ts";
 import { dispatch, type DispatchContext } from "./dispatch.ts";

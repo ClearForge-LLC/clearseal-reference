@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { ANCHOR_PREFIX, verifyJournalAudit } from "../../src/audit/journal.ts";
 import { cagePolicy } from "../../src/containment/cage.ts";

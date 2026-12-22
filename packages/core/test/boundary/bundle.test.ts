@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { promisify } from "node:util";
+import process from "node:process";
 
 import { BUNDLE_MANIFEST, type Bundle, bundleText, parseBundle, sha256Hex } from "../../src/release/bundle.ts";
 import { buildBundle, integrityOf, isolatedNpmArgs } from "../../src/release/bundle-tool.ts";

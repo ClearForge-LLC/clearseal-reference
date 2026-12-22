@@ -4,6 +4,7 @@
 // name, a message it threw), so each is printed with its control and format characters escaped (RT8-5; release RI-28).
 
 import { resolve } from "node:path";
+import process from "node:process";
 
 import { printable } from "../../src/release/digest.ts";
 import { checkBundle } from "./supply-boundary.ts";

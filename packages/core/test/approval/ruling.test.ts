@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { after, describe, it, mock } from "node:test";
+import process from "node:process";
 
 import { addressKey, clientAddress, TrustedProxies } from "../../src/approval/address.ts";
 import { ApprovalBook, type Call, MAX_WRONG_CODES } from "../../src/approval/book.ts";

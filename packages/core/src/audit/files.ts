@@ -6,6 +6,7 @@
 
 import { closeSync, constants, fstatSync, lstatSync, openSync, realpathSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import process from "node:process";
 
 export class AuditConfigError extends Error {
   override name = "AuditConfigError";

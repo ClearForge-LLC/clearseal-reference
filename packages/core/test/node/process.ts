@@ -6,6 +6,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { AUDIENCE, ISSUER } from "../auth/issuer.ts";
 

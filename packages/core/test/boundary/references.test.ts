@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 import vm from "node:vm";
+import process from "node:process";
 
 import ts from "typescript";
 

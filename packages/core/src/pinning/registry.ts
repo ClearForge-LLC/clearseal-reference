@@ -7,6 +7,7 @@
 // compiled by the core's validator at construction, as before.
 
 import { readFileSync } from "node:fs";
+import process from "node:process";
 
 import { type Admission, isIssuedAdmission, PinGate, type PinRefusal } from "./gate.ts";
 import { type ApprovalBackend, DEFAULT_APPROVAL_BACKEND, ObligationError, obligationOf, unmetObligations } from "../capability/ladder.ts";

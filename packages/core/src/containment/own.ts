@@ -18,6 +18,15 @@ import { types } from "node:util";
 
 const reflectApply = Reflect.apply;
 
+/** CSR-WO-3004 R12-2: a blocking sleep of `ms` milliseconds, over a buffer and `Atomics.wait` captured here, since the
+ *  lockdown deletes both globals (node/RULES.md NODE-3) and the lockdown's own module loads this one first. The audit
+ *  journal waits between retries of a full stream with it. */
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+const atomicsWait = Atomics.wait;
+export const sleepOwn = (ms: number): void => {
+  atomicsWait(sleeper, 0, 0, ms);
+};
+
 /** Calls `fn` with `self` as `this` and `args`, without looking anything up on `fn` or `self`. */
 export const applyOwn: <R>(fn: (...args: never[]) => R, self: unknown, args: readonly unknown[]) => R = reflectApply as never;
 

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { runNode } from "../../src/node/cli.ts";
 import { captureSettings, SettingsError } from "../../src/node/settings.ts";

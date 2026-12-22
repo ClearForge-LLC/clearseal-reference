@@ -7,6 +7,7 @@ import { createServer as createHttpServer, request } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { describe, it, mock } from "node:test";
+import process from "node:process";
 
 import { type Notification, NotifyError, WebhookNotifier } from "../../src/approval/notifier.ts";
 import { ApprovalConfigError, approvalFromEnv } from "../../src/approval/settings.ts";
