@@ -271,6 +271,9 @@ export async function importEdition(files: EditionFiles, signed?: SignedListing)
   const unlisted = signed === undefined ? [] : [...files.files, files.manifest].filter((f) => signed.digestOf(f.path) !== f.sha256).map((f) => relative(files.root, f.path).split(sep).join("/"));
   if (signed !== undefined && unlisted.length > 0) throw signed.refused(`${unlisted.join(", ")}: a file the edition's walk read is not in the signed listing with the same bytes, so the node would load what the release check did not hash (node/RULES.md NODE-9)`);
   admitted.set(files.root, Object.freeze({ name: files.name, root: files.root, files: new Map(files.files.map((f) => [f.path, f.sha256] as const)), builtins: new Set(files.builtins) }));
+  // belt-and-suspenders: verifyLockdown above already refuses a process whose lockdown (and so whose load hook) is missing;
+  // this tries the hook on this root's own list, so a list the hook does not apply to (a root spelled otherwise than the
+  // hook reads it) is refused too, not assumed held.
   let held = false;
   try {
     const probe: string = pathToFileURL(join(files.root, "package.json")).href;
