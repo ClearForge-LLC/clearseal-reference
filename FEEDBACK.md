@@ -2622,7 +2622,9 @@ refuses the same start. Three rows found no assertion at first, each closed by a
 create, a directory refusal's reach frozen when made directly, and an unfrozen instance of a core class copied.
 Assertions carrying a child's output now take its file URLs out, so a row reads the test's assertion, not the child's
 stack. Run locally in six capped streams over every row whose stub touches a changed source file: 207 rows, every one
-red by assertion, counted by id; the coverage gate passes.
+red by assertion, counted by id; then the 29 rows whose tests this branch changed though their stubs touch other files,
+and the inventory's row again: 30, red; and after the reduction pass, the 98 rows over the lockdown and the three test
+files it changed: red. The coverage gate passes.
 
 ### 21.4 Adversarial: the stop, the ruling, and two more passes
 
@@ -2667,14 +2669,15 @@ console's carries two. The real tree's stale build had hidden it.
 The step queue's rejections went back to `errorOf`: every function a handler holds converts through `handedCall`, so
 the queue's own conversion was a second copy of one mechanism. `handedCall`'s catch of a synchronous throw is labelled
 `belt-and-suspenders:`. The base cage's labelled refusal in `bytesOf` went with the code it backed (§21.1). The
-inventory's five class lists went: the test reads the lockdown's table, so the classification has one home.
+inventory's five class lists went: the test reads the lockdown's table, so the classification has one home. The
+classification's own capture of `Object.hasOwn` went for the file's existing one, and the helper that takes a child's
+file URLs out of an assertion's message is one fixture (`test/fixtures/child-output.ts`), not three copies.
 
 The compression check in `verifyLockdown` is now a second copy of what the fail-closed check also refuses; the ruling
 asks for it, so it stays, labelled `belt-and-suspenders:`.
 
-Reduction pass (diff): −0 net · 2 duplicates removed · 0 dead paths removed · 2 protected kept · 1 finding below
-- Finding: `unlinked` (a child's output with its file URLs taken out, for an assertion's message) is three lines in
-  each of three test files; one test helper would hold it once.
+Reduction pass (diff): −5 net in its own commit (the earlier two went in with the build, not counted apart) · 4
+duplicates removed · 0 dead paths removed · 2 protected kept · 0 findings below
 
 ### 21.6 Gates
 
