@@ -204,6 +204,16 @@ void describe("CSR-WO-3004 R5, rule (j): the supply boundary checks the bundle a
     assert.ok(findings.some((f) => f.file.startsWith("node_modules/@clearseal/teaching/") && f.rule === "process-referenced"), `the edition's rule (c), as installed:\n${detailed(findings)}`);
   });
 
+  void it("the bundle's export check runs on the edition as the bundle installs it: one whose only fault is an undeclared export, which no static rule reads, is refused (CSR-WO-3004 R8-1)", () => {
+    const src = mkdtempSync(join(DIR, "export-edition-"));
+    cpSync(join(REPO, "packages", "teaching"), src, { recursive: true, filter: (f) => !f.split(/[\\/]/).includes("node_modules") });
+    writeFileSync(join(src, "dist", "index.js"), `${readFileSync(join(src, "dist", "index.js"), "utf8")}\nexport const extra = 1;\n`);
+    const bundle = join(DIR, "export-bundle");
+    buildBundle({ repo: REPO, editionDir: src, out: bundle, tarballs: treeTarballs() });
+    const findings = checkBundle(bundle);
+    assert.deepEqual(findings.map((f) => `${f.file}: ${f.rule}: ${f.detail}`), ["node_modules/@clearseal/teaching/./dist/index.js: export-undeclared: export extra: not declared in package.json clearseal.exports"], detailed(findings));
+  });
+
   void it("an edition named as a package of the core's tree is refused by the bundle tool (rule (g) refuses the name too)", () => {
     const src = mkdtempSync(join(DIR, "ret-edition-"));
     cpSync(join(REPO, "packages", "teaching"), src, { recursive: true, filter: (s) => !s.includes("node_modules") });
