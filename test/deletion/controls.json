@@ -16459,7 +16459,7 @@
     {
       "id": "lockdown-timeline",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3004 R2-2, NODE-8: the lockdown deletes the timeline's globals and leaves the global clock holding the clock alone (the stub leaves them, with the check's clauses for them)",
+      "control": "CSR-WO-3004 R2-2, NODE-8: the lockdown deletes the timeline's globals and leaves the global clock holding the clock alone (the stub leaves them, with the check's clauses for them, and the classification's fingerprint of the timeline names and the clock, CSR-WO-3004a F106, a later layer that refuses the same start)",
       "touches": [
         "packages/core/src/node/lockdown.ts"
       ],
@@ -19677,7 +19677,7 @@
         "packages/core/test/node/lockdown.test.ts"
       ],
       "mustFail": [
-        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, or a classed one whose members are not those classed, and a process as Node makes it passes"
+        "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, a classed one whose members are not those classed, a name on the global object's prototypes, or a self name that is not the global object, and a process as Node makes it passes"
       ]
     },
     {
