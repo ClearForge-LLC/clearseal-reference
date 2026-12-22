@@ -473,10 +473,21 @@ The tags so far, each beside the commit it names. These lines record tags that a
   through the load hook, from a scratch install outside any checkout, with an empty environment, its own working
   directory, no grant to write and a time limit; rule (c) reads every identifier as a reference but in the positions it
   lists as names, so a class's heritage clause no longer hides a forbidden global; and the lockdown deletes the network
-  globals (NODE-11).
+  globals (NODE-11). R9, on the second external red team's findings: one function imports edition code (NODE-12).
+  The node calls `importEdition` in its own locked-down process; the export check and pin reach it only through the
+  core's child loader (`node/edition-loader.ts`), which runs locked down from a scratch install, reads only that
+  install, and returns plain data. A structural test holds the list of every load site. Rule (c) resolves every
+  identifier with the TypeScript checker: a name the file does not bind must be a permitted global. Writes to a
+  global, a member of one, a prototype or `__proto__` are findings, and so is a `then` export, in any form. The import
+  refuses anything but a module namespace.
 
 ### Changed
 
+- **CSR-WO-3004 R9:** `npm run pin` takes `--edition <package dir>` in place of `--definitions <module>`, and loads the
+  edition the node's way, in the core's locked-down child; `--definitions` is refused with the replacement named. The
+  supply boundary refuses a name an edition does not bind unless it is a permitted global, a write to a global or a
+  prototype, a `then` export, and an entry of the tree that is no file, directory or link. Output that carries an
+  edition's text (pin, `npm run boundary`) escapes control and format characters.
 - **CSR-WO-3004 R8:** the lockdown deletes the `fetch`, `WebSocket`, `EventSource` and `XMLHttpRequest` globals from
   the node's process (NODE-11): code that runs there after it, an edition's or an operator's, finds none of them. The supply check reads an edition's one-entry rules (`conditional-exports`, `no-entry`) statically,
   refuses a package name npm would not install, and loads an edition's entry only as JavaScript, as the node does.

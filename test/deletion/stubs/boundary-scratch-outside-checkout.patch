@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -600,7 +600,7 @@ function outsideCheckout(path: string): boolean {
- /** A fresh scratch directory for one export check, outside every checkout, or a reason there is none. */
- function exportScratch(): string {
-   const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), "clearseal-boundary-exports-")));
--  if (!outsideCheckout(scratch) || scratch.startsWith(REPO)) {
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -135,7 +135,7 @@
+  *  one too (test/boundary/supply-boundary.ts). */
+ export function scratchDir(): string {
+   const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), SCRATCH_PREFIX)));
+-  if (!outsideCheckout(scratch)) {
 +  if (!outsideCheckout(scratch) && scratch === "") {
      rmSync(scratch, { recursive: true, force: true });
-     throw new Error(`the system's temporary directory (${tmpdir()}) lies inside a checkout, and the export check runs no edition code there`);
+     throw new Error(`the system's temporary directory (${tmpdir()}) lies inside a checkout, and no edition code runs there`);
    }

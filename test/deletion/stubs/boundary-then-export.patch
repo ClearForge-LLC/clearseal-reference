@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -375,7 +375,7 @@
+     for (const stmt of src.statements) {
+       // R9-3: a module namespace that exports `then` is a thenable: the import that loads the edition resolves through it,
+       // to a value of the edition's choosing. Refused in every file, since `export *` carries a name on.
+-      if (exportedNames(stmt).includes("then")) add("then-export", "then: a module that exports then makes its namespace a thenable, so the import that loads it hands on whatever that then chooses (node/RULES.md NODE-9)");
++      if (exportedNames(stmt).includes("then") && false) add("then-export", "then: a module that exports then makes its namespace a thenable, so the import that loads it hands on whatever that then chooses (node/RULES.md NODE-9)");
+       if (ts.isImportEqualsDeclaration(stmt) && ts.isExternalModuleReference(stmt.moduleReference)) add("core-import", "import = require(): an edition's imports are ES imports, checked by name");
+       if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+         const spec = stmt.moduleSpecifier.text;

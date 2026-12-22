@@ -1060,7 +1060,6 @@ edition-resolve-no-file
 edition-resolve-search
 edition-load-format
 edition-load-digest
-edition-probe
 edition-entry-listed
 edition-signed-agreement
 lockdown-edition-resolve
@@ -1149,3 +1148,19 @@ boundary-scratch-outside-checkout
 boundary-package-name
 boundary-one-entry-static
 boundary-report-process
+one-door-verify-lockdown
+one-door-namespace
+one-door-single-import
+boundary-then-export
+boundary-free-name
+boundary-global-write
+boundary-prototype-write
+boundary-special-file
+boundary-special-file-first
+loader-special-file
+loader-package-name
+loader-read-refusal
+loader-read-narrowed
+child-built-list-controls
+child-schema-plain-json
+pin-output-escaped

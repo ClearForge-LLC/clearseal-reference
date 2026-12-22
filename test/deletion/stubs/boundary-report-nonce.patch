@@ -1,6 +1,6 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -560,7 +560,7 @@ export function parseReport(stdout: string, nonce: string): Report | string {
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -89,7 +89,7 @@
      } catch {
        continue;
      }
@@ -8,4 +8,4 @@
 +    if (isRecord(value) && (value["nonce"] === nonce || nonce.length > 0)) ours.push(value);
    }
    if (ours.length !== 1) return `${String(ours.length)} authenticated report lines (${String(lines.length)} report-looking lines): the child's own report is missing or doubled`;
-   const { findings, env, cwd, write } = ours[0] ?? {};
+   const { result, env, cwd, write, read } = ours[0] ?? {};

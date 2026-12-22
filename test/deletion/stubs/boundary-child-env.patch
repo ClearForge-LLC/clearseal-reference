@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -631,7 +631,7 @@ function checkExports(scratch: string, root: string, name: string, options: Expo
-   const nonce = randomBytes(32).toString("hex");
-   let out: string;
-   try {
--    out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...CHILD_PERMISSIONS, CHILD, join(root, "node_modules", ...CORE_PACKAGE.split("/")), name], { encoding: "utf8", env: { ...CHILD_ENV }, cwd, input: nonce, stdio: ["pipe", "pipe", "pipe"], timeout, killSignal: "SIGKILL" });
-+    out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...CHILD_PERMISSIONS, CHILD, join(root, "node_modules", ...CORE_PACKAGE.split("/")), name], { encoding: "utf8", env: { ...process.env, ...CHILD_ENV }, cwd, input: nonce, stdio: ["pipe", "pipe", "pipe"], timeout, killSignal: "SIGKILL" });
-   } catch (err) {
-     // An edition that crashes the check, exits it early or outruns its limit is refused, not waved through.
-     const e = err as { code?: string; signal?: string | null; stderr?: string; message?: string };
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -228,7 +228,7 @@
+     try {
+       out = execFileSync(process.execPath, [...LOCKDOWN_FLAGS, ...childPermissions(install), child, name, purpose], {
+         encoding: "utf8",
+-        env: { ...given },
++        env: { ...process.env, ...given },
+         cwd,
+         input: `${nonce}\n${JSON.stringify(options.request ?? {})}`,
+         stdio: ["pipe", "pipe", "pipe"],

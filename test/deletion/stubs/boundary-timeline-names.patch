@@ -1,6 +1,6 @@
 --- a/packages/core/test/boundary/supply-boundary.ts
 +++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -102,9 +102,7 @@ const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:
+@@ -100,9 +100,7 @@
  /** Globals that load code or reach out without an import: refused wherever they are referenced. The network globals are
   *  the lockdown's one list (NODE-11), which deletes them too. */
  export const FORBIDDEN_GLOBALS: ReadonlySet<string> = new Set(["eval", "Function", ...NETWORK_GLOBALS, "globalThis", "global", "require", "module", "Proxy", "Reflect",
@@ -8,6 +8,6 @@
 -  // lockdown removes; named here too, so an edition that counts on them is refused before any node runs it.
 -  "Performance", "PerformanceEntry", "PerformanceMark", "PerformanceMeasure", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceResourceTiming"]);
 +]);
- /** The core's controls by name: an edition that names one is building its own. */
- const CONTROL_NAMES = new Set(["PinGate", "PinnedRegistry", "buildManifest", "serializeManifest", "parseManifest", "Admission", "loadPinnedRegistry", "startTransport", "startNode", "startNodeFromEnv", "captureSettings", "PreparedNode", "runNode"]);
- 
+ /**
+  * (c) CSR-WO-3004 R9-2: the globals an edition may name. V8 resolves a name no scope of the file binds against the global
+  * scope, whose object inherits from Object.prototype; so an accessor defined on any prototype in that chain is reached

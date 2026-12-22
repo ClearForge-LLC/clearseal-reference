@@ -664,7 +664,9 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
     itself down and imports it through the core's one import (node/RULES.md NODE-9, NODE-10), with none of the
     operator's variables, an empty working directory of its own outside any checkout, no grant to write (Node's
     permission model), and a time limit, at which an edition still running is refused. Before R8 the export check ran
-    an edition with a finding, unlocked, as the operator, in the repository.
+    an edition with a finding, unlocked, as the operator, in the repository. Since R9 that child is the core's one
+    loader for every purpose but the node's own (`node/edition-loader.ts`, node/RULES.md NODE-12), and pin goes
+    through it too.
     - Red-proofs (`test/boundary/supply-boundary.test.ts`): "red-proof R8-1: an edition that writes a file at import is
       refused by its static findings, and none of its code runs"; "red-proof R8-1: the export check alone, with no
       static rule before it, runs the same edition under no grant to write: it is refused at its import, and writes
@@ -677,8 +679,9 @@ RI-44, RI-47); every installed tree is checked against its bundle, with the chec
       clause, and the bundle's check refuses the bundle without running any of its code".
     - **Limits.** On Windows the platform's process launcher adds the few variables a Windows process needs (its
       system and user directories, `PATH`, `TEMP`) to the child's empty environment; those names, and only those, are
-      allowed there. The child reads files anywhere: it must read the core, its tree, the edition and itself, and the
-      edition reads nothing (rule (c) leaves it no `process`, rule (i) no file module). The copy is taken after the
+      allowed there. Since R9 (FEEDBACK RT8-3) the child's read grant is its scratch install alone: the core, its tree,
+      the edition and itself, so it reads no other process's state (`/proc/<parent>/environ`) or any file outside.
+      Node 24's permission model does not limit the network (node/RULES.md NODE-12's limits). The copy is taken after the
       static rules read the edition's directory; a process of the operator's own that rewrites that directory between
       the two is outside what the check defends against.
   - Red-proofs (`test/boundary/bundle.test.ts`): "the teaching edition's bundle passes"; "a package the repository's

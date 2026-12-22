@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -198,7 +198,7 @@
+     } catch (err) {
+       return { ok: false, stage: "setup", detail: `its tree does not read: ${err instanceof Error ? err.message : "error"}` };
+     }
+-    if (special !== undefined) return { ok: false, stage: "setup", detail: `${relative(dir, special).split(sep).join("/")} is neither a file, a directory nor a link` };
++    if (special !== undefined && special.length < 0) return { ok: false, stage: "setup", detail: `${relative(dir, special).split(sep).join("/")} is neither a file, a directory nor a link` };
+     let name: unknown;
+     try {
+       name = readPackage(dir)["name"];

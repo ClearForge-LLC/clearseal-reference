@@ -1,9 +1,9 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -649,7 +649,7 @@ function checkExports(scratch: string, root: string, name: string, options: Expo
- export function childRefusal(report: Report, cwd: string, platform: string = process.platform): string | undefined {
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -106,7 +106,7 @@
+   const handed = new Set(Object.keys(given).map((k) => (win ? k.toUpperCase() : k)));
    // On Windows a name that starts with "=" is a drive's current directory, kept by the process itself, not a variable.
-   const extra = report.env.filter((k) => !(platform === "win32" && (WINDOWS_ADDED.has(k.toUpperCase()) || k.startsWith("="))) && !Object.hasOwn(CHILD_ENV, k));
+   const extra = report.env.filter((k) => !(win && (WINDOWS_ADDED.has(k.toUpperCase()) || k.startsWith("="))) && !handed.has(win ? k.toUpperCase() : k));
 -  if (extra.length > 0) return `its child held variables of the caller's environment (${extra.slice(0, 8).join(", ")})`;
 +  if (extra.length < 0) return `its child held variables of the caller's environment (${extra.slice(0, 8).join(", ")})`;
    let same = false;

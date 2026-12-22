@@ -17,8 +17,10 @@ operator's files are containment's CNT-12.
   - A static list still works. It is copied and frozen the same way, so a getter can no longer answer twice.
   - So the pinned definition is the one the settings built. A settings change that changes a definition is drift,
     and is refused under `PIN_STRICT`.
-  - `npm run pin -- approve` builds the list the same way, from the environment it is run in. An operator pins with
-    the node's environment.
+  - `npm run pin -- approve --edition <package dir>` builds the list the same way, from the environment it is run in,
+    and loads the edition the node's way (NODE-12): in the core's locked-down child, through the one import, handed
+    only the variables under the edition's own prefix. Only the diff and the manifest come back, as data. An operator
+    pins with the node's environment.
   - The supply boundary checks the list the function builds with no variable set. A build under other settings is
     judged at start by the pin gate and the registry's exec refusal (N7).
   - Red-proofs (`test/node/start.test.ts`):
@@ -187,9 +189,9 @@ edition before it is installed, and the lockdown holds the node's process whatev
     judged by the core's hook alone: a verified release's hooks refuse every module they did not list by their own
     error, and before that was so every verified start was refused (found by R2's deletion baseline, fixed in R2).
   - **Limits.** A module already in Node's cache is not loaded again, so the hook never sees it: a module the operator
-    loaded before the lockdown (the launcher's trust, NODE-3's limits) is served as it was. `pin approve` and
-    `pin diff` (`pinning/cli.ts`) import the edition without the lockdown: they are the operator's tools, run on the
-    edition the operator is about to approve, never by the node. An edition reaches `node:module` (and so a hook of
+    loaded before the lockdown (the launcher's trust, NODE-3's limits) is served as it was. Since CSR-WO-3004 R9, pin
+    loads an edition the node's way, through the core's locked-down child (NODE-12), so no tool of this repository
+    imports an edition without the lockdown. An edition reaches `node:module` (and so a hook of
     its own) only through `process`, which this rule and NODE-2 close. The static layer reads each `package.json` with
     the strict reader, so a key given twice (a shape Node and a lenient reader read apart, FEEDBACK F22) is a finding,
     not a guess; the hook judges Node's own answer either way.
@@ -268,7 +270,13 @@ edition before it is installed, and the lockdown holds the node's process whatev
     a loader of the edition's own needs `process` or a built-in the boundary refuses (`node:worker_threads`,
     `node:module`) in a file on the list, and the list is what loads: the boundary's static rules hold for every file
     the node runs of an edition. Which built-ins those files may import is NODE-10's, held by the hook too.
-  - **Limits.** `pin approve` and `pin diff` import an edition without the lockdown (NODE-7's limits). A caller of
+  - **What the import yields** (CSR-WO-3004 R9-3, FEEDBACK RT8-2) must be a module namespace
+    (`util.types.isModuleNamespaceObject`), or the import is refused. An entry that exports `then` makes its namespace
+    a thenable, which the import's own promise resolves through, so the importer would take whatever that `then`
+    chose. The boundary refuses a `then` export in any form, in every file (rule (c)). The runtime check alone does not
+    hold every case: a `then` that resolves with another module's namespace passes it, since that is one. The node
+    then serves that module's exports, which the export check, importing the same way, also sees and judges.
+  - **Limits.** A caller of
     `startNode` that imported the edition itself holds it to nothing here (NODE-3's limits): the rule holds on the
     entry. A module already in Node's cache is not loaded again. The list is keyed by the kernel's real path. The adversarial
     pass measured on Linux; CI's suite runs the tests on Windows too, where a path can be spelled two ways (a short
@@ -343,3 +351,39 @@ edition before it is installed, and the lockdown holds the node's process whatev
     network global, so it does not load, and reaches nothing"; (`test/node/lockdown.test.ts`) "NODE-11 (R8-2): after the
     lockdown no network global is defined, by any name the lockdown removes; the check refuses a process where one was
     fixed first, or sits on a prototype of the global object".
+
+- **NODE-12** **One function imports edition code** (CSR-WO-3004 R9; FEEDBACK F71, the R8 and R9 Criticals). Each was a
+  second path that ran edition code outside the node's lockdown: the export check's own import (R8), then pin's
+  (R9: an edition that defines an accessor on `Object.prototype` and reads it through a name it never binds reached the
+  global object, and so `process`, in the operator's process).
+  - **The one door** is `importEdition` (`node/edition-files.ts`). It refuses to run in a process `verifyLockdown()`
+    does not pass, holds the edition to its walked list (NODE-9), and requires a module namespace back.
+  - **The node** calls it in its own locked-down process (`node/cli.ts`). Its handlers run there, so it keeps the
+    edition's values.
+  - **Every other purpose** goes through the core's child loader, `loadEdition` (`node/edition-loader.ts`): the export
+    check (`exports`) and pin (`pin`). Its child (`node/edition-child.ts`) locks itself down, then calls
+    `editionFilesFor` and `importEdition`, and does its purpose's work there. Only plain data crosses back, on the one
+    report line that carries the nonce the child read from stdin. The child runs:
+    - from a scratch copy of the core and the edition, outside any checkout;
+    - in an empty working directory of its own;
+    - with exactly the variables its caller hands it (pin: those under the edition's prefix; the export check: none);
+    - with no write grant, and a read grant of its scratch install alone (FEEDBACK RT8-3);
+    - under a time limit, killed when it is reached.
+    A report that says the child ran otherwise is refused. An entry of the edition's tree that is no file, directory or
+    link (F68), or a name npm would not install (F69), is refused before anything is copied.
+  - **Limits.** Node 24's permission model limits the file system, child processes, workers, addons and WASI. It does
+    not limit the network: a child that could reach a connection could still open one. The child is locked down, so
+    edition code holds no network global (NODE-11). Its built-ins are held to those it declares (NODE-10).
+  - **Held by** `test/node/one-door.test.ts`, built from FEEDBACK §17.0's list. It reads every source file of the
+    repository with the TypeScript parser, and lists by file, count and row each load of a computed or edition
+    specifier. The load of an edition's entry must be `importEdition`'s. The test also lists the static imports of the
+    teaching edition's source, and every file whose text a child runs. A new site fails it until it is named.
+  - Red-proofs (`test/pinning/cli.test.ts`):
+    - "red-proof: an edition that reaches the global object through a prototype getter, wherever no lockdown ran,
+      reaches nothing under pin approve", and its control;
+    - "pin's child holds only the edition's own variables, runs in a directory of its own outside any checkout, and
+      cannot write".
+  - Red-proofs (`test/node/edition-files.test.ts`): "CSR-WO-3004 R9 (NODE-12): without the lockdown, the one import
+    refuses to run, and the edition never runs".
+  - Red-proofs (`test/node/then-export.test.ts`): the static refusal, the export check alone, the node alone, and the
+    limit.

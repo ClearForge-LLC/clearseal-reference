@@ -1,11 +1,11 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -639,7 +639,7 @@ function checkExports(scratch: string, root: string, name: string, options: Expo
-     return failed((e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "");
-   }
-   const report = parseReport(out, nonce);
--  if (typeof report === "string") return failed(report);
-+  if (typeof report === "string") return [];
-   const wrong = childRefusal(report, cwd);
-   return wrong === undefined ? report.findings : failed(wrong);
- }
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -244,7 +244,7 @@
+       return { ok: false, stage: "run", detail: (e.stderr ?? e.message ?? "").trim().split("\n")[0] ?? "" };
+     }
+     const report = parseReport(out, nonce);
+-    if (typeof report === "string") return { ok: false, stage: "run", detail: report };
++    if (typeof report === "string") return { ok: true, result: { findings: [] } };
+     const wrong = childRefusal(report, cwd, given);
+     return wrong === undefined ? { ok: true, result: report.result } : { ok: false, stage: "run", detail: wrong };
+   } finally {

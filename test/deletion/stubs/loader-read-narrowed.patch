@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -44,7 +44,7 @@
+ const WINDOWS_ADDED: ReadonlySet<string> = new Set(["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "PATH", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "WINDIR"]);
+ 
+ /** The child's permission flags: reading the install under `install` alone, and no other grant. */
+-export const childPermissions = (install: string): string[] => ["--permission", `--allow-fs-read=${install}`];
++export const childPermissions = (install: string): string[] => ["--permission", "--allow-fs-read=*"];
+ 
+ export type Purpose = "exports" | "pin";
+ 

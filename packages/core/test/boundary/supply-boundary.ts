@@ -13,7 +13,11 @@
 //   (c) `process` and `import.meta` are not referenced at all (by name, alias, destructuring,
 //       parentheses or computed access), and neither is a forbidden global. Every identifier is read as a reference
 //       but in the positions `isReference` lists as names, so a position it never met is a reference, refused
-//       (CSR-WO-3004 R8-2: a class's heritage clause was read as a type, and hid a network global);
+//       (CSR-WO-3004 R8-2: a class's heritage clause was read as a type, and hid a network global). Every reference is
+//       bound with the TypeScript checker, and one the file does not bind must be a global PERMITTED_GLOBALS names
+//       (CSR-WO-3004 R9-2: V8 resolves an unbound name through the global object's prototype chain). A write to a
+//       global, a member of one or a prototype, and any __proto__ write, is a finding too, the lockdown's second layer;
+//       and so is a `then` export, in any form (R9-3: it makes the module's namespace a thenable);
 //   (d) no property of a namespace import of the core is read, even a type-only one's;
 //   (e) so process.getBuiltinModule, createRequire, loadEnvFile and every other process member are
 //       unreachable: (c) removes process itself;
@@ -42,11 +46,13 @@
 //       edition passes (a) to (i), and no package of the tree declares install-time code (CSR-WO-3004 R5).
 //   (k) the check is never where an edition's code runs unchecked (CSR-WO-3004 R8-1, R8-3): no code of the edition runs
 //       while any finding stands, of any rule, the bundle's core judged by its bytes first; the export check then runs
-//       it as a node would, in a child that locks itself down and imports the edition through the core's one import
-//       (node/RULES.md NODE-9, NODE-10), from a copy installed beside a copy of the core in scratch outside any checkout,
-//       with none of the caller's variables, an empty working directory of its own, no grant to write (Node's
-//       permission model), and a time limit.
-// The kinds are listed in KINDS, and the child's checks name them too; an edition imports no value of the core.
+//       it as a node would, in the core's child loader (node/edition-loader.ts; node/RULES.md NODE-12, R9), which locks
+//       itself down and imports the edition through the core's one import (NODE-9, NODE-10), from a copy installed
+//       beside a copy of the core in scratch outside any checkout, with none of the caller's variables, an empty
+//       working directory of its own, no grant to write, a grant to read its install alone (Node's permission model),
+//       and a time limit.
+// The kinds are listed in KINDS, and the core's child (node/edition-child.ts) names them too; an edition imports no
+// value of the core.
 //
 // What this is and is not: DEFENSE IN DEPTH. Static reading of JavaScript is best effort against a
 // hostile author, not a sandbox, and an author with arbitrary code in the node's process can defeat
@@ -56,7 +62,7 @@
 // operator named (CSR-WO-1007a §1.1), the transport serves only a genuine PinnedRegistry, and a tool
 // reaches out only through its cage. The export rules run in a fresh child process per edition, so an
 // edition cannot patch the checker's own built-ins, and the child's report is authenticated by a nonce
-// the loaded entry never sees (checkExports), so an entry that prints a result of its own is refused;
+// the loaded entry never sees (node/edition-loader.ts), so an entry that prints a result of its own is refused;
 // an entry with arbitrary code could still look for the nonce in its own process's memory, which is
 // why dist/, where the entry usually lives, is read by these same static rules (CSR-WO-1007a, F3), and why
 // the export check runs only an edition they admit, under rule (k).
@@ -84,7 +90,7 @@ export interface Finding {
 }
 
 /** The kinds an edition may export. The structural check for each runs in the child
- *  (supply-boundary-child.ts); `null` marks a kind the architecture names but the core does not define
+ *  (node/edition-child.ts); `null` marks a kind the architecture names but the core does not define
  *  yet, so nothing can be that kind today. A deploy scaffold is bin/ and its configuration, not an
  *  export (CSR-WO-1007 §1.2). */
 export const KINDS: Readonly<Record<string, "checked" | null>> = Object.freeze({

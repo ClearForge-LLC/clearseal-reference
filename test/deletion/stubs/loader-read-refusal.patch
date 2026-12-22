@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -115,7 +115,6 @@
+   }
+   if (!same) return "its child ran in another working directory than its own empty one";
+   if (report.write) return "its child could write files";
+-  if (report.read) return "its child could read outside its own install";
+   return undefined;
+ }
+ 

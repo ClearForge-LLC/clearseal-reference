@@ -1,13 +1,13 @@
 --- a/packages/core/src/pinning/cli.ts
 +++ b/packages/core/src/pinning/cli.ts
-@@ -146,10 +146,6 @@
-     out(formatDiff(lines));
+@@ -190,10 +190,6 @@
+     out(formatDiff(lines.map((l) => ({ ...l, name: printable(l.name) }))));
      const changed = lines.some((l) => l.status !== "unchanged");
      if (args.command === "diff") return changed ? 1 : 0;
 -    if (!args.yes) {
 -      err("approve writes the manifest only with --yes, after the diff above has been read");
 -      return 2;
 -    }
-     writeFileSync(args.manifest, serializeManifest(buildManifest(definitions)));
-     const d = definitionsOf(definitions);
-     out(`approved: ${args.manifest} written with ${String(d.tools.length)} tool(s), ${String(d.resources.length)} resource(s), ${String(d.resourceTemplates.length)} resource template(s) and ${String(d.prompts.length)} prompt(s)`);
+     const manifest = said["manifest"];
+     const counts = said["counts"] as Record<string, unknown> | undefined;
+     if (typeof manifest !== "string" || typeof counts !== "object" || counts === null) throw new Error("the child's manifest is not one");

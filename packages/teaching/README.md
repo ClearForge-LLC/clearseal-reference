@@ -155,7 +155,8 @@ concurrently, on a real node.
 names its roots, and the domain is hashed. Moving a store is a code change (the roots in
 `src/notes.ts`) that changes the tools' hashes, so the node refuses to start until the operator
 re-approves the committed manifest:
-`npm run pin -- approve --definitions <definitions for the new root> --manifest <file> --yes`. The
+`npm run pin -- approve --edition <this package's directory> --manifest <file> --yes`, which loads the edition the
+node's way, in the core's locked-down child (`node/RULES.md` NODE-12). The
 root is not a variable, and the manifest is the operator's to name, never the edition's.
 
 The committed manifest, `pins/teaching.json`, pins the default roots. Its drift test fails CI when

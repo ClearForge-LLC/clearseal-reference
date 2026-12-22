@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -445,7 +445,7 @@
+       if (ts.isCallExpression(node) && DEFINING_METHODS.has(accessedName(node.expression) ?? "") && (ts.isPropertyAccessExpression(node.expression) || ts.isElementAccessExpression(node.expression))) written.push(node.expression.expression);
+       for (const w of written) {
+         const root = chainRoot(w);
+-        if (accessedName(w) === "__proto__") add("prototype-write", `${w.getText(src).slice(0, 80)}: an edition sets no object's prototype by __proto__`);
++        if (accessedName(w) === "__proto__" && false) add("prototype-write", `${w.getText(src).slice(0, 80)}: an edition sets no object's prototype by __proto__`);
+         else if (root !== undefined && !boundHere(root, src, checker) && isReference(root)) add("global-write", `${w.getText(src).slice(0, 80)}: an edition writes to no global, no member of one and no prototype (the lockdown freezes them; this is its second layer)`);
+       }
+ 

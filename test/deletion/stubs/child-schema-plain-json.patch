@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -153,7 +153,6 @@
+   },
+   "configuration-schema": (v) => {
+     if (!isObject(v) || isProxy(v) || getDescriptor(v, "type")?.value !== "object") return "a JSON Schema object with type object";
+-    if (!plainJson(v)) return "plain JSON data";
+     return undefined;
+   },
+   cage: (v) => {

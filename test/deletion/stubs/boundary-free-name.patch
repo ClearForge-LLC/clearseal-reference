@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -432,7 +432,7 @@
+         if (CONTROL_NAMES.has(t)) add("control-constructed", `${t}: the core's gate, registry and transport are built by the core alone`);
+         if (typeOnly.has(t)) add("type-import-as-value", `${t}: imported from the core as a type, used as a value`);
+         // R9-2: a free name, which a getter on Object.prototype could answer for, must be a global an edition may use.
+-        if (t !== "process" && !FORBIDDEN_GLOBALS.has(t) && !CONTROL_NAMES.has(t) && !PERMITTED_GLOBALS.has(t) && !boundHere(node, src, checker)) add("free-name", `${t}: no binding in this file, so V8 resolves it in the global scope and its prototype chain; an edition names only its own bindings and the globals it may use`);
++        if (t !== "process" && !FORBIDDEN_GLOBALS.has(t) && !CONTROL_NAMES.has(t) && !PERMITTED_GLOBALS.has(t) && !boundHere(node, src, checker) && false) add("free-name", `${t}: no binding in this file, so V8 resolves it in the global scope and its prototype chain; an edition names only its own bindings and the globals it may use`);
+       }
+       // R9-2, defence in depth (the lockdown freezes the built-ins at run time): no write to a global, a member of one or a
+       // prototype, by assignment, update, delete or a defining call; and no write of __proto__ anywhere.

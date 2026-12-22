@@ -249,7 +249,7 @@
   },
   {
     "control": "CSR-WO-3004 R3, NODE-9: the lockdown judges a file: URL named outright before any resolver reads it (node/lockdown.ts), so on a verified release the edition check's probe is refused by NODE-9 and not first by the release's own hooks",
-    "reason": "it differs from the judgement after resolution only where Node spells the release root otherwise than the kernel's real path, which on CI is a Windows runner's short temporary directory name; the deletion job runs on Linux, where both spellings are one and the stub stays green (measured: its row run here stayed green, and removing it failed every verified start in CI's Windows suite). The probe's refusal itself has its row (edition-probe)"
+    "reason": "it differs from the judgement after resolution only where Node spells the release root otherwise than the kernel's real path, which on CI is a Windows runner's short temporary directory name; the deletion job runs on Linux, where both spellings are one and the stub stays green (measured: its row run here stayed green, and removing it failed every verified start in CI's Windows suite). The probe itself is belt-and-suspenders after the lockdown check (exempt below)"
   },
   {
     "control": "CSR-WO-3004 R4, RI-40: the README's release recipe and every workflow's install and pack commands carry --ignore-scripts on their own command line",
@@ -278,5 +278,9 @@
   {
     "control": "The bundle-offline CI job (.github/workflows/ci.yml, .github/scripts/bundle-offline.sh)",
     "reason": "workflow-level, not a package control: it runs the documented install and the start-side suite in a network namespace with no route out, and fails unless the namespace reaches nothing"
+  },
+  {
+    "control": "CSR-WO-3004 R3, NODE-9: the import tries the hook on a file of the edition that no walk reads, and refuses unless it is refused (node/edition-files.ts)",
+    "reason": "belt-and-suspenders, labelled at the site since CSR-WO-3004 R9: importEdition now first refuses a process that is not locked down (row one-door-verify-lockdown), and the lockdown installs the hook, so the case the probe's old test made (no hook) is refused before the probe runs; it is kept for a list the hook does not apply to, which no test can make on the Linux deletion job (the root's spellings are one there)"
   }
 ]

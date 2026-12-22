@@ -296,9 +296,17 @@ holds, and the severity of F60 to F62 is for the gate to confirm. R7 is parked (
 | F65 | **The external red team, confirmed by the architect.** Rule (c) read an identifier in a class's heritage clause as a type, so a network global named only there passed the boundary, and the class handed it back at run time | rule (c), NODE-11 | High; fixed (R8) | The boundary reads every identifier as a reference but in the name positions it lists, tested over every value position against every forbidden name; the lockdown deletes the network globals, so either layer alone holds | No; fixed |
 | F66 | **The external red team.** The export check had no time limit, so an edition that kept its import running held the check forever | rule (k) | Low; fixed (R8) | A time limit and a kill signal; the edition is refused at the limit | No; fixed |
 | F67 | **R8's adversarial pass, reproduced by the builder.** After the lockdown the global object still holds, under a symbol key, the dispatcher the global `fetch` used, which opens a connection without it; it is created when the core's lockdown module loads, and the lockdown's check reads names only. An edition reaches it only through the global object, which also holds `process`, so it adds nothing to what that object already gives. The boundary refuses every name for the global object, and a reachability sweep from what an edition holds (about 16,000 objects, after the lockdown) found no route to it | NODE-11 | Low; stated (R8) | NODE-11's text says the lockdown removes the globals by name and that the global object is held by the boundary, not that no route exists; the property cannot be deleted (it is not configurable) | **Confirm** |
-| F68 | **R8's adversarial pass.** A named pipe in an edition's source directory stops the static check before its export check's time limit applies: one named as a nested `package.json` is read and blocks; one under another name is skipped by the walk, and the copy into scratch then throws, which refuses the edition by exception rather than a finding. npm extracts no named pipe, so a bundle cannot carry one | rules (h), (k) | Low; open | The walk refuses any entry that is neither a regular file nor a directory, and no reader of the check opens one | **Confirm** for the next round |
-| F69 | **R8's adversarial pass.** The export check alone (`runExportCheck`), exported for the tests, does not check the edition's name itself: a name with dot segments copies outside its scratch directory. `checkEdition` runs it only after the static rules refuse such a name | rule (k), the tests' entry point | Low; open | The export check refuses a name npm would not install on its own | **Confirm** for the next round |
+| F68 | **R8's adversarial pass.** A named pipe in an edition's source directory stops the static check before its export check's time limit applies: one named as a nested `package.json` is read and blocks; one under another name is skipped by the walk, and the copy into scratch then throws, which refuses the edition by exception rather than a finding. npm extracts no named pipe, so a bundle cannot carry one | rules (h), (k) | Low; fixed (R9) | The core's walk returns every entry that is neither a file, a directory nor a link; the boundary refuses each by name and reads nothing more, and the loader refuses the tree before it reads its `package.json` | No; fixed |
+| F69 | **R8's adversarial pass.** The export check alone (`runExportCheck`), exported for the tests, does not check the edition's name itself: a name with dot segments copies outside its scratch directory. `checkEdition` runs it only after the static rules refuse such a name | rule (k), the tests' entry point | Low; fixed (R9) | The core's loader refuses a name npm would not install, whoever calls it; tested through the export check alone | No; fixed |
 | F70 | **R8, found by the builder in the full check.** Suites that start a node in their own process called the global `fetch` after its lockdown, which R8 deletes | the tests | Low; fixed (R8) | Each such module keeps its own reference, taken when it loads; NODE-11 says so | No; fixed |
+| F71 | **A further outside review of R8's head, confirmed by the architect.** An edition the boundary admitted defined an accessor on `Object.prototype` and read it through a name it never bound, which V8 resolves through the global object's prototype chain, so the accessor ran with the global object, and through it `process`, in reach. The node's lockdown freezes `Object.prototype` first, but `pin approve` imported the edition in the operator's process with no lockdown: R8's Critical class, a second road to edition code | NODE-12, rule (c), `pinning/cli.ts` | Critical; fixed (R9) | One function imports edition code; pin and the export check reach it only through the core's locked-down child loader, and a structural test holds every load site to FEEDBACK §17.0's list. Rule (c) refuses every name a file does not bind unless it is a permitted global, and writes to the built-ins | No; fixed |
+| F72 | **The same review (RT8-2).** An entry that exports `then` makes its module namespace a thenable, so the import resolves to whatever that `then` chooses, not the edition's namespace | NODE-9, rule (c) | Medium; fixed (R9) | The one import requires a module namespace back; the boundary refuses a `then` export in any form. Stated limit: a `then` that resolves with another module's namespace passes the runtime check; the static rule refuses it, and without the boundary the export check sees the namespace the node takes | No; fixed |
+| F73 | **The same review (RT8-3).** The export check's child could read any file, `/proc/<parent>/environ` included | NODE-12 | Low; fixed (R9) | The child's read grant is its scratch install; a report that says it can read outside is refused. Node 24's permission model does not limit the network, stated in NODE-12's limits | No; fixed |
+| F74 | **The same review (RT8-4).** The list a definitions builder built was checked for its shape but not walked for controls, and a configuration schema's JSON-ness was judged by stringifying it, which runs its own `toJSON` | rule (k) | Low; fixed (R9) | The built list is walked as an exported one is; the schema is plain JSON by its structure | No; fixed |
+| F75 | **The same review (RT8-5).** The boundary's command and pin printed an edition's own text as it came, so an escape sequence reached the operator's terminal | rule (k), pin | Low; fixed (R9) | Both escape control and format characters with release's `printable`; pin's own copy is gone | No; fixed |
+| F76 | **R9, a decision.** The permitted globals are every own property of the global object after the lockdown except those that load code, reach the process or the global object, hide what they do, or reach another thread or process-wide state (about 110 names). The first-party editions use 23 of them | rule (c) | Low; decision-needed | Kept wide: each is found on the global object before any prototype, so none is the class; narrowing to the names used is a policy choice | **Confirm** |
+| F77 | **R9, a stated limit.** Rule (c)'s write check follows a write's target to a global by name, not through an alias (`const p = Object.getPrototypeOf({}); p.x = 1`) | rule (c) | Low; stated (R9) | The lockdown freezes the built-ins (NODE-3), so such a write throws; the static check is its second layer, tested to name each direct form and to pass the alias | No; logged |
+| F78 | **R9, found by the builder.** The hostile teaching tests built each hostile edition's manifest by importing it into the test runner's own process, which ran the edition's load-time code there | `packages/teaching/test/hostile.ts` | Low; fixed (R9) | The manifest is built from the test's own copy of the tool | No; fixed |
 
 ## 2. What was built
 
@@ -1663,3 +1671,67 @@ command-line tools, scripts, teaching, spikes, harness) is read with the TypeScr
 string literal naming a built-in or a module of this repository that is no edition passes. Every other is listed by
 file and count with its row above, and `importEdition`'s is the only one that may take an edition's path. A static
 import of an edition's source is listed the same way (row 10). A new site fails the test until it is named.
+
+### 17.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R9-1, the loader | a road to edition code other than the node's (F71) | `loadEdition` (`node/edition-loader.ts`) runs `node/edition-child.ts` from a scratch copy of the core and the edition: locked down first, then `editionFilesFor` and `importEdition`, its purpose's work there, and one nonce-bound report line of plain data back. The export check's child moved into the core as its `exports` purpose; the boundary's own child is gone | NODE-12, rule (k) |
+| R9-1, the one door | the same | `importEdition` runs `verifyLockdown()` first, so no process that is not locked down imports an edition; its hook probe, now after that check, is labelled belt-and-suspenders | NODE-12, NODE-9 |
+| R9-1, pin | pin imported the edition unlocked, as the operator | `npm run pin` takes `--edition <package dir>` and loads through the loader in two phases: the schema's prefix first, then the definitions with the variables under that prefix alone. The parent parses the manifest before the child runs and writes only what it re-parses from the child's | NODE-1, NODE-12 |
+| R9-1, the structural test | a new road added unseen | `test/node/one-door.test.ts`, from §17.0: every load site by file, count and row; the edition's entry in `importEdition` alone; static imports of the teaching edition's source; `createRequire`, `import.meta.resolve` and `Worker`; every file whose text a child runs | NODE-12 |
+| R9-2 | a name the file does not bind, answered by an accessor on a prototype of the global object (F71) | Rule (c) binds every identifier with the TypeScript checker (one program per file, no library, the file a module). A name with no value binding in the file (a type, an interface, an ambient or JSDoc declaration, a body-less signature, a type-only import, `arguments` at the top) must be in `PERMITTED_GLOBALS`. A write to a global, a member of one or a prototype (assignment, compound, update, `delete`, destructuring and loop targets, the defining calls of `Object`, and `__defineGetter__`/`__defineSetter__`), and any `__proto__` write, is a finding | rule (c) |
+| R9-3 | the thenable namespace (F72) | `importEdition` requires `util.types.isModuleNamespaceObject`; the boundary refuses a `then` export in every form, in every file | NODE-9, rule (c) |
+| R9-4 | RT8-3 to RT8-5, F68, F69 | F73 to F75, F68, F69 as their rows say | NODE-12, rule (k) |
+| hostile.ts:77 | the test runner imported hostile editions (F78) | the manifest from the test's own data | §17.0 row 9 |
+
+Decisions, with what was measured:
+- **One loader, two ways out** (§17.0's reading, Confirm). The node keeps the values in its own locked-down process;
+  every tool gets data back from the child.
+- **The read grant.** `--allow-fs-read=<install>` alone runs the lockdown, the walk, the hook and the import on Node
+  24.21 (Linux, measured); `/proc/<parent>/environ` is refused, and the child reports whether it can read the install's
+  parent. CI's Windows leg runs the same suites.
+- **The permitted globals** (F76, Confirm). Every own property of the global object after the lockdown, less those that
+  load code, reach the process or the global object, hide what they do, or reach another thread. Measured: the
+  first-party editions and probes use 23 free names, all in the list. A test locks a child down and finds each name an
+  own property of the global object.
+- **The binder.** `getSymbolAtLocation` on a per-file program. A declaration counts only if V8 makes a binding of it in
+  that file; the matrix below is the check.
+
+### 17.2 Tests and red-proofs
+
+- **`test/boundary/free-names.test.ts`** (new). 35 unbound uses and 17 bound ones are each run first under V8, in a
+  child with no lockdown and an accessor on `Object.prototype` under the case's name. The boundary must name every case
+  where the accessor fired and none where it did not. The cases include:
+  - reads, writes, compound writes, updates, destructuring and loop targets;
+  - escapes, class fields, computed keys and default parameters;
+  - ambient, interface, type alias, type-only import, JSDoc typedef, global augmentation and body-less signature;
+  - a block's function outside its block, and files with no import or export.
+
+  A control shows no other rule names any case. The permitted list is held in a locked-down child. Every write form is
+  refused; the alias limit and a fresh object pass.
+- **`test/node/then-export.test.ts`** (new, loopback only):
+  - 12 export forms are refused, and so is a `then` carried on by `export *`, where it is given;
+  - the export check alone refuses a thenable by the namespace check;
+  - signed and started by the core's entry with the release check on, the node refuses it;
+  - the sibling-namespace limit is refused statically, and the export check judges the sibling's exports.
+- **`test/node/one-door.test.ts`** (new). It holds §17.0's list. A planted computed import in core source fails it
+  (measured).
+- **`test/pinning/cli.test.ts`**:
+  - the prototype-accessor edition reaches nothing under `pin approve`, and its control, the same edition imported
+    with no lockdown, does reach `process`;
+  - pin's child holds the edition's variables alone, runs outside any checkout, and cannot write;
+  - an edition's escape sequence is printed escaped, and forges no line;
+  - `--definitions` is refused, naming `--edition`.
+- **`test/boundary/supply-boundary.test.ts`**:
+  - RT8-4: a builder's accessor is a control, and a schema with `toJSON`, a `Map` or a class instance is no plain JSON;
+  - F68: a named pipe at four places is refused by name, by the static rules and by the export check, each in a child
+    with a time limit; the test skips on Windows, declared;
+  - F69: the export check alone refuses four names;
+  - the report and refusal tests carry the read grant.
+- **`test/boundary/bundle.test.ts`**: the boundary's command prints an escape sequence, a forged summary line and a
+  right-to-left mark escaped, with one summary line.
+- **`test/node/edition-files.test.ts`**: without the lockdown the one import refuses to run, by `verifyLockdown`'s
+  message.
+- **`packages/teaching/test/lockdown.test.ts`**: the probe edition's only static findings are its writes to the
+  built-ins (rule (c)'s second layer); the export check admits it, and the node serves it.
