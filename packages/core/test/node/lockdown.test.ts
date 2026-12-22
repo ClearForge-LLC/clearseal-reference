@@ -23,6 +23,7 @@ import { startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
+import { unlinked } from "../fixtures/child-output.ts";
 import { cleanEnv, ENTRY_SOURCE, REPO, startProcess, TEACHING_CONFIG } from "./process.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-lockdown-"));
@@ -63,10 +64,6 @@ async function started(edition: Parameters<typeof startNodeFromEnv>[0]): Promise
 
 /** Whether `obj` holds against edition code: frozen, or, for EventEmitter.prototype, sealed with every member read-only
  *  but Node's capture-rejections default (NODE-3's stated limit). */
-/** A child's output as an assertion's message, its file URLs taken out: the deletion runner reads the first file URL
- *  in a failure as where the assertion was thrown, and a child's stack would name the core's source, not this test. */
-const unlinked = (text: string): string => text.replace(/file:\/\/\S+/g, "<file>");
-
 function locked(obj: object): boolean {
   if (Object.isFrozen(obj)) return true;
   if (obj !== EventEmitter.prototype || Object.isExtensible(obj)) return false;

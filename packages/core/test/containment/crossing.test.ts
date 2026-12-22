@@ -20,6 +20,7 @@ import { cageFacade } from "../../src/containment/facade.ts";
 import { handedError, handedSignalOwn } from "../../src/containment/own.ts";
 import { ServiceRefusal } from "../../src/containment/systemd.ts";
 import { ROUTES } from "../fixtures/crossing-tools.ts";
+import { unlinked } from "../fixtures/child-output.ts";
 import { cleanEnv } from "../node/process.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-crossing-"));
@@ -28,10 +29,6 @@ mkdirSync(join(ROOT, "sub"), { recursive: true });
 const HOST = "peer.example.invalid";
 
 /** Every buffer a native step of the cage was given, by operation. */
-/** A child's output as an assertion's message, its file URLs taken out: the deletion runner reads the first file URL
- *  in a failure as where the assertion was thrown, and a child's stack would name the core's source, not this test. */
-const unlinked = (text: string): string => text.replace(/file:\/\/\S+/g, "<file>");
-
 interface Seen {
   op: string;
   memory: ArrayBufferLike;

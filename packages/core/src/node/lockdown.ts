@@ -664,7 +664,6 @@ function classes(table: Record<string, readonly [GlobalClass, ...string[]]>): Re
   for (let i = 0; i < keys.length; i++) out[keys[i] as string] = freeze(table[keys[i] as string] as readonly [GlobalClass, ...string[]]);
   return out;
 }
-const hasOwnOwn = Object.hasOwn;
 const sortOwn = Array.prototype.sort;
 const joinOwn = Array.prototype.join;
 
@@ -682,7 +681,7 @@ function keyNames(o: object, into: string[]): void {
 export function globalMembers(name: string): string {
   const d = getOwnPropertyDescriptor(globalThis, name);
   if (d === undefined) return "absent";
-  if (!hasOwnOwn(d, "value")) return "accessor";
+  if (!hasOwn(d, "value")) return "accessor";
   const value: unknown = d.value;
   if ((typeof value !== "object" && typeof value !== "function") || value === null) return typeof value;
   const names: string[] = [];
@@ -701,13 +700,13 @@ export function unclassedGlobals(): string[] {
   for (let i = 0; i < keys.length; i++) {
     const name = keys[i];
     if (typeof name !== "string") continue;
-    if (!hasOwnOwn(GLOBAL_CLASSES, name)) {
+    if (!hasOwn(GLOBAL_CLASSES, name)) {
       out[out.length] = `${name} (not classed)`;
       continue;
     }
     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) {
       const d = getOwnPropertyDescriptor(globalThis, name);
-      if (d === undefined || !hasOwnOwn(d, "value") || d.value !== globalThis) out[out.length] = `${name} (not the global object)`;
+      if (d === undefined || !hasOwn(d, "value") || d.value !== globalThis) out[out.length] = `${name} (not the global object)`;
       continue;
     }
     const members = globalMembers(name);

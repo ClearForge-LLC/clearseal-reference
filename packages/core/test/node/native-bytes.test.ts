@@ -20,6 +20,7 @@ import process from "node:process";
 import { describe, it } from "node:test";
 
 import { GLOBAL_CLASSES, UNCOPIED_BYTE_GLOBALS } from "../../src/node/lockdown.ts";
+import { unlinked } from "../fixtures/child-output.ts";
 
 /** Which probe below measures each name GLOBAL_CLASSES classes as taking bytes: its own, or, for a stream's reader,
  *  writer, controller or request, the stream that makes it and that it reads or writes through. A name classed so with
@@ -71,10 +72,6 @@ const PROBES = `{
     DecompressionStream: (v) => { const s = new DecompressionStream("gzip"); const w = s.writable.getWriter(); void w.write(v); void w.close(); return readAll(s.readable); },
   } : {}),
 }`;
-
-/** A child's output as an assertion's message, its file URLs taken out: the deletion runner reads the first file URL
- *  in a failure as where the assertion was thrown, and a child's stack would name the core's source, not this test. */
-const unlinked = (text: string): string => text.replace(/file:\/\/\S+/g, "<file>");
 
 /** The measurement, in a child of its own: locked down first, or not (the control). Prints one JSON line. */
 function measure(locked: boolean): { names: string[]; hazards: string[]; per: Record<string, string>; subtle: string[]; blind: string[] } {
