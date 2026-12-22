@@ -20,7 +20,7 @@ import { after, before, describe, it } from "node:test";
 
 import { checkSource } from "../boundary/supply-boundary.ts";
 import { childUnjudged } from "../boundary/child-alone.ts";
-import { lockedImport } from "./locked-import.ts";
+import { lockedImport, plain } from "./locked-import.ts";
 import { cleanEnv } from "./process.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-lockdown-alone-"));
@@ -34,7 +34,9 @@ before(async () => {
     let said = "";
     socket.on("data", (c: Buffer) => (said += c.toString()));
     socket.on("error", () => undefined);
-    socket.on("close", () => heard.push((said.split("\n")[0] ?? "").trim()));
+    // A connection closed before it said anything still reached the listener (on Windows the dispatcher's requests
+    // can be cut short by the control's exit): it is recorded, not dropped.
+    socket.on("close", () => heard.push((said.split("\n")[0] ?? "").trim() || "a connection that said nothing"));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   port = (server.address() as { port: number }).port;
@@ -85,15 +87,13 @@ for (const k of Object.getOwnPropertySymbols(globalThis)) {
 export const left = ${JSON.stringify(["process", "SharedArrayBuffer", "Atomics", "WebAssembly", "BroadcastChannel", "navigator", "WeakRef", "FinalizationRegistry"])}.filter((n) => n in globalThis);
 `;
 
-/** A child's output without its stack lines: an assertion that quoted them would name the child's frames as its own. */
-const plain = (s: string): string => s.split("\n").filter((l) => !/^\s+at /.test(l)).join("\n");
 
 /** Imports the entry in a child with no lockdown and no rule: the control, which shows a road is live. The child ends
  *  itself, since a connection the dispatcher keeps open would hold it, and this process's listener with it. */
 function control(dir: string): void {
   const runner = join(DIR, `control-${String(Math.random()).slice(2)}.mjs`);
   // Node's HTTP client loads first, as the lockdown's walk loads it in the node: that is when the dispatcher appears.
-  writeFileSync(runner, `await fetch("data:,x");\ntry { await import(${JSON.stringify(pathToFileURL(join(dir, "index.js")).href)}); } catch (err) { console.log(String(err)); }\nawait new Promise((r) => setTimeout(r, 300));\nprocess.exit(0);\n`);
+  writeFileSync(runner, `await fetch("data:,x");\ntry { await import(${JSON.stringify(pathToFileURL(join(dir, "index.js")).href)}); } catch (err) { console.log(String(err)); }\nawait new Promise((r) => setTimeout(r, 1000));\nprocess.exit(0);\n`);
   spawnSync(process.execPath, [runner], { encoding: "utf8", env: cleanEnv(), cwd: DIR });
 }
 
@@ -117,7 +117,11 @@ void describe("CSR-WO-3004 R12-2: the lockdown holds with the static rules taken
   void it("no other road the global object offers reaches the process or the network once locked down, and no deleted global is left", async () => {
     const dir = edition("roads", "", roads());
     const live = await listening(() => control(dir));
-    assert.deepEqual([...live].sort(), ["GET /the-dispatcher HTTP/1.1", "GET /the-dispatcher HTTP/1.1", "global.process", "globalThis.process", "the descriptor"].sort(), "with no lockdown every road is live (else this proves nothing)");
+    const named = live.filter((l) => !/^(GET \/the-dispatcher HTTP\/1\.1|a connection that said nothing)$/.test(l));
+    assert.deepEqual(named.sort(), ["global.process", "globalThis.process", "the descriptor"], "with no lockdown every road through the process is live (else this proves nothing)");
+    // The dispatcher says its request line, or its connection is cut by the control's exit before it does: both reached
+    // the listener. Each of the two bindings connects once.
+    assert.equal(live.length - named.length, 2, `with no lockdown both dispatchers reach the network (else this proves nothing): ${JSON.stringify(live)}`);
     let node = "";
     const inNode = await listening(async () => (node = plain(await lockedImport(dir, 'console.log("LEFT " + JSON.stringify(mod.left));'))));
     let child: unknown;

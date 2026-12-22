@@ -25,8 +25,12 @@ export function lockedChild(name: string, body: string, dir: string, cwd: string
   let output = "";
   child.stdout.on("data", (c: Buffer) => (output += c.toString()));
   child.stderr.on("data", (c: Buffer) => (output += c.toString()));
-  return new Promise((resolve) => child.on("close", () => resolve(output)));
+  // A child's stack lines are left out: an assertion that quoted them would name the child's frames as its own.
+  return new Promise((resolve) => child.on("close", () => resolve(plain(output))));
 }
+
+/** A child's output without its stack lines. */
+export const plain = (s: string): string => s.split("\n").filter((l) => !/^\s+at /.test(l)).join("\n");
 
 /**
  * Imports the edition whose package lies in `dir` in a locked-down child, through the one import, and returns the child's

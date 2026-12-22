@@ -143,9 +143,9 @@ export function buildBundle(opts: { readonly repo: string; readonly editionDir: 
     // The core's tree, each tarball the pin's bytes. An edition by one of its names would take that package's place.
     const pins = coreTree(opts.repo);
     if (pins.some((p) => nameAt(p.path) === edition.name)) throw new ReleaseError(`the edition ${edition.name} is named as a package of the core's tree, whose place it would take (RI-41)`);
-    // CSR-WO-3004 R12-3 (FEEDBACK F92): then the one name rule, as rule (g), the loader and the release check at start read
-    // it, before any tarball of the tree is fetched.
-    const named = nameRefusal(edition.name);
+    // CSR-WO-3004 R12-3 (FEEDBACK F92, F99): then the one name rule, as rule (g), the loader and the release check at start
+    // read it, against the tree of the core being bundled, before any tarball of the tree is fetched.
+    const named = nameRefusal(edition.name, own[0]);
     if (named !== undefined) throw new ReleaseError(`the edition ${edition.name}: ${named} (RI-41, node/RULES.md NODE-12)`);
     for (const pin of pins) {
       const file = packName(nameAt(pin.path), pin.version);

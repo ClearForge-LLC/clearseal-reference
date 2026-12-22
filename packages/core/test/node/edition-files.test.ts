@@ -328,15 +328,22 @@ void describe("CSR-WO-3004 R4 (NODE-10): an edition's files import only the buil
     }
   });
 
-  void it("a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs", async () => {
+  // R12-3: the entry's static rules read the same declaration first; the walk's own refusal is proven in the node's
+  // sequence with no rule before it.
+  void it("a declaration outside the built-ins an edition may import, or none at all, is refused at start, before the edition runs, and by the walk alone", async () => {
     for (const [label, clearseal, why] of [
       ["outside the set", { builtins: ["node:path", "node:fs"] }, /clearseal\.builtins names "node:fs", which is not a built-in an edition may import \(node:path, node:url\)/],
       ["no declaration", {}, /clearseal\.builtins is not an array: an edition declares the built-ins it imports, none as \[\]/],
       ["a name twice", { builtins: ["node:url", "node:url"] }, /clearseal\.builtins names node:url twice/],
     ] as const) {
       const marker = join(DIR, `declaration-${label.replace(/ /g, "-")}`);
-      const o = await run(ENTRY_DIST, install("dependency", `declaration-${label.replace(/ /g, "-")}`, { "index.js": `${MARKS(marker)}${EDITION}` }, { exports: { ".": { default: "./index.js" } }, clearseal }));
-      console.log(`NODE-10 a declaration ${label}: listening ${String(o.listening)}, exit ${String(o.code)}`);
+      const name = install("dependency", `declaration-${label.replace(/ /g, "-")}`, { "index.js": `${MARKS(marker)}${EDITION}` }, { exports: { ".": { default: "./index.js" } }, clearseal });
+      const o = await run(ENTRY_DIST, name);
+      const alone = await sequenceAlone(name);
+      console.log(`NODE-10 a declaration ${label}: listening ${String(o.listening)}, exit ${String(o.code)}; alone ${alone.trim()}`);
+      assert.match(alone, why, `${label}: refused by the walk alone:\n${alone}`);
+      assert.match(alone, /\(node\/RULES\.md NODE-10\)/, alone);
+      assert.ok(!ranIn(alone, marker), `${label}: alone, the edition never ran`);
       assert.ok(!o.listening, `${label}: the node started:\n${o.output}`);
       assert.match(o.output, why, `${label}: named:\n${o.output}`);
       assert.match(o.output, /\(node\/RULES\.md NODE-10\)/, o.output);
