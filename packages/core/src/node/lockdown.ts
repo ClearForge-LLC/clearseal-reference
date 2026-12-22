@@ -588,9 +588,11 @@ export const UNCOPIED_BYTE_GLOBALS: readonly string[] = freeze(["CompressionStre
  * - `none`: hands no byte view to asynchronous native work: the language's own, text, events, timers, the clock, the
  *   console facade.
  * The global object's own two names (`globalThis`, `global`) are classed with no fingerprint: their members are this list.
+ * A name whose members differ where the node runs is classed with each fingerprint measured there: the console facade
+ * holds the inspector's methods only where the inspector runs, so not in the loader's child under the permission model.
  * UNCOPIED_BYTE_GLOBALS are deleted, and so are absent from it.
  */
-export const GLOBAL_CLASSES: Readonly<Record<string, readonly [GlobalClass, string]>> = freeze(classes({
+export const GLOBAL_CLASSES: Readonly<Record<string, readonly [GlobalClass, ...string[]]>> = freeze(classes({
   Blob: ["copies", "d4e5f1d5555b46e9"], Buffer: ["copies", "a52a4a4eee5c6153"],
   Crypto: ["copies", "b88f0562fde06a47"], File: ["copies", "a42ff9bd3cb8ef1a"],
   FormData: ["copies", "400fac0154e5979e"], MessageChannel: ["copies", "8651f22b4db61c4f"],
@@ -640,7 +642,7 @@ export const GLOBAL_CLASSES: Readonly<Record<string, readonly [GlobalClass, stri
   WeakMap: ["none", "2e2abfc4a216cb8c"], WeakSet: ["none", "566df9f0ee193293"], atob: ["none", "40fa8596080b3904"],
   btoa: ["none", "40fa8596080b3904"], clearImmediate: ["none", "429fc5f59829fa98"],
   clearInterval: ["none", "40fa8596080b3904"], clearTimeout: ["none", "40fa8596080b3904"],
-  console: ["none", "7c78f67674b52d78"], decodeURI: ["none", "429fc5f59829fa98"],
+  console: ["none", "7c78f67674b52d78", "5492cc632ba1cdbf"], decodeURI: ["none", "429fc5f59829fa98"],
   decodeURIComponent: ["none", "429fc5f59829fa98"], encodeURI: ["none", "429fc5f59829fa98"],
   encodeURIComponent: ["none", "429fc5f59829fa98"], escape: ["none", "429fc5f59829fa98"],
   eval: ["none", "429fc5f59829fa98"], global: ["none", ""], globalThis: ["none", ""],
@@ -654,10 +656,10 @@ export type GlobalClass = "copies" | "view-only" | "none";
 const SELF_NAMES: readonly string[] = freeze(["globalThis", "global"]);
 
 /** The table as a record with no prototype, so no name an edition could add to Object.prototype reads as classed. */
-function classes(table: Record<string, readonly [GlobalClass, string]>): Record<string, readonly [GlobalClass, string]> {
-  const out = { __proto__: null } as unknown as Record<string, readonly [GlobalClass, string]>;
+function classes(table: Record<string, readonly [GlobalClass, ...string[]]>): Record<string, readonly [GlobalClass, ...string[]]> {
+  const out = { __proto__: null } as unknown as Record<string, readonly [GlobalClass, ...string[]]>;
   const keys = ownKeys(table);
-  for (let i = 0; i < keys.length; i++) out[keys[i] as string] = freeze(table[keys[i] as string] as readonly [GlobalClass, string]);
+  for (let i = 0; i < keys.length; i++) out[keys[i] as string] = freeze(table[keys[i] as string] as readonly [GlobalClass, ...string[]]);
   return out;
 }
 const hasOwnOwn = Object.hasOwn;
@@ -703,7 +705,10 @@ export function unclassedGlobals(): string[] {
     }
     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) continue;
     const members = globalMembers(name);
-    if (members !== (GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]) out[out.length] = `${name} (members ${members}, classed with ${(GLOBAL_CLASSES[name] as readonly [GlobalClass, string])[1]})`;
+    const entry = GLOBAL_CLASSES[name] as readonly [GlobalClass, ...string[]];
+    let known = false;
+    for (let j = 1; j < entry.length; j++) if (entry[j] === members) known = true;
+    if (!known) out[out.length] = `${name} (members ${members}, classed with ${entry[1] as string})`;
   }
   return out;
 }

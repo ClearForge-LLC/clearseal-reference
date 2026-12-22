@@ -68,6 +68,10 @@ const PROBES = `{
   } : {}),
 }`;
 
+/** A child's output as an assertion's message, its file URLs taken out: the deletion runner reads the first file URL
+ *  in a failure as where the assertion was thrown, and a child's stack would name the core's source, not this test. */
+const unlinked = (text: string): string => text.replace(/file:\/\/\S+/g, "<file>");
+
 /** The measurement, in a child of its own: locked down first, or not (the control). Prints one JSON line. */
 function measure(locked: boolean): { names: string[]; hazards: string[]; per: Record<string, string>; subtle: string[] } {
   const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
@@ -142,7 +146,7 @@ console.log(JSON.stringify({ names, hazards, per, subtle }));`;
   writeFileSync(file, script);
   const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", file], { encoding: "utf8", timeout: 240_000 });
   rmSync(dir, { recursive: true, force: true });
-  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.status, 0, unlinked(r.stderr));
   return JSON.parse(r.stdout.trim().split("\n").pop() ?? "") as { names: string[]; hazards: string[]; per: Record<string, string>; subtle: string[] };
 }
 

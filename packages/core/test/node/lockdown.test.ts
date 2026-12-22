@@ -63,6 +63,10 @@ async function started(edition: Parameters<typeof startNodeFromEnv>[0]): Promise
 
 /** Whether `obj` holds against edition code: frozen, or, for EventEmitter.prototype, sealed with every member read-only
  *  but Node's capture-rejections default (NODE-3's stated limit). */
+/** A child's output as an assertion's message, its file URLs taken out: the deletion runner reads the first file URL
+ *  in a failure as where the assertion was thrown, and a child's stack would name the core's source, not this test. */
+const unlinked = (text: string): string => text.replace(/file:\/\/\S+/g, "<file>");
+
 function locked(obj: object): boolean {
   if (Object.isFrozen(obj)) return true;
   if (obj !== EventEmitter.prototype || Object.isExtensible(obj)) return false;
@@ -137,7 +141,7 @@ function lockedFile(script: string): string {
   writeFileSync(file, script);
   try {
     const r = spawnSync(process.execPath, ["--disallow-code-generation-from-strings", file], { encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.status, 0, unlinked(r.stderr));
     return r.stdout.trim();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -232,7 +236,7 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     const script = `import { verifyLockdown } from ${JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href)};\ntry { verifyLockdown(); console.log("passed"); } catch (e) { console.log(e.name + ": " + e.message); }`;
     const run = (flags: string[]): string => {
       const r = spawnSync(process.execPath, [...flags, "--input-type=module", "-e", script], { encoding: "utf8" });
-      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.status, 0, unlinked(r.stderr));
       return r.stdout.trim();
     };
     const unfrozen = run(["--disallow-code-generation-from-strings"]);
@@ -300,7 +304,7 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     // Read in a child: this process is locked down, and the lint configuration's own imports are CommonJS.
     const config = JSON.stringify(new URL("../../../../eslint.config.js", import.meta.url).href);
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `const c = (await import(${config})).default; const b = c.find((x) => x.files?.[0] === "packages/core/src/**" && x.rules?.["no-restricted-globals"] !== undefined); console.log(JSON.stringify(b.rules["no-restricted-globals"].slice(1).map((x) => x.name)));`], { encoding: "utf8", cwd: REPO });
-    assert.deepEqual(JSON.parse(r.stdout) as unknown, [...PROCESS_GLOBALS], r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout) as unknown, [...PROCESS_GLOBALS], unlinked(r.stderr));
   });
 
   void it("NODE-11 (R12-2): after the lockdown every symbol-keyed binding of the global object but the tag holds nothing that opens a connection; the check refuses one fixed first", () => {

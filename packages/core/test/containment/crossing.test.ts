@@ -28,6 +28,10 @@ mkdirSync(join(ROOT, "sub"), { recursive: true });
 const HOST = "peer.example.invalid";
 
 /** Every buffer a native step of the cage was given, by operation. */
+/** A child's output as an assertion's message, its file URLs taken out: the deletion runner reads the first file URL
+ *  in a failure as where the assertion was thrown, and a child's stack would name the core's source, not this test. */
+const unlinked = (text: string): string => text.replace(/file:\/\/\S+/g, "<file>");
+
 interface Seen {
   op: string;
   memory: ArrayBufferLike;
@@ -236,8 +240,8 @@ void describe("CSR-WO-3004a R13-1 (SYS-20): every cage method gives native work 
     const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
     const results = output.split("\n").filter((l) => l.startsWith("RESULT "));
     console.log(`CROSSING the attack through dispatch, exit ${String(code)}:\n${results.join("\n")}`);
-    assert.equal(code, 0, `the child ended as it should (an abort is a use of freed memory): ${output.slice(-400)}`);
-    assert.equal(results.length, calls.length, output.slice(-400));
+    assert.equal(code, 0, `the child ended as it should (an abort is a use of freed memory): ${unlinked(output.slice(-400))}`);
+    assert.equal(results.length, calls.length, unlinked(output.slice(-400)));
     for (const r of results.filter((l) => l.startsWith("RESULT leak_write"))) assert.equal(r, "RESULT leak_write 200 only its own dots");
     for (const r of results.filter((l) => l.startsWith("RESULT leak_read"))) assert.equal(r, "RESULT leak_read 200 read refused: the buffer read into was detached or shrunk while the read ran; zeroed buffers that now hold file bytes: 0");
   });
