@@ -97,7 +97,11 @@ operator's files are containment's CNT-12.
     (code compiled from bytes), `BroadcastChannel` (messages between threads), `navigator` (the host's identity and its
     process-wide locks), `WeakRef` and `FinalizationRegistry` (they read the collector's timing). Node's own fetch reads
     `FinalizationRegistry` when it opens a connection to a new origin, so no fetch works in a locked-down process
-    (measured on Node 24.21); the core uses Node's modules. Kept, each read and named: `structuredClone`,
+    (measured on Node 24.21); the core uses Node's modules. No package of the core's tree reads one at run time
+    (measured over each file it ships): `z-schema` and `punycode` name `process` in prose only, `safe-regex2` in its
+    command-line tool and its example, which the core never loads, and TypeScript only where the static rules reach
+    it, which run before the lockdown (and, given the file's own directory for the current one, run locked down too).
+    Kept, each read and named: `structuredClone`,
     `MessageChannel` and `MessagePort` (they reach no other thread), `Intl`, and the global object's own two names,
     `globalThis` and `global`.
   - **closes the global object's symbol-keyed bindings** (R12-2): each configurable one but the tag is deleted, and each

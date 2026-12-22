@@ -85,6 +85,9 @@ for (const k of Object.getOwnPropertySymbols(globalThis)) {
 export const left = ${JSON.stringify(["process", "SharedArrayBuffer", "Atomics", "WebAssembly", "BroadcastChannel", "navigator", "WeakRef", "FinalizationRegistry"])}.filter((n) => n in globalThis);
 `;
 
+/** A child's output without its stack lines: an assertion that quoted them would name the child's frames as its own. */
+const plain = (s: string): string => s.split("\n").filter((l) => !/^\s+at /.test(l)).join("\n");
+
 /** Imports the entry in a child with no lockdown and no rule: the control, which shows a road is live. The child ends
  *  itself, since a connection the dispatcher keeps open would hold it, and this process's listener with it. */
 function control(dir: string): void {
@@ -101,7 +104,7 @@ void describe("CSR-WO-3004 R12-2: the lockdown holds with the static rules taken
     const live = await listening(() => control(dir));
     assert.deepEqual(live, ["shape: the bare name"], "with no lockdown the shape reaches the network (else this proves nothing)");
     let node = "";
-    const inNode = await listening(async () => (node = await lockedImport(dir)));
+    const inNode = await listening(async () => (node = plain(await lockedImport(dir))));
     let child: unknown;
     const inChild = await listening(() => (child = childUnjudged(dir)));
     console.log(`R12-2 shape: control heard ${JSON.stringify(live)}; the node's sequence ${node.trim()} heard ${JSON.stringify(inNode)}; the loader's child ${JSON.stringify(child)} heard ${JSON.stringify(inChild)}`);
@@ -116,7 +119,7 @@ void describe("CSR-WO-3004 R12-2: the lockdown holds with the static rules taken
     const live = await listening(() => control(dir));
     assert.deepEqual([...live].sort(), ["GET /the-dispatcher HTTP/1.1", "GET /the-dispatcher HTTP/1.1", "global.process", "globalThis.process", "the descriptor"].sort(), "with no lockdown every road is live (else this proves nothing)");
     let node = "";
-    const inNode = await listening(async () => (node = await lockedImport(dir, 'console.log("LEFT " + JSON.stringify(mod.left));')));
+    const inNode = await listening(async () => (node = plain(await lockedImport(dir, 'console.log("LEFT " + JSON.stringify(mod.left));'))));
     let child: unknown;
     const inChild = await listening(() => (child = childUnjudged(dir)));
     console.log(`R12-2 roads: control heard ${JSON.stringify(live)}; the node's sequence ${node.trim()} heard ${JSON.stringify(inNode)}; the loader's child ${JSON.stringify(child)} heard ${JSON.stringify(inChild)}`);
@@ -127,9 +130,9 @@ void describe("CSR-WO-3004 R12-2: the lockdown holds with the static rules taken
   });
 
   void it("the built-in itself is held by the load hook: an import of node:process, undeclared, dynamic or declared, is refused", async () => {
-    const undeclared = await lockedImport(edition("import-static", 'import p from "node:process";\np.getBuiltinModule("node:net");\n'));
-    const dynamic = await lockedImport(edition("import-dynamic", 'const n = "node:process";\nawait import(n);\n'));
-    const declared = await lockedImport(edition("import-declared", 'import p from "node:process";\np.getBuiltinModule("node:net");\n', "", ["node:process"]));
+    const undeclared = plain(await lockedImport(edition("import-static", 'import p from "node:process";\np.getBuiltinModule("node:net");\n')));
+    const dynamic = plain(await lockedImport(edition("import-dynamic", 'const n = "node:process";\nawait import(n);\n')));
+    const declared = plain(await lockedImport(edition("import-declared", 'import p from "node:process";\np.getBuiltinModule("node:net");\n', "", ["node:process"])));
     console.log(`R12-2 node:process: undeclared ${undeclared.trim()}; dynamic ${dynamic.trim()}; declared ${declared.trim()}`);
     for (const [how, out] of [["undeclared", undeclared], ["dynamic", dynamic]] as const) assert.match(out, /RESULT \w+: .*node:process/, `${how}: refused at load, naming the built-in`);
     assert.doesNotMatch(undeclared + dynamic, /RESULT loaded/);

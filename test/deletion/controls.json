@@ -18790,6 +18790,87 @@
       "mustFail": [
         "the edition's own paths: a link it ships is refused at setup, its own node_modules is not copied, a package field that leads out of its package is a static finding, and so is a self-reference by name or subpath, which with the rules taken away shadows nothing: no child starts"
       ]
+    },
+    {
+      "id": "parse-module-goal",
+      "section8": "Verify-before-register; drift and unpinned refused",
+      "control": "CSR-WO-3004 R12-1 (F94), rule (f): the static rules parse each file of an edition in the module goal, as Node runs it",
+      "touches": [
+        "packages/core/src/node/edition-check.ts"
+      ],
+      "stub": "stubs/parse-module-goal.patch",
+      "tests": [
+        "packages/core/test/boundary/parse-goal.test.ts"
+      ],
+      "mustFail": [
+        "the outside review's shape names the canary itself: the rules read what V8 runs, not only a parse error",
+        "no file is left in the script goal, and a binding the module goal reads as such is no finding"
+      ]
+    },
+    {
+      "id": "lockdown-process-globals",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R12-2 (F96), NODE-3: the lockdown deletes process and the process-wide globals before it freezes",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-process-globals.patch",
+      "tests": [
+        "packages/core/test/node/lockdown-alone.test.ts",
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "the outside review's shape reaches no process in the node's sequence or the loader's child, though it reaches the network with no lockdown",
+        "no other road the global object offers reaches the process or the network once locked down, and no deleted global is left",
+        "NODE-3 (R12-2): after the lockdown no global it deletes is defined, process among them; the check refuses a process where one was fixed first, or sits on a prototype of the global object"
+      ]
+    },
+    {
+      "id": "lockdown-verify-process-globals",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R12-2, NODE-3: the lockdown's check refuses a process where a deleted global is still found, by in",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-process-globals.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (R12-2): after the lockdown no global it deletes is defined, process among them; the check refuses a process where one was fixed first, or sits on a prototype of the global object"
+      ]
+    },
+    {
+      "id": "lockdown-symbol-bindings",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R12-2 (F67), NODE-11: the lockdown closes the global object's symbol-keyed bindings, where Node's HTTP client keeps its dispatcher",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-symbol-bindings.patch",
+      "tests": [
+        "packages/core/test/node/lockdown-alone.test.ts",
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "no other road the global object offers reaches the process or the network once locked down, and no deleted global is left",
+        "NODE-11 (R12-2): after the lockdown every symbol-keyed binding of the global object but the tag holds nothing that opens a connection; the check refuses one fixed first"
+      ]
+    },
+    {
+      "id": "lockdown-verify-symbol-bindings",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004 R12-2, NODE-11: the lockdown's check refuses a process where a symbol-keyed binding still holds anything",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-verify-symbol-bindings.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-11 (R12-2): after the lockdown every symbol-keyed binding of the global object but the tag holds nothing that opens a connection; the check refuses one fixed first"
+      ]
     }
   ]
 }

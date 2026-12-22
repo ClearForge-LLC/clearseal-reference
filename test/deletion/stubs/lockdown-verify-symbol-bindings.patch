@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -897,7 +897,7 @@
+   // NODE-3 (R12-2): by `in`, so a name an earlier module put on a prototype of the global object is found too.
+   for (let i = 0; i < PROCESS_GLOBALS.length; i++) if ((PROCESS_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${PROCESS_GLOBALS[i] as string} is still defined: edition code could reach the process or process-wide state without importing anything (node/RULES.md NODE-3)`);
+   const symbols = openSymbolBindings();
+-  if (symbols.length > 0) throw new LockdownError(`the global object still holds ${symbols.slice(0, 4).join(", ")}: an edition that reaches it could open a connection outside its cage (node/RULES.md NODE-11)`);
++  if (symbols.length > 0 && symbols.length < 0) throw new LockdownError(`the global object still holds ${symbols.slice(0, 4).join(", ")}: an edition that reaches it could open a connection outside its cage (node/RULES.md NODE-11)`);
+   // NODE-11: by `in`, so a name an earlier module put on a prototype of the global object is found too.
+   for (let i = 0; i < NETWORK_GLOBALS.length; i++) if ((NETWORK_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${NETWORK_GLOBALS[i] as string} is still defined: edition code could open a network connection outside its cage (node/RULES.md NODE-11)`);
+   if ((globalThis as Record<string, unknown>)["performance"] !== clockFacade) throw new LockdownError("the global performance is not the clock: an edition could read the process-wide timeline (node/RULES.md NODE-8)");

@@ -282,5 +282,9 @@
   {
     "control": "CSR-WO-3004 R3, NODE-9: the import tries the hook on a file of the edition that no walk reads, and refuses unless it is refused (node/edition-files.ts)",
     "reason": "belt-and-suspenders, labelled at the site since CSR-WO-3004 R9: importEdition now first refuses a process that is not locked down (row one-door-verify-lockdown), and the lockdown installs the hook, so the case the probe's old test made (no hook) is refused before the probe runs; it is kept for a list the hook does not apply to, which no test can make on the Linux deletion job (the root's spellings are one there)"
+  },
+  {
+    "control": "CSR-WO-3004 R12-1, rule (f): a file the parser did not read as a module is a finding (node/edition-check.ts, module-goal)",
+    "reason": "belt-and-suspenders, labelled at the site: the parse just before it forces the module goal, so no file reaches the check unless that option is removed; with only the parse stubbed (row parse-module-goal) it refuses every file, which that row's tests see"
   }
 ]

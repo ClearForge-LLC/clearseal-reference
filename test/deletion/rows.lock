@@ -1195,3 +1195,8 @@ placement-alias-marks
 boundary-name-rule-g
 placement-entry-escape
 placement-self-reference
+parse-module-goal
+lockdown-process-globals
+lockdown-verify-process-globals
+lockdown-symbol-bindings
+lockdown-verify-symbol-bindings
