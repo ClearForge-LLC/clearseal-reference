@@ -223,8 +223,10 @@ What the rules above mean for ordinary code, stated where an edition author look
 
 - **Each append lands whole.** On a file opened for append (`a`, `a+`, `ax`, `ax+`), each `write` and `writeFile` is
   one native write, so records appended by several calls at once never interleave (SYS-14, F117). The kernel makes
-  that so on a local file system with room for the write; on a network file system the cage does not promise it. An append is at most 1 MiB: write a longer record as a positioned write, or in appends of at
-  most 1 MiB, each whole. A short write (a full disk, a file size limit) fails the call, even if your code catches it.
+  that so on a local file system with room for the write; on a network file system the cage does not promise it. An append is at most 1 MiB, whatever its position, since every write on a file opened for
+  append is an append; the bound is the default request body cap, whatever cap the node is configured with. Write a
+  longer record in appends of at most 1 MiB, each whole, or through a handle not opened for append (then it is a
+  positioned write, not an append, and concurrent writers can overlap it). A short write (a full disk, a file size limit) fails the call, even if your code catches it.
 - **Closing lets operations finish.** A file's `close`, and the call's end, wait for every operation started
   before them to finish, within the call's limit (SYS-14, F118). An operation still running at the limit is refused,
   and the call fails as timed out. A connection's `close` destroys it at once: await its writes first.

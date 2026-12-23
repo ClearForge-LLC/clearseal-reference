@@ -3098,7 +3098,7 @@ ones · 1 protected kept · 0 findings below
     the changed one.
   - The round's own test files passed in the other 21 shards' baselines.
   - The heaviest shard's baseline, 166 s in round 2, crossed the 240 s that a single row's tests run under.
-- **The gate, as the architect ruled.** A shard's baseline runs every test file of its rows in one process, so it has
+- **The gate, as measured (the architect asked for the cause and accepted this on review).** A shard's baseline runs every test file of its rows in one process, so it has
   a limit of its own, `BASELINE_TIMEOUT_MS`, twice a row's, which stays 240 s. A hang still ends the shard. The change
   comes with a test, which fails on the old runner by assertion, and the row `deletion-baseline-own-limit`, which goes
   red with the other four rows over the runner.
