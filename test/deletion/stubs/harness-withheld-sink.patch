@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -301,7 +301,7 @@
+       // R5, R7: a use of the cage, or of a handle it gave, after the run settled, or from outside the run, is the
+       // node's cage-revoked (or cage-foreign) and a red result, from this tool's later runs or another's.
+       const onRevoked = (use: RevokedUse): void => {
+-        const o: Observed = { kind: use.kind, sink: `${use.op}, ${use.withheld === true ? "withheld: not a value the core built" : use.foreign === true ? "from outside its run" : "after its run settled"}`, via: "cage" };
++        const o: Observed = { kind: use.kind, sink: `${use.op}, ${use.foreign === true ? "from outside its run" : "after its run settled"}`, via: "cage" };
+         reaches.push(o);
+         undeclared.push(o);
+       };

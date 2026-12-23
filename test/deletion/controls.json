@@ -19814,6 +19814,263 @@
       "mustFail": [
         "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a global the lockdown does not class, a classed one whose members are not those classed, a name on the global object's prototypes, or a self name that is not the global object, and a process as Node makes it passes"
       ]
+    },
+    {
+      "id": "cage-close-nothing",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2, F114): every close settles with nothing, whatever its shut step answered",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-close-nothing.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (F114): served by a locked-down node of the core's over HTTP, a handler's close answers nothing, so nothing is reconnected outside the domain; a handle of the process's own cannot replace the reads and writes every stream handle shares, and the refused reaches' rows still reach the audit stream",
+        "a connection's close and a file's close settle with nothing, and so does a file close that fails, so a handler is handed neither Node's socket nor Node's error"
+      ]
+    },
+    {
+      "id": "cage-operation-gate",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): #operation hands only a value the gate admits",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-operation-gate.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "#operation: a service effect that answers anything the core did not mint (Node's socket, a stat object, a plain object) is withheld: the handler gets a frozen CageWithheld, the node's hook hears it as withheld, and a minted handle passes"
+      ]
+    },
+    {
+      "id": "handed-call-gate",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): a handle's method hands only a value the gate admits",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/handed-call-gate.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "handedCall: a method's answer the gate refuses is never handed; the call rejects with the withhold's error, and a withhold that throws is converted"
+      ]
+    },
+    {
+      "id": "systemd-call-gate",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): a service handle's call hands only a value the gate admits",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-call-gate.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "systemd: a handle's call whose answer the gate refuses is refused, its row's reason is withheld, and the value never reaches the caller"
+      ]
+    },
+    {
+      "id": "systemd-withheld-reason",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): a withheld service answer is recorded with reason withheld",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-withheld-reason.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "systemd: a handle's call whose answer the gate refuses is refused, its row's reason is withheld, and the value never reaches the caller"
+      ]
+    },
+    {
+      "id": "admitted-minted-only",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): the gate admits only an object the core minted",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/admitted-minted-only.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "admitted: a primitive and what the core minted pass; Node's objects, an unminted object, an unfrozen minted one, a minted one holding an unminted value or a getter, and an object with another prototype do not",
+        "#operation: a service effect that answers anything the core did not mint (Node's socket, a stat object, a plain object) is withheld: the handler gets a frozen CageWithheld, the node's hook hears it as withheld, and a minted handle passes"
+      ]
+    },
+    {
+      "id": "admitted-frozen",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): the gate admits only a frozen object, byte copies apart",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/admitted-frozen.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "admitted: a primitive and what the core minted pass; Node's objects, an unminted object, an unfrozen minted one, a minted one holding an unminted value or a getter, and an object with another prototype do not"
+      ]
+    },
+    {
+      "id": "admitted-plain-prototype",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): the gate admits only a record or array of the plain prototypes or none",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/admitted-plain-prototype.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "admitted: a primitive and what the core minted pass; Node's objects, an unminted object, an unfrozen minted one, a minted one holding an unminted value or a getter, and an object with another prototype do not"
+      ]
+    },
+    {
+      "id": "admitted-data-only",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): the gate admits no accessor property",
+      "touches": [
+        "packages/core/src/containment/own.ts"
+      ],
+      "stub": "stubs/admitted-data-only.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "admitted: a primitive and what the core minted pass; Node's objects, an unminted object, an unfrozen minted one, a minted one holding an unminted value or a getter, and an object with another prototype do not"
+      ]
+    },
+    {
+      "id": "cage-f109-operation",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (round 2, F109): an operation settling after the end hands what the hook threw, converted",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-f109-operation.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "F109 (#operation): an operation that settles after the end, with a revocation hook that throws, rejects with a frozen copy of what the hook threw"
+      ]
+    },
+    {
+      "id": "cage-f109-hold",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-21 (round 2, F109): a handle's step settling after the end hands what the hook threw, converted",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-f109-hold.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "F109 (#hold): a file step that settles after the end, with a revocation hook that throws, rejects with a frozen copy, and the file is still closed"
+      ]
+    },
+    {
+      "id": "dispatch-withheld-row",
+      "section8": "Audit keyed digests, OS-log store, signed checkpoints, `audit verify`",
+      "control": "CSR-WO-3004a SYS-22 (round 2): a withheld value is the node's cage-withheld row",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-withheld-row.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "dispatch: a value withheld from a call's handler is the node's cage-withheld row, and the call goes on with the refusal"
+      ]
+    },
+    {
+      "id": "harness-withheld-sink",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a SYS-22 (round 2): the reach harness reports a withheld value as a red result",
+      "touches": [
+        "packages/core/src/containment/harness.ts"
+      ],
+      "stub": "stubs/harness-withheld-sink.patch",
+      "tests": [
+        "packages/core/test/containment/escape.test.ts"
+      ],
+      "mustFail": [
+        "the reach harness reports a withheld value as a red result naming the operation"
+      ]
+    },
+    {
+      "id": "lockdown-stream-freeze",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (round 2, F114): the lockdown freezes the stream handles' prototypes",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-stream-freeze.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a round 2, F114): after the lockdown a connection handle's prototype chain is frozen, so no handle can replace the reads and writes every stream handle shares, and the check refuses a process where the shared stream prototype was left unfrozen"
+      ]
+    },
+    {
+      "id": "lockdown-stream-check",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (round 2, F114): the check refuses an unfrozen stream handle prototype",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-stream-check.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a round 2, F114): after the lockdown a connection handle's prototype chain is frozen, so no handle can replace the reads and writes every stream handle shares, and the check refuses a process where the shared stream prototype was left unfrozen"
+      ]
+    },
+    {
+      "id": "lockdown-instance-freeze",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (round 2, F115): the lockdown freezes the prototypes the permitted globals' instances lead to",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-instance-freeze.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a round 2, F115): after the lockdown no prototype shared by the instances of the permitted globals' classes is unfrozen, by a sweep of its own; the same sweep in a process not locked down finds the ones the lockdown freezes"
+      ]
+    },
+    {
+      "id": "lockdown-instance-recipes",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (round 2, F115): each class GLOBAL_CLASSES names has a recipe or a reason",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-instance-recipes.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a round 2, F115, fail-closed): every global GLOBAL_CLASSES classes is swept from instances or named as making none, with why"
+      ]
     }
   ]
 }

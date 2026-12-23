@@ -1,0 +1,13 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -411,10 +411,6 @@
+           running,
+           (value) => {
+             // SYS-22 (round 2): the gate, as the answer is handed; a value it refuses is the call's refusal, recorded.
+-            if (!admitted(value)) {
+-              refused(new CageWithheld({ kind: "svc", op, unit }));
+-              return;
+-            }
+             try {
+               onCall?.({ op, unit, phase: "ended", outcome: "ok" });
+             } catch (err) {

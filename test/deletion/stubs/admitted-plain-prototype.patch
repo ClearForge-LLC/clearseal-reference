@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -373,7 +373,7 @@
+     if (!isFrozenOwn(v)) return false;
+     if (typeof v === "function") continue;
+     const proto = prototypeOfOwn(v) as unknown;
+-    if (proto !== null && proto !== (isArrayOwn(v) ? arrayPrototype : objectPrototype)) return false;
++    if (proto === undefined && proto !== (isArrayOwn(v) ? arrayPrototype : objectPrototype)) return false;
+     const keys = ownKeys(v);
+     for (let k = 0; k < keys.length; k++) {
+       const d = descriptorOf(v, keys[k] as PropertyKey);

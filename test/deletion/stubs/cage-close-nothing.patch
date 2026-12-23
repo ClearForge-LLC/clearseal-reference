@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -668,7 +668,7 @@
+       try {
+         // SYS-22 (round 2, F114): the close settles with nothing, whatever the shut step settled with: a socket's
+         // destroy returns the socket, and a failed file close Node's error.
+-        thenOwn(PromiseOwn.resolve(shut()), () => done(), () => done());
++        thenOwn(PromiseOwn.resolve(shut()), done, done);
+       } catch {
+         done();
+       }
