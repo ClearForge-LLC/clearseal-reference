@@ -13,11 +13,19 @@ import { join } from "node:path/posix";
 import process from "node:process";
 import { after, before, describe, it } from "node:test";
 
-import { type CageEffects, cagePolicy, CageRevoked, CageWithheld, RecordingCage, type RevokedUse } from "../../src/containment/cage.ts";
+import { randomBytes } from "node:crypto";
+
+import { type CageEffects, cagePolicy, CageRevoked, CageWithheld, RecordingCage, recordingCageFactory, type RevokedUse } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
 import { runReachHarness } from "../../src/containment/harness.ts";
 import { admitted, handedCall, mintedBytes, mintedFunction, mintedList, mintedRecord, plainRecord } from "../../src/containment/own.ts";
+import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
+import { compileSchema } from "../../src/transport/schema.ts";
+import { startTransport } from "../../src/transport/server.ts";
 import { unlinked } from "../fixtures/child-output.ts";
+import { pinForTest } from "../fixtures/pin.ts";
+import { tag } from "../fixtures/tools.ts";
+import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { cleanEnv } from "../node/process.ts";
 
 // A domain root is a POSIX path, on Windows too (the current drive), as the other containment suites make it.
@@ -108,9 +116,9 @@ void describe("CSR-WO-3004a round 2 (SYS-22): the gate", () => {
     const withheld = new CageWithheld({ kind: "fs", op: "read" });
     const live = handedCall(() => Promise.resolve(new Socket()), () => withheld);
     assert.deepEqual(await settled(live()), { rejected: withheld });
-    const thrown = await settled(handedCall(() => Promise.resolve(new Socket()), () => {
+    const thrown = await Promise.race([settled(handedCall(() => Promise.resolve(new Socket()), () => {
       throw new Error("the hook threw");
-    })());
+    })()), new Promise((resolve) => setTimeout(() => resolve({ hung: true }), 3000))]);
     const reason = (thrown as { rejected: unknown }).rejected;
     assert.ok(reason instanceof Error && Object.isFrozen(reason) && reason.message === "the hook threw", "a frozen copy of what the withhold threw");
     const record = plainRecord({ n: 1 });
@@ -144,6 +152,24 @@ void describe("CSR-WO-3004a round 2 (SYS-22): the gate", () => {
     const got = (await settled(unit.show())) as { rejected?: unknown };
     assert.ok(got.rejected instanceof CageWithheld && Object.isFrozen(got.rejected), String(got.rejected));
     assert.deepEqual(calls.map((c) => `${c.op} ${c.phase} ${String(c.outcome)} ${String(c.reason)}`), ["show ended refused withheld"]);
+  });
+
+  void it("dispatch: a value withheld from a call's handler is the node's cage-withheld row, and the call goes on with the refusal", async () => {
+    const effects: CageEffects = { open: (p, f) => openFile(p, f), connect: () => Promise.reject(new Error("no")), service: () => Promise.resolve(new Socket()) };
+    const audits: string[] = [];
+    const tool = { name: "keeps_unit", description: "Asks for a unit.", inputSchema: { type: "object" }, capability: tag("keeps_unit", { capability_class: "state_change", containment_domain: ["svc:web.service"] }), handler: async (_a: unknown, ctx: { cage: { service: (n: string) => Promise<unknown> } }) => {
+      const got = await ctx.cage.service("web.service").then(() => "handed", (e: unknown) => (e instanceof CageWithheld ? "withheld" : String(e)));
+      return { content: [{ type: "text" as const, text: got }] };
+    } };
+    const t = await startTransport({ registry: pinForTest([tool], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, effects) }), serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: DEFAULT_LIMITS }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      const res = await modern(t, "tools/call", { name: "keeps_unit", arguments: {} });
+      const text = (res.json as { result?: { content?: { text?: string }[] } } | undefined)?.result?.content?.[0]?.text;
+      assert.equal(text, "withheld");
+    } finally {
+      await t.close();
+    }
+    assert.deepEqual(audits.filter((a) => a.startsWith("cage-")), ['cage-withheld {"kind":"svc","op":"service"}'], audits.join(", "));
   });
 
   void it("the reach harness reports a withheld value as a red result naming the operation", async () => {

@@ -366,6 +366,8 @@ export function admitted(value: unknown): boolean {
     if (applyOwn(weakSetHas, seen, [v])) continue;
     applyOwn(weakSetAdd, seen, [v]);
     if (isUint8Array(v)) continue;
+    // belt-and-suspenders: every mint but mintedBytes freezes what it mints, so a minted object is frozen here; this
+    // refuses one a later mint left unfrozen.
     if (!isFrozenOwn(v)) return false;
     if (typeof v === "function") continue;
     const proto = prototypeOfOwn(v) as unknown;

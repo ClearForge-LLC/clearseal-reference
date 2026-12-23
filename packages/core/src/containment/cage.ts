@@ -1311,6 +1311,8 @@ export class RecordingCage implements Cage {
     for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
     // SYS-21 (R13-2): frozen, as every record in it. SYS-22 (round 2): through the gate, as every value handed.
     const list = mintedList(copy);
+    // belt-and-suspenders: #record mints every record, so the list passes; this refuses one a later change left unminted,
+    // as every other path's check does.
     if (!admitted(list)) throw handedError(this.#withheld({ kind: "cage", op: "reached" }));
     return list;
   }

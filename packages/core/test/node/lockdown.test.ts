@@ -384,10 +384,11 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
 
   void it("NODE-3 (CSR-WO-3004a round 2, F114): after the lockdown a connection handle's prototype chain is frozen, so no handle can replace the reads and writes every stream handle shares, and the check refuses a process where the shared stream prototype was left unfrozen", () => {
     const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
-    const chain = lockedFile(`const net = await import("node:net");\nconst { lockDown } = await import(${lockdown});\nawait lockDown();\nconst s = new net.Socket();\ns.connect({ port: 9, host: "127.0.0.1" });\nconst h = s._handle;\ns.destroy();\nconst out = [];\nfor (let p = Object.getPrototypeOf(h); p !== null && p !== Object.prototype; p = Object.getPrototypeOf(p)) out.push(p.constructor.name + " " + String(Object.isFrozen(p)));\nconsole.log(out.join(", "));`);
+    const chain = lockedFile(`const net = await import("node:net");\nconst { lockDown } = await import(${lockdown});\nawait lockDown();\nconst s = new net.Socket();\ns.connect({ port: 9, host: "127.0.0.1" });\nconst h = s._handle;\ns.destroy();\nconst out = [];\nfor (let p = Object.getPrototypeOf(h); p !== null && p !== Object.prototype; p = Object.getPrototypeOf(p)) out.push(p.constructor.name + " " + String(Object.isFrozen(p)));\nconst stdout = (await import("node:process")).default.stdout._handle;\nout.push("standard output's " + Object.getPrototypeOf(stdout).constructor.name + " " + String(Object.isFrozen(Object.getPrototypeOf(stdout))));\nconsole.log(out.join(", "));`);
     const unfrozen = lockdownAfter(`const freeze = Object.freeze; Object.freeze = (o) => ((typeof o === "object" && o !== null && Object.hasOwn(o, "constructor") && typeof o.constructor === "function" && o.constructor.name === "LibuvStreamWrap") ? o : freeze(o));`);
     console.log(`LOCKDOWN a connection handle's prototypes → ${chain}; the shared stream prototype left unfrozen → ${unfrozen}`);
-    assert.equal(chain, "TCP true, LibuvStreamWrap true, HandleWrap true, AsyncWrap true");
+    // The child's standard output is a pipe (lockedFile spawns it so), whose own prototype is reached from it.
+    assert.equal(chain, "TCP true, LibuvStreamWrap true, HandleWrap true, AsyncWrap true, standard output's Pipe true");
     assert.match(unfrozen, /^LockdownError: a stream handle's prototype \(LibuvStreamWrap\) is not frozen/);
   });
 
